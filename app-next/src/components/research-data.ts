@@ -34,7 +34,6 @@ import { GREEN_FILL, GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 
 export type { Content, Depth, Kind, Mission, Seg, Source, SourceKind, Stage, Verdict }
 
-
 export interface KindSpec {
   name: string
   short: string
@@ -917,9 +916,6 @@ export const MODELS: [id: string, name: string, where: string][] = [
   ["qwen", "Qwen3 32B", "On the home server"],
 ]
 
-/** How long a share link can last, in days, as today's share sheet offers. */
-export const DAYS = [1, 7, 14, 30] as const
-
 export interface ShareLink {
   id: string
   days: number
@@ -950,6 +946,8 @@ export const FEED: Record<string, FeedItem[]> = {
 /** The claims coming in while a mission reads: its own feed, or the claims it has so far. */
 export const feedOf = (m: Mission, c: Content): FeedItem[] =>
   FEED[m.id] ??
-  Object.values(c.cl).map(
-    ([t, sid]): FeedItem => [t, c.src[sid]?.site ?? "", c.src[sid]?.kind ?? "articles"],
-  )
+  Object.values(c.cl).map(([t, sid]): FeedItem => [
+    t,
+    c.src[sid]?.site ?? "",
+    c.src[sid]?.kind ?? "articles",
+  ])

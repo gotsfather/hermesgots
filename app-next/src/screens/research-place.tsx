@@ -19,7 +19,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { ModelChooser } from "@/components/model-picker"
-import { HomeTitle, SectionHead } from "@/components/page-frame"
+import { HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { BriefForm, ScopeForm } from "@/components/research-forms"
@@ -100,6 +100,7 @@ import {
   deleteShare,
   expiresLine,
   shareMission,
+  pruneShares,
   takeDownShares,
   useMissionShares,
   type ShareDays,
@@ -129,14 +130,6 @@ const SECTION_NAMES: Record<(typeof SECTIONS)[number], string> = {
   places: "Places to visit",
   food: "Food",
   stay: "Where to stay",
-}
-
-const KIND_NAMES: Record<Kind, string> = {
-  learn: "Learn",
-  compare: "Compare",
-  verify: "Fact-check",
-  review: "Literature review",
-  visit: "Visit",
 }
 
 /** What a brief card shows of the brief, for each kind. */
@@ -218,15 +211,37 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const [kind, setKind] = useState<Kind>("learn")
   const [ask, setAsk] = useState("")
   const [chip, setChip] = useState<"all" | Kind>("all")
-  const [busy, setBusy] = useState(false)
   const [brief, setBrief] = useState<{ id: string; d: BriefDraft }>()
   const [scope, setScope] = useState<{ id: string; d: ScopeDraft }>()
   const [missed, setMissed] = useState<MissedState>({ picks: {}, text: "" })
-  const [sharing, setSharing] = useState({ days: 7 as ShareDays, incl: false, unlink: "" })
+  const [sharing, setSharing] = useState<{ days: ShareDays; incl: boolean; unlink: string }>({
+    days: 7,
+    incl: false,
+    unlink: "",
+  })
   const [linking, setLinking] = useState(false)
+  // What one mission's page holds goes when another opens, or none does.
+  const [shownFor, setShownFor] = useState(open)
+  if (shownFor !== open) {
+    setShownFor(open)
+    setSheet("")
+    setChooser(false)
+    setClaimId("")
+    setTab("")
+    setPicked({})
+    setBrief(undefined)
+    setScope(undefined)
+    setMissed({ picks: {}, text: "" })
+    setSharing({ days: 7, incl: false, unlink: "" })
+  }
 
-  const full = (m: HostMission) => read.details[m.id] ?? m
-  const all = (listed ?? []).map(full)
+  // The library is worked out only while Research shows, and once per change rather than per render.
+  const live = onScreen || Boolean(open)
+  const details = read.details
+  const all = useMemo(
+    () => (live ? (listed ?? []).map((m) => details[m.id] ?? m) : []),
+    [live, listed, details],
+  )
   const current = open ? all.find((m) => m.id === open) : undefined
   // A page whose mission is gone, deleted here or elsewhere, goes back to the home.
   const gone = Boolean(open && listed && !current)
@@ -236,24 +251,36 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   }, [gone, onScreen])
 
   const shares = useMissionShares(current?.stage === "delivered" ? current.id : undefined)
+  useEffect(() => {
+    if (onScreen) void pruneShares()
+  }, [onScreen])
   const models = useModelMenu(host, onScreen && chooser)
 
   // --- acting on a mission ------------------------------------------------------------------
-  const write = async (go: () => Promise<HostMission | undefined | void>, done?: string) => {
-    if (busy) return false
-    setBusy(true)
-    try {
-      const value = await go()
-      if (value) read.put(value)
-      if (done) tell(done)
-      read.reread()
-      return true
-    } catch (error) {
-      tell.error(said(error, `Couldn’t reach ${bot.host}`))
-      return false
-    } finally {
-      setBusy(false)
-    }
+  // Writes go to the host one after another, so one pressed while another is on its way still goes.
+  // Each says whether the host took it.
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
+  const [writing, setWriting] = useState(0)
+  // A form's own button waits while a write is on its way, so one press sends one request.
+  const busy = writing > 0
+  const write = (go: () => Promise<HostMission | undefined | void>, done?: string) => {
+    setWriting((n) => n + 1)
+    const run = writes.current.then(async () => {
+      try {
+        const value = await go()
+        if (value) read.put(value)
+        if (done) tell(done)
+        read.reread()
+        return true
+      } catch (error) {
+        tell.error(said(error, `Couldn’t reach ${bot.host}`))
+        return false
+      } finally {
+        setWriting((n) => n - 1)
+      }
+    })
+    writes.current = run
+    return run
   }
 
   const begin = () => {
@@ -263,7 +290,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     if (!ready) return tell(`${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`)
     if (!has(KIND_FEATURE[kind]))
       return tell(
-        `${bot.name}’s host doesn’t run ${KIND_NAMES[kind]} research yet. Update its Gots plugin.`,
+        `${bot.name}’s host doesn’t run ${KINDS[kind].short} research yet. Update its Gots plugin.`,
       )
     void write(async () => {
       const made = await startMission(host, q, typeOf(kind))
@@ -274,7 +301,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   }
   const confirmBrief = (m: HostMission, d: BriefDraft) => {
     if (!host) return
-    const problem = briefProblem(m.type, d)
+    const problem = briefProblem(m.type, d, m.uncheckable)
     if (problem) return tell(problem)
     void write(
       () => step(host, m.id, "brief", briefBody(m.type, d)),
@@ -290,7 +317,9 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       "Reading started. A push tells you when it’s ready.",
     ).then((ok) => ok && setScope(undefined))
   }
-  const backToBrief = (m: HostMission) => host && void write(() => step(host, m.id, "edit"))
+  // Going back to the brief drops the outline edited here: the host writes a new one after it.
+  const backToBrief = (m: HostMission) =>
+    host && void write(() => step(host, m.id, "edit")).then((ok) => ok && setScope(undefined))
   const tryAgain = (m: HostMission) =>
     host &&
     void write(
@@ -319,22 +348,23 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     if (!host) return
     setChooser(false)
     void write(
-      () => rewrite(host, m.id, pick),
+      () => rewrite(host, m.id, pick, anyProvider),
       `Writing it again with ${pick ? pick.model : `${bot.name}’s own model`}, from the same sources`,
     )
   }
+  // The page stays until the host has deleted it; dropping it then takes the page home. Its links
+  // come down after, best effort, so a slow share site holds nothing up.
   const deleteIt = (m: HostMission) => {
     if (!host) return
     setSheet("")
     void write(
       async () => {
         await removeMission(host, m.id)
-        await takeDownShares(m.id)
         read.drop(m.id)
+        void takeDownShares(m.id)
       },
       `Deleted “${m.title || "the mission"}”`,
     )
-    if (open === m.id) onOpen(undefined)
   }
   const copy = (text: string, done: string) =>
     void navigator.clipboard.writeText(text).then(
@@ -344,7 +374,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const openSource = (s: Source) => (s.url ? openLink(s.url) : tell("This source has no page"))
 
   const changeShare = (m: HostMission, c: ShareChange) => {
-    if (c.set === "days") setSharing({ ...sharing, days: c.days as ShareDays })
+    if (c.set === "days") setSharing({ ...sharing, days: c.days })
     else if (c.set === "incl") setSharing({ ...sharing, incl: !sharing.incl })
     else if (c.set === "unlink") {
       setSharing({ ...sharing, unlink: c.id })
@@ -376,7 +406,17 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   }
 
   // --- the home -----------------------------------------------------------------------------
-  const cards = all.map((m) => ({ h: m, m: cardOf(m, bot.id, now) }))
+  const cards = useMemo(
+    () => all.map((m) => ({ h: m, m: cardOf(m, bot.id, now) })),
+    [all, bot.id, now],
+  )
+  const contents = useMemo(
+    () =>
+      new Map(
+        cards.filter(({ m }) => m.stage === "done").map(({ h }) => [h.id, contentOf(h, now)]),
+      ),
+    [cards, now],
+  )
   const needs = cards.filter(({ m }) => isNeed(m.stage))
   const working = cards.filter(({ m }) => WORKING.includes(m.stage))
   const done = cards.filter(({ m }) => m.stage === "done")
@@ -414,7 +454,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     const openIt = () => onOpen(h.id)
     if (m.stage === "brief") {
       const d = briefDraftOf(h)
-      const ok = !briefProblem(h.type, d)
+      const ok = !briefProblem(h.type, d, h.uncheckable)
       return ok
         ? [
             {
@@ -557,7 +597,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                   )}
                 >
                   {g.cards.map(({ h, m }) => {
-                    const c = contentOf(h, now)
+                    const c = contents.get(h.id) ?? contentOf(h, now)
                     return (
                       <LibraryCard
                         key={m.id}
@@ -574,18 +614,13 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                 </div>
               </div>
             ))}
-            {listed && !groups.length && (
-              <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/50 px-5 py-10 text-center">
-                <h2 className="text-xl font-semibold">
+            {listed &&
+              !groups.length &&
+              (done.length > 0 || (!needs.length && !working.length)) && (
+                <EmptyState icon={<TelescopeIcon aria-hidden />}>
                   {done.length ? "Nothing of this kind yet" : "No finished research yet"}
-                </h2>
-                <p className="max-w-[460px] text-[15px] leading-normal text-pretty text-foreground/75">
-                  {done.length
-                    ? "Pick another kind above."
-                    : `Ask something above. ${bot.name} writes it up with a source on every sentence.`}
-                </p>
-              </div>
-            )}
+                </EmptyState>
+              )}
           </section>
         </>
       )}
@@ -595,7 +630,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   // --- one mission --------------------------------------------------------------------------
   const x = current
   const xm = x ? cardOf(x, bot.id, now) : undefined
-  const xc = x ? contentOf(x, now) : undefined
+  const xc = x ? (contents.get(x.id) ?? contentOf(x, now)) : undefined
   const learn = x?.type === "learn"
   const canMiss =
     Boolean(x && learn && x.stage === "delivered" && x.followups !== undefined) && has(F.followup)
@@ -671,11 +706,62 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     />
   )
 
-  const body = !host ? null : open && !x && !gone ? null : x ? page : home
+  // A mission asked for by its address while the host can't list missions says so, with a way back.
+  const unreadable = read.failed || info === null || (info !== undefined && !offered)
+  const lost = (
+    <EmptyState
+      className="pt-16"
+      icon={<TelescopeIcon aria-hidden />}
+      action={
+        <PillButton size={44} onClick={() => onOpen(undefined)}>
+          Back to Research
+        </PillButton>
+      }
+    >
+      {info && !offered
+        ? `${bot.name}’s host doesn’t have Research yet`
+        : `Couldn’t reach ${bot.host}, so this research can’t open`}
+    </EmptyState>
+  )
+  // A finished mission is drawn from its own read; until that lands there's nothing to show yet.
+  const unheld = x?.stage === "delivered" && !read.details[x.id]
+  const unread = (
+    <EmptyState
+      className="pt-16"
+      icon={<TelescopeIcon aria-hidden />}
+      action={
+        <div className="flex gap-2">
+          <PillButton size={44} onClick={read.reread}>
+            Try again
+          </PillButton>
+          <PillButton size={44} onClick={() => onOpen(undefined)}>
+            Back to Research
+          </PillButton>
+        </div>
+      }
+    >
+      {`Couldn’t read this research from ${bot.host}`}
+    </EmptyState>
+  )
+  const waiting = open && !x && !gone
+  const body = !host
+    ? null
+    : x
+      ? unheld
+        ? read.unread.includes(x.id)
+          ? unread
+          : null
+        : page
+      : waiting
+        ? unreadable
+          ? lost
+          : null
+        : home
 
   // --- sheets -------------------------------------------------------------------------------
   const own = models.menu?.model
-  const anyModel = info?.research?.models !== false
+  const anyModel = info?.research?.models === true
+  const anyProvider = anyModel && info?.research?.providers === true
   const over = (
     <>
       {x && xm && xc && (
@@ -753,9 +839,18 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                   : `Its Gots plugin rewrites with ${bot.name}’s own model only`,
               }}
               menu={
-                anyModel
+                !models.menu
                   ? models.menu
-                  : models.menu && { model: own, provider: models.menu.provider, providers: [] }
+                  : !anyModel
+                    ? { model: own, provider: models.menu.provider, providers: [] }
+                    : anyProvider
+                      ? models.menu
+                      : {
+                          ...models.menu,
+                          providers: models.menu.providers.filter(
+                            (one) => one.slug === models.menu?.provider,
+                          ),
+                        }
               }
               catalog={models.catalog}
               recent={models.own ? [models.own] : []}
@@ -787,6 +882,8 @@ interface Held {
   details: Record<string, HostMission>
   unavailable: string
   failed?: boolean
+  /** Missions whose own read failed last round, so their page says so rather than drawing empty. */
+  unread?: string[]
 }
 
 /** What each host last said, so coming back to Research draws at once. */
@@ -816,49 +913,56 @@ function useMissions(
   const mine = held?.key === key ? held : heldByHost.get(key)
   const busy = (mine?.missions ?? []).some((m) => isWorking(m) || Boolean(m.pending))
   const reading = useRef(false)
-  const step = useEffectEvent(async () => {
+  const step = useEffectEvent(async (stop: AbortSignal) => {
     if (!host || reading.current) return
     reading.current = true
+    const signal = () => AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
     try {
-      const list = await listMissions(host, AbortSignal.timeout(READ_TIMEOUT_MS))
+      const list = await listMissions(host, signal())
       const details = mine?.details ?? {}
+      // The open mission is read every round while it reads, since a claim landing moves no stamp.
       const stale = list.missions.filter(
         (m) =>
-          (m.stage === "delivered" || m.id === open) && details[m.id]?.updatedAt !== m.updatedAt,
+          (m.id === open && m.stage === "reading") ||
+          ((m.stage === "delivered" || m.id === open) && details[m.id]?.updatedAt !== m.updatedAt),
       )
       const fresh: Record<string, HostMission> = {}
+      const unread: string[] = []
       for (let i = 0; i < stale.length; i += 4) {
-        const reads = await Promise.allSettled(
-          stale
-            .slice(i, i + 4)
-            .map((m) => readMission(host, m.id, AbortSignal.timeout(READ_TIMEOUT_MS))),
-        )
-        for (const r of reads) if (r.status === "fulfilled") fresh[r.value.id] = r.value
+        const batch = stale.slice(i, i + 4)
+        const reads = await Promise.allSettled(batch.map((m) => readMission(host, m.id, signal())))
+        reads.forEach((r, j) => {
+          if (r.status === "fulfilled") fresh[r.value.id] = r.value
+          else unread.push(batch[j].id)
+        })
       }
+      if (stop.aborted) return
       setHeld((was) => ({
         ...was,
         missions: list.missions,
         unavailable: list.unavailable,
         details: { ...was.details, ...fresh },
         failed: false,
+        unread,
       }))
     } catch {
-      setHeld((was) => ({ ...was, failed: true }))
+      if (!stop.aborted) setHeld((was) => ({ ...was, failed: true }))
     } finally {
       reading.current = false
     }
   })
   useEffect(() => {
     if (!host || !onScreen) return
-    let gone = false
+    const stop = new AbortController()
     let timer: number | undefined
     const tick = async () => {
-      if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
+      if (document.visibilityState === "visible") await step(stop.signal)
+      if (!stop.signal.aborted)
+        timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
     }
     void tick()
     return () => {
-      gone = true
+      stop.abort()
       window.clearTimeout(timer)
     }
   }, [host, key, onScreen, busy, round, open])
@@ -867,6 +971,7 @@ function useMissions(
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
+    unread: mine?.unread ?? [],
     reread: () => setRound((n) => n + 1),
     /** A mission as the host just answered with it: the list keeps its old stamp, so it's read again. */
     put: (m: HostMission) =>

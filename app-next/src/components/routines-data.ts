@@ -98,7 +98,7 @@ export const ROUTINES: Routine[] = [
     skills: ["terminal", "files"],
     fails: [0, 1, 2],
     error: "ssh: connect to host router.lan port 22: Connection refused",
-    tools: [{ verb: "Ran", what: "ssh admin@router.lan \"export-config\"", term: true }],
+    tools: [{ verb: "Ran", what: 'ssh admin@router.lan "export-config"', term: true }],
     state: "fail",
     streak: 3,
   },
@@ -231,32 +231,8 @@ export const OTHERS_ROUTINES: Routine[] = [
 
 export const SKILLS = ["web-search", "browser", "files", "terminal", "memory"]
 
-/** The form's presets are the app's own (`lib/schedule`): the same six, in the same words. */
 export type Preset = SchedulePreset
-export const PRESETS: Record<Preset, string> = {
-  minutes: "Every N minutes",
-  hours: "Every N hours",
-  daily: "Every day",
-  weekdays: "Weekdays",
-  once: "Once",
-  custom: "Custom",
-}
-export const PRESET_FIELD: Record<Preset, string> = {
-  minutes: "Minutes between runs",
-  hours: "Hours between runs",
-  daily: "At",
-  weekdays: "At",
-  once: "Minutes from now",
-  custom: "Cron expression",
-}
-export const PRESET_DEFAULT: Record<Preset, string> = {
-  minutes: "30",
-  hours: "2",
-  daily: "08:00",
-  weekdays: "08:00",
-  once: "10",
-  custom: "0 9 * * 1",
-}
+export { PRESET_DEFAULT, PRESET_FIELD, PRESETS } from "@/lib/routine-plan"
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 
@@ -338,7 +314,8 @@ export function presetWords(preset: Preset, at: string) {
 /** A routine's schedule as the form fills it in when you edit it. */
 export function presetOf(r: Routine): [Preset, string] {
   const s = r.schedule
-  if (s.every) return s.every % 60 === 0 ? ["hours", String(s.every / 60)] : ["minutes", String(s.every)]
+  if (s.every)
+    return s.every % 60 === 0 ? ["hours", String(s.every / 60)] : ["minutes", String(s.every)]
   if (s.at === undefined) return ["once", "10"]
   const days = s.days?.join(",")
   if (!days) return ["daily", clockOf(s.at)]
