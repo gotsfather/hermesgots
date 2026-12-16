@@ -135,8 +135,8 @@ db.version(3).stores({
   conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
 db.version(4).stores({ meetingRecordings: "id, profileId" })
-// A recording's sound moves out of its row, a chunk a row.
-db.version(5)
+// A recording's sound moves out of its row, a chunk a row. (5 is Research's shared links.)
+db.version(6)
   .stores({ meetingChunks: "[recordingId+index], recordingId" })
   .upgrade(async (tx) => {
     const rows = tx.table<MeetingRecording & { chunks?: Blob[] }, string>("meetingRecordings")
