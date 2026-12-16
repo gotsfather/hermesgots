@@ -1,5 +1,7 @@
 # Calculations belong on the plugin; the app is the view
 
+**Amended on one point by [ADR 0274](0274-app-next-reads-a-chat-s-to-do-list-locally-from-its-transcript.md)**: app-next's chats build the todo list, its progress and its depths locally from transcript rows. The plugin's route stays for today's app, and every other derived fact still belongs on the host.
+
 A fact a bot's host could work out is worked out on the host. The Gots plugin — which runs inside the
 user's Hermes, sees every model call, every transcript row and every session — authors the derived
 facts the app shows; the app renders them, joins them with what only it knows, and computes nothing
