@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { BotIcon, SparklesIcon } from "lucide-react"
 import { useState } from "react"
 
 import { BOTS } from "./bots"
+import { ModePill } from "./code-parts"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { HubScope } from "./hub-scope"
+import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 
@@ -42,6 +45,20 @@ export const Offline: Story = {
 export const Places: Story = {
   render: () => <PlacesDemo />,
 }
+/** A coding session's box: the mode pill sits clear of + and the words. */
+export const WithMode: Story = {
+  render: () => <ToolDemo start="" />,
+}
+/** Words that outgrow the row move above the controls and grow there. */
+export const Wrapped: Story = {
+  render: () => (
+    <ToolDemo start="Check the failing tests on the sync branch and fix what they show." />
+  ),
+}
+/** The `/` menu over the box, its detected skills in the bot's accent. */
+export const Skills: Story = {
+  render: () => <SkillsDemo />,
+}
 
 function EmptyDemo() {
   const [text, setText] = useState("")
@@ -63,4 +80,52 @@ function BusyDemo() {
 function PlacesDemo() {
   const [place, setPlace] = useState<Place>("chat")
   return <PlacesRow current={place} waiting={3} onGo={setPlace} />
+}
+
+function ToolDemo({ start }: { start: string }) {
+  const [text, setText] = useState(start)
+  return (
+    <Composer
+      botName="Hermes"
+      value={text}
+      onChange={setText}
+      tools={<ModePill inBox mode="auto" />}
+    />
+  )
+}
+
+function SkillsDemo() {
+  const [text, setText] = useState("/")
+  return (
+    <div className="pt-[280px]">
+      <Composer
+        botName="Hermes"
+        value={text}
+        onChange={setText}
+        menu={
+          <PickMenu
+            label="Skills and commands"
+            items={[
+              {
+                key: "skill:plan",
+                name: "plan",
+                sub: "Plans the work first",
+                icon: SparklesIcon,
+                accent: true,
+              },
+              {
+                key: "skill:sync",
+                name: "sync",
+                sub: "Keeps the device in step",
+                icon: SparklesIcon,
+                accent: true,
+              },
+              { key: "bot:scout", name: "Scout", sub: "Bot", icon: BotIcon },
+            ]}
+            onPick={() => {}}
+          />
+        }
+      />
+    </div>
+  )
 }

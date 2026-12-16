@@ -319,6 +319,11 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.ok(menu, "the menu opens")
     assert.match(menu?.textContent ?? "", /planPlans the work first/)
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
+    const skillName = [...menu!.querySelectorAll('[role="option"] span')].find(
+      (one) => one.textContent === "plan",
+    )
+    assert.ok(skillName?.classList.contains("font-semibold"), "a detected skill's name is semibold")
+    assert.ok(skillName?.classList.contains("text-(--hub-fg)"), "and carries the bot's accent")
     await click(button("planPlans the work first"))
     assert.equal((find("form textarea") as HTMLTextAreaElement).value, "/plan ")
     await leave()

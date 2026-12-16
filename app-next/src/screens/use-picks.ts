@@ -74,7 +74,12 @@ export function usePicks(
       token.query,
     )
       .slice(0, MOST)
-      .map((skill) => ({ key: `skill:${skill.name}`, ...skill, icon: SparklesIcon }))
+      .map((skill) => ({
+        key: `skill:${skill.name}`,
+        ...skill,
+        icon: SparklesIcon,
+        accent: true,
+      }))
     return {
       label: "Skills and commands",
       items,

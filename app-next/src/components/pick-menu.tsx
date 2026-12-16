@@ -4,11 +4,15 @@
  */
 import type { LucideIcon } from "lucide-react"
 
+import { cn } from "@/lib/utils"
+
 export interface PickItem {
   key: string
   name: string
   sub?: string
   icon: LucideIcon
+  /** A skill the composer detected for the `/` menu: carries the bot's accent and a semibold name. */
+  accent?: boolean
 }
 
 export function PickMenu<T extends PickItem>({
@@ -42,11 +46,23 @@ export function PickMenu<T extends PickItem>({
           onClick={() => onPick(item)}
           className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent"
         >
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+          <span
+            className={cn(
+              "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
+              item.accent ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted",
+            )}
+          >
             <item.icon className="size-4" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{item.name}</span>
+            <span
+              className={cn(
+                "block truncate text-sm",
+                item.accent ? "font-semibold text-(--hub-fg)" : "font-medium",
+              )}
+            >
+              {item.name}
+            </span>
             {item.sub && (
               <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>
             )}
