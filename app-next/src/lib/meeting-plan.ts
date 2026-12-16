@@ -1,9 +1,10 @@
 /**
  * A bot's meetings as its host holds them (`meetings.py`), read field by field, and the shapes the
  * Meetings place draws: a written-up meeting with its topics and moments, a meeting still on its
- * way, the words for when it happened, and its notes as Markdown. Import-free but for its sibling,
+ * way, the words for when it happened, and its notes as Markdown. Import-free but for its siblings,
  * so a unit test reads it.
  */
+import { DAY_MS, daysBefore, startOfDay } from "./days.ts"
 import { stampSeconds } from "./meeting-text.ts"
 
 export type HostStage = "uploading" | "transcribing" | "writing" | "ready"
@@ -264,12 +265,6 @@ export function momentsOf(m: HostMeeting): PlanMoment[] {
 
 export type Group = "week" | "last" | "earlier"
 
-const DAY_MS = 86_400_000
-const startOfDay = (at: number) => {
-  const d = new Date(at)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
-}
 /** The Monday a day's week starts on. */
 const weekStart = (at: number) => {
   const day = startOfDay(at)
@@ -289,9 +284,9 @@ const clockOf = (at: number) =>
 
 /** "Today at 16:00", "Yesterday at 9:15", "Friday at 11:00", "Dec 2 at 14:00". */
 export function dayWords(at: number, now: number) {
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS)
+  const days = daysBefore(at, now)
   const day =
-    days <= 0
+    days === 0
       ? "Today"
       : days === 1
         ? "Yesterday"
@@ -335,6 +330,10 @@ export function workOf(m: HostMeeting): PlanWork {
 }
 
 /** The step on the card: 0 upload, 1 transcribe, 2 write for a recording; a transcript has two. */
+/** The host's steps for a meeting, as the card and the page name them. */
+export const stepNames = (audio: boolean) =>
+  audio ? ["Upload", "Transcribe", "Write"] : ["Transcript", "Write"]
+
 export const stepAt = (w: PlanWork) =>
   w.stage === "upload" ? 0 : w.stage === "transcribe" ? 1 : w.audio ? 2 : 1
 
@@ -359,18 +358,19 @@ export function workLine(w: PlanWork, bot: string, uploaded?: number) {
   return `${bot} is writing it up`
 }
 
-const bullet = (item: NoteItem) => {
-  const owner = item.owner ? ` (${item.owner})` : ""
-  const at = item.cites.length ? ` [${item.cites.map(clock).join(", ")}]` : ""
-  return `- ${item.text}${owner}${at}`
-}
-
-function clock(total: number) {
+/** A cite as the host writes one, `04:05` (not the app's `4:05`), so copied notes read like its own. */
+function stampOf(total: number) {
   const s = Math.max(0, Math.floor(total))
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   const pad = (n: number) => String(n).padStart(2, "0")
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
+}
+
+const bullet = (item: NoteItem) => {
+  const owner = item.owner ? ` (${item.owner})` : ""
+  const at = item.cites.length ? ` [${item.cites.map(stampOf).join(", ")}]` : ""
+  return `- ${item.text}${owner}${at}`
 }
 
 /** The notes as Markdown, for Copy notes. */
@@ -385,7 +385,7 @@ export function notesMarkdown(m: HostMeeting) {
   if (n.topics.length) {
     out.push("", "## Topics")
     for (const tp of n.topics)
-      out.push(`- **${tp.title}** [${clock(tp.start)}] ${tp.summary}`.trim())
+      out.push(`- **${tp.title}** [${stampOf(tp.start)}] ${tp.summary}`.trim())
   }
   section("Decided", n.decisions)
   section("To do", n.actionItems)

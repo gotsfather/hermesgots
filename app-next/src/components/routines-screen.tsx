@@ -7,6 +7,7 @@
 import { CalendarClockIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
+import { failWords } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -285,7 +286,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                   key={r.id}
                   name={r.name}
                   sched={tag(r) + r.words}
-                  why={n > 1 ? `Failed ${n} times in a row` : "Last run failed"}
+                  why={failWords(n)}
                   error={r.error}
                   strip={strip}
                   stripLabel={`Last ${good + bad} runs: ${good} succeeded, ${bad} failed`}
@@ -587,7 +588,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           face={<CoinFace coin={superAgent ? botById(r.who) : BOTS[0]} size={phone ? 32 : 36} />}
           bot={botName(r)}
           standing={r.state === "setting" ? "ok" : r.state}
-          streak={r.streak ?? 0}
+          why={failWords(r.streak ?? 0)}
           error={r.error}
           last={lastOf(r)}
           runs={runs(r).map((run) => ({

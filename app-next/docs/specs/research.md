@@ -62,7 +62,7 @@ unlike its line here fails the tests.
 - **Missed something?** · `missed` · Works today · desktop
   Tick what it should have covered or say it in your words, and it reads more and writes a new version. Today has this, with a limit on how many at once.
 - **Share** · `share` · Works today · desktop
-  A read-only link that lasts 1, 7, 14 or 30 days, and the links you’ve shared. A verify mission can include its searches. All of this works today.
+  A read-only link that lasts 1, 7, 14 or 30 days, and the links you’ve shared. A verify mission can include its searches, and a visit its diets, budget and notes. All of this works today.
 
 ### Other formats, and when it stops
 

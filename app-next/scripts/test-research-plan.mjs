@@ -369,13 +369,16 @@ test("a compare brief weighs 2 to 6 things and 2 to 5 options", () => {
   ])
 })
 
-test("a review's years are four digits, the first before the last", () => {
+test("a review's years fall from 1800 to next year, the first before the last", () => {
   const m = missionOf(
     row({ type: "literature", stage: "brief", review: { criteria: ["Peer reviewed"] } }),
   )
   const d = briefDraftOf(m)
   assert.equal(briefProblem("literature", d), "")
-  assert.equal(briefProblem("literature", { ...d, fromYear: "20" }), "A year is four digits")
+  const bounds = `A year is from 1800 to ${new Date().getFullYear() + 1}`
+  assert.equal(briefProblem("literature", { ...d, fromYear: "20" }), bounds)
+  assert.equal(briefProblem("literature", { ...d, fromYear: "1700" }), bounds)
+  assert.equal(briefProblem("literature", { ...d, toYear: "9999" }), bounds)
   assert.equal(
     briefProblem("literature", { ...d, fromYear: "2020", toYear: "2010" }),
     "The first year comes before the last",

@@ -64,6 +64,15 @@ const row = (more: Record<string, unknown>) => ({
 const DONE = row({})
 const BRIEF = row({ id: "r2", title: "Home server", stage: "brief", formats: [] })
 const READING = row({ id: "r3", title: "Rust or Go", stage: "reading", found: 3, claims: 5 })
+const OPINION = row({
+  id: "r4",
+  type: "verify",
+  title: "Tabs beat spaces",
+  input: "Tabs beat spaces",
+  stage: "brief",
+  formats: [],
+  uncheckable: "This is a matter of taste, so no source can settle it.",
+})
 const DETAIL = {
   ...DONE,
   ledger: {
@@ -97,7 +106,9 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
 
-function host(features: string[], wrote: { url: string; body: unknown }[]) {
+type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean }
+
+function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
@@ -111,11 +122,16 @@ function host(features: string[], wrote: { url: string; body: unknown }[]) {
       return new Response(
         JSON.stringify({ features, research: { ready: true, writers: { model: true } } }),
       )
+    if (path === "/research" && more.broken) return new Response("{}", { status: 500 })
     if (path === "/research")
-      return new Response(JSON.stringify({ missions: [DONE, BRIEF, READING], unavailable: "" }))
+      return new Response(
+        JSON.stringify({ missions: [DONE, BRIEF, READING, ...(more.rows ?? [])], unavailable: "" }),
+      )
+    if (path === "/research/r1" && more.unread) return new Response("{}", { status: 500 })
     if (path === "/research/r1") return new Response(JSON.stringify({ mission: DETAIL }))
     if (path === "/research/r2") return new Response(JSON.stringify({ mission: BRIEF }))
     if (path === "/research/r3") return new Response(JSON.stringify({ mission: READING }))
+    if (path === "/research/r4") return new Response(JSON.stringify({ mission: OPINION }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -135,10 +151,11 @@ async function withHost(
   base: string,
   features: string[],
   run: (wrote: { url: string; body: unknown }[]) => Promise<void>,
+  more: Odd = {},
 ) {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(features, wrote)
+  globalThis.fetch = host(features, wrote, more)
   try {
     await db.profiles.bulkPut([profile(base)])
     await run(wrote)
@@ -258,4 +275,50 @@ test("a brief's page is a form for its kind, confirmed only when it's whole", as
       void wrote
     })
   })
+})
+
+test("a fact-check the host can't settle says why and offers no Confirm", async () => {
+  await withHost(
+    "opinion",
+    ["research"],
+    async (wrote) => {
+      await on("/bot/p1/research/r4", async () => {
+        await settled()
+        assert.match(body(), /a matter of taste, so no source can settle it/)
+        assert.equal(button("Confirm brief"), null)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { rows: [OPINION] },
+  )
+})
+
+test("a mission's page the host can't read says so, with a way back", async () => {
+  await withHost(
+    "lost",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r9", async () => {
+        await settled()
+        assert.ok(button("Back to Research"))
+      })
+    },
+    { broken: true },
+  )
+})
+
+test("a finished mission whose own read fails says so, not an empty answer", async () => {
+  await withHost(
+    "unread",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Couldn’t read this research/)
+        assert.ok(button("Try again"))
+        assert.doesNotMatch(main(), /See all/)
+      })
+    },
+    { unread: true },
+  )
 })

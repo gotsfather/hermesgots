@@ -542,8 +542,12 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       share={{
         days: sharing.days,
         incl: sharing.incl,
-        // Only a verify mission keeps something worth sharing beside its answer: the searches it ran.
-        include: m.kind === "verify" ? "the searches" : "",
+        include:
+          m.kind === "verify"
+            ? "the searches"
+            : m.kind === "visit"
+              ? "your diets, budget and notes"
+              : "",
         links: sharing.links[m.id] ?? [],
         change: (c) => changeShare(m, c),
         copy: () => say("Link copied"),

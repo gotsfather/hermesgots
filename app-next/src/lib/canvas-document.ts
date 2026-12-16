@@ -23,6 +23,7 @@ import {
   SUBMIT_IN_PLACE,
   findHead,
   sandboxPolicy,
+  tagEnd,
   sandboxedDocument,
 } from "./sandboxed-document.ts"
 
@@ -157,24 +158,6 @@ function libraryAsks(html: string): LibraryAsk[] {
     opener.lastIndex = close + 1
   }
   return asks
-}
-
-/** Where the tag opened at `at` closes: its first `>` outside a quoted value, or -1 for never. */
-function tagEnd(html: string, at: number): number {
-  let quote: string | null = null
-  for (let i = at; i < html.length; i += 1) {
-    const ch = html[i]
-    if (quote) {
-      if (ch === quote) quote = null
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === ">") {
-      return i
-    } else if (ch === "<") {
-      return -1
-    }
-  }
-  return -1
 }
 
 /** The name a tag asks for, or null when it carries no quoted `data-canvas-lib`. */
@@ -338,11 +321,13 @@ function libraryStyles(
  * is set, so the mode's class and the native mark cannot write the tag twice.
  */
 function rewriteHtml(html: string, change: (attributes: string) => string): string {
-  const open = /<html\b([^>]*)>/i.exec(html)
+  const open = /<html(?=[\s/>])/i.exec(html)
   if (!open) return html
-  return (
-    html.slice(0, open.index) + `<html${change(open[1])}>` + html.slice(open.index + open[0].length)
-  )
+  const from = open.index + "<html".length
+  // The tag ends at its first `>` outside a quoted value, so a `>` in an attribute stays in it.
+  const end = tagEnd(html, from)
+  if (end === -1) return html
+  return html.slice(0, open.index) + `<html${change(html.slice(from, end))}>` + html.slice(end + 1)
 }
 
 /**
@@ -352,11 +337,12 @@ function rewriteHtml(html: string, change: (attributes: string) => string): stri
 function withMode(html: string, mode: CanvasMode): string {
   if (mode !== "dark") return html
   return rewriteHtml(html, (attributes) => {
-    const declared = /\bclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attributes)
+    // Quoted or bare: a second class attribute would be dropped by the parser, so the one there grows.
+    const declared = /(?<![\w-])class\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attributes)
     if (!declared) return `${attributes} class="dark"`
-    const held = declared[2] ?? declared[3] ?? ""
+    const held = declared[2] ?? declared[3] ?? declared[4] ?? ""
     if (/\bdark\b/.test(held)) return attributes
-    const quote = declared[0].includes('"') ? '"' : "'"
+    const quote = declared[3] !== undefined ? "'" : '"'
     const value = `class=${quote}${held}${held ? " " : ""}dark${quote}`
     return (
       attributes.slice(0, declared.index) +

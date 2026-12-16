@@ -21,6 +21,8 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
+import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -30,7 +32,6 @@ import { AskOnce, SheetRow } from "./sheets"
 import { CompareMemo } from "./research-compare"
 import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
 import {
-  DAYS,
   KINDS,
   SOURCE_KINDS,
   STAGES,
@@ -64,7 +65,7 @@ export interface Sharing {
 
 /** One change to sharing: a new length, the searches on or off, a new link, or a link to delete. */
 export type ShareChange =
-  | { set: "days"; days: number }
+  | { set: "days"; days: ShareDays }
   | { set: "incl" }
   | { set: "link" }
   | { set: "unlink"; id: string }
@@ -1123,36 +1124,18 @@ export function Sheets({
     return (
       <PageSheet title="Share" sub="Read-only, for anyone with the link" onClose={close}>
         <Choice label="The link lasts">
-          {DAYS.map((d) => (
+          {SHARE_DAYS.map((d) => (
             <Chip key={d} on={days === d} onClick={() => share.change({ set: "days", days: d })}>
               {d} {d === 1 ? "day" : "days"}
             </Chip>
           ))}
         </Choice>
         {what && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={incl}
-            onClick={() => share.change({ set: "incl" })}
-            className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-muted/60 px-3.5 text-left"
-          >
-            <span className="flex-1 text-[15px]">Include {what}</span>
-            <span
-              aria-hidden
-              className={cn(
-                "relative h-[26px] w-[46px] rounded-full",
-                incl ? "bg-info" : "bg-muted-foreground/40",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 size-[22px] rounded-full bg-background motion-safe:transition-[left]",
-                  incl ? "left-[22px]" : "left-0.5",
-                )}
-              />
-            </span>
-          </button>
+          <SwitchRow
+            on={incl}
+            label={`Include ${what}`}
+            onChange={() => share.change({ set: "incl" })}
+          />
         )}
         <PillButton
           dark
@@ -1395,5 +1378,23 @@ export function Sheets({
       onYes={unlinking ? () => share.change({ set: "unlinked" }) : onDelete}
       onNo={close}
     />
+  )
+}
+
+/** A setting that is on or off, on one line, with the app's own switch. */
+export function SwitchRow({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean
+  label: string
+  onChange: () => void
+}) {
+  return (
+    <div className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-muted/60 px-3.5">
+      <span className="flex-1 text-[15px]">{label}</span>
+      <Switch checked={on} onCheckedChange={() => onChange()} aria-label={label} />
+    </div>
   )
 }
