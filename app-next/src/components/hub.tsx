@@ -301,7 +301,7 @@ function WideHub({
           )}
         </SidebarFrame>
       )}
-      <WideColumn dock={dock} head={head} wide={wide}>
+      <WideColumn dock={dock} head={head} wide={wide} beside={Boolean(aside)}>
         {children}
       </WideColumn>
       {aside}
@@ -328,17 +328,28 @@ export function WideColumn({
   dock,
   head,
   wide,
+  beside,
   children,
 }: {
   dock?: ReactNode
   head?: ReactNode
   wide?: "scroll" | "fill"
+  /**
+   * Something stands beside the column, such as a thread's work: the column then keeps to its own
+   * 720 px (672 and its gutters) and leaves the rest of the pane to it.
+   */
+  beside?: boolean
   children: ReactNode
 }) {
   const [top, headHeight] = useHeight()
   const under = head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : undefined
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-col",
+        beside ? "flex-[1_1_720px]" : "flex-1",
+      )}
+    >
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
           {head}

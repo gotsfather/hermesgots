@@ -373,3 +373,50 @@ test("a session still being read draws nothing beside it in place of its work", 
     await db.profiles.clear()
   }
 })
+
+test("on a wide screen a side thread's steps sit beside it, and the box drops its pill", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/info")) return new Response(JSON.stringify({ features: FEATURES }))
+    if (url.includes("/messages?")) return new Response(JSON.stringify({ data: [] }))
+    if (url.endsWith("/todos"))
+      return new Response(
+        JSON.stringify({
+          revision: 1,
+          todos: [
+            { id: "1", content: "Read both quotes", status: "completed" },
+            { id: "2", content: "Compare the cover", status: "in_progress" },
+          ],
+        }),
+      )
+    if (url.endsWith("/agents")) return new Response(JSON.stringify({ agents: [] }))
+    if (url.endsWith("/runs/live")) return new Response(JSON.stringify({ run_ids: {} }))
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("side")])
+    await db.conversations.bulkPut([session("car", "Car insurance", { projectId: undefined })])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/car"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          const work = find('aside[aria-label="The work"]')?.textContent ?? ""
+          assert.match(work, /Steps.*1 of 2/, "the steps beside the thread")
+          assert.match(work, /Compare the cover/)
+          assert.doesNotMatch(main(), /to-dos done/, "and not again on the box")
+        },
+      ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
