@@ -89,10 +89,21 @@ class LinkCliTest(unittest.TestCase):
         query = urllib.parse.parse_qs(parts.query)
         self.assertEqual(query.get("url"), [self.URL])
         self.assertEqual(query.get("key"), [key])
-        self.assertTrue(
-            any(ch in output for ch in "█▀▄"), "a terminal QR code is drawn through qrcode"
-        )
+        if self.qrcode_available():
+            self.assertTrue(
+                any(ch in output for ch in "█▀▄"), "a terminal QR code is drawn through qrcode"
+            )
+        else:
+            self.assertIn(f"Address: {self.URL}", output)
         self.assertIn("hermes gateway restart", output)
+
+    @staticmethod
+    def qrcode_available() -> bool:
+        try:
+            import qrcode  # noqa: F401
+        except ImportError:
+            return False
+        return True
 
     def test_link_adds_repeatable_origin_values(self) -> None:
         extra = ("https://one.example", "https://two.example")
