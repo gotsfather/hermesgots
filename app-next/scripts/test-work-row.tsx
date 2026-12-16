@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client"
 import type { Step } from "@/chat-next/rows"
 import { useCallPanel } from "@/components/call-panel"
 import { WorkRow } from "@/components/work-row"
-import { settle } from "./component-kit"
+import { click, leave, settle } from "./component-kit"
 
 /** The title and the subtitle a work row's header draws. */
 async function header(steps: Step[], done?: boolean) {
@@ -159,4 +159,93 @@ test("a command with no text shows no Command part", async () => {
     )
     assert.deepEqual(parts, ["Output · 30 lines"])
   })
+})
+
+const thought: Step = { kind: "thought", t: "Reading the log." }
+
+test("a work row folding for the reply's words keeps its steps until the panel collapses", async () => {
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<WorkRow title="Thinking…" steps={[thought]} />))
+    await settle()
+    const panel = () => container.querySelector('[data-slot="work-fold"]') as HTMLElement | null
+    assert.match(container.textContent ?? "", /Reading the log\./)
+    assert.equal(
+      container.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded"),
+      "true",
+    )
+    await act(async () =>
+      root.render(<WorkRow title="Worked for 2s" sub="1 step" steps={[thought]} done />),
+    )
+    assert.match(
+      container.textContent ?? "",
+      /Reading the log\./,
+      "the steps stay while the panel collapses",
+    )
+    assert.equal(panel()?.getAttribute("data-open"), "false", "the panel closes")
+    assert.ok(panel()?.hasAttribute("inert"), "the closing steps take no press")
+    await leave()
+    assert.doesNotMatch(
+      container.textContent ?? "",
+      /Reading the log\./,
+      "the steps go once it has closed",
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+test("a tap opens a folded work row and folds it shut", async () => {
+  await drawn(
+    <WorkRow title="Worked for 2s" sub="1 step" steps={[thought]} done />,
+    async (container) => {
+      const button = container.querySelector("button[aria-expanded]") as HTMLButtonElement
+      const panel = () => container.querySelector('[data-slot="work-fold"]') as HTMLElement | null
+      assert.equal(button.getAttribute("aria-expanded"), "false")
+      assert.doesNotMatch(container.textContent ?? "", /Reading the log\./)
+      await click(button)
+      assert.match(container.textContent ?? "", /Reading the log\./)
+      assert.equal(button.getAttribute("aria-expanded"), "true")
+      await click(button)
+      assert.match(
+        container.textContent ?? "",
+        /Reading the log\./,
+        "the steps stay while it folds",
+      )
+      assert.equal(button.getAttribute("aria-expanded"), "false")
+      assert.equal(panel()?.getAttribute("data-open"), "false")
+      assert.ok(panel()?.hasAttribute("inert"), "the folded steps take no press")
+      await leave()
+      assert.doesNotMatch(container.textContent ?? "", /Reading the log\./)
+      await click(button)
+      assert.match(container.textContent ?? "", /Reading the log\./)
+      assert.equal(button.getAttribute("aria-expanded"), "true")
+      assert.equal(panel()?.getAttribute("data-open"), "true")
+      assert.equal(panel()?.hasAttribute("inert"), false)
+    },
+  )
+})
+
+test("reduced motion removes a folding work row's steps at once", async () => {
+  const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+  try {
+    await drawn(
+      <WorkRow title="Worked for 2s" sub="1 step" steps={[thought]} done />,
+      async (container) => {
+        const button = container.querySelector("button[aria-expanded]") as HTMLButtonElement
+        await click(button)
+        assert.match(container.textContent ?? "", /Reading the log\./)
+        await click(button)
+        assert.doesNotMatch(container.textContent ?? "", /Reading the log\./)
+      },
+    )
+  } finally {
+    if (wasReduced === undefined)
+      delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+  }
 })
