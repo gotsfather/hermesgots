@@ -1,0 +1,309 @@
+/**
+ * The composer's own layout: words that outgrow the controls' row move above them and grow there,
+ * and the controls keep the bottom row; the mode pill sits clear of + and the words.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { act, useState } from "react"
+import { BotIcon, SparklesIcon } from "lucide-react"
+
+import { BOTS } from "@/components/bots"
+import { Composer } from "@/components/composer"
+import { ModePill } from "@/components/code-parts"
+import type { Mode } from "@/components/code-data"
+import { HubScope } from "@/components/hub-scope"
+import { PickMenu } from "@/components/pick-menu"
+import { click, find, mount, settle } from "./component-kit"
+
+/** The box and its controls' widths, since jsdom has no layout to measure them. */
+function withLayout(box: number) {
+  const wasWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+  const wasRect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getBoundingClientRect")
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.tagName === "FORM" ? box : 0
+    },
+  })
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const words = this.tagName === "SPAN" ? (this.textContent?.trim() ?? "") : ""
+    const stacked = this.closest("form")?.classList.contains("flex-wrap") ?? false
+    const width =
+      this.tagName === "FORM"
+        ? box
+        : this.tagName === "TEXTAREA"
+          ? stacked
+            ? box
+            : 170
+          : this.tagName === "BUTTON"
+            ? 44
+            : this.tagName === "SPAN"
+              ? words
+                ? words.length * 8 + 24
+                : 44
+              : 44
+    const height = this.tagName === "FORM" ? (stacked ? 88 : 44) : 44
+    const top =
+      this.tagName === "TEXTAREA"
+        ? 4
+        : this.tagName === "BUTTON" || this.tagName === "SPAN"
+          ? stacked
+            ? 52
+            : 4
+          : 0
+    const left =
+      this.tagName === "TEXTAREA"
+        ? stacked
+          ? 4
+          : 121
+        : this.classList.contains("ml-auto")
+          ? 310
+          : 4
+    return {
+      width,
+      height,
+      top,
+      left,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON() {},
+    } as DOMRect
+  }
+  return () => {
+    if (wasWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", wasWidth)
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    if (wasRect) Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", wasRect)
+    else delete (HTMLElement.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect
+  }
+}
+
+async function type(text: string) {
+  const input = find("form textarea") as HTMLTextAreaElement
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+    set?.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await settle()
+}
+
+/** Fires every live ResizeObserver, as a browser does when a watched box changes size. */
+function reportResize() {
+  const watchers = (globalThis as unknown as { __resizeObservers: { report: () => void }[] })
+    .__resizeObservers
+  for (const one of watchers) one.report()
+}
+
+/** Records Web Animations instead of running them, since jsdom has no animation clock. */
+function withAnimations() {
+  const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate")
+  const calls: { el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions }[] = []
+  const animate = function (
+    this: HTMLElement,
+    frames: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ) {
+    calls.push({
+      el: this,
+      frames: Array.isArray(frames) ? (frames as Keyframe[]) : [],
+      timing: typeof options === "number" ? { duration: options } : (options ?? {}),
+    })
+    return { cancel() {}, finished: Promise.resolve() } as unknown as Animation
+  }
+  Object.defineProperty(HTMLElement.prototype, "animate", {
+    configurable: true,
+    writable: true,
+    value: animate,
+  })
+  return {
+    calls,
+    restore() {
+      if (was) Object.defineProperty(HTMLElement.prototype, "animate", was)
+      else delete (HTMLElement.prototype as { animate?: unknown }).animate
+    },
+  }
+}
+
+function Box({ start = "" }: { start?: string }) {
+  const [value, setValue] = useState(start)
+  return (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value={value}
+        onChange={setValue}
+        tools={<ModePill inBox mode="auto" />}
+      />
+    </HubScope>
+  )
+}
+
+function ModeBox({ start, mode }: { start: string; mode: Mode }) {
+  const [value, setValue] = useState(start)
+  const [now, setNow] = useState(mode)
+  return (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value={value}
+        onChange={setValue}
+        tools={<ModePill inBox mode={now} />}
+      />
+      <button type="button" onClick={() => setNow(now === "edits" ? "auto" : "edits")}>
+        switch mode
+      </button>
+    </HubScope>
+  )
+}
+
+test("words that outgrow the controls' row move above them and keep focus", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<Box />, async () => {
+      const form = () => find("form") as HTMLFormElement
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus()
+      assert.equal(document.activeElement, field)
+      assert.ok(!field.classList.contains("order-first"), "short words sit beside the controls")
+      await type("x".repeat(30))
+      assert.ok(form().classList.contains("flex-wrap"), "the row wraps")
+      assert.ok(field.classList.contains("order-first"), "long words take the line above")
+      assert.ok(field.classList.contains("w-full"), "and grow across it")
+      assert.equal(find("form textarea"), field, "the textarea is not remounted")
+      assert.equal(document.activeElement, field, "and keeps focus")
+      const end = form().lastElementChild as HTMLElement
+      assert.ok(end.classList.contains("ml-auto"), "Send is pushed past the empty gap")
+      assert.ok(end.querySelector('[aria-label="Send"]'), "Send stays below")
+      assert.ok(
+        form().querySelector('[aria-label="Change mode: Auto"]'),
+        "the mode pill stays below",
+      )
+      await type("short")
+      assert.ok(!field.classList.contains("order-first"), "short words return beside the controls")
+      assert.equal(find("form textarea"), field, "the same field returns inline")
+      assert.equal(document.activeElement, field, "and keeps focus there too")
+    })
+  } finally {
+    back()
+  }
+})
+
+test("a line break keeps the words above the controls", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<Box />, async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus()
+      await type("a\nb")
+      assert.ok(field.classList.contains("order-first"))
+      assert.equal(find("form textarea"), field)
+      assert.equal(document.activeElement, field)
+    })
+  } finally {
+    back()
+  }
+})
+
+test("a control that changes width lets words that now fit return beside it", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<ModeBox start={"x".repeat(20)} mode="edits" />, async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus()
+      assert.ok(field.classList.contains("order-first"), "the wider mode pill leaves less room")
+      await click(
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "switch mode") ??
+          null,
+      )
+      await act(async () => reportResize())
+      await settle()
+      assert.ok(
+        !field.classList.contains("order-first"),
+        "the narrower pill gives the words their room back",
+      )
+      assert.equal(document.activeElement, field)
+    })
+  } finally {
+    back()
+  }
+})
+
+test("the mode pill sits clear of + and the words", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<Box />, async () => {
+      const pill = find('[aria-label="Change mode: Auto"]')
+      const wrap = pill?.parentElement
+      assert.ok(wrap?.classList.contains("ml-1"), "space on the left of the pill")
+      assert.ok(wrap?.classList.contains("mr-2"), "space between the pill and the words")
+      assert.equal(find('[aria-label="Add a photo, file or skill"]')?.nextElementSibling, wrap)
+    })
+  } finally {
+    back()
+  }
+})
+
+test("the move to the line above animates the box and controls, unless motion is reduced", async () => {
+  const back = withLayout(360)
+  const anim = withAnimations()
+  const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  try {
+    await mount(<Box />, async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      const form = find("form") as HTMLFormElement
+      await type("x".repeat(30))
+      assert.ok(field.classList.contains("order-first"))
+      assert.equal(anim.calls.length, 5, "the box, the field and its three controls animate")
+      const formCall = anim.calls.find((one) => one.el === form)
+      assert.equal(formCall?.frames[0].height, "44px", "the box starts at its old height")
+      assert.equal(formCall?.frames[1].height, "88px", "and ends at its new one")
+      const fieldCall = anim.calls.find((one) => one.el === field)
+      assert.equal(fieldCall?.frames[0].width, "170px", "the field starts in its room")
+      assert.equal(fieldCall?.frames[1].width, "360px", "and grows across the box")
+      assert.equal(fieldCall?.frames[0].transform, "translate(117px, 0px)", "and slides home")
+      const plus = anim.calls.find(
+        (one) => one.el.getAttribute("aria-label") === "Add a photo, file or skill",
+      )
+      assert.equal(plus?.frames[0].transform, "translate(0px, -48px)", "the controls step down")
+      for (const one of anim.calls)
+        assert.equal(one.timing.easing, "cubic-bezier(0.22, 1, 0.36, 1)")
+      ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+      anim.calls.length = 0
+      await type("short")
+      assert.equal(anim.calls.length, 0, "reduced motion snaps without animating")
+      assert.ok(!field.classList.contains("order-first"))
+    })
+  } finally {
+    if (wasReduced === undefined)
+      delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+    anim.restore()
+    back()
+  }
+})
+
+test("every row the composer's picker detects wears the bot's accent", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <PickMenu
+        label="Point at a thread or a bot"
+        items={[
+          { key: "skill:plan", name: "plan", sub: "Plans the work first", icon: SparklesIcon },
+          { key: "bot:scout", name: "Scout", sub: "Bot", icon: BotIcon },
+        ]}
+        onPick={() => {}}
+      />
+    </HubScope>,
+    async () => {
+      const rows = [...document.querySelectorAll('[role="option"]')]
+      assert.equal(rows.length, 2)
+      for (const row of rows) {
+        const name = row.querySelector(".font-semibold")
+        assert.ok(name, "a row's name is semibold")
+        assert.ok(name.classList.contains("text-(--hub-fg)"), "and wears the bot's accent")
+      }
+    },
+  )
+})
