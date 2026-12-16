@@ -1,5 +1,5 @@
 /**
- * A command, whole: where it ran, what ran and everything it printed. In a reply's work a command is
+ * A command, whole: what ran and everything it printed, with where it ran under its title. In a reply's work a command is
  * a card of a set height, a peek at its first line and its last lines of output; one tap opens it
  * here, in the Previewer's frame: a sheet on a phone that leaves the top of the chat showing, a panel
  * at the right edge from 1024 px.
@@ -57,18 +57,21 @@ export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">Terminal</p>
-          <p className="truncate text-xs text-muted-foreground">{step.t}</p>
+          {step.dir ? (
+            // The folder it ran in, cut from the start so its last folders stay in view.
+            <p
+              title={step.dir}
+              className="truncate text-left font-mono text-xs text-muted-foreground [direction:rtl]"
+            >
+              {`\u200e${step.dir}\u200e`}
+            </p>
+          ) : (
+            <p className="truncate text-xs text-muted-foreground">{step.t}</p>
+          )}
         </div>
         <RoundButton label="Close" onClick={onClose} icon={XIcon} />
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-[max(1.25rem,var(--safe-bottom))]">
-        {step.dir && (
-          <Part title="Working directory">
-            <p className="m-0 font-mono text-[13px] leading-5 break-all text-muted-foreground">
-              {step.dir}
-            </p>
-          </Part>
-        )}
         {step.input && (
           <Part title="Command" count={lines.length}>
             <CommandText lines={lines} />
@@ -111,7 +114,7 @@ export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }
   )
 }
 
-/** One of the panel's three parts: its name, how many lines it holds, then the part itself. */
+/** One of the panel's parts: its name, how many lines it holds, then the part itself. */
 function Part({
   title,
   count,

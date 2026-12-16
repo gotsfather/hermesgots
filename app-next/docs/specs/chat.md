@@ -31,7 +31,7 @@ unlike its line here fails the tests.
 - **A long command** · `command` · New in the app
   A command many lines long keeps to a set height: its first line, how many more it runs to, and the last 5 lines it printed. One tap opens it whole.
 - **The whole command** · `call` · New in the app · phone
-  The command opens beside the chat, as a file does, in three parts: Working directory, Command and Output. The working directory is the one the call was given, so it shows only when Hermes was given one.
+  The command opens beside the chat, as a file does, in two parts: Command and Output. Under its title sits the working directory the call was given, or “Ran a command” when Hermes was given none.
 - **The whole command** · `call` · New in the app · desktop
   From 1024 px it is a panel at the right edge, with the chat still there to its left.
 
@@ -71,7 +71,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Work block: folded, an unboxed 48 px line with the last step’s mark in a 40 px column. Open, steps hang on a 2 px rail, 14 px apart, each with a 28 px mark holding a 16 px icon, as icons are elsewhere in the app.
 - An edit's diff stops at a set height and scrolls inside, with no Show all. Long lines wrap; nothing scrolls sideways.
 - A command's card keeps a set height however long the command or its output: “$” and the command's first line in bold, “+N lines” for the rest of it, then its last 5 lines of output in plain weight, each cut to one line, with how many came before. Nothing scrolls inside it.
-- One tap opens the whole command beside the chat, in the Previewer's frame: a sheet on a phone, a 460 px panel from 1024 px. It reads Working directory, Command and Output. The command is bold on the terminal's dark, and on a phone stops at 6 lines with Show all; the output is plain, each line numbered, and its exit code sits beside Output when it failed. Long lines wrap; nothing scrolls sideways.
+- One tap opens the whole command beside the chat, in the Previewer's frame: a sheet on a phone, a 460 px panel from 1024 px. Its title is Terminal, with the working directory under it in mono, cut from the start when long; then Command and Output. The command is bold on the terminal's dark, and on a phone stops at 6 lines with Show all; the output is plain, each line numbered, and its exit code sits beside Output when it failed. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
 

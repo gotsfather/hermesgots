@@ -74,15 +74,21 @@ test("with no panel to open, a tap opens the card in place", async () => {
   })
 })
 
-test("a tap opens the whole command beside the chat, in three parts", async () => {
+test("a tap opens the whole command beside the chat, its folder under the title", async () => {
   await drawn(<Host />, async (container) => {
     await act(async () => card(container).click())
     await settle()
     const panel = container.querySelector('[role="dialog"][aria-label="Terminal"]')
     assert.ok(panel, "the panel opens")
     const parts = [...panel.querySelectorAll("h3 > span:first-child")].map((h) => h.textContent)
-    assert.deepEqual(parts, ["Working directory", "Command · 3 lines", "Output · 30 lines"])
-    assert.match(panel.textContent ?? "", /\/opt\/data\/projects\/gots/)
+    assert.deepEqual(parts, ["Command · 3 lines", "Output · 30 lines"])
+    const sub = panel.querySelector("header p[title]")
+    assert.equal(
+      sub?.getAttribute("title"),
+      "/opt/data/projects/gots",
+      "the folder sits under the title",
+    )
+    assert.doesNotMatch(panel.textContent ?? "", /Ran a command/)
     assert.match(panel.textContent ?? "", /Exit 1/)
     const out = [...panel.querySelectorAll('[aria-label="Output"] > span')]
     assert.equal(out.length, 30)
