@@ -50,7 +50,11 @@ export function ThreadBar({
           phone ? "pt-[calc(var(--safe-top)+8px)]" : "pt-3",
         )}
       >
-        <FloatButton aria-label={`Back to ${backTo}`} onClick={onBack} className="pointer-events-auto">
+        <FloatButton
+          aria-label={`Back to ${backTo}`}
+          onClick={onBack}
+          className="pointer-events-auto"
+        >
           <ArrowLeftIcon />
         </FloatButton>
         <div className="pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md">

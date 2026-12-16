@@ -435,7 +435,9 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
+      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+        {children}
+      </div>
       <SidebarFoot workshop={workshop} you={you} collapse onCollapse={onCollapse} />
     </aside>
   )

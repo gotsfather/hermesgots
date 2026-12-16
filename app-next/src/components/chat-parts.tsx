@@ -1,7 +1,7 @@
 /**
  * The pieces a chat log is made of in the redesign. Most are today's: the bot's words, your bubbles
- * with their queued and failed states, the work block with its steps (`work-row.tsx`), the helper
- * card. What is new is their shape: your bubbles cap at 290 px on a phone (two thirds of the column wider) with 22 px corners, and the work block
+ * with their queued and failed states, the work block with its steps (`work-row.tsx`), the
+ * sub-agent card. What is new is their shape: your bubbles cap at 290 px on a phone (two thirds of the column wider) with 22 px corners, and the work block
  * is a hairline so it reads quieter than the answer.
  */
 import {
@@ -71,7 +71,10 @@ export function MyBubble({
       {files?.map((name, at) => (
         <span
           key={`${name}-${at}`}
-          className={cn("inline-flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium", cap)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium",
+            cap,
+          )}
         >
           <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">{name}</span>
@@ -159,7 +162,7 @@ export type { Step }
 
 export { WorkRow } from "./work-row"
 
-/** A helper's own work (today's subagent), or a thread made from a message: a card that opens it. */
+/** A sub-agent's own work, or a thread made from a message: a card that opens it. */
 export function ThreadCard({
   title,
   sub,
