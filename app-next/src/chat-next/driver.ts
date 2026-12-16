@@ -411,7 +411,12 @@ export class ChatDriver {
    * own line after it).
    */
   private body(session: string, input: string, instructions = PLAN_HINT): Record<string, unknown> {
-    return { session_id: session, input, instructions, ...pickFields(this.pick) }
+    return {
+      session_id: session,
+      input: [{ role: "user", content: input }],
+      instructions,
+      ...pickFields(this.pick),
+    }
   }
 
   /**

@@ -243,17 +243,6 @@ export async function readNewest(
   }
 }
 
-/** Starts a turn on the host; it carries on without us, so the run's id is all there is to keep. */
-export function startRun(
-  connection: Connection,
-  session: string,
-  input: string,
-  key: string,
-  posting: Posting = {},
-): Promise<string> {
-  return postRun(connection, { session_id: session, input }, key, posting)
-}
-
 /**
  * Starts a turn from a whole `POST /v1/runs` body, as the app builds one. `key` is the request's
  * `Idempotency-Key`, so a retried post answers the run it already started — which is what makes a

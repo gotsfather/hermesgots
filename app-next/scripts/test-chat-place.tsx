@@ -95,6 +95,10 @@ function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as u
     if (method === "POST" && /\/sessions\/[^/]+\/queue$/.test(url)) {
       const sent = JSON.parse(String(init?.body))
       bodies.queue = sent
+      // The plugin's outbox.add requires the run body's input to be a non-empty message list.
+      const input = (sent.body as { input?: unknown } | undefined)?.input
+      if (!Array.isArray(input) || !input.length)
+        return json({ error: { message: "body.input must hold the message" } }, 400)
       return json({ item: { id: "i1", text: sent.text, attachments: [] } })
     }
     if (method === "POST" && /\/queue\/i1\/steer$/.test(url)) {
@@ -374,7 +378,9 @@ test("a message sent while the bot works waits as next, or goes into the reply r
     assert.ok(find('[aria-label="Send next"]'))
     await submit()
     assert.equal((fake.bodies.queue as { text: string }).text, "And the videos")
-    assert.equal((fake.bodies.queue as { body: { input: string } }).body.input, "And the videos")
+    assert.deepEqual((fake.bodies.queue as { body: { input: unknown } }).body.input, [
+      { role: "user", content: "And the videos" },
+    ])
     assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
     await type("Skip the screenshots")
     await click(button("Right now"))
@@ -448,8 +454,9 @@ test("a file picked from + is saved on the host and named in the message", async
     await type("Summarise this")
     await submit()
     assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
-    assert.match(String(sent?.input), /Summarise this\n<attachment name="notes\.txt"/)
-    assert.match(String(sent?.input), /path="\/uploads\/notes\.txt"/)
+    const sentInput = ((sent?.input as { content: string }[] | undefined) ?? [])[0]?.content ?? ""
+    assert.match(String(sentInput), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sentInput), /path="\/uploads\/notes\.txt"/)
     assert.match(log(), /notes\.txt/, "your bubble names the file")
   })
   await db.conversations.clear()
