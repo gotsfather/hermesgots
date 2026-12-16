@@ -130,28 +130,16 @@ export function HomeTitle({
   )
 }
 
-/** The way back from one project, session or routine to its home, named on a wide screen. */
-export function BackButton({
-  to,
-  wide,
-  onClick,
-}: {
-  to: string
-  wide: boolean
-  onClick?: () => void
-}) {
+/** The way back from one project, session or routine to its home: the arrow alone, everywhere. */
+export function BackButton({ to, onClick }: { to: string; onClick?: () => void }) {
   return (
     <button
       type="button"
       aria-label={`Back to ${to}`}
       onClick={onClick}
-      className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full text-sm font-medium hover:bg-accent",
-        wide ? "pr-3.5 pl-2" : "w-11 justify-center",
-      )}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >
       <ArrowLeftIcon aria-hidden className="size-5" />
-      {wide && to}
     </button>
   )
 }

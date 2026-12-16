@@ -225,6 +225,8 @@ function BotHubFor({
     new Promise<void>((resolve) => {
       landed.current = resolve
       void navigate(-1)
+      // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
+      setTimeout(resolve, 600)
     })
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /**
@@ -614,9 +616,14 @@ function BotHubFor({
       page !== "shelf"
     )
       boardPushed.current = false
+  }, [page])
+  // A step back has drawn the page under it once the address moved, whether or not the page did:
+  // from a board's item back to its board the page stays, and a slide waiting on the page alone held
+  // the screen until the browser gave up on it, seconds later.
+  useEffect(() => {
     landed.current?.()
     landed.current = undefined
-  }, [page])
+  }, [location.key])
 
   const others = needYou(bots, bot.id).length
   const place = isPlace(page) ? page : null

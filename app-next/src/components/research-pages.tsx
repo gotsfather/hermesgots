@@ -244,7 +244,7 @@ export function MissionPage({
   return (
     <div className="flex min-h-full flex-col">
       <header className="flex h-[68px] shrink-0 items-center gap-2.5 border-b border-border bg-background px-3">
-        <BackButton to="Research" wide={wide} onClick={onBack} />
+        <BackButton to="Research" onClick={onBack} />
         <button
           type="button"
           aria-label={`${bot.name}’s profile`}
