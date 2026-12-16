@@ -633,7 +633,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     <MissionPage
       m={xm}
       c={xc}
-      who=""
       coin={bot}
       view={{
         tab,

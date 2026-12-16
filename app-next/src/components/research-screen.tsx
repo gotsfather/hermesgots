@@ -13,6 +13,7 @@ import { BOTS, botById } from "./bots"
 import { HomeTitle, PageFrame, PhoneTop, PillButton, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
+import { HubScope } from "./hub-scope"
 import { AskCard, LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
 import {
   MissionPage,
@@ -65,6 +66,7 @@ export type ResearchStart =
   | "failed"
   | "empty"
   | "super"
+  | "shared"
 
 /** The mission each moment opens on. */
 const OPEN: Partial<Record<ResearchStart, string>> = {
@@ -74,6 +76,7 @@ const OPEN: Partial<Record<ResearchStart, string>> = {
   guide: "r1",
   quiz: "r1",
   compare: "r2",
+  shared: "r2",
   verify: "r3",
   visit: "r4",
   review: "r5",
@@ -491,7 +494,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
     <MissionPage
       m={m}
       c={content(m)}
-      who={tag(m)}
+      shared={start === "shared" ? { left: "Expires in 3 days" } : undefined}
       view={{
         tab,
         revs: revs[m.id] ?? [],
@@ -596,6 +599,15 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   )
 
   const reading = working.some((x) => x.stage === "reading")
+  // A shared link's page: the same page with no app around it.
+  if (start === "shared" && page)
+    return (
+      <HubScope bot={BOTS[0]} className="relative size-full bg-background text-foreground">
+        <div className="size-full overflow-y-auto">{page}</div>
+        {over}
+        {toast && <Toast>{toast}</Toast>}
+      </HubScope>
+    )
   return (
     <PageFrame
       place="research"

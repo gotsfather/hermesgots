@@ -174,6 +174,74 @@ test("a fact-check's verdict, sides and plain-words change are read", () => {
   assert.deepEqual(c.secs, [["What would change this", [["A bigger study.", ""]]]])
 })
 
+test("a comparison keeps every score's reason, the weights, the totals and each side's answer", () => {
+  const m = missionOf(
+    row({
+      type: "compare",
+      ledger: LEDGER,
+      options: [
+        { id: "o1", name: "Cosmos DB" },
+        { id: "o2", name: "Postgres" },
+      ],
+      criteria: [
+        { id: "k1", name: "Cost", weight: 5 },
+        { id: "k2", name: "Works offline", weight: 2 },
+      ],
+      decision: {
+        ranking: [
+          { option: "o2", total: 81, ruled_out: false, thin: [] },
+          { option: "o1", total: 78, ruled_out: false, thin: ["k2"] },
+        ],
+        leader: "o2",
+        close: false,
+      },
+      outputs: {
+        memo: {
+          options: [
+            { id: "o1", name: "Cosmos DB", case: ["Managed.", "Billed."], rebuttal: ["Costs add up."] },
+            { id: "o2", name: "Postgres", case: [[{ text: "Free.", cites: ["c1"] }]], rebuttal: [] },
+          ],
+          scores: {
+            o1: {
+              k1: { score: 3, reason: "Bills monthly.", claims: ["c2"], flagged: false },
+              k2: { score: 6, reason: "", claims: [], flagged: true },
+            },
+            o2: { k1: { score: 9, reason: "Free.", claims: ["c1", "c2"], flagged: false } },
+          },
+          ruled_out: [{ option: "o1", criterion: "k2", claim: "c2" }],
+          verdict: ["Postgres.", "Cosmos DB costs more."],
+          flip: ["If money is no object."],
+        },
+      },
+    }),
+  )
+  const memo = contentOf(m, NOW).memo
+  assert.deepEqual(memo.opts, ["Postgres", "Cosmos DB"])
+  assert.deepEqual(memo.totals, [81, 78])
+  assert.equal(memo.best, 0)
+  // A ruled-out option can't be the close call, and the host gives no margin without a second.
+  assert.equal(memo.close, -1)
+  assert.equal("margin" in memo, false)
+  assert.deepEqual(
+    memo.rows.map((r) => [r.name, r.weight]),
+    [
+      ["Cost", 5],
+      ["Works offline", 2],
+    ],
+  )
+  assert.deepEqual(memo.rows[0].cells[0], { score: 9, why: [["Free.", "c1", ["c2"]]], thin: false })
+  assert.deepEqual(memo.rows[0].cells[1], { score: 3, why: [["Bills monthly.", "c2"]], thin: false })
+  assert.deepEqual(memo.rows[1].cells[0], { score: null, why: [], thin: true })
+  assert.deepEqual(memo.rows[1].cells[1], { score: 6, why: [], thin: true })
+  assert.deepEqual(memo.out, [{ option: 1, row: 1, claim: "c2" }])
+  assert.deepEqual(memo.verdict, [[["Postgres.", ""]], [["Cosmos DB costs more.", ""]]])
+  assert.deepEqual(memo.cases[1], {
+    name: "Cosmos DB",
+    case: [[["Managed.", ""]], [["Billed.", ""]]],
+    answer: [[["Costs add up.", ""]]],
+  })
+})
+
 test("Missed something? has room for three a round, up to twelve sections", () => {
   assert.equal(missedRoom(missionOf(row())), 3)
   assert.equal(missedRoom(missionOf(row({ outline: Array(11).fill("x") }))), 1)

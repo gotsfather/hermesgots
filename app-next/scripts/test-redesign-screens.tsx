@@ -173,6 +173,8 @@ const SAYS = new Map<string, Record<string, string>>([
       failed: "Something went wrong: the web search tool didn’t answer.",
       missed: "Research these",
       share: "Read-only, for anyone with the link",
+      compare: "Close call: 4 points ahead of SQLite + sync",
+      shared: "Shared from Gots",
     },
   ],
   [

@@ -44,7 +44,9 @@ unlike its line here fails the tests.
 ### The answer, in the shape you asked for
 
 - **Compare and decide** · `compare` · New in the app · tablet
-  The pick, a close call when there is one, and every option scored against what matters. Today’s memo has the same scores, leader and close call.
+  The pick with its total out of 100 and how close the call was, then one table of every score out of 10 with how much each thing matters and the totals. Tap a score for the judge’s reason and its claim; a score with no claim behind it says so. Then what would change the pick, and each side’s case with its answer to the others, folded. The host sends all of it today; the app used to drop the reasons, weights and totals and run each case into its answer.
+- **A shared link** · `shared` · Future · phone
+  The same page with no app around it: a strip saying where it came from and how long the link lasts, the title and its facts, the answer, the sources and Made with Gots. Links still open today’s share page until the new app has its own.
 - **Verify a claim** · `verify` · New in the app · tablet
   The verdict in one word, then what speaks for it and against it. The verdict labels are today’s; the for and against layout is new.
 
@@ -86,12 +88,12 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Kind chips: 36 px. The three coming soon are outlined and say Soon.
 - Needs you cards: a blue ring, the brief or the outline inside, and 44 px buttons.
 - Claim numbers: 22 px chips in JetBrains Mono, right after the sentence they back.
-- Compare scores: five dots per option, the pick in purple.
+- Compare scores: out of 10 with a bar under each, the pick’s column in purple, the selected score ringed, totals out of 100 in the last row.
 
 ### One mission, top to bottom
 
-- Header: back to Research, the bot’s face, the title, when and how many sources, Share and More.
-- The kind, the title and the question you asked.
+- Header: back to Research, the bot’s face, Share and More. The title shows in it only once the page’s own title has scrolled away.
+- The kind, the title, then one line of facts: the bot, when, how deep, how many sources (a link to them all) and how many claims. Each is said once; the sources card gives no count of its own. Until it’s finished, the question you asked shows under the facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections, each sentence with its claim number. A guide has Guide, Quiz and Glossary tabs.
 - Beside it: sources, Missed something? and the versions.
