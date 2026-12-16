@@ -1,6 +1,6 @@
 /**
- * What the sidebar and the phone's menu list for Hermes: each place's live line, Today's threads by
- * what you do next, and Workshop. Every line is one the app can already fill from the host.
+ * What the sidebar and the phone's menu list for Hermes: each place's live line, this bot's threads
+ * and Workshop. Every line is one the app can already fill from the host.
  */
 import {
   CodeXmlIcon,

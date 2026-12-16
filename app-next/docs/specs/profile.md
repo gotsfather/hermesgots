@@ -1,6 +1,6 @@
 # The bot profile, in full
 
-Where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Threads’ “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ProfileScreen` in `src/components/profile-screen.tsx`
 - **Stories:** `Redesign/Screens/Bot profile` in `src/components/redesign-screen-profile.stories.tsx`
@@ -79,7 +79,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What moved where
 
 - Threads tab: now the Threads place, one tap from anywhere in the bot.
-- Approvals tab: now Threads Today’s “Needs you” group, with the same wait text. The “Right now” tile counts them here.
+- Approvals tab: now Threads’ “Needs you” group, with the same wait text. The “Right now” tile counts them here.
 - Mute notifications: still in ⋯ (a sheet below a desktop, a menu under it on a desktop), and now
   also a switch in Notifications.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.

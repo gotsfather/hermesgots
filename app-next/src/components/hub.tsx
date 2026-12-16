@@ -63,7 +63,7 @@ interface FrameProps {
   noSearch?: boolean
   noThreads?: boolean
   noProfile?: boolean
-  /** A real bot's threads, for the sidebar's Today and All; the mock's lists without them. */
+  /** A real bot's threads, for the sidebar's one list; the mock's lists without them. */
   threads?: SideThreads
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
   workshop?: WorkshopProps | false

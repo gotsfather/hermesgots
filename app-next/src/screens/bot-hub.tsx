@@ -980,8 +980,8 @@ function readFolded(): Partial<Record<Device, boolean>> {
 /**
  * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
  * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
- * foot above you. Pinned and
- * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ * foot above you. The threads list joins it with Threads. It slides in from the left over a dimmed
+ * screen, and out again.
  */
 function Drawer({
   bot,
@@ -1001,7 +1001,7 @@ function Drawer({
   places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
-  /** Pinned and recent threads, under search. */
+  /** The threads list, under search. */
   threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps

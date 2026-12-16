@@ -75,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Pinned: your pins, in a band of their own. Pins stay pinned across the app and at most five. A pinned thread that waits on you stays here.
 - Needs you: every other thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
 - Recents: the rest, newest first. A running thread stays in its place with today’s spinner and a status line, like “2 sub-agents at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
-- Pills: All, Unread, Archived, Chats and Rooms as on today’s chat list, plus Code for sessions (new). A pill keeps the same three groups over the rows it keeps.
+- Pills: All, Unread, Archived, Chats and Rooms as on today’s chat list, plus Code for sessions (new). A pill keeps the same three groups over the rows it keeps; Archived is one plain list, with no pins and no wait asking you now.
 - Resolved and archived sessions leave this list, as they do today; archived ones wait under Archived.
 - Routines are not listed here: they are on the profile’s Upcoming tab and in Routines.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
