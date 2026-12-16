@@ -44,6 +44,8 @@ export type ChatRow =
     }
   /** A sub-agent's card; `agent` is its own session on the host, once the host has listed it. */
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
+  /** The host compacted the conversation here; the rows above are summarised in what follows. */
+  | { k: "compaction"; id: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
   /** A message the plugin holds until the reply is over. */
@@ -230,6 +232,9 @@ export function chatRows({
         const helpers = turnCards[index] ?? []
         if (helpers.length) flush()
         for (const [i, card] of helpers.entries()) rows.push(helperRow(`${key}-h${i}`, card))
+      } else if (part.kind === "compaction") {
+        flush()
+        rows.push({ k: "compaction", id: key })
       } else if (part.kind === "steer" && part.text.trim()) {
         flush()
         rows.push({ k: "me", id: key, t: part.text })
@@ -266,7 +271,36 @@ export function chatRows({
       t: item.text,
       ...(item.pending ? { pending: true } : {}),
     })
-  return rows
+  return keepDividers(rows)
+}
+
+/**
+ * A compaction divider stands between two drawn messages, and one stands in a gap. A divider with
+ * nothing drawn above or below it is dropped; two in one gap keep the first.
+ */
+function keepDividers(rows: ChatRow[]): ChatRow[] {
+  const side = (row: ChatRow) => row.k === "me" || row.k === "bot" || row.k === "work"
+  const before: number[] = []
+  let last = -1
+  rows.forEach((row, at) => {
+    before[at] = last
+    if (side(row)) last = at
+  })
+  const after: number[] = []
+  last = -1
+  for (let at = rows.length - 1; at >= 0; at--) {
+    after[at] = last
+    if (side(rows[at])) last = at
+  }
+  const gaps = new Set<string>()
+  return rows.filter((row, at) => {
+    if (row.k !== "compaction") return true
+    if (before[at] < 0 || after[at] < 0) return false
+    const gap = `${before[at]}:${after[at]}`
+    if (gaps.has(gap)) return false
+    gaps.add(gap)
+    return true
+  })
 }
 
 /**
