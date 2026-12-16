@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search, and the same Today and All threads switch sits under it. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,9 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
+  The sidebar minus the places: the bot card, search for this bot, Today or All threads with this bot’s threads, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
+- **The menu on All threads** · `open-all` · New in the app · phone
+  The same drawer on All threads: Pinned and Recent with this bot’s threads, still above the pinned four.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.
 
@@ -58,7 +60,7 @@ unlike its line here fails the tests.
 - **A super agent** · `desktop-super` · Future · desktop
   Everyone on the card, and each thread wears the face of the bot doing it. The host can’t combine bots’ hubs yet.
 - **The same, on a phone** · `phone-super` · Future · phone
-  Pinned and recent work from every bot, each row with its bot’s face.
+  Work from every bot, pinned first and newest next, each row with its bot’s face.
 
 ## Rules
 
@@ -77,7 +79,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: “1 needs you”, a count, Reading, Record.
-- Today or All threads, grouped by what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. On a phone these live in Threads.
+- Today or All threads, grouped by what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. The phone drawer draws the same switch and groups.
 - Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
 
 ### What’s already in the app

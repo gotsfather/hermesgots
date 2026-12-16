@@ -358,6 +358,115 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
   await db.profiles.clear()
 })
 
+test("the phone menu draws the Today and All threads switch and groups like the web sidebar", async () => {
+  const now = Date.now()
+  const today = now - 60_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const archived = Array.from({ length: 6 }, (_, i) =>
+    chat(`done${i + 1}`, {
+      title: `Done row ${i + 1}`,
+      archived: true,
+      archivedAt: today + i,
+      createdAt: now - 120_000,
+      updatedAt: now - 240_000,
+    }),
+  )
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal", updatedAt: today }),
+    ...archived,
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      const pill = menu()?.querySelector('[role="tablist"][aria-label="Which threads"]')
+      assert.ok(pill, "the drawer draws the shared Today / All threads switch")
+      const tabs = [...(pill?.querySelectorAll('button[role="tab"]') ?? [])]
+      assert.deepEqual(
+        tabs.map((b) => b.textContent),
+        ["Today", "All threads"],
+      )
+      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Today opens first")
+      assert.doesNotMatch(menu()?.textContent ?? "", /Pinned and recent/, "the flat list is gone")
+      await until(
+        () =>
+          /Car insurance renewal/.test(
+            menu()?.querySelector('section[aria-label="Idle"]')?.textContent ?? "",
+          ),
+        "today's live thread is in Idle",
+      )
+      const done = () => menu()?.querySelector('section[aria-label="Done"]')?.textContent ?? ""
+      assert.equal(
+        menu()?.querySelector('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
+        "Done6",
+        "the Done heading counts every closed row",
+      )
+      assert.doesNotMatch(done(), /Done row 1/, "the sixth closed row waits behind Show more")
+      const show = [...(menu()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Show more",
+      )
+      await click(show ?? null)
+      assert.match(done(), /Done row 1/, "Show more reveals the oldest closed row")
+      await click(tabs[1] ?? null)
+      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "All threads is selected")
+      const recent = () => menu()?.querySelector('section[aria-label="Recent"]')?.textContent ?? ""
+      assert.match(recent(), /Car insurance renewal/, "All lists this bot's recent threads")
+      assert.doesNotMatch(recent(), /Done row 1/, "closed threads stay out of All")
+
+      const row = [...(menu()?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("Car insurance renewal"),
+      )
+      await click(row ?? null)
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "a drawer row opens it")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the phone menu opens on All with no switch when nothing is for today", async () => {
+  const lastWeek = Date.now() - 6 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("trip", {
+      title: "Trip to Lisbon",
+      createdAt: lastWeek - 60_000,
+      updatedAt: lastWeek,
+    }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      assert.equal(
+        menu()?.querySelector('[role="tablist"][aria-label="Which threads"]'),
+        null,
+        "no Today and All switch",
+      )
+      assert.ok(menu()?.querySelector('section[aria-label="Recent"]'), "All is showing")
+      assert.equal(menu()?.querySelector('section[aria-label="Idle"]'), null, "not Today")
+      assert.match(menu()?.textContent ?? "", /Trip to Lisbon/, "with the bot's thread")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
   const now = Date.now()
   const today = now - 60_000

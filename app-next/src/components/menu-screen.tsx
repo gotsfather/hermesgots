@@ -14,7 +14,7 @@ import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { HubScope } from "./hub-scope"
-import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY_LINES, PLACE_LINES, TODAY, type SideGroup } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
 import { sidebarOnly, type Place } from "./places"
 import { useDevice, type Device } from "./responsive"
@@ -27,11 +27,13 @@ import {
   SearchAnywhere,
   SidebarFoot,
   ThreadGroups,
+  ViewSwitch,
 } from "./sidebar"
 
 export type MenuStart =
   | "closed"
   | "open"
+  | "open-all"
   | "settings"
   | "full"
   | "all"
@@ -45,6 +47,15 @@ export type MenuStart =
   | "phone-super"
 
 const hermes = BOTS[0]
+
+/** The phone drawer's All threads: pinned threads first, then the recent ones, as the real list draws them. */
+const PHONE_ALL: SideGroup[] = (() => {
+  const rows = TODAY.flatMap((g) => g.rows)
+  return [
+    { name: "Pinned", rows: rows.slice(0, 2) },
+    { name: "Recent", rows: rows.slice(2) },
+  ]
+})()
 
 /** The chat behind every frame, so the menu is seen over the place it opens from. */
 function ChatColumn({ bot }: { bot: Bot }) {
@@ -66,6 +77,7 @@ function ChatColumn({ bot }: { bot: Bot }) {
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
   open: "phone",
+  "open-all": "phone",
   settings: "phone",
   "phone-super": "phone",
   rail: "tablet",
@@ -91,6 +103,7 @@ const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
 const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   closed: "full",
   open: "full",
+  "open-all": "all",
   settings: "full",
   "phone-super": "desktop-super",
 }
@@ -109,6 +122,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
 
 function PhoneMenu({ start }: { start: MenuStart }) {
   const [open, setOpen] = useState(start !== "closed")
+  const [view, setView] = useState<"today" | "all">(start === "open-all" ? "all" : "today")
   const superAgent = start === "phone-super"
   return (
     <Hub
@@ -139,13 +153,9 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                     <BotCard bot={hermes} others={1} superAgent={superAgent} />
                     <SearchAnywhere bot={hermes} phone />
                     <PlaceList lines={PLACE_LINES} places={sidebarOnly().map((p) => p.id)} />
+                    <ViewSwitch view={view} onView={setView} />
                     <ThreadGroups
-                      groups={[
-                        {
-                          name: "Pinned and recent",
-                          rows: TODAY.flatMap((g) => g.rows).slice(0, 5),
-                        },
-                      ]}
+                      groups={view === "all" ? PHONE_ALL : TODAY}
                       superAgent={superAgent}
                     />
                   </div>
