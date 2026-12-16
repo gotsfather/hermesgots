@@ -1,0 +1,361 @@
+/**
+ * Canvas with a real bot: the host's records read into cards, its builds into versions, the line a
+ * page gets when it asks for libraries this app doesn't carry, the board kept in step with what the
+ * host still has, and the place drawing its home (or saying the host lacks Canvas).
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
+import { pictureStamp } from "@/lib/canvas-widget"
+import { canvasOf, pageOf } from "@/lib/canvas-host"
+import {
+  ageWords,
+  buildView,
+  canvasView,
+  lastEnding,
+  librariesLine,
+  versionsOf,
+} from "@/lib/canvas-view"
+import { db, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+
+import { find, mount, settle } from "./component-kit"
+
+const T = Date.now()
+const RECORD = {
+  id: "c1",
+  title: "Plant log",
+  session_id: "s1",
+  chat_id: "",
+  version: 3,
+  pinned: true,
+  archived: false,
+  vault: false,
+  mark: "leaf",
+  builds: true,
+  foreign: false,
+  at: T - 5 * 60_000,
+  docs_at: 0,
+  has_widget: true,
+  widget: { sizes: ["2x2", "4x2"], default_size: "4x2", refresh_minutes: 0 },
+}
+const BUILDING = {
+  ...RECORD,
+  id: "c2",
+  title: "Run tracker",
+  has_widget: false,
+  widget: null,
+  build: { id: "b9", phase: "waiting", plan: "Add a chart", requests: ["Add a weekly widget"] },
+}
+
+test("a record off the host reads into a card, and a build in flight into its steps", () => {
+  const c = canvasOf(RECORD)
+  assert.ok(c)
+  assert.equal(c.title, "Plant log")
+  assert.deepEqual(c.widget, { sizes: ["2x2", "4x2"], defaultSize: "4x2", refreshMinutes: 0 })
+  const view = canvasView(c, "p1", T)
+  assert.equal(view.age, "5 min ago")
+  assert.deepEqual(view.widget, { sizes: ["2x2", "4x2"], size: "4x2", refresh: 0 })
+  assert.equal(view.build, undefined)
+
+  const b = canvasOf(BUILDING)
+  assert.deepEqual(buildView(b?.build), {
+    phase: "waiting",
+    plan: "Add a chart",
+    ask: "Add a weekly widget",
+    widget: true,
+  })
+  assert.equal(canvasOf({ title: "No id" }), undefined)
+  assert.equal(canvasOf({ id: "x" })?.title, "Untitled")
+  assert.equal(
+    buildView(canvasOf({ ...RECORD, build: { id: "b", phase: "failed" } })?.build),
+    undefined,
+  )
+})
+
+test("a page carries its tools and grants, and only real grants", () => {
+  const page = pageOf({
+    ...RECORD,
+    html: "<p>Hi</p>",
+    tools: ["home.lights", 4],
+    grants: [{ tool: "home.lights", allowed: true, at: 1 }, { allowed: true }],
+    can_undo: true,
+    kept_from: 2,
+  })
+  assert.ok(page)
+  assert.deepEqual(page.tools, ["home.lights"])
+  assert.deepEqual(page.grants, [{ tool: "home.lights", allowed: true, at: 1 }])
+  assert.equal(page.keptFrom, 2)
+})
+
+test("versions are the published builds still kept, newest first, once each", () => {
+  const rows = [
+    { id: "1", phase: "published" as const, requests: ["Make it"], version: 1, at: T - 3e6 },
+    {
+      id: "2",
+      phase: "published" as const,
+      requests: ["Bigger"],
+      summary: "Bigger numbers",
+      flag: "passing",
+      version: 2,
+      at: T - 2e6,
+    },
+    {
+      id: "3",
+      phase: "published" as const,
+      requests: [],
+      version: 3,
+      restoredFrom: 2,
+      at: T - 1e6,
+    },
+    { id: "3b", phase: "published" as const, requests: [], version: 3, at: T - 1e6 },
+    { id: "4", phase: "failed" as const, requests: ["Oops"], at: T },
+  ]
+  assert.deepEqual(
+    versionsOf(rows, 2, T).map((v) => [v.version, v.line, v.checked ?? false]),
+    [
+      [3, "Back to v2", false],
+      [2, "Bigger numbers", true],
+    ],
+  )
+  assert.equal(lastEnding(rows), "The last change failed.")
+  assert.equal(
+    lastEnding([{ id: "5", phase: "stopped", requests: [], at: T }]),
+    "The last change was stopped. Nothing changed.",
+  )
+  assert.equal(lastEnding(rows.slice(0, 2)), undefined)
+})
+
+test("a page that asks for libraries gets one plain line", () => {
+  assert.equal(librariesLine([]), "")
+  assert.equal(
+    librariesLine(["chart", "d3", "leaflet"]),
+    "This page uses charts and maps, which this app doesn’t draw yet. Some parts may be missing.",
+  )
+  assert.equal(
+    librariesLine(["three", "date", "alpine"]),
+    "This page uses 3D, dates and interactive parts, which this app doesn’t draw yet. Some parts may be missing.",
+  )
+})
+
+test("ages read the way a card says them", () => {
+  assert.equal(ageWords(0, T), "")
+  assert.equal(ageWords(T - 10_000, T), "Just now")
+  assert.equal(ageWords(T - 3 * 3_600_000, T), "3 h ago")
+  assert.equal(ageWords(T - 30 * 3_600_000, T), "Yesterday")
+  assert.equal(ageWords(T - 3 * 86_400_000, T), "3 days ago")
+})
+
+test("the board follows the host: a lost widget leaves, a size it no longer allows moves", () => {
+  setBoard(() => [
+    { bot: "p1", id: "c1", size: "4x4" },
+    { bot: "p1", id: "gone", size: "2x2" },
+    { bot: "p2", id: "c1", size: "2x2" },
+  ])
+  syncBoard("p1", [
+    {
+      id: "c1",
+      title: "Plant log",
+      archived: false,
+      version: 3,
+      widget: { sizes: ["2x2", "4x2"], refreshMinutes: 60 },
+    },
+  ])
+  let board: ReturnType<typeof useBoard> = []
+  setBoard((was) => {
+    board = was
+    return was
+  })
+  assert.deepEqual(board, [
+    {
+      bot: "p1",
+      id: "c1",
+      size: "2x2",
+      title: "Plant log",
+      sizes: ["2x2", "4x2"],
+      version: 3,
+      refresh: 60,
+    },
+    { bot: "p2", id: "c1", size: "2x2" },
+  ])
+  setBoard(() => [])
+})
+
+test("a widget's picture is drawn again on a new version, its own refresh, or Refresh now", () => {
+  const hour = 3_600_000
+  const at = pictureStamp(3, 60, 10 * hour)
+  assert.equal(pictureStamp(3, 60, 10 * hour + 59 * 60_000), at)
+  assert.notEqual(pictureStamp(3, 60, 11 * hour), at)
+  assert.notEqual(pictureStamp(4, 60, 10 * hour), at)
+  assert.notEqual(pictureStamp(3, 60, 10 * hour, 1), at)
+  // Drawn by hand: time alone never draws it again.
+  assert.equal(pictureStamp(3, 0, 0), pictureStamp(3, 0, 1000 * hour))
+})
+
+const profile = (base: string): Profile => ({
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `https://${base}.invalid/v1`,
+  apiKey: "own",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+})
+
+type Extra = (path: string, init?: RequestInit) => Response | undefined
+
+function host(features: string[], canvases: unknown[] = [RECORD, BUILDING], extra?: Extra) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    const answered = extra?.(path, init)
+    if (answered) return answered
+    if (path === "/info") return new Response(JSON.stringify({ features }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases }))
+    if (path.endsWith("/builds")) return new Response(JSON.stringify({ builds: [] }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+async function onCanvas(
+  base: string,
+  features: string[],
+  run: () => Promise<void>,
+  canvases?: unknown[],
+  { at = "/bot/p1/canvas", extra }: { at?: string; extra?: Extra } = {},
+) {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(features, canvases, extra)
+  try {
+    await db.profiles.bulkPut([profile(base)])
+    await mount(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        for (let i = 0; i < 4; i++) await settle()
+        await run()
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+}
+
+const main = () => find("main")?.textContent ?? ""
+
+test("Canvas draws the host's canvases, the one waiting on a plan included", async () => {
+  await onCanvas(
+    "canvas",
+    ["canvas", "canvas_builds", "canvas_widgets", "canvas_gallery"],
+    async () => {
+      const add = [...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? [])]
+      assert.ok(
+        add.some((b) => b.textContent?.trim() === "Widget"),
+        "the board offers a widget",
+      )
+      assert.ok(find('section[aria-label="Canvases"]')?.textContent?.includes("Gallery"))
+      const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
+      assert.match(list, /Plant log/)
+      assert.match(list, /Run tracker/)
+      assert.doesNotMatch(main(), /doesn’t have Canvas yet/)
+    },
+  )
+})
+
+test("a host without Canvas says to update its plugin", async () => {
+  await onCanvas("bare", [], async () => {
+    assert.match(main(), /doesn’t have Canvas yet/)
+    assert.equal(find('section[aria-label="Canvases"]'), null)
+  })
+})
+
+test("what the host doesn't offer isn't shown: no Gallery, no widget button", async () => {
+  await onCanvas("plain", ["canvas"], async () => {
+    const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
+    assert.match(list, /Plant log/)
+    assert.doesNotMatch(list, /Gallery/)
+    const buttons = [
+      ...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? []),
+    ]
+    assert.equal(
+      buttons.some((b) => b.textContent?.trim() === "Widget"),
+      false,
+    )
+  })
+})
+
+test("a bot with no canvases still shows the board's tiles from other bots", async () => {
+  setBoard(() => [{ bot: "p2", id: "c9", size: "2x2", title: "Rain gauge" }])
+  try {
+    await onCanvas(
+      "none",
+      ["canvas", "canvas_widgets"],
+      async () => {
+        assert.ok(find('section[aria-label="Your board"]'))
+        assert.match(main(), /Ask for a page, get one/)
+      },
+      [],
+    )
+  } finally {
+    setBoard(() => [])
+  }
+})
+
+test("a Gallery canvas the store has moved past offers its newer version", async () => {
+  const installed = {
+    ...RECORD,
+    id: "g1",
+    title: "Tip splitter",
+    foreign: true,
+    source: { store: "s", slug: "tip", version: "1.0.0" },
+  }
+  const taken: string[] = []
+  await onCanvas(
+    "gallery",
+    ["canvas", "canvas_gallery", "canvas_gallery_updates"],
+    async () => {
+      for (let i = 0; i < 4; i++) await settle()
+      assert.match(main(), /Version 1\.2\.0 is in the Gallery\./)
+      const update = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Update",
+      )
+      assert.ok(update, "Update is offered")
+      update.click()
+      for (let i = 0; i < 4; i++) await settle()
+      assert.deepEqual(taken, ["/canvases/g1/update"])
+    },
+    [installed],
+    {
+      at: "/bot/p1/canvas/g1",
+      extra: (path, init) => {
+        if (path.startsWith("/canvases/g1?"))
+          return new Response(
+            JSON.stringify({
+              canvas: { ...installed, html: "<p>Tips</p>", tools: [], grants: [] },
+            }),
+          )
+        if (path !== "/canvases/g1/update") return undefined
+        if (init?.method === "POST") {
+          taken.push(path)
+          return new Response(JSON.stringify({ object: "gots.canvas", canvas: installed }))
+        }
+        return new Response(
+          JSON.stringify({
+            object: "gots.canvas_update",
+            current: "1.0.0",
+            listed: true,
+            latest: "1.2.0",
+          }),
+        )
+      },
+    },
+  )
+})

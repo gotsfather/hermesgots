@@ -52,10 +52,16 @@ function Arrivals() {
       receiveShare(share)
       void navigate("/share")
     })
-    // A pinned canvas's shortcut: Canvas is the bot's place, which comes in a later milestone.
+    // A home screen widget's tap: the canvas on its own bot's Canvas. A link with no bot or canvas
+    // opens the bot opened last.
     onAppLink((url) => {
       if (!url.startsWith("gots://canvas")) return false
-      void navigate("/canvas")
+      const link = new URL(url).searchParams
+      const id = link.get("id") ?? ""
+      const bot = link.get("bot") ?? ""
+      void navigate(
+        bot && id ? `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}` : "/",
+      )
       return true
     })
     return () => {
