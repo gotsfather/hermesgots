@@ -6,6 +6,7 @@
 import { EllipsisIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { PRESETS } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
 import type { ToolRow } from "./code-data"
 import { ToolLine } from "./code-parts"
@@ -42,7 +43,7 @@ export function RoutinePage({
   face,
   bot,
   standing,
-  streak,
+  why,
   error,
   last,
   runs,
@@ -69,7 +70,8 @@ export function RoutinePage({
   /** The bot that runs it, by name. */
   bot: string
   standing: Standing
-  streak: number
+  /** What went wrong, in a few words, for a failing routine. */
+  why: string
   error?: string
   /** The last time it ran: when, whether it worked, and what to show of it. */
   last: { line: string; ok: boolean | null; body: ReactNode; onOpen?: () => void }
@@ -154,9 +156,7 @@ export function RoutinePage({
         <div className="flex min-w-0 flex-col gap-5">
           {failing && (
             <section className="flex flex-col gap-3 rounded-3xl bg-destructive/6 p-4 ring-[1.5px] ring-destructive/35">
-              <span className="font-semibold text-destructive-ink">
-                {streak > 1 ? `Failed ${streak} times in a row` : "Last run failed"}
-              </span>
+              <span className="font-semibold text-destructive-ink">{why}</span>
               {error && (
                 <>
                   <span className="text-sm text-muted-foreground">Last error from the host</span>
@@ -421,15 +421,6 @@ export interface FormValues {
   at: string
   deliver: "chats" | "none" | "keep"
   skills: string[]
-}
-
-export const PRESETS: Record<FormPreset, string> = {
-  minutes: "Every N minutes",
-  hours: "Every N hours",
-  daily: "Every day",
-  weekdays: "Weekdays",
-  once: "Once",
-  custom: "Custom",
 }
 
 /** Today's routine form: name, what it does, when, where the answer lands and its skills. */

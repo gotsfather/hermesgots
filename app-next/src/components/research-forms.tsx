@@ -24,7 +24,7 @@ import {
 import { cn } from "@/lib/utils"
 import { INPUT, PillButton, SheetField } from "./page-frame"
 import { SOURCE_KINDS, VISIT_KINDS } from "./research-data"
-import { Chip, Choice } from "./research-pages"
+import { Chip, Choice, SwitchRow } from "./research-pages"
 
 const SECTION_NAMES: Record<VisitSection, string> = {
   centre: "The centre",
@@ -148,35 +148,6 @@ function Stepper({
   )
 }
 
-/** A setting that is on or off, on one line. */
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onChange}
-      className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-muted/60 px-3.5 text-left"
-    >
-      <span className="flex-1 text-[15px]">{label}</span>
-      <span
-        aria-hidden
-        className={cn(
-          "relative h-[26px] w-[46px] shrink-0 rounded-full",
-          on ? "bg-info" : "bg-muted-foreground/40",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-0.5 size-[22px] rounded-full bg-background motion-safe:transition-[left]",
-            on ? "left-[22px]" : "left-0.5",
-          )}
-        />
-      </span>
-    </button>
-  )
-}
-
 function TextField({
   label,
   value,
@@ -258,7 +229,8 @@ function Gate({
   intro: string
   problem: string
   busy: boolean
-  go: string
+  /** The button that sends it; none where nothing can be sent. */
+  go?: string
   onGo: () => void
   extra?: ReactNode
   children: ReactNode
@@ -267,20 +239,22 @@ function Gate({
     <section aria-label={label} className="flex max-w-[720px] flex-col gap-4">
       <p className="text-base leading-normal text-foreground/80">{intro}</p>
       {children}
-      {problem && <p className="text-[15px] text-warning-ink">{problem}</p>}
-      <span className="flex flex-wrap items-center gap-2">
-        <PillButton
-          dark
-          size={44}
-          disabled={busy || Boolean(problem)}
-          onClick={onGo}
-          className="h-[50px] px-6 text-base"
-        >
-          {busy && <LoaderCircleIcon aria-hidden className="size-4 motion-safe:animate-spin" />}
-          {go}
-        </PillButton>
-        {extra}
-      </span>
+      {go && problem && <p className="text-[15px] text-warning-ink">{problem}</p>}
+      {go && (
+        <span className="flex flex-wrap items-center gap-2">
+          <PillButton
+            dark
+            size={44}
+            disabled={busy || Boolean(problem)}
+            onClick={onGo}
+            className="h-[50px] px-6 text-base"
+          >
+            {busy && <LoaderCircleIcon aria-hidden className="size-4 motion-safe:animate-spin" />}
+            {go}
+          </PillButton>
+          {extra}
+        </span>
+      )}
     </section>
   )
 }
@@ -301,7 +275,7 @@ export function BriefForm({
   onDraft: (more: Partial<BriefDraft>) => void
   onConfirm: () => void
 }) {
-  const problem = briefProblem(m.type, draft)
+  const problem = briefProblem(m.type, draft, m.uncheckable)
   const v = draft.visit
   const setVisit = (more: Partial<BriefDraft["visit"]>) => onDraft({ visit: { ...v, ...more } })
   const title = (
@@ -313,7 +287,7 @@ export function BriefForm({
       intro={`${bot} wrote this brief from your question. Nothing is read until you confirm it.`}
       problem={problem}
       busy={busy}
-      go="Confirm brief"
+      go={m.uncheckable ? undefined : "Confirm brief"}
       onGo={onConfirm}
     >
       {m.type === "learn" && (
@@ -426,25 +400,31 @@ export function BriefForm({
               {m.uncheckable}
             </p>
           )}
-          <TextField
-            label="The claim, in one sentence"
-            rows={2}
-            value={draft.restatement}
-            onChange={(t) => onDraft({ restatement: t })}
-          />
-          <EditList
-            label="Part to check"
-            items={draft.parts}
-            max={4}
-            add="Add a part"
-            onChange={(parts) => onDraft({ parts })}
-          />
-          <TextField
-            label="Words to take literally"
-            placeholder="Separated by commas"
-            value={draft.terms.join(", ")}
-            onChange={(t) => onDraft({ terms: t.split(",").map((x) => x.trimStart()) })}
-          />
+          {m.uncheckable ? (
+            <p className="text-base">{draft.restatement}</p>
+          ) : (
+            <>
+              <TextField
+                label="The claim, in one sentence"
+                rows={2}
+                value={draft.restatement}
+                onChange={(t) => onDraft({ restatement: t })}
+              />
+              <EditList
+                label="Part to check"
+                items={draft.parts}
+                max={4}
+                add="Add a part"
+                onChange={(parts) => onDraft({ parts })}
+              />
+              <TextField
+                label="Words to take literally"
+                placeholder="Separated by commas"
+                value={draft.terms.join(", ")}
+                onChange={(t) => onDraft({ terms: t.split(",").map((x) => x.trimStart()) })}
+              />
+            </>
+          )}
         </>
       )}
 
@@ -705,7 +685,7 @@ export function ScopeForm({
               onChange={(cap) => onDraft({ cap })}
             />
           </span>
-          <Switch
+          <SwitchRow
             on={draft.preprints}
             label="Include preprints"
             onChange={() => onDraft({ preprints: !draft.preprints })}
@@ -724,7 +704,7 @@ export function ScopeForm({
           />
         ))}
       {m.type === "visit" && m.visit?.covers.includes("places") && (
-        <Switch
+        <SwitchRow
           on={draft.dayTrips}
           label="Include day trips"
           onChange={() => onDraft({ dayTrips: !draft.dayTrips })}

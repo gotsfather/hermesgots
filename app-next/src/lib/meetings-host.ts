@@ -5,10 +5,9 @@
  * `lib/meeting-plan.ts`.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
-import { pluginRoot } from "@/lib/host-url"
 import { CHUNK_BYTES, audioType, chunkCount } from "@/lib/meeting-text"
 import { meetingsOf, oneMeeting, type HostMeeting } from "@/lib/meeting-plan"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { PluginRefused, pluginCall, pluginFetch, type HostConnection } from "@/lib/plugin-info"
 
 /** The features each part of Meetings needs from the host's `/info`. */
 export const MEETING_FEATURES = {
@@ -85,22 +84,11 @@ const CHUNK_TIMEOUT_MS = 120_000
 async function sendChunk(host: HostConnection, id: string, n: number, chunk: Blob) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await fetch(`${pluginRoot(host.baseUrl)}${path(id, `/parts?n=${n}`)}`, {
-        method: "POST",
-        headers: {
-          ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-          "Content-Type": chunk.type || "application/octet-stream",
-        },
+      await pluginFetch(host, path(id, `/parts?n=${n}`), {
         body: chunk,
+        type: chunk.type || "application/octet-stream",
         signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS),
       })
-      if (!response.ok) {
-        const said = (await response.json().catch(() => ({}))) as { error?: unknown }
-        throw new PluginRefused(
-          typeof said.error === "string" ? said.error : `The host answered ${response.status}.`,
-          response.status,
-        )
-      }
       return
     } catch (error) {
       // A refusal the host meant (a 4xx) won't change on a second try.
@@ -175,11 +163,8 @@ export async function markDone(host: HostConnection, id: string, item: number, d
 
 /** The kept recording, read with the key, for a player to take as a local address. */
 export async function readAudio(host: HostConnection, id: string, signal?: AbortSignal) {
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path(id, "/audio")}`, {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
+  const response = await pluginFetch(host, path(id, "/audio"), {
     signal: signal ?? AbortSignal.timeout(CHUNK_TIMEOUT_MS),
   })
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
   return response.blob()
 }

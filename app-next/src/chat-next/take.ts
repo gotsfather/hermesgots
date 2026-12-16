@@ -17,7 +17,13 @@ import { randomId } from "@/lib/utils"
 /** A piece's longest run: today's app's own cap. */
 const PIECE_MS = 25_000
 
-const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"]
+/** The recording formats tried, best first. */
+export const RECORD_TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/ogg;codecs=opus",
+  "audio/mp4",
+  "audio/webm",
+]
 
 /** The meter's bars and how often it reads the mic: today's app's own. */
 export const BARS = 32
@@ -105,7 +111,7 @@ export class Take {
   private next() {
     const stream = this.stream
     if (!stream) return
-    const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported?.(type))
+    const mimeType = RECORD_TYPES.find((type) => MediaRecorder.isTypeSupported?.(type))
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
     const chunks: Blob[] = []
     recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data)

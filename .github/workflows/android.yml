@@ -159,6 +159,9 @@ jobs:
           # Crash reports from a tester build land in the same project as the release; the release
           # it came from tells them apart. Unset, the app reports nothing.
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # The new app makes research share links on the share site, as its web build does.
+          VITE_SHARE_URL: ${{ matrix.project == 'app-next' && vars.SHARE_URL || '' }}
+          VITE_SHARE_CANDIDATE_URL: ${{ matrix.project == 'app-next' && vars.SHARE_CANDIDATE_URL || '' }}
 
       - name: Version
         run: |

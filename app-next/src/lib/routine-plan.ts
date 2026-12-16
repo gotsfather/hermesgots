@@ -99,6 +99,8 @@ export interface HostRun {
   /** Seconds it took, once it finished. */
   dur?: number
   error?: string
+  /** It finished, and only handing its answer on failed. */
+  delivery?: boolean
   /** The host session that holds what it was asked, what it did and what it said. */
   session?: string
 }
@@ -111,9 +113,10 @@ export function runOf(raw: unknown): HostRun | null {
   const at = started ?? timeOf(run.claimed_at) ?? finished
   if (at === undefined) return null
   const raw_status = text(run.status)
+  const delivery = raw_status === "completed" && text(run.delivery_outcome) === "failed"
   const status: HostRun["status"] =
     raw_status === "completed"
-      ? text(run.delivery_outcome) === "failed"
+      ? delivery
         ? "failed"
         : "ok"
       : raw_status === "failed"
@@ -130,6 +133,7 @@ export function runOf(raw: unknown): HostRun | null {
         ? Math.round((finished - started) / 1000)
         : undefined,
     error: text(run.error) || undefined,
+    ...(delivery && { delivery }),
     session: text(run.session_id) || undefined,
   }
 }
@@ -162,6 +166,12 @@ export function standingOf(r: HostRoutine, runs: readonly HostRun[] = []): Stand
   if (isPaused(r)) return "paused"
   if (isFailing(r)) return "fail"
   return "ok"
+}
+
+/** A failing routine's headline: a run that finished but couldn't hand its answer on says so. */
+export function failWords(streak: number, delivery = false) {
+  if (delivery) return "Last delivery failed"
+  return streak > 1 ? `Failed ${streak} times in a row` : "Last run failed"
 }
 
 /** How many times in a row it failed: the host's own count, else its last runs'. */
@@ -251,15 +261,6 @@ export function planOf(
   return plan
 }
 
-/** The home's opening line: how many need you, and what runs next. */
-export function leadOf(plan: DayPlan, clock: (at: number) => string) {
-  const n = plan.fails.length
-  return {
-    needs: n ? `${n} ${n === 1 ? "needs" : "need"} you` : "",
-    next: plan.hero ? `Next up: ${plan.hero.routine.name} at ${clock(plan.hero.next!)}.` : "",
-  }
-}
-
 /** The last `n` finished runs as the strip's bars, with grey where there was none yet. */
 export function stripOf(runs: readonly HostRun[], n: number): ("ok" | "fail" | null)[] {
   const done = runs.filter((r) => r.status === "ok" || r.status === "failed")
@@ -345,6 +346,16 @@ export interface RoutineForm {
   skills: string[]
 }
 
+/** The form's presets are the app's own (`lib/schedule`): the same six, in the same words. */
+export const PRESETS: Record<SchedulePreset, string> = {
+  minutes: "Every N minutes",
+  hours: "Every N hours",
+  daily: "Every day",
+  weekdays: "Weekdays",
+  once: "Once",
+  custom: "Custom",
+}
+
 /** The field each preset fills in, and what it starts at. */
 export const PRESET_FIELD: Record<SchedulePreset, string> = {
   minutes: "Minutes between runs",
@@ -379,8 +390,9 @@ export function scheduleTextOf(r: HostRoutine): string {
   }
 }
 
-const deliverOf = (deliver: string): Deliver =>
-  !deliver || deliver.startsWith("gots") ? "chats" : deliver === "local" ? "none" : "keep"
+/** A job storing no target publishes nowhere, as `local` does; keeping it unchanged keeps its `""`. */
+export const deliverOf = (deliver: string): Deliver =>
+  deliver.startsWith("gots") ? "chats" : deliver === "local" || !deliver ? "none" : "keep"
 
 const atOf = (choice: ScheduleChoice) =>
   choice.preset === "custom"
