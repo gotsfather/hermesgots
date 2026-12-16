@@ -47,7 +47,7 @@ named, tagged or started unlike its line here fails the tests.
 ### On a tablet
 
 - **Tablet** · `pick` · New in the app · tablet
-  The pick and the list side by side.
+  The pick and Ask side by side, the list in two columns under them.
 - **Everyone’s shelf** · `super` · Future · tablet
   One shelf across every host. Faces show whose bot saved it.
 

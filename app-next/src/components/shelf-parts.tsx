@@ -597,7 +597,10 @@ export function ItemPage({
   )
 }
 
-/** An item page's moves, at its foot: open the original, ask about it, done. */
+/**
+ * An item page's moves, at its foot: open the original, ask about it, done. Saved words have no
+ * original, so they come without Open.
+ */
 export function ItemActs({
   item,
   onOpen,
@@ -605,16 +608,18 @@ export function ItemActs({
   onDone,
 }: {
   item: ShelfItem
-  onOpen: () => void
+  onOpen?: () => void
   onAsk: () => void
   onDone: () => void
 }) {
   const ready = item.state === "ready"
   return (
     <div className="flex gap-2">
-      <PillButton size={48} dark onClick={onOpen} className="flex-1">
-        {openWord(item)}
-      </PillButton>
+      {onOpen && (
+        <PillButton size={48} dark onClick={onOpen} className="flex-1">
+          {openWord(item)}
+        </PillButton>
+      )}
       {ready && (
         <PillButton size={48} onClick={onAsk}>
           Ask
