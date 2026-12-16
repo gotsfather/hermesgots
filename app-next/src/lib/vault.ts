@@ -1,4 +1,4 @@
-import { isNative } from "@/lib/platform"
+import { isNative } from "./platform.ts"
 
 /**
  * End-to-end encryption for sync. One random data key encrypts everything Gots uploads; the

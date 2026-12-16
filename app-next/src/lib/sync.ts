@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react"
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import { clearDeviceData, db, deleteProfile, type Profile } from "@/lib/db"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
+import { importLegacyNetlify } from "@/lib/legacy-netlify"
+import { siteUrl } from "@/lib/native"
 import { botsSync, type BotStore } from "@/lib/sync-bots"
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
@@ -78,6 +80,7 @@ export function syncNow(): Promise<void> {
       const server = readSyncServer()
       if (!server) break
       try {
+        await importLegacyNetlify(siteUrl(), hostDocs(server))
         await syncDocuments(hostDocs(server), { bots: botsSync(bots) })
         setState({ error: undefined })
       } catch (error) {

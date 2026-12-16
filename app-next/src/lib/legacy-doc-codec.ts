@@ -1,6 +1,6 @@
-import type { Doc } from "@/lib/merge"
-import type { DocCodec } from "@/lib/sync-engine"
-import { seal, unseal, type Sealed } from "@/lib/vault"
+import type { Doc } from "./merge.ts"
+import type { DocCodec } from "./sync-engine.ts"
+import { seal, unseal, type Sealed } from "./vault.ts"
 
 /**
  * The sealed codec the legacy sync path still reads and writes documents with: one data key, the
