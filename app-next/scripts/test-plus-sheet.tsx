@@ -206,6 +206,52 @@ test("picking a mode moves the switch at once, spins while saving and slides bac
   })
 })
 
+test("a saved change yields the switch to the mode the host answered", async () => {
+  const calls: SessionMode[] = []
+  let answer: (() => void) | undefined
+  function HostDiffers() {
+    const [value, setValue] = useState<SessionMode>("auto")
+    const [saving, setSaving] = useState(false)
+    return (
+      <DeviceProvider device="phone">
+        <PlusSheet
+          botName="Hermes"
+          mode={{
+            value,
+            saving,
+            onChange: (next) => {
+              calls.push(next)
+              setSaving(true)
+              return new Promise((ok) => {
+                answer = () => {
+                  setValue(next === "plan" ? "accept_edits" : next)
+                  setSaving(false)
+                  ok(true)
+                }
+              })
+            },
+          }}
+        />
+      </DeviceProvider>
+    )
+  }
+  await mount(<HostDiffers />, async () => {
+    await click(modeTabs()[0])
+    assert.equal(modeTabs()[0].getAttribute("aria-selected"), "true", "the pick moves at once")
+    assert.ok(modeTabs()[0].querySelector('[data-slot="spinner"]'))
+    await act(async () => answer?.())
+    await settle()
+    assert.deepEqual(calls, ["plan"])
+    assert.equal(
+      modeTabs()[1].getAttribute("aria-selected"),
+      "true",
+      "the switch yields to the mode the host answered",
+    )
+    assert.equal(modeTabs()[0].querySelector('[data-slot="spinner"]'), null, "the spinner stops")
+    assert.ok(!modeTabs()[2].hasAttribute("disabled"), "and the other parts are enabled again")
+  })
+})
+
 test("on a phone the + menu rises from the bottom edge as a sheet", async () => {
   await mount(<Board device="phone" />, async () => {
     assert.ok(dialog()?.classList.contains("m-sheet"), "the phone's bottom sheet")

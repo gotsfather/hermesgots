@@ -9,6 +9,7 @@ import { useRef, useState } from "react"
 import type { SessionMode } from "@/lib/session-work"
 import { BOTS } from "./bots"
 import { Composer } from "./composer"
+import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
 import { Responsive } from "./responsive"
 import { PlusSheet } from "./sheets"
@@ -70,7 +71,7 @@ export const SavingChange: Story = {
 /** Change failed: the switch slides back to the old mode; the app's ordinary failure toast shows. */
 export const ChangeFailed: Story = {
   name: "Change failed",
-  render: () => <Box mode="auto" open />,
+  render: () => <Box mode="auto" open toast="Couldn’t reach Home server" />,
 }
 /** Resolved session: no badge on +, and no Mode part in the + menu. */
 export const ResolvedSession: Story = {
@@ -92,6 +93,7 @@ function Box({
   open = false,
   onCode,
   project,
+  toast,
 }: {
   mode?: SessionMode
   saving?: boolean
@@ -100,6 +102,7 @@ function Box({
   open?: boolean
   onCode?: () => void
   project?: string
+  toast?: string
 }) {
   const [text, setText] = useState(value)
   const [now, setNow] = useState<SessionMode>(mode ?? "auto")
@@ -140,6 +143,7 @@ function Box({
           }
         />
       )}
+      {toast && <Toast>{toast}</Toast>}
     </>
   )
 }

@@ -23,7 +23,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
-import { MODE_LINES, type ModeControl, type SessionMode } from "@/lib/session-work"
+import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
 import { ModeLineIcon } from "./mode-badge"
@@ -194,11 +194,10 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
-const MODE_OPTIONS: { value: SessionMode; label: string }[] = [
-  { value: "plan", label: "Plan" },
-  { value: "accept_edits", label: "Accept edits" },
-  { value: "auto", label: "Auto" },
-]
+const MODE_OPTIONS = (["plan", "accept_edits", "auto"] as const).map((value) => ({
+  value,
+  label: MODE_WORDS[value],
+}))
 
 /**
  * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
@@ -238,8 +237,9 @@ export function PlusSheet({
   const pick = async (next: SessionMode) => {
     if (!mode || saving || next === shown) return
     setPicked(next)
-    const took = await mode.onChange(next)
-    if (!took) setPicked(undefined)
+    await mode.onChange(next)
+    // The row holds whatever the host answered, so the pick yields to it rather than sticking.
+    setPicked(undefined)
   }
   const content = (
     <>
