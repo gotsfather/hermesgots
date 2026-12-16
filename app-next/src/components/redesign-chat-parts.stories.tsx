@@ -80,6 +80,13 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
+        title="Running a command, read a file"
+        steps={[
+          { kind: "command", t: "Running a command", running: true, input: "pnpm test" },
+          { kind: "read", t: "Read app.log", input: "/var/log/app.log" },
+        ]}
+      />
+      <WorkRow
         title="Worked for 9s"
         sub="3 steps"
         added={1}
