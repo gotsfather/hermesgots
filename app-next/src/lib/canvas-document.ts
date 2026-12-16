@@ -244,7 +244,7 @@ function liveAsks(html: string): LibraryAsk[] {
 }
 
 /**
- * A library as the page is given it (`canvas-library-sources.ts` is what hands one over): the source
+ * A library as the page is given it, once this app bundles it (none are bundled yet): the source
  * that takes the ask's place, and what only that library needs — a stylesheet whose URLs are the
  * page's, and a prelude that runs once its source has.
  */

@@ -68,7 +68,8 @@ named, tagged or started unlike its line here fails the tests.
 ### Shared canvases and every bot
 
 - **From the Gallery** · `foreign` · Works today · desktop
-  Locked down until you trust it.
+  Locked down until you trust it. A newer Gallery version shows with Update; one that needs a newer
+  plugin says which.
 - **Every bot’s canvases** · `everyone` · New in the app · desktop
   Picked in the Roster. Faces show whose canvas it is.
 
@@ -93,7 +94,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Your widgets from every bot, in one grid.
 - Sizes 2×2, 4×2 and 4×4, as the widget allows.
-- Edit: take one off, or step through its sizes. Plus adds a new one.
+- Edit: take one off, move it one place earlier, or step through its sizes. Plus adds a new one.
 - The app draws the host’s pictures, so the board and the home screen match.
 
 ### What widgets do today

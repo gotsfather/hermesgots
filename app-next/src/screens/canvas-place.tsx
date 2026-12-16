@@ -23,9 +23,13 @@ import {
   type GalleryView,
   type ToolView,
   type WidgetSize,
+  leadParts,
+  shownCanvases,
+  type CanvasSheet,
+  type ListFilter,
 } from "@/components/canvas-data"
 import { CanvasFrame } from "@/components/canvas-frame"
-import { BoardPicture, HostPicture, pictureStamp } from "@/components/canvas-picture"
+import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
   GallerySheet,
@@ -33,7 +37,6 @@ import {
   NewWidgetSheet,
   OptionsSheet,
   WidgetSheet,
-  type ListFilter,
 } from "@/components/canvas-pages"
 import {
   BoardGrid,
@@ -43,6 +46,7 @@ import {
   ChangeBox,
   ChangesPanel,
   ForeignBand,
+  GalleryBand,
   NoPage,
   PageHeader,
   PointBand,
@@ -52,9 +56,16 @@ import {
 import { AskBox, PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { EmptyState, type Tone } from "@/components/work-marks"
+import { EmptyState } from "@/components/work-marks"
 import { WorkSpinner } from "@/components/work-marks"
-import { sameTile, setBoard, syncBoard, useBoard, type BoardTile } from "@/lib/canvas-board"
+import {
+  moveEarlier,
+  sameTile,
+  setBoard,
+  syncBoard,
+  useBoard,
+  type BoardTile,
+} from "@/lib/canvas-board"
 import {
   CANVAS_READS,
   grantAction,
@@ -72,8 +83,10 @@ import {
   deleteCanvas,
   exportCanvas,
   grantTool,
+  checkGalleryUpdate,
   importCanvas,
   installGallery,
+  updateFromGallery,
   listCanvases,
   listGallery,
   makeCanvas,
@@ -83,6 +96,7 @@ import {
   restoreVersion,
   stopBuild,
   type CanvasChanges,
+  type GalleryUpdate,
   type HostCanvas,
   type HostLaneRow,
   type HostPage,
@@ -92,6 +106,7 @@ import {
   WIDGET_CREATE_PROMPT,
   WIDGET_DEFAULT_REFRESH_MINUTES,
   WIDGET_DEFAULT_SIZE,
+  pictureStamp,
 } from "@/lib/canvas-widget"
 import {
   canPinCanvasWidget,
@@ -101,7 +116,7 @@ import {
   type WidgetBot,
 } from "@/lib/canvas-widget-native"
 import { db } from "@/lib/db"
-import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pointText, type CanvasPoint } from "@/lib/point-marker"
 import { words as said } from "@/lib/profile-words"
@@ -121,7 +136,7 @@ export interface CanvasPlaceOptions {
   bots: Bot[]
 }
 
-type Sheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+type Sheet = CanvasSheet
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const { onScreen, open, onOpen, onOther, bots } = options
@@ -212,6 +227,33 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setShownPlan(plan)
     setChanges(true)
   }
+
+  // A Gallery canvas is checked against the store as it opens and every few minutes while open.
+  const checkKey =
+    host && record?.galleryVersion && has(F.galleryUpdates)
+      ? `${record.id}@${record.galleryVersion}`
+      : ""
+  const [checked, setChecked] = useState<{ key: string; answer: GalleryUpdate }>()
+  useEffect(() => {
+    if (!checkKey || !host || !onScreen) return
+    const id = checkKey.slice(0, checkKey.lastIndexOf("@"))
+    const stop = new AbortController()
+    const ask = () =>
+      checkGalleryUpdate(host, id, stop.signal).then(
+        (answer) => !stop.signal.aborted && setChecked({ key: checkKey, answer }),
+        () => undefined,
+      )
+    ask()
+    const every = setInterval(ask, GALLERY_CHECK_MS)
+    return () => {
+      stop.abort()
+      clearInterval(every)
+    }
+  }, [checkKey, host, onScreen])
+  const galleryUpdate =
+    checked?.key === checkKey && (checked.answer.latest || !checked.answer.listed)
+      ? checked.answer
+      : undefined
 
   // --- acting on a canvas -------------------------------------------------------------------
   const write = async (go: () => Promise<unknown>, done?: string) => {
@@ -462,27 +504,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const mine = views
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
-  const shown = mine
-    .filter((c) =>
-      filter === "archived"
-        ? c.archived
-        : filter === "building"
-          ? Boolean(c.build) && !c.archived
-          : !c.archived,
-    )
-    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
-  const lead: { t: string; tone?: Tone }[] = [
-    ...(waiting.length
-      ? [
-          {
-            t: `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you. `,
-            tone: "info" as const,
-          },
-        ]
-      : []),
-    ...(building.length ? [{ t: `${building.length} building. `, tone: "green" as const }] : []),
-    { t: `${board.length} ${board.length === 1 ? "widget" : "widgets"} on your board.` },
-  ]
+  const shown = shownCanvases(mine, filter)
+  const lead = leadParts(mine, board.length)
 
   const boardView = (
     <section aria-label="Your board" className="flex flex-col gap-3">
@@ -495,7 +518,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       {board.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
           <BoardGrid>
-            {board.map((t) => {
+            {board.map((t, i) => {
               const other = t.bot !== bot.id
               const title = t.title ?? "Widget"
               return (
@@ -509,6 +532,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                   onOpen={() => (other ? onOther(t.bot, t.id) : onOpen(t.id))}
                   onRemove={() => setBoard((all) => all.filter((x) => !sameTile(x, t)))}
                   onCycle={() => cycle(t)}
+                  onEarlier={
+                    i ? () => setBoard((all) => moveEarlier(all, (x) => sameTile(x, t))) : undefined
+                  }
                 >
                   <BoardPicture tile={t} mode={theme} title={title} />
                 </WidgetTile>
@@ -617,6 +643,20 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           <ForeignBand
             onTrust={() =>
               patch(record, { foreign: false }, `${record.title} can use its tools now`)
+            }
+          />
+        )}
+        {galleryUpdate && !pointing && (
+          <GalleryBand
+            latest={galleryUpdate.latest}
+            needs={galleryUpdate.needs}
+            busy={busy || Boolean(record.build)}
+            onUpdate={() =>
+              host &&
+              write(
+                () => updateFromGallery(host, record.id),
+                `${record.title} is on version ${galleryUpdate.latest}`,
+              )
             }
           />
         )}

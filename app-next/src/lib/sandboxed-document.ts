@@ -7,8 +7,7 @@
  * may differ in what they let in; the safety scripts are the same for all of them. A canvas composes
  * this with its theme, compiled classes and bridges; a page needs nothing more.
  *
- * Import-free, so `scripts/test-sandboxed-document.mjs` and `scripts/test-canvas-document.mjs` run
- * it as a pure rule.
+ * Import-free, so `scripts/test-canvas-document.mjs` runs it as a pure rule.
  */
 
 /**

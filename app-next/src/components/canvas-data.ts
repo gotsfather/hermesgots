@@ -26,6 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import type { HostPhase } from "@/lib/canvas-host"
 import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
 
 export { WIDGET_SIZES, type WidgetSize }
@@ -70,7 +71,8 @@ export interface WidgetView {
 }
 
 /** Where a build is, as the host says it (`plugin/builds.py`). */
-export type Phase = "planning" | "waiting" | "building" | "checking" | "publishing"
+/** A build still under way: the host's phases before it ends. */
+export type Phase = Exclude<HostPhase, "published" | "failed" | "stopped">
 
 export interface BuildView {
   phase: Phase
@@ -464,7 +466,7 @@ export const SEED: (CanvasView & { drawn: Drawn })[] = [
 ]
 
 /** The board a seed starts with: which canvases' widgets, at which size, in order. */
-export const SEED_BOARD: BoardTile[] = [
+export const SEED_BOARD: SeedTile[] = [
   { id: "energy", size: "4x2" },
   { id: "plants", size: "2x2" },
   { id: "run", size: "2x2" },
@@ -472,7 +474,8 @@ export const SEED_BOARD: BoardTile[] = [
   { id: "bins", size: "2x2" },
 ]
 
-export interface BoardTile {
+/** A tile on the story board; the app's own board is `lib/canvas-board.ts`. */
+export interface SeedTile {
   /** The canvas whose widget this is. */
   id: string
   size: WidgetSize
@@ -553,4 +556,36 @@ export function cardLine(c: CanvasView): { t: string; tone?: "info" | "work" } {
     return { t: "Checking it", tone: "work" }
   if (c.build) return { t: c.version ? "Building a change" : "Building", tone: "work" }
   return { t: c.age }
+}
+
+/** Which canvases the home lists. */
+export type ListFilter = "all" | "building" | "archived"
+
+/** The sheet a Canvas screen has open, or none. */
+export type CanvasSheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+
+/** The canvases the home lists under a filter, pinned first. */
+export function shownCanvases<T extends CanvasView>(all: T[], filter: ListFilter): T[] {
+  return all
+    .filter((c) =>
+      filter === "archived"
+        ? c.archived
+        : filter === "building"
+          ? Boolean(c.build) && !c.archived
+          : !c.archived,
+    )
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+}
+
+/** The home's lead line: what needs you, what's building, and how many widgets are on your board. */
+export function leadParts(all: CanvasView[], widgets: number) {
+  const waiting = all.filter((c) => c.build?.phase === "waiting").length
+  const building = all.filter((c) => c.build && c.build.phase !== "waiting").length
+  return [
+    ...(waiting
+      ? [{ t: `${waiting} ${waiting === 1 ? "needs" : "need"} you. `, tone: "info" as const }]
+      : []),
+    ...(building ? [{ t: `${building} building. `, tone: "green" as const }] : []),
+    { t: `${widgets} ${widgets === 1 ? "widget" : "widgets"} on your board.` },
+  ]
 }

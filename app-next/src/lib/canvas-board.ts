@@ -120,3 +120,12 @@ export function syncBoard(
     return changed ? next : was
   })
 }
+
+/** The list with the first item that matches moved one place earlier; unchanged when it is first. */
+export function moveEarlier<T>(all: T[], match: (t: T) => boolean): T[] {
+  const at = all.findIndex(match)
+  if (at < 1) return all
+  const next = [...all]
+  ;[next[at - 1], next[at]] = [next[at], next[at - 1]]
+  return next
+}

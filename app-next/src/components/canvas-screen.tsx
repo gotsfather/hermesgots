@@ -8,6 +8,8 @@
 import { useEffect, useRef, useState } from "react"
 
 import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
+import type { CanvasMode } from "@/lib/canvas-document"
+import { moveEarlier } from "@/lib/canvas-board"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -19,11 +21,15 @@ import {
   SEED_BOARD,
   STARTERS,
   WIDGET_SIZES,
-  type BoardTile,
+  type SeedTile,
   type BuildView,
   type CanvasView,
   type Drawn,
   type WidgetSize,
+  leadParts,
+  shownCanvases,
+  type CanvasSheet,
+  type ListFilter,
 } from "./canvas-data"
 import {
   BoardGrid,
@@ -50,7 +56,6 @@ import {
   OptionsSheet,
   PickerMock,
   WidgetSheet,
-  type ListFilter,
 } from "./canvas-pages"
 
 export type CanvasStart =
@@ -72,7 +77,7 @@ export type CanvasStart =
   | "everyone"
 
 type Seeded = CanvasView & { drawn: Drawn }
-type Sheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+type Sheet = CanvasSheet
 
 /** The canvas each moment opens on. */
 const OPEN: Partial<Record<CanvasStart, string>> = {
@@ -95,9 +100,9 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   makewidget: "widget",
 }
 
-/** The seed as a moment starts it: one canvas building a change while it builds. */
+/** The seed as a moment starts it: one canvas building a change while it builds or its changes show. */
 function seedFor(start: CanvasStart): Seeded[] {
-  if (start !== "building") return SEED
+  if (start !== "building" && start !== "changes") return SEED
   return SEED.map((c) =>
     c.id === "energy"
       ? { ...c, build: { phase: "building", ask: "Add this month’s total under the bars" } }
@@ -151,7 +156,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const everyone = start === "everyone"
   const bot = BOTS[0]
   const [canvases, setCanvases] = useState<Seeded[]>(() => seedFor(start))
-  const [board, setBoard] = useState<BoardTile[]>(SEED_BOARD)
+  const [board, setBoard] = useState<SeedTile[]>(SEED_BOARD)
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
   const [changes, setChanges] = useState(
@@ -170,7 +175,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
   const [size, setSize] = useState<WidgetSize | null>(null)
-  const [mode, setMode] = useState<"light" | "dark">("light")
+  const [mode, setMode] = useState<CanvasMode>("light")
   const [withData, setWithData] = useState(true)
   const [vault, setVault] = useState<Record<string, boolean>>({})
   const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
@@ -223,7 +228,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   }
 
   /** A change asked for: the bot plans first, and the plan waits for your OK. */
-  const ask4 = (id: string, words: string, widget?: boolean) => {
+  const askChange = (id: string, words: string, widget?: boolean) => {
     patch(id, { build: { phase: "planning", ask: words, widget } })
     later(() => advance(id), 1200)
   }
@@ -250,7 +255,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       say("Wait for this build to finish")
       return
     } else {
-      ask4(current.id, at + words)
+      askChange(current.id, at + words)
       say(`${botName(current)} is planning it`)
     }
     setChange("")
@@ -301,7 +306,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       makeCanvas(words)
       return
     }
-    ask4(newOn, words, true)
+    askChange(newOn, words, true)
     setSheet("")
     say(`${botName(byId(newOn) ?? SEED[0])} is planning the widget`)
   }
@@ -313,7 +318,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       on ? [...all, { id: c.id, size: w.size }] : all.filter((t) => t.id !== c.id),
     )
   }
-  const cycle = (t: BoardTile) => {
+  const cycle = (t: SeedTile) => {
     const sizes = byId(t.id)?.widget?.sizes ?? [t.size]
     const next = sizes[(sizes.indexOf(t.size) + 1) % sizes.length] ?? t.size
     setBoard((all) => all.map((x) => (x.id === t.id ? { ...x, size: next } : x)))
@@ -324,31 +329,12 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const archived = mine.filter((c) => c.archived)
-  const shown = mine
-    .filter((c) =>
-      filter === "archived"
-        ? c.archived
-        : filter === "building"
-          ? Boolean(c.build) && !c.archived
-          : !c.archived,
-    )
-    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  const shown = shownCanvases(mine, filter)
   const tiles = board.flatMap((t) => {
     const c = byId(t.id)
     return c?.widget ? [{ t, c }] : []
   })
-  const lead = [
-    ...(waiting.length
-      ? [
-          {
-            t: `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you. `,
-            tone: "info" as const,
-          },
-        ]
-      : []),
-    ...(building.length ? [{ t: `${building.length} building. `, tone: "green" as const }] : []),
-    { t: `${tiles.length} ${tiles.length === 1 ? "widget" : "widgets"} live.` },
-  ]
+  const lead = leadParts(mine, tiles.length)
   const boardView = (
     <section aria-label="Your board" className="flex flex-col gap-3">
       <BoardHead
@@ -360,7 +346,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       {tiles.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
           <BoardGrid>
-            {tiles.map(({ t, c }) => (
+            {tiles.map(({ t, c }, i) => (
               <WidgetTile
                 key={t.id}
                 title={c.title}
@@ -371,6 +357,9 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
                 onOpen={() => go(c.id)}
                 onRemove={() => setBoard((all) => all.filter((x) => x.id !== t.id))}
                 onCycle={() => cycle(t)}
+                onEarlier={
+                  i ? () => setBoard((all) => moveEarlier(all, (x) => x.id === t.id)) : undefined
+                }
               >
                 <DrawnWidget
                   title={c.title}
@@ -557,7 +546,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           native={false}
           onRefreshNow={() => say("Drawing it again")}
           onRemove={() => {
-            ask4(sheetC.id, "Remove the widget")
+            askChange(sheetC.id, "Remove the widget")
             setSheet("")
             say("Removing the widget is a change. The plan waits for your OK.")
           }}
@@ -566,7 +555,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           onMake={() => {
             const words = widgetAsk.trim()
             if (!words) return
-            ask4(sheetC.id, words, true)
+            askChange(sheetC.id, words, true)
             setWidgetAsk("")
             say(`${botName(sheetC)} is planning the widget`)
           }}

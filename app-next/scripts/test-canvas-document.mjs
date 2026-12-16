@@ -496,9 +496,7 @@ test("the classes compiled are the ones the page's class attributes name", () =>
 
 test("the canvas section names exactly the bridge methods the app answers", () => {
   // The guide is what a bot is told it may call, and the app is what answers: a name in one and not
-  // the other is a page that draws a hole. The library names and the guide's length are the
-  // catalogue suite's (`test-canvas-catalogue.mjs` holds the artifact to a fresh render and to the
-  // generator's gate), so they are not asserted a second time here.
+  // the other is a page that draws a hole.
   const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
   const named = (pattern) => [...new Set([...guide.matchAll(pattern)].map((match) => match[1]))]
   assert.deepEqual(named(/canvas\.data\.([a-z]+)/g).sort(), [...BRIDGE_METHODS].sort())
