@@ -104,6 +104,7 @@ from . import (
     shelf,
     ship,
     stream,
+    sync,
     talk,
     talk_tokens,
     tasks,
@@ -474,6 +475,14 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
     own prefix still gets Hermes's prefix middleware: it validates the profile, scopes the home
     and credentials, and ``_check_auth`` then takes that profile's own key.
     """
+
+    async def refuse_sync(request: "web.Request"):
+        # Sync serves only the default profile; a named profile's sync path is answered, never
+        # mirrored onto the default profile's documents.
+        return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+
+    app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
+
     try:
         from gateway.platforms.api_server import _api_request_profile
     except ImportError:
@@ -495,6 +504,9 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
         # A canonical path drops a variable's pattern: a page's file route takes the rest of the path.
         path = path.replace("{rest}", "{rest:.*}")
         if route.method == "HEAD" or not path.startswith(PREFIX + "/"):
+            continue
+        # Sync routes are default-profile only and were already refused above for a named profile.
+        if path.startswith(PREFIX + "/sync/"):
             continue
         app.router.add_route(
             route.method, f"{PREFIX}/p/{{profile}}{path[len(PREFIX):]}", scoped(route.handler)
@@ -769,6 +781,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
+                    # The default profile holds the five synced documents for the app (`sync.py`).
+                    *([sync.FEATURE] if info_profile == "default" else []),
                     *browser_features,
                     *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
@@ -3753,6 +3767,83 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Missing endpoint", 400)
         await asyncio.to_thread(push.unsubscribe, store_path(), endpoint)
         return web.json_response({"object": "gots.push", "subscribed": False})
+
+    def sync_guard(request: "web.Request") -> Optional["web.Response"]:
+        """The Bearer check and the default-profile-only check every sync route answers first."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        named = request.match_info.get("profile") or _request_profile()
+        if named and named != "default":
+            return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+        return None
+
+    async def read_sync_doc(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        name = request.match_info.get("name", "")
+        try:
+            found = await asyncio.to_thread(sync.read, store_path(), name)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        if found is None:
+            return _error(web, "Not found", 404)
+        return web.json_response(found)
+
+    async def write_sync_doc(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        name = request.match_info.get("name", "")
+        try:
+            sync.check_name(name)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        declared = request.content_length
+        if (
+            isinstance(declared, int)
+            and not isinstance(declared, bool)
+            and declared > sync.MAX_BYTES
+        ):
+            return _error(web, "Document too large", 413)
+        try:
+            raw = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            return _error(web, "Document too large", 413)
+        if len(raw) > sync.MAX_BYTES:
+            return _error(web, "Document too large", 413)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return _error(web, "Invalid JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be a JSON object", 400)
+        if "etag" in body and not isinstance(body["etag"], str):
+            return _error(web, "Invalid etag", 400)
+        etag = body.get("etag") or None
+        try:
+            saved = await asyncio.to_thread(
+                sync.write, store_path(), name, body.get("data"), etag
+            )
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response(saved)
+
+    async def delete_sync_doc(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        name = request.match_info.get("name", "")
+        try:
+            await asyncio.to_thread(sync.delete, store_path(), name)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        return web.Response(status=204)
+
+    app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", read_sync_doc)
+    app.router.add_route("PUT", f"{PREFIX}/sync/docs/{{name}}", write_sync_doc)
+    app.router.add_delete(f"{PREFIX}/sync/docs/{{name}}", delete_sync_doc)
 
     # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):
     # one route for both, since the write answers with every file as the read would.

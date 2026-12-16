@@ -137,7 +137,9 @@ logger = logging.getLogger(__name__)
 # whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
 # the host's bots to read, their parts, a full-text index over those parts, which chats read them and
 # the questions asked of the whole shelf.
-SCHEMA_VERSION = 97
+# 98 keeps the five synced documents (`sync.py`): one plaintext JSON row per allowed document name
+# with the etag a write names. One new table, so nothing already written has to move.
+SCHEMA_VERSION = 98
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1591,6 +1593,16 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    answer TEXT,
                    error TEXT,
                    created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        # v98: the five synced documents (`sync.py`). `data` is the plaintext JSON object, `etag` the
+        # version the app writes against, and `updated_at` the host's clock the row last landed at.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_docs (
+                   name TEXT PRIMARY KEY,
+                   data TEXT NOT NULL,
+                   etag TEXT NOT NULL,
                    updated_at INTEGER NOT NULL
                )"""
         )
