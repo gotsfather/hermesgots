@@ -9,16 +9,7 @@ import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { serverRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
-
-/** A next run as the host writes it: an ISO time, or seconds or milliseconds since 1970. */
-export function runTime(value: unknown): number | undefined {
-  if (typeof value === "number") return value < 1e12 ? value * 1000 : value
-  if (typeof value === "string") {
-    const at = Date.parse(value)
-    return Number.isNaN(at) ? undefined : at
-  }
-  return undefined
-}
+import { timeOf } from "@/lib/routine-plan"
 
 /** The jobs whose next run is between now and midnight, soonest first. */
 export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
@@ -27,7 +18,7 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
   return jobs
     .flatMap((raw) => {
       const job = (raw ?? {}) as Record<string, unknown>
-      const at = runTime(job.next_run_at)
+      const at = timeOf(job.next_run_at)
       if (typeof job.id !== "string" || job.enabled === false || !at) return []
       if (at < now || at >= midnight.getTime()) return []
       const spec = (job.schedule && typeof job.schedule === "object" ? job.schedule : {}) as Record<
