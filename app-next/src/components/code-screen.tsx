@@ -643,6 +643,17 @@ function FinishChoice({
   )
 }
 
+/** Whether a session has anything for the work panel to show: until it does, none is drawn. */
+const hasWork = (s: Session) =>
+  Boolean(
+    (s.plan && s.state === "plan") ||
+    s.todos.length ||
+    s.changes.length ||
+    s.helpers.length ||
+    s.pr ||
+    s.made.length,
+  )
+
 /** What a session has done so far, by section, as the panel beside the thread and the phone's sheet. */
 export function WorkPanel({
   session: s,
@@ -661,13 +672,6 @@ export function WorkPanel({
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
   const n = s.todos.length
-  const shown =
-    (s.plan && s.state === "plan") ||
-    n ||
-    s.changes.length ||
-    s.helpers.length ||
-    s.pr ||
-    s.made.length
   return (
     <div className="flex flex-col gap-3">
       {s.plan && s.state === "plan" && (
@@ -741,12 +745,6 @@ export function WorkPanel({
           name="Made"
           note={String(s.made.length)}
           rows={s.made.map(([t]) => ({ t, kind: "file" as const }))}
-        />
-      )}
-      {!shown && (
-        <WorkSection
-          name="Steps"
-          rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]}
         />
       )}
     </div>
@@ -882,7 +880,7 @@ function SessionPage({
             )}
           </div>
         </div>
-        {!phone && (
+        {!phone && hasWork(s) && (
           <aside
             aria-label="The work"
             className={cn(
