@@ -74,6 +74,7 @@ import {
   momentsOf,
   notesMarkdown,
   stepAt,
+  stepNames,
   stepFill,
   topicsOf,
   workLine,
@@ -103,7 +104,7 @@ import {
 } from "@/lib/meetings-host"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
-import { listProjects } from "@/lib/projects-host"
+import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
@@ -172,7 +173,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const [sending, setSending] = useState<Sending[]>([])
   const read = useMeetings(host, onScreen && offered, open, sending.length > 0)
   const listed = read.meetings
-  const projects = useProjectNames(host, onScreen && has("projects"))
+  const projectList = useProjectList(host, onScreen && has("projects"), `meetings:${bot.id}`)
+  const projects = useMemo(
+    () => Object.fromEntries((projectList.projects ?? []).map((p) => [p.id, p.name])),
+    [projectList.projects],
+  )
   const projectName = (id: string) => (id ? (projects[id] ?? "A project") : "No project")
 
   const [sheet, setSheet] = useState<Sheet>("")
@@ -182,7 +187,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const [recProj, setRecProj] = useState("")
   const [chip, setChip] = useState("all")
   const [discard, setDiscard] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  // To-dos ticked here that the host hasn't confirmed yet, as `meeting:item`.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const isDone = (m: HostMeeting, item = -1) =>
+    m.doneItems.includes(item) || ticked.has(`${m.id}:${item}`)
 
   // --- what the host has --------------------------------------------------------------------
   const mine = new Set(sending.map((s) => s.id).filter(Boolean))
@@ -239,7 +247,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     }
   }
 
-  const recorder = useMeetingRecorder((recorded) => {
+  const recorder = useMeetingRecorder(onScreen, (recorded) => {
     const projectId = recProj
     void upload(recorded.file, recorded.file.name, projectId, recorded.id)
   })
@@ -281,19 +289,24 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }
 
   // --- acting on a meeting ------------------------------------------------------------------
-  const write = async (go: () => Promise<HostMeeting | undefined | void>, done?: string) => {
-    if (busy) return
-    setBusy(true)
-    try {
-      const value = await go()
-      if (value) read.put(value)
-      if (done) tell(done)
-      read.reread()
-    } catch (error) {
-      tell.error(said(error, `Couldn’t reach ${bot.host}`))
-    } finally {
-      setBusy(false)
-    }
+  // Writes go to the host one after another, so one pressed while another is on its way still goes.
+  // Each says whether the host took it.
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
+  const write = (go: () => Promise<HostMeeting | undefined | void>, done?: string) => {
+    const run = writes.current.then(async () => {
+      try {
+        const value = await go()
+        if (value) read.put(value)
+        if (done) tell(done)
+        read.reread()
+        return true
+      } catch (error) {
+        tell.error(said(error, `Couldn’t reach ${bot.host}`))
+        return false
+      }
+    })
+    writes.current = run
+    return run
   }
   const tryAgain = (m: HostMeeting) =>
     host &&
@@ -303,6 +316,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         ? `Trying again. The ${m.partsDone} parts already transcribed are kept.`
         : "Trying again",
     )
+  // The page stays until the host has deleted it; dropping it then takes the page home.
   const deleteIt = (m: HostMeeting) => {
     if (!host) return
     setSheet("")
@@ -310,12 +324,19 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       await removeMeeting(host, m.id)
       read.drop(m.id)
     }, `Deleted “${m.title}”`)
-    if (open === m.id) onOpen(undefined)
   }
+  // A ticked to-do shows done at once and comes back if the host doesn't take the mark.
   const tick = (m: HostMeeting, item: number, t: string) => {
     if (!host) return
-    read.put({ ...m, doneItems: [...m.doneItems, item] })
-    void write(() => markDone(host, m.id, item, true), `Done: ${t}`)
+    const key = `${m.id}:${item}`
+    setTicked((all) => new Set(all).add(key))
+    void write(() => markDone(host, m.id, item, true), `Done: ${t}`).then(() =>
+      setTicked((all) => {
+        const left = new Set(all)
+        left.delete(key)
+        return left
+      }),
+    )
   }
   const ask = (m: HostMeeting, text: string) => {
     const t = text.trim()
@@ -324,7 +345,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     if (isAsking(m)) return tell(`${bot.name} is still answering`)
     setAskText("")
     setSheet("ask")
-    void write(() => askMeeting(host, m.id, t))
+    void write(() => askMeeting(host, m.id, t)).then((ok) => {
+      if (!ok) setAskText((now) => now || t)
+    })
   }
   const copy = (m: HostMeeting) =>
     void navigator.clipboard.writeText(notesMarkdown(m)).then(
@@ -345,9 +368,17 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
 
   // --- the home -----------------------------------------------------------------------------
   const todosOf = (m: HostMeeting) =>
-    momentsOf(m).filter((mo) => mo.k === "todo" && !m.doneItems.includes(mo.item ?? -1))
+    momentsOf(m).filter((mo) => mo.k === "todo" && !isDone(m, mo.item))
+  const projectIds = [...new Set(done.map((m) => m.projectId))]
+  const chips = [
+    { key: "all", name: "All" },
+    ...projectIds.filter(Boolean).map((id) => ({ key: id, name: projectName(id) })),
+    ...(projectIds.includes("") ? [{ key: "none", name: "No project" }] : []),
+  ]
+  // A project whose last meeting went is no longer a chip, so its filter goes back to All.
+  const chipOn = chips.some((c) => c.key === chip) ? chip : "all"
   const inChip = (projectId: string) =>
-    chip === "all" || chip === projectId || (chip === "none" && !projectId)
+    chipOn === "all" || chipOn === projectId || (chipOn === "none" && !projectId)
   const allTodos = done.flatMap((m) => todosOf(m).map((mo) => ({ m, mo })))
   const todos = allTodos.filter(({ m }) => inChip(m.projectId))
   const failed = going.filter((m) => m.error)
@@ -367,15 +398,12 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     if (failed.length)
       lead.push({ t: `${failed.length} stopped`, tone: "danger" }, { t: working ? ", " : ". " })
     if (working) lead.push({ t: `${working} being written up.`, tone: "green" })
+    if (unfinished.length)
+      lead.push({
+        t: `${working ? " " : ""}${unfinished.length} ${unfinished.length === 1 ? "recording" : "recordings"} not sent.`,
+      })
     if (!lead.length) lead.push({ t: "All written up", tone: "green" })
   }
-
-  const projectIds = [...new Set(done.map((m) => m.projectId))]
-  const chips = [
-    { key: "all", name: "All" },
-    ...projectIds.filter(Boolean).map((id) => ({ key: id, name: projectName(id) })),
-    ...(projectIds.includes("") ? [{ key: "none", name: "No project" }] : []),
-  ]
   const visible = done.filter((m) => inChip(m.projectId))
   const groups = GROUPS.map(([g, name]) => ({
     name,
@@ -392,8 +420,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const stepsOf = (m: HostMeeting, uploaded?: number): Step[] => {
     const w = workOf(m)
     const at = stepAt(w)
-    const names = w.audio ? ["Upload", "Transcribe", "Write"] : ["Transcript", "Write"]
-    return names.map((t, i) => ({
+    return stepNames(w.audio).map((t, i) => ({
       t,
       now: i === at,
       done: i < at,
@@ -409,11 +436,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         title={s.title}
         sub={`Just now${s.projectId ? ` · ${projectName(s.projectId)}` : ""}`}
         state={`Uploading · ${Math.round(s.share * 100)}%`}
-        steps={[
-          { t: "Upload", fill: s.share, now: true },
-          { t: "Transcribe", fill: 0 },
-          { t: "Write", fill: 0 },
-        ]}
+        steps={stepNames(true).map((t, i) => ({ t, fill: i ? 0 : s.share, now: !i }))}
         spin
       />
     )),
@@ -500,6 +523,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 ? `${bot.name} listens, then writes up decisions, to-dos and open questions`
                 : `${bot.name} can’t transcribe audio. Upload a transcript instead.`
             }
+            off={!canHear}
             onRecord={startRec}
             onUpload={() => setSheet("upload")}
             onProject={() => setSheet("project")}
@@ -539,7 +563,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             </section>
           )}
           {chips.length > 2 && (
-            <FilterChips label="Project" items={chips} value={chip} onChange={setChip} />
+            <FilterChips label="Project" items={chips} value={chipOn} onChange={setChip} />
           )}
           {groups.map((g) => (
             <section key={g.name} aria-label={g.name} className="flex flex-col gap-3">
@@ -559,14 +583,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               </div>
             </section>
           ))}
-          {listed && !groups.length && !done.length && (
-            <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-6 text-center">
-              <h2 className="text-xl font-semibold">No meetings yet</h2>
-              <p className="text-pretty text-muted-foreground">
-                Record or upload one above to get a summary, with each decision, to-do and open
-                question at the time it was said
-              </p>
-            </div>
+          {listed && !done.length && !workCards.length && (
+            <EmptyState icon={<AudioLinesIcon aria-hidden />}>
+              Record or upload a meeting to get a summary, with each decision, to-do and open
+              question at the time it was said
+            </EmptyState>
           )}
         </>
       )}
@@ -574,7 +595,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   )
 
   function tallyOf(m: HostMeeting) {
-    return momentsOf(m).filter((mo) => !(mo.k === "todo" && m.doneItems.includes(mo.item ?? -1)))
+    return momentsOf(m).filter((mo) => !(mo.k === "todo" && isDone(m, mo.item)))
   }
 
   function goStamp(m: HostMeeting, at: number) {
@@ -677,9 +698,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                   key={k}
                   kind={k}
                   items={moments
-                    .filter(
-                      (mo) => mo.k === k && !(k === "todo" && x.doneItems.includes(mo.item ?? -1)),
-                    )
+                    .filter((mo) => mo.k === k && !(k === "todo" && isDone(x, mo.item)))
                     .map((mo) => ({
                       m: mo,
                       onOpen: () => goStamp(x, mo.at),
@@ -793,7 +812,25 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       </div>
     ) : undefined
 
-  const body = !host ? null : open && !x && !gone ? null : x ? page : home
+  // A meeting asked for by its address while the host can't list them says so, with a way back.
+  const unreadable = read.failed || info === null || (info !== undefined && !offered)
+  const lost = (
+    <EmptyState
+      className="pt-16"
+      icon={<AudioLinesIcon aria-hidden />}
+      action={
+        <PillButton size={44} onClick={() => onOpen(undefined)}>
+          Back to Meetings
+        </PillButton>
+      }
+    >
+      {info && !offered
+        ? `${bot.name}’s host doesn’t have Meetings yet`
+        : `Couldn’t reach ${bot.host}, so this meeting can’t open`}
+    </EmptyState>
+  )
+  const waiting = open && !x && !gone
+  const body = !host ? null : x ? page : waiting ? (unreadable ? lost : null) : home
 
   // --- sheets -------------------------------------------------------------------------------
   const tp = topics[Math.min(topic, topics.length - 1)]
@@ -847,9 +884,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                   <PillButton
                     size={38}
                     className="self-start"
-                    onClick={() =>
-                      audio.playing ? audio.stop() : void audio.playFrom(audio.second || tp.s)
-                    }
+                    onClick={() => (audio.playing ? audio.stop() : void audio.playFrom(tp.s))}
                   >
                     {audio.playing ? (
                       <PauseIcon aria-hidden className="size-4 fill-current" />
@@ -1049,10 +1084,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     over,
     dock,
     wide: "scroll" as const,
-    /** Open to-dos across meetings, for the sidebar's line. */
-    todos: allTodos.length,
-    /** A recording is going: the hub keeps the screen on this place. */
-    recording: recorder.state !== "idle",
   }
 }
 
@@ -1177,24 +1208,6 @@ function useMeetings(
 function stripped(m: HostMeeting): HostMeeting {
   const { transcript: _t, notes: _n, chat: _c, ...rest } = m
   return rest
-}
-
-/** The bot's projects by id, for a meeting's project name and the Record card's choice. */
-function useProjectNames(host: HostConnection | undefined, on: boolean) {
-  const [names, setNames] = useState<Record<string, string>>({})
-  useEffect(() => {
-    if (!host || !on) return
-    let gone = false
-    listProjects(host)
-      .then((list) => {
-        if (!gone) setNames(Object.fromEntries(list.map((p) => [p.id, p.name])))
-      })
-      .catch(() => {})
-    return () => {
-      gone = true
-    }
-  }, [host, on])
-  return names
 }
 
 /**
