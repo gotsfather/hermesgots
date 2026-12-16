@@ -32,6 +32,7 @@ import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
+import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import type { HostConnection } from "@/lib/plugin-info"
 import { randomId } from "@/lib/utils"
 import type { SentFile } from "@/chat-next/fold"
@@ -136,6 +137,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     void driver.open()
     return () => driver.close()
   }, [driver])
+  const watched = useMemo(() => (profile ? [profile] : []), [profile])
+  const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  useEffect(() => {
+    driver?.see(live)
+  }, [driver, live])
   // The Threads box's message starts its thread here, once per thread.
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
@@ -226,6 +232,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
+  const working = Boolean(snap?.working)
 
   // A file in a bubble opens in the Previewer beside the chat, with the chat's other files a tap away.
   const host = useMemo<HostConnection | undefined>(
@@ -263,7 +270,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const at = sentFiles.findIndex((one) => one.path === file.path)
     if (at >= 0) preview.open(sentFiles, at)
   }
-  const shown: Bot = busy ? { ...bot, presence: "busy" } : bot
+  const shown: Bot = working ? { ...bot, presence: "busy" } : bot
 
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
