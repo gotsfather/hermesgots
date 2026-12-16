@@ -801,6 +801,111 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   }
 })
 
+test("the face morphs into the profile and back to chat", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the chat header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the move is a face morph")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(faces(), 1, "the chat header's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+    await db.profiles.clear()
+  }
+})
+
+test("the face morphs into the profile from Threads too", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the Threads header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile from Threads runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the Threads face morphs into the profile too")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+    await db.profiles.clear()
+  }
+})
+
 test("a profile holds its fallback row until the chain is read, and keeps a bot on another host to move to", async () => {
   await db.profiles.bulkPut([
     {

@@ -666,12 +666,18 @@ Motion says something is happening, and only that.
   row of places and the sidebar stay still. While the phone's menu is open or opening, the page
   underneath changes without the slide, since the sliding page would be drawn over the menu
   (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **The bot's face grows into its profile.** Opening the profile from the face is Material's
+  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
+  persists, growing from the header to its 104 px place over 300ms on Material's emphasized curve
+  (`cubic-bezier(0.2, 0, 0, 1)`), while the page it left fades out over 90ms and the profile fades
+  in over the last 210ms. Back runs it the other way. The rule is `data-morph="face"` in
+  `src/index.css`; the profile is the one page move that does not slide.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
 - **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
-  change at once, coins keep still.
+  change at once, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 

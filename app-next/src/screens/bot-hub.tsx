@@ -53,7 +53,7 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { slidePage, swapBot, useClosing } from "@/lib/motion"
+import { morphFace, slidePage, swapBot, useClosing } from "@/lib/motion"
 import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -501,7 +501,10 @@ function BotHubFor({
     [bot.id, navigate],
   )
 
-  /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
+  /**
+   * Opens a page of this bot's hub, sliding it in from the side it sits on, except the profile,
+   * which the bot's face morphs into.
+   */
   /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
@@ -523,12 +526,16 @@ function BotHubFor({
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
     if (next === "chat" && overChat.current) {
       overChat.current = false
-      turnPage(goBack, dir, still)
+      if (page === "profile" && !still) morphFace(goBack)
+      else turnPage(goBack, dir, still)
       return
     }
     const push = page === "chat"
     if (push) overChat.current = true
-    turnPage(() => void navigate(to, { replace: !push }), dir, still)
+    const change = () => void navigate(to, { replace: !push })
+    // The bot's face grows into its profile and back: Material's container transform.
+    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
+    else turnPage(change, dir, still)
   }
 
   const openById = useEffectEvent((id: string) => {

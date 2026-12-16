@@ -93,7 +93,9 @@ export function FaceButton({
         onTap?.()
       }}
     >
-      <CoinFace coin={bot} state={faceState(bot)} size={60} />
+      <span data-bot-face className="inline-flex">
+        <CoinFace coin={bot} state={faceState(bot)} size={60} />
+      </span>
       <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />
       <StatusDot
         presence={bot.presence}
