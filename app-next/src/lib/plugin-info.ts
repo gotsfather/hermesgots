@@ -168,6 +168,26 @@ export async function pluginCall<T = unknown>(
   return (await response.json().catch(() => ({}))) as T
 }
 
+/** A file's bytes from a bot's plugin, read with the key. */
+export async function pluginBlob(host: HostConnection, path: string, signal?: AbortSignal) {
+  return (await pluginFetch(host, path, { signal })).blob()
+}
+
+/** Bytes sent to a bot's plugin as they are, with the key; its JSON answer back. */
+export async function pluginUpload<T = unknown>(
+  host: HostConnection,
+  path: string,
+  file: Blob,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await pluginFetch(host, path, {
+    body: file,
+    type: file.type || "application/octet-stream",
+    signal,
+  })
+  return (await response.json().catch(() => ({}))) as T
+}
+
 export class PluginRefused extends Error {
   readonly status: number
   /** The host's own name for the refusal, where it gives one: a canvas's consent hold is one. */
@@ -177,5 +197,27 @@ export class PluginRefused extends Error {
     this.name = "PluginRefused"
     this.status = status
     if (code) this.code = code
+  }
+}
+
+/** The routes of one of the plugin's lists: `/meetings`, `/meetings/<id>`, `/meetings/<id>/retry`. */
+export const listRoutes =
+  (list: string) =>
+  (id = "", route = "") =>
+    `/${list}${id ? `/${encodeURIComponent(id)}` : ""}${route}`
+
+/** The item a host's answer has to carry. */
+export function mustBe<T>(item: T | undefined | null): T {
+  if (!item) throw new PluginRefused("The host's answer couldn't be read.", 502)
+  return item
+}
+
+/** A removal where an item the host no longer has counts as done. */
+export async function goneIsDone(remove: () => Promise<unknown>) {
+  try {
+    await remove()
+  } catch (error) {
+    if (error instanceof PluginRefused && error.status === 404) return
+    throw error
   }
 }

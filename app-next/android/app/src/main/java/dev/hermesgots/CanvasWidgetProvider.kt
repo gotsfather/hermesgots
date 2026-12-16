@@ -79,7 +79,7 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             if (binding != null) {
                 views.setOnClickPendingIntent(
                     android.R.id.background,
-                    openCanvasIntent(context, appWidgetId, binding.canvasId),
+                    openCanvasIntent(context, appWidgetId, binding.canvasId, binding.botId),
                 )
             }
 
@@ -131,15 +131,16 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        // ADR 0233: gots://canvas?id=<id> opens the canvas standalone.
+        // ADR 0233: gots://canvas?id=<id>&bot=<bot> opens the canvas on its own bot.
         private fun openCanvasIntent(
             context: Context,
             appWidgetId: Int,
             canvasId: String,
+            botId: String,
         ): PendingIntent = PendingIntent.getActivity(
             context,
             appWidgetId,
-            CanvasOpen.intent(context, canvasId),
+            CanvasOpen.intent(context, canvasId, botId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

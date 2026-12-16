@@ -30,7 +30,7 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { Banner } from "@/components/banner"
@@ -61,7 +61,6 @@ import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
-import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import {
   CONFIG_TAB_IDS,
@@ -104,6 +103,7 @@ import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
 import { useModelMenu } from "@/lib/use-model-menu"
+import { useHostRead } from "@/screens/host-reads"
 
 /** The host key Dictation's switch writes. */
 const DICTATION_KEY = "stt.enabled"
@@ -731,29 +731,6 @@ function deleteWords(profile: Profile | undefined, hostDeletes: boolean) {
       body: "Its host unlinks, and the bots it linked. Chats stay on your server.",
     }
   return { kind: "local" as const, body: "Its chats go too. Its sessions on your server stay." }
-}
-
-/** A read of the host's, asked once per bot while its feature is offered. */
-function useHostRead<T>(
-  host: HostConnection | undefined,
-  offered: boolean,
-  read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
-  key: string,
-) {
-  const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
-  // The read is the caller's inline function; the bot and its host are what it asks of.
-  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
-  useEffect(() => {
-    if (!host || !offered) return
-    const controller = new AbortController()
-    ask(host, AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])).then(
-      (value) => !controller.signal.aborted && setHeld({ key, value }),
-      () => !controller.signal.aborted && setHeld({ key, failed: true }),
-    )
-    return () => controller.abort()
-  }, [host, offered, key])
-  const mine = held?.key === key ? held : undefined
-  return { value: mine?.value, failed: Boolean(mine?.failed) }
 }
 
 /** The Subagent model row's value: its pick, an endpoint only the config file shows, or the bot's own. */

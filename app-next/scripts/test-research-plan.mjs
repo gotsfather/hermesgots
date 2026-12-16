@@ -174,6 +174,155 @@ test("a fact-check's verdict, sides and plain-words change are read", () => {
   assert.deepEqual(c.secs, [["What would change this", [["A bigger study.", ""]]]])
 })
 
+test("a comparison keeps every score's reason, the weights, the totals and each side's answer", () => {
+  const m = missionOf(
+    row({
+      type: "compare",
+      ledger: LEDGER,
+      options: [
+        { id: "o1", name: "Cosmos DB" },
+        { id: "o2", name: "Postgres" },
+      ],
+      criteria: [
+        { id: "k1", name: "Cost", weight: 5 },
+        { id: "k2", name: "Works offline", weight: 2 },
+      ],
+      decision: {
+        ranking: [
+          { option: "o2", total: 81, ruled_out: false, thin: [] },
+          { option: "o1", total: 78, ruled_out: false, thin: ["k2"] },
+        ],
+        leader: "o2",
+        close: false,
+      },
+      outputs: {
+        memo: {
+          options: [
+            { id: "o1", name: "Cosmos DB", case: ["Managed.", "Billed."], rebuttal: ["Costs add up."] },
+            { id: "o2", name: "Postgres", case: [[{ text: "Free.", cites: ["c1"] }]], rebuttal: [] },
+          ],
+          scores: {
+            o1: {
+              k1: { score: 3, reason: "Bills monthly.", claims: ["c2"], flagged: false },
+              k2: { score: 6, reason: "", claims: [], flagged: true },
+            },
+            o2: { k1: { score: 9, reason: "Free.", claims: ["c1", "c2"], flagged: false } },
+          },
+          ruled_out: [{ option: "o1", criterion: "k2", claim: "c2" }],
+          verdict: ["Postgres.", "Cosmos DB costs more."],
+          flip: ["If money is no object."],
+        },
+      },
+    }),
+  )
+  const memo = contentOf(m, NOW).memo
+  assert.deepEqual(memo.opts, ["Postgres", "Cosmos DB"])
+  assert.deepEqual(memo.totals, [81, 78])
+  assert.equal(memo.best, 0)
+  // The host didn't call it close, so there's no close call and no margin.
+  assert.equal(memo.close, -1)
+  assert.equal("margin" in memo, false)
+  assert.deepEqual(
+    memo.rows.map((r) => [r.name, r.weight]),
+    [
+      ["Cost", 5],
+      ["Works offline", 2],
+    ],
+  )
+  assert.deepEqual(memo.rows[0].cells[0], { score: 9, why: [["Free.", "c1", ["c2"]]], thin: false })
+  assert.deepEqual(memo.rows[0].cells[1], { score: 3, why: [["Bills monthly.", "c2"]], thin: false })
+  assert.deepEqual(memo.rows[1].cells[0], { score: null, why: [], thin: true })
+  assert.deepEqual(memo.rows[1].cells[1], { score: 6, why: [], thin: true })
+  assert.deepEqual(memo.out, [{ option: 1, row: 1, claim: "c2" }])
+  assert.deepEqual(memo.verdict, [[["Postgres.", ""]], [["Cosmos DB costs more.", ""]]])
+  assert.deepEqual(memo.cases[1], {
+    name: "Cosmos DB",
+    case: [[["Managed.", ""]], [["Billed.", ""]]],
+    answer: [[["Costs add up.", ""]]],
+  })
+})
+
+const threeWay = (decision, ruledOut, extra = {}) =>
+  contentOf(
+    missionOf(
+      row({
+        type: "compare",
+        ledger: LEDGER,
+        options: [
+          { id: "o1", name: "Cosmos DB" },
+          { id: "o2", name: "Postgres" },
+          { id: "o3", name: "SQLite" },
+        ],
+        criteria: [{ id: "k1", name: "Cost", weight: 5 }],
+        decision,
+        outputs: {
+          memo: {
+            options: [],
+            scores: {
+              o1: { k1: { score: 8, reason: "Cheap at first.", claims: [], flagged: false } },
+              o2: { k1: { score: 9, reason: "Free.", claims: ["c1"], flagged: false } },
+              o3: { k1: { score: 8, reason: "Free.", claims: ["c1"], flagged: false } },
+            },
+            ruled_out: ruledOut,
+            verdict: ["Postgres."],
+            flip: [],
+            ...extra,
+          },
+        },
+      }),
+    ),
+    NOW,
+  ).memo
+
+test("a close call skips a ruled-out runner-up and keeps the host's margin", () => {
+  const memo = threeWay(
+    {
+      ranking: [
+        { option: "o2", total: 80, ruled_out: false, thin: [] },
+        { option: "o1", total: 79, ruled_out: true, thin: [] },
+        { option: "o3", total: 77, ruled_out: false, thin: [] },
+      ],
+      leader: "o2",
+      margin: 3,
+      close: true,
+    },
+    [{ option: "o1", criterion: "k1", claim: "c2" }],
+    { judged_by: { provider: "anthropic", model: "claude-test" } },
+  )
+  assert.deepEqual(memo.opts, ["Postgres", "Cosmos DB", "SQLite"])
+  assert.equal(memo.best, 0)
+  assert.equal(memo.close, 2)
+  assert.equal(memo.margin, 3)
+  assert.equal(memo.judge, "claude-test")
+  // A reason with no claim behind it has no source, even when the host didn't flag it.
+  assert.deepEqual(memo.rows[0].cells[1], { score: 8, why: [["Cheap at first.", ""]], thin: true })
+})
+
+test("with every option ruled out there is no pick", () => {
+  const memo = threeWay(
+    {
+      ranking: [
+        { option: "o2", total: 80, ruled_out: true, thin: [] },
+        { option: "o1", total: 79, ruled_out: true, thin: [] },
+        { option: "o3", total: 77, ruled_out: true, thin: [] },
+      ],
+      leader: null,
+      margin: null,
+      close: false,
+    },
+    [
+      { option: "o1", criterion: "k1", claim: "c2" },
+      { option: "o2", criterion: "k1", claim: "c2" },
+      { option: "o3", criterion: "k1", claim: "c2" },
+    ],
+  )
+  assert.equal(memo.best, -1)
+  assert.equal(memo.close, -1)
+  assert.equal("margin" in memo, false)
+  assert.equal("judge" in memo, false)
+  assert.equal(memo.out.length, 3)
+})
+
 test("Missed something? has room for three a round, up to twelve sections", () => {
   assert.equal(missedRoom(missionOf(row())), 3)
   assert.equal(missedRoom(missionOf(row({ outline: Array(11).fill("x") }))), 1)

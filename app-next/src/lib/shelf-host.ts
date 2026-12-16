@@ -5,9 +5,14 @@
  */
 import type { ShelfAnswer, ShelfItem, ShelfKind, ShelfState } from "@/components/shelf-data"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
-import { pluginRoot } from "@/lib/host-url"
 import { dayWords } from "@/lib/meeting-plan"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import {
+  PluginRefused,
+  pluginBlob,
+  pluginCall,
+  pluginUpload,
+  type HostConnection,
+} from "@/lib/plugin-info"
 
 /** The features each part of Shelf needs from the host's `/info`. */
 export const SHELF_FEATURES = {
@@ -15,8 +20,6 @@ export const SHELF_FEATURES = {
   shelf: "shelf",
   /** Ask your shelf. */
   ask: "shelf_ask",
-  /** PDFs read into text. */
-  pdf: "shelf_pdf",
 } as const
 
 /** An item as the host answers with it. */
@@ -106,6 +109,7 @@ export function shelfItem(raw: HostShelfItem, now: number, own: string): ShelfIt
       title: `A chat with ${saverName(u.bot, own)}`,
       when: dayWords(u.at, now).split(" at ")[0],
       session: u.session_id,
+      bot: u.bot,
     })),
   }
 }
@@ -148,26 +152,12 @@ export async function saveToShelf(
 /** Saves a file as it is, up to the host's 10 MB. */
 export async function uploadToShelf(host: HostConnection, file: Blob, name: string, why = "") {
   const query = new URLSearchParams({ name, ...(why ? { why } : {}) })
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path("upload")}?${query}`, {
-    method: "POST",
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      "Content-Type": file.type || "application/octet-stream",
-    },
-    body: file,
-    signal: AbortSignal.timeout(120_000),
-  })
-  const said = (await response.json().catch(() => ({}))) as {
-    item?: HostShelfItem
-    error?: string | { message?: string }
-  }
-  if (!response.ok)
-    throw new PluginRefused(
-      typeof said.error === "string"
-        ? said.error
-        : (said.error?.message ?? `The host answered ${response.status}.`),
-      response.status,
-    )
+  const said = await pluginUpload<{ item?: HostShelfItem }>(
+    host,
+    `${path("upload")}?${query}`,
+    file,
+    AbortSignal.timeout(120_000),
+  )
   return mustBe(said.item)
 }
 
@@ -227,7 +217,7 @@ export async function removeShelfItem(host: HostConnection, id: string) {
 }
 
 /**
- * An ask as the screen reads it. The host names a used part by its number from 0, or none when the
+ * An ask as the screen reads it. The host names the part it gave the model, from 0, or none when the
  * item is one part; the screen says it from 1.
  */
 function askFrom(raw: unknown): HostShelfAsk {
@@ -235,7 +225,7 @@ function askFrom(raw: unknown): HostShelfAsk {
   if (!ask.answer) return ask
   const used = (ask.answer.used as { part?: unknown }[]).map((u) => ({
     ...(u as ShelfAnswer["used"][number]),
-    part: typeof u.part === "number" && u.part > 0 ? String(u.part + 1) : undefined,
+    part: typeof u.part === "number" && u.part >= 0 ? String(u.part + 1) : undefined,
   }))
   return { ...ask, answer: { ...ask.answer, used } }
 }
@@ -262,13 +252,21 @@ export async function readShelfAsk(host: HostConnection, id: string, signal?: Ab
   )
 }
 
-/** The kept file's address with the key, for opening an uploaded PDF. */
-export async function readShelfFile(host: HostConnection, id: string) {
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path(id, "/file")}`, {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-    signal: AbortSignal.timeout(120_000),
+/**
+ * An address the phone's browser can open an uploaded file at without the key: the host signs it
+ * for this file alone, for a few minutes.
+ */
+export async function shelfFileUrl(host: HostConnection, id: string) {
+  const answer = await pluginCall<{ url?: unknown }>(host, path(id, "/file/url"), {
+    body: {},
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  if (typeof answer.url !== "string" || !/^https?:\/\//.test(answer.url))
+    throw new PluginRefused("The host's answer couldn't be read.", 502)
+  return answer.url
+}
+
+/** An uploaded file's bytes, read with the key. */
+export async function readShelfFile(host: HostConnection, id: string) {
+  return pluginBlob(host, path(id, "/file"), AbortSignal.timeout(120_000))
 }

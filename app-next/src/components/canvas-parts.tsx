@@ -6,7 +6,6 @@
  */
 import {
   ArrowLeftIcon,
-  CheckIcon,
   CrosshairIcon,
   EllipsisIcon,
   LayoutGridIcon,
@@ -39,7 +38,7 @@ import { CoinFace } from "./coin-face"
 import { PillButton, SendButton } from "./page-frame"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
-import { WorkSpinner } from "./work-marks"
+import { StageList, WorkSpinner } from "./work-marks"
 
 /** A bot's face, as a tile or card draws it. */
 type Coin = { face: Face; name?: string }
@@ -152,7 +151,7 @@ export function WidgetFace({ size, children }: { size: WidgetSize; children: Rea
   const [w, h] = TILE_PX[size]
   return (
     <span
-      className="block shrink-0 overflow-hidden rounded-[26px] bg-card text-card-foreground shadow-sm ring-1 ring-border"
+      className="block shrink-0 overflow-hidden rounded-[26px] bg-card text-card-foreground ring-1 ring-border"
       style={{ width: w, height: h }}
     >
       {children}
@@ -162,7 +161,8 @@ export function WidgetFace({ size, children }: { size: WidgetSize; children: Rea
 
 /**
  * One widget on the board, at its size. Tapping it opens its canvas; while you arrange the board it
- * wiggles, with an X to take it off and a chip that steps through the sizes the widget allows. The
+ * wiggles, with an X to take it off, an arrow to move it one place earlier and a chip that steps
+ * through the sizes the widget allows. The
  * face shows whose canvas it is when the board holds more than one bot's.
  */
 export function WidgetTile({
@@ -175,6 +175,7 @@ export function WidgetTile({
   onOpen,
   onRemove,
   onCycle,
+  onEarlier,
   children,
 }: {
   title: string
@@ -188,6 +189,8 @@ export function WidgetTile({
   onOpen?: () => void
   onRemove?: () => void
   onCycle?: () => void
+  /** Moves it one place earlier on the board; absent on the first tile. */
+  onEarlier?: () => void
   children: ReactNode
 }) {
   const [w, h] = TILE_PX[size]
@@ -205,7 +208,7 @@ export function WidgetTile({
         type="button"
         aria-label={editing ? `${title}, ${sizeWords(size)}` : `Open ${title}`}
         onClick={editing ? undefined : onOpen}
-        className="size-full overflow-hidden rounded-[26px] bg-card shadow-sm ring-1 ring-border"
+        className="size-full overflow-hidden rounded-[26px] bg-card ring-1 ring-border"
       >
         {children}
       </button>
@@ -222,16 +225,26 @@ export function WidgetTile({
             type="button"
             aria-label={`Take ${title} off the board`}
             onClick={onRemove}
-            className="absolute -top-2 -left-2 inline-flex size-8 items-center justify-center rounded-full bg-foreground text-background shadow"
+            className="absolute -top-2 -left-2 inline-flex size-8 items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
           >
             <XIcon aria-hidden className="size-4" />
           </button>
+          {onEarlier && (
+            <button
+              type="button"
+              aria-label={`Move ${title} earlier`}
+              onClick={onEarlier}
+              className="absolute -top-2 -right-2 inline-flex size-8 items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
+            >
+              <ArrowLeftIcon aria-hidden className="size-4" />
+            </button>
+          )}
           {sizes.length > 1 && (
             <button
               type="button"
               aria-label={`Make ${title} another size`}
               onClick={onCycle}
-              className="absolute right-2.5 bottom-2.5 inline-flex h-8 items-center rounded-full bg-foreground px-3 text-xs font-semibold whitespace-nowrap text-background shadow"
+              className="absolute right-2.5 bottom-2.5 inline-flex h-8 items-center rounded-full bg-foreground px-3 text-xs font-semibold whitespace-nowrap text-background shadow after:absolute after:-inset-1.5"
             >
               {sizeWords(size)}
             </button>
@@ -281,12 +294,12 @@ export function BoardHead({
         <span className="font-medium text-muted-foreground tabular-nums">{count}</span>
       </h2>
       {count > 0 && (
-        <PillButton size={34} dark={editing} onClick={onEdit}>
+        <PillButton size={44} dark={editing} onClick={onEdit}>
           {editing ? "Done" : "Edit"}
         </PillButton>
       )}
       {onAdd && (
-        <PillButton size={34} onClick={onAdd}>
+        <PillButton size={44} onClick={onAdd}>
           <PlusIcon aria-hidden className="size-4" />
           Widget
         </PillButton>
@@ -333,7 +346,7 @@ export function CanvasCard({
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex flex-col overflow-hidden rounded-[22px] bg-card text-left shadow-sm ring-1",
+        "flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
         canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
         canvas.archived && "opacity-60",
       )}
@@ -426,11 +439,11 @@ export function PageHeader({
         </span>
       </span>
       {!phone && onWidget && (
-        <PillButton size={38} onClick={onWidget}>
+        <PillButton size={44} onClick={onWidget}>
           Widget
         </PillButton>
       )}
-      <PillButton size={38} dark={changesOpen} onClick={onChanges}>
+      <PillButton size={44} dark={changesOpen} onClick={onChanges}>
         Change it
       </PillButton>
       <button
@@ -451,9 +464,42 @@ export function ForeignBand({ onTrust }: { onTrust: () => void }) {
     <div className="flex items-center gap-3 bg-warning/15 px-4 py-2.5 text-sm">
       <LockIcon aria-hidden className="size-4 shrink-0" />
       <span className="flex-1">From the Gallery. Runs locked down until you trust it.</span>
-      <PillButton size={34} onClick={onTrust}>
+      <PillButton size={44} onClick={onTrust}>
         Trust
       </PillButton>
+    </div>
+  )
+}
+
+/**
+ * The band over a Gallery canvas the store has moved past: Update takes the newer page, unless it
+ * needs a newer plugin; a canvas the store no longer lists says so.
+ */
+export function GalleryBand({
+  latest,
+  needs,
+  busy,
+  onUpdate,
+}: {
+  latest?: string
+  needs?: string
+  busy?: boolean
+  onUpdate: () => void
+}) {
+  return (
+    <div className="flex items-center gap-3 bg-info/15 px-4 py-2.5 text-sm">
+      <span className="flex-1">
+        {!latest
+          ? "No longer in the Gallery."
+          : needs
+            ? `Version ${latest} needs plugin ${needs}.`
+            : `Version ${latest} is in the Gallery.`}
+      </span>
+      {latest && !needs && (
+        <PillButton size={44} disabled={busy} onClick={onUpdate}>
+          Update
+        </PillButton>
+      )}
     </div>
   )
 }
@@ -464,7 +510,7 @@ export function PointBand({ onCancel }: { onCancel: () => void }) {
     <div className="flex items-center gap-3 bg-info/15 px-4 py-2.5 text-sm font-medium text-info-ink">
       <CrosshairIcon aria-hidden className="size-4 shrink-0" />
       <span className="flex-1">Tap a part of the page</span>
-      <PillButton size={34} onClick={onCancel}>
+      <PillButton size={44} onClick={onCancel}>
         Cancel
       </PillButton>
     </div>
@@ -529,37 +575,13 @@ export function DrawnPage({ title, hue, drawn }: { title: string; hue: number; d
 /** A build's steps: plan, build or draw the widget, then the checks on phone and tablet. */
 export function BuildSteps({ build }: { build: BuildView }) {
   return (
-    <div className="flex flex-col gap-2 rounded-[22px] bg-muted/50 p-4">
-      <ol className="flex flex-col gap-2">
-        {stepsOf(build).map((s) => (
-          <li key={s.name} className="flex items-center gap-2.5 text-[15px]">
-            <span
-              aria-hidden
-              className={cn(
-                "inline-flex size-6 items-center justify-center rounded-full",
-                s.state === "done"
-                  ? "bg-primary text-background dark:bg-success"
-                  : s.state === "now"
-                    ? ""
-                    : "bg-muted",
-              )}
-            >
-              {s.state === "done" ? (
-                <CheckIcon className="size-3.5" strokeWidth={3} />
-              ) : s.state === "now" ? (
-                <WorkSpinner className="size-5" />
-              ) : null}
-            </span>
-            <span className={s.state === "next" ? "text-muted-foreground" : "font-medium"}>
-              {s.name}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="text-[13px] text-muted-foreground">
-        Goes live as one new version once it passes.
-      </p>
-    </div>
+    <StageList
+      steps={stepsOf(build).map((s) => ({
+        t: s.name,
+        done: s.state === "done",
+        now: s.state === "now",
+      }))}
+    />
   )
 }
 
@@ -623,7 +645,7 @@ export function VersionList({
             </span>
             {v.version !== live && (
               <PillButton
-                size={34}
+                size={44}
                 label={`Go back to v${v.version}`}
                 onClick={() => onRestore(v.version)}
               >

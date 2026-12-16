@@ -73,6 +73,14 @@ const FAILED = item({
   saved_by: "bot",
   parts: 0,
 })
+const WORDS = item({
+  id: "w1",
+  title: "Idea for the sync rewrite",
+  url: null,
+  source: "",
+  how: "paste",
+  parts: 1,
+})
 const DETAIL = {
   ...READY,
   parts: [
@@ -93,6 +101,12 @@ function host(features: string[], wrote: Wrote) {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" && init.body instanceof Blob) {
+      // A file goes up as it is, with its name and why in the address.
+      const file = init.body
+      wrote.push({ url: path, body: { bytes: await file.text(), type: file.type } })
+      return new Response(JSON.stringify({ item: { ...READY, id: "f1", url: null } }))
+    }
     if (init?.method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
       wrote.push({ url: path, body })
@@ -106,7 +120,8 @@ function host(features: string[], wrote: Wrote) {
               answer: {
                 text: "Keep the data on the device.",
                 used: [
-                  { id: "a1", title: "Local-first software", kind: "read", source: "", part: 1 },
+                  // Parts from 0: the first one counts too.
+                  { id: "a1", title: "Local-first software", kind: "read", source: "", part: 0 },
                 ],
                 searched: 3,
               },
@@ -119,9 +134,15 @@ function host(features: string[], wrote: Wrote) {
     }
     if (path === "/info") return new Response(JSON.stringify({ features }))
     if (path === "/shelf")
-      return new Response(JSON.stringify({ items: [READING, READY, FAILED], unavailable: null }))
+      return new Response(
+        JSON.stringify({
+          items: url.includes("words.invalid") ? [WORDS] : [READING, READY, FAILED],
+          unavailable: null,
+        }),
+      )
     if (path === "/shelf/a1") return new Response(JSON.stringify({ item: DETAIL }))
     if (path === "/shelf/x1") return new Response(JSON.stringify({ item: FAILED }))
+    if (path === "/shelf/w1") return new Response(JSON.stringify({ item: { ...WORDS, parts: [] } }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -202,6 +223,21 @@ test("an item's page shows why it was saved, its parts and the chat it was used 
   })
 })
 
+test("saved words have nothing to open, so their page has no Open", async () => {
+  await withHost("words", ["shelf"], async () => {
+    await on("/bot/p1/shelf/w1", async () => {
+      await settled()
+      assert.match(main(), /Idea for the sync rewrite/)
+      const done = button("Done")
+      assert.ok(done)
+      assert.deepEqual(
+        [...(done.parentElement?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+        ["Ask", "Done"],
+      )
+    })
+  })
+})
+
 test("one it couldn't read offers to paste, keep the link or try again", async () => {
   await withHost("failed", ["shelf"], async (wrote) => {
     await on("/bot/p1/shelf/x1", async () => {
@@ -232,7 +268,7 @@ test("a host that answers from the shelf names what it used", async () => {
         body: { question: "What did I save on sync?" },
       })
       assert.match(main(), /Searched 3 · used 1/)
-      assert.match(main(), /Local-first software · Part: 2/)
+      assert.match(main(), /Local-first software · Part: 1/)
     })
   })
 })
@@ -272,5 +308,145 @@ test("a link shared from another app saves to the shelf on a host that has it", 
         assert.match(document.body.textContent ?? "", /hub/)
       },
     )
+  })
+})
+
+test("a link shared with a file goes to a chat, so neither is lost", async () => {
+  const { receiveShare } = await import("@/lib/share")
+  const { ShareScreen } = await import("@/screens/share-screen")
+  await withHost("both", ["shelf"], async () => {
+    receiveShare({
+      id: "sh2",
+      title: "Notes",
+      links: ["https://inkandswitch.com/local-first"],
+      files: [new File(["x"], "notes.pdf", { type: "application/pdf" })],
+      refused: [],
+    })
+    await mount(
+      <MemoryRouter initialEntries={["/share"]}>
+        <Routes>
+          <Route path="/share" element={<ShareScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settled()
+        assert.equal(find('section[aria-label="Save to Shelf"]'), null)
+      },
+    )
+  })
+})
+
+async function shared(share: { id: string; title: string; text?: string; files: File[] }) {
+  const { receiveShare } = await import("@/lib/share")
+  const { ShareScreen } = await import("@/screens/share-screen")
+  receiveShare({ links: [], refused: [], ...share })
+  return (run: () => Promise<void>) =>
+    mount(
+      <MemoryRouter initialEntries={["/share"]}>
+        <Routes>
+          <Route path="/share" element={<ShareScreen />} />
+          <Route path="/bot/:botId/*" element={<p>hub</p>} />
+        </Routes>
+      </MemoryRouter>,
+      run,
+    )
+}
+
+test("a file shared from another app goes up to the shelf as it is", async () => {
+  await withHost("sharefile", ["shelf"], async (wrote) => {
+    const draw = await shared({
+      id: "sh3",
+      title: "Notes",
+      files: [new File(["# Notes"], "notes.md", { type: "text/markdown" })],
+    })
+    await draw(async () => {
+      await settled()
+      await click(find('section[aria-label="Save to Shelf"] button'))
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/shelf/upload?name=notes.md",
+        body: { bytes: "# Notes", type: "text/markdown" },
+      })
+      assert.match(document.body.textContent ?? "", /hub/)
+    })
+  })
+})
+
+test("words shared from another app save as words", async () => {
+  await withHost("sharewords", ["shelf"], async (wrote) => {
+    const draw = await shared({
+      id: "sh4",
+      title: "Idea",
+      text: "Sync as a bonus, not the base",
+      files: [],
+    })
+    await draw(async () => {
+      await settled()
+      await click(find('section[aria-label="Save to Shelf"] button'))
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/shelf",
+        body: { text: "Sync as a bonus, not the base", title: "Idea", why: "", how: "share" },
+      })
+    })
+  })
+})
+
+async function typeInto(box: Element | null, words: string) {
+  assert.ok(box instanceof HTMLTextAreaElement || box instanceof HTMLInputElement)
+  await act(async () => {
+    const proto = box instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(box, words)
+    box.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+test("Save on the home keeps a link, words or a file", async () => {
+  await withHost("save", ["shelf"], async (wrote) => {
+    await on("/bot/p1/shelf", async () => {
+      await settled()
+      const sheet = async () => {
+        await click(find('button[aria-label="Save to Shelf"]'))
+        await settled()
+      }
+      const save = () => click(button("Save to Shelf"))
+
+      await sheet()
+      await typeInto(find('textarea[aria-label="A link or words"]'), "https://example.com/a")
+      await save()
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/shelf",
+        body: { url: "https://example.com/a", why: "", how: "app" },
+      })
+
+      await sheet()
+      await typeInto(find('textarea[aria-label="A link or words"]'), "Ask Dana about the sync bug")
+      await typeInto(find('input[aria-label="Why save it?"]'), "For Monday")
+      await save()
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/shelf",
+        body: { text: "Ask Dana about the sync bug", why: "For Monday", how: "app" },
+      })
+
+      await sheet()
+      const picker = find('input[type="file"]')
+      assert.ok(picker instanceof HTMLInputElement)
+      await act(async () => {
+        Object.defineProperty(picker, "files", {
+          configurable: true,
+          value: [new File(["plan"], "plan.txt", { type: "text/plain" })],
+        })
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      assert.match(document.body.textContent ?? "", /plan\.txt/)
+      await save()
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/shelf/upload?name=plan.txt",
+        body: { bytes: "plan", type: "text/plain" },
+      })
+    })
   })
 })

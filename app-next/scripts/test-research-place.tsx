@@ -254,8 +254,16 @@ test("a host that reads for more offers Missed something?", async () => {
       await settle()
       await click(button("Missed something?"))
       await settle()
-      assert.match(body(), /What is a KV cache\?/)
-      void wrote
+      const ask = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+        /What is a KV cache\?/.test(b.textContent ?? ""),
+      )
+      assert.ok(ask)
+      await click(ask)
+      await click(button("Research these"))
+      await settled()
+      assert.deepEqual(wrote, [
+        { url: "/research/r1/followup", body: { questions: ["What is a KV cache?"] } },
+      ])
     })
   })
 })
@@ -272,7 +280,28 @@ test("a brief's page is a form for its kind, confirmed only when it's whole", as
       ) as HTMLInputElement | undefined
       assert.ok(who)
       assert.equal(button("Confirm brief")?.hasAttribute("disabled"), false)
-      void wrote
+      await typeInto(who, " ")
+      assert.equal(button("Confirm brief")?.hasAttribute("disabled"), true)
+      assert.match(form.textContent ?? "", /Say who it’s for/)
+      await typeInto(who, "My team")
+      await click(button("Confirm brief"))
+      await settled()
+      assert.equal(wrote.length, 1)
+      assert.equal(wrote[0]!.url, "/research/r2/brief")
+      assert.equal((wrote[0]!.body as { audience: string }).audience, "My team")
+    })
+  })
+})
+
+test("a mission being read shows how far it has got and asks nothing", async () => {
+  await withHost("reading", ["research"], async (wrote) => {
+    await on("/bot/p1/research/r3", async () => {
+      await settled()
+      assert.match(main(), /Rust or Go/)
+      assert.ok(find('section[aria-label="Progress"]'))
+      assert.equal(button("Confirm brief"), null)
+      assert.equal(button("Start reading"), null)
+      assert.equal(wrote.length, 0)
     })
   })
 })

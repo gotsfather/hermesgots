@@ -69,6 +69,7 @@ import {
   newForm,
   patchOf,
   planOf,
+  routinesOf,
   runsLine,
   standingOf,
   streakOf,
@@ -78,12 +79,14 @@ import {
   type HostRun,
   type Kind,
 } from "@/lib/routine-plan"
+import { jobsOwner, shareJobs } from "@/lib/routines-today"
 import {
   ROUTINE_FEATURES as F,
   controlRoutine,
   createRoutine,
   deleteRoutine,
   listRoutines,
+  readJobs,
   readLastSaid,
   readRunTranscript,
   readRuns,
@@ -159,6 +162,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const [started, setStarted] = useState<Record<string, number>>({})
   const read = useRoutines(
     host,
+    jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
     onScreen,
     has(F.runs),
     asking.some((a) => !a.answered) || hasStarted(started),
@@ -809,6 +813,7 @@ const hasStarted = (started: Record<string, number>) =>
  */
 function useRoutines(
   host: HostConnection | undefined,
+  owner: string,
   onScreen: boolean,
   withRuns: boolean,
   hurried: boolean,
@@ -831,11 +836,17 @@ function useRoutines(
     const read = async () => {
       if (document.visibilityState === "visible") {
         const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
-        const [routines, runs] = await Promise.allSettled([
-          listRoutines(host, signal),
+        const [jobs, runs] = await Promise.allSettled([
+          readJobs(host, signal),
           withRuns ? readRuns(host, signal) : Promise.resolve({}),
         ])
         if (gone) return
+        // Threads and the profile read the same jobs: they take this answer instead of asking.
+        if (jobs.status === "fulfilled") shareJobs(owner, jobs.value)
+        const routines =
+          jobs.status === "fulfilled"
+            ? { status: "fulfilled" as const, value: routinesOf({ jobs: jobs.value }) }
+            : jobs
         setHeld((was) => {
           const kept = was?.key === key ? was : undefined
           return {
@@ -853,7 +864,7 @@ function useRoutines(
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, key, onScreen, withRuns, fast, round])
+  }, [host, key, owner, onScreen, withRuns, fast, round])
   return {
     routines: mine?.routines,
     runs: mine?.runs ?? NO_RUNS,
