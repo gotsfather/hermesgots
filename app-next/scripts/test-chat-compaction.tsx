@@ -6,9 +6,12 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, until } from "./component-kit"
 import { recorded } from "./chat-next-fixtures"
 
 const HOST = "https://h.invalid"
@@ -50,7 +53,7 @@ function host(
   return { asked }
 }
 
-async function open() {
+async function seed() {
   await db.profiles.clear()
   await db.conversations.clear()
   await db.profiles.put({
@@ -73,6 +76,10 @@ async function open() {
     updatedAt: 1,
     changedAt: 1,
   })
+}
+
+async function open() {
+  await seed()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.open()
   await wait()
@@ -111,6 +118,43 @@ test("a compacted chat offers its archived rows and loads them on request", asyn
   } finally {
     driver.close()
   }
+})
+
+test("a compacted chat loads its archived rows from the Earlier messages control", async () => {
+  const fake = host()
+  await seed()
+  const screen = (
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  await mount(screen, async () => {
+    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
+    const log = () => find('[role="log"]')?.textContent ?? ""
+    assert.doesNotMatch(log(), /First request, before the context was compacted\./)
+    await click(find("[data-earlier]"))
+    await until(
+      () => /First request, before the context was compacted\./.test(log()),
+      "the archived turn is back in the thread",
+    )
+    assert.equal(
+      log().split("First request, before the context was compacted.").length - 1,
+      1,
+      "the archived turn draws once",
+    )
+    assert.equal(
+      document.querySelectorAll('[data-slot="compaction"]').length,
+      2,
+      "one Compaction divider for each boundary the recording holds",
+    )
+    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
+    assert.ok(
+      fake.asked.some((one) => one.archive),
+      "the host was asked for the display order",
+    )
+  })
 })
 
 test("a chat the host never compacted offers no Earlier messages control", async () => {

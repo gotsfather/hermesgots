@@ -71,6 +71,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
+- The host's compaction draws a Compaction divider between the messages either side of it.
 
 ### A reply, start to finish
 

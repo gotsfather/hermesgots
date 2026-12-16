@@ -44,6 +44,8 @@ export type ChatRow =
     }
   /** A sub-agent's card; `agent` is its own session on the host, once the host has listed it. */
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
+  /** The host compacted the conversation here; the rows above are summarised in what follows. */
+  | { k: "compaction"; id: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
   /** A message the plugin holds until the reply is over. */
@@ -230,6 +232,9 @@ export function chatRows({
         const helpers = turnCards[index] ?? []
         if (helpers.length) flush()
         for (const [i, card] of helpers.entries()) rows.push(helperRow(`${key}-h${i}`, card))
+      } else if (part.kind === "compaction") {
+        flush()
+        rows.push({ k: "compaction", id: key })
       } else if (part.kind === "steer" && part.text.trim()) {
         flush()
         rows.push({ k: "me", id: key, t: part.text })
