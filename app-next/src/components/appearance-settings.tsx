@@ -47,7 +47,7 @@ export function AppearanceSettings() {
       </div>
       <section aria-label="Theme" className="flex flex-col gap-2">
         <h3 className="px-1 text-sm font-semibold text-muted-foreground">Theme</h3>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {THEMES.map(({ value, label }) => (
             <PickerCard
               key={value}

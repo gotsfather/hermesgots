@@ -57,6 +57,9 @@ test("Settings lists Appearance with its theme, and the page draws the mode and 
       assert.equal(pressed("AMOLED"), "true", "AMOLED is the default")
       assert.equal(pressed("Catppuccin"), "false")
       assert.match(button("AMOLED").className, /ring-2/, "the chosen card wears the ring")
+      const themeRow = document.querySelector('section[aria-label="Theme"] > div')
+      assert.equal(themeRow?.children.length, 2, "two theme cards today")
+      assert.match(themeRow?.className ?? "", /grid-cols-3/, "the theme cards keep three columns")
     },
   )
 })
