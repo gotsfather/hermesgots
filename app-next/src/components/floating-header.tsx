@@ -49,8 +49,8 @@ export function FloatingHeader({
         aria-hidden
         className="absolute inset-x-0 top-0 h-[calc(92px+var(--safe-top))] bg-linear-to-b from-background via-background/85 to-transparent"
       />
-      <div className="pointer-events-auto relative mt-[calc(var(--safe-top)+8px)] flex items-center justify-between px-3">
-        <FloatButton aria-label="Menu" onClick={onMenu}>
+      <div className="pointer-events-auto relative mt-[calc(var(--safe-top)+8px)] flex items-start justify-between px-3">
+        <FloatButton aria-label="Menu" onClick={onMenu} className="mt-1">
           <MenuIcon />
         </FloatButton>
         <FaceButton
@@ -63,15 +63,15 @@ export function FloatingHeader({
           noProfile={noProfile}
         />
         {noSearch ? (
-          <span aria-hidden className="size-12" />
+          <span aria-hidden className="mt-1 size-12" />
         ) : (
-          <FloatButton aria-label={`Search ${bot.name}`} onClick={onSearch}>
+          <FloatButton aria-label={`Search ${bot.name}`} onClick={onSearch} className="mt-1">
             <SearchIcon />
           </FloatButton>
         )}
       </div>
       {children && (
-        <div className="pointer-events-auto absolute top-[calc(var(--safe-top)+76px)] left-1/2 -translate-x-1/2">
+        <div className="pointer-events-auto absolute top-[calc(var(--safe-top)+90px)] left-1/2 -translate-x-1/2">
           {children}
         </div>
       )}
