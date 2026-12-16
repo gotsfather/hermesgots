@@ -1,6 +1,7 @@
 /**
- * The document store's list of legal names: the six the app still syncs (the vault, the bots, the
- * prompt library, the appearance switches, the share links and the coding choices) and nothing else.
+ * The document store's list of legal names: the seven the app still syncs (the vault, the bots, the
+ * prompt library, the appearance switches, the new app's theme, the share links and the coding
+ * choices) and nothing else.
  * A bot's chat list lives with its plugin now, so the legacy `chats/<profileId>` name is a document
  * the store no longer knows, even for a key a device still holds — reading it is refused like any
  * other invented name — and `reads` has gone the same way: that record lives on the host that owns
@@ -20,9 +21,9 @@ async function get(store, doc) {
   return { status: res.status, body: await res.json() }
 }
 
-test("the six account documents are served", async () => {
+test("the seven account documents are served", async () => {
   const store = memoryStore()
-  for (const doc of ["vault", "bots", "prompts", "settings", "shares", "code"]) {
+  for (const doc of ["vault", "bots", "prompts", "settings", "appearance", "shares", "code"]) {
     store.data.set(`${USER}/${doc}`, { sealed: doc })
     const answer = await get(store, doc)
     assert.equal(answer.status, 200, `${doc} is a name the store knows`)
