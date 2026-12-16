@@ -377,24 +377,39 @@ test("a session still being read draws nothing beside it in place of its work", 
 
 test("on a wide screen a side thread's steps sit beside it, and the box drops its pill", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.endsWith("/info")) return new Response(JSON.stringify({ features: FEATURES }))
-    if (url.includes("/messages?")) return new Response(JSON.stringify({ data: [] }))
-    if (url.endsWith("/todos"))
-      return new Response(
-        JSON.stringify({
-          revision: 1,
-          todos: [
-            { id: "1", content: "Read both quotes", status: "completed" },
-            { id: "2", content: "Compare the cover", status: "in_progress" },
-          ],
-        }),
-      )
-    if (url.endsWith("/agents")) return new Response(JSON.stringify({ agents: [] }))
-    if (url.endsWith("/runs/live")) return new Response(JSON.stringify({ run_ids: {} }))
-    return new Response("{}", { status: 404 })
-  }) as typeof fetch
+  const todo = {
+    revision: 1,
+    todos: [
+      { id: "1", content: "Read both quotes", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  }
+  globalThis.fetch = host(
+    FEATURES,
+    PROJECTS,
+    [],
+    [
+      {
+        id: 1,
+        role: "assistant",
+        content: "",
+        tool_calls: [
+          {
+            id: "c1",
+            type: "function",
+            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+          },
+        ],
+      },
+      {
+        id: 2,
+        role: "tool",
+        content: JSON.stringify(todo),
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+      },
+    ],
+  )
   try {
     await db.profiles.bulkPut([profile("side")])
     await db.conversations.bulkPut([session("car", "Car insurance", { projectId: undefined })])
