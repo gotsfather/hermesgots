@@ -21,6 +21,7 @@ import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
+import { Segmented } from "./segmented"
 import { CountBadge, StatusDot } from "./status-marks"
 import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
@@ -174,32 +175,16 @@ export function ViewSwitch({
   onView?: (v: "today" | "all") => void
 }) {
   return (
-    <div
-      role="tablist"
-      aria-label="Which threads"
-      className="relative grid h-11 shrink-0 grid-cols-2 rounded-full bg-muted p-1 text-sm"
-    >
-      <span
-        aria-hidden
-        className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-        style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
-      />
-      {(["today", "all"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          aria-selected={view === v}
-          onClick={() => onView?.(v)}
-          className={cn(
-            "relative rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
-            view === v ? "font-semibold" : "font-medium text-muted-foreground",
-          )}
-        >
-          {v === "today" ? "Today" : "All threads"}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Which threads"
+      options={[
+        { value: "today", label: "Today" },
+        { value: "all", label: "All threads" },
+      ]}
+      value={view}
+      onChange={onView}
+      className="shrink-0"
+    />
   )
 }
 
