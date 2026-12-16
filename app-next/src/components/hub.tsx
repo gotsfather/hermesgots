@@ -45,8 +45,12 @@ interface FrameProps {
   /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
   roster?: ReactNode
   rosterOpen?: boolean
+  /** Where a wide screen's Roster opens: under the Chat face, or beside the sidebar or rail. */
+  rosterAnchor?: "face" | "side"
   onFaceHold?: () => void
   onFaceTap?: () => void
+  /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
+  onCard?: () => void
   dock?: ReactNode
   /**
    * A bar of the screen's own floating over the top of its pane, such as an open thread's, with the
@@ -227,8 +231,10 @@ function WideHub({
   place = "chat",
   roster,
   rosterOpen,
+  rosterAnchor = "side",
   onFaceHold,
   onFaceTap,
+  onCard,
   dock,
   head,
   over,
@@ -253,7 +259,9 @@ function WideHub({
   // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
   const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
-  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
+  const card = rosterOpen
+    ? (onFaceTap ?? onFaceHold)
+    : (onCard ?? onFaceHold ?? onFaceTap)
   return (
     <HubScope
       bot={bot}
@@ -301,12 +309,18 @@ function WideHub({
           )}
         </SidebarFrame>
       )}
-      <WideColumn dock={dock} head={head} wide={wide}>
+      <WideColumn
+        dock={dock}
+        head={head}
+        wide={wide}
+        roster={rosterAnchor === "face" ? roster : undefined}
+      >
         {children}
       </WideColumn>
       {aside}
-      {roster && (
+      {roster && rosterAnchor !== "face" && (
         <div
+          data-roster-at="side"
           className={cn(
             "absolute top-[calc(var(--safe-top)+0.75rem)] z-30",
             rail ? "left-[92px]" : "left-[332px]",
@@ -328,11 +342,14 @@ export function WideColumn({
   dock,
   head,
   wide,
+  roster,
   children,
 }: {
   dock?: ReactNode
   head?: ReactNode
   wide?: "scroll" | "fill"
+  /** Drawn under the Chat face, centered in the column, with its notch pointing up. */
+  roster?: ReactNode
   children: ReactNode
 }) {
   const [top, headHeight] = useHeight()
@@ -342,6 +359,14 @@ export function WideColumn({
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
           {head}
+        </div>
+      )}
+      {roster && (
+        <div
+          data-roster-at="face"
+          className="pointer-events-auto absolute top-[80px] left-1/2 z-30 -translate-x-1/2"
+        >
+          {roster}
         </div>
       )}
       {wide ? (
