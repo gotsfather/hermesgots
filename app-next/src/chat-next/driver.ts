@@ -46,6 +46,7 @@ import {
   steerQueued,
   stopRun,
   type Connection,
+  type RunEvent,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
 import { sentFileOf, type Turn } from "./fold"
@@ -350,7 +351,7 @@ export class ChatDriver {
       const said = retry ? retryText(words) : mentionText(words, mentions)
       run = await postRun(
         this.connection,
-        { ...this.body(session, attachmentsText(said, saved)), ...instructions },
+        this.body(session, attachmentsText(said, saved), instructions),
         id,
       )
       settle(run)
@@ -401,9 +402,13 @@ export class ChatDriver {
     return true
   }
 
-  /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */
-  private body(session: string, input: string): Record<string, unknown> {
-    return { session_id: session, input, ...pickFields(this.pick) }
+  /**
+   * A turn's `POST /v1/runs` body: the words, the model this chat is on where one is picked, and the
+   * line every turn carries so the agent keeps the to-do list a thread shows (a project session's
+   * own line after it).
+   */
+  private body(session: string, input: string, instructions = PLAN_HINT): Record<string, unknown> {
+    return { session_id: session, input, instructions, ...pickFields(this.pick) }
   }
 
   /**
@@ -445,7 +450,13 @@ export class ChatDriver {
     let item
     try {
       const said = mentionText(words, mentions)
-      item = await queueMessage(this.connection, session, words, this.body(session, said))
+      const instructions = await this.workspace(session, words)
+      item = await queueMessage(
+        this.connection,
+        session,
+        words,
+        this.body(session, said, instructions),
+      )
     } catch {
       if (steer) this.apply({ type: "unsteered", send })
       return "refused"
@@ -594,12 +605,12 @@ export class ChatDriver {
 
   /**
    * A coding session's turn runs in its worktree, which the plugin is told before every turn; its
-   * answer is the line the turn carries, and a 409 is the plugin refusing the turn in its words. A
-   * chat outside a project carries nothing.
+   * answer is the line the turn carries after the plan hint, and a 409 is the plugin refusing the
+   * turn in its words. A chat outside a project carries the plan hint alone.
    */
-  private async workspace(session: string, task?: string) {
+  private async workspace(session: string, task?: string): Promise<string> {
     const chat = this.chatId ? await db.conversations.get(this.chatId) : undefined
-    if (typeof chat?.projectId !== "string") return {}
+    if (typeof chat?.projectId !== "string") return PLAN_HINT
     let instructions: string
     try {
       const workspace = await ensureWorkspace(
@@ -617,11 +628,11 @@ export class ChatDriver {
       // A worktree made on an earlier turn stands: the plugin's own hook points the tools back at it.
       const held = chat.worktree as { instructions?: unknown } | undefined
       // A plugin with no workspaces at all: the turn goes as any other chat's.
-      if (!held && error instanceof PluginRefused && error.status === 404) return {}
+      if (!held && error instanceof PluginRefused && error.status === 404) return PLAN_HINT
       if (!held) throw error
       instructions = typeof held.instructions === "string" ? held.instructions : ""
     }
-    return { instructions: [PLAN_HINT, instructions].filter(Boolean).join("\n") }
+    return [PLAN_HINT, instructions].filter(Boolean).join("\n")
   }
 
   private async ensureSession(): Promise<string> {
@@ -644,8 +655,7 @@ export class ChatDriver {
         run,
         (event) => {
           this.apply({ type: "run", event, at: Date.now() })
-          if (event.event === "tool.completed" && TODO_TOOLS.has(event.tool ?? ""))
-            this.readTodosSoon()
+          if (event.event === "tool.completed" && writesTodos(event)) this.readTodosSoon()
           // A helper set to work, or done with: its card says so without waiting for the turn's end.
           if (
             (event.event === "tool.started" || event.event === "tool.completed") &&
@@ -730,7 +740,7 @@ export class ChatDriver {
     if (agents.some((agent) => agent.status === "running")) this.readAgentsSoon(AGENTS_AGAIN)
   }
 
-  /** The helpers the chat set to work, and its to-do list, which the plugin keeps. */
+  /** The helpers the chat set to work, and its to-do list, read locally from its transcript. */
   private async readBeside() {
     const session = this.session
     if (!session) return
@@ -745,4 +755,15 @@ export class ChatDriver {
     if (queue) this.apply({ type: "queue", ...queue })
     if (todos !== undefined) this.set({ todos: todos ?? undefined })
   }
+}
+
+/**
+ * Whether a finished call wrote the to-do list: the tool by its own name, or the bridge a deferred
+ * tool runs through, whose result starts with the list (`plugin/todos.py` reads it so too). The
+ * preview is cut at 500 characters, so the list's trailing revision can be gone.
+ */
+function writesTodos(event: RunEvent) {
+  const tool = event.tool ?? ""
+  const preview = event.preview ?? ""
+  return TODO_TOOLS.has(tool) || (tool === "tool_call" && preview.includes('"todos"'))
 }

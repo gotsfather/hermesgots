@@ -150,3 +150,64 @@ test("a delegate_task call reads the helpers while the turn is still going", asy
   assert.equal(driver.get().busy, true)
   driver.close()
 })
+
+test("a bridged todo write refreshes the list from the transcript", async () => {
+  await db.conversations.clear()
+  let reads = 0
+  const items = Array.from({ length: 5 }, (_, i) => ({
+    id: String(i),
+    content: `Step ${i} of the thread list redesign, checked on the phone and tablet widths`,
+    status: "pending",
+  }))
+  const preview =
+    JSON.stringify({ todos: items, revision: 2, summary: { total: 5, pending: 5 } }).slice(0, 497) +
+    "..."
+  assert.doesNotMatch(preview, /"revision"/, "the preview is cut before the revision")
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const said = { event: "tool.completed", tool: "tool_call", preview }
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(said)}\n\n`))
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    if (url.includes("/messages?")) {
+      reads++
+      return json({
+        data: [
+          {
+            id: 1,
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              {
+                id: "c1",
+                type: "function",
+                function: { name: "todo_list", arguments: JSON.stringify({ todos: items }) },
+              },
+            ],
+          },
+          {
+            id: 2,
+            role: "tool",
+            content: JSON.stringify({ todos: items, revision: 2 }),
+            tool_call_id: "c1",
+            tool_name: "todo_list",
+          },
+        ],
+      })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  await driver.send("Go")
+  for (let i = 0; i < 120 && !reads; i++) await wait()
+  assert.ok(reads > 0, "the list was read from the transcript after the bridged write")
+  driver.close()
+})

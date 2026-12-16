@@ -85,6 +85,7 @@ function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as u
     if (url.endsWith("/agents")) return json({ agents: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
+      bodies.run = JSON.parse(String(init?.body))
       return json({ run_id: "r1" })
     }
     if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
@@ -258,6 +259,34 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
     await settle()
     assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
     assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a side thread's turn carries the todo_list hint, and a queued one does", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "car",
+    profileId: "p1",
+    hermesSessionId: "gots-car",
+    title: "Car insurance renewal",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Which one is cheaper?")
+    await submit()
+    const run = fake.bodies.run as { session_id: string; instructions?: string }
+    assert.equal(run.session_id, "gots-car")
+    assert.match(run.instructions ?? "", /todo_list/, "the turn asks the agent to keep its list")
+    await type("And the excess?")
+    await submit()
+    const queued = fake.bodies.queue as { body: { instructions?: string } }
+    assert.match(queued.body.instructions ?? "", /todo_list/, "so does a queued one")
   })
   await db.conversations.clear()
   await db.profiles.clear()
