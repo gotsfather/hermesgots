@@ -65,7 +65,7 @@ import { useDevice } from "@/components/responsive"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   dayWords,
   groupOf,
@@ -104,6 +104,7 @@ import {
 } from "@/lib/meetings-host"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
+import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
@@ -1093,16 +1094,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
 /** How many answers a meeting's questions have had. */
 const answers = (chat: { from: string }[]) => chat.filter((line) => line.from === "bot").length
 
-interface Held {
-  key: string
-  meetings?: HostMeeting[]
-  details: Record<string, HostMeeting>
-  unavailable: string
-  failed?: boolean
-}
-
 /** What each host last said, so coming back to Meetings draws at once. */
-const heldByHost = new Map<string, Held>()
+const heldByHost: ListCache<HostMeeting, HostMeeting> = new Map()
 
 /**
  * The bot's meetings, read while Meetings shows: once a minute, and every few seconds while one is
@@ -1115,95 +1108,69 @@ function useMeetings(
   open: string | undefined,
   hurried: boolean,
 ) {
-  const key = host ? `${host.baseUrl}\n${host.apiKey}` : ""
-  const [held, setHeldState] = useState<Held | undefined>(() => heldByHost.get(key))
-  const setHeld = (change: (was: Held) => Held) =>
-    setHeldState((was) => {
-      const base =
-        was?.key === key ? was : (heldByHost.get(key) ?? { key, details: {}, unavailable: "" })
-      const next = change(base)
-      heldByHost.set(key, next)
-      return next
-    })
-  const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : heldByHost.get(key)
-  const openDetail = open ? mine?.details[open] : undefined
-  const busy =
-    hurried ||
-    (mine?.meetings ?? []).some((m) => !isReady(m) && !m.error) ||
-    Boolean(openDetail && isAsking(openDetail))
-  const reading = useRef(false)
-  const step = useEffectEvent(async () => {
-    if (!host || reading.current) return
-    reading.current = true
-    try {
-      const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
-      const list = await listMeetings(host, signal)
-      const details = mine?.details ?? {}
+  const {
+    held: mine,
+    set,
+    reread,
+  } = useHostList(host, heldByHost, {
+    onScreen,
+    open,
+    readOne: readMeeting,
+    busy: (held) => {
+      const openDetail = open ? held?.details[open] : undefined
+      return (
+        hurried ||
+        (held?.items ?? []).some((m) => !isReady(m) && !m.error) ||
+        Boolean(openDetail && isAsking(openDetail))
+      )
+    },
+    step: async (host, held) => {
+      const list = await listMeetings(host, AbortSignal.timeout(READ_TIMEOUT_MS))
+      const details = held?.details ?? {}
       const stale = list.meetings.filter(
         (m) =>
           (isReady(m) || m.id === open) &&
           (details[m.id]?.updatedAt !== m.updatedAt ||
             (m.id === open && details[m.id] && isAsking(details[m.id]))),
       )
-      const fresh: Record<string, HostMeeting> = {}
-      for (let i = 0; i < stale.length; i += 4) {
-        const reads = await Promise.allSettled(
-          stale
-            .slice(i, i + 4)
-            .map((m) => readMeeting(host, m.id, AbortSignal.timeout(READ_TIMEOUT_MS))),
-        )
-        for (const r of reads) if (r.status === "fulfilled") fresh[r.value.id] = r.value
-      }
-      setHeld((was) => ({
+      const read = await readEach(stale, (m) =>
+        readMeeting(host, m.id, AbortSignal.timeout(READ_TIMEOUT_MS)),
+      )
+      const fresh = Object.fromEntries(read.map((m) => [m.id, m]))
+      return (was) => ({
         ...was,
-        meetings: list.meetings,
+        items: list.meetings,
         unavailable: list.unavailable,
         details: { ...was.details, ...fresh },
         failed: false,
-      }))
-    } catch {
-      setHeld((was) => ({ ...was, failed: true }))
-    } finally {
-      reading.current = false
-    }
+      })
+    },
   })
-  useEffect(() => {
-    if (!host || !onScreen) return
-    let gone = false
-    let timer: number | undefined
-    const tick = async () => {
-      if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
-    }
-    void tick()
-    return () => {
-      gone = true
-      window.clearTimeout(timer)
-    }
-  }, [host, key, onScreen, busy, round, open])
   return {
-    meetings: mine?.meetings,
+    meetings: mine?.items,
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
-    reread: () => setRound((n) => n + 1),
+    reread,
     /** A meeting as the host just answered with it. */
     put: (m: HostMeeting) =>
-      setHeld((was) => ({
+      set((was) => ({
         ...was,
-        meetings: was.meetings?.some((z) => z.id === m.id)
-          ? was.meetings.map((z) =>
+        items: was.items?.some((z) => z.id === m.id)
+          ? was.items.map((z) =>
               z.id === m.id ? { ...z, ...stripped(m), updatedAt: z.updatedAt } : z,
             )
-          : [m, ...(was.meetings ?? [])],
+          : [m, ...(was.items ?? [])],
         details:
           m.notes !== undefined || m.chat !== undefined
             ? { ...was.details, [m.id]: { ...was.details[m.id], ...m } }
             : was.details,
       })),
     drop: (id: string) =>
-      setHeld((was) => ({ ...was, meetings: was.meetings?.filter((m) => m.id !== id) })),
+      set((was) => {
+        const { [id]: _gone, ...details } = was.details
+        return { ...was, items: was.items?.filter((m) => m.id !== id), details }
+      }),
   }
 }
 
