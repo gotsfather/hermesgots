@@ -1,9 +1,7 @@
 import { useSyncExternalStore } from "react"
 
 import {
-  getDoc,
   loadAccount,
-  putDoc,
   signedOut,
   signOut as identitySignOut,
   watchAccount,
@@ -13,6 +11,7 @@ import { forgetCommunity } from "@/lib/community"
 import { clearAccountData, db, deleteProfile, type Profile } from "@/lib/db"
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { netlifyDocs } from "@/lib/netlify-doc-transport"
 import { stopRegistryReads, syncRegistry } from "@/lib/registry"
 import {
   generateDataKey,
@@ -134,7 +133,7 @@ async function ensureInbox(dataKey: CryptoKey) {
       return
     }
     const { inbox, privateKey } = await newInbox(dataKey, inboxAad())
-    if (await putDoc("vault", { ...vault, inbox }, etag)) {
+    if (await netlifyDocs.putDoc("vault", { ...vault, inbox }, etag)) {
       await db.vault.put({ id: "inbox", userId: id, key: privateKey, keyId: inbox.keyId })
       await refreshVault()
       return
@@ -145,7 +144,7 @@ async function ensureInbox(dataKey: CryptoKey) {
 }
 
 async function refreshVault() {
-  const doc = await getDoc<Vault>("vault")
+  const doc = await netlifyDocs.getDoc<Vault>("vault")
   remoteVault = doc && { vault: doc.data, etag: doc.etag }
   const unlocked = Boolean(doc && (await localKey()))
   setState({
@@ -195,7 +194,7 @@ export async function setUpSync(): Promise<PendingSetup> {
       vault.wrappers.push(await passkeyWrapper(dataKey, vault, passkeyUser()))
     },
     confirm: async () => {
-      if (!(await putDoc("vault", vault))) {
+      if (!(await netlifyDocs.putDoc("vault", vault))) {
         await refreshVault()
         throw new Error("Sync was already set up from another device. Unlock it instead.")
       }
@@ -226,14 +225,14 @@ export async function signOut() {
 }
 
 async function readDoc<T>(key: CryptoKey, name: string) {
-  const doc = await getDoc<Sealed>(name)
+  const doc = await netlifyDocs.getDoc<Sealed>(name)
   if (!doc) return { entries: {} as Doc<T>, etag: undefined }
   const entries = await unseal<Doc<T>>(key, doc.data, `gots:${userId()}:${name}`)
   return { entries, etag: doc.etag }
 }
 
 async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?: string) {
-  return putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
+  return netlifyDocs.putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
 }
 
 /**
