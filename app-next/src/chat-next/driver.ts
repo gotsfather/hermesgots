@@ -48,7 +48,7 @@ import {
   type Connection,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
-import type { Turn } from "./fold"
+import { sentFileOf, type Turn } from "./fold"
 import { originOf, PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
 import { saveFile, type Staged } from "./attach"
@@ -344,6 +344,9 @@ export class ChatDriver {
         ...held,
         ...(await Promise.all(files.map((one) => saveFile(this.connection, session, one)))),
       ]
+      // The files this device just saved now have a path, so their chips open before the
+      // transcript's row lands.
+      if (files.length) this.apply({ type: "saved", send: id, files: saved.map(sentFileOf) })
       const said = retry ? retryText(words) : mentionText(words, mentions)
       run = await postRun(
         this.connection,

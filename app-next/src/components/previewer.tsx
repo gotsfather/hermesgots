@@ -19,7 +19,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
@@ -35,6 +35,7 @@ import {
   type PreviewFile,
   type PreviewView,
 } from "@/lib/preview-file"
+import { words as saidBy } from "@/lib/profile-words"
 import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
 import { whenOf } from "@/lib/threads"
@@ -69,8 +70,11 @@ export interface PreviewerProps {
   onClose: () => void
   /** The tab beside Details on a picture, which lists the files around it: Same chat, Same folder. */
   others?: string
-  /** Asks about the file in the same chat, with the file. No box where nothing can be asked. */
-  onAsk?: (words: string) => void
+  /**
+   * Asks about the file in the same chat, with the file. No box where nothing can be asked. Says
+   * whether the chat took it: one that can't yet keeps the words in the box.
+   */
+  onAsk?: (words: string) => boolean
   /** Saves a note's new words. Write shows only where this is given. */
   onSave?: (text: string) => Promise<void>
   /** Deletes a note the host can save, as a bot's own files can be. */
@@ -80,7 +84,7 @@ export interface PreviewerProps {
   /** Now, for the times the details print. */
   now?: number
   /** Where a moment opens: the tab, Write, its words typed, and Discard changes asked. */
-  start?: { tab?: PictureTab; note?: NoteTab; draft?: string; leaving?: boolean; asked?: string }
+  start?: { tab?: PictureTab; note?: NoteTab; draft?: string; leaving?: boolean }
 }
 
 export function Previewer(props: PreviewerProps) {
@@ -98,8 +102,22 @@ export function Previewer(props: PreviewerProps) {
   const base = saved ?? file?.text ?? ""
   const words = draft ?? base
   const edited = draft !== undefined && draft !== base
-  const [leaving, setLeaving] = useState(Boolean(props.start?.leaving))
-  const leave = () => (edited ? setLeaving(true) : onClose())
+  // Discard changes asked, and what it leaves for: closing, or the file a step goes to.
+  const [leaving, setLeaving] = useState<"close" | number | undefined>(
+    props.start?.leaving ? "close" : undefined,
+  )
+  const leave = () => (edited ? setLeaving("close") : onClose())
+
+  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
+  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
+  const frame = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    frame.current?.focus({ preventScroll: true })
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
 
   // Another file drops what was typed in the last one, and opens on Read.
   const key = file?.key
@@ -115,12 +133,13 @@ export function Previewer(props: PreviewerProps) {
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
-    if (edited) setLeaving(true)
+    if (edited) setLeaving(next)
     else props.onIndex(next)
   }
 
   const panel = (
     <section
+      ref={frame}
       role="dialog"
       aria-label={file.name}
       tabIndex={-1}
@@ -131,7 +150,7 @@ export function Previewer(props: PreviewerProps) {
         if (e.key === "ArrowRight") step(1)
       }}
       className={cn(
-        "relative flex min-h-0 flex-col bg-popover text-popover-foreground",
+        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
         wide
           ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
           : "m-sheet h-full rounded-t-[28px] shadow-xl",
@@ -243,9 +262,7 @@ export function Previewer(props: PreviewerProps) {
               setDraft(undefined)
               tell("Saved")
             } catch (error) {
-              tell.error(
-                error instanceof Error && error.message ? error.message : "Couldn’t save it.",
-              )
+              tell.error(saidBy(error, "Couldn’t save it."))
             }
           }}
           onRemove={props.onRemove}
@@ -254,23 +271,22 @@ export function Previewer(props: PreviewerProps) {
       ) : (
         props.onAsk &&
         !file.loading &&
-        !file.failed && (
-          <AskAbout file={file} view={view} start={props.start?.asked} onAsk={props.onAsk} />
-        )
+        !file.failed && <AskAbout file={file} view={view} onAsk={props.onAsk} />
       )}
       <Presence>
-        {leaving && (
+        {leaving !== undefined && (
           <AskOnce
             title="Discard changes?"
             body={`What you typed in ${file.name} isn’t saved.`}
             yes="Discard"
             no="Keep editing"
             onYes={() => {
-              setLeaving(false)
+              setLeaving(undefined)
               setDraft(undefined)
-              onClose()
+              if (leaving === "close") onClose()
+              else props.onIndex(leaving)
             }}
-            onNo={() => setLeaving(false)}
+            onNo={() => setLeaving(undefined)}
           />
         )}
       </Presence>
@@ -564,6 +580,7 @@ function NoteBody({
   onWords: (words: string) => void
   split: boolean
 }) {
+  const phone = useDevice() === "phone"
   const read =
     words.length > NOTE_DRAWN_MAX ? (
       <pre className="font-sans text-base whitespace-pre-wrap">{words}</pre>
@@ -589,7 +606,7 @@ function NoteBody({
         <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
       ) : (
         <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
-          <Source label={file.name} words={words} onWords={onWords} />
+          <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
           {split && (
             <div
               aria-label="Preview"
@@ -604,40 +621,63 @@ function NoteBody({
   )
 }
 
-/** A note's markdown, line numbers down its side. Long lines scroll rather than wrap. */
+/**
+ * A note's markdown. On a tablet or a desktop, line numbers run down its side and a long line
+ * scrolls rather than wraps; a phone wraps it, since nothing there scrolls sideways, and leaves the
+ * numbers out, which would no longer sit beside their lines.
+ */
 function Source({
   label,
   words,
   onWords,
+  wrap,
 }: {
   label: string
   words: string
   onWords: (words: string) => void
+  wrap: boolean
 }) {
   const lines = words.split("\n").length
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     box.current?.focus({ preventScroll: true })
   }, [])
+  // A wrapped line takes rows the count of lines doesn't know, so the box grows to its words.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!wrap || !el) return
+    el.style.height = "auto"
+    el.style.height = `${el.scrollHeight}px`
+  }, [wrap, words])
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 overflow-auto rounded-2xl bg-muted font-code text-[13px] leading-6">
-      <div
-        aria-hidden
-        className="sticky left-0 shrink-0 bg-muted py-3 pr-3 pl-3 text-right text-muted-foreground/70 select-none"
-      >
-        {Array.from({ length: lines }, (_, at) => (
-          <div key={at}>{at + 1}</div>
-        ))}
-      </div>
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 rounded-2xl bg-muted font-code leading-6",
+        wrap ? "overflow-x-hidden overflow-y-auto" : "overflow-auto",
+      )}
+    >
+      {!wrap && (
+        <div
+          aria-hidden
+          className="sticky left-0 shrink-0 bg-muted py-3 pr-3 pl-3 text-right text-[13px] text-muted-foreground/70 select-none"
+        >
+          {Array.from({ length: lines }, (_, at) => (
+            <div key={at}>{at + 1}</div>
+          ))}
+        </div>
+      )}
       <textarea
         ref={box}
         aria-label={label}
         value={words}
         onChange={(e) => onWords(e.target.value)}
         rows={lines}
-        wrap="off"
+        wrap={wrap ? "soft" : "off"}
         spellCheck={false}
-        className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-3 pr-4 whitespace-pre outline-none"
+        className={cn(
+          "min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-3 pr-4 text-base leading-6 outline-none",
+          wrap ? "pl-4 break-words whitespace-pre-wrap" : "whitespace-pre",
+        )}
       />
     </div>
   )
@@ -716,11 +756,7 @@ function WriteFoot({
                 await onRemove()
                 tell(`${name} deleted`)
               } catch (error) {
-                tell.error(
-                  error instanceof Error && error.message
-                    ? error.message
-                    : `Couldn’t delete ${name}.`,
-                )
+                tell.error(saidBy(error, `Couldn’t delete ${name}.`))
               }
             }}
             onNo={() => setAsking(false)}
@@ -735,15 +771,13 @@ function WriteFoot({
 function AskAbout({
   file,
   view,
-  start,
   onAsk,
 }: {
   file: PreviewFile
   view: PreviewView
-  start?: string
-  onAsk: (words: string) => void
+  onAsk: (words: string) => boolean
 }) {
-  const [words, setWords] = useState(start ?? "")
+  const [words, setWords] = useState("")
   const Icon = VIEW_ICON[view]
   return (
     <div className="shrink-0 px-3 pt-1 pb-[max(1rem,var(--safe-bottom))]">
@@ -753,8 +787,7 @@ function AskAbout({
         value={words}
         onChange={setWords}
         onSend={() => {
-          onAsk(words.trim())
-          setWords("")
+          if (onAsk(words.trim())) setWords("")
         }}
         label={view === "note" ? "Ask about this note" : "Ask about this"}
         before={

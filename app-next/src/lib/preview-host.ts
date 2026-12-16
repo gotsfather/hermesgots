@@ -7,9 +7,6 @@ import { ask } from "@/lib/net-watch"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { TEXT_MAX_BYTES } from "@/lib/preview-file"
 
-/** The feature a host's `/info` lists when it signs its files. */
-export const MEDIA_FEATURE = "media_url"
-
 export interface SignedFile {
   url: string
   type?: string

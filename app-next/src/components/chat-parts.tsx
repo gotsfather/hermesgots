@@ -49,6 +49,7 @@ export function MyBubble({
   onRemove,
   files,
   onOpenFile,
+  opens,
   waiting = false,
 }: {
   text: string
@@ -58,6 +59,8 @@ export function MyBubble({
   files?: string[]
   /** Opens one of them in the Previewer, by its place in `files`; a file it can't open is a label. */
   onOpenFile?: (at: number) => void
+  /** Which files open, where only some can; with none given, every file does. */
+  opens?: boolean[]
   /** Try again on a failed one, Send now on a queued one. */
   onAgain?: () => void
   onRemove?: () => void
@@ -77,7 +80,7 @@ export function MyBubble({
         )
         const look =
           "inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
-        return onOpenFile ? (
+        return onOpenFile && opens?.[at] !== false ? (
           <button
             key={`${name}-${at}`}
             type="button"

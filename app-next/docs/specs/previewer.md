@@ -34,9 +34,10 @@ named, tagged or started unlike its line here fails the tests.
 - **A note** · `note` · New in the app · tablet
   The same, in the panel. Ask about this sits at its foot.
 - **Change a note** · `write` · Needs plugin work · phone
-  Write shows the markdown with line numbers. Save and Undo count the lines changed.
+  Write shows the markdown, wrapped, since nothing on a phone scrolls sideways. Save and Undo count
+  the lines changed.
 - **Change a note** · `write` · Needs plugin work · desktop
-  The panel widens, with a live preview beside the markdown.
+  The panel widens, with line numbers and a live preview beside the markdown. Long lines scroll.
 - **Soul, User and Memory** · `soul` · Works today · phone
   A bot's own files open on Write. Save keeps them on the host; Delete file starts one again.
 - **Leave without saving** · `discard` · New in the app · phone

@@ -115,6 +115,12 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const [who, setWho] = useState("all")
   // A saved file the app can draw, open in the Previewer: a picture, a note, a page, a clip.
   const [file, setFile] = useState<PreviewFile>()
+  // The saved file's link lives as long as it is shown: closing, another file and leaving Shelf
+  // each let it go.
+  const src = file?.src
+  useEffect(() => {
+    if (src) return () => URL.revokeObjectURL(src)
+  }, [src])
   const [question, setQuestion] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   const [sheet, setSheet] = useState<"" | "paste" | "summary" | "save" | "remove">("")
@@ -577,10 +583,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             files={[file]}
             index={0}
             onIndex={() => undefined}
-            onClose={() => {
-              if (file.src) URL.revokeObjectURL(file.src)
-              setFile(undefined)
-            }}
+            onClose={() => setFile(undefined)}
           />
         )}
       </Presence>

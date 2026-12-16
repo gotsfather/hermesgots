@@ -225,8 +225,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     hostName: bot.host,
     others: "Same chat",
     onAsk: (file, words) => {
-      if (!driver) return
-      if (busy) return void tell(`Ask once ${bot.name} finishes.`)
+      if (!driver) return false
+      if (busy) {
+        tell(`Ask once ${bot.name} finishes.`)
+        return false
+      }
       void driver.send(words, {
         held: [
           {
@@ -239,6 +242,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           },
         ],
       })
+      return true
     },
   })
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? []), [snap?.turns])
@@ -580,6 +584,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
                   : [],
               ),
+              // A file already on the host, as one the Previewer asks about, goes by its path.
+              held: row.row.attachments.filter((one) => !one.blob && one.path),
             })
           }
           onRemove={(id) => driver.remove(id)}

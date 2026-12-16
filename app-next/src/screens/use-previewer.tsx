@@ -43,7 +43,8 @@ export function usePreviewer({
   hostName: string
   /** The tab beside Details on a picture: Same chat or Same folder. */
   others: string
-  onAsk?: (file: HostFile, words: string) => void
+  /** Says whether the chat took the question; the panel closes only when it did. */
+  onAsk?: (file: HostFile, words: string) => boolean
 }): { open: (files: HostFile[], index: number) => void; node: ReactNode } {
   const [shown, setShown] = useState<{ files: HostFile[]; index: number }>()
   const [reads, setReads] = useState<Record<string, Read>>({})
@@ -52,11 +53,13 @@ export function usePreviewer({
 
   const file = shown?.files[shown.index]
   const path = file?.path
-  const read = path ? reads[path] : undefined
-  const stale = !read || (!read.got.failed && Date.now() - read.signedAt > FRESH_MS)
 
+  // Whether the file shown needs signing is read here, not while drawing, as it asks the clock. A
+  // read landing runs this again, which then finds it fresh and stops.
   useEffect(() => {
-    if (!host || !file || !stale) return
+    if (!host || !file) return
+    const read = reads[file.path]
+    if (read && (read.got.failed || Date.now() - read.signedAt <= FRESH_MS)) return
     const stop = new AbortController()
     const { path, name, type } = file
     void (async () => {
@@ -97,7 +100,7 @@ export function usePreviewer({
     })()
     return () => stop.abort()
     // `again` reads a failed file a second time.
-  }, [host, file, stale, hostName, again])
+  }, [host, file, reads, hostName, again])
 
   const files: PreviewFile[] = (shown?.files ?? []).map((one) => {
     const got = reads[one.path]?.got
@@ -137,8 +140,9 @@ export function usePreviewer({
           onAsk={
             onAsk && file
               ? (words) => {
-                  onAsk(file, words)
-                  setShown(undefined)
+                  const took = onAsk(file, words)
+                  if (took) setShown(undefined)
+                  return took
                 }
               : undefined
           }

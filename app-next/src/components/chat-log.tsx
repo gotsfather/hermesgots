@@ -164,6 +164,7 @@ export function ChatLog({
                 text={row.t}
                 botName={bot.name}
                 files={row.files?.map((file) => file.name)}
+                opens={row.files?.map((file) => Boolean(file.path))}
                 onOpenFile={
                   onOpenFile && row.files?.some((file) => file.path)
                     ? (at) => {
