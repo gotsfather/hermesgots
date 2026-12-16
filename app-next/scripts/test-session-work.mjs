@@ -210,7 +210,7 @@ test("a Needs you card says what the session wants", () => {
   ])
 })
 
-test("a session's pull request: a failed one first, then one to merge, then the newest open", () => {
+test("a session's pull request: a failed one first, then a green one, then the newest open", () => {
   assert.equal(sessionPr([pr(1, "open", "success"), pr(2, "open", "failure")])?.number, 2)
   assert.equal(sessionPr([pr(1, "draft"), pr(2, "open", "success")])?.number, 2)
   assert.equal(sessionPr([pr(1, "draft"), pr(4, "draft"), pr(9, "merged")])?.number, 4)

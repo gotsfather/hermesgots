@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The strip above the box opens the work: every pull request with finished ones folded, steps with done ones folded, files changed grouped by folder, sub-agents and what it made.
+  The strip above the box opens the work: every pull request, with finished ones folded when a live one sits beside them, steps with done ones folded, files changed grouped by folder, sub-agents and what it made.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -41,7 +41,7 @@ unlike its line here fails the tests.
 - **A question** · `question` · Works today · desktop
   Today’s question card, with its choices as buttons. You can also type an answer of your own.
 - **A command, after a failed check** · `approval` · Works today · desktop
-  Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The work panel says which check.
+  Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The pull request row says Checks failed.
 
 ### On a tablet
 
@@ -83,7 +83,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works. The mode pill sits clear of + and the words; when the words outgrow the row they move to the line above, leaving the gap between the mode pill and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Pull requests, Steps, Changes, Sub-agents and Made, one list with no boxes. A section with nothing in it is left out. Done steps and finished pull requests fold in place, the step in progress is highlighted, and changed files group by folder with a +/− bar.
+- Beside it: Pull requests, Steps, Changes, Sub-agents and Made, one list with no boxes. A section with nothing in it is left out. Done steps fold in place, finished pull requests fold when a live one sits beside them, the step in progress is highlighted, and changed files group by folder with a +/− bar.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin

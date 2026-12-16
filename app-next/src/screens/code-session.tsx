@@ -356,7 +356,7 @@ export function useCodeSession(
       steps={steps}
       changes={changes}
       helpers={helpers}
-      made={made.slice(0, 8).map((file) => ({ name: file.name, path: file.path }))}
+      made={made.map((file) => ({ name: file.name, path: file.path }))}
       onOpenChange={openEdits}
       onOpenMade={(file) => {
         setSheet("")

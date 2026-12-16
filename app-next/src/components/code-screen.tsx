@@ -512,7 +512,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {s && sheet === "work" && (
-            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")} flush>
               <WorkPanel
                 session={s}
                 onGithub={github}

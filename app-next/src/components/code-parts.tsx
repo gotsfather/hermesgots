@@ -707,8 +707,9 @@ export function WorkList({
   const folders = changeFolders(changes)
 
   return (
-    <div className={cn("@container flex flex-col gap-3 px-4 pt-3 pb-4", className)}>
-      {prs.length > 0 && (
+    <div className={cn("@container", className)}>
+      <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
+        {prs.length > 0 && (
         <WorkGroup name={heading.name} note={heading.note}>
           {prList.map((pr) => (
             <li key={`${pr.repo}#${pr.number}`}>
@@ -856,7 +857,7 @@ export function WorkList({
 
       {made.length > 0 && (
         <WorkGroup name="Made" note={String(made.length)}>
-          {made.map((file) => (
+          {made.slice(0, 8).map((file) => (
             <WorkListRow
               key={file.name}
               label={onOpenMade ? `Open ${file.name}` : undefined}
@@ -868,6 +869,7 @@ export function WorkList({
           ))}
         </WorkGroup>
       )}
+      </div>
     </div>
   )
 }

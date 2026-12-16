@@ -87,9 +87,13 @@ test("the work list folds done steps, finished pull requests and groups changed 
       assert.match(list, /Checks running/)
       assert.match(list, /#210 Draft drawer/)
       assert.match(list, /#31 Document the drawer/)
-      assert.ok(!find('a[href*="/210"]'), "no url from the host means the row is not a link")
+      const draftRow = [...document.querySelectorAll('section[aria-label="Pull requests"] li')].find(
+        (li) => li.textContent?.includes("#210 Draft drawer"),
+      )
+      assert.ok(draftRow, "the draft pull request is drawn")
+      assert.equal(draftRow?.querySelector("a"), null, "no url from the host means the row is not a link")
       assert.equal(
-        find('a[href*="/210"] svg[class*="lucide-external-link"]'),
+        draftRow?.querySelector('svg[class*="lucide-external-link"]'),
         null,
         "and it has no arrow",
       )
@@ -170,5 +174,13 @@ test("finished pull requests show whole when none is live, and closed ones fold 
     assert.ok(!list.includes("closed earlier"), "no fold when nothing is open")
     assert.match(list, /#209 Pull 209/)
     assert.match(list, /#205 Pull 205/)
+  })
+})
+
+test("made files cap at eight rows while the heading counts all of them", async () => {
+  const made = Array.from({ length: 9 }, (_, i) => ({ name: `file-${i}.md` }))
+  await mount(<WorkList made={made} />, async () => {
+    assert.equal(find('section[aria-label="Made"] h3')?.textContent, "Made9")
+    assert.equal(document.querySelectorAll('section[aria-label="Made"] li').length, 8)
   })
 })

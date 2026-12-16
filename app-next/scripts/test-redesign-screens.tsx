@@ -133,6 +133,13 @@ const SAYS = new Map<string, Record<string, string>>([
     },
   ],
   [
+    "projects",
+    {
+      empty: "Give Hermes something to build",
+      cloning: "Cloning 1 of 2 repositories",
+    },
+  ],
+  [
     "code",
     {
       file: "withViewport",
