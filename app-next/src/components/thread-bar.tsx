@@ -2,7 +2,8 @@
  * An open thread's header, the same for a chat thread and a coding session on every screen: three
  * floating pieces over a fade, as the hub's own header floats, so the log scrolls up under them.
  * Back on the left, the bot's coin and the thread's title in the middle, the thread's menu on the
- * right. Whatever the screen hangs under it (a coding session's strip on a phone) floats with it.
+ * right. A coding session's progress ring wraps its coin; on a phone the pill is a button that
+ * opens the work sheet and its line says what is happening.
  */
 import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -12,11 +13,83 @@ import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 
+/** A code session's header ring, line and dot, and the press that opens its work sheet. */
+export interface ThreadProgress {
+  /** Done ÷ total, or null where there is no fraction to fill. */
+  frac: number | null
+  /** A quarter arc turning while the bot works with no to-dos yet. */
+  spin: boolean
+  line: string
+  lineTone: "muted" | "info" | "green" | "danger"
+  dot: "green" | "red" | null
+  /** Read out as the phone button's accessible name. */
+  label: string
+  /** Opens the work sheet from a phone's pill. */
+  open: () => void
+}
+
+const LINE_TONE: Record<ThreadProgress["lineTone"], string> = {
+  muted: "text-muted-foreground",
+  info: "text-info-ink",
+  green: "text-success-ink font-semibold",
+  danger: "text-destructive-ink font-semibold",
+}
+
+/** The 36px progress ring round a 28px coin, and the dot that says how a pull request's checks stand. */
+function ProgressRing({ progress, bot }: { progress: ThreadProgress; bot: Bot }) {
+  const r = 16.5
+  const c = 2 * Math.PI * r
+  const frac = progress.frac === null ? null : Math.min(1, Math.max(0, progress.frac))
+  return (
+    <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
+      <svg
+        aria-hidden
+        viewBox="0 0 36 36"
+        className="absolute inset-0 size-full -rotate-90"
+        fill="none"
+      >
+        <circle cx="18" cy="18" r={r} strokeWidth="3" className="stroke-muted" />
+        <circle
+          data-progress-arc
+          cx="18"
+          cy="18"
+          r={r}
+          strokeWidth="3"
+          strokeLinecap="round"
+          className={cn(
+            "stroke-success dark:stroke-success-ink",
+            progress.spin
+              ? "motion-safe:animate-spin motion-safe:[animation-duration:1.2s]"
+              : "transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none",
+          )}
+          style={{
+            strokeDasharray: progress.spin ? `${c / 4} ${c}` : `${c}`,
+            strokeDashoffset: progress.spin || frac === null ? 0 : c * (1 - frac),
+            transformOrigin: "18px 18px",
+          }}
+        />
+      </svg>
+      {progress.dot && (
+        <span
+          aria-hidden
+          data-progress-dot={progress.dot}
+          className={cn(
+            "absolute -top-px -right-px size-[11px] rounded-full ring-2 ring-background",
+            progress.dot === "green" ? "bg-success" : "bg-destructive",
+          )}
+        />
+      )}
+      <CoinFace coin={bot} size={28} />
+    </span>
+  )
+}
+
 export function ThreadBar({
   bot,
   title,
   line,
   lineTone = "muted",
+  progress,
   backTo,
   onBack,
   onMenu,
@@ -29,6 +102,8 @@ export function ThreadBar({
   line?: string
   /** `info` for what the thread waits on, `mono` for a project and branch. */
   lineTone?: "muted" | "info" | "mono"
+  /** A code session's ring, line and dot; on a phone it turns the pill into a button. */
+  progress?: ThreadProgress | null
   /** Where back goes, as its label names it. */
   backTo: string
   onBack: () => void
@@ -38,6 +113,39 @@ export function ThreadBar({
   phone?: boolean
   children?: ReactNode
 }) {
+  const pill = cn(
+    "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
+    phone && progress && "text-left",
+  )
+  const inner = (
+    <>
+      {progress ? (
+        <ProgressRing progress={progress} bot={bot} />
+      ) : (
+        <CoinFace coin={bot} size={36} />
+      )}
+      <div className="min-w-0">
+        <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+        {phone && progress ? (
+          <p className={cn("truncate text-xs leading-tight", LINE_TONE[progress.lineTone])}>
+            {progress.line}
+          </p>
+        ) : (
+          line && (
+            <p
+              className={cn(
+                "truncate text-xs leading-tight",
+                lineTone === "info" ? "text-info-ink" : "text-muted-foreground",
+                lineTone === "mono" && "font-mono",
+              )}
+            >
+              {line}
+            </p>
+          )
+        )}
+      </div>
+    </>
+  )
   return (
     <div data-thread-head className="relative pb-2">
       <div
@@ -57,23 +165,13 @@ export function ThreadBar({
         >
           <ArrowLeftIcon />
         </FloatButton>
-        <div className="pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md">
-          <CoinFace coin={bot} size={36} />
-          <div className="min-w-0">
-            <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
-            {line && (
-              <p
-                className={cn(
-                  "truncate text-xs leading-tight",
-                  lineTone === "info" ? "text-info-ink" : "text-muted-foreground",
-                  lineTone === "mono" && "font-mono",
-                )}
-              >
-                {line}
-              </p>
-            )}
-          </div>
-        </div>
+        {phone && progress ? (
+          <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
+            {inner}
+          </button>
+        ) : (
+          <div className={pill}>{inner}</div>
+        )}
         {onMenu ? (
           <FloatButton
             aria-label="Thread options"
