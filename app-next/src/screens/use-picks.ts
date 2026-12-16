@@ -36,14 +36,28 @@ export function usePicks(
   chatSession?: string,
 ): PicksReadout {
   const sign = token?.sign
-  const [skills, setSkills] = useState<SkillItem[] | "reading" | "failed">()
+  const server = connection?.server
+  const apiKey = connection?.key
+  const key = server && apiKey ? JSON.stringify([botId, server, apiKey]) : ""
+  const [skills, setSkills] = useState<{ key: string; value: SkillItem[] | "failed" }>()
+  const read = skills?.key === key ? skills.value : undefined
   useEffect(() => {
-    if (sign !== "/" || skills !== undefined || !connection) return
-    setSkills("reading")
-    readSkills(connection)
-      .then(setSkills)
-      .catch(() => setSkills("failed"))
-  }, [sign, skills, connection])
+    if (sign !== "/" || !server || !apiKey || read !== undefined) return
+    let live = true
+    const forKey = key
+    readSkills({ server, key: apiKey }).then(
+      (value) => {
+        if (live) setSkills({ key: forKey, value })
+      },
+      () => {
+        if (live) setSkills({ key: forKey, value: "failed" })
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [sign, server, apiKey, key, read])
+  const active = read ?? (server && apiKey ? "reading" : undefined)
 
   const named = useLiveQuery(async () => {
     if (sign !== "@") return []
@@ -73,10 +87,10 @@ export function usePicks(
     return [...others, ...threads]
   }, [sign, botId, chatSession])
 
-  const skillNames = Array.isArray(skills) ? skills.map((skill) => skill.name) : []
+  const skillNames = Array.isArray(active) ? active.map((skill) => skill.name) : []
   if (!token) return { picks: null, skillNames }
   if (token.sign === "/") {
-    const list = Array.isArray(skills) ? skills : []
+    const list = Array.isArray(active) ? active : []
     const items = ranked(
       list.map((skill) => ({ name: skill.name, sub: skill.description })),
       token.query,
@@ -88,9 +102,9 @@ export function usePicks(
         label: "Skills and commands",
         items,
         note:
-          skills === "failed"
+          active === "failed"
             ? "Couldn’t read this bot’s skills."
-            : !Array.isArray(skills)
+            : !Array.isArray(active)
               ? "Reading this bot’s skills…"
               : list.length
                 ? `No skill matches “${token.query}”`

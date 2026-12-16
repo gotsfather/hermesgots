@@ -116,6 +116,10 @@ export function PromptForm({
   const box = useRef<HTMLTextAreaElement>(null)
   const fieldBox = useRef<HTMLDivElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
+  const attachMirror = useCallback((node: HTMLDivElement | null) => {
+    mirror.current = node
+    if (node && box.current) node.scrollTop = box.current.scrollTop
+  }, [])
   const attachBox = useCallback(
     (node: HTMLTextAreaElement | null) => {
       box.current = node
@@ -270,7 +274,7 @@ export function PromptForm({
             />
             {marked && (
               <div
-                ref={mirror}
+                ref={attachMirror}
                 aria-hidden="true"
                 data-slot="composer-marks"
                 className={cn(

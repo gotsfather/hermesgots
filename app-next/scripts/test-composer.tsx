@@ -13,6 +13,8 @@ import { ModePill } from "@/components/code-parts"
 import type { Mode } from "@/components/code-data"
 import { HubScope } from "@/components/hub-scope"
 import { PickMenu } from "@/components/pick-menu"
+import { pickMarks, pickToken } from "@/chat-next/pick-token"
+import { usePicks } from "@/screens/use-picks"
 import { click, find, mount, settle } from "./component-kit"
 
 /** The box and its controls' widths, since jsdom has no layout to measure them. */
@@ -402,4 +404,84 @@ test("matched tokens are accented in the field while normal words stay plain", a
       assert.ok(!field.classList.contains("text-transparent"), "and keep the field's own text")
     },
   )
+})
+
+test("the mirror opens at the field's scroll when its marks arrive late", async () => {
+  function LateMarks() {
+    const [marked, setMarked] = useState(false)
+    return (
+      <div>
+        <button type="button" id="mark" onClick={() => setMarked(true)}>
+          mark
+        </button>
+        <Composer
+          botName="Hermes"
+          value={"line\n".repeat(12)}
+          marks={marked ? [{ start: 0, end: 4 }] : []}
+        />
+      </div>
+    )
+  }
+  await mount(<LateMarks />, async () => {
+    const field = find("form textarea") as HTMLTextAreaElement
+    field.scrollTop = 60
+    field.dispatchEvent(new Event("scroll", { bubbles: true }))
+    await settle()
+    assert.equal(find('[data-slot="composer-marks"]'), null)
+    await click(find("#mark"))
+    const mirror = find('[data-slot="composer-marks"]') as HTMLElement | null
+    assert.ok(mirror, "the mirror mounts once marks arrive")
+    assert.equal(mirror?.scrollTop, 60, "and starts where the field is scrolled to")
+  })
+})
+
+test("a switched bot's skills replace the ones read for the first bot", async () => {
+  const realFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/skills")) {
+      calls += 1
+      const name = calls === 1 ? "alpha" : "beta"
+      return new Response(
+        JSON.stringify({ data: [{ name, description: "done", enabled: true }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }
+    return new Response(JSON.stringify({}), { status: 200 })
+  }) as typeof fetch
+  function Probe() {
+    const [botId, setBotId] = useState("p1")
+    const [text, setText] = useState("/")
+    const { skillNames } = usePicks(botId, { server: "https://h.invalid", key: "k" }, pickToken(text))
+    const marks = pickMarks(text, skillNames, [])
+    return (
+      <div>
+        <button type="button" id="switch" onClick={() => setBotId("p2")}>
+          switch
+        </button>
+        <button type="button" id="type" onClick={() => setText("/beta now")}>
+          type
+        </button>
+        <span id="names">{skillNames.join(",")}</span>
+        <span id="marks">{JSON.stringify(marks)}</span>
+      </div>
+    )
+  }
+  try {
+    await mount(<Probe />, async () => {
+      await settle()
+      assert.equal(find("#names")?.textContent, "alpha")
+      await click(find("#switch"))
+      await settle()
+      assert.equal(find("#names")?.textContent, "beta", "the new bot's skills replace the old")
+      assert.equal(calls, 2, "the new bot's skills are read once")
+      await click(find("#type"))
+      await settle()
+      assert.match(find("#marks")?.textContent ?? "", /"start":0,"end":5/)
+      assert.match(find("#marks")?.textContent ?? "", /"kind":"skill"/)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })
