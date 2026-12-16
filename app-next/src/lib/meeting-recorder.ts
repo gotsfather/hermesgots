@@ -1,13 +1,13 @@
 /**
  * Records a meeting in the app: one `MediaRecorder` on a mono microphone at 24 kbps, so the host
  * decodes one whole file, never pieces. What is recorded is kept on the device as it records
- * (`db.meetingRecordings`), so a page closed mid-meeting can still send it from the unfinished
+ * (`db.meetingRecordings`, its sound a chunk a row in `db.meetingChunks`), so a page closed mid-meeting can still send it from the unfinished
  * card. The screen is kept awake where the browser allows it, and 3 hours ends it.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { canRecord, micError, RECORD_TYPES } from "@/chat-next/take"
-import { db } from "@/lib/db"
+import { db, dropRecordings, recordingChunks, type MeetingRecording } from "@/lib/db"
 import { randomId } from "@/lib/utils"
 
 /** The host's limit on one meeting. */
@@ -63,23 +63,33 @@ export const recordingFile = (recording: { type: string; chunks: Blob[]; started
     },
   )
 
-/** Keeps what has been recorded so far on the device. A failed write only loses that safety net. */
-function keep(current: Live) {
-  void db.meetingRecordings
-    .put({
-      id: current.id,
-      profileId: current.profileId,
-      projectId: current.projectId,
-      type: typeOf(current.recorder),
-      chunks: [...current.chunks],
-      ms: spentOf(current),
-      startedAt: current.startedAt,
-      at: Date.now(),
+/**
+ * Keeps what has been recorded so far on the device: the newest chunk, if one came, and the
+ * recording's length. A failed write only loses that safety net.
+ */
+function keep(current: Live, chunk?: { index: number; blob: Blob }) {
+  void db
+    .transaction("rw", [db.meetingRecordings, db.meetingChunks], async () => {
+      if (chunk) await db.meetingChunks.put({ recordingId: current.id, ...chunk })
+      await db.meetingRecordings.put({
+        id: current.id,
+        profileId: current.profileId,
+        projectId: current.projectId,
+        type: typeOf(current.recorder),
+        ms: spentOf(current),
+        startedAt: current.startedAt,
+        at: Date.now(),
+      })
     })
     .catch(() => {})
 }
 
-export const forgetRecording = (id: string) => db.meetingRecordings.delete(id).catch(() => {})
+export const forgetRecording = (id: string) => dropRecordings([id]).catch(() => {})
+
+/** A recording kept on the device, as the file to send. */
+export async function savedRecordingFile(recording: MeetingRecording) {
+  return recordingFile({ ...recording, chunks: await recordingChunks(recording.id) })
+}
 
 /** How long a recording has run, its pauses left out. */
 const spentOf = (current: Live | undefined) =>
@@ -227,7 +237,7 @@ export function useMeetingRecorder(onScreen: boolean, onEnded?: (recorded: Recor
       recorder.addEventListener("dataavailable", (event) => {
         if (!event.data.size) return
         current.chunks.push(event.data)
-        keep(current)
+        keep(current, { index: current.chunks.length - 1, blob: event.data })
       })
       // The microphone going away (another app takes it, the device revokes it) ends the meeting
       // with what was heard, rather than leaving a recording that is no longer recording.

@@ -374,7 +374,7 @@ export function useThreadsList({
             <div
               role="tablist"
               aria-label="Which threads"
-              className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
+              className="relative grid h-11 grid-cols-2 rounded-full bg-muted p-1"
             >
               <span
                 aria-hidden
@@ -389,7 +389,7 @@ export function useThreadsList({
                   aria-selected={shownView === v}
                   onClick={() => setView(v)}
                   className={cn(
-                    "relative rounded-full text-sm",
+                    "relative rounded-full text-sm after:absolute after:inset-x-0 after:-inset-y-1",
                     shownView === v ? "font-semibold" : "font-medium text-muted-foreground",
                   )}
                 >

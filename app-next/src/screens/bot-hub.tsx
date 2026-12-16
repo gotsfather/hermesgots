@@ -418,9 +418,10 @@ function BotHubFor({
       setFromBoard("Shelf")
       openThread("new", { quote: words })
     },
-    onThread: (id) => {
+    onThread: (id, other) => {
       setFromBoard("Shelf")
-      openThread(id)
+      if (other) void navigate(threadPath(other, id))
+      else openThread(id)
     },
     onResearch: (words) => {
       setResearchFill({ words, at: Date.now() })

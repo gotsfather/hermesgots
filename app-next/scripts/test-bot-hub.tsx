@@ -107,7 +107,8 @@ test("a place opens over Chat, the next replaces it, and Chat is back where it w
     async () => {
       await settle()
       await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
-      assert.match(find("main")?.textContent ?? "", /Canvas/)
+      assert.equal(find("main h1")?.textContent, "Canvas", "the built Canvas place opened")
+      assert.doesNotMatch(find("main")?.textContent ?? "", /not in this build/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       absent('input[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
       await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))

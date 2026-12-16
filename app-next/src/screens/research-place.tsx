@@ -54,7 +54,8 @@ import {
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db } from "@/lib/db"
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { dayWords } from "@/lib/meeting-plan"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -674,7 +675,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     <MissionPage
       m={xm}
       c={xc}
-      who=""
       coin={bot}
       view={{
         tab,
@@ -703,9 +703,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           setClaimId(id)
           setSheet("claim")
         },
-        onPatch: () => undefined,
-        onBrief: () => undefined,
-        onScope: () => undefined,
         onRetry: () => tryAgain(x),
         say: tell,
       }}
@@ -806,7 +803,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             room: missedRoom(x),
             change: (change) => setMissed((was) => ({ ...was, ...change })),
           }}
-          models={[]}
           rewrite={canRewrite && !x.pending}
           act={{
             onSheet: (s) => {
@@ -821,7 +817,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             },
             onSource: openSource,
             onMore: (questions) => more(x, questions),
-            onModel: () => undefined,
             onDelete: () => deleteIt(x),
             say: tell,
           }}
@@ -882,18 +877,8 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   }
 }
 
-interface Held {
-  key: string
-  missions?: HostMission[]
-  details: Record<string, HostMission>
-  unavailable: string
-  failed?: boolean
-  /** Missions whose own read failed last round, so their page says so rather than drawing empty. */
-  unread?: string[]
-}
-
 /** What each host last said, so coming back to Research draws at once. */
-const heldByHost = new Map<string, Held>()
+const heldByHost: ListCache<HostMission, HostMission> = new Map()
 
 /**
  * The bot's missions, read while Research shows: once a minute, and every few seconds while one is
@@ -905,27 +890,19 @@ function useMissions(
   onScreen: boolean,
   open: string | undefined,
 ) {
-  const key = host ? `${host.baseUrl}\n${host.apiKey}` : ""
-  const [held, setHeldState] = useState<Held | undefined>(() => heldByHost.get(key))
-  const setHeld = (change: (was: Held) => Held) =>
-    setHeldState((was) => {
-      const base =
-        was?.key === key ? was : (heldByHost.get(key) ?? { key, details: {}, unavailable: "" })
-      const next = change(base)
-      heldByHost.set(key, next)
-      return next
-    })
-  const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : heldByHost.get(key)
-  const busy = (mine?.missions ?? []).some((m) => isWorking(m) || Boolean(m.pending))
-  const reading = useRef(false)
-  const step = useEffectEvent(async (stop: AbortSignal) => {
-    if (!host || reading.current) return
-    reading.current = true
-    const signal = () => AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
-    try {
+  const {
+    held: mine,
+    set,
+    reread,
+  } = useHostList(host, heldByHost, {
+    onScreen,
+    open,
+    readOne: readMission,
+    busy: (held) => (held?.items ?? []).some((m) => isWorking(m) || Boolean(m.pending)),
+    step: async (host, held, stop) => {
+      const signal = () => AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listMissions(host, signal())
-      const details = mine?.details ?? {}
+      const details = held?.details ?? {}
       // The open mission is read every round while it reads, since a claim landing moves no stamp.
       const stale = list.missions.filter(
         (m) =>
@@ -933,59 +910,38 @@ function useMissions(
           ((m.stage === "delivered" || m.id === open) && details[m.id]?.updatedAt !== m.updatedAt),
       )
       const fresh: Record<string, HostMission> = {}
-      const unread: string[] = []
-      for (let i = 0; i < stale.length; i += 4) {
-        const batch = stale.slice(i, i + 4)
-        const reads = await Promise.allSettled(batch.map((m) => readMission(host, m.id, signal())))
-        reads.forEach((r, j) => {
-          if (r.status === "fulfilled") fresh[r.value.id] = r.value
-          else unread.push(batch[j].id)
-        })
-      }
-      if (stop.aborted) return
-      setHeld((was) => ({
+      await readEach(stale, async (m) => {
+        try {
+          fresh[m.id] = await readMission(host, m.id, signal())
+        } catch {
+          // Its page says it couldn't be read.
+        }
+      })
+      const unread = stale.filter((m) => !fresh[m.id]).map((m) => m.id)
+      return (was) => ({
         ...was,
-        missions: list.missions,
+        items: list.missions,
         unavailable: list.unavailable,
         details: { ...was.details, ...fresh },
         failed: false,
         unread,
-      }))
-    } catch {
-      if (!stop.aborted) setHeld((was) => ({ ...was, failed: true }))
-    } finally {
-      reading.current = false
-    }
+      })
+    },
   })
-  useEffect(() => {
-    if (!host || !onScreen) return
-    const stop = new AbortController()
-    let timer: number | undefined
-    const tick = async () => {
-      if (document.visibilityState === "visible") await step(stop.signal)
-      if (!stop.signal.aborted)
-        timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
-    }
-    void tick()
-    return () => {
-      stop.abort()
-      window.clearTimeout(timer)
-    }
-  }, [host, key, onScreen, busy, round, open])
   return {
-    missions: mine?.missions,
+    missions: mine?.items,
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
     unread: mine?.unread ?? [],
-    reread: () => setRound((n) => n + 1),
+    reread,
     /** A mission as the host just answered with it: the list keeps its old stamp, so it's read again. */
     put: (m: HostMission) =>
-      setHeld((was) => ({
+      set((was) => ({
         ...was,
-        missions: was.missions?.some((z) => z.id === m.id)
-          ? was.missions.map((z) => (z.id === m.id ? { ...m, updatedAt: z.updatedAt } : z))
-          : [m, ...(was.missions ?? [])],
+        items: was.items?.some((z) => z.id === m.id)
+          ? was.items.map((z) => (z.id === m.id ? { ...m, updatedAt: z.updatedAt } : z))
+          : [m, ...(was.items ?? [])],
         // Kept beside what was read, but stamped as old, so the next round reads it whole again.
         details: {
           ...was.details,
@@ -993,6 +949,9 @@ function useMissions(
         },
       })),
     drop: (id: string) =>
-      setHeld((was) => ({ ...was, missions: was.missions?.filter((m) => m.id !== id) })),
+      set((was) => {
+        const { [id]: _gone, ...details } = was.details
+        return { ...was, items: was.items?.filter((m) => m.id !== id), details }
+      }),
   }
 }

@@ -86,6 +86,16 @@ export const Compare: Story = {
   ),
 }
 
+export const Shared: Story = {
+  name: "A shared link",
+  tags: ["future"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="shared" />
+    </Screen>
+  ),
+}
+
 export const Verify: Story = {
   name: "Verify a claim",
   tags: ["new-in-the-app"],

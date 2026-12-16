@@ -23,6 +23,8 @@ export interface ShelfUse {
   when: string
   /** The chat's session, where the real place can open it. */
   session?: string
+  /** The host's name for the bot whose chat it is, which may not be the bot whose shelf this is. */
+  bot?: string
 }
 
 export interface ShelfItem {
@@ -169,6 +171,17 @@ export function filtered(items: ShelfItem[], filter: ShelfFilter, who: string): 
       (who === "all" || (who === "you" ? x.who === "you" : x.who === "bot" && x.bot === who)),
   )
 }
+
+/** The items ready to open, and how many of them are unread, for the lead line. */
+export function shelfCounts<T extends ShelfItem>(items: T[]) {
+  const ready = items.filter((x) => x.state === "ready" || x.state === "link")
+  return { ready, unread: ready.filter((x) => x.unread && !x.done).length }
+}
+
+/** The bots that saved something, each once, in the order they first appear. */
+export const saversOf = (items: ShelfItem[]) => [
+  ...new Set(items.filter((x) => x.who === "bot").map((x) => x.bot)),
+]
 
 /** The steps an item is read in, and the one it is on. */
 export const READ_STEPS = ["Saved", "Reading", "Summarising", "Ready"] as const

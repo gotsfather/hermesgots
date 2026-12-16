@@ -180,6 +180,9 @@
 // live in mock-research.mjs.
 // Meetings (GET and POST /api/plugins/gots/meetings, …/meetings/{id} and its actions) live in
 // mock-meetings.mjs, which starts with two already-delivered samples.
+// The shelf (GET and POST /api/plugins/gots/shelf, its upload, search, ask and each item's actions)
+// lives in mock-shelf.mjs, which starts with two ready samples; MOCK_SHELF=0 serves a plugin from
+// before it.
 //
 //   pnpm mock            # then point Settings at http://localhost:8642/v1
 
@@ -190,6 +193,7 @@ import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 
 import { handleMeetings } from "./mock-meetings.mjs"
+import { handleShelf, shelfFeatures } from "./mock-shelf.mjs"
 import { handleTake } from "./mock-takes.mjs"
 
 import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
@@ -788,6 +792,8 @@ const ROOM_STORE = createRoomStore()
 const mockBatches = new Map()
 // The meetings feature (mock-meetings.mjs); MOCK_MEETINGS=0 serves a plugin from before it.
 const MEETINGS = process.env.MOCK_MEETINGS !== "0"
+// The shelf (mock-shelf.mjs); MOCK_SHELF=0 serves a plugin from before it.
+const SHELF = process.env.MOCK_SHELF !== "0"
 // The day note's takes (mock-takes.mjs): MOCK_TAKE=0 serves a plugin whose host can't hold one,
 // so its route 404s, `takes` is missing from the features and the screen draws its one refusal.
 const TAKE = process.env.MOCK_TAKE !== "0"
@@ -5288,6 +5294,7 @@ http
           // advertised, since this mock answers a canvas whole and would 404 the pages.)
           ...(CANVAS ? ["canvas", "canvas_vault", "canvas_mark", "canvas_builds", "canvas_versions", "canvas_transfer", "canvas_gallery", "canvas_gallery_updates"] : []),
           ...(MEETINGS ? ["meetings", "meetings_ask"] : []),
+          ...(SHELF ? shelfFeatures() : []),
           ...(TAKE ? ["takes"] : []),
           "clarify_answers",
           ...(MCPS
@@ -5382,6 +5389,13 @@ http
       MEETINGS &&
       !profile &&
       (await handleMeetings(req, res, url.pathname, { json, readBody, noteEvent }))
+    )
+      return
+    if (
+      PLUGIN &&
+      SHELF &&
+      !profile &&
+      (await handleShelf(req, res, url.pathname, { json, readBody, readRaw, noteEvent }))
     )
       return
     if (PLUGIN && TAKE && !profile && handleTake(req, res, url.pathname, { json })) return

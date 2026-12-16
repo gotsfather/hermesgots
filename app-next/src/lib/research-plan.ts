@@ -44,6 +44,9 @@ export interface Mission {
   aud?: string
   depth: Depth
   outline?: string[]
+  /** A comparison's options and what it judges them on, as the brief names them. */
+  options?: string[]
+  criteria?: string[]
   look?: Partial<Record<SourceKind, boolean>>
   src?: number
   claims?: number
@@ -81,6 +84,36 @@ export type Verdict =
   | "Not supported"
   | "Can’t tell"
 
+/** One score out of 10: why, the claims behind it, and whether it rests on none ("thin"). */
+export interface Cell {
+  score: number | null
+  why: Seg[]
+  thin: boolean
+}
+
+/** A comparison as the host decided it, every part kept apart, its options in ranking order. */
+export interface Memo {
+  opts: string[]
+  /** Each criterion, its weight (1 to 5) and every option's score on it. */
+  rows: { name: string; weight: number; cells: Cell[] }[]
+  /** Each option's weighted total out of 100, or null where the host sent no ranking. */
+  totals: (number | null)[]
+  /** The option in first place (or -1 when the host names none, as when every option is ruled
+   *  out), and the one it was a close call with (or -1). */
+  best: number
+  close: number
+  /** Points between the first two, where the host ranked them. */
+  margin?: number
+  /** An option a claim rules out: the criterion it fails and the claim that shows it. */
+  out: { option: number; row: number; claim: string }[]
+  verdict: Seg[][]
+  flip: Seg[][]
+  /** Each option's case, and its answer to the others, as paragraphs. */
+  cases: { name: string; case: Seg[][]; answer: Seg[][] }[]
+  /** The model that scored it, where the host says. */
+  judge?: string
+}
+
 /** What a finished mission came back with, in the shapes its page draws. */
 export interface Content {
   sum: string
@@ -99,6 +132,8 @@ export interface Content {
   best?: number
   /** The option it was a close call with, or -1. */
   close?: number
+  /** A comparison in full, where the host decided it. */
+  memo?: Memo
   verdict?: Verdict
   pro?: Seg[]
   con?: Seg[]
@@ -190,15 +225,25 @@ export interface HostRevision {
   at: number
 }
 
+/** The judge's score of one option on one criterion; flagged when no claim or reason backs it. */
+interface HostScore {
+  score: number | null
+  reason: string
+  claims: string[]
+  flagged: boolean
+}
+
 interface Outputs {
   guide?: HostSection[]
   quiz?: { question: string; choices: string[]; answer: number; cite: string }[]
   glossary?: { term: string; definition: string; cite: string }[]
   memo?: {
     options: { id: string; name: string; case: Span[][]; rebuttal: Span[][] }[]
-    scores?: Record<string, Record<string, { score: number | null }>>
+    scores?: Record<string, Record<string, HostScore>>
+    ruledOut: { option: string; criterion: string; claim: string }[]
     verdict: Span[][]
     flip: Span[][]
+    judge?: Choice
   }
   verdict?: {
     label: VerdictLabel
@@ -251,7 +296,12 @@ export interface HostMission {
   pending?: "followup" | "rewrite"
   options: { id: string; name: string }[]
   criteria: { id: string; name: string; weight: number }[]
-  decision?: { ranking: { option: string; total: number }[]; leader?: string; close: boolean }
+  decision?: {
+    ranking: { option: string; total: number }[]
+    leader?: string
+    margin?: number
+    close: boolean
+  }
   restatement: string
   parts: { id: string; text: string }[]
   terms: string[]
@@ -414,10 +464,35 @@ function outputsOf(v: unknown): Outputs | undefined {
       })),
       scores:
         scores && Object.keys(scores).length
-          ? (scores as Record<string, Record<string, { score: number | null }>>)
+          ? Object.fromEntries(
+              Object.entries(scores).map(([option, cells]): [string, Record<string, HostScore>] => [
+                option,
+                Object.fromEntries(
+                  Object.entries(obj(cells) ?? {}).map(([criterion, v]): [string, HostScore] => {
+                    const cell = obj(v) ?? {}
+                    const score = typeof cell.score === "number" ? cell.score : null
+                    return [
+                      criterion,
+                      {
+                        score,
+                        reason: text(cell.reason),
+                        claims: strings(cell.claims),
+                        flagged: Boolean(cell.flagged) || score === null,
+                      },
+                    ]
+                  }),
+                ),
+              ]),
+            )
           : undefined,
+      ruledOut: rows(memo.ruled_out).map((r) => ({
+        option: text(r.option),
+        criterion: text(r.criterion),
+        claim: text(r.claim),
+      })),
       verdict: spansOf(memo.verdict),
       flip: spansOf(memo.flip),
+      ...(choiceOf(memo.judged_by) ? { judge: choiceOf(memo.judged_by) } : {}),
     }
   }
   const verdict = obj(o.verdict)
@@ -537,6 +612,7 @@ export function missionOf(v: unknown): HostMission | undefined {
               total: num(r.total),
             })),
             ...(text(decision.leader) ? { leader: text(decision.leader) } : {}),
+            ...(typeof decision.margin === "number" ? { margin: decision.margin } : {}),
             close: Boolean(decision.close),
           },
         }
@@ -769,6 +845,59 @@ export function segsOf(paragraphs: Span[][]): Seg[] {
   return out
 }
 
+/** Paragraphs kept apart, each a run of words with its claims. */
+const parasOf = (paragraphs: Span[][]): Seg[][] =>
+  paragraphs.map((p) => segsOf([p])).filter((p) => p.length)
+
+/** A comparison in full: options in the host's ranking order, every score with its reason. */
+function memoOf(m: HostMission, memo: NonNullable<Outputs["memo"]>): Memo {
+  const ranked = m.decision?.ranking.map((r) => r.option) ?? []
+  const order = [
+    ...ranked.filter((id) => m.options.some((o) => o.id === id)),
+    ...m.options.map((o) => o.id).filter((id) => !ranked.includes(id)),
+  ]
+  const named = (id: string) => m.options.find((o) => o.id === id)?.name ?? id
+  const total = (id: string) => m.decision?.ranking.find((r) => r.option === id)?.total ?? null
+  const best = m.decision?.leader ? order.indexOf(m.decision.leader) : -1
+  const second = order.find((id, i) => i !== best && memo.ruledOut.every((r) => r.option !== id))
+  const cases = new Map(memo.options.map((o) => [o.id, o]))
+  return {
+    opts: order.map(named),
+    rows: m.criteria.map((k) => ({
+      name: k.name,
+      weight: k.weight,
+      cells: order.map((id): Cell => {
+        const cell = memo.scores?.[id]?.[k.id]
+        const score = cell?.score ?? null
+        const why: Seg[] = !cell?.reason
+          ? []
+          : cell.claims.length > 1
+            ? [[cell.reason, cell.claims[0], cell.claims.slice(1)]]
+            : [[cell.reason, cell.claims[0] ?? ""]]
+        return { score, why, thin: !cell || cell.flagged || !cell.claims.length }
+      }),
+    })),
+    totals: order.map(total),
+    best,
+    close: m.decision?.close && second ? order.indexOf(second) : -1,
+    ...(m.decision?.margin !== undefined ? { margin: m.decision.margin } : {}),
+    out: memo.ruledOut
+      .map((r) => ({
+        option: order.indexOf(r.option),
+        row: m.criteria.findIndex((k) => k.id === r.criterion),
+        claim: r.claim,
+      }))
+      .filter((r) => r.option >= 0),
+    verdict: parasOf(memo.verdict),
+    flip: parasOf(memo.flip),
+    cases: order
+      .map((id) => cases.get(id))
+      .filter((o): o is NonNullable<typeof o> => Boolean(o))
+      .map((o) => ({ name: o.name || named(o.id), case: parasOf(o.case), answer: parasOf(o.rebuttal) })),
+    ...(memo.judge ? { judge: memo.judge.model } : {}),
+  }
+}
+
 const plain = (paragraphs: Span[][]) =>
   paragraphs
     .map((p) => p.map((s) => s.text).join(""))
@@ -834,6 +963,7 @@ export function contentOf(m: HostMission, now: number): Content {
         : undefined,
       best: leader >= 0 ? leader : undefined,
       close: m.decision?.close && second ? m.options.findIndex((o) => o.id === second) : -1,
+      ...(memo.scores ? { memo: memoOf(m, memo) } : {}),
       secs: [
         ...memo.options.map((o): [string, Seg[]] => [
           `The case for ${o.name}`,

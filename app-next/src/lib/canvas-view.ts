@@ -9,8 +9,8 @@ import {
   type CanvasView,
   type Phase,
   type VersionView,
-  type WidgetSize,
 } from "@/components/canvas-data"
+import { canvasLibraryPlan } from "@/lib/canvas-document"
 import type { HostBuild, HostCanvas, HostLaneRow } from "@/lib/canvas-host"
 
 const WORKING: readonly Phase[] = ["planning", "waiting", "building", "checking", "publishing"]
@@ -68,8 +68,8 @@ export function canvasView(c: HostCanvas, bot: string, now: number): CanvasView 
     ...(c.foreign ? { foreign: true } : {}),
     widget: w
       ? {
-          sizes: w.sizes as WidgetSize[],
-          size: w.defaultSize as WidgetSize,
+          sizes: w.sizes,
+          size: w.defaultSize,
           refresh: w.refreshMinutes,
         }
       : null,
@@ -152,4 +152,14 @@ export function librariesLine(names: string[]) {
   const list =
     kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}`
   return `This page uses ${list}, which this app doesn’t draw yet. Some parts may be missing.`
+}
+
+/** The last page scanned and its line, so a screen drawn again doesn't walk the whole page again. */
+let scanned: { html: string; line: string } | undefined
+
+/** The libraries line for a page's document, scanned once per document. */
+export function pageLibrariesLine(html: string | undefined) {
+  if (!html) return ""
+  if (scanned?.html !== html) scanned = { html, line: librariesLine(canvasLibraryPlan(html)) }
+  return scanned.line
 }

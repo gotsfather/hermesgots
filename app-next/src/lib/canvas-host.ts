@@ -8,11 +8,12 @@
  * Every answer is read here into the app's own shape, so a screen never reads a wire field.
  */
 import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
+import type { CanvasMode } from "@/lib/canvas-document"
 import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
-import type { CanvasWidgetSize } from "@/lib/canvas-document"
+import type { WidgetSize } from "@/lib/widget-sizes"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** The features each part of Canvas needs from the host's `/info`. */
 export const CANVAS_FEATURES = {
@@ -31,6 +32,8 @@ export const CANVAS_FEATURES = {
   transfer: "canvas_transfer",
   /** The Gallery. */
   gallery: "canvas_gallery",
+  /** A newer Gallery version of an installed canvas, offered and taken. */
+  galleryUpdates: "canvas_gallery_updates",
   /** The host draws widgets. */
   widgets: "canvas_widgets",
 } as const
@@ -87,6 +90,8 @@ export interface HostCanvas {
   builds: boolean
   /** It came from a file or the Gallery, and runs locked down until trusted. */
   foreign: boolean
+  /** The Gallery version it was installed at, for a canvas from the Gallery. */
+  galleryVersion?: string
   /** The record's clock, and the newest clock of its data. */
   at: number
   docsAt: number
@@ -173,6 +178,7 @@ export function canvasOf(raw: unknown): HostCanvas | undefined {
     ...(text(r.mark) ? { mark: text(r.mark) } : {}),
     builds: r.builds === true,
     foreign: r.foreign === true,
+    ...(text(object(r.source)?.version) ? { galleryVersion: text(object(r.source)?.version) } : {}),
     at: num(r.at),
     docsAt: num(r.docs_at),
     widget: r.has_widget === true ? (widgetMetaOf(r.widget) ?? null) : null,
@@ -400,12 +406,7 @@ export async function dataPage(
 }
 
 /** The address of a widget's picture, as the host draws it. */
-export function widgetUrl(
-  host: HostConnection,
-  id: string,
-  size: CanvasWidgetSize,
-  mode: "light" | "dark",
-) {
+export function widgetUrl(host: HostConnection, id: string, size: WidgetSize, mode: CanvasMode) {
   return `${pluginRoot(host.baseUrl)}${root(id, `/widget/render?size=${size}&mode=${mode}`)}`
 }
 
@@ -416,19 +417,17 @@ const RENDER_MS = 65_000
 export async function widgetPicture(
   host: HostConnection,
   id: string,
-  size: CanvasWidgetSize,
-  mode: "light" | "dark",
+  size: WidgetSize,
+  mode: CanvasMode,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(widgetUrl(host, id, size, mode), {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-    signal: signal
+  return pluginBlob(
+    host,
+    root(id, `/widget/render?size=${size}&mode=${mode}`),
+    signal
       ? AbortSignal.any([signal, AbortSignal.timeout(RENDER_MS)])
       : AbortSignal.timeout(RENDER_MS),
-  })
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  )
 }
 
 /** Draws the widget again now, past the host's cache. */
@@ -474,18 +473,37 @@ export async function installGallery(host: HostConnection, botId: string, slug: 
   return mustBe(canvasOf(object(answer)?.canvas))
 }
 
+/** What the Gallery holds past an installed canvas: a newer version, the plugin it needs, or that the store no longer lists it. */
+export interface GalleryUpdate {
+  latest?: string
+  needs?: string
+  listed: boolean
+}
+
+/** Whether the Gallery holds a newer version of an installed canvas (`canvas_gallery_updates`). */
+export async function checkGalleryUpdate(
+  host: HostConnection,
+  id: string,
+  signal?: AbortSignal,
+): Promise<GalleryUpdate> {
+  const body = object(
+    await pluginCall(host, root(id, "/update"), { signal: signal ?? AbortSignal.timeout(30_000) }),
+  )
+  return {
+    ...(text(body?.latest) ? { latest: text(body?.latest) } : {}),
+    ...(text(body?.needs) ? { needs: text(body?.needs) } : {}),
+    listed: body?.listed !== false,
+  }
+}
+
+/** Takes the Gallery's newer page as the canvas's next version; Undo takes it back. */
+export async function updateFromGallery(host: HostConnection, id: string) {
+  await pluginCall(host, root(id, "/update"), { body: {}, signal: AbortSignal.timeout(60_000) })
+}
+
 /** A canvas as one file, its data with it where asked. */
 export async function exportCanvas(host: HostConnection, id: string, data: boolean) {
-  const response = await fetch(
-    `${pluginRoot(host.baseUrl)}${root(id, `/export${data ? "?data=1" : ""}`)}`,
-    {
-      headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-      signal: write(),
-    },
-  )
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  return pluginBlob(host, root(id, `/export${data ? "?data=1" : ""}`), write())
 }
 
 /** A canvas from a file: a foreign canvas, and the tools it names that this host has no server for. */

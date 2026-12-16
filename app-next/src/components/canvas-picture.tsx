@@ -11,6 +11,7 @@ import { WorkSpinner } from "@/components/work-marks"
 import type { BoardTile } from "@/lib/canvas-board"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { widgetPicture } from "@/lib/canvas-host"
+import { pictureStamp } from "@/lib/canvas-widget"
 import { db } from "@/lib/db"
 import type { HostConnection } from "@/lib/plugin-info"
 import { useMinute } from "@/lib/use-minute"
@@ -76,7 +77,7 @@ export function HostPicture({
   )
 }
 
-/** One tile's picture, from whichever bot's host it belongs to, redrawn once a quarter hour. */
+/** One tile's picture, from whichever bot's host it belongs to, drawn again as its widget asks. */
 export function BoardPicture({
   tile,
   mode,
@@ -93,7 +94,7 @@ export function BoardPicture({
     () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
     [baseUrl, apiKey],
   )
-  const quarter = Math.floor(useMinute() / (15 * 60_000))
+  const stamp = pictureStamp(tile.version, tile.refresh, useMinute())
   if (!host) return <span className="block size-full" />
   return (
     <HostPicture
@@ -101,7 +102,7 @@ export function BoardPicture({
       id={tile.id}
       size={tile.size}
       mode={mode}
-      stamp={String(quarter)}
+      stamp={stamp}
       title={title}
     />
   )

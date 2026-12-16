@@ -31,6 +31,7 @@ import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CanvasScreen } from "@/components/canvas-screen"
+import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
@@ -50,11 +51,12 @@ import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
+import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
-import { absent, click, missing, mount, pressDown } from "./component-kit.tsx"
+import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
 import { screenSpecs, type Moment, type ScreenSpec } from "./screen-specs.ts"
 
 const DEVICES: Device[] = ["phone", "tablet", "desktop"]
@@ -90,6 +92,7 @@ const BOARDS: Board[] = [
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
+  board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
 ]
 
@@ -176,20 +179,32 @@ const SAYS = new Map<string, Record<string, string>>([
       failed: "Something went wrong: the web search tool didn’t answer.",
       missed: "Research these",
       share: "Read-only, for anyone with the link",
+      compare: "Close call: 4 points ahead of SQLite + sync",
+      shared: "Shared from Gots",
     },
   ],
   [
     "canvas",
     {
-      make: "Nothing is built until you OK the plan.",
+      make: "makes it, you OK the plan",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
-      newwidget: "Every widget lives on a canvas. Tap it to open the canvas.",
+      newwidget: "Say what it shows",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Every bot’s canvases",
       widget: "Home screen widgets are in the Android app.",
+    },
+  ],
+  [
+    "previewer",
+    {
+      others: "Same chat (5)",
+      write: "2 lines changed",
+      discard: "Discard changes?",
+      file: "The app can’t show this kind of file.",
+      failed: "Couldn’t reach Hermes’s host.",
     },
   ],
   [
@@ -439,6 +454,8 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await leave()
     assert.ok(says("Discard changes?"))
     await click(button("Keep editing"))
+    // The question leaves as every sheet does, so it is gone once its motion has played out.
+    await playedOut()
     assert.ok(!says("Discard changes?") && !missing("textarea"), "Keep editing closed the file")
     await leave()
     await click(button("Discard"))
