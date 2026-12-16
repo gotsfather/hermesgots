@@ -203,7 +203,7 @@ export function ChatLog({
       {snap.older && (
         <div
           data-loading-older
-          className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
+          className="pointer-events-none absolute inset-x-0 -top-4 z-10 flex justify-center"
         >
           <span className="rounded-full bg-background/90 p-2 shadow-sm">
             <Spinner
