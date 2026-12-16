@@ -10,6 +10,9 @@ import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
+import { NO_RUNS } from "@/lib/live-runs"
+import { threadsOf } from "@/lib/threads"
+import { ThreadSideList } from "@/components/sidebar"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
@@ -347,6 +350,89 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
     },
   )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
+  const now = Date.now()
+  const today = now - 60_000
+  const before = now - 2 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("live", { title: "Car insurance renewal", updatedAt: today }),
+    chat("arch", {
+      title: "Archived today",
+      archived: true,
+      archivedAt: today,
+      createdAt: before,
+      updatedAt: before,
+    }),
+    chat("archOld", {
+      title: "Archived before",
+      archived: true,
+      archivedAt: before,
+      updatedAt: today,
+    }),
+    chat("res", {
+      title: "Resolved today",
+      projectId: "proj",
+      resolvedAt: today,
+      createdAt: before,
+      updatedAt: before + 60_000,
+    }),
+    chat("resOld", {
+      title: "Resolved before",
+      projectId: "proj",
+      resolvedAt: before,
+      updatedAt: today,
+    }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done(), /Archived today/, "archived today is in Done")
+      assert.match(done(), /Resolved today/, "resolved today is in Done")
+      assert.match(done(), /Car insurance renewal/, "alongside today's rest")
+      assert.doesNotMatch(main(), /Archived before/, "older archives stay out of Today")
+      assert.doesNotMatch(main(), /Resolved before/, "older resolved rows stay out of Today")
+
+      const row = () => find('button[aria-label^="Chat, Car insurance renewal"]')
+      const hold = async (el: Element | null) =>
+        act(async () => {
+          el!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+      await hold(row())
+      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+      assert.ok(
+        (await db.conversations.get("live"))?.archivedAt,
+        "archiving records when it happened",
+      )
+      assert.match(done(), /Car insurance renewal/, "what was archived today stays in Done")
+      await hold(row())
+      await click(find('[role="toolbar"] button[aria-label="Unarchive"]'))
+      assert.equal(
+        (await db.conversations.get("live"))?.archivedAt,
+        undefined,
+        "unarchiving clears it",
+      )
+      assert.match(done(), /Car insurance renewal/)
+    },
+  )
+  const rows = threadsOf(await db.conversations.toArray(), NO_RUNS, now)
+  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
+    const text = document.body.textContent ?? ""
+    assert.match(text, /Archived today/)
+    assert.match(text, /Resolved today/)
+    assert.doesNotMatch(text, /Archived before|Resolved before/)
+  })
   await db.conversations.clear()
   await db.profiles.clear()
 })

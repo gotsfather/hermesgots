@@ -333,13 +333,14 @@ class TheArchiveRoute(TempHome):
         # A record archived by a build from before the archive had this name carries both marks; the
         # way back has to clear both, or the next list answer puts the row away again (ADR 0235).
         path = store(self.home, chain("gots-1"))
-        self.seed(archived=True, discardedAt=7)
+        self.seed(archived=True, discardedAt=7, archivedAt=9)
         answer = self.archived(archived=False)
         self.assertEqual(answer["status"], 200)
         self.assertEqual(held(path, "gots-1"), 0)
         value = chats.one(db_path(self.home), "c1")["value"]
         self.assertNotIn("archived", value)
         self.assertNotIn("discardedAt", value, "the legacy mark goes with it")
+        self.assertNotIn("archivedAt", value, "so does the archive clock")
 
     def test_a_store_without_the_column_answers_that_the_host_took_no_flag(self) -> None:
         store(self.home, chain("gots-1"), archived=False)

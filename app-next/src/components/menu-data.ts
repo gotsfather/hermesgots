@@ -125,6 +125,20 @@ export const TODAY: SideGroup[] = [
         done: true,
         bot: "hermes",
       },
+      {
+        title: "Fix the login bug",
+        line: "Resolved today at 14:18",
+        icon: CodeXmlIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Old flat move",
+        line: "Archived today at 11:05",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
     ],
   },
 ]

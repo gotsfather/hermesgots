@@ -82,6 +82,14 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
   const helpers = runs.subagents[session] ?? 0
   const waking = runs.waking[session] ?? 0
   const resolved = kind === "session" && Boolean(chat.resolvedAt)
+  const archived = isArchived(chat)
+  const closedAt = resolved
+    ? (chat.resolvedAt as number)
+    : archived
+      ? ((chat.archivedAt as number | undefined) ??
+        (chat.discardedAt as number | undefined) ??
+        (typeof chat.changedAt === "number" ? chat.changedAt : undefined))
+      : undefined
   const state: Thread["state"] = resolved
     ? "resolved"
     : wait
@@ -104,6 +112,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     line,
     when: whenOf(chat.updatedAt, now),
     day: daysBefore(chat.updatedAt, now),
+    closedDay: closedAt === undefined ? undefined : daysBefore(closedAt, now),
     group: groupOf(chat.updatedAt, now),
     state,
     reason: wait ? reasonText(wait) : undefined,
@@ -112,7 +121,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     unread: ended > readAt && ended > chat.createdAt,
     pinned: Boolean(chat.pinned),
     muted: Boolean(chat.muted),
-    archived: isArchived(chat),
+    archived,
   }
 }
 

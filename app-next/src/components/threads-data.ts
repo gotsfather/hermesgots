@@ -33,6 +33,8 @@ export interface Thread {
   when: string
   /** Days before today: 0 is today. */
   day: number
+  /** Days before today a resolved or archived thread was closed: 0 is today. */
+  closedDay?: number
   /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
   group?: string
   state?: ThreadState
@@ -124,6 +126,27 @@ export const THREADS: Thread[] = [
     day: 0,
     unread: true,
     pinned: true,
+  },
+  {
+    id: "tidy",
+    kind: "session",
+    title: "Tidy the changelog",
+    line: "Resolved once the checks passed.",
+    when: "13:50",
+    day: 0,
+    closedDay: 0,
+    state: "resolved",
+    project: "hermesgots",
+  },
+  {
+    id: "gym",
+    kind: "chat",
+    title: "Gym membership",
+    line: "Cancelled the renewal.",
+    when: "13:40",
+    day: 0,
+    closedDay: 0,
+    archived: true,
   },
   {
     id: "dent",
@@ -267,14 +290,18 @@ export function pillFilter(pill: Pill) {
 
 /**
  * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
- * working, and the rest of today's, unread first. Archived and resolved threads are in none.
+ * working, the rest of today's, unread first, and what was resolved or archived today. Closed rows
+ * are in Done only on the day they closed, and in none of the live groups.
  */
 export function todayGroups(rows: Thread[]) {
-  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
+  const closed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
+  const live = rows.filter((r) => !closed(r))
   const need = live.filter((r) => r.state === "waiting")
   const working = live.filter((r) => r.state === "working")
-  const done = live
-    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
+  const done = rows
+    .filter((r) =>
+      closed(r) ? r.closedDay === 0 : r.day === 0 && r.state !== "waiting" && r.state !== "working",
+    )
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
   return { live, need, working, done }
 }

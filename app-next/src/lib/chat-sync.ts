@@ -28,6 +28,7 @@ export const CHAT_FIELDS = [
   "hidden",
   "resolvedAt",
   "discardedAt",
+  "archivedAt",
   "draftAt",
   "draftText",
   "opener",

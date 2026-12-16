@@ -28,7 +28,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **The sidebar** · `full` · New in the app · desktop
-  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next.
+  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next, including what was resolved or archived today.
 - **All threads** · `all` · New in the app · desktop
   The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
 
@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: “1 needs you”, a count, Reading, Record.
-- Today or All threads, grouped by what you do next. On a phone these live in Threads.
+- Today or All threads, grouped by what you do next; Done also holds what was resolved or archived today. On a phone these live in Threads.
 - Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
 
 ### What’s already in the app
