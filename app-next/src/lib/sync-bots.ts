@@ -25,7 +25,7 @@ export type BotValue = Record<string, unknown>
 
 /** A bot removed here, kept until the `bots` document carries the removal. */
 export interface BotTombstone {
-  id: string
+  id: `bot:${string}`
   profileId: string
   deletedAt: number
 }
@@ -39,7 +39,14 @@ export interface BotStore {
   saveProfile(profile: Profile, previous: Profile | undefined): Promise<void>
   /** Removes a bot another device deleted. */
   removeProfile(id: string): Promise<void>
-  forgetTombstone(id: string): Promise<void>
+  forgetTombstone(id: `bot:${string}`): Promise<void>
+  /** Applies a pull in one pass, with previous rows from the profiles already loaded. */
+  applyPull?(
+    pull: [string, Entry<BotValue>][],
+    previous: Map<string, Profile>,
+  ): Promise<void>
+  /** Clears the tombstones whose removal the merged document now carries. */
+  forgetTombstones?(ids: `bot:${string}`[]): Promise<void>
 }
 
 /** The synced part of a bot: everything but its id, its clock and this device's own fields. */
@@ -72,27 +79,41 @@ function localBotDoc(profiles: Profile[], tombstones: BotTombstone[]): Doc<BotVa
 /** Syncs the `bots` document: merges this device's rows with the host's and applies the pull. */
 export function botsSync(store: BotStore): (transport: DocTransport) => Promise<void> {
   return async (transport) => {
+    let seenProfiles: Profile[] = []
+    let seenTombstones: BotTombstone[] = []
     const merged = await syncDocument<BotValue>(
       transport,
       plaintextCodec,
       "bots",
-      async () => localBotDoc(await store.profiles(), await store.botTombstones()),
+      async () => {
+        ;[seenProfiles, seenTombstones] = await Promise.all([
+          store.profiles(),
+          store.botTombstones(),
+        ])
+        return localBotDoc(seenProfiles, seenTombstones)
+      },
       async (pull) => {
+        const previous = new Map(seenProfiles.map((profile) => [profile.id, profile]))
+        if (store.applyPull) {
+          await store.applyPull(pull, previous)
+          return
+        }
         for (const [id, entry] of pull) {
           if (entry.deleted) {
-            if (await store.getProfile(id)) await store.removeProfile(id)
+            if (previous.has(id)) await store.removeProfile(id)
           } else if (entry.value) {
-            const before = await store.getProfile(id)
+            const before = previous.get(id)
             await store.saveProfile(botRow(id, entry, before), before)
           }
         }
       },
     )
     // Pushed removals live on in the merged document; the tombstone that said so can go.
-    for (const tombstone of await store.botTombstones()) {
-      if (merged[tombstone.profileId]?.at === tombstone.deletedAt) {
-        await store.forgetTombstone(tombstone.id)
-      }
-    }
+    const settled = seenTombstones
+      .filter((tombstone) => merged[tombstone.profileId]?.at === tombstone.deletedAt)
+      .map((tombstone) => tombstone.id)
+    if (!settled.length) return
+    if (store.forgetTombstones) await store.forgetTombstones(settled)
+    else for (const id of settled) await store.forgetTombstone(id)
   }
 }

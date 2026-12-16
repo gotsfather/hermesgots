@@ -16,8 +16,11 @@ the servers that share them form a sync group.**
 - **The host is the sync server.** The first host the user links from the new app (`app-next/`)
   becomes the sync server. It stores the five documents in its plugin store with the same contract
   the Netlify function kept: a fixed allowlist, a 1 MiB cap, an etag per write and 412 on a stale
-  etag. Its plugin routes use the same API-key Bearer auth as every other plugin route and refuse
-  `/p/<name>` scopes, so only the default profile serves or links sync.
+  etag. Writes use `POST /sync/docs/{name}` (with `PUT` kept as an alias), and the document and
+  group routes use the API-key Bearer auth every other plugin route uses; `POST /sync/members` is
+  keyless by the unguessable group id, which only unlocks member names and addresses. Every sync
+  route refuses `/p/<name>` scopes and a store whose own profile home is not the default profile, so
+  only the default profile serves or links sync.
 - **A sync group is one set of documents, and a server joins at most one group.** The sync server
   mints the group id and holds the member address list. A later host links into the same group as
   a bot host: the app hands it the group id, the sync server's address and its own address, and

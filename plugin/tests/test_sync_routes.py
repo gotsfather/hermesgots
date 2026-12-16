@@ -11,8 +11,13 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+import sys
+import tempfile
+import types
 import unittest
+from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import plugin
 from plugin.store import SCHEMA_VERSION, connect, db_path
@@ -138,6 +143,35 @@ class SyncRoutesTest(unittest.TestCase):
             request.match_info = {"profile": "alpha", "name": "bots"}
             answer = asyncio.run(handler(request))
             self.assertEqual(answer["status"], 403, path)
+
+    def test_write_accepts_post_and_put_alias(self) -> None:
+        posted = self.call("POST", "bots", payload={"data": {"x": 1}})
+        self.assertEqual(posted["status"], 200)
+        etag = posted["payload"]["etag"]
+        self.assertEqual(self.get("bots")["payload"], {"etag": etag, "data": {"x": 1}})
+        put = self.call("PUT", "bots", payload={"data": {"x": 2}, "etag": etag})
+        self.assertEqual(put["status"], 200)
+        self.assertEqual(self.get("bots")["payload"]["data"], {"x": 2})
+
+    def test_a_named_profile_gateway_does_not_serve_sync_or_advertise_it(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / "profiles" / "alpha"
+        home.mkdir(parents=True)
+        (home / "config.yaml").write_text("gateway: {}\n", encoding="utf-8")
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: str(home)  # type: ignore[attr-defined]
+        with patch.dict(sys.modules, {"hermes_constants": constants}):
+            answer = self.put("bots", {"data": {"x": 1}})
+            self.assertEqual(answer["status"], 403, "a standalone named-profile gateway serves no sync")
+            self.assertFalse(db_path(home).exists(), "nothing was written under the named profile")
+            request = FakeWeb.Request()
+            request.query = {}
+            request.headers = {}
+            request.match_info = {}
+            info_handler = route(self.app, plugin.PREFIX + "/info", "GET")
+            info = asyncio.run(info_handler(request))
+            self.assertNotIn("sync_host", info["payload"]["features"])
 
     def test_only_the_five_documents_are_served(self) -> None:
         for name in DOCUMENTS:

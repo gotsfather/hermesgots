@@ -8,6 +8,7 @@ import { useEffect, useState } from "react"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
+import { pluginRequest, readRefusal } from "@/lib/plugin-request"
 
 export interface HostConnection {
   baseUrl: string
@@ -127,34 +128,11 @@ export async function pluginFetch(
     signal,
   }: { body?: BodyInit; type?: string; method?: string; signal?: AbortSignal } = {},
 ): Promise<Response> {
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path}`, {
-    method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      ...(type ? { "Content-Type": type } : {}),
-    },
-    ...(body === undefined ? {} : { body }),
-    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
-  })
+  const response = await pluginRequest(host, path, { body, type, method, signal })
   if (!response.ok) {
-    let said: string | undefined
-    let code: string | undefined
-    let syncServer: string | undefined
-    try {
-      const answer = (await response.json()) as {
-        error?: string | { message?: string; code?: unknown }
-        syncServer?: unknown
-      }
-      said = typeof answer.error === "string" ? answer.error : answer.error?.message
-      const named = typeof answer.error === "object" ? answer.error?.code : undefined
-      code = typeof named === "string" && named ? named : undefined
-      syncServer =
-        typeof answer.syncServer === "string" && answer.syncServer ? answer.syncServer : undefined
-    } catch {
-      // Not JSON.
-    }
+    const { message, code, syncServer } = await readRefusal(response)
     throw new PluginRefused(
-      said ?? `The host answered ${response.status}.`,
+      message ?? `The host answered ${response.status}.`,
       response.status,
       code,
       syncServer,

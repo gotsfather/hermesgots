@@ -2,8 +2,9 @@
 
 The five synced documents live plaintext in the plugin store of the host's default profile. This
 module is the domain behind ``/api/plugins/gots/sync/...``; the API server's own Bearer key guards
-every route, and no route is served under ``/p/<profile>`` (a request naming a profile answers
-403).
+every document and group route except the keyless member route, and sync serves only a store whose
+own profile home is the default profile: no route is served under ``/p/<profile>`` (a request
+naming a profile answers 403), and a named-profile gateway's home is refused the same way.
 
 Documents
 ---------
@@ -14,10 +15,11 @@ Documents
   front of it.
 * ``GET /sync/docs/{name}`` answers ``{ "etag": "...", "data": {...} }``, or 404 when the document
   has never been written.
-* ``PUT /sync/docs/{name}`` takes ``{ "data": {...}, "etag": "..."? }``. With no etag it only
-  creates a missing document; with an etag it writes only when that etag matches the current one.
-  Either mismatch answers 412 so a caller re-reads, merges and retries. A successful write answers
-  ``{ "etag": "..." }`` with the new etag and stores the document as plaintext JSON.
+* ``POST /sync/docs/{name}`` takes ``{ "data": {...}, "etag": "..."? }``; ``PUT`` is accepted as an
+  alias for an older client. With no etag it only creates a missing document; with an etag it writes
+  only when that etag matches the current one. Either mismatch answers 412 so a caller re-reads,
+  merges and retries. A successful write answers ``{ "etag": "..." }`` with the new etag and stores
+  the document as plaintext JSON.
 * ``DELETE /sync/docs/{name}`` removes the document and answers 204; deleting a missing document
   is still 204.
 * Every document route answers 400 for an unknown name (the retired ``vault`` and ``inbox``
@@ -45,20 +47,22 @@ Groups
   "hostId", "name", "address" }``, records the member on the host that minted the group as its
   sync server, and answers ``{ "members": [{ "hostId", "name", "address" }] }``. It never reads or
   returns documents; another group id, a fresh host and a member host answer 404.
-* Every group route is refused with 403 when a request names a profile under ``/p/{profile}``;
-  the member route is refused there too, without an API key.
+* Every group route is refused with 403 when a request names a profile under ``/p/{profile}`` or
+  its store's home is not the default profile; the member route is refused there too, without an
+  API key.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import secrets
-import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
+from . import link
 from .store import connect, home_of, now_ms
 
 logger = logging.getLogger(__name__)
@@ -81,6 +85,22 @@ MEMBERS_PATH = "/api/plugins/gots/sync/members"
 # Refusal codes the app acts on: another sync group (with its sync server) and an unknown group.
 CODE_ANOTHER_GROUP = "another_group"
 CODE_UNKNOWN_GROUP = "unknown_group"
+
+
+@contextlib.contextmanager
+def _transaction(path: Path) -> Iterator[Any]:
+    """One immediate SQLite transaction on the store, committed or rolled back and closed."""
+    conn = connect(path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
 
 
 class SyncError(Exception):
@@ -132,9 +152,7 @@ def write(path: Path, name: str, data: Any, etag: Optional[str] = None) -> Dict[
         raise SyncError("Invalid etag", 400)
     encoded = json.dumps(data)
     fresh = secrets.token_hex(16)
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with _transaction(path) as conn:
         row = conn.execute("SELECT etag FROM sync_docs WHERE name = ?", (name,)).fetchone()
         if etag:
             if row is None or row[0] != etag:
@@ -150,13 +168,6 @@ def write(path: Path, name: str, data: Any, etag: Optional[str] = None) -> Dict[
                 "INSERT INTO sync_docs (name, data, etag, updated_at) VALUES (?, ?, ?, ?)",
                 (name, encoded, fresh, now_ms()),
             )
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
     return {"etag": fresh}
 
 
@@ -185,21 +196,10 @@ def _address(value: Any, field: str) -> str:
     """A sync server or host address: scheme and host, no query or fragment, no trailing slash."""
     if not isinstance(value, str):
         raise SyncError(f"Invalid {field}", 400)
-    parts = urllib.parse.urlsplit(value.strip())
-    try:
-        parts.port
-    except ValueError:
-        raise SyncError(f"Invalid {field}", 400) from None
-    if (
-        parts.scheme not in ("http", "https")
-        or not parts.hostname
-        or parts.username
-        or parts.password
-        or parts.query
-        or parts.fragment
-    ):
+    address = link.base_address(value, exact=True)
+    if address is None:
         raise SyncError(f"Invalid {field}", 400)
-    return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
+    return address
 
 
 def _group_row(conn: Any) -> Optional[Any]:
@@ -228,9 +228,7 @@ def mint_group(path: Path) -> Dict[str, Any]:
     A host already acting as a sync server gets its existing group. A member host is refused with
     409 and the sync server it belongs to, so the app never switches sync servers.
     """
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with _transaction(path) as conn:
         row = _group_row(conn)
         if row is None:
             host_id = secrets.token_hex(16)
@@ -255,37 +253,23 @@ def mint_group(path: Path) -> Dict[str, Any]:
                     "UPDATE sync_group SET group_id = ?, sync_server = NULL, updated_at = ?",
                     (group_id, now_ms()),
                 )
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
     return {"hostId": host_id, "group": group_id}
 
 
 def _host_name(path: Path) -> str:
-    try:
-        from .link import display_name_of, profile_name
+    from .link import host_name
 
-        home = home_of(path)
-        return display_name_of(home) or (
-            "Hermes" if profile_name(home) == "default" else profile_name(home)
-        )
-    except Exception:
-        return "Hermes"
+    return host_name(home_of(path))
 
 
 def call_members(
-    sync_server: str, payload: Dict[str, Any], timeout: Optional[float] = None
+    sync_server: str, payload: Dict[str, Any]
 ) -> Optional[List[Dict[str, Any]]]:
     """Registers this host with the sync server; answers its member list, or None on any failure.
 
     The group id is the join credential, so no API key is sent. A refused, unreachable or slow
     sync server only loses peer features: the caller keeps its membership and answers 200.
     """
-    limit = MEMBERS_TIMEOUT_S if timeout is None else timeout
     request = urllib.request.Request(
         f"{sync_server.rstrip('/')}{MEMBERS_PATH}",
         method="POST",
@@ -293,7 +277,7 @@ def call_members(
         headers={"Content-Type": "application/json", "User-Agent": "gots-plugin"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=limit) as response:
+        with urllib.request.urlopen(request, timeout=MEMBERS_TIMEOUT_S) as response:
             raw = response.read()
         answer = json.loads(raw.decode("utf-8")) if raw else None
     except Exception as error:
@@ -323,9 +307,7 @@ def join(path: Path, group: Any, sync_server: Any, address: Any) -> Dict[str, An
     group_id = _required_text(group, "group")
     server = _address(sync_server, "syncServer")
     host_address = _address(address, "address")
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with _transaction(path) as conn:
         row = _group_row(conn)
         if row is None:
             host_id = secrets.token_hex(16)
@@ -348,13 +330,6 @@ def join(path: Path, group: Any, sync_server: Any, address: Any) -> Dict[str, An
                     "UPDATE sync_group SET group_id = ?, sync_server = ?, updated_at = ?",
                     (group_id, server, now_ms()),
                 )
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
     peers = call_members(
         server,
         {
@@ -384,9 +359,7 @@ def record_member(
     member_address = _address(address, "address")
     if not path.exists():
         raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with _transaction(path) as conn:
         row = _group_row(conn)
         if row is None or row[1] != group_id or row[2] is not None:
             raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
@@ -403,11 +376,4 @@ def record_member(
             "SELECT host_id, name, address FROM sync_members WHERE group_id = ? ORDER BY host_id",
             (group_id,),
         ).fetchall()
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
     return [{"hostId": row[0], "name": row[1], "address": row[2]} for row in rows]

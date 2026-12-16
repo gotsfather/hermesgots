@@ -58,21 +58,22 @@ export async function syncDocument<T>(
 /** Syncs one document's writer: the bots document applies its rows; the rest merge empty for now. */
 export type DocumentSync = (transport: DocTransport) => Promise<void>
 
-/** Syncs the five documents in order, using each document's handler where this app has one. */
+/** Syncs the five documents concurrently, using each document's handler where this app has one. */
 export async function syncDocuments(
   transport: DocTransport,
   documents: Partial<Record<SyncDocument, DocumentSync>> = {},
 ): Promise<void> {
-  for (const name of SYNC_DOCUMENTS) {
-    const run = documents[name]
-    if (run) await run(transport)
-    else
-      await syncDocument<unknown>(
+  await Promise.all(
+    SYNC_DOCUMENTS.map((name) => {
+      const run = documents[name]
+      if (run) return run(transport)
+      return syncDocument<unknown>(
         transport,
         plaintextCodec,
         name,
         async () => ({}) as Doc<unknown>,
         async () => {},
       )
-  }
+    }),
+  )
 }

@@ -225,6 +225,12 @@ def display_name_of(home: Path) -> str:
     return ""
 
 
+def host_name(home: Path) -> str:
+    """The name a host or bot goes by: metadata display name, Hermes for default, else profile."""
+    profile = profile_name(home)
+    return display_name_of(home) or ("Hermes" if profile == "default" else profile)
+
+
 def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str, Any] | None:
     """What the app needs to talk to this profile, or None when it has no URL or key yet."""
     from . import VERSION
@@ -234,9 +240,8 @@ def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str,
     url = state.get("url")
     if not api_key or not url:
         return None
-    display = display_name_of(home)
     return {
-        "name": display or ("Hermes" if profile == "default" else profile),
+        "name": host_name(home),
         "profile": profile,
         "baseUrl": url,
         "apiKey": api_key,

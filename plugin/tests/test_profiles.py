@@ -242,6 +242,19 @@ class ProfilesTest(unittest.TestCase):
             self.assertTrue(created["bot_id"])
             adopt_mock.assert_called_once()
 
+    def test_create_profile_links_when_host_used_new_gots_link(self) -> None:
+        link.set_url(self.root, link.load_state(self.root), "https://hermes.example")
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.root]),
+            patch.object(link, "enable_platform") as enabled,
+        ):
+            created = profiles.create_profile("Researcher", description="Deep dives")
+        self.assertTrue(created["linked"])
+        self.assertEqual(created["base_url"], "https://hermes.example/p/researcher")
+        self.assertTrue(created["api_key"])
+        enabled.assert_called_once_with(self.root / "profiles" / "researcher")
+
     def test_rename_default_sets_display_name_and_republishes(self) -> None:
         link.save_state(
             self.root,

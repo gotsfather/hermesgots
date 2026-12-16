@@ -14,8 +14,9 @@ deprecated `app/`.
 
 **Where it starts:** setup's link step on a device that holds nothing yet
 (`app-next/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
-`setupDone`), and after that the Chat list's `…` → *Link a host* or the New bot sheet when it has
-no host yet. The link step shows `hermes gots link` and **Enter address and key**, which opens
+`setupDone`), the New bot sheet's **Link a host** panel when it has no linked host or through its
+**Link another host** button (`app-next/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival.
+The link step shows `hermes gots link` and **Enter address and key**, which opens
 `LinkHostSheet` (`app-next/src/components/link-host-sheet.tsx`) and runs the same link flow as the
 QR deep link. A `gots://link` arrival is handled in `app-next/src/App.tsx` beside the canvas link,
 and Android's manifest declares the `gots`/`link` intent filter. Settings holds the **Sync server**
@@ -65,8 +66,11 @@ is not `default` (`not_default_profile`) or that does not advertise `sync_host`
 
 **A new bot is made on a linked host, not linked by hand.** New bot
 (`app-next/src/screens/new-bot-sheet.tsx`) picks a linked host and creates a profile through the
-plugin's `POST /api/plugins/gots/profiles` where the host advertises `profiles_create`; with no
-linked host — or for another computer — the sheet shows the link commands. Bots added by hand
+plugin's `POST /api/plugins/gots/profiles` where the host advertises `profiles_create`. The plugin
+answers the new profile's `base_url` and `api_key` — for a host linked by `hermes gots link`, at
+`<host>/p/<name>` — and the app saves its bot row locally (clearing any old `bot:<id>` tombstone)
+and runs `syncNow`, so the new bot appears in the `bots` document and the sheet closes on it. With
+no linked host — or for another computer — the sheet shows the link commands. Bots added by hand
 (address and key) remain only in the deprecated app.
 
 **Unlink a host, or forget this device.** Deleting a bot from its profile page takes the link when

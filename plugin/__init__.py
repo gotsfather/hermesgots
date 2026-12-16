@@ -306,6 +306,15 @@ def _error(web: Any, message: str, status: int, code: str | None = None):
     return web.json_response({"error": error}, status=status)
 
 
+def _serves_sync(home: Optional[Path]) -> bool:
+    """Only a store whose own profile home is the default profile serves the synced documents."""
+    return home is not None and link.profile_name(home) == "default"
+
+
+def _sync_default_only(web: Any):
+    return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+
+
 def _not_linked(web: Any):
     """A host no bot is linked to: no token was ever minted here to judge one against."""
     return _error(
@@ -479,7 +488,7 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
     async def refuse_sync(request: "web.Request"):
         # Sync serves only the default profile; a named profile's sync path is answered, never
         # mirrored onto the default profile's documents.
-        return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+        return _sync_default_only(web)
 
     app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
 
@@ -506,7 +515,7 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
         if route.method == "HEAD" or not path.startswith(PREFIX + "/"):
             continue
         # Sync routes are default-profile only and were already refused above for a named profile.
-        if path.startswith(PREFIX + "/sync/"):
+        if path.startswith(PREFIX + "/sync/") or path.startswith(PREFIX + "/p/"):
             continue
         app.router.add_route(
             route.method, f"{PREFIX}/p/{{profile}}{path[len(PREFIX):]}", scoped(route.handler)
@@ -782,7 +791,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "features": [
                     "cron_runs",
                     # The default profile holds the five synced documents for the app (`sync.py`).
-                    *([sync.FEATURE] if info_profile == "default" else []),
+                    *([sync.FEATURE] if _serves_sync(info_home) else []),
                     *browser_features,
                     *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
@@ -3777,10 +3786,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             body["syncServer"] = error.sync_server
         return web.json_response(body, status=error.status)
 
+    def sync_serves_default() -> bool:
+        return _serves_sync(_stored(profile_home, None, "this profile's home"))
+
     def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
         named = request.match_info.get("profile") or _request_profile()
         if named and named != "default":
-            return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+            return _sync_default_only(web)
+        if not sync_serves_default():
+            return _sync_default_only(web)
         return None
 
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
@@ -3789,6 +3803,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         return sync_profile_refusal(request)
+
+    def sync_guarded(guard: Any):
+        def wrap(handler: Any):
+            async def run(request: "web.Request") -> "web.Response":
+                refused = guard(request)
+                if refused is not None:
+                    return refused
+                return await handler(request)
+
+            return run
+
+        return wrap
 
     async def read_sync_body(request: "web.Request") -> Dict[str, Any]:
         declared = request.content_length
@@ -3815,9 +3841,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return body
 
     async def read_sync_doc(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         name = request.match_info.get("name", "")
         try:
             found = await asyncio.to_thread(sync.read, store_path(), name)
@@ -3828,9 +3851,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response(found)
 
     async def write_sync_doc(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         name = request.match_info.get("name", "")
         try:
             sync.check_name(name)
@@ -3849,9 +3869,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response(saved)
 
     async def delete_sync_doc(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         name = request.match_info.get("name", "")
         try:
             await asyncio.to_thread(sync.delete, store_path(), name)
@@ -3860,16 +3877,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.Response(status=204)
 
     async def get_sync_group(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         info = await asyncio.to_thread(sync.group_info, store_path())
         return web.json_response(info)
 
     async def post_sync_group(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         try:
             info = await asyncio.to_thread(sync.mint_group, store_path())
         except sync.SyncError as error:
@@ -3877,9 +3888,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response(info)
 
     async def join_sync_group(request: "web.Request") -> "web.Response":
-        refused = sync_guard(request)
-        if refused is not None:
-            return refused
         try:
             body = await read_sync_body(request)
             joined = await asyncio.to_thread(
@@ -3896,9 +3904,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     async def post_sync_member(request: "web.Request") -> "web.Response":
         # The group id is the credential and never an API key: the sync server's key stays in the
         # app, and this route unlocks member names and addresses only, never documents.
-        refused = sync_profile_refusal(request)
-        if refused is not None:
-            return refused
         try:
             body = await read_sync_body(request)
             members = await asyncio.to_thread(
@@ -3913,13 +3918,22 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return sync_refusal(error)
         return web.json_response({"members": members})
 
-    app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", read_sync_doc)
-    app.router.add_route("PUT", f"{PREFIX}/sync/docs/{{name}}", write_sync_doc)
-    app.router.add_delete(f"{PREFIX}/sync/docs/{{name}}", delete_sync_doc)
-    app.router.add_get(f"{PREFIX}/sync/group", get_sync_group)
-    app.router.add_post(f"{PREFIX}/sync/group", post_sync_group)
-    app.router.add_post(f"{PREFIX}/sync/group/join", join_sync_group)
-    app.router.add_post(f"{PREFIX}/sync/members", post_sync_member)
+    app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
+    for method in ("POST", "PUT"):
+        app.router.add_route(
+            method, f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(write_sync_doc)
+        )
+    app.router.add_delete(
+        f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(delete_sync_doc)
+    )
+    app.router.add_get(f"{PREFIX}/sync/group", sync_guarded(sync_guard)(get_sync_group))
+    app.router.add_post(f"{PREFIX}/sync/group", sync_guarded(sync_guard)(post_sync_group))
+    app.router.add_post(
+        f"{PREFIX}/sync/group/join", sync_guarded(sync_guard)(join_sync_group)
+    )
+    app.router.add_post(
+        f"{PREFIX}/sync/members", sync_guarded(sync_profile_refusal)(post_sync_member)
+    )
 
     # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):
     # one route for both, since the write answers with every file as the read would.

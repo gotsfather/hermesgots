@@ -44,7 +44,7 @@ export interface Profile {
   recentModels?: ModelChoice[]
   vocabulary?: string[]
   hostModel?: ModelChoice
-  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync.ts`).
+  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync-bots.ts`).
   disabled?: boolean
   seenAt?: number
   pluginVersion?: string
@@ -199,6 +199,21 @@ export const DEFAULT_BOT_ID = "bubble"
 
 export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
+}
+
+/** Writes one bot row and clears any tombstone left for it on this device. */
+export async function saveProfile(profile: Profile) {
+  await saveProfiles([profile])
+}
+
+/** Writes pulled bot rows and clears their tombstones in one local transaction. */
+export async function saveProfiles(profiles: Profile[]) {
+  if (!profiles.length) return
+  await db.transaction("rw", db.profiles, db.tombstones, async () => {
+    const ids = profiles.map((profile) => `bot:${profile.id}` as `bot:${string}`)
+    await db.profiles.bulkPut(profiles)
+    await db.tombstones.bulkDelete(ids)
+  })
 }
 
 /** Changes a bot's synced fields, moving the clock sync merges on. */

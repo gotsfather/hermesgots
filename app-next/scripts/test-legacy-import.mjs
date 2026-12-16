@@ -360,33 +360,155 @@ test("the old key reader reads the vault row and leaves a missing old database a
   assert.equal(row.key.algorithm.name, "AES-GCM")
 })
 
+test("a missing old key database is not reopened on a later pass", async () => {
+  const legacy = await loadLegacy()
+  const fresh = new IDBFactory()
+  let opens = 0
+  const factory = {
+    open: (...args) => {
+      opens += 1
+      return fresh.open(...args)
+    },
+    deleteDatabase: (...args) => fresh.deleteDatabase(...args),
+  }
+  useIndexedDB(factory)
+  assert.equal(await legacy.readLegacyKey(), null)
+  assert.equal(await legacy.readLegacyKey(), null)
+  assert.equal(opens, 1, "the missing old database is remembered for this session")
+})
+
 test("the old session comes from the identity cookie or the old Android tokens", async () => {
   const legacy = await loadLegacy()
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document")
   try {
     memoryStorage({
+      "gots-identity": JSON.stringify({
+        access: "native-token",
+        refresh: "r",
+        expiresAt: Date.now() + 3_600_000,
+      }),
+    })
+    assert.equal(await legacy.readLegacySession(true), "native-token")
+    memoryStorage({
       "gots-identity": JSON.stringify({ access: "native-token", refresh: "r", expiresAt: 1 }),
     })
-    assert.equal(legacy.readLegacySession(true), "native-token")
+    assert.equal(
+      await legacy.readLegacySession(true),
+      null,
+      "an expired native access token is never treated as live",
+    )
     memoryStorage()
-    assert.equal(legacy.readLegacySession(true), null)
+    assert.equal(await legacy.readLegacySession(true), null)
 
     Object.defineProperty(globalThis, "document", {
       value: { cookie: "theme=dark; nf_jwt=a%2Bb; other=1" },
       configurable: true,
       writable: true,
     })
-    assert.equal(legacy.readLegacySession(false), "a+b")
+    assert.equal(await legacy.readLegacySession(false), "a+b")
     Object.defineProperty(globalThis, "document", {
       value: { cookie: "theme=dark" },
       configurable: true,
       writable: true,
     })
-    assert.equal(legacy.readLegacySession(false), null)
+    assert.equal(await legacy.readLegacySession(false), null)
   } finally {
     if (previousDocument) Object.defineProperty(globalThis, "document", previousDocument)
     else delete globalThis.document
   }
+})
+
+test("an expired old Android token is refreshed and stored again", async () => {
+  const legacy = await loadLegacy()
+  const storage = memoryStorage({
+    "gots-identity": JSON.stringify({
+      access: "old-expired",
+      refresh: "old-refresh",
+      expiresAt: Date.now() - 60_000,
+    }),
+  })
+  const requests = []
+  const request = async (method, url, options = {}) => {
+    requests.push({ method, url, data: options.data, headers: options.headers })
+    return {
+      status: 200,
+      data: { access_token: "fresh-access", refresh_token: "fresh-refresh", expires_in: 3600 },
+    }
+  }
+  const token = await legacy.readLegacySession(true, {
+    site: "https://site.example",
+    request,
+  })
+  assert.equal(token, "fresh-access")
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].method, "POST")
+  assert.match(requests[0].url, /site\.example\/\.netlify\/identity\/token$/)
+  const stored = JSON.parse(storage.getItem("gots-identity"))
+  assert.equal(stored.access, "fresh-access")
+  assert.equal(stored.refresh, "fresh-refresh")
+})
+
+test("on Android the old sync function is called through native HTTP, not fetch", async () => {
+  const legacy = await loadLegacy()
+  const calls = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    throw new Error("fetch must not be used on Android")
+  }
+  try {
+    const reader = legacy.legacyNetlifyDocs("https://site.example/", {
+      native: true,
+      request: async (method, url, options = {}) => {
+        calls.push({ method, url, headers: options.headers })
+        if (url.endsWith("doc=bots")) {
+          return { status: 200, data: { data: { sealed: true } } }
+        }
+        return { status: 404, data: { error: "Not found" } }
+      },
+    })
+    assert.deepEqual(await reader("old-token", "bots"), { sealed: true })
+    assert.equal(await reader("old-token", "code"), null)
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0].headers.Authorization, "Bearer old-token")
+    assert.equal(calls[0].method, "GET")
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test("the old documents are read concurrently", async () => {
+  const legacy = await loadLegacy()
+  memoryStorage()
+  const oldKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+    "encrypt",
+    "decrypt",
+  ])
+  const sealed = await sealedOldDocs(oldKey, oldAccount)
+  const host = fakeHost()
+  let started = 0
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const readDoc = async (_session, doc) => {
+    started += 1
+    if (started === 5) release()
+    await gate
+    return sealed[doc] ?? null
+  }
+  const result = await Promise.race([
+    legacy.importLegacyDocuments({
+      readSession: () => "old-session-token",
+      readKey: () => ({ userId: oldAccount, key: oldKey }),
+      readDoc,
+      host,
+    }),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("old documents were read one at a time")), 1000),
+    ),
+  ])
+  assert.equal(result, "imported")
+  assert.equal(started, 5)
 })
 
 test("a failed host write keeps the import pending for the next sync", async () => {

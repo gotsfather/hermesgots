@@ -6,9 +6,7 @@
  * contract. The request uses the same plugin URL, Bearer key and timeout pattern as `pluginCall`.
  */
 import { documentTransport, type DocTransport } from "./doc-transport.ts"
-import { READ_TIMEOUT_MS } from "./freshness.ts"
-import { pluginRoot } from "./host-url.ts"
-import { ask } from "./net-watch.ts"
+import { pluginRequest, readRefusal } from "./plugin-request.ts"
 import type { SyncServerRecord } from "./setup-step.ts"
 
 /** One document request against a host: HTTP method, document name and the JSON body when present. */
@@ -17,25 +15,14 @@ export type HostDocRequest = (method: string, doc: string, body?: unknown) => Pr
 /** One host document request, with the host's Bearer key and a timeout. */
 export function syncServerRequest(server: SyncServerRecord): HostDocRequest {
   return (method, doc, body) =>
-    ask(`${pluginRoot(server.url)}/sync/docs/${encodeURIComponent(doc)}`, {
+    pluginRequest({ baseUrl: server.url, apiKey: server.key }, `/sync/docs/${encodeURIComponent(doc)}`, {
       method,
-      headers: {
-        Authorization: `Bearer ${server.key}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      ...(body === undefined ? {} : { body: JSON.stringify(body), type: "application/json" }),
     })
 }
 
-async function refusal(response: Response) {
-  let message: string | undefined
-  try {
-    const body = (await response.json()) as { error?: string | { message?: string } }
-    message = typeof body.error === "string" ? body.error : body.error?.message
-  } catch {
-    // Not JSON; the status is the only account of the refusal.
-  }
+async function syncFailure(response: Response) {
+  const { message } = await readRefusal(response)
   return new Error(message ?? `Sync failed (${response.status})`)
 }
 
@@ -44,5 +31,5 @@ export function hostDocs(
   server: SyncServerRecord,
   request: HostDocRequest = syncServerRequest(server),
 ): DocTransport {
-  return documentTransport(request, refusal)
+  return documentTransport(request, syncFailure)
 }

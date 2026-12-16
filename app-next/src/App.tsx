@@ -5,6 +5,7 @@ import { Route, Routes, useNavigate } from "react-router"
 import { Mark } from "@/components/mark"
 import { Setup } from "@/components/setup/setup"
 import { db } from "@/lib/db"
+import { parseHostLink } from "@/lib/link-host"
 import { linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { onAppLink } from "@/lib/native"
 import { onOpenPush } from "@/lib/push"
@@ -65,7 +66,7 @@ function Arrivals() {
         return true
       }
       // The QR code `gots link` prints: link its host with the address and key it carries.
-      if (url.startsWith("gots://link")) {
+      if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
             tell(`${bot.name} linked`)

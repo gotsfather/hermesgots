@@ -5,6 +5,7 @@ import { act } from "react"
 import { MemoryRouter } from "react-router"
 
 import App from "@/App"
+import { LinkHostSheet } from "@/components/link-host-sheet"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { click, find, mount, settle } from "./component-kit"
@@ -118,6 +119,59 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
   await clearDevice()
 })
 
+test("a host in another sync group names its sync server in the alert", async () => {
+  await clearDevice()
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/info")) {
+      return new Response(
+        JSON.stringify({ profile: "default", display_name: "Other", features: ["sync_host"] }),
+      )
+    }
+    if (url.endsWith("/sync/group") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          error: { message: "This host belongs to another sync group.", code: "another_group" },
+          syncServer: "https://elsewhere.example",
+        }),
+        { status: 409, headers: { "content-type": "application/json" } },
+      )
+    }
+    if (url.endsWith("/sync/group")) {
+      return new Response(JSON.stringify({ hostId: "host-1", group: null }))
+    }
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+  try {
+    await mount(<LinkHostSheet onClose={() => undefined} />, async () => {
+      const type = async (selector: string, text: string) => {
+        const field = find(selector) as HTMLInputElement
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            field,
+            text,
+          )
+          field.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+      }
+      await type('input[aria-label="Host address"]', "https://other.example")
+      await type('input[aria-label="API key"]', "other-key")
+      const link = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Link",
+      )
+      await click(link ?? null)
+      await until(
+        () => (find('[role="alert"]')?.textContent ?? "").includes("https://elsewhere.example"),
+        "the alert names the host's sync server",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
 test("settings shows the sync server and Forget this device clears only local data", async () => {
   await clearDevice()
   await db.profiles.put(profile("p1", "Hermes"))
@@ -135,6 +189,7 @@ test("settings shows the sync server and Forget this device clears only local da
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
   const asked: string[] = []
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -168,6 +223,11 @@ test("settings shows the sync server and Forget this device clears only local da
           localStorage.getItem("gots-next:sync-server"),
           null,
           "the sync server is cleared",
+        )
+        assert.equal(
+          localStorage.getItem("gots-next:legacy-import-done"),
+          null,
+          "the legacy import flag is cleared so the next first link imports once",
         )
         assert.equal(
           asked.some((url) => url.includes("/sync/docs")),

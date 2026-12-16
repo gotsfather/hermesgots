@@ -9,7 +9,12 @@ import {
   type User,
 } from "@netlify/identity"
 
-import { rememberedAccount, rememberAccount, storedUser } from "@/lib/identity-session"
+import {
+  nfJwtFromCookie,
+  rememberedAccount,
+  rememberAccount,
+  storedUser,
+} from "@/lib/identity-session"
 import { SITE_URL } from "@/lib/native"
 import { isNative } from "@/lib/platform"
 import {
@@ -93,14 +98,7 @@ export async function loadAccount(): Promise<Account> {
 /** The access token `@netlify/identity` keeps for the page, in a cookie it makes readable to it: what
  *  this client has to prove a session with when the identity service can't be asked. */
 function storedToken() {
-  const match = /(?:^|;\s*)nf_jwt=([^;]*)/.exec(document.cookie)
-  if (!match) return null
-  try {
-    return decodeURIComponent(match[1])
-  } catch {
-    // A cookie something else mangled is no token, not a reason to fail the load.
-    return null
-  }
+  return nfJwtFromCookie(document.cookie)
 }
 
 /**

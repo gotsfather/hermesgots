@@ -148,7 +148,7 @@ export function SettingsPage({
 }) {
   const wide = useDevice() !== "phone"
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
+    <div className="relative mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
       <div className="flex items-center gap-2">
         {wide ? (
           <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
@@ -192,8 +192,8 @@ function SyncSettings() {
           onClick={() => setAsk(true)}
         />
       </SettingsSection>
-      {ask && (
-        <div className="fixed inset-0 z-50">
+      <Presence>
+        {ask && (
           <AskOnce
             title="Forget this device?"
             body="Removes your bots, threads and settings from this device. Your host keeps them."
@@ -205,8 +205,8 @@ function SyncSettings() {
             }}
             onNo={() => setAsk(false)}
           />
-        </div>
-      )}
+        )}
+      </Presence>
     </>
   )
 }

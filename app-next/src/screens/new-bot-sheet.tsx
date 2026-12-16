@@ -11,8 +11,10 @@ import type { Bot } from "@/components/bots"
 import { INPUT, PageSheet, SheetField } from "@/components/page-frame"
 import { LinkStep } from "@/components/setup/setup"
 import { hostLabel } from "@/lib/bots"
-import { db, type Profile } from "@/lib/db"
+import { db, saveProfile, type Profile } from "@/lib/db"
 import { createHostProfile } from "@/lib/hermes"
+import { serverRoot } from "@/lib/host-url"
+import { hostBotId } from "@/lib/link-host"
 import { linkedHosts } from "@/lib/linked-hosts"
 import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
@@ -85,11 +87,26 @@ function CreateBot({
         name: trimmed,
         description: purpose.trim() || undefined,
       })
-      if (!made.linked) {
-        setError(`${made.name} was made, but its host isn’t linked, so it can’t show here.`)
+      if (!made.base_url || !made.api_key) {
+        setError(`${made.name} was made, but its host didn’t share its address and key.`)
         return
       }
-      // Sync brings the new bot here, and the sheet closes on it.
+      const base = serverRoot(made.base_url)
+      const now = Date.now()
+      const row: Profile = {
+        id: hostBotId(base),
+        name: made.name,
+        baseUrl: `${base}/v1`,
+        apiKey: made.api_key,
+        model: "hermes-agent",
+        botId: "bubble",
+        ...(host.hostId ? { hostId: host.hostId } : {}),
+        hermesProfile: made.name,
+        createdAt: now,
+        updatedAt: now,
+      }
+      await saveProfile(row)
+      // Sync carries the new bot in the bots document, and the sheet closes on it.
       await syncNow()
     } catch (failure) {
       setError(

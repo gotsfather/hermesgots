@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react"
 
-import { db } from "@/lib/db"
+import { saveProfile } from "@/lib/db"
 import {
   HostLinkError,
   linkHost,
@@ -36,7 +36,7 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
   const linked = await linkHost(input, {
     connect,
     saveBot: async (bot) => {
-      await db.profiles.put(bot)
+      await saveProfile(bot)
     },
   })
   await syncNow()

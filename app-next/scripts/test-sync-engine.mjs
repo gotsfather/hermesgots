@@ -36,7 +36,7 @@ function fakeHost(initial = {}, conflict = undefined) {
       const held = docs.get(doc)
       return held ? json(held) : new Response(null, { status: 404 })
     }
-    if (method === "PUT") {
+    if (method === "POST" || method === "PUT") {
       const held = docs.get(doc)
       if (body?.etag) {
         if (!held || held.etag !== body.etag)
@@ -125,7 +125,7 @@ test("sync merges the bots document over plaintext host documents and retries a 
       prompts: { etag: "p1", data: { p: { at: 1, value: { name: "Keep me" } } } },
     },
     {
-      method: "PUT",
+      method: "POST",
       doc: "bots",
       data: { remote: remote, other: concurrent },
     },
@@ -146,7 +146,7 @@ test("sync merges the bots document over plaintext host documents and retries a 
   // The bots document was read, refused once, re-read and written back merged.
   assert.deepEqual(
     host.calls.filter((call) => call.doc === "bots").map(({ method }) => method),
-    ["GET", "PUT", "GET", "PUT"],
+    ["GET", "POST", "GET", "POST"],
   )
   const stored = host.docs.get("bots").data
   assert.deepEqual(Object.keys(stored).sort(), ["local", "other", "remote"])
@@ -231,4 +231,38 @@ test("a new device recovers every linked host from the bots document", async () 
     host.calls.some((call) => call.method !== "GET"),
     false,
   )
+})
+
+test("syncDocuments reads the five documents concurrently", async () => {
+  const engine = await load("../src/lib/sync-engine.ts", "plaintext document sync engine")
+  const docs = new Map([
+    ["bots", { etag: "b1", data: {} }],
+    ["prompts", { etag: "p1", data: {} }],
+    ["settings", { etag: "s1", data: {} }],
+    ["shares", { etag: "sh1", data: {} }],
+    ["code", { etag: "c1", data: {} }],
+  ])
+  let started = 0
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const host = {
+    getDoc: async (doc) => {
+      started += 1
+      if (started === 5) release()
+      await gate
+      const held = docs.get(doc)
+      return held ? { etag: held.etag, data: structuredClone(held.data) } : null
+    },
+    putDoc: async () => true,
+    deleteDoc: async () => {},
+  }
+  await Promise.race([
+    engine.syncDocuments(host),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("documents were synced one at a time")), 1000),
+    ),
+  ])
+  assert.equal(started, 5)
 })

@@ -28,7 +28,8 @@ export function documentTransport(
       return response.json()
     },
     async putDoc(doc: string, data: unknown, etag?: string) {
-      const response = await request("PUT", doc, { data, etag })
+      // POST because the Hermes API server's CORS allows GET, POST, DELETE and OPTIONS only.
+      const response = await request("POST", doc, { data, etag })
       if (response.status === 412) return false
       if (!response.ok) throw await failure(response)
       return true

@@ -15,7 +15,11 @@ import socket
 import sqlite3
 import threading
 import time
+import sys
+import tempfile
+import types
 import unittest
+from pathlib import Path
 from unittest import mock
 from typing import Any, Optional
 
@@ -372,6 +376,30 @@ class SyncGroupTest(unittest.TestCase):
             403,
         )
         self.assertFalse(self.path.exists(), "nothing was written")
+
+    def test_a_named_profile_gateway_refuses_group_and_keyless_member_routes(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / "profiles" / "alpha"
+        home.mkdir(parents=True)
+        (home / "config.yaml").write_text("gateway: {}\n", encoding="utf-8")
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: str(home)  # type: ignore[attr-defined]
+        with mock.patch.dict(sys.modules, {"hermes_constants": constants}):
+            self.assertEqual(self.get_group()["status"], 403)
+            self.assertEqual(self.post_group()["status"], 403)
+            self.assertEqual(
+                self.post_member(
+                    {
+                        "group": "g",
+                        "hostId": "h",
+                        "name": "N",
+                        "address": "https://m.example",
+                    }
+                )["status"],
+                403,
+            )
+        self.assertFalse(db_path(home).exists(), "nothing was written under the named profile")
 
     def test_the_mirror_does_not_mirror_the_group_or_members_routes(self) -> None:
         mirrored = [

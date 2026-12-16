@@ -7,7 +7,7 @@
  * `scripts/test-host-link.mjs` runs it under `node --experimental-strip-types`.
  */
 import type { Profile } from "./db.ts"
-import { schemeOf } from "./host-url.ts"
+import { normalizeWebAddress } from "./host-url.ts"
 import { readLocal, writeLocal } from "./local.ts"
 import type { SyncServerRecord } from "./setup-step.ts"
 
@@ -49,12 +49,29 @@ export class HostLinkError extends Error {
     message: string,
     { status, code, syncServer }: { status?: number; code?: string; syncServer?: string } = {},
   ) {
-    super(message)
+    super(
+      syncServer && !message.includes(syncServer)
+        ? `This host is synced with another server: ${syncServer} (its sync group is elsewhere).`
+        : message,
+    )
     this.name = "HostLinkError"
     this.status = status
     this.code = code
     this.syncServer = syncServer
   }
+}
+
+function anotherGroupError(syncServer?: string) {
+  return new HostLinkError(
+    syncServer
+      ? `This host is synced with another server: ${syncServer} (its sync group is elsewhere).`
+      : "This host is in another sync group.",
+    {
+      status: 409,
+      code: "another_group",
+      ...(syncServer ? { syncServer } : {}),
+    },
+  )
 }
 
 const SYNC_SERVER_KEY = "sync-server"
@@ -113,19 +130,7 @@ export function writeSyncServer(record: SyncServerRecord | null) {
  * address the sync route accepts.
  */
 export function normalizeHostAddress(input: string): string | undefined {
-  const typed = input.trim()
-  if (!typed) return undefined
-  let url: URL
-  try {
-    url = new URL(schemeOf(typed) ? typed : `https://${typed}`)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined
-  if (!url.hostname || url.search || url.hash || url.username || url.password) return undefined
-  let path = url.pathname.replace(/\/+$/, "")
-  if (/\/v1$/i.test(path)) path = path.slice(0, -3).replace(/\/+$/, "")
-  return `${url.protocol}//${url.host}${path}`
+  return normalizeWebAddress(input)
 }
 
 /** The `gots://link?url=…&key=…` deep link's host address and key, or null for any other link. */
@@ -221,32 +226,37 @@ async function linkSyncServer(
   return { hostId: minted.hostId, server }
 }
 
-/** Joins a later host to this device's group, answering the host's id. */
+/** Joins a later host to this device's group, answering the host's id and stored server record. */
 async function joinSyncServer(
   connect: HostLinkConnect,
   host: HostLinkHost,
   server: SyncServerRecord,
   address: string,
-): Promise<string | undefined> {
+): Promise<{ hostId: string | undefined; server: SyncServerRecord }> {
   const current = readGroupAnswer(await connect(host, "/sync/group", { method: "GET" }))
-  if (current.group && current.group !== server.group)
-    throw new HostLinkError("This host is in another sync group.", {
-      status: 409,
-      code: "another_group",
-    })
-  if (current.group) return current.hostId
-  const joined = readGroupAnswer(
-    await connect(host, "/sync/group/join", {
-      method: "POST",
-      body: { group: server.group, syncServer: server.url, address },
-    }),
-  )
-  if (joined.group && joined.group !== server.group)
-    throw new HostLinkError("This host is in another sync group.", {
-      status: 409,
-      code: "another_group",
-    })
-  return joined.hostId
+  if (current.group && current.group !== server.group) throw anotherGroupError()
+  let hostId: string | undefined
+  let group: string | undefined = current.group
+  if (current.group) {
+    hostId = current.hostId
+  } else {
+    const joined = readGroupAnswer(
+      await connect(host, "/sync/group/join", {
+        method: "POST",
+        body: { group: server.group, syncServer: server.url, address },
+      }),
+    )
+    if (joined.group && joined.group !== server.group) throw anotherGroupError()
+    hostId = joined.hostId
+    group = joined.group ?? server.group
+  }
+  // Re-linking the sync server itself with a rotated key refreshes its stored record; a later
+  // bot host joining the same group never replaces the sync server's key or address.
+  const sameServer = normalizeHostAddress(server.url) === address
+  if (!sameServer) return { hostId, server }
+  const updated: SyncServerRecord = { url: address, key: host.apiKey, group: group ?? server.group }
+  writeSyncServer(updated)
+  return { hostId, server: updated }
 }
 
 function botRow(address: string, key: string, info: HostInfo, hostId: string | undefined): Profile {
@@ -284,7 +294,7 @@ export async function linkHost(
   const info = await checkHost(connect, host)
   const held = readSyncServer()
   const { hostId, server } = held
-    ? { hostId: await joinSyncServer(connect, host, held, address), server: held }
+    ? await joinSyncServer(connect, host, held, address)
     : await linkSyncServer(connect, host, address, key)
   const bot = botRow(address, key, info, hostId)
   await saveBot(bot)

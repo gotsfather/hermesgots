@@ -39,9 +39,9 @@ test("the document API keeps its etag and 412 contract", async () => {
   assert.deepEqual(calls, [
     { method: "GET", doc: "bots", body: undefined },
     { method: "GET", doc: "bots", body: undefined },
-    { method: "PUT", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
-    { method: "PUT", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
-    { method: "PUT", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
+    { method: "POST", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
+    { method: "POST", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
+    { method: "POST", doc: "bots", body: { data: { a: 2 }, etag: "e1" } },
     { method: "DELETE", doc: "bots", body: undefined },
     { method: "DELETE", doc: "bots", body: undefined },
   ])

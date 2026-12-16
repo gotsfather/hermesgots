@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react"
 
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
-import { clearDeviceData, db, deleteProfile, type Profile } from "@/lib/db"
+import { clearDeviceData, db, deleteProfile, saveProfile, saveProfiles, type Profile } from "@/lib/db"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
-import { importLegacyNetlify } from "@/lib/legacy-netlify"
+import { importLegacyNetlify, LEGACY_IMPORT_DONE_KEY } from "@/lib/legacy-netlify"
+import { writeLocal } from "@/lib/local"
 import { siteUrl } from "@/lib/native"
-import { botsSync, type BotStore } from "@/lib/sync-bots"
+import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-bots"
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
 
@@ -14,8 +15,6 @@ import { hostDocs } from "@/lib/sync-server"
  * that hasn't linked a host syncs nothing and keeps its local bots; the host link puts the first
  * server's record in place. Chat lists sync separately, on each bot's own host (`chat-sync.ts`).
  */
-
-export { LOCAL_BOT_FIELDS, botRow, botValue } from "@/lib/sync-bots"
 
 export interface SyncState {
   syncing: boolean
@@ -39,25 +38,43 @@ export function useSyncState() {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-export function syncState() {
-  return state
-}
-
 const bots: BotStore = {
   profiles: () => db.profiles.toArray(),
-  botTombstones: () => db.tombstones.where("id").startsWith("bot:").toArray(),
+  botTombstones: async () =>
+    (await db.tombstones.where("id").startsWith("bot:").toArray()) as BotTombstone[],
   getProfile: (id) => db.profiles.get(id),
   saveProfile: async (profile: Profile, previous: Profile | undefined) => {
-    await db.transaction("rw", db.profiles, db.tombstones, async () => {
-      await db.profiles.put(profile)
-      await db.tombstones.delete(`bot:${profile.id}`)
-    })
+    await saveProfile(profile)
     // Another device moved the bot to a new host or key: its home screen widgets follow.
     if (previous && (previous.baseUrl !== profile.baseUrl || previous.apiKey !== profile.apiKey))
       void syncCanvasWidgetBot(profile)
   },
   removeProfile: (id) => deleteProfile(id, { remote: true }),
-  forgetTombstone: (id) => db.tombstones.delete(id as `bot:${string}`),
+  forgetTombstone: (id) => db.tombstones.delete(id),
+  applyPull: async (pull, previous) => {
+    const writes: Profile[] = []
+    const removed: string[] = []
+    for (const [id, entry] of pull) {
+      if (entry.deleted) {
+        if (previous.has(id)) removed.push(id)
+      } else if (entry.value) {
+        writes.push(botRow(id, entry, previous.get(id)))
+      }
+    }
+    if (writes.length) {
+      await saveProfiles(writes)
+      // Another device moved the bot to a new host or key: its home screen widgets follow.
+      for (const profile of writes) {
+        const before = previous.get(profile.id)
+        if (before && (before.baseUrl !== profile.baseUrl || before.apiKey !== profile.apiKey))
+          void syncCanvasWidgetBot(profile)
+      }
+    }
+    for (const id of removed) await deleteProfile(id, { remote: true })
+  },
+  forgetTombstones: async (ids) => {
+    await db.tombstones.bulkDelete(ids)
+  },
 }
 
 let running: Promise<void> | undefined
@@ -79,9 +96,16 @@ export function syncNow(): Promise<void> {
       again = false
       const server = readSyncServer()
       if (!server) break
+      const host = hostDocs(server)
       try {
-        await importLegacyNetlify(siteUrl(), hostDocs(server))
-        await syncDocuments(hostDocs(server), { bots: botsSync(bots) })
+        // The one-time old import is best effort: its failure leaves the flag unset to retry later
+        // and never blocks or fails the host sync.
+        await importLegacyNetlify(siteUrl(), host)
+      } catch {
+        // Retried on a later pass.
+      }
+      try {
+        await syncDocuments(host, { bots: botsSync(bots) })
         setState({ error: undefined })
       } catch (error) {
         setState({ error: error instanceof Error ? error.message : "Sync failed" })
@@ -94,10 +118,16 @@ export function syncNow(): Promise<void> {
   return running
 }
 
+/** Resets the local keys that belong to this device's sync link, for Forget this device. */
+export function resetSyncLocal() {
+  writeSyncServer(null)
+  writeLocal(LEGACY_IMPORT_DONE_KEY, null)
+}
+
 /** Forgets this device's local data and sync server, leaving the host's documents alone. */
 export async function forgetDevice() {
   await clearDeviceData()
-  writeSyncServer(null)
+  resetSyncLocal()
   setState({ error: undefined })
 }
 

@@ -169,6 +169,7 @@ test("a host whose join answers 409 adds no bot", async () => {
     }),
   })
   const bots = []
+  let errorMessage
   await assert.rejects(
     () =>
       linkHost(
@@ -179,11 +180,14 @@ test("a host whose join answers 409 adds no bot", async () => {
       assert.equal(error.code, "another_group")
       assert.equal(error.status, 409)
       assert.equal(error.syncServer, "https://elsewhere.example")
+      errorMessage = error.message
+      assert.match(error.message, /https:\/\/elsewhere\.example/)
       return true
     },
   )
   assert.equal(bots.length, 0)
   assert.equal(storedServer(storage).group, "group-1")
+  assert.match(errorMessage ?? "", /https:\/\/elsewhere\.example/)
 })
 
 test("a host already in the group adds its bot without joining again", async () => {
@@ -294,6 +298,28 @@ test("manual entry links the same way as a deep link", async () => {
 test("a host's bot id comes from its normalized address", () => {
   assert.equal(hostBotId("https://Hermes.example/"), hostBotId("https://hermes.example"))
   assert.notEqual(hostBotId("https://one.example"), hostBotId("https://two.example"))
+})
+
+test("re-linking the sync server with a rotated key stores the new key", async () => {
+  const storage = memoryStorage({
+    "sync-server": { url: "https://hermes.example", key: "old-key", group: "group-1" },
+  })
+  const { connect } = fakeHost({
+    "GET /info": INFO,
+    "GET /sync/group": { hostId: "host-1", group: "group-1" },
+  })
+  const bots = []
+  const linked = await linkHost(
+    { url: "https://hermes.example", key: "new-key" },
+    { connect, saveBot: (bot) => void bots.push(bot) },
+  )
+  assert.deepEqual(storedServer(storage), {
+    url: "https://hermes.example",
+    key: "new-key",
+    group: "group-1",
+  })
+  assert.equal(linked.server.key, "new-key")
+  assert.equal(bots[0].apiKey, "new-key")
 })
 
 test("the Android shell opens gots link addresses", () => {
