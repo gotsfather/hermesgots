@@ -667,9 +667,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       ),
     snap,
     session:
-      opens === null && (project || newStarts.includes('"projectId"'))
-        ? { name: project?.name }
-        : undefined,
+      opens === null && (project || projectOf(newStarts)) ? { name: project?.name } : undefined,
     say: async (words) => {
       if (driver) await driver.send(words, { files: [], mentions: [] })
     },
@@ -776,6 +774,12 @@ function chatFiles(turns: { at?: number; files?: SentFile[] }[]): HostFile[] {
 function inProject(starts: string, projectId: string | undefined) {
   if (!projectId) return starts
   return JSON.stringify({ ...(starts ? JSON.parse(starts) : {}), projectId })
+}
+
+/** The project a new thread's starting fields name, where one does. */
+function projectOf(starts: string) {
+  const id = starts ? (JSON.parse(starts) as Partial<Conversation>).projectId : undefined
+  return typeof id === "string" ? id : undefined
 }
 
 const noSubscribe = () => () => {}
