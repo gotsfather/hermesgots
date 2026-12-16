@@ -715,10 +715,11 @@ function BotHubFor({
         onBack={leaveThread}
         onMenu={
           openChat &&
-          (() =>
+          ((button) =>
             threads.openMenu(
               openChat.id,
               finish && [{ icon: CheckCheckIcon, title: "Finish session", onClick: finish }],
+              button,
             ))
         }
       >

@@ -76,7 +76,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One routine, top to bottom
 
-- Header: back to Routines, the bot’s face, the name and schedule, Run now, and More.
+- Header: back to Routines, the bot’s face, the name and schedule, Run now, and the … menu. Run now
+  is its icon alone below a desktop, and turns while it runs.
 - If it’s failing: the error, Ask Hermes to fix it, and Run again.
 - Last time: what it said, and Open this run.
 - Runs: the 24 run strip, then the last six runs by day.

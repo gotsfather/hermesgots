@@ -9,21 +9,21 @@ import {
   CheckIcon,
   CircleHelpIcon,
   CopyIcon,
-  EllipsisIcon,
   LinkIcon,
   LoaderCircleIcon,
   RotateCcwIcon,
   Share2Icon,
   Trash2Icon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { BackButton, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
+import { MoreButton, OptionsMenu } from "./options-menu"
+import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { CompareMemo } from "./research-compare"
@@ -126,6 +126,8 @@ export interface MissionActions {
   onClaim: (id: string) => void
   onRetry: () => void
   say: (t: string) => void
+  /** Opens the … menu from its button. */
+  onMenu: (button: HTMLElement) => void
 }
 
 /** What the sheets over a mission can do. */
@@ -138,6 +140,8 @@ export interface SheetActions {
   onSource: (s: Source) => void
   onDelete: () => void
   say: (t: string) => void
+  /** The … button the menu opened from. */
+  menu?: RefObject<HTMLElement | null>
 }
 
 /** The nearest box that scrolls, for watching the page's title leave it. */
@@ -171,7 +175,6 @@ export function MissionPage({
   const { tab, revs, made, making, picked } = view
   const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry } = act
   const phone = device === "phone"
-  const wide = !phone
   const K = KINDS[m.kind]
   const bot = coin ?? botById(m.who)
   const isDone = m.stage === "done"
@@ -321,24 +324,11 @@ export function MissionPage({
             {m.title}
           </span>
           {isDone && (
-            <PillButton
-              size={44}
-              label="Share"
-              onClick={() => onSheet("share")}
-              className={phone ? "w-11 px-0" : undefined}
-            >
-              <Share2Icon aria-hidden className="size-4" />
-              {wide && "Share"}
-            </PillButton>
+            <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>
+              Share
+            </HeadAction>
           )}
-          <PillButton
-            size={44}
-            label="Mission options"
-            onClick={() => onSheet("menu")}
-            className="w-11 px-0"
-          >
-            <EllipsisIcon aria-hidden className="size-[18px]" />
-          </PillButton>
+          <MoreButton label="Mission options" onOpen={act.onMenu} />
         </header>
       )}
 
@@ -1163,37 +1153,35 @@ export function Sheets({
 
   if (sheet === "menu")
     return (
-      <PageSheet title={m.title} onClose={close}>
-        <div className="flex flex-col">
-          {isDone && (
-            <>
-              <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
-              <SheetRow icon={CopyIcon} title="Copy as Markdown" onClick={onCopy} />
+      <OptionsMenu label="Mission options" title={m.title} anchor={act.menu} onClose={close}>
+        {isDone && (
+          <>
+            <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
+            <SheetRow icon={CopyIcon} title="Copy as Markdown" onClick={onCopy} />
+            <SheetRow
+              icon={ChartColumnIcon}
+              title="Reading stats"
+              onClick={() => onSheet("stats")}
+            />
+            {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
+            {missed.on && (
               <SheetRow
-                icon={ChartColumnIcon}
-                title="Reading stats"
-                onClick={() => onSheet("stats")}
+                icon={CircleHelpIcon}
+                title="Missed something?"
+                onClick={() => onSheet("missed")}
               />
-              {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
-              {missed.on && (
-                <SheetRow
-                  icon={CircleHelpIcon}
-                  title="Missed something?"
-                  onClick={() => onSheet("missed")}
-                />
-              )}
-              {rewrite && (
-                <SheetRow
-                  icon={RotateCcwIcon}
-                  title="Rewrite with another model"
-                  onClick={() => onSheet("models")}
-                />
-              )}
-            </>
-          )}
-          <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onSheet("delete")} />
-        </div>
-      </PageSheet>
+            )}
+            {rewrite && (
+              <SheetRow
+                icon={RotateCcwIcon}
+                title="Rewrite with another model"
+                onClick={() => onSheet("models")}
+              />
+            )}
+          </>
+        )}
+        <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onSheet("delete")} />
+      </OptionsMenu>
     )
 
   const unlinking = sheet === "unlink"

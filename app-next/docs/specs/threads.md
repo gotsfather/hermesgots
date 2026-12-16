@@ -30,7 +30,7 @@ unlike its line here fails the tests.
 - **Hold to select** · `select` · New in the app
   Today’s selection mode: Archive, Resolve and Delete, Resolve greyed unless every pick is a session. New: it reaches this list.
 - **One thread’s options** · `menu` · Works today
-  Pin, Rename, Mute notifications, Archive, Delete: today’s row actions. A room offers Disband, where its host allows it.
+  Pin, Rename, Mute notifications, Archive, Delete: today’s row actions. A room offers Disband, where its host allows it. A sheet below a desktop; on a desktop it drops from Options or the thread’s ….
 - **Five pins at most** · `pinfull` · Works today
   The sixth pin is refused with the app’s own sentence. The limit counts pins across the whole app.
 - **No threads yet** · `empty` · New in the app

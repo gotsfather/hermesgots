@@ -6,7 +6,6 @@
  */
 import {
   CopyIcon,
-  EllipsisIcon,
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
@@ -20,7 +19,8 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { KIND, stamp, type Moment, type Topic } from "./meetings-data"
-import { BackButton, PillButton } from "./page-frame"
+import { MoreButton } from "./options-menu"
+import { BackButton, HeadAction, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StageList } from "./work-marks"
 
@@ -38,7 +38,7 @@ export function PageHead({
   meta: string
   onBack: () => void
   onCopy?: () => void
-  onMenu: () => void
+  onMenu: (button: HTMLElement) => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
@@ -51,19 +51,11 @@ export function PageHead({
         <span className="block truncate text-sm text-muted-foreground">{meta}</span>
       </span>
       {onCopy && (
-        <PillButton size={38} onClick={onCopy} label="Copy notes">
-          <CopyIcon aria-hidden className="size-4" />
-          {!phone && "Copy notes"}
-        </PillButton>
+        <HeadAction icon={CopyIcon} onClick={onCopy}>
+          Copy notes
+        </HeadAction>
       )}
-      <button
-        type="button"
-        aria-label="Meeting options"
-        onClick={onMenu}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-      >
-        <EllipsisIcon aria-hidden className="size-5" />
-      </button>
+      <MoreButton label="Meeting options" onOpen={onMenu} />
     </header>
   )
 }
@@ -85,7 +77,7 @@ export function WorkPage({
   work: PlanWork
   error?: string
   onBack: () => void
-  onMenu: () => void
+  onMenu: (button: HTMLElement) => void
   onTryAgain: () => void
 }) {
   const device = useDevice()

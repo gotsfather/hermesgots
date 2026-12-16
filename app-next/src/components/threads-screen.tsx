@@ -16,7 +16,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
@@ -27,6 +27,7 @@ import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
+import { OptionsMenu } from "./options-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
@@ -96,6 +97,9 @@ export function useThreadsList({
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
   /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
   const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
+  /** The … or Options button the menu opened from, which a desktop's menu hangs from. */
+  const menuFrom = useRef<HTMLElement | null>(null)
+  const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
   const [text, setText] = useState(
     start === "sending"
@@ -149,11 +153,13 @@ export function useThreadsList({
       <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
       {live.length === 1 && (
         <ActionButton
+          ref={optionsButton}
           icon={EllipsisIcon}
           label="Options"
           onClick={() => {
+            menuFrom.current = optionsButton.current
             setMenuExtra(undefined)
-            setMenu(live[0])
+            setMenu(menu ? "" : live[0])
           }}
         />
       )}
@@ -226,8 +232,12 @@ export function useThreadsList({
   const over = (
     <>
       {menuRow && (
-        <BottomSheet label={menuRow.title} onClose={() => setMenu("")}>
-          <p className="px-2 pb-1 font-semibold">{menuRow.title}</p>
+        <OptionsMenu
+          label="Thread options"
+          title={menuRow.title}
+          anchor={menuFrom}
+          onClose={() => setMenu("")}
+        >
           {menuExtra?.map((extra) => (
             <SheetRow
               key={extra.title}
@@ -283,7 +293,7 @@ export function useThreadsList({
               setAsking(menuRow.id)
             }}
           />
-        </BottomSheet>
+        </OptionsMenu>
       )}
       {renameRow && (
         <RenameSheet
@@ -405,9 +415,10 @@ export function useThreadsList({
     },
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
     /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
-    openMenu: (id: string, extra?: MenuExtra[]) => {
+    openMenu: (id: string, extra?: MenuExtra[], from?: HTMLElement) => {
+      menuFrom.current = from ?? null
       setMenuExtra(extra)
-      setMenu(id)
+      setMenu((m) => (m === id ? "" : id))
     },
   }
 }
@@ -558,12 +569,14 @@ function RenameSheet({
 }
 
 function ActionButton({
+  ref,
   icon: Icon,
   label,
   disabled,
   danger,
   onClick,
 }: {
+  ref?: Ref<HTMLButtonElement>
   icon: typeof ArchiveIcon
   label: string
   disabled?: boolean
@@ -572,6 +585,7 @@ function ActionButton({
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       disabled={disabled}

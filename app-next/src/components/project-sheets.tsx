@@ -18,10 +18,11 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode, type RefObject } from "react"
 
 import type { Bot } from "@/components/bots"
 import { CoinFace } from "@/components/coin-face"
+import { OptionsMenu } from "@/components/options-menu"
 import { INPUT, PageSheet, PillButton, SheetField } from "@/components/page-frame"
 import { SearchField } from "@/components/search-field"
 import { SheetRow } from "@/components/sheets"
@@ -50,15 +51,21 @@ export type MenuId = "usage" | "edit" | "pin" | "archive" | "delete"
 
 /** The … menu: Usage, Edit, Pin or Unpin, Archive or Restore, and Delete, which asks first. */
 export function ProjectMenu({
+  name,
   pinned,
   archived,
   usage,
+  anchor,
   onClose,
   onPick,
 }: {
+  /** The project's name, over the rows in the sheet. */
+  name: string
   pinned: boolean
   archived: boolean
   usage: boolean
+  /** The … button it opened from. */
+  anchor: RefObject<HTMLElement | null>
   onClose: () => void
   onPick: (id: MenuId) => void
 }) {
@@ -74,31 +81,17 @@ export function ProjectMenu({
     { id: "delete", t: "Delete", icon: Trash2Icon, danger: true },
   ]
   return (
-    <>
-      <button
-        type="button"
-        aria-label="Close the menu"
-        tabIndex={-1}
-        onClick={onClose}
-        className="fixed inset-0 z-20 cursor-default"
-      />
-      <div
-        role="menu"
-        aria-label="Project options"
-        className="absolute top-14 right-0 z-30 flex w-56 flex-col rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:fade-in md:right-7"
-      >
-        {rows.map((m) => (
-          <SheetRow
-            key={m.id}
-            role="menuitem"
-            icon={m.icon}
-            title={m.t}
-            danger={m.danger}
-            onClick={() => onPick(m.id)}
-          />
-        ))}
-      </div>
-    </>
+    <OptionsMenu label="Project options" title={name} anchor={anchor} onClose={onClose}>
+      {rows.map((m) => (
+        <SheetRow
+          key={m.id}
+          icon={m.icon}
+          title={m.t}
+          danger={m.danger}
+          onClick={() => onPick(m.id)}
+        />
+      ))}
+    </OptionsMenu>
   )
 }
 

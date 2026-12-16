@@ -741,8 +741,14 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
-sheet; from 1024px it is a drawer or a menu beside its button. Fields are filled, not outlined: 48px
-of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
+sheet; from 1024px it is a centred card or a menu beside its button. A sheet or a card sizes to what
+it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
+content. **The … menu is one shape everywhere** (`OptionsMenu` in
+`src/components/options-menu.tsx`): below 1280px, the tablet's rail layout included, a bottom sheet
+from the bottom edge, at most 560px wide and centred; from 1280px a menu dropped from its … button,
+right-aligned under it, kept inside the window, closed by a press outside or Escape. Its rows are
+`SheetRow`s, and a form or a question it leads to opens as a sheet of its own. Fields are filled,
+not outlined: 48px of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
 
 ### Buttons
 
@@ -750,7 +756,10 @@ A primary action is a `{colors.primary}` pill, 44px tall. A secondary one is `{c
 destructive one is `{colors.destructive-ink}` text on the surface, never a red plate. **Button words
 never wrap**: a button keeps its text on one line with `whitespace-nowrap` or `truncate`, and where
 it can't fit it becomes an icon button. The screens test checks every moment at every width for
-this.
+this. **A header's actions are icons below 1280px**: on a phone or a tablet each is a 44px icon
+button with an `aria-label` and no words; a desktop's header may show its words beside the icon
+(`HeadAction` in `src/components/page-frame.tsx`). A sort control shows its direction as an up or
+down arrow, and pressing the sort in use again turns it round.
 
 ### Fact tags
 

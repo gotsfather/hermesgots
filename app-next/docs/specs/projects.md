@@ -56,7 +56,8 @@ unlike its line here fails the tests.
 ### Settings and cost
 
 - **The … menu** · `menu` · Works today · desktop
-  Today’s Usage, Edit, Pin, Archive and Delete. Delete still asks first.
+  Today’s Usage, Edit, Pin, Archive and Delete. Delete still asks first. A sheet below a desktop, a
+  menu under the … on a desktop.
 - **Usage** · `usage` · Works today · desktop
   Today’s totals, the input, output and cache split, and cost per session.
 

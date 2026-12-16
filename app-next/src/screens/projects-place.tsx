@@ -8,7 +8,7 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { EllipsisIcon, FolderGit2Icon, MenuIcon, PlusIcon, SearchIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
@@ -126,6 +126,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const [filter, setFilter] = useState<"all" | "archived">("all")
   const [allDone, setAllDone] = useState(false)
   const [menu, setMenu] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState<Sheet>("")
   const [busy, setBusy] = useState(false)
 
@@ -418,6 +419,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         <BackButton to="Projects" onClick={() => onOpen(undefined)} />
         <span className="flex-1" />
         <button
+          ref={menuButton}
           type="button"
           aria-label="Project options"
           aria-expanded={menu}
@@ -427,35 +429,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           <EllipsisIcon aria-hidden className="size-5" />
         </button>
       </div>
-      {menu && (
-        <ProjectMenu
-          pinned={Boolean(current.pinnedAt)}
-          archived={current.archived}
-          usage={has(F.usage)}
-          onClose={() => setMenu(false)}
-          onPick={(id) => {
-            setMenu(false)
-            switch (id) {
-              case "usage":
-              case "edit":
-              case "delete":
-                setSheet(id)
-                return
-              case "pin":
-                void write(
-                  () => updateProject(host!, current.id, { pinned: !current.pinnedAt }),
-                  current.pinnedAt ? "Unpinned" : "Pinned",
-                )
-                return
-              case "archive":
-                void write(
-                  () => updateProject(host!, current.id, { archived: !current.archived }),
-                  current.archived ? `${current.name} is back in Projects` : "Moved to Archived",
-                )
-            }
-          }}
-        />
-      )}
       <div className={cn("flex gap-4", phone ? "flex-col" : "items-end justify-between")}>
         <div className="flex min-w-0 flex-col gap-3">
           <button
@@ -630,6 +603,38 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const closeSheet = () => setSheet("")
   const over = (
     <Presence>
+      {menu && current && (
+        <ProjectMenu
+          key="menu"
+          name={current.name}
+          anchor={menuButton}
+          pinned={Boolean(current.pinnedAt)}
+          archived={current.archived}
+          usage={has(F.usage)}
+          onClose={() => setMenu(false)}
+          onPick={(id) => {
+            setMenu(false)
+            switch (id) {
+              case "usage":
+              case "edit":
+              case "delete":
+                setSheet(id)
+                return
+              case "pin":
+                void write(
+                  () => updateProject(host!, current.id, { pinned: !current.pinnedAt }),
+                  current.pinnedAt ? "Unpinned" : "Pinned",
+                )
+                return
+              case "archive":
+                void write(
+                  () => updateProject(host!, current.id, { archived: !current.archived }),
+                  current.archived ? `${current.name} is back in Projects` : "Moved to Archived",
+                )
+            }
+          }}
+        />
+      )}
       {sheet === "new" && host && (
         <NewProjectSheet
           key="new"

@@ -38,7 +38,9 @@ named, tagged or started unlike its line here fails the tests.
 - **Point at a part** · `point` · Works today · phone
   Tap a part of the page, then say what to change.
 - **Options** · `options` · Works today · phone
-  Mark, pin, tools it may use, wiki backup, export, delete.
+  The … menu: widget, pin, settings, home screen, archive, delete.
+- **Settings** · `settings` · Works today · phone
+  Mark, wiki backup, tools it may use, export.
 
 ### Widgets
 
@@ -88,6 +90,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Stays one of the places, after Threads.
 - Opens on the board, then the canvases.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
+- Its header: back, the mark and title, then Widget and Change it, which are icons below a desktop
+  (a phone leaves Widget to the menu), and the … menu.
 - Pinned canvases come first in the list.
 
 ### The board

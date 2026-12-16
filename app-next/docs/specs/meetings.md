@@ -76,7 +76,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One meeting, top to bottom
 
-- Header: back to Meetings, the bot’s face, the title, when and how long, Copy notes and More.
+- Header: back to Meetings, the bot’s face, the title, when and how long, Copy notes and the … menu.
+  Copy notes is its icon alone below a desktop.
 - Summary: what the bot wrote, and the tally.
 - How it went: topics as blocks, with each decision, to-do and open question pinned where it was said.
 - Decided, To do and Left open, each with its time. A to-do has its owner, or Owner not stated, and Start.

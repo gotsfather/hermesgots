@@ -1,7 +1,7 @@
 /**
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
  * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
- * card, and is drawn inside the screen it belongs to (ADR 0270).
+ * card, and is drawn inside the screen it belongs to (ADR 0270). The … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
@@ -17,11 +17,12 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
+import { InMenu } from "./menu-context"
 import { useDevice } from "./responsive"
 
 interface SheetProps {
@@ -29,16 +30,18 @@ interface SheetProps {
   children: ReactNode
   onClose?: () => void
   className?: string
+  /** Rises from the bottom edge on a tablet too, as the … menu does, instead of the centred card. */
+  edge?: boolean
 }
 
 /**
  * What every sheet stands on: the dimmed frame that closes it, Escape, and the dialog itself, from
  * the bottom edge or, as a wide screen's card, under the top edge.
  */
-export function SheetFrame({ label, children, onClose, className }: SheetProps) {
+export function SheetFrame({ label, children, onClose, className, edge }: SheetProps) {
   // Below 1024 px a sheet rises from the bottom edge; from it, a sheet is a centred 520 px card. The
   // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
-  const card = useDevice() !== "phone"
+  const card = useDevice() !== "phone" && !edge
   const frame = useRef<HTMLDivElement>(null)
   const closing = useClosing()
   useModal(frame)
@@ -62,8 +65,12 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
         aria-label={label}
         tabIndex={-1}
         className={cn(
+          // Sized by what it holds, up to the room the screen has; past that its content scrolls.
           "relative flex flex-col bg-popover shadow-xl",
-          card ? "m-card w-[520px] rounded-3xl ring-1 ring-border" : "m-sheet rounded-t-[28px]",
+          card
+            ? "m-card max-h-[calc(100%-var(--safe-top)-4.5rem)] w-[520px] rounded-3xl ring-1 ring-border"
+            : "m-sheet max-h-[calc(100%-var(--safe-top)-1rem)] rounded-t-[28px]",
+          edge && "mx-auto w-full max-w-[560px]",
           className,
         )}
       >
@@ -106,14 +113,18 @@ function useModal(frame: RefObject<HTMLDivElement | null>) {
   }, [frame])
 }
 
-export function BottomSheet({ label, children, onClose, className }: SheetProps) {
+export function BottomSheet({ label, children, onClose, className, edge }: SheetProps) {
   // The drag handle belongs to a sheet that rises from the bottom edge, not to a wide screen's card.
-  const card = useDevice() !== "phone"
+  const card = useDevice() !== "phone" && !edge
   return (
     <SheetFrame
       label={label}
       onClose={onClose}
-      className={cn("gap-2 px-4 pt-2 pb-[max(1.5rem,var(--safe-bottom))]", className)}
+      edge={edge}
+      className={cn(
+        "gap-2 overflow-y-auto overscroll-contain px-4 pt-2 pb-[max(1.5rem,var(--safe-bottom))]",
+        className,
+      )}
     >
       {!card && <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />}
       {children}
@@ -136,12 +147,18 @@ export function SheetRow({
   sub?: string
   end?: ReactNode
   danger?: boolean
-  /** "menuitem" inside a menu; a plain button otherwise. */
+  /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
   onClick?: () => void
 }) {
+  const inMenu = useContext(InMenu)
   return (
-    <button type="button" role={role} onClick={onClick} className={rowClass(danger)}>
+    <button
+      type="button"
+      role={role ?? (inMenu ? "menuitem" : undefined)}
+      onClick={onClick}
+      className={rowClass(danger)}
+    >
       <RowBody icon={icon} title={title} sub={sub} end={end} />
     </button>
   )

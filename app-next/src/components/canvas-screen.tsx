@@ -53,7 +53,9 @@ import {
   HomeScreenMock,
   MakeSheet,
   NewWidgetSheet,
-  OptionsSheet,
+  CanvasMenu,
+  DeleteSheet,
+  SettingsSheet,
   PickerMock,
   WidgetSheet,
 } from "./canvas-pages"
@@ -67,6 +69,7 @@ export type CanvasStart =
   | "plan"
   | "point"
   | "options"
+  | "settings"
   | "newwidget"
   | "makewidget"
   | "edit"
@@ -86,6 +89,7 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
   plan: "trip",
   point: "energy",
   options: "energy",
+  settings: "energy",
   makewidget: "spend",
   changes: "energy",
   building: "energy",
@@ -96,6 +100,7 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
   make: "make",
   options: "options",
+  settings: "settings",
   newwidget: "newwidget",
   makewidget: "widget",
 }
@@ -182,6 +187,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const [toast, setToast] = useState("")
   const say = setToast
   const count = useRef(0)
+  const menuFrom = useRef<HTMLElement | null>(null)
 
   // Builds walk on timers, which read the canvases as they are when they fire.
   const live = useRef(canvases)
@@ -426,7 +432,10 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           }}
           onWidget={() => setSheet("widget")}
           onChanges={() => setChanges((o) => !o)}
-          onMore={() => setSheet("options")}
+          onMore={(button) => {
+            menuFrom.current = button
+            setSheet(sheet === "options" ? "" : "options")
+          }}
         />
         {current.foreign && (
           <ForeignBand
@@ -578,13 +587,31 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           onClose={() => setSheet("")}
         />
       )}
-      {(sheet === "options" || sheet === "delete") && current && (
-        <OptionsSheet
+      {sheet === "options" && current && (
+        <CanvasMenu
+          canvas={current}
+          anchor={menuFrom}
+          settings
+          onWidget={() => setSheet("widget")}
+          onPin={() => {
+            setSheet("")
+            patch(current.id, { pinned: !current.pinned })
+          }}
+          onSettings={() => setSheet("settings")}
+          onArchive={() => {
+            setSheet("")
+            patch(current.id, { archived: !current.archived })
+            say(current.archived ? "Put back" : "Archived")
+          }}
+          onDelete={() => setSheet("delete")}
+          onClose={() => setSheet("")}
+        />
+      )}
+      {sheet === "settings" && current && (
+        <SettingsSheet
           canvas={current}
           botName={botName(current)}
           onMark={(mark) => patch(current.id, { mark })}
-          onWidget={() => setSheet("widget")}
-          onPin={() => patch(current.id, { pinned: !current.pinned })}
           vault={vault[current.id] ?? false}
           onVault={(on) => setVault((v) => ({ ...v, [current.id]: on }))}
           tools={current.drawn.tools}
@@ -599,28 +626,20 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           withData={withData}
           onWithData={setWithData}
           onExport={() => say(withData ? "Exported with its data" : "Exported without its data")}
-          native={false}
-          onArchive={() => {
-            patch(current.id, { archived: !current.archived })
-            say(current.archived ? "Put back" : "Archived")
-          }}
-          deleting={sheet === "delete" ? "ask" : undefined}
-          onDelete={(sure) => {
-            if (sheet !== "delete") {
-              setSheet("delete")
-              return
-            }
-            if (!sure) {
-              setSheet("options")
-              return
-            }
+          onClose={() => setSheet("")}
+        />
+      )}
+      {sheet === "delete" && current && (
+        <DeleteSheet
+          canvas={current}
+          onDelete={() => {
             setCanvases((all) => all.filter((c) => c.id !== current.id))
             setBoard((all) => all.filter((t) => t.id !== current.id))
             setOpen(null)
             setSheet("")
             say(`${current.title} deleted`)
           }}
-          onClose={() => setSheet("")}
+          onKeep={() => setSheet("")}
         />
       )}
       {sheet === "gallery" && (

@@ -7,9 +7,10 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
-  EllipsisIcon,
+  FrameIcon,
   LayoutGridIcon,
   LockIcon,
+  PencilIcon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -35,7 +36,8 @@ import {
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
-import { PillButton, SendButton } from "./page-frame"
+import { MoreButton } from "./options-menu"
+import { HeadAction, PillButton, SendButton } from "./page-frame"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
@@ -397,7 +399,8 @@ export function CanvasCard({
 
 /**
  * A canvas's header over its page: back, its mark and title, the version or No page yet, then
- * Widget, Change it and More. On a phone Change it is the pencil's word and More is the dots.
+ * Widget, Change it and its … menu. Below a desktop Widget and Change it are their icons alone, and
+ * a phone leaves Widget to the menu.
  */
 export function PageHeader({
   canvas,
@@ -413,7 +416,7 @@ export function PageHeader({
   /** Left out where the host draws no widgets. */
   onWidget?: () => void
   onChanges: () => void
-  onMore: () => void
+  onMore: (button: HTMLElement) => void
 }) {
   const phone = useDevice() === "phone"
   return (
@@ -439,21 +442,14 @@ export function PageHeader({
         </span>
       </span>
       {!phone && onWidget && (
-        <PillButton size={44} onClick={onWidget}>
+        <HeadAction icon={FrameIcon} onClick={onWidget}>
           Widget
-        </PillButton>
+        </HeadAction>
       )}
-      <PillButton size={44} dark={changesOpen} onClick={onChanges}>
+      <HeadAction icon={PencilIcon} dark={changesOpen} onClick={onChanges}>
         Change it
-      </PillButton>
-      <button
-        type="button"
-        aria-label="More"
-        onClick={onMore}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-      >
-        <EllipsisIcon aria-hidden className="size-5" />
-      </button>
+      </HeadAction>
+      <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
   )
 }
