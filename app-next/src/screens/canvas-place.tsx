@@ -361,6 +361,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const openGallery = () => {
     setSheet("gallery")
     if (!host || gallery.items) return
+    setGallery({})
     listGallery(host)
       .then((all) => {
         const ready = all.filter((g) => !g.needs)
@@ -382,9 +383,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               : {}),
         })
       })
-      .catch((error: unknown) =>
-        setGallery({ items: [], note: said(error, "Couldn’t open the Gallery") }),
-      )
+      // No items kept, so opening it again tries again.
+      .catch((error: unknown) => setGallery({ note: said(error, "Couldn’t open the Gallery") }))
   }
   const install = (slug: string) => {
     if (!host) return
@@ -832,7 +832,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             installed={installed}
             onInstall={install}
             onImport={has(F.transfer) ? () => importer.current?.click() : undefined}
-            note={gallery.items ? gallery.note : "Opening the Gallery…"}
+            note={gallery.note ?? (gallery.items ? undefined : "Opening the Gallery…")}
             onClose={() => setSheet("")}
           />
         )}
