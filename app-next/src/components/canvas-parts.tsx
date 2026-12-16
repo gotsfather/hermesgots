@@ -16,7 +16,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { createElement, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
@@ -51,7 +51,6 @@ export function CanvasMark({
   size?: number
   className?: string
 }) {
-  const Icon = markIcon(mark)
   return (
     <span
       aria-hidden
@@ -66,7 +65,7 @@ export function CanvasMark({
       {isEmoji(mark) ? (
         <span style={{ fontSize: size * 0.55 }}>{mark}</span>
       ) : (
-        <Icon style={{ width: size * 0.5, height: size * 0.5 }} />
+        createElement(markIcon(mark), { style: { width: size * 0.5, height: size * 0.5 } })
       )}
     </span>
   )
