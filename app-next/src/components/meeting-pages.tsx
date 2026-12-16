@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { stepAt, stepNames, type PlanWork } from "@/lib/meeting-plan"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -67,16 +68,6 @@ export function PageHead({
   )
 }
 
-/** Where a meeting on its way stands, as its page draws it. */
-export interface WorkState {
-  stage: "upload" | "transcribe" | "write"
-  part: number
-  parts: number
-  failed: boolean
-  /** Starts from audio, with an Upload and a Transcribe step, rather than a transcript. */
-  audio: boolean
-}
-
 /** A meeting still on its way, opened: the host's steps as a stepper, and what stopped it if it did. */
 export function WorkPage({
   coin,
@@ -91,7 +82,7 @@ export function WorkPage({
   coin: Bot
   title: string
   meta: string
-  work: WorkState
+  work: PlanWork
   error?: string
   onBack: () => void
   onMenu: () => void
@@ -99,10 +90,8 @@ export function WorkPage({
 }) {
   const device = useDevice()
   const phone = device === "phone"
-  const names = w.audio
-    ? ["Upload", "Transcribe", "Write it up", "Ready"]
-    : ["Transcript", "Write it up", "Ready"]
-  const at = w.stage === "upload" ? 0 : w.stage === "transcribe" ? 1 : w.audio ? 2 : 1
+  const names = [...stepNames(w.audio), "Ready"]
+  const at = stepAt(w)
   const doing =
     w.stage === "write" ? "writing it up" : w.stage === "upload" ? "uploading" : "transcribing"
   const big = w.failed

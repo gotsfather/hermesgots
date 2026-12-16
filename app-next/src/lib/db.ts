@@ -153,18 +153,24 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
  * to every device; one that came from sync (`remote`) needs none.
  */
 export async function deleteProfile(id: string, { remote = false } = {}) {
-  await db.transaction("rw", db.profiles, db.conversations, db.tombstones, async () => {
-    await db.conversations.where("profileId").equals(id).delete()
-    await db.profiles.delete(id)
-    if (!remote) await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
-  })
+  await db.transaction(
+    "rw",
+    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings],
+    async () => {
+      await db.conversations.where("profileId").equals(id).delete()
+      await db.meetingRecordings.where("profileId").equals(id).delete()
+      await db.profiles.delete(id)
+      if (!remote)
+        await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
+    },
+  )
 }
 
 /** Everything this device holds for an account, for signing out. */
 export async function clearAccountData() {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.vault, db.tombstones, db.settings],
+    [db.profiles, db.conversations, db.vault, db.tombstones, db.settings, db.meetingRecordings],
     async () => {
       await Promise.all([
         db.profiles.clear(),
@@ -172,6 +178,7 @@ export async function clearAccountData() {
         db.vault.clear(),
         db.tombstones.clear(),
         db.settings.clear(),
+        db.meetingRecordings.clear(),
       ])
     },
   )
