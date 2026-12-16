@@ -33,9 +33,11 @@ import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
+import { fileNameOf } from "@/lib/media-kind"
+import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { randomId } from "@/lib/utils"
-import type { SentFile } from "@/chat-next/fold"
+import type { SentFile, Turn } from "@/chat-next/fold"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
@@ -175,6 +177,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   // What a share brought that the box can't take is said once, never dropped without a word.
@@ -265,9 +268,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       return true
     },
   })
-  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? []), [snap?.turns])
+  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
+    if (at >= 0) preview.open(sentFiles, at)
+  }
+  /** Opens a reply's MEDIA file in the same Previewer, over the chat's files. */
+  const openMedia = (path: string) => {
+    const at = sentFiles.findIndex((one) => one.path === path)
     if (at >= 0) preview.open(sentFiles, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
@@ -390,6 +398,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     textNow.current = text
   }, [text])
+  /** The words field, whose caret a take lands at and returns to once it lands. */
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const dictationAt = useRef<number | null>(null)
+  const caretAfter = useRef<number | null>(null)
+  useEffect(() => {
+    if (mic !== undefined || caretAfter.current === null) return
+    const el = fieldRef.current
+    if (!el) return
+    const caret = caretAfter.current
+    caretAfter.current = null
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(caret, caret)
+  }, [mic, text])
 
   // The Threads box's + or mic carries on here, once per new thread: the sheet opens, or the mic
   // starts once the host can be asked whether it hears.
@@ -406,6 +427,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
     if (!connection || take.current) return
+    dictationAt.current = fieldRef.current?.selectionStart ?? null
     const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
     if (can) setHears(can)
     if (!can?.ready) {
@@ -446,10 +468,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       take.current = undefined
       setMic(undefined)
       if (!words) return void tell("Nothing was heard. Try again.")
-      const typed = textNow.current.trim()
-      const joined = typed ? `${textNow.current.trimEnd()} ${words}` : words
-      if (sendIt) send(joined)
-      else setText(joined)
+      const heard = words.trim()
+      const typed = textNow.current
+      if (sendIt) {
+        send(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
+        return
+      }
+      // The words land where the caret stood when the take started, with a space either side.
+      const at = Math.min(dictationAt.current ?? typed.length, typed.length)
+      const before = typed.slice(0, at)
+      const after = typed.slice(at)
+      const lead = before && !/\s$/.test(before) ? " " : ""
+      const tail = after && !/^\s/.test(after) ? " " : ""
+      const landed = `${before}${lead}${heard}${tail}${after}`
+      let caret = before.length + lead.length + heard.length + tail.length
+      while (landed[caret] === " ") caret += 1
+      caretAfter.current = caret
+      setText(landed)
     } catch (error) {
       if (take.current !== current) return
       setFailure(error instanceof HostSaid ? error.message : `${bot.name} couldn’t hear that.`)
@@ -557,12 +592,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       <Composer
         botName={bot.name}
         value={text}
+        fieldRef={fieldRef}
         onChange={setText}
         onSend={() => send(text)}
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
-        onPlus={() => setPlus(true)}
+        onPlus={() => setPlus((open) => !open)}
+        plusAnchor={plusAnchor}
+        plusOpen={plus}
         onTalk={() => void startTake()}
         onTalkPress={pressMic}
         micOff={hears !== undefined && !hears.ready}
@@ -635,6 +673,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           }
           openAgent={agent?.session}
           onOpenFile={openFile}
+          onOpenMedia={openMedia}
+          host={host}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
               if (!took) tell("Couldn’t remove that message. Try again.")
@@ -687,6 +727,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         ) : plus ? (
           <PlusSheet
             botName={bot.name}
+            anchor={plusAnchor}
             onClose={() => setPlus(false)}
             onFiles={addFiles}
             onKey={(sign) => {
@@ -700,24 +741,44 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
 }
 
-/** The files you sent in this chat that the host keeps, oldest first: the Previewer's Same chat. */
-function chatFiles(turns: { at?: number; files?: SentFile[] }[]): HostFile[] {
-  return turns.flatMap((turn) =>
-    (turn.files ?? []).flatMap((file) =>
-      file.path && !file.host
-        ? [
-            {
-              path: file.path,
-              name: file.name,
-              type: file.type,
-              size: file.size,
-              from: "You",
-              ...(turn.at ? { at: turn.at } : {}),
-            },
-          ]
-        : [],
-    ),
-  )
+/**
+ * The files in this chat that the host keeps, oldest first: the Previewer's Same chat. That is
+ * every file you sent and every file a reply named with a `MEDIA:` tag, once each by path.
+ */
+function chatFiles(turns: Turn[], botName: string): HostFile[] {
+  const files: HostFile[] = []
+  const seen = new Set<string>()
+  const add = (file: HostFile) => {
+    if (!file.path || seen.has(file.path)) return
+    seen.add(file.path)
+    files.push(file)
+  }
+  for (const turn of turns) {
+    for (const file of turn.files ?? [])
+      if (file.path && !file.host)
+        add({
+          path: file.path,
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          from: "You",
+          ...(turn.at ? { at: turn.at } : {}),
+        })
+    for (const part of turn.parts) {
+      if (part.kind !== "text") continue
+      for (const parsed of mediaImages(part.text)) {
+        if (parsed.kind !== "media") continue
+        for (const path of parsed.paths)
+          add({
+            path,
+            name: fileNameOf(path),
+            from: botName,
+            ...(turn.at ? { at: turn.at } : {}),
+          })
+      }
+    }
+  }
+  return files
 }
 
 const noSubscribe = () => () => {}

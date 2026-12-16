@@ -722,9 +722,10 @@ stands over content. Don't put words in a floating button.
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
-that becomes Stop when the box is empty and the bot is working. When the words no longer fit beside
+that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
+holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
 the controls — a coding session's mode pill and the send button — they move to a line above across
-the box's full width, and the controls keep the bottom row with the gap between them empty; the
+the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps
 with reduced motion. On a
 phone it and the row of places
@@ -747,7 +748,8 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
-sheet; from 1024px it is a centred card or a menu beside its button. A sheet or a card sizes to what
+sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
+its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
 content. **The … menu is one shape everywhere** (`OptionsMenu` in
 `src/components/options-menu.tsx`): below 1280px, the tablet's rail layout included, a bottom sheet

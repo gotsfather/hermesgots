@@ -126,6 +126,16 @@ export const Actions: Story = {
   ),
 }
 
+export const Media: Story = {
+  name: "Files in a reply",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="media" />
+    </Screen>
+  ),
+}
+
 export const Super: Story = {
   name: "The super agent",
   tags: ["future"],
