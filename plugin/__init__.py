@@ -5811,12 +5811,24 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response({"object": "gots.shelf.text", **found})
 
     async def shelf_file(request: "web.Request") -> "web.StreamResponse":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
+        """An uploaded file's bytes: this bot's key, or an address ``shelf_file_url`` signed, since
+        the phone's browser opens the file and can't carry the key."""
+        item_id = request.match_info["item_id"]
+        signed = request.query.get(media.URL_PARAM, "")
+        if signed:
+            key = await asyncio.to_thread(media.signing_key, store_path())
+            permitted = await asyncio.to_thread(
+                media.covers, key, signed, shelf.signed_path(item_id), _request_profile() or ""
+            )
+            if not permitted:
+                return _error(web, "Unauthorized", 401)
+        else:
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
         path, _bot, _scope = shelf_here()
         try:
-            found = await asyncio.to_thread(shelf.kept_file, path, request.match_info["item_id"])
+            found = await asyncio.to_thread(shelf.kept_file, path, item_id)
         except shelf.ShelfError as error:
             return _error(web, str(error), error.status)
         if found is None:
@@ -5824,6 +5836,26 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         file, content_type, name = found
         headers = media.response_headers(name, content_type, ranges="bytes", cache="private, max-age=3600")
         return web.FileResponse(file, headers=headers)
+
+    async def shelf_file_url(request: "web.Request") -> "web.Response":
+        """Mints an address for an uploaded file, for the phone's browser to open without the key:
+        this item's file alone, for the minutes a signature lives for."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        item_id = request.match_info["item_id"]
+        try:
+            found = await asyncio.to_thread(shelf.kept_file, path, item_id)
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        if found is None:
+            return _error(web, "This item has no file.", 404)
+        key = await asyncio.to_thread(media.signing_key, store_path())
+        url, expires = media.signed_url(
+            request, key, shelf.signed_path(item_id), _request_profile() or "", {}
+        )
+        return web.json_response({"object": "gots.shelf.file_url", "url": url, "expires": expires})
 
     async def shelf_change(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -6111,6 +6143,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/shelf/{{item_id}}", shelf_change)
     app.router.add_get(f"{PREFIX}/shelf/{{item_id}}/text", shelf_text)
     app.router.add_get(f"{PREFIX}/shelf/{{item_id}}/file", shelf_file)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/file/url", shelf_file_url)
     app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/retry", shelf_retry)
     app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/paste", shelf_paste)
     app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/link", shelf_keep_link)

@@ -468,6 +468,12 @@ def files_dir(path: Path, item_id: str) -> Path:
     return path.parent / "shelf" / item_id
 
 
+def signed_path(item_id: str) -> str:
+    """What a signed address for an item's file covers: a name no media path can be, so a token
+    for one never opens the other."""
+    return f"shelf:{item_id}"
+
+
 def kept_file(path: Path, item_id: str) -> Optional[Tuple[Path, str, str]]:
     """The uploaded file, its content type and its name, for opening it."""
     row = _row(path, item_id)

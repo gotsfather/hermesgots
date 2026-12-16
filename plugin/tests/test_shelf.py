@@ -231,6 +231,15 @@ class ShelfTest(unittest.TestCase):
             shelf.files_dir(self.path, "../x")
         self.assertEqual(refused.exception.status, 404)
 
+    def test_a_files_signed_address_covers_that_file_alone(self):
+        from plugin import media
+
+        key = b"k" * 32
+        token, _expires = media.mint(key, shelf.signed_path("sh_0123456789abcdef"), "work")
+        self.assertTrue(media.covers(key, token, shelf.signed_path("sh_0123456789abcdef"), "work"))
+        self.assertFalse(media.covers(key, token, shelf.signed_path("sh_fedcba9876543210"), "work"))
+        self.assertFalse(media.covers(key, token, "sh_0123456789abcdef", "work"))
+
     def test_tags_that_arent_words_are_refused(self):
         found = self.saved_page()
         with self.assertRaises(shelf.ShelfError) as refused:
