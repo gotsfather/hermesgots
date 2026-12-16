@@ -211,3 +211,86 @@ test("a bridged todo write refreshes the list from the transcript", async () => 
   assert.ok(reads > 0, "the list was read from the transcript after the bridged write")
   driver.close()
 })
+
+test("a to-do read with no list keeps the one already shown", async () => {
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put({
+    id: "p1",
+    name: "Hermes",
+    baseUrl: `${HOST}/v1`,
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Move",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  let pageReads = 0
+  const todo = { revision: 1, todos: [{ id: "1", content: "Pack", status: "in_progress" }] }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const said = { event: "tool.completed", tool: "todo_list", preview: "" }
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(said)}\n\n`))
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    if (url.includes("/messages?")) {
+      pageReads += 1
+      if (pageReads === 1)
+        return json({
+          data: [
+            {
+              id: 1,
+              role: "assistant",
+              content: "",
+              tool_calls: [
+                {
+                  id: "c1",
+                  type: "function",
+                  function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+                },
+              ],
+            },
+            {
+              id: 2,
+              role: "tool",
+              content: JSON.stringify(todo),
+              tool_call_id: "c1",
+              tool_name: "todo_list",
+            },
+          ],
+        })
+      return json({ data: [] })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" }, "c1")
+  await driver.open()
+  assert.equal(driver.get().todos?.items[0]?.content, "Pack")
+  await driver.send("Go")
+  for (let i = 0; i < 120 && pageReads < 2; i++) await wait()
+  assert.ok(pageReads >= 2, "the todo call asked again")
+  assert.equal(
+    driver.get().todos?.items[0]?.content,
+    "Pack",
+    "a page with no list keeps the one shown",
+  )
+  driver.close()
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

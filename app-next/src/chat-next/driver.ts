@@ -95,7 +95,7 @@ export type AnswerNote = AnswerMark
 const NOT_TAKEN = "This host didn't take the message."
 /** A run whose stream broke off with no words of its own. */
 const LOST = "The host didn't answer."
-/** When the plugin is asked for the to-do list again after a todo call: Hermes writes it late. */
+/** When the to-do list is read again after a todo call: Hermes writes the transcript row late. */
 const TODO_READS = [1500, 5000]
 /** How soon the helpers are read after a `delegate_task` call starts or ends. */
 const AGENTS_SOON = 800
@@ -707,8 +707,8 @@ export class ChatDriver {
   }
 
   /**
-   * Asks for the to-do list again a little after a todo call, since Hermes writes the row the plugin
-   * reads only after the tool round; a burst of calls asks once, after the last.
+   * Asks for the to-do list again a little after a todo call, since Hermes writes the transcript row
+   * the reader reads only after the tool round; a burst of calls asks once, after the last.
    */
   private readTodosSoon() {
     for (const timer of this.todoTimers) window.clearTimeout(timer)
@@ -720,7 +720,7 @@ export class ChatDriver {
     if (!session) return
     const { signal } = this.alive
     const todos = await readTodos(this.connection, session, signal)
-    if (!signal.aborted && todos !== undefined) this.set({ todos: todos ?? undefined })
+    if (!signal.aborted && todos !== undefined) this.set({ todos })
   }
 
   /** Reads the helpers after `ms`; a read already waiting stands for this one. */

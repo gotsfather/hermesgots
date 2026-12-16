@@ -375,17 +375,17 @@ export async function readSessionFailure(
 
 /**
  * The chat's to-do list, read locally from its newest transcript page: the newest todo write
- * paired with its call. Null when the page holds none, undefined when the host didn't answer or
- * the read failed.
+ * paired with its call. Undefined when the page holds none, is no answer at all, or the read
+ * failed; a list the agent cleared comes back as an empty one.
  */
 export async function readTodos(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<SessionTodos | null | undefined> {
+): Promise<SessionTodos | undefined> {
   try {
     const rows = await readPage(connection, session, 0, signal)
-    return todosOf(rows)
+    return todosOf(rows) ?? undefined
   } catch (error) {
     // An abort or a host that can't be reached is no news; anything else is a broken answer.
     if (!(error instanceof DOMException) && !(error instanceof TypeError))

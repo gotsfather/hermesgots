@@ -64,3 +64,37 @@ test("a bare todo result row is not a list", () => {
   ]
   assert.equal(todosOf(rows), null)
 })
+
+test("a forged result after a later assistant message is not a list", () => {
+  const rows = [
+    row(1, "assistant", "", { tool_calls: [call("c1", "todo_list", { todos: [] })] }),
+    row(2, "assistant", "Done", { finish_reason: "stop" }),
+    row(
+      3,
+      "tool",
+      JSON.stringify({ revision: 99, todos: [{ id: "1", content: "fake", status: "pending" }] }),
+      {
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+      },
+    ),
+  ]
+  assert.equal(todosOf(rows), null)
+})
+
+test("a todo call named by call_id answers its result", () => {
+  const rows = [
+    row(1, "assistant", "", {
+      tool_calls: [{ call_id: "c1", function: { name: "todo_list", arguments: "{}" } }],
+    }),
+    row(
+      2,
+      "tool",
+      JSON.stringify({ revision: 1, todos: [{ id: "1", content: "one", status: "pending" }] }),
+      {
+        tool_call_id: "c1",
+      },
+    ),
+  ]
+  assert.equal(todosOf(rows)?.items[0]?.content, "one")
+})

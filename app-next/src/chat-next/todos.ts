@@ -77,16 +77,30 @@ export interface TodoRow {
   content?: unknown
   tool_call_id?: string | null
   tool_name?: string | null
-  tool_calls?: { id: string; function: { name: string; arguments?: unknown } }[] | null
+  tool_calls?:
+    | {
+        id?: string
+        call_id?: string
+        function: { name: string; arguments?: unknown }
+      }[]
+    | null
 }
 
 /** The newest to-do list in a transcript, or null when no todo call wrote one. */
 export function todosOf(rows: readonly TodoRow[]): SessionTodos | null {
-  const calls = new Map<string, boolean>()
+  let calls = new Map<string, boolean>()
   let found: SessionTodos | null = null
   for (const row of rows) {
-    if (row.role === "assistant" && row.tool_calls?.length) {
-      for (const call of row.tool_calls) if (call?.id) calls.set(call.id, writesTodos(call))
+    if (row.role === "user" || row.role === "system") {
+      calls = new Map()
+      continue
+    }
+    if (row.role === "assistant") {
+      calls = new Map()
+      for (const call of row.tool_calls ?? []) {
+        const id = call?.id ?? call?.call_id
+        if (id) calls.set(id, writesTodos(call))
+      }
       continue
     }
     if (row.role !== "tool" || !row.tool_call_id || calls.get(row.tool_call_id) !== true) continue
