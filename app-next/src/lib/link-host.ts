@@ -59,9 +59,12 @@ export class HostLinkError extends Error {
 
 const SYNC_SERVER_KEY = "sync-server"
 
-/** This device's sync server record, or null before a host links. */
-export function readSyncServer(): SyncServerRecord | null {
-  const raw = readLocal(SYNC_SERVER_KEY)
+const serverListeners = new Set<() => void>()
+
+let heldRaw: string | null | undefined
+let heldServer: SyncServerRecord | null = null
+
+function parseServer(raw: string | null): SyncServerRecord | null {
   if (!raw) return null
   try {
     const value = JSON.parse(raw) as Partial<SyncServerRecord> | null
@@ -82,8 +85,26 @@ export function readSyncServer(): SyncServerRecord | null {
   return null
 }
 
+/** This device's sync server record, or null before a host links. */
+export function readSyncServer(): SyncServerRecord | null {
+  const raw = readLocal(SYNC_SERVER_KEY)
+  if (raw === heldRaw) return heldServer
+  heldRaw = raw
+  heldServer = parseServer(raw)
+  return heldServer
+}
+
+/** Listens for a change to the stored sync server record. */
+export function subscribeSyncServer(listener: () => void) {
+  serverListeners.add(listener)
+  return () => {
+    serverListeners.delete(listener)
+  }
+}
+
 export function writeSyncServer(record: SyncServerRecord | null) {
   writeLocal(SYNC_SERVER_KEY, record ? JSON.stringify(record) : null)
+  for (const listener of serverListeners) listener()
 }
 
 /**
@@ -228,12 +249,7 @@ async function joinSyncServer(
   return joined.hostId
 }
 
-function botRow(
-  address: string,
-  key: string,
-  info: HostInfo,
-  hostId: string | undefined,
-): Profile {
+function botRow(address: string, key: string, info: HostInfo, hostId: string | undefined): Profile {
   const at = Date.now()
   return {
     id: hostBotId(address),

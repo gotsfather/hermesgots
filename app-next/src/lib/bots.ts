@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { tell } from "@/lib/tell"
 
 import { updateProfile, type Profile } from "@/lib/db"
 import {
@@ -11,7 +10,6 @@ import {
   renameHostProfile,
 } from "@/lib/hermes"
 import { hostOriginUrl, serverRoot } from "@/lib/host-url"
-import { adoptRegistryBot } from "@/lib/registry"
 
 /** How long a host gets to answer before its bot reads as offline. */
 const HEALTH_TIMEOUT_MS = 6000
@@ -62,7 +60,7 @@ export function useHostAnswers(bots: Profile[]) {
 
 /**
  * Renames a bot on its host, which owns the name: `default` keeps its slug and takes a display
- * name; any other profile is renamed, so its address moves and its registry record follows.
+ * name; any other profile is renamed, so its address moves.
  */
 export async function renameBot(profile: Profile, name: string) {
   const renamed = await renameHostProfile(profile, { name: profileSlugOf(profile), newName: name })
@@ -73,11 +71,5 @@ export async function renameBot(profile: Profile, name: string) {
   const baseUrl = renamed.base_url
     ? `${serverRoot(renamed.base_url)}/v1`
     : profileBaseUrl(profile.baseUrl, renamed.name)
-  if (profile.hostId && renamed.bot_id && renamed.bot_id !== profile.id) {
-    // The rename already happened on the host; a registry that couldn't follow is said, not hidden.
-    await adoptRegistryBot(renamed.bot_id, profile.id).catch(() => {
-      tell.error("Renamed. Couldn’t update your bot list.")
-    })
-  }
   await updateProfile(profile.id, { name: renamed.name, baseUrl, hermesProfile: renamed.name })
 }

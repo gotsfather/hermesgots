@@ -54,7 +54,6 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { slidePage, swapBot, useClosing } from "@/lib/motion"
-import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
@@ -1037,7 +1036,7 @@ function Drawer({
   )
 }
 
-/** You, at the foot: the account this device is signed in with, and Settings. */
+/** You, at the foot: Settings, and on a wide screen the button that folds the sidebar. */
 function You({
   collapse,
   onCollapse,
@@ -1047,18 +1046,7 @@ function You({
   onCollapse?: () => void
   onSettings: () => void
 }) {
-  const sync = useSyncState()
-  const user = sync.account.status === "signed-in" ? sync.account.user : undefined
-  const name = user?.name?.trim() || user?.email || "You"
-  return (
-    <YouRow
-      name={name}
-      line="Signed in"
-      collapse={collapse}
-      onCollapse={onCollapse}
-      onSettings={onSettings}
-    />
-  )
+  return <YouRow name="You" collapse={collapse} onCollapse={onCollapse} onSettings={onSettings} />
 }
 
 function threadsRow(rows: Thread[], id: string) {

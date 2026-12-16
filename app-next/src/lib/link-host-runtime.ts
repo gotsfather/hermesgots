@@ -1,16 +1,21 @@
 /**
- * The app-side wiring of the host link layer: plugin requests through `pluginCall` and bot rows
- * through the device's profile store.
+ * The app-side wiring of the host link layer: plugin requests through `pluginCall`, bot rows
+ * through the device's profile store, and a sync pass once a host links.
  */
+import { useSyncExternalStore } from "react"
+
 import { db } from "@/lib/db"
 import {
   HostLinkError,
   linkHost,
   parseHostLink,
+  readSyncServer,
+  subscribeSyncServer,
   type HostLinkConnect,
   type LinkedHost,
 } from "@/lib/link-host"
 import { PluginRefused, pluginCall } from "@/lib/plugin-info"
+import { syncNow } from "@/lib/sync"
 
 const connect: HostLinkConnect = async (host, path, options) => {
   try {
@@ -27,13 +32,15 @@ const connect: HostLinkConnect = async (host, path, options) => {
 }
 
 /** The one link flow both a QR deep link and a typed address and key run. */
-export function linkHostFromInput(input: { url: string; key: string }): Promise<LinkedHost> {
-  return linkHost(input, {
+export async function linkHostFromInput(input: { url: string; key: string }): Promise<LinkedHost> {
+  const linked = await linkHost(input, {
     connect,
     saveBot: async (bot) => {
       await db.profiles.put(bot)
     },
   })
+  await syncNow()
+  return linked
 }
 
 /** Links a host from a typed address and API key. */
@@ -49,4 +56,9 @@ export function linkHostFromLink(link: string): Promise<LinkedHost> {
       new HostLinkError("That link isn't a host link.", { code: "bad_link", status: 400 }),
     )
   return linkHostFromInput(input)
+}
+
+/** This device's stored sync server record, or null before the first host links. */
+export function useSyncServer() {
+  return useSyncExternalStore(subscribeSyncServer, readSyncServer)
 }

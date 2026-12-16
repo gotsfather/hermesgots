@@ -22,7 +22,7 @@ export interface ModelChoice {
 
 /**
  * A bot: one Hermes profile on a linked host. The field names are today's app's, because both apps
- * merge the same sealed `bots` document: a row is the synced record with this device's own fields
+ * merge the same `bots` document: a row is the synced record with this device's own fields
  * beside it, so a field this build doesn't know (another device's, or today's app's) rides along
  * untouched and is written back as it came.
  */
@@ -241,8 +241,15 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
   void removeCanvasWidgetBot(id)
 }
 
-/** Everything this device holds for an account, for signing out. */
-export async function clearAccountData() {
+/** Removes every local bot a host linked, leaving each bot's tombstone for the `bots` document. */
+export async function deleteHostBots(hostId: string) {
+  for (const bot of await db.profiles.where("hostId").equals(hostId).toArray()) {
+    await deleteProfile(bot.id)
+  }
+}
+
+/** Everything this device holds, for Forget this device. */
+export async function clearDeviceData() {
   await db.transaction(
     "rw",
     [

@@ -1,5 +1,5 @@
 /**
- * Settings, as today's app has it: the account, then how this device is notified. Hosts,
+ * Settings, as today's app has it: the sync server, then how this device is notified. Hosts,
  * Appearance and Dictation come with the bot's profile and settings; until then the list holds the
  * rows this build has. On a phone the gear turns the menu into this list, as the menu board draws
  * it; on a wider screen the list is a page of the hub. Each row opens its own page.
@@ -11,16 +11,16 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleUserRoundIcon,
   ClipboardCheckIcon,
   BookOpenCheckIcon,
   CalendarXIcon,
   FolderXIcon,
-  LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
   SendIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
+  Trash2Icon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -28,10 +28,12 @@ import { useState } from "react"
 
 import { FloatButton } from "@/components/float-button"
 import { BackButton, HomeTitle } from "@/components/page-frame"
-import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { BottomSheet, SheetRow } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
+import { hostLabel } from "@/lib/bots"
+import { useSyncServer } from "@/lib/link-host-runtime"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -47,12 +49,12 @@ import {
 } from "@/lib/push"
 import type { PushCategory } from "@/lib/push-kinds"
 import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
-import { signOut, useSyncState } from "@/lib/sync"
 import type { SettingsSectionId } from "@/lib/settings-sections"
+import { forgetDevice, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 
 const TITLES: Record<SettingsSectionId, string> = {
-  account: "Account",
+  sync: "Sync server",
   notifications: "Notifications",
 }
 
@@ -63,6 +65,10 @@ const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
   none: undefined,
 }
 
+function serverLabel(server: { url: string } | null) {
+  return server ? hostLabel(`${server.url}/v1`) : NOT_SET
+}
+
 /** The rows of Settings, each opening its page: plain in the phone's menu, as a card on a page. */
 export function SettingsList({
   onOpen,
@@ -71,17 +77,17 @@ export function SettingsList({
   onOpen: (id: SettingsSectionId) => void
   plain?: boolean
 }) {
+  const server = useSyncServer()
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
-  const user = useUser()
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
   const rows = [
     {
-      id: "account" as const,
-      icon: CircleUserRoundIcon,
-      title: "Account",
-      sub: user ?? "Signed in",
+      id: "sync" as const,
+      icon: ServerIcon,
+      title: "Sync server",
+      sub: serverLabel(server),
     },
     ...(pushAvailable() && info
       ? [
@@ -130,12 +136,6 @@ export function SettingsList({
   )
 }
 
-function useUser() {
-  const { account } = useSyncState()
-  const user = account.status === "signed-in" ? account.user : undefined
-  return user?.email || user?.name?.trim() || undefined
-}
-
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
@@ -161,8 +161,8 @@ export function SettingsPage({
       <HomeTitle title={section ? TITLES[section] : "Settings"} />
       {section === "notifications" ? (
         <NotificationsSettings />
-      ) : section === "account" ? (
-        <AccountSettings />
+      ) : section === "sync" ? (
+        <SyncSettings />
       ) : (
         <SettingsList onOpen={onOpen} />
       )}
@@ -170,16 +170,44 @@ export function SettingsPage({
   )
 }
 
-function AccountSettings() {
-  const user = useUser()
+function SyncSettings() {
+  const server = useSyncServer()
+  const sync = useSyncState()
+  const [ask, setAsk] = useState(false)
   return (
-    <SettingsSection
-      title="Signed in"
-      note="Signing out removes your bots and threads from this device. They stay in your vault."
-    >
-      <SettingsRow icon={CircleUserRoundIcon} title={user ?? "Signed in"} />
-      <SettingsRow icon={LogOutIcon} title="Sign out" danger onClick={() => void signOut()} />
-    </SettingsSection>
+    <>
+      <SettingsSection title="Sync server">
+        <SettingsRow
+          icon={ServerIcon}
+          title="Sync server"
+          value={server ? server.url : NOT_SET}
+          sub={sync.error}
+        />
+      </SettingsSection>
+      <SettingsSection title="This device">
+        <SettingsRow
+          icon={Trash2Icon}
+          title="Forget this device"
+          danger
+          onClick={() => setAsk(true)}
+        />
+      </SettingsSection>
+      {ask && (
+        <div className="fixed inset-0 z-50">
+          <AskOnce
+            title="Forget this device?"
+            body="Removes your bots, threads and settings from this device. Your host keeps them."
+            yes="Forget"
+            no="Cancel"
+            onYes={() => {
+              setAsk(false)
+              void forgetDevice()
+            }}
+            onNo={() => setAsk(false)}
+          />
+        </div>
+      )}
+    </>
   )
 }
 

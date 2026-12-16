@@ -1,7 +1,4 @@
-import type { SyncState } from "@/lib/sync"
-
-export type Step =
-  "welcome" | "sync" | "code" | "check" | "board" | "link" | "found" | "meet" | "unlock" | "restore"
+export type Step = "welcome" | "link" | "found" | "meet"
 
 /** The host this device syncs with, stored locally when the first host links. */
 export interface SyncServerRecord {
@@ -21,13 +18,4 @@ export interface DeviceState {
 export function setupStep({ syncServer, bots }: DeviceState): Step {
   if (!syncServer) return "welcome"
   return bots > 0 ? "found" : "link"
-}
-
-/** The current screen's account-and-vault mapping, kept until setup reads the device state. */
-export function legacySetupStep(sync: SyncState, bots: number): Step {
-  if (sync.account.status !== "signed-in") return "welcome"
-  if (sync.vault === "missing") return "sync"
-  if (sync.vault === "locked") return "unlock"
-  if (sync.vault === "unlocked") return bots ? "found" : "link"
-  return "welcome"
 }

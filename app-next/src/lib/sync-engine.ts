@@ -1,5 +1,5 @@
-import type { DocTransport } from "@/lib/doc-transport"
-import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import type { DocTransport } from "./doc-transport.ts"
+import { mergeDocs, type Doc, type Entry } from "./merge.ts"
 
 /**
  * The synced documents' engine: one document's pull, merge and etag-checked write with retry.
@@ -11,6 +11,23 @@ import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 export interface DocCodec {
   decode<T>(doc: string, data: unknown): Promise<Doc<T>>
   encode<T>(doc: string, entries: Doc<T>): Promise<unknown>
+}
+
+/** The document names the host serves; `vault` and `inbox` are retired. */
+export const SYNC_DOCUMENTS = ["bots", "prompts", "settings", "shares", "code"] as const
+
+export type SyncDocument = (typeof SYNC_DOCUMENTS)[number]
+
+/** The host stores plaintext JSON objects, so the codec adds nothing to the entries. */
+export const plaintextCodec: DocCodec = {
+  async decode<T>(_doc: string, data: unknown): Promise<Doc<T>> {
+    return data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Doc<T>)
+      : ({} as Doc<T>)
+  },
+  async encode<T>(_doc: string, entries: Doc<T>): Promise<unknown> {
+    return entries
+  },
 }
 
 /**
@@ -36,4 +53,26 @@ export async function syncDocument<T>(
     return merged
   }
   throw new Error("Another device kept changing the same data. Try again.")
+}
+
+/** Syncs one document's writer: the bots document applies its rows; the rest merge empty for now. */
+export type DocumentSync = (transport: DocTransport) => Promise<void>
+
+/** Syncs the five documents in order, using each document's handler where this app has one. */
+export async function syncDocuments(
+  transport: DocTransport,
+  documents: Partial<Record<SyncDocument, DocumentSync>> = {},
+): Promise<void> {
+  for (const name of SYNC_DOCUMENTS) {
+    const run = documents[name]
+    if (run) await run(transport)
+    else
+      await syncDocument<unknown>(
+        transport,
+        plaintextCodec,
+        name,
+        async () => ({}) as Doc<unknown>,
+        async () => {},
+      )
+  }
 }
