@@ -1122,6 +1122,72 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
   }
 })
 
+test("a page read in above keeps the reader's row while the composer grows", async () => {
+  const fake = host({ holdOffset: 50 })
+  await pagedChat(fake, 120)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() =>
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+      )
+      const main = find("main") as HTMLElement
+      const logBox = find('[role="log"]') as HTMLElement
+      // The layout this DOM lacks: the log's box, and a scroller whose height carries the floating
+      // composer's padding, so a taller composer makes `scrollHeight` grow.
+      let top = 0
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      const logHeight = () => (log().includes("Line 69") ? 1900 : 1000)
+      const padding = () => Number.parseFloat(main.style.paddingBottom) || 0
+      Object.defineProperty(main, "scrollHeight", {
+        configurable: true,
+        get: () => logHeight() + padding(),
+      })
+      Object.defineProperty(main, "clientHeight", { configurable: true, get: () => 600 })
+      main.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
+      logBox.getBoundingClientRect = () =>
+        ({ top: logHeight() - top, bottom: logHeight() - top }) as DOMRect
+      const place = async () => {
+        top += 200
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      await place()
+      assert.equal(top, 200, "the reader sits inside the thread, away from its end")
+      // The composer grows (the foot it is measured by gets taller) as the older page lands.
+      const foot = find(".m-foot") as HTMLElement
+      Object.defineProperty(foot, "offsetHeight", { configurable: true, get: () => 300 })
+      const watching = (
+        globalThis as unknown as { __resizeObservers: { watching: Element[]; report: () => void }[] }
+      ).__resizeObservers.find((one) => one.watching.includes(foot))
+      assert.ok(watching, "the foot is watched for its own height")
+      await act(async () => {
+        watching!.report()
+        fake.release()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      await settle()
+      assert.match(log(), /Line 69/, "the older page is drawn above")
+      assert.equal(
+        top,
+        1100,
+        "the row read kept its line: the composer's growth is not the thread's",
+      )
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("a run the poll names while already waiting docks its prompt", async () => {
   const T = Date.now()
   const chat: Conversation = {
