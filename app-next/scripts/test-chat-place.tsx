@@ -37,7 +37,11 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false, refuseSteer = false } = {}) {
+function host({
+  refuse = false,
+  refuseSteer = false,
+  todos = [] as unknown[],
+}: { refuse?: boolean; refuseSteer?: boolean; todos?: unknown[] } = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
   let rows: unknown[] = []
@@ -83,9 +87,10 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
-    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.endsWith("/todos")) return json({ todos, revision: 1 })
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
+      bodies.run = JSON.parse(String(init?.body))
       return json({ run_id: "r1" })
     }
     if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
@@ -304,6 +309,48 @@ test("a message sent while the bot works waits as next, or goes into the reply r
       "it asked to steer",
     )
   })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a side thread's turns ask for the to-do list, and the list shows on the box", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "car",
+    profileId: "p1",
+    hermesSessionId: "gots-car",
+    title: "Car insurance renewal",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  const fake = host({
+    todos: [
+      { id: "1", content: "Read both quotes", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  })
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/car"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/, "the list shows")
+      await type("Which one is cheaper?")
+      await submit()
+      // A chat outside a project used to carry no instructions, so the agent kept no list there.
+      const run = fake.bodies.run as { session_id: string; instructions?: string }
+      assert.equal(run.session_id, "gots-car")
+      assert.match(run.instructions ?? "", /todo_list/, "the turn asks the agent to keep its list")
+      await type("And the excess?")
+      await submit()
+      const queued = fake.bodies.queue as { body: { instructions?: string } }
+      assert.match(queued.body.instructions ?? "", /todo_list/, "so does a queued one")
+    },
+  )
   await db.conversations.clear()
   await db.profiles.clear()
 })
