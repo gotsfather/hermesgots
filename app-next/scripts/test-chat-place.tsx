@@ -566,6 +566,37 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
   await db.profiles.clear()
 })
 
+test("words in the box keep the mic beside Send, and Stop lands them at the caret", async () => {
+  await db.profiles.put(profile)
+  host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await type("Before after")
+    assert.ok(find('[aria-label="Talk"]'), "the mic stays on screen with words in the box")
+    assert.ok(find('[aria-label="Send"]'), "Send is beside it")
+    const field = find("form textarea") as HTMLTextAreaElement
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(7, 7)
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(voiceBar(), "the voice bar takes the box's place")
+    await click(inBar("Stop"))
+    await settle()
+    assert.equal(voiceBar(), null, "the box comes back")
+    const landed = find("form textarea") as HTMLTextAreaElement
+    assert.equal(landed.value, "Before turn the heating down after", "the words land at the caret")
+    assert.equal(document.activeElement, landed, "and the field takes focus again")
+    assert.equal(
+      landed.selectionStart,
+      "Before turn the heating down ".length,
+      "with the caret after the dictated words",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("Send on the voice bar sends the words straight to the bot", async () => {
   await db.profiles.put(profile)
   const fake = host()

@@ -177,6 +177,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   // What a share brought that the box can't take is said once, never dropped without a word.
@@ -397,6 +398,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     textNow.current = text
   }, [text])
+  /** The words field, whose caret a take lands at and returns to once it lands. */
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const dictationAt = useRef<number | null>(null)
+  const caretAfter = useRef<number | null>(null)
+  useEffect(() => {
+    if (mic !== undefined || caretAfter.current === null) return
+    const el = fieldRef.current
+    if (!el) return
+    const caret = caretAfter.current
+    caretAfter.current = null
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(caret, caret)
+  }, [mic, text])
 
   // The Threads box's + or mic carries on here, once per new thread: the sheet opens, or the mic
   // starts once the host can be asked whether it hears.
@@ -413,6 +427,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
     if (!connection || take.current) return
+    dictationAt.current = fieldRef.current?.selectionStart ?? null
     const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
     if (can) setHears(can)
     if (!can?.ready) {
@@ -453,10 +468,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       take.current = undefined
       setMic(undefined)
       if (!words) return void tell("Nothing was heard. Try again.")
-      const typed = textNow.current.trim()
-      const joined = typed ? `${textNow.current.trimEnd()} ${words}` : words
-      if (sendIt) send(joined)
-      else setText(joined)
+      const heard = words.trim()
+      const typed = textNow.current
+      if (sendIt) {
+        send(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
+        return
+      }
+      // The words land where the caret stood when the take started, with a space either side.
+      const at = Math.min(dictationAt.current ?? typed.length, typed.length)
+      const before = typed.slice(0, at)
+      const after = typed.slice(at)
+      const lead = before && !/\s$/.test(before) ? " " : ""
+      const tail = after && !/^\s/.test(after) ? " " : ""
+      const landed = `${before}${lead}${heard}${tail}${after}`
+      let caret = before.length + lead.length + heard.length + tail.length
+      while (landed[caret] === " ") caret += 1
+      caretAfter.current = caret
+      setText(landed)
     } catch (error) {
       if (take.current !== current) return
       setFailure(error instanceof HostSaid ? error.message : `${bot.name} couldn’t hear that.`)
@@ -564,12 +592,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       <Composer
         botName={bot.name}
         value={text}
+        fieldRef={fieldRef}
         onChange={setText}
         onSend={() => send(text)}
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
-        onPlus={() => setPlus(true)}
+        onPlus={() => setPlus((open) => !open)}
+        plusAnchor={plusAnchor}
+        plusOpen={plus}
         onTalk={() => void startTake()}
         onTalkPress={pressMic}
         micOff={hears !== undefined && !hears.ready}
@@ -696,6 +727,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         ) : plus ? (
           <PlusSheet
             botName={bot.name}
+            anchor={plusAnchor}
             onClose={() => setPlus(false)}
             onFiles={addFiles}
             onKey={(sign) => {
