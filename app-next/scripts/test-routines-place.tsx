@@ -82,11 +82,14 @@ const main = () => find("main")?.textContent ?? ""
 const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 
-function host(features: string[], wrote: { url: string; body: unknown }[]) {
+/** A fake host. With `away`, anything outside Routines' own reads fails, as an unreachable host does. */
+function host(features: string[], wrote: { url: string; body: unknown }[], away = false) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    const own = path === "/info" || path.startsWith("/api/jobs") || path.startsWith("/cron/")
+    if (away && !own) throw new TypeError("Failed to fetch")
     if (init?.method === "POST" || init?.method === "DELETE") {
       wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
       const id = path.split("/")[3]
@@ -182,6 +185,42 @@ test("with the host's edit, the form saves only what changed", async () => {
       await click(button("Save"))
       await settle()
       assert.deepEqual(wrote.at(-1), { url: "/cron/jobs/brief", body: { schedule: "30 9 * * *" } })
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("an ask the host never took goes back in the box, not into the plan", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs", "routine_edit"], [], true)
+  try {
+    await db.profiles.bulkPut([profile("away")])
+    await on("/bot/p1/routines", async () => {
+      await settle()
+      await settle()
+      await settle()
+      const box = find("form input[aria-label]") as HTMLInputElement
+      assert.ok(box, "the ask box")
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+      set.call(box, "every Friday, list my open pull requests")
+      await act(async () => {
+        box.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await act(async () => {
+        box.form!.requestSubmit()
+      })
+      await settle()
+      await settle()
+      await settle()
+      const again = find("form input[aria-label]") as HTMLInputElement
+      assert.equal(again.value, "every Friday, list my open pull requests", "the words come back")
+      assert.doesNotMatch(
+        main(),
+        /Setting up|In a chat|answered/i,
+        "no row for an ask that never went",
+      )
     })
   } finally {
     globalThis.fetch = realFetch

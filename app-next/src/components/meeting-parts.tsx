@@ -36,10 +36,13 @@ export function RecordCard({
   onUpload,
   onBot,
   onProject,
+  off,
 }: {
   bot: string
   line: string
   project: string
+  /** The host can't transcribe: Record is shown off, and pressing it says why. */
+  off?: boolean
   onRecord?: () => void
   onUpload?: () => void
   onBot?: () => void
@@ -62,8 +65,12 @@ export function RecordCard({
         <button
           type="button"
           aria-label="Start recording"
+          aria-disabled={off || undefined}
           onClick={onRecord}
-          className="relative inline-flex shrink-0 items-center justify-center rounded-full bg-destructive ring-4 ring-background/15 hover:bg-destructive/90"
+          className={cn(
+            "relative inline-flex shrink-0 items-center justify-center rounded-full bg-destructive ring-4 ring-background/15 hover:bg-destructive/90",
+            off && "opacity-50 hover:bg-destructive",
+          )}
           style={{ width: size, height: size }}
         >
           <span aria-hidden className="size-[38%] rounded-full bg-background" />

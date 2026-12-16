@@ -24,6 +24,7 @@ export const WIDGET_REFRESH_OPTIONS: readonly WidgetRefreshOption[] = [
   { minutes: 30, label: "Every 30 minutes" },
   { minutes: 60, label: "Every hour" },
   { minutes: 360, label: "Every 6 hours" },
+  { minutes: 1440, label: "Every day" },
   { minutes: 0, label: "Manual only" },
 ]
 
