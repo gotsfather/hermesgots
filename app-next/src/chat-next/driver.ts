@@ -771,13 +771,11 @@ export class ChatDriver {
 
 /**
  * Whether a finished call wrote the to-do list: the tool by its own name, or the bridge a deferred
- * tool runs through, whose result is the list with its revision (`plugin/todos.py` reads it so too).
+ * tool runs through, whose result starts with the list (`plugin/todos.py` reads it so too). The
+ * preview is cut at 500 characters, so the list's trailing revision can be gone.
  */
 function writesTodos(event: RunEvent) {
   const tool = event.tool ?? ""
   const preview = event.preview ?? ""
-  return (
-    TODO_TOOLS.has(tool) ||
-    (tool === "tool_call" && preview.includes('"todos"') && preview.includes('"revision"'))
-  )
+  return TODO_TOOLS.has(tool) || (tool === "tool_call" && preview.includes('"todos"'))
 }
