@@ -374,9 +374,9 @@ export async function readSessionFailure(
 }
 
 /**
- * The chat's to-do list, read locally from its transcript rows: the newest todo write paired with
- * its call. Pages are read newest first until one holds a list. Null when the agent wrote none,
- * undefined when the host didn't answer or the read failed.
+ * The chat's to-do list, read locally from its newest transcript page: the newest todo write
+ * paired with its call. Null when the page holds none, undefined when the host didn't answer or
+ * the read failed.
  */
 export async function readTodos(
   connection: Connection,
@@ -384,15 +384,8 @@ export async function readTodos(
   signal?: AbortSignal,
 ): Promise<SessionTodos | null | undefined> {
   try {
-    const pages: Row[][] = []
-    for (let offset = 0; ; offset += PAGE) {
-      const page = await readPage(connection, session, offset, signal)
-      if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
-      pages.unshift(page)
-      const todos = todosOf(uniq(pages.flat()))
-      if (todos) return todos
-      if (isLast(page)) return null
-    }
+    const rows = await readPage(connection, session, 0, signal)
+    return todosOf(rows)
   } catch (error) {
     // An abort or a host that can't be reached is no news; anything else is a broken answer.
     if (!(error instanceof DOMException) && !(error instanceof TypeError))

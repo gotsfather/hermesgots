@@ -65,7 +65,7 @@ import {
   type Waiting,
 } from "./state"
 import { sendOf, startSend } from "./sends"
-import type { SessionTodos } from "./todos"
+import { todosOf, type SessionTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
 export interface ChatSnapshot {
@@ -228,6 +228,7 @@ export class ChatDriver {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      this.set({ todos: todosOf(read.rows) ?? undefined })
       this.set({ away: false })
     } catch (error) {
       if (signal.aborted) return
@@ -271,6 +272,8 @@ export class ChatDriver {
       const rows = await readPage(this.connection, session, this.snap.thread.rows.length, signal)
       if (signal.aborted) return
       this.apply({ type: "older", rows, last: rows.length < PAGE })
+      const todos = todosOf(this.snap.thread.rows)
+      if (todos) this.set({ todos })
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     } finally {
@@ -678,7 +681,10 @@ export class ChatDriver {
     // it lands, so a message sent meanwhile isn't wiped by the read of the turn before it.
     try {
       const rows = await readTranscript(this.connection, session, signal)
-      if (!signal.aborted) this.apply({ type: "transcript", rows, final: true, more: false })
+      if (!signal.aborted) {
+        this.apply({ type: "transcript", rows, final: true, more: false })
+        this.set({ todos: todosOf(rows) ?? undefined })
+      }
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     } finally {
@@ -740,20 +746,18 @@ export class ChatDriver {
     if (agents.some((agent) => agent.status === "running")) this.readAgentsSoon(AGENTS_AGAIN)
   }
 
-  /** The helpers the chat set to work, and its to-do list, read locally from its transcript. */
+  /** The helpers the chat set to work and its queued messages; its to-do list comes from its rows. */
   private async readBeside() {
     const session = this.session
     if (!session) return
     const { signal } = this.alive
-    const [agents, todos, queue] = await Promise.all([
+    const [agents, queue] = await Promise.all([
       readAgents(this.connection, session, signal),
-      readTodos(this.connection, session, signal),
       readQueue(this.connection, session, signal),
     ])
     if (signal.aborted) return
     if (agents) this.landAgents(agents)
     if (queue) this.apply({ type: "queue", ...queue })
-    if (todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 }
 
