@@ -78,6 +78,11 @@ export interface ChatSnapshot {
   working: boolean
   /** Older rows are being read in above. */
   older: boolean
+  /**
+   * The rows a compaction archived are offered: the host holds them in its display order. `undefined`
+   * when the chat never compacted, has no seam to say so, or the archive is loaded or spent.
+   */
+  earlier?: "idle" | "reading" | "failed"
   /** Turns you stopped, by their place in the thread (`origin` plus their index in `turns`). */
   stopped: ReadonlySet<number>
   /** The place of the first of `turns`, which moves as older turns are read in above it. */
@@ -107,6 +112,8 @@ const AGENTS_AGAIN = 4000
 
 export class ChatDriver {
   private snap: ChatSnapshot
+  /** The Earlier messages control's own state, kept outside the thread as the page's doing. */
+  private earlier: "idle" | "reading" | "failed" | "spent" = "idle"
   private listeners = new Set<() => void>()
   private alive = new AbortController()
   private following?: string
@@ -182,12 +189,24 @@ export class ChatDriver {
       ? next.origin
       : originOf({ turns: base.turns ?? [], origin: next.origin }, turns)
     const busy = thread.running || Boolean(this.following) || this.starting
+    // A compaction's seam in the turned rows is the word that the host holds archived rows above
+    // the live transcript. The reader asks for them once.
+    const seam = turns.some((turn) => turn.parts.some((part) => part.kind === "compaction"))
+    const earlier =
+      seam && !thread.archived && this.earlier !== "spent"
+        ? this.earlier === "reading"
+          ? "reading"
+          : this.earlier === "failed"
+            ? "failed"
+            : "idle"
+        : undefined
     return {
       ...next,
       turns,
       origin,
       busy,
       working: busy || this.hostWorking(),
+      earlier,
     }
   }
 
@@ -351,6 +370,38 @@ export class ChatDriver {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     } finally {
       if (!signal.aborted) this.set({ older: false })
+    }
+  }
+
+  /**
+   * Reads the rows a compaction archived from the host's display order (`include_compacted=true`)
+   * and folds them with the live rows. An archive with no rows marks the control spent. A failed
+   * read leaves it for the reader to press again.
+   */
+  async loadEarlier() {
+    const session = this.session
+    if (!session || this.earlier === "reading" || this.earlier === "spent") return
+    const seam = this.snap.turns.some((turn) =>
+      turn.parts.some((part) => part.kind === "compaction"),
+    )
+    if (!seam || this.snap.thread.archived) return
+    this.earlier = "reading"
+    this.set({})
+    const { signal } = this.alive
+    try {
+      const rows = await readTranscript(this.connection, session, signal, true)
+      if (signal.aborted) return
+      if (!rows.length) {
+        this.earlier = "spent"
+        this.set({})
+        return
+      }
+      this.earlier = "idle"
+      this.apply({ type: "earlier", rows })
+    } catch {
+      if (signal.aborted) return
+      this.earlier = "failed"
+      this.set({})
     }
   }
 
