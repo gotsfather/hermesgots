@@ -18,20 +18,23 @@ export const ClosingContext = createContext(false)
 /** Whether the layer this sits in is on its way out. */
 export const useClosing = () => useContext(ClosingContext)
 
+type Transition = { finished: Promise<void> }
+
 /**
- * Changes the page with the page sliding: forwards (1) or back (-1). Where the browser can't, or
- * reduced motion is on, the page just changes.
+ * Runs `change` inside a view transition and hands back the transition, or runs it plainly and
+ * hands back nothing where the browser can't or reduced motion is on. `before` runs only when a
+ * transition will, so the flags it sets are there for both snapshots.
  */
-export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
+function transition(change: () => void | Promise<void>, before?: () => void) {
   const doc = document as Document & {
-    startViewTransition?: (update: () => void | Promise<void>) => unknown
+    startViewTransition?: (update: () => void | Promise<void>) => Transition
   }
   if (!doc.startViewTransition || reducedMotion()) {
     void change()
-    return
+    return undefined
   }
-  document.documentElement.style.setProperty("--page-dir", String(dir))
-  doc.startViewTransition(() => {
+  before?.()
+  return doc.startViewTransition(() => {
     let done: void | Promise<void> = undefined
     flushSync(() => {
       done = change()
@@ -41,25 +44,27 @@ export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
 }
 
 /**
+ * Changes the page with the page sliding: forwards (1) or back (-1). Where the browser can't, or
+ * reduced motion is on, the page just changes.
+ */
+export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
+  transition(change, () => document.documentElement.style.setProperty("--page-dir", String(dir)))
+}
+
+/** The bot switch under way; an earlier one that ends late leaves the flag to the newer one. */
+let swapping = 0
+
+/**
  * Switches bots with the sidebar's list sliding out and the new bot's sliding in (`hub-side` in
  * `src/index.css`). Where the browser can't, or reduced motion is on, the bot just changes.
  */
 export function swapBot(change: () => void | Promise<void>) {
-  const doc = document as Document & {
-    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
-  }
-  if (!doc.startViewTransition || reducedMotion()) {
-    void change()
-    return
-  }
   const root = document.documentElement
-  root.dataset.swap = "bot"
-  const t = doc.startViewTransition(() => {
-    let done: void | Promise<void> = undefined
-    flushSync(() => {
-      done = change()
-    })
-    return done
+  const mine = ++swapping
+  const t = transition(change, () => {
+    root.dataset.swap = "bot"
   })
-  void t.finished.finally(() => delete root.dataset.swap)
+  void t?.finished.finally(() => {
+    if (swapping === mine) delete root.dataset.swap
+  })
 }

@@ -689,8 +689,8 @@
   animation: m-page-in var(--arrive) var(--ease-glide) both;
 }
 /* Switching bots on a wide screen: the sidebar's list slides out to the left and the new bot's
- * slides in from it. A page change leaves it still. */
-.m-side {
+ * slides in from it. It is named only while a bot switch runs, so a page slide never captures it. */
+:root[data-swap="bot"] .m-side {
   view-transition-name: hub-side;
 }
 :root[data-swap="bot"]::view-transition-old(hub-side) {
