@@ -121,11 +121,16 @@ def folder(path: Path, meeting_id: str) -> Path:
     return path.parent / "meetings" / meeting_id
 
 
+def _is_kept(file: Path) -> bool:
+    """Whether a file in a meeting's folder is its joined recording, kept for playing back."""
+    return file.name.startswith("audio.") and file.suffix != ".partial"
+
+
 def kept_audio(path: Path, meeting_id: str) -> Optional[Path]:
     """The recording kept for playing back, once it's transcribed; None for a transcript, or a
     meeting transcribed before recordings were kept."""
     found = sorted(folder(path, meeting_id).glob("audio.*"))
-    return next((file for file in found if file.suffix != ".partial"), None)
+    return next((file for file in found if _is_kept(file)), None)
 
 
 def recording(path: Path, meeting_id: str) -> Optional[Path]:
@@ -555,8 +560,13 @@ def _transcribe(path: Path, meeting_id: str) -> None:
     lines.sort(key=lambda line: line["at"])
     _update(path, meeting_id, stage="writing", transcript=json.dumps(lines), duration=lines[-1]["at"], error=None)
     # The joined recording stays for playing back; anything else in the folder was only scaffolding.
-    for leftover in folder(path, meeting_id).iterdir() if folder(path, meeting_id).exists() else ():
-        if leftover.name.startswith("audio.") and leftover.suffix != ".partial":
+    # Listed first, so removing files doesn't change what's being walked.
+    try:
+        leftovers = list(folder(path, meeting_id).iterdir())
+    except FileNotFoundError:
+        leftovers = []
+    for leftover in leftovers:
+        if _is_kept(leftover):
             continue
         if leftover.is_dir():
             shutil.rmtree(leftover, ignore_errors=True)
