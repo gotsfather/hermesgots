@@ -185,6 +185,16 @@
   }
 }
 
+/*
+ * The large dark card a screen leads with (Record a meeting, New research, Shelf's box): ink on
+ * paper in the light, and in the dark a calm raised grey with light words, never a white slab on
+ * black. Its parts keep using foreground and background, which this swaps inside the card.
+ */
+.dark .ink-card {
+  --foreground: oklch(0.3 0 0);
+  --background: oklch(0.94 0 0);
+}
+
 @theme inline {
   --animate-work-pulse: work-pulse 1.8s ease-in-out infinite;
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;

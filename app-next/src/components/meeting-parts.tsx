@@ -54,7 +54,7 @@ export function RecordCard({
     <section
       aria-label="Record a meeting"
       className={cn(
-        "flex gap-4 rounded-[28px] bg-foreground text-background",
+        "ink-card flex gap-4 rounded-[28px] bg-foreground text-background",
         phone ? "flex-col p-5" : "items-center px-[22px] py-[18px]",
       )}
     >

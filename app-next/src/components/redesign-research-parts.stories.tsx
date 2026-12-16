@@ -50,7 +50,6 @@ function Ask() {
         <AskCard
           value={value}
           kind={kind}
-          note="Hermes reads nothing until you’ve checked its brief"
           onChange={setValue}
           onKind={setKind}
         />
@@ -60,7 +59,6 @@ function Ask() {
           <AskCard
             value={value}
             kind={kind}
-            note="Hermes reads nothing until you’ve checked its brief"
             onChange={setValue}
             onKind={setKind}
           />

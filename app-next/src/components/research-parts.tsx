@@ -53,7 +53,7 @@ export function KindPill({
 
 /**
  * The ask box on top of the page: what you want to find out, large, the start button, the kinds as
- * chips, and the line that says nothing is read before you check the brief. The three kinds no host
+ * chips, and a line only when the host can't research yet. The three kinds no host
  * runs yet are outlined and say Soon.
  */
 export function AskCard({
@@ -67,7 +67,8 @@ export function AskCard({
 }: {
   value: string
   kind: Kind
-  note: string
+  /** A line under the kinds, only where something stands in the way. */
+  note?: string
   onChange?: (v: string) => void
   onKind?: (k: Kind) => void
   onStart?: () => void
@@ -80,7 +81,7 @@ export function AskCard({
     <section
       aria-label="New research"
       className={cn(
-        "flex flex-col gap-4 rounded-[28px] bg-foreground text-background",
+        "ink-card flex flex-col gap-4 rounded-[28px] bg-foreground text-background",
         phone ? "p-[18px]" : "px-[26px] py-6",
       )}
     >
@@ -154,7 +155,7 @@ export function AskCard({
           </button>
         ))}
       </div>
-      <p className="text-sm leading-snug text-background/65">{note}</p>
+      {note && <p className="text-sm leading-snug text-background/65">{note}</p>}
     </section>
   )
 }

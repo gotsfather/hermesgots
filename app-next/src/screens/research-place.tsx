@@ -481,9 +481,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             value={ask}
             kind={kind}
             note={
-              ready
-                ? `${bot.name} reads nothing until you’ve checked its brief`
-                : `${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`
+              ready ? undefined : `${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`
             }
             onChange={setAsk}
             onKind={setKind}
