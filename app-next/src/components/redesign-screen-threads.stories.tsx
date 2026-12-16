@@ -135,3 +135,13 @@ export const Sending: Story = {
     </Screen>
   ),
 }
+
+export const Code: Story = {
+  name: "Start a code session",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ThreadsScreen start="code" />
+    </Screen>
+  ),
+}

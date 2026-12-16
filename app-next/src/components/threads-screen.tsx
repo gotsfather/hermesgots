@@ -30,7 +30,8 @@ import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
-import { AskOnce, BottomSheet, SheetRow } from "./sheets"
+import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
+import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { ViewSwitch } from "./sidebar"
 import { ThreadRow } from "./thread-row"
 import {
@@ -60,6 +61,7 @@ export type ThreadsStart =
   | "resolved"
   | "readonly"
   | "sending"
+  | "code"
 
 const hermes = BOTS[0]
 
@@ -125,7 +127,13 @@ export function useThreadsList({
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
-  const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
+  const [text, setText] = useState(
+    start === "sending"
+      ? "Find a plumber for the dripping tap"
+      : start === "code"
+        ? "Make the drawer slide smoother"
+        : "",
+  )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
     if (!said) return
@@ -482,6 +490,8 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         ? "router"
         : "",
   )
+  // A new thread's + offers Start a code session, which lists the projects ready on the host.
+  const [coding, setCoding] = useState(start === "code")
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
@@ -543,7 +553,17 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       place="threads"
       waiting={list.waiting}
       dock={list.dock}
-      over={list.over}
+      over={
+        coding ? (
+          <ProjectSheet
+            projects={HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))}
+            onPick={() => setCoding(false)}
+            onClose={() => setCoding(false)}
+          />
+        ) : (
+          list.over
+        )
+      }
       onSearch={list.search}
     >
       {list.body}

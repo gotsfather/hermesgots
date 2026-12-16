@@ -257,6 +257,7 @@ function BotHubFor({
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
+    onProjects: () => go("projects"),
   })
   const openThread = (id: string, state?: NewThread) => {
     setDrawer(false)
@@ -697,11 +698,18 @@ function BotHubFor({
       <ThreadBar
         bot={bot}
         phone={device === "phone"}
-        title={session?.title ?? openChat?.title ?? (opens === null ? "New thread" : "")}
+        title={
+          session?.title ??
+          openChat?.title ??
+          (opens === null ? (chat.session ? "New session" : "New thread") : "")
+        }
         line={
           session
             ? session.line
-            : [openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+            : [
+                openChat?.project ?? chat.session?.name,
+                openChat?.state === "waiting" ? openChat.reason : null,
+              ]
                 .filter(Boolean)
                 .join(" · ")
         }
