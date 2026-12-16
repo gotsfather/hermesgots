@@ -80,6 +80,7 @@ export function PromptForm({
   onSend,
   onEscape,
   label,
+  ariaLabel,
   before,
   after,
   ready,
@@ -97,6 +98,8 @@ export function PromptForm({
   /** Escape in the box, told whether anything is typed. */
   onEscape?: (typed: boolean) => void
   label: string
+  /** The accessible name, where it differs from the placeholder. */
+  ariaLabel?: string
   before?: ReactNode
   /** What follows the words, told whether anything is typed: the send, stop or talk button. */
   after: (typed: boolean) => ReactNode
@@ -265,7 +268,7 @@ export function PromptForm({
                 if (typed) onSend?.()
               }}
               placeholder={label}
-              aria-label={label}
+              aria-label={ariaLabel ?? label}
               className={cn(
                 "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
                 marked && "text-transparent caret-foreground",
@@ -316,7 +319,7 @@ export function PromptForm({
           if (e.key === "Escape") onEscape?.(typed)
         }}
         placeholder={label}
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         className={cn(
           "min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground",
           inputClassName,
