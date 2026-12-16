@@ -362,20 +362,13 @@ export function useCodeSession(
           rows={made.slice(0, 8).map((file) => ({ t: file.name, kind: "file" as const }))}
         />
       )}
-      {items.length === 0 &&
-        changes.length === 0 &&
-        helpers.length === 0 &&
-        !pr &&
-        !made.length && (
-          <WorkSection
-            name="Steps"
-            rows={[{ t: `Steps show here once ${bot.name} makes its to-do list`, kind: "todo" }]}
-          />
-        )}
     </div>
   )
 
-  const aside = !phone && (
+  // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
+  const work =
+    items.length > 0 || changes.length > 0 || helpers.length > 0 || Boolean(pr) || made.length > 0
+  const aside = !phone && work && (
     <aside
       aria-label="The work"
       className={cn(

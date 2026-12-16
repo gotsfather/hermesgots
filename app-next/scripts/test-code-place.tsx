@@ -212,3 +212,46 @@ test("Code leaves out empty lanes, and its resolved sessions list when asked", a
   await db.conversations.clear()
   await db.profiles.clear()
 })
+
+/** Lays every box out as wide as a desktop, so the hub draws a desktop's layout. */
+async function onDesktop(body: () => Promise<void>) {
+  const real = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function () {
+    return { ...real.call(this), width: 1440, height: 900 }
+  }
+  try {
+    await body()
+  } finally {
+    Element.prototype.getBoundingClientRect = real
+  }
+}
+
+test("a session still being read draws nothing beside it in place of its work", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.profiles.bulkPut([profile("wide")])
+    await db.conversations.bulkPut([session("run", "Smoother drawer")])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          assert.ok(find('[aria-label="Sidebar"]'), "drawn as a desktop")
+          // Its transcript and to-do list never answer here: a placeholder card used to stand in.
+          assert.doesNotMatch(document.body.textContent ?? "", /Steps show here/)
+          absent('aside[aria-label="The work"]', "no work panel before there is work")
+        },
+      ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
