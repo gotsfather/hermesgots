@@ -22,6 +22,8 @@ import {
   type ShelfAnswer,
   type ShelfFilter,
   type ShelfItem,
+  saversOf,
+  shelfCounts,
 } from "./shelf-data"
 import { ChatMock, ShareMock } from "./shelf-mocks"
 import {
@@ -35,8 +37,9 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
+  ShelfFilters,
 } from "./shelf-parts"
-import { FilterChips, LeadLine } from "./work-marks"
+import { LeadLine } from "./work-marks"
 
 export type ShelfStart =
   | "home"
@@ -144,8 +147,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
 
   const current = items.find((x) => x.id === open)
   const shown = items
-  const ready = shown.filter((x) => x.state === "ready" || x.state === "link")
-  const unread = ready.filter((x) => x.unread && !x.done).length
+  const { ready, unread } = shelfCounts(shown)
   const fit = time === null ? [] : fits(shown, time, later)
   const picked = fit.length ? fit[turn % fit.length] : undefined
   const just = shown
@@ -157,7 +159,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
         x.when === "Today",
     )
     .slice(0, 3)
-  const savers = [...new Set(shown.filter((x) => x.who === "bot").map((x) => x.bot))]
+  const savers = saversOf(shown)
   const cards = filtered(shown, filter, who).map((x) => (
     <ShelfCard
       key={x.id}
@@ -213,33 +215,15 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
       ask={<AskCard value={question} onChange={setQuestion} onAsk={ask} chips={ASK_CHIPS} />}
       just={<JustSaved items={just} onOpen={setOpen} />}
       filters={
-        <div className="flex flex-col gap-2">
-          <FilterChips
-            label="Which kind"
-            value={filter}
-            onChange={setFilter}
-            items={[
-              { key: "all", name: "All" },
-              { key: "read", name: "Read" },
-              { key: "watch", name: "Watch" },
-              { key: "listen", name: "Listen" },
-              { key: "notes", name: "Notes" },
-              { key: "done", name: "Done", count: shown.filter((x) => x.done).length },
-            ]}
-          />
-          {!phone && savers.length > 0 && (
-            <FilterChips
-              label="Who saved it"
-              value={who}
-              onChange={setWho}
-              items={[
-                { key: "all", name: "Everyone" },
-                { key: "you", name: "You" },
-                ...savers.map((id) => ({ key: id, name: botById(id).name })),
-              ]}
-            />
-          )}
-        </div>
+        <ShelfFilters
+          items={shown}
+          phone={phone}
+          filter={filter}
+          onFilter={setFilter}
+          who={who}
+          onWho={setWho}
+          nameOf={(id) => botById(id).name}
+        />
       }
       cards={cards}
     />

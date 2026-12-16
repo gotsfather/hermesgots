@@ -109,6 +109,7 @@ export function shelfItem(raw: HostShelfItem, now: number, own: string): ShelfIt
       title: `A chat with ${saverName(u.bot, own)}`,
       when: dayWords(u.at, now).split(" at ")[0],
       session: u.session_id,
+      bot: u.bot,
     })),
   }
 }

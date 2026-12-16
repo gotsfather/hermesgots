@@ -33,12 +33,14 @@ import {
   openWord,
   savedLine,
   stepAt,
+  saversOf,
   timeOf,
   type ShelfAnswer,
+  type ShelfFilter,
   type ShelfItem,
   type ShelfKind,
 } from "./shelf-data"
-import { EmptyState, StageList, WorkSpinner } from "./work-marks"
+import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -120,7 +122,7 @@ function DarkChip({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
+        "inline-flex h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
         on
           ? "bg-background text-foreground"
           : "bg-background/12 text-background hover:bg-background/20",
@@ -233,7 +235,7 @@ export function AskCard({
       />
       <div className="flex gap-2 overflow-x-auto">
         {chips.map(([name, question]) => (
-          <PillButton key={name} size={34} onClick={() => onAsk(question)}>
+          <PillButton key={name} size={44} onClick={() => onAsk(question)}>
             {name}
           </PillButton>
         ))}
@@ -503,7 +505,7 @@ export function ItemPage({
               onClick={onKeepLink}
             />
           </div>
-          <PillButton size={38} onClick={onRetry} className="self-start">
+          <PillButton size={44} onClick={onRetry} className="self-start">
             Try again
           </PillButton>
         </Part>
@@ -525,7 +527,7 @@ export function ItemPage({
             <Part
               title="Summary"
               action={
-                <PillButton size={34} onClick={onEditSummary}>
+                <PillButton size={44} onClick={onEditSummary}>
                   Edit
                 </PillButton>
               }
@@ -780,6 +782,57 @@ export function ShelfHome({
             )}
           </section>
         </>
+      )}
+    </div>
+  )
+}
+
+/** The kind chips and, beside a wide screen, who saved it. */
+export function ShelfFilters({
+  items,
+  filter,
+  onFilter,
+  who,
+  onWho,
+  nameOf,
+  phone,
+}: {
+  items: ShelfItem[]
+  phone: boolean
+  filter: ShelfFilter
+  onFilter: (f: ShelfFilter) => void
+  who: string
+  onWho: (w: string) => void
+  /** A saving bot's name, by its id. */
+  nameOf: (bot: string) => string
+}) {
+  const savers = saversOf(items)
+  return (
+    <div className="flex flex-col gap-2">
+      <FilterChips
+        label="Which kind"
+        value={filter}
+        onChange={onFilter}
+        items={[
+          { key: "all", name: "All" },
+          { key: "read", name: "Read" },
+          { key: "watch", name: "Watch" },
+          { key: "listen", name: "Listen" },
+          { key: "notes", name: "Notes" },
+          { key: "done", name: "Done", count: items.filter((x) => x.done).length },
+        ]}
+      />
+      {!phone && savers.length > 0 && (
+        <FilterChips
+          label="Who saved it"
+          value={who}
+          onChange={onWho}
+          items={[
+            { key: "all", name: "Everyone" },
+            { key: "you", name: "You" },
+            ...savers.map((id) => ({ key: id, name: nameOf(id) })),
+          ]}
+        />
       )}
     </div>
   )

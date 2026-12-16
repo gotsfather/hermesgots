@@ -10,8 +10,8 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { LibraryBigIcon, PlusIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { LibraryBigIcon, PaperclipIcon, PlusIcon, XIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
 import { INPUT, PageSheet, PillButton } from "@/components/page-frame"
@@ -22,6 +22,8 @@ import {
   type ShelfAnswer,
   type ShelfFilter,
   type ShelfItem,
+  saversOf,
+  shelfCounts,
 } from "@/components/shelf-data"
 import {
   AnswerActs,
@@ -34,10 +36,12 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
+  ShelfFilters,
 } from "@/components/shelf-parts"
-import { EmptyState, FilterChips, LeadLine, WorkSpinner } from "@/components/work-marks"
+import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
 import { db } from "@/lib/db"
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { profileSlugOf } from "@/lib/hermes"
+import { HOST_WORK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { openLink } from "@/lib/open-link"
 import { PluginRefused, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
@@ -54,6 +58,7 @@ import {
   removeShelfItem,
   retryShelfItem,
   saveToShelf,
+  uploadToShelf,
   saverName,
   shelfItem,
   type HostShelfAsk,
@@ -62,6 +67,7 @@ import {
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useHostList, type ListCache } from "@/screens/host-list"
 
 export interface ShelfPlaceOptions {
   onScreen: boolean
@@ -71,13 +77,18 @@ export interface ShelfPlaceOptions {
   onOpen: (id: string | undefined) => void
   /** Opens a new chat with its box filled in: an answer to carry on, or an ask to use Chrome. */
   onChat: (words: string) => void
-  /** Opens a chat the host remembers, where an item was saved or used. */
-  onThread: (sessionId: string) => void
+  /**
+   * Opens a chat the host remembers, where an item was saved or used: under the bot it's with, when
+   * that's another bot on the same host.
+   */
+  onThread: (sessionId: string, botId?: string) => void
   /** Opens Research with its box filled in. */
   onResearch: (words: string) => void
 }
 
 const DAY_MS = 24 * 3_600_000
+/** The most a file can be: the host keeps up to 10 MB. */
+const FILE_MOST = 10 * 1024 * 1024
 /** Reads of an answer that fail in a row before the wait ends. */
 const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
@@ -103,6 +114,20 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
     [baseUrl, apiKey],
   )
+  // The bots on the same host, so a chat with another of them opens under that bot.
+  const hostId = profile?.hostId
+  const siblings = useLiveQuery(
+    () => (hostId ? db.profiles.where("hostId").equals(hostId).toArray() : []),
+    [hostId],
+  )
+  const ownerOf = (hostBot: string | undefined) => {
+    const slug = (hostBot || "default").toLowerCase()
+    return siblings?.find((p) => profileSlugOf(p).toLowerCase() === slug)?.id
+  }
+  const openChat = (session: string, hostBot?: string) => {
+    const owner = ownerOf(hostBot)
+    onThread(session, owner && owner !== bot.id ? owner : undefined)
+  }
   const info = usePluginInfo(onScreen ? host : undefined)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.shelf)
@@ -118,6 +143,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const [sheet, setSheet] = useState<"" | "paste" | "summary" | "save" | "remove">("")
   const [draft, setDraft] = useState("")
   const [link, setLink] = useState("")
+  const [file, setFile] = useState<File | null>(null)
   const [asking, setAsking] = useState<HostShelfAsk>()
   const [busy, setBusy] = useState(false)
   // What's drafted for one item stays with it: another item opens with none.
@@ -240,12 +266,11 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       return
     }
     const session = sessionOf(x.id)
-    if (session) onThread(session)
+    if (session) openChat(session, x.bot)
   }
 
   // --- the home -------------------------------------------------------------------------------
-  const ready = items.filter((x) => x.state === "ready" || x.state === "link")
-  const unread = ready.filter((x) => x.unread && !x.done).length
+  const { ready, unread } = shelfCounts(items)
   const fit = time === null ? [] : fits(items, time, later)
   const picked = fit.length ? fit[turn % fit.length] : undefined
   // Still reading, couldn't be read, or saved in the last day: the newest three.
@@ -254,7 +279,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       (x, i) => x.state === "reading" || x.state === "failed" || now - raw[i].created_at < DAY_MS,
     )
     .slice(0, 3)
-  const savers = [...new Set(items.filter((x) => x.who === "bot").map((x) => x.bot))]
+  const savers = saversOf(items)
   const faces = savers.length > 1
   const coinOf = (x: ShelfItem) =>
     faces ? (BOTS.find((b) => b.name === nameOf(x)) ?? bot) : undefined
@@ -278,7 +303,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     ) : undefined
 
   const saveButton = (
-    <PillButton size={38} onClick={() => setSheet("save")} label="Save a link">
+    <PillButton size={44} onClick={() => setSheet("save")} label="Save to Shelf">
       <PlusIcon aria-hidden className="size-4" />
       Save
     </PillButton>
@@ -351,33 +376,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       }
       just={<JustSaved items={just} onOpen={(id) => onOpen(id)} />}
       filters={
-        <div className="flex flex-col gap-2">
-          <FilterChips
-            label="Which kind"
-            value={filter}
-            onChange={setFilter}
-            items={[
-              { key: "all", name: "All" },
-              { key: "read", name: "Read" },
-              { key: "watch", name: "Watch" },
-              { key: "listen", name: "Listen" },
-              { key: "notes", name: "Notes" },
-              { key: "done", name: "Done", count: items.filter((x) => x.done).length },
-            ]}
-          />
-          {!phone && savers.length > 0 && (
-            <FilterChips
-              label="Who saved it"
-              value={who}
-              onChange={setWho}
-              items={[
-                { key: "all", name: "Everyone" },
-                { key: "you", name: "You" },
-                ...savers.map((id) => ({ key: id, name: nameOf({ bot: id }) })),
-              ]}
-            />
-          )}
-        </div>
+        <ShelfFilters
+          items={items}
+          phone={phone}
+          filter={filter}
+          onFilter={setFilter}
+          who={who}
+          onWho={setWho}
+          nameOf={(id) => nameOf({ bot: id })}
+        />
       }
       cards={filtered(items, filter, who).map((x) => (
         <ShelfCard
@@ -394,7 +401,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const itemPage = current && host && (
     <>
       <ShelfPageHead onBack={() => onOpen(undefined)}>
-        <PillButton size={38} danger onClick={() => setSheet("remove")}>
+        <PillButton size={44} danger onClick={() => setSheet("remove")}>
           Remove
         </PillButton>
       </ShelfPageHead>
@@ -408,8 +415,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           void write(() => changeShelfItem(host, current.id, { why: (v ?? "").trim() }))
         }}
         onUse={(i) => {
-          const session = current.used[i]?.session
-          if (session) onThread(session)
+          const use = current.used[i]
+          if (use?.session) openChat(use.session, use.bot)
         }}
         onEditSummary={() => {
           setDraft(current.summary)
@@ -544,14 +551,28 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           sub={`${bot.name} reads it and can answer from it`}
           onClose={() => setSheet("")}
         >
-          <input
-            aria-label="Link"
-            className={INPUT}
-            placeholder="https://"
-            inputMode="url"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-          />
+          {file ? (
+            <div className="flex h-11 items-center gap-2 rounded-2xl bg-muted pr-1 pl-4 text-sm">
+              <PaperclipIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <button
+                type="button"
+                aria-label={`Don’t save ${file.name}`}
+                onClick={() => setFile(null)}
+                className="grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <XIcon aria-hidden className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <textarea
+              aria-label="A link or words"
+              className={cn(INPUT, "min-h-24 resize-none py-3")}
+              placeholder="A link, or words to keep"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+          )}
           <input
             aria-label="Why save it?"
             className={INPUT}
@@ -559,21 +580,49 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
+          {!file && (
+            <label className="relative inline-flex h-11 cursor-pointer items-center gap-2 self-start rounded-full px-4 text-sm font-medium focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
+              <PaperclipIcon aria-hidden className="size-4" />
+              Add a file
+              <input
+                type="file"
+                className="sr-only"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0]
+                  e.target.value = ""
+                  if (!picked) return
+                  if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
+                  setFile(picked)
+                }}
+              />
+            </label>
+          )}
           <PillButton
             wide
             dark
-            disabled={!/^https?:\/\/\S+$/i.test(link.trim()) || busy}
-            onClick={() =>
+            disabled={(!file && !link.trim()) || busy}
+            onClick={() => {
+              const words = link.trim()
+              const why = draft.trim()
               void write(
-                () => saveToShelf(host, { url: link.trim(), why: draft.trim(), how: "app" }),
+                () =>
+                  file
+                    ? uploadToShelf(host, file, file.name, why)
+                    : saveToShelf(
+                        host,
+                        /^https?:\/\/\S+$/i.test(words)
+                          ? { url: words, why, how: "app" }
+                          : { text: words, why, how: "app" },
+                      ),
                 `Saved. ${bot.name} is reading it.`,
               ).then((ok) => {
                 if (!ok) return
                 setSheet("")
                 setLink("")
                 setDraft("")
+                setFile(null)
               })
-            }
+            }}
           >
             Save to Shelf
           </PillButton>
@@ -594,120 +643,47 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
 // --- reading the host -----------------------------------------------------------------------------
 
-interface Held {
-  key: string
-  items?: HostShelfItem[]
-  details: Record<string, HostShelfItem>
-  unavailable: string
-  failed?: boolean
-}
-
 /** What the last two hosts said, so coming back to Shelf draws at once. */
-const heldByHost = new Map<string, Held>()
-const HELD_HOSTS = 2
-
-function hold(key: string, held: Held) {
-  heldByHost.delete(key)
-  heldByHost.set(key, held)
-  for (const old of heldByHost.keys()) {
-    if (heldByHost.size <= HELD_HOSTS) break
-    heldByHost.delete(old)
-  }
-}
+const heldByHost: ListCache<HostShelfItem, HostShelfItem> = new Map()
 
 /**
  * The host's shelf, read while Shelf shows: once a minute, and every few seconds while something is
  * being read. The open item is read on its own for its outline and where it was used.
  */
 function useShelf(host: HostConnection | undefined, onScreen: boolean, open: string | undefined) {
-  const key = host ? `${host.baseUrl}\n${host.apiKey}` : ""
-  const [held, setHeldState] = useState<Held | undefined>(() => heldByHost.get(key))
-  const setHeld = (change: (was: Held) => Held) =>
-    setHeldState((was) => {
-      const base =
-        was?.key === key ? was : (heldByHost.get(key) ?? { key, details: {}, unavailable: "" })
-      const next = change(base)
-      hold(key, next)
-      return next
-    })
-  const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : heldByHost.get(key)
-  const busy = (mine?.items ?? []).some((x) => x.state === "reading")
-  const reading = useRef(false)
-  const step = useEffectEvent(async () => {
-    if (!host || reading.current) return
-    reading.current = true
-    try {
-      const { items, unavailable } = await listShelf(host, AbortSignal.timeout(READ_TIMEOUT_MS))
+  const {
+    held: mine,
+    set: setHeld,
+    reread,
+  } = useHostList(host, heldByHost, {
+    onScreen,
+    open,
+    readOne: readShelfItem,
+    busy: (held) => (held?.items ?? []).some((x) => x.state === "reading"),
+    step: async (host, _held, stop) => {
+      const signal = () => AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
+      const { items, unavailable } = await listShelf(host, signal())
       // The open item is read every round: where it was used, and a bot's edits, don't move it in
       // the list.
       const listed = open ? items.find((x) => x.id === open) : undefined
-      const had = open ? mine?.details[open] : undefined
       const detail = listed
-        ? await readShelfItem(host, listed.id, AbortSignal.timeout(READ_TIMEOUT_MS)).catch(
-            () => had,
-          )
-        : had
-      setHeld((was) => ({
+        ? await readShelfItem(host, listed.id, signal()).catch(() => undefined)
+        : undefined
+      return (was) => ({
         ...was,
         items,
         unavailable: unavailable ?? "",
         details: detail ? { ...was.details, [detail.id]: detail } : was.details,
         failed: false,
-      }))
-    } catch {
-      setHeld((was) => ({ ...was, failed: true }))
-    } finally {
-      reading.current = false
-    }
+      })
+    },
   })
-  // An item opened is read at once, not at the next round.
-  const keepDetail = useEffectEvent((detail: HostShelfItem) =>
-    setHeld((was) => ({ ...was, details: { ...was.details, [detail.id]: detail } })),
-  )
-  useEffect(() => {
-    if (!host || !onScreen || !open) return
-    let gone = false
-    readShelfItem(host, open, AbortSignal.timeout(READ_TIMEOUT_MS)).then(
-      (detail) => {
-        if (!gone) keepDetail(detail)
-      },
-      () => {}, // The next round reads it again.
-    )
-    return () => {
-      gone = true
-    }
-  }, [host, onScreen, open])
-  // A change of pace waits out the new pace; a new host, a return to Shelf or a reread reads now.
-  const started = useRef("")
-  useEffect(() => {
-    if (!host || !onScreen) {
-      started.current = ""
-      return
-    }
-    let gone = false
-    let timer: number | undefined
-    const pace = busy ? HOST_WORK_MS : LIST_MS
-    const tick = async () => {
-      if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), pace)
-    }
-    const mark = `${key}\n${round}`
-    if (started.current !== mark) {
-      started.current = mark
-      void tick()
-    } else timer = window.setTimeout(() => void tick(), pace)
-    return () => {
-      gone = true
-      window.clearTimeout(timer)
-    }
-  }, [host, key, onScreen, busy, round])
   return {
     items: mine?.items,
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
-    reread: () => setRound((n) => n + 1),
+    reread,
     /** An item as the host just answered with it. */
     put: (x: HostShelfItem) =>
       setHeld((was) => ({
