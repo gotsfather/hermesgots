@@ -43,6 +43,7 @@ import {
   type FormValues,
   type Landing,
 } from "@/components/routine-pages"
+import { OptionsMenu } from "@/components/options-menu"
 import { SheetRow } from "@/components/sheets"
 import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
 import { readSkills, type Connection } from "@/chat-next/api"
@@ -181,6 +182,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const standing = (r: HostRoutine) => (isStarted(r) ? "running" : standingOf(r, runs[r.id]))
 
   const [chip, setChip] = useState<"all" | Kind>("all")
+  const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>("")
   const [runIdx, setRunIdx] = useState(0)
   const [text, setText] = useState("")
@@ -634,7 +636,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             skills={r.skills}
             onBack={() => onOpen(undefined)}
             onRunNow={() => runNow(r)}
-            onMenu={() => setSheet("menu")}
+            onMenu={(button) => {
+              menuFrom.current = button
+              setSheet((s) => (s === "menu" ? "" : "menu"))
+            }}
             onEdit={has(F.edit) ? () => setSheet("edit") : undefined}
             onOpenRun={(i) => {
               setRunIdx(i)
@@ -746,19 +751,23 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         </PageSheet>
       )}
       {current && sheetFor === "menu" && (
-        <PageSheet key="menu" title={current.name} onClose={closeSheet}>
-          <div className="flex flex-col">
-            {has(F.edit) && (
-              <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
-            )}
-            {standing(current) === "paused" ? (
-              <SheetRow icon={PlayIcon} title="Resume" onClick={() => void resume(current)} />
-            ) : (
-              <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(current)} />
-            )}
-            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
-          </div>
-        </PageSheet>
+        <OptionsMenu
+          key="menu"
+          label="Routine options"
+          title={current.name}
+          anchor={menuFrom}
+          onClose={closeSheet}
+        >
+          {has(F.edit) && (
+            <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
+          )}
+          {standing(current) === "paused" ? (
+            <SheetRow icon={PlayIcon} title="Resume" onClick={() => void resume(current)} />
+          ) : (
+            <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(current)} />
+          )}
+          <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
+        </OptionsMenu>
       )}
     </Presence>
   )

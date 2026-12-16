@@ -19,6 +19,7 @@ import { useHostList, type ListCache } from "@/screens/host-list"
 import type { Bot } from "@/components/bots"
 import {
   STARTERS,
+  hasSettings,
   hueOf,
   type GalleryView,
   type ToolView,
@@ -35,7 +36,9 @@ import {
   GallerySheet,
   MakeSheet,
   NewWidgetSheet,
-  OptionsSheet,
+  CanvasMenu,
+  DeleteSheet,
+  SettingsSheet,
   WidgetSheet,
 } from "@/components/canvas-pages"
 import {
@@ -185,6 +188,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [asks, setAsks] = useState<{ tool: string; answer: (yes: boolean) => void }[]>([])
   const consent = asks[0]
   const importer = useRef<HTMLInputElement>(null)
+  const menuFrom = useRef<HTMLElement | null>(null)
 
   const list = read.list ?? []
   const record = open ? list.find((c) => c.id === open) : undefined
@@ -637,7 +641,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           onBack={() => onOpen(undefined)}
           onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
           onChanges={() => setChanges((o) => !o)}
-          onMore={() => setSheet("options")}
+          onMore={(button) => {
+            menuFrom.current = button
+            setSheet(sheet === "options" ? "" : "options")
+          }}
         />
         {record.foreign && (
           <ForeignBand
@@ -747,6 +754,20 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     }
   })
   const native = canPinCanvasWidget()
+  const settingsOf = record &&
+    current && {
+      canvas: current,
+      botName: bot.name,
+      onMark: has(F.mark) ? (mark: string) => patch(record, { mark }) : undefined,
+      vault: has(F.vault) ? record.vault : undefined,
+      onVault: (on: boolean) =>
+        patch(record, { vault: on }, on ? "Backed up to the wiki" : "No longer backed up"),
+      tools,
+      onTool: (tool: string, allowed: boolean) => allowTool(record, tool, allowed),
+      withData,
+      onWithData: setWithData,
+      onExport: has(F.transfer) ? () => exportIt(record) : undefined,
+    }
 
   const over = (
     <>
@@ -827,25 +848,26 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onClose={() => setSheet("")}
           />
         )}
-        {(sheet === "options" || sheet === "delete") && record && current && (
-          <OptionsSheet
+        {sheet === "options" && record && current && (
+          <CanvasMenu
             key="options"
             canvas={current}
-            botName={bot.name}
-            onMark={has(F.mark) ? (mark) => patch(record, { mark }) : undefined}
+            anchor={menuFrom}
+            settings={Boolean(settingsOf && hasSettings(settingsOf))}
             onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
-            onPin={() => patch(record, { pinned: !record.pinned })}
-            vault={has(F.vault) ? record.vault : undefined}
-            onVault={(on) =>
-              patch(record, { vault: on }, on ? "Backed up to the wiki" : "No longer backed up")
+            onPin={() => {
+              setSheet("")
+              patch(record, { pinned: !record.pinned })
+            }}
+            onSettings={() => setSheet("settings")}
+            onHome={
+              native
+                ? () => {
+                    setSheet("")
+                    pin(record, widgetSize)
+                  }
+                : undefined
             }
-            tools={tools}
-            onTool={(tool, allowed) => allowTool(record, tool, allowed)}
-            withData={withData}
-            onWithData={setWithData}
-            onExport={has(F.transfer) ? () => exportIt(record) : undefined}
-            native={native}
-            onHome={() => pin(record, widgetSize)}
             onArchive={() => {
               patch(
                 record,
@@ -854,13 +876,19 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               )
               setSheet("")
             }}
-            deleting={sheet === "delete" ? "ask" : undefined}
-            onDelete={(sure) => {
-              if (sheet !== "delete") return setSheet("delete")
-              if (!sure) return setSheet("options")
-              removeIt(record)
-            }}
+            onDelete={() => setSheet("delete")}
             onClose={() => setSheet("")}
+          />
+        )}
+        {sheet === "settings" && settingsOf && (
+          <SettingsSheet key="settings" {...settingsOf} onClose={() => setSheet("")} />
+        )}
+        {sheet === "delete" && record && current && (
+          <DeleteSheet
+            key="delete"
+            canvas={current}
+            onDelete={() => removeIt(record)}
+            onKeep={() => setSheet("")}
           />
         )}
         {sheet === "gallery" && (

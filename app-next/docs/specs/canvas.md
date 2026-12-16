@@ -38,7 +38,9 @@ named, tagged or started unlike its line here fails the tests.
 - **Point at a part** · `point` · Works today · phone
   Tap a part of the page, then say what to change.
 - **Options** · `options` · Works today · phone
-  Mark, pin, tools it may use, wiki backup, export, delete.
+  The … menu: widget, pin, settings, home screen, archive, delete.
+- **Settings** · `settings` · Works today · phone
+  Mark, wiki backup, tools it may use, export.
 
 ### Widgets
 

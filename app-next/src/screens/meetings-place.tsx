@@ -62,6 +62,7 @@ import { KIND_ORDER, lenWords, stamp, topicTint } from "@/components/meetings-da
 import { AskBox, HomeTitle, PageSheet, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
+import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
@@ -182,6 +183,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const projectName = (id: string) => (id ? (projects[id] ?? "A project") : "No project")
 
   const [sheet, setSheet] = useState<Sheet>("")
+  const menuFrom = useRef<HTMLElement | null>(null)
+  const openMenu = (button: HTMLElement) => {
+    menuFrom.current = button
+    setSheet((s) => (s === "menu" ? "" : "menu"))
+  }
   const [topic, setTopic] = useState(0)
   const [focus, setFocus] = useState(0)
   const [askText, setAskText] = useState("")
@@ -629,7 +635,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         work={workOf(x)}
         error={x.error}
         onBack={() => onOpen(undefined)}
-        onMenu={() => setSheet("menu")}
+        onMenu={openMenu}
         onTryAgain={() => tryAgain(x)}
       />
     ) : x ? (
@@ -643,7 +649,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             onOpen(undefined)
           }}
           onCopy={x.notes ? () => copy(x) : undefined}
-          onMenu={() => setSheet("menu")}
+          onMenu={openMenu}
         />
         {!x.notes ? (
           <p className={cn("text-muted-foreground", phone ? "p-4" : "px-7 py-6")}>
@@ -1006,29 +1012,33 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           </PageSheet>
         )}
         {sheet === "menu" && x && (
-          <PageSheet key="menu" title={x.title} onClose={closeSheet}>
-            <div className="flex flex-col">
-              {x.notes && (
-                <SheetRow
-                  icon={CopyIcon}
-                  title="Copy notes"
-                  onClick={() => {
-                    setSheet("")
-                    copy(x)
-                  }}
-                />
-              )}
+          <OptionsMenu
+            key="menu"
+            label="Meeting options"
+            title={x.title}
+            anchor={menuFrom}
+            onClose={closeSheet}
+          >
+            {x.notes && (
               <SheetRow
-                icon={Trash2Icon}
-                title="Delete"
-                danger
+                icon={CopyIcon}
+                title="Copy notes"
                 onClick={() => {
-                  setDiscard(undefined)
-                  setSheet("delete")
+                  setSheet("")
+                  copy(x)
                 }}
               />
-            </div>
-          </PageSheet>
+            )}
+            <SheetRow
+              icon={Trash2Icon}
+              title="Delete"
+              danger
+              onClick={() => {
+                setDiscard(undefined)
+                setSheet("delete")
+              }}
+            />
+          </OptionsMenu>
         )}
       </Presence>
       {sheet === "delete" && target && (

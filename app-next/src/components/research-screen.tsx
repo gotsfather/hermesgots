@@ -177,6 +177,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
         : MISSIONS,
   )
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
+  const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>(
     start === "claim" || start === "share" || start === "missed" ? start : "",
   )
@@ -593,6 +594,10 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
         form,
       }}
       act={{
+        onMenu: (button) => {
+          menuFrom.current = button
+          setSheet((s) => (s === "menu" ? "" : "menu"))
+        },
         onTab: setTab,
         onPick: (k, i) => setPicked({ ...picked, [k]: i }),
         onMake: () => {
@@ -648,6 +653,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       models={MODELS}
       rewrite={m.kind === "learn"}
       act={{
+        menu: menuFrom,
         onSheet: setSheet,
         onCopy: () => {
           setSheet("")

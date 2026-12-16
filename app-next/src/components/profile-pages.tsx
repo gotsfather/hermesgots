@@ -33,7 +33,8 @@ export function ProfileFrame({
   /** A page under the profile names itself under the bar. */
   title?: string
   onBack: () => void
-  onMore?: () => void
+  /** Opens the bot's … menu from its button. */
+  onMore?: (button: HTMLElement) => void
   children: ReactNode
 }) {
   const wide = useDevice() !== "phone"
@@ -51,13 +52,18 @@ export function ProfileFrame({
           <button
             type="button"
             aria-label={`More for ${name}`}
-            onClick={onMore}
+            aria-haspopup="menu"
+            onClick={(e) => onMore(e.currentTarget)}
             className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
           >
             <EllipsisIcon className="size-5" />
           </button>
         ) : (
-          <FloatButton aria-label={`More for ${name}`} onClick={onMore}>
+          <FloatButton
+            aria-label={`More for ${name}`}
+            aria-haspopup="menu"
+            onClick={(e) => onMore(e.currentTarget)}
+          >
             <EllipsisIcon />
           </FloatButton>
         )}

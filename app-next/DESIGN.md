@@ -740,8 +740,12 @@ A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most 
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
 sheet; from 1024px it is a centred card or a menu beside its button. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
-content. Fields are filled, not outlined: 48px of `{colors.muted}`, `{rounded.full}`, 16px of typed
-text.
+content. **The … menu is one shape everywhere** (`OptionsMenu` in
+`src/components/options-menu.tsx`): below 1280px, the tablet's rail layout included, a bottom sheet
+from the bottom edge, at most 560px wide and centred; from 1280px a menu dropped from its … button,
+right-aligned under it, kept inside the window, closed by a press outside or Escape. Its rows are
+`SheetRow`s, and a form or a question it leads to opens as a sheet of its own. Fields are filled,
+not outlined: 48px of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
 
 ### Buttons
 

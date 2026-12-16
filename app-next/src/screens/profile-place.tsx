@@ -30,7 +30,7 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { Banner } from "@/components/banner"
@@ -57,6 +57,7 @@ import {
   SettingsSection,
   type ProfileTab,
 } from "@/components/profile-parts"
+import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { cronJobsOf } from "@/lib/cron-jobs"
@@ -175,6 +176,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const [sheet, setSheet] = useState<Sheet>()
+  const menuFrom = useRef<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
@@ -383,7 +385,14 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       )}
     </ProfileFrame>
   ) : (
-    <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
+    <ProfileFrame
+      name={name}
+      onBack={onBack}
+      onMore={(button) => {
+        menuFrom.current = button
+        setSheet((s) => (s?.kind === "more" ? undefined : { kind: "more" }))
+      }}
+    >
       {outdated && <Banner>{name}’s plugin is out of date. Update it on its host.</Banner>}
       <ProfileTop
         bot={bot}
@@ -553,7 +562,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     <>
       <Presence>
         {sheet?.kind === "more" && (
-          <BottomSheet label={`More for ${name}`} onClose={close}>
+          <OptionsMenu label={`More for ${name}`} title={name} anchor={menuFrom} onClose={close}>
             {has("profiles_rename") && (
               <SheetRow icon={PencilIcon} title="Rename" onClick={startRename} />
             )}
@@ -566,7 +575,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 tell(profile?.muted ? `${name} can alert you again` : `${name} is muted`)
               }}
             />
-          </BottomSheet>
+          </OptionsMenu>
         )}
       </Presence>
       <Presence>

@@ -207,6 +207,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const listed = read.missions
 
   const [sheet, setSheet] = useState<Sheet>("")
+  const menuFrom = useRef<HTMLElement | null>(null)
   const [chooser, setChooser] = useState(false)
   const [claimId, setClaimId] = useState("")
   const [tab, setTab] = useState("")
@@ -688,6 +689,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         busy: inHand,
       }}
       act={{
+        onMenu: (button) => {
+          menuFrom.current = button
+          setSheet((s) => (s === "menu" ? "" : "menu"))
+        },
         onTab: setTab,
         onPick: (k, i) => setPicked({ ...picked, [k]: i }),
         onMake: (name) => make(x, name),
@@ -805,6 +810,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           }}
           rewrite={canRewrite && !x.pending}
           act={{
+            menu: menuFrom,
             onSheet: (s) => {
               if (s === "models") {
                 setSheet("")

@@ -562,7 +562,21 @@ export function cardLine(c: CanvasView): { t: string; tone?: "info" | "work" } {
 export type ListFilter = "all" | "building" | "archived"
 
 /** The sheet a Canvas screen has open, or none. */
-export type CanvasSheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+export type CanvasSheet =
+  "" | "make" | "widget" | "newwidget" | "options" | "settings" | "delete" | "gallery"
+
+/** Whether a canvas's Settings has anything to hold on this host. */
+export function hasSettings(c: {
+  canvas: CanvasView
+  onMark?: unknown
+  vault?: boolean
+  tools: ToolView[]
+  onExport?: unknown
+}) {
+  return Boolean(
+    c.onMark || c.vault !== undefined || c.tools.length || (c.onExport && c.canvas.version > 0),
+  )
+}
 
 /** The canvases the home lists under a filter, pinned first. */
 export function shownCanvases<T extends CanvasView>(all: T[], filter: ListFilter): T[] {
