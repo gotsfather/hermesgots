@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### Today and All
 
 - **Today** · `today` · New in the app
-  Grouped by what it needs from you, under the date and one summary line, with the routines still to run. The rows and their waits are today’s; this view is new.
+  Grouped by what it needs from you, under the date and one summary line, with the routines still to run. The rows and their waits are today’s, and Done keeps what was resolved or archived today; this view is new.
 - **All** · `all` · New in the app
   Today’s groups by date, Today to the month’s name, and today’s pills. New: the Code pill, and pins drawn as their own band.
 - **Archived** · `archived` · Works today
@@ -56,7 +56,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - List: 16 px sides, 76 px from the top under the floating header, rows at least 64 px with 18 px corners and 44 px pictures.
-- Today and All: one 44 px switch with a sliding white pill, never more than two choices. With nothing for today, the list opens on All and the switch is left out.
+- Today and All threads: one 44 px switch with a sliding white pill, never more than two choices, the same control the sidebar draws. With nothing for today, the list opens on All threads and the switch is left out.
 - Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
 - A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working now, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
@@ -68,7 +68,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
 - Working now: running threads with today’s spinner and a status line, like “2 sub-agents at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
 - Later: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
-- Done: the rest of today’s threads, unread first in weight, newest on top.
+- Done: the rest of today’s threads, plus threads resolved or archived today, unread first in weight, newest on top.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
 
 ### What All shows

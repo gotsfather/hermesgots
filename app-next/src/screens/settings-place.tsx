@@ -96,37 +96,54 @@ export function SettingsList({
   ]
   if (plain)
     return (
-      <section aria-label="Settings" className="flex flex-col">
-        {rows.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => onOpen(r.id)}
-            className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
-          >
-            <r.icon className="size-5 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block">{r.title}</span>
-              <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
-            </span>
-          </button>
-        ))}
-      </section>
+      <div className="flex flex-col gap-2">
+        <section aria-label="Settings" className="flex flex-col">
+          {rows.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => onOpen(r.id)}
+              className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
+            >
+              <r.icon className="size-5 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block">{r.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+        <VersionLabel />
+      </div>
     )
   return (
-    <section aria-label="Settings" className="flex flex-col">
-      <SettingsSection title="This device">
-        {rows.map((r) => (
-          <SettingsRow
-            key={r.id}
-            icon={r.icon}
-            title={r.title}
-            sub={r.sub}
-            onClick={() => onOpen(r.id)}
-          />
-        ))}
-      </SettingsSection>
-    </section>
+    <div className="flex flex-col gap-6">
+      <section aria-label="Settings" className="flex flex-col">
+        <SettingsSection title="This device">
+          {rows.map((r) => (
+            <SettingsRow
+              key={r.id}
+              icon={r.icon}
+              title={r.title}
+              sub={r.sub}
+              onClick={() => onOpen(r.id)}
+            />
+          ))}
+        </SettingsSection>
+      </section>
+      <VersionLabel />
+    </div>
+  )
+}
+
+/** The build this device runs, as today's app puts it at the foot of Settings. */
+function VersionLabel() {
+  return (
+    <p className="text-center text-xs text-muted-foreground select-none">
+      Gots v{__APP_VERSION__}
+      <br />
+      Built {new Date(__BUILD_TIME__).toLocaleString()}
+    </p>
   )
 }
 

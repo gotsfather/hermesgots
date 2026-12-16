@@ -28,7 +28,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **The sidebar** · `full` · New in the app · desktop
-  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next.
+  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next, including what was resolved or archived today.
 - **All threads** · `all` · New in the app · desktop
   The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
 
@@ -68,7 +68,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The Today or All threads switch is 44 px, the same sliding pill the Threads screen draws.
 - Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: “1 needs you”, a count, Reading, Record.
-- Today or All threads, grouped by what you do next. On a phone these live in Threads.
+- Today or All threads, grouped by what you do next; Done also holds what was resolved or archived today. On a phone these live in Threads.
 - Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
 
 ### What’s already in the app
@@ -115,7 +115,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Settings, notifications and shares in this build
 
 - The gear turns the phone's menu into Settings; on a wider screen it opens Settings as a page.
-- Settings has Account (sign out) and Notifications. Hosts, Appearance and Dictation come with the bot's profile and settings.
+- Settings has Account (sign out) and Notifications. Hosts, Appearance and Dictation come with the bot's profile and settings. Its foot carries this build's version and build time, as today's app does.
 - Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy. Each bot's ntfy target is set on its profile's ntfy page; with ntfy on, Bots on ntfy says where each one stands.
 - A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.
 - A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. A file the box can't take is said, not dropped.

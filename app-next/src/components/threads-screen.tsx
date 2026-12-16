@@ -31,6 +31,7 @@ import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
+import { ViewSwitch } from "./sidebar"
 import { ThreadRow } from "./thread-row"
 import {
   LATER_TODAY,
@@ -407,34 +408,7 @@ export function useThreadsList({
         )
       ) : (
         <>
-          {!selecting && !todayEmpty && (
-            <div
-              role="tablist"
-              aria-label="Which threads"
-              className="relative grid h-11 grid-cols-2 rounded-full bg-muted p-1"
-            >
-              <span
-                aria-hidden
-                className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-                style={{ transform: shownView === "all" ? "translateX(100%)" : undefined }}
-              />
-              {(["today", "all"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownView === v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    "relative rounded-full text-sm after:absolute after:inset-x-0 after:-inset-y-1",
-                    shownView === v ? "font-semibold" : "font-medium text-muted-foreground",
-                  )}
-                >
-                  {v === "today" ? "Today" : "All"}
-                </button>
-              ))}
-            </div>
-          )}
+          {!selecting && !todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
           {rows.length === 0 ? (
             <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
           ) : shownView === "today" ? (
@@ -538,10 +512,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       mute: (t) => change([t.id], { muted: !t.muted }),
       rename: (t, title) => change([t.id], { title }),
       archive: (ids, archived) => {
-        change(ids, archived ? { archived, pinned: false } : { archived })
+        change(
+          ids,
+          archived ? { archived, pinned: false, closedDay: 0 } : { archived, closedDay: undefined },
+        )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved" }),
+      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0 }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })
