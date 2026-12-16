@@ -5,7 +5,8 @@ import test from "node:test"
 import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
-import { laterToday, runTime } from "@/lib/routines-today"
+import { timeOf } from "@/lib/routine-plan"
+import { laterToday } from "@/lib/routines-today"
 import { groupOf, isArchived, isThread, threadOf, titleOf, whenOf } from "@/lib/threads"
 import { quoteText } from "@/lib/words"
 
@@ -143,10 +144,10 @@ test("Today groups what needs you, what works, and the rest of today unread firs
 })
 
 test("later today is the jobs due before midnight, soonest first, in any time the host writes", () => {
-  assert.equal(runTime(1_765_000_000), 1_765_000_000_000)
-  assert.equal(runTime(1_765_000_000_000), 1_765_000_000_000)
-  assert.equal(runTime("2026-12-15T16:00:00"), new Date(2026, 11, 15, 16).getTime())
-  assert.equal(runTime("soon"), undefined)
+  assert.equal(timeOf(1_765_000_000), 1_765_000_000_000)
+  assert.equal(timeOf(1_765_000_000_000), 1_765_000_000_000)
+  assert.equal(timeOf("2026-12-15T16:00:00"), new Date(2026, 11, 15, 16).getTime())
+  assert.equal(timeOf("soon"), undefined)
   const at = (h: number) => new Date(2026, 11, 15, h).toISOString()
   const rows = laterToday(
     [
