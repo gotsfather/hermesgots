@@ -740,12 +740,15 @@
   display: none;
 }
 
+/* The stage shows only the left 341px of the 410px main pane once the grid
+   pans, so the pane and its header keep 84px clear on the right, as the old
+   film's compact thread did */
 .gn .ss-stage[data-layout='compact'] .gn-pane {
-  padding: 62px 12px 0;
+  padding: 62px 84px 0 12px;
 }
 
 .gn .ss-stage[data-layout='compact'] .gn-main .gn-head {
-  padding-top: 6px;
+  padding: 6px 84px 0 12px;
 }
 
 .gn .ss-stage[data-layout='compact'] .gn-pane--thread .gn-mine,

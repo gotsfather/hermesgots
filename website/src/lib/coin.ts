@@ -176,6 +176,9 @@ function eye(f: Face, state: CoinState, cx: number, cy: number) {
   }
 }
 
+// Build-time renders and the browser each count from 0, so the prefix keeps
+// the hero's ids apart from the server-rendered coins on the same page
+const runtime = typeof window === "undefined" ? "s" : "c"
 let uid = 0
 
 /** A coin as SVG markup. The names of a face are the app's ready faces. */
@@ -183,7 +186,7 @@ export function coinSvg(face: Face | FaceName, state: CoinState = "ready", optio
   const f = typeof face === "string" ? FACES[face] : face
   const { size = 48, still = false, label, mode = "auto" } = options
   const n = ++uid
-  const id = (name: string) => `bc${n}-${name}`
+  const id = (name: string) => `bc${runtime}${n}-${name}`
   const lightPaints = paints(f, state, false)
   const darkPaints = paints(f, state, true)
   // One value per colour: the mode's own, or both when the page decides

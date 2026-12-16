@@ -9,7 +9,7 @@
   --ink: oklch(0.145 0 0);
   --ink-2: oklch(0.3 0 0);
   --muted: oklch(0.5 0 0);
-  --soft: oklch(0.62 0 0);
+  --soft: oklch(0.556 0 0);
   --line: oklch(0.922 0 0);
   --line-2: oklch(0.87 0 0);
   --glass: oklch(1 0 0 / 86%);
@@ -50,7 +50,7 @@
     --ink: oklch(0.985 0 0);
     --ink-2: oklch(0.87 0 0);
     --muted: oklch(0.708 0 0);
-    --soft: oklch(0.556 0 0);
+    --soft: oklch(0.708 0 0);
     --line: oklch(1 0 0 / 10%);
     --line-2: oklch(1 0 0 / 15%);
     --glass: oklch(0.145 0 0 / 86%);
