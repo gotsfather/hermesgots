@@ -86,9 +86,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
   const closedAt = resolved
     ? (chat.resolvedAt as number)
     : archived
-      ? ((chat.archivedAt as number | undefined) ??
-        (chat.discardedAt as number | undefined) ??
-        (typeof chat.changedAt === "number" ? chat.changedAt : undefined))
+      ? ((chat.archivedAt as number | undefined) ?? (chat.discardedAt as number | undefined))
       : undefined
   const state: Thread["state"] = resolved
     ? "resolved"

@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { pillFilter, todayGroups, todayIsEmpty, type Thread } from "@/components/threads-data"
+import { archiveClock, CHAT_FIELDS } from "@/lib/chat-sync"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
 import { timeOf } from "@/lib/routine-plan"
@@ -135,13 +136,37 @@ test("a closed row's closedDay reads its close time, not its last message", () =
     "a legacy discard is still an archive, dated by when it was discarded",
   )
   assert.equal(
-    threadOf(chat({ ...old, archived: true }), NO_RUNS, NOW).closedDay,
-    1,
-    "an archive from elsewhere is dated by the sync clock the host bumped",
+    threadOf(chat({ ...old, archived: true, changedAt: NOW - HOUR }), NO_RUNS, NOW).closedDay,
+    undefined,
+    "an archive with no clock stays undated rather than borrowing a later mark's clock",
   )
   const resolved = threadOf(chat({ ...old, projectId: "p1", resolvedAt: NOW - HOUR }), NO_RUNS, NOW)
   assert.equal(resolved.state, "resolved")
   assert.equal(resolved.closedDay, 0)
+})
+
+test("a pulled archive keeps one clock, and an older undated archive stays undated", () => {
+  assert.ok((CHAT_FIELDS as readonly string[]).includes("archivedAt"), "the clock crosses sync")
+  const live = chat()
+  const archived = chat({ archived: true })
+  const dated = chat({ archived: true, archivedAt: 5 })
+  assert.equal(archiveClock({ archived: true, archivedAt: 9 }, live, NOW), 9, "its own clock wins")
+  assert.equal(
+    archiveClock({ archived: true }, live, NOW),
+    NOW,
+    "a fresh archive takes the record clock",
+  )
+  assert.equal(
+    archiveClock({ archived: true }, dated, NOW),
+    5,
+    "a later pull keeps the clock this device already holds",
+  )
+  assert.equal(
+    archiveClock({ archived: true }, archived, NOW),
+    undefined,
+    "an older archive with no clock is not dated by a later mark",
+  )
+  assert.equal(archiveClock({ archived: false }, dated, NOW), undefined, "unarchive clears it")
 })
 
 test("Today groups what needs you, what works, and the rest of today unread first", () => {

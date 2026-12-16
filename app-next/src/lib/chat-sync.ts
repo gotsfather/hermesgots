@@ -105,6 +105,22 @@ interface Writes {
   drop: string[]
 }
 
+/**
+ * The archive clock a pulled record carries. A record that has none keeps the clock this device
+ * already gave it, and a row that has just gone from live to archived takes the record's own clock.
+ * An older archive with no clock stays undated rather than borrowing a later mark's clock.
+ */
+export function archiveClock(
+  value: Record<string, unknown>,
+  existing: Conversation | undefined,
+  at: number,
+): number | undefined {
+  if (!value.archived) return undefined
+  if (typeof value.archivedAt === "number") return value.archivedAt
+  if (typeof existing?.archivedAt === "number") return existing.archivedAt as number
+  return existing?.archived ? undefined : at
+}
+
 /** Reads every pulled row in one go, works out each write here, and applies them in one transaction. */
 async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
   const found = await db.conversations.bulkGet(pull.map(([id]) => id))
@@ -124,6 +140,7 @@ async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
     if (!value) return
     // Field by field, so a record that dropped one (a reopened session) clears it here too.
     const synced: Value = Object.fromEntries(CHAT_FIELDS.map((field) => [field, value[field]]))
+    synced.archivedAt = archiveClock(synced, existing, entry.at)
     // A record naming no model has nothing to say about the chat's pick.
     if (value.modelChoice === undefined) delete synced.modelChoice
     if (!carriesDraft(value)) delete synced.draftText

@@ -342,6 +342,18 @@ class TheArchiveRoute(TempHome):
         self.assertNotIn("discardedAt", value, "the legacy mark goes with it")
         self.assertNotIn("archivedAt", value, "so does the archive clock")
 
+    def test_archiving_keeps_the_apps_archive_clock(self) -> None:
+        store(self.home, chain("gots-1"))
+        self.seed(archived=True, archivedAt=9)
+        self.assertEqual(self.archived(archived=True)["status"], 200)
+        record = chats.one(db_path(self.home), "c1")
+        self.assertIsNotNone(record)
+        self.assertEqual(
+            (record or {})["value"]["archivedAt"],
+            9,
+            "a host archive of the same row does not move its clock",
+        )
+
     def test_a_store_without_the_column_answers_that_the_host_took_no_flag(self) -> None:
         store(self.home, chain("gots-1"), archived=False)
         self.seed()
