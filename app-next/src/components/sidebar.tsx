@@ -1,6 +1,6 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
- * bots and stays one length whether you have 3 or 30. Under it: search, the five places with a live
+ * bots and stays one length whether you have 3 or 30. Under it: search, the six places with a live
  * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
  * the foot, above you, and never scrolls away. A phone gets the same thing minus the places, which
  * live in the row under its composer.
@@ -438,7 +438,7 @@ export function SidebarFrame({
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the five places, then Today or All. The hub and the menu board
+ * the screen opens it there), search, the six places, then Today or All. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({
@@ -671,6 +671,7 @@ const PEEK_ROWS: Record<Place, string[]> = {
   canvas: ["Family calendar", "Energy use", "Holiday packing"],
   research: ["Best e-bike for city trips, reading 14 sources"],
   meetings: ["Weekly team sync, 3 to-dos for you", "Tap Record to start"],
+  shelf: ["Local-first software, 42 min read", "Designing tools an agent can use"],
 }
 
 function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number }) {

@@ -32,6 +32,7 @@ import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { PreviewerScreen } from "@/components/previewer-screen"
+import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { Screen } from "@/components/screen-story"
@@ -51,6 +52,7 @@ import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
 import * as previewerStories from "@/components/redesign-screen-previewer.stories"
+import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
@@ -91,6 +93,7 @@ const BOARDS: Board[] = [
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
+  board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -200,6 +203,22 @@ const SAYS = new Map<string, Record<string, string>>([
       discard: "Discard changes?",
       file: "The app can’t show this kind of file.",
       failed: "Couldn’t reach Hermes’s host.",
+    },
+  ],
+  [
+    "shelf",
+    {
+      home: "Got some time?",
+      saving: "Save to Shelf",
+      chat: "Saved to Shelf",
+      item: "Why you saved it",
+      pick: "Hermes plugin guide",
+      shared: "Everyone",
+      ask: "Searched 7 · used 2",
+      reading: "It shows up on your shelf when it’s ready.",
+      failed: "Use your Chrome",
+      empty: "Save it once. Your bots read it and can answer from it.",
+      super: "Everyone’s shelf",
     },
   ],
 ])

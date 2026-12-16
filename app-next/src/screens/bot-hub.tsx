@@ -58,6 +58,7 @@ import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
 import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
+import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
 import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
@@ -152,7 +153,7 @@ function BotHub() {
   const page = PAGES.find((p) => p === head)
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
-  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
@@ -161,7 +162,8 @@ function BotHub() {
       page === "routines" ||
       page === "meetings" ||
       page === "research" ||
-      page === "canvas") &&
+      page === "canvas" ||
+      page === "shelf") &&
       Boolean(sub))
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
@@ -222,9 +224,11 @@ function BotHubFor({
    * The board a thread was opened from, Projects, Code, Routines or Meetings, so its Back steps back there and names it.
    * Good only while the step that left the board is the last one taken: any page but a thread clears it.
    */
-  const [fromBoard, setFromBoard] = useState<"Projects" | "Code" | "Routines" | "Meetings" | null>(
-    null,
-  )
+  const [fromBoard, setFromBoard] = useState<
+    "Projects" | "Code" | "Routines" | "Meetings" | "Shelf" | null
+  >(null)
+  /** Shelf's "Research more": the question, put in Research's box for you to start. */
+  const [researchFill, setResearchFill] = useState<{ words: string; at: number }>()
   const [boardSeenOn, setBoardSeenOn] = useState(page)
   if (boardSeenOn !== page) {
     setBoardSeenOn(page)
@@ -370,6 +374,7 @@ function BotHubFor({
       } else slidePage(() => void navigate(researchPath, { replace: true }), -1)
     },
     onProfile: () => go("profile"),
+    fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
   const canvasPage = useCanvasPlace(bot, {
@@ -386,6 +391,32 @@ function BotHubFor({
     },
     onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
     bots,
+  })
+  const shelfPath = botPath(bot.id, "shelf")
+  const shelfPage = useShelfPlace(bot, {
+    onScreen: page === "shelf",
+    open: page === "shelf" ? thread : undefined,
+    onOpen: (id) => {
+      if (id) {
+        boardPushed.current = true
+        slidePage(() => void navigate(`${shelfPath}/${encodeURIComponent(id)}`), 1)
+      } else if (boardPushed.current) {
+        boardPushed.current = false
+        slidePage(goBack, -1)
+      } else slidePage(() => void navigate(shelfPath, { replace: true }), -1)
+    },
+    onChat: (words) => {
+      setFromBoard("Shelf")
+      openThread("new", { quote: words })
+    },
+    onThread: (id) => {
+      setFromBoard("Shelf")
+      openThread(id)
+    },
+    onResearch: (words) => {
+      setResearchFill({ words, at: Date.now() })
+      go("research")
+    },
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   // Off a settings page by any way, the phone's back included, nothing is left to step back from.
@@ -572,7 +603,8 @@ function BotHubFor({
       page !== "routines" &&
       page !== "meetings" &&
       page !== "research" &&
-      page !== "canvas"
+      page !== "canvas" &&
+      page !== "shelf"
     )
       boardPushed.current = false
     landed.current?.()
@@ -623,18 +655,18 @@ function BotHubFor({
       bot={chat.bot}
       others={others}
       place={place}
-      lines={
-        threads.waiting
-          ? {
-              ...NO_LINES,
-              threads: {
-                line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
-                tone: "info",
-                dot: true,
-              },
-            }
-          : NO_LINES
-      }
+      lines={{
+        ...NO_LINES,
+        ...(threads.waiting && {
+          threads: {
+            line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
+            tone: "info" as const,
+            dot: true,
+          },
+        }),
+        // Known once Shelf has been open: it reads the host only while it shows.
+        ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
+      }}
       onGo={go}
       // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
       onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
@@ -653,13 +685,15 @@ function BotHubFor({
           page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
-          ((page === "meetings" || page === "research" || page === "canvas") && Boolean(thread)))
+          ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
+            Boolean(thread)))
       }
       noRow={
         isWorkshop(page) ||
         page === "settings" ||
         page === "profile" ||
-        ((page === "meetings" || page === "research" || page === "canvas") && Boolean(thread))
+        ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
+          Boolean(thread))
       }
       wide={
         page === "projects"
@@ -674,7 +708,9 @@ function BotHubFor({
                   ? researchPage.wide
                   : page === "canvas"
                     ? canvasPage.wide
-                    : undefined
+                    : page === "shelf"
+                      ? shelfPage.wide
+                      : undefined
       }
       aside={opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
@@ -703,6 +739,8 @@ function BotHubFor({
           meetingsPage.dock
         ) : page === "canvas" ? (
           canvasPage.dock
+        ) : page === "shelf" ? (
+          shelfPage.dock
         ) : undefined
       }
       rosterOpen={rosterOpen}
@@ -783,6 +821,7 @@ function BotHubFor({
           {page === "meetings" && meetingsPage.over}
           {page === "research" && researchPage.over}
           {page === "canvas" && canvasPage.over}
+          {page === "shelf" && shelfPage.over}
           {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
@@ -844,6 +883,8 @@ function BotHubFor({
         researchPage.body
       ) : page === "canvas" ? (
         canvasPage.body
+      ) : page === "shelf" ? (
+        shelfPage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}
