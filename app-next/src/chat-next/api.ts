@@ -386,7 +386,7 @@ export async function readTodos(
     }
   } catch (error) {
     // An abort or a host that can't be reached is no news; anything else is a broken answer.
-    if (!(error instanceof DOMException) && !(error instanceof TypeError))
+    if (!signal?.aborted && !(error instanceof DOMException) && !(error instanceof TypeError))
       console.warn("Couldn't read the to-do list", error)
     return undefined
   }
