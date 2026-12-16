@@ -10,6 +10,7 @@ import type { Bot } from "@/components/bots"
 import {
   AnswerLine,
   BotText,
+  CompactionLine,
   DayLine,
   MyBubble,
   StatusLine,
@@ -19,6 +20,7 @@ import {
 } from "@/components/chat-parts"
 import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
@@ -40,6 +42,7 @@ export function ChatLog({
   snap,
   onStart,
   onOlder,
+  onEarlier,
   onRetry,
   onResend,
   onRemove,
@@ -56,6 +59,8 @@ export function ChatLog({
   snap: ChatSnapshot
   onStart: (words: string) => void
   onOlder: () => void
+  /** Reads the rows a compaction archived. */
+  onEarlier: () => void
   onRetry: (request: string) => void
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
   onRemove: (id: string) => void
@@ -207,6 +212,25 @@ export function ChatLog({
       className="relative mx-auto flex max-w-[672px] flex-col gap-4"
     >
       <div ref={top} aria-hidden className="h-px" />
+      {snap.earlier && (
+        <div className="flex shrink-0 justify-center">
+          <Button
+            data-earlier
+            variant="ghost"
+            size="sm"
+            disabled={snap.earlier === "reading"}
+            onClick={onEarlier}
+          >
+            {snap.earlier === "reading" ? (
+              <Spinner className="size-4" />
+            ) : snap.earlier === "failed" ? (
+              "Couldn’t load earlier messages. Try again"
+            ) : (
+              "Earlier messages"
+            )}
+          </Button>
+        </div>
+      )}
       {snap.older && (
         <div
           data-loading-older
@@ -224,6 +248,8 @@ export function ChatLog({
         switch (row.k) {
           case "day":
             return <DayLine key={row.id} label={row.t} />
+          case "compaction":
+            return <CompactionLine key={row.id} />
           case "me":
             return (
               <MyBubble

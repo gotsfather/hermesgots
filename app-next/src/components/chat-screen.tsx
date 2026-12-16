@@ -10,6 +10,7 @@ import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
   BotText,
+  CompactionLine,
   DayLine,
   HandoffCard,
   MyBubble,
@@ -21,6 +22,7 @@ import {
 import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
 import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
+import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
@@ -40,13 +42,30 @@ const SUPER: Bot = {
   members: THREE,
 }
 
-export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botName?: string }) {
+export function ChatLog({
+  items,
+  botName = "Hermes",
+  earlier,
+}: {
+  items: ChatItem[]
+  botName?: string
+  earlier?: boolean
+}) {
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+      {earlier && (
+        <div className="flex shrink-0 justify-center">
+          <Button data-earlier variant="ghost" size="sm" type="button" onClick={noop}>
+            Earlier messages
+          </Button>
+        </div>
+      )}
       {items.map((x, i) => {
         switch (x.k) {
           case "day":
             return <DayLine key={i} label={x.t} news={x.news} />
+          case "compaction":
+            return <CompactionLine key={i} />
           case "me":
             return (
               <MyBubble
@@ -242,7 +261,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          {calls.wrap(<ChatLog items={items} botName={name} />)}
+          {calls.wrap(<ChatLog items={items} botName={name} earlier={seed.earlier} />)}
           {busy && seed.word && (
             <div className="mx-auto mt-4 max-w-[672px]">
               <StatusLine bot={bot} word={seed.word} />

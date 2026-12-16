@@ -22,6 +22,7 @@ export type ChatItem =
   | { k: "handoff"; bot: string; t: string; sub: string }
   | { k: "wait"; t: string }
   | { k: "answer"; t: string; deny?: boolean }
+  | { k: "compaction" }
 
 export type ChatStart =
   | "empty"
@@ -38,6 +39,7 @@ export type ChatStart =
   | "offline"
   | "actions"
   | "media"
+  | "compacted"
   | "super"
 
 export interface ChatSeed {
@@ -52,6 +54,8 @@ export interface ChatSeed {
   made?: string
   /** A command open whole beside the chat. */
   call?: Step
+  /** The host compacted the chat: the log offers its archived rows above them. */
+  earlier?: boolean
 }
 
 const past: ChatItem[] = [
@@ -255,6 +259,21 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           },
         ],
         made: "2 files",
+      }
+    case "compacted":
+      return {
+        earlier: true,
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Why is the photo backup slow?" },
+          {
+            k: "bot",
+            t: "The log shows uploads stalling near 2 MB/s. It’s the script’s upload cap.",
+          },
+          { k: "compaction" },
+          { k: "me", t: "Lift the cap" },
+          { k: "bot", t: "Done. Tonight’s run will use the full link." },
+        ],
       }
     case "busytype":
       return {

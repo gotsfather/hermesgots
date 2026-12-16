@@ -34,6 +34,8 @@ unlike its line here fails the tests.
   The command opens beside the chat, as a file does, in two parts: Command and Output. Under its title sits the working directory the call was given, or “Ran a command” when Hermes was given none.
 - **The whole command** · `call` · New in the app · desktop
   From 1024 px it is a panel at the right edge, with the chat still there to its left.
+- **Compacted chat** · `compacted` · Works today
+  Hermes compacted the conversation: Earlier messages sits above the log, a tap reads the archived turns back into the thread, and a Compaction divider marks where the context split.
 
 ### When Hermes needs you, or you need Hermes
 
@@ -74,11 +76,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - One tap opens the whole command beside the chat, in the Previewer's frame: a sheet on a phone, a 460 px panel from 1024 px. Its title is Terminal, with the working directory under it in mono, cut from the start when long; then Command and Output. Each part's heading counts its lines when there's more than one (“Command · 3 lines”, “Output · 30 lines”). The command is bold on the terminal's dark, and on a phone stops at 6 lines with Show all; the output is plain, each line numbered, and its exit code sits beside Output when it failed. A step keeps at most the last 400 lines of output: then the heading reads “Output · last 400 lines” and the lines aren't numbered, since the numbers would start mid-way. Opening a command closes a file open in the Previewer, and opening a file closes the command: one sheet at a time. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
+- On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it. The to-do pill then leaves the box. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
 
 ### Loading a chat
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
+- The host's compaction draws a Compaction divider between the messages either side of it.
 
 ### A reply, start to finish
 

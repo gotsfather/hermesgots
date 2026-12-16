@@ -58,6 +58,7 @@ import {
   SessionRow,
   SlotCard,
   ToolLine,
+  WorkAside,
   WorkSection,
   WorkingCard,
   type Act,
@@ -643,6 +644,17 @@ function FinishChoice({
   )
 }
 
+/** Whether a session has anything for the work panel to show: until it does, none is drawn. */
+const hasWork = (s: Session) =>
+  Boolean(
+    (s.plan && s.state === "plan") ||
+    s.todos.length ||
+    s.changes.length ||
+    s.helpers.length ||
+    s.pr ||
+    s.made.length,
+  )
+
 /** What a session has done so far, by section, as the panel beside the thread and the phone's sheet. */
 export function WorkPanel({
   session: s,
@@ -661,13 +673,6 @@ export function WorkPanel({
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
   const n = s.todos.length
-  const shown =
-    (s.plan && s.state === "plan") ||
-    n ||
-    s.changes.length ||
-    s.helpers.length ||
-    s.pr ||
-    s.made.length
   return (
     <div className="flex flex-col gap-3">
       {s.plan && s.state === "plan" && (
@@ -743,12 +748,6 @@ export function WorkPanel({
           rows={s.made.map(([t]) => ({ t, kind: "file" as const }))}
         />
       )}
-      {!shown && (
-        <WorkSection
-          name="Steps"
-          rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]}
-        />
-      )}
     </div>
   )
 }
@@ -802,7 +801,7 @@ function SessionPage({
           Finish
         </HeadAction>
       </header>
-      {phone && (
+      {phone && hasWork(s) && (
         <button
           type="button"
           aria-label="Open the work"
@@ -848,8 +847,9 @@ function SessionPage({
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(
-            "flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto",
-            phone ? "px-4 py-4" : "px-7 py-5",
+            "flex min-w-0 flex-col gap-3 overflow-y-auto",
+            phone ? "flex-1 px-4 py-4" : "px-7 py-5",
+            !phone && (hasWork(s) ? "flex-[1_1_736px]" : "flex-1"),
           )}
         >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
@@ -882,14 +882,8 @@ function SessionPage({
             )}
           </div>
         </div>
-        {!phone && (
-          <aside
-            aria-label="The work"
-            className={cn(
-              "shrink-0 overflow-y-auto border-l border-border p-4",
-              device === "tablet" ? "w-[300px]" : "w-[340px]",
-            )}
-          >
+        {!phone && hasWork(s) && (
+          <WorkAside device={device}>
             <WorkPanel
               session={s}
               onMerge={onMerge}
@@ -897,7 +891,7 @@ function SessionPage({
               onSay={onSay}
               onFile={onFile}
             />
-          </aside>
+          </WorkAside>
         )}
       </div>
     </div>

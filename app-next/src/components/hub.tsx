@@ -259,9 +259,7 @@ function WideHub({
   // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
   const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
-  const card = rosterOpen
-    ? (onFaceTap ?? onFaceHold)
-    : (onCard ?? onFaceHold ?? onFaceTap)
+  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
   return (
     <HubScope
       bot={bot}
@@ -313,6 +311,7 @@ function WideHub({
         dock={dock}
         head={head}
         wide={wide}
+        beside={Boolean(aside)}
         roster={rosterAnchor === "face" ? roster : undefined}
       >
         {children}
@@ -342,12 +341,18 @@ export function WideColumn({
   dock,
   head,
   wide,
+  beside,
   roster,
   children,
 }: {
   dock?: ReactNode
   head?: ReactNode
   wide?: "scroll" | "fill"
+  /**
+   * Something stands beside the column, such as a thread's work: the column then keeps to its own
+   * 720 px (672 and its gutters) and leaves the rest of the pane to it.
+   */
+  beside?: boolean
   /** Drawn under the Chat face, centered in the column, with its notch pointing up. */
   roster?: ReactNode
   children: ReactNode
@@ -355,7 +360,12 @@ export function WideColumn({
   const [top, headHeight] = useHeight()
   const under = head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : undefined
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-col",
+        beside ? "flex-[1_1_720px]" : "flex-1",
+      )}
+    >
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
           {head}

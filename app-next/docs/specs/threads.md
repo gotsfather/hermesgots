@@ -48,6 +48,10 @@ unlike its line here fails the tests.
   “This session is read-only.” with its reason, today’s card. Nothing can be sent, so there’s no box.
 - **Start one from the list** · `sending` · New in the app
   Write and send: today’s app-made chat runs, then Hermes’s own auto-title names it. Starting from the list is new layout.
+- **Start a code session** · `code` · New in the app
+  A new thread’s + offers Start a code session, which lists the host’s ready projects. A pick makes the thread a session in that project, and its first message starts it in its worktree, as Code’s box does.
+- **Work beside it** · `work` · New in the app · desktop
+  A thread outside a project, at work: its steps and sub-agents stand beside it in a coding session’s work panel, and the chat keeps its column. A phone draws no panel and keeps the to-do pill on the box.
 
 ## Rules
 
@@ -71,6 +75,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Later: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
 - Done: threads resolved or archived today, newest closed first. The five most recent show first, with Show more and Show less in both Threads and the sidebar.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
+
+### Starting a code session
+
+- A new thread's + sheet ends with Start a code session while nothing is sent, where the host's plugin offers `sessions` and `projects`. It lists the projects whose folders are ready, newest work first; with none it says so and offers Projects.
+- A pick keeps what you typed and staged. The bar reads New session over the project's name, the row under the + names it, and picking again changes it.
+- The first message makes the chat in that project, so the plugin's workspace route gives it its worktree and the thread opens as a session, with its work beside it.
+- Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.
 
 ### What All shows
 
@@ -100,7 +111,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
-- New in the app: the Today view, routines among threads, the Code pill, the pin band, selection in this list, the box at the bottom.
+- New in the app: the Today view, routines among threads, the Code pill, the pin band, selection in this list, the box at the bottom, starting a code session from a new thread.
 - Needs plugin work: naming the running tool on a list row. A hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
 - Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
 - No new plugin route is needed for anything tagged Works today or New in the app.

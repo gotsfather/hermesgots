@@ -202,6 +202,42 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
   )
 })
 
+test("a compaction divider stands only between drawn messages, once in a gap", () => {
+  const kindsOf = (turns) =>
+    chatRows({ turns, now: NOW })
+      .filter((row) => row.k !== "day")
+      .map((row) => row.k)
+  assert.deepEqual(
+    kindsOf([
+      turn({ user: "hello", parts: [{ kind: "text", text: "hi" }, { kind: "compaction" }] }),
+    ]),
+    ["me", "bot"],
+    "a trailing divider has nothing below it",
+  )
+  assert.deepEqual(
+    kindsOf([turn({ user: "", parts: [{ kind: "compaction" }, { kind: "text", text: "hi" }] })]),
+    ["bot"],
+    "a leading divider has nothing above it",
+  )
+  assert.deepEqual(
+    kindsOf([
+      turn({ user: "u1", parts: [{ kind: "text", text: "a1" }, { kind: "compaction" }] }),
+      turn({ user: "", parts: [{ kind: "compaction" }, { kind: "text", text: "a2" }] }),
+    ]),
+    ["me", "bot", "compaction", "bot"],
+    "two dividers in one gap draw one",
+  )
+  assert.deepEqual(
+    kindsOf([
+      turn({ user: "u1", parts: [{ kind: "text", text: "a1" }] }),
+      turn({ user: "", parts: [{ kind: "compaction" }, { kind: "text", text: "a2" }] }),
+      turn({ user: "u2", parts: [{ kind: "text", text: "a3" }] }),
+    ]),
+    ["me", "bot", "compaction", "bot", "me", "bot"],
+    "a divider between two drawn messages draws",
+  )
+})
+
 test("an answer stays when the transcript's whole-second turn replaces the live one", () => {
   const answers = [{ turn: 3, text: "You allowed it once" }]
   const lines = (at) =>

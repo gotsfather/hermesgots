@@ -7,8 +7,10 @@
 import {
   AtSignIcon,
   CameraIcon,
+  CodeXmlIcon,
   CopyIcon,
   FileIcon,
+  FolderIcon,
   ImageIcon,
   LayersIcon,
   SlashIcon,
@@ -19,6 +21,7 @@ import {
 import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
+import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
@@ -188,13 +191,18 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
-/** Camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
+/**
+ * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
+ * in a new thread whose host runs sessions, starting a code session in one of its projects.
+ */
 export function PlusSheet({
   botName,
   onClose,
   onFiles,
   onKey,
   anchor,
+  onCode,
+  project,
 }: {
   botName: string
   onClose?: () => void
@@ -204,6 +212,10 @@ export function PlusSheet({
   onKey?: (key: "/" | "@") => void
   /** The + button it opened from: wider screens open the menu beside it. */
   anchor?: RefObject<HTMLElement | null>
+  /** Start a code session: absent where this chat can't become one. */
+  onCode?: () => void
+  /** The project already picked for it. */
+  project?: string
 }) {
   const device = useDevice()
   const content = (
@@ -243,6 +255,9 @@ export function PlusSheet({
         end={<Key k="@" />}
         onClick={() => onKey?.("@")}
       />
+      {onCode && (
+        <SheetRow icon={CodeXmlIcon} title="Start a code session" sub={project} onClick={onCode} />
+      )}
     </>
   )
   if (device !== "phone" && anchor)
@@ -253,6 +268,65 @@ export function PlusSheet({
     )
   return (
     <BottomSheet label="Add to your message" onClose={onClose}>
+      {content}
+    </BottomSheet>
+  )
+}
+
+/**
+ * Start a code session's pick: the bot's projects that are ready, one row each. A pick makes the new
+ * thread a session in that project, and its first message starts it.
+ */
+export function ProjectSheet({
+  anchor,
+  projects,
+  failed,
+  onPick,
+  onProjects,
+  onClose,
+}: {
+  /** The + button the pick came from: wider screens open it beside that button too. */
+  anchor?: RefObject<HTMLElement | null>
+  /** Undefined while they are read. */
+  projects?: { id: string; name: string }[]
+  failed?: boolean
+  onPick: (project: { id: string; name: string }) => void
+  /** Opens Projects, where a project is made. */
+  onProjects?: () => void
+  onClose?: () => void
+}) {
+  const device = useDevice()
+  const content = (
+    <>
+      <p className="px-2 pb-1 font-semibold">Start a code session</p>
+      {projects?.length ? (
+        projects.map((p) => (
+          <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
+        ))
+      ) : projects || failed ? (
+        <>
+          <p className="px-2 py-3 text-sm text-muted-foreground">
+            {failed && !projects
+              ? "Couldn’t read this bot’s projects."
+              : "Projects show here once one is ready."}
+          </p>
+          {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
+        </>
+      ) : (
+        <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+          <Spinner className="size-4" /> Reading projects…
+        </p>
+      )}
+    </>
+  )
+  if (device !== "phone" && anchor)
+    return (
+      <AnchorDialog label="Start a code session" anchor={anchor} onClose={onClose}>
+        {content}
+      </AnchorDialog>
+    )
+  return (
+    <BottomSheet label="Start a code session" onClose={onClose}>
       {content}
     </BottomSheet>
   )

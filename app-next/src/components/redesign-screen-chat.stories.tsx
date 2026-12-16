@@ -156,6 +156,16 @@ export const Media: Story = {
   ),
 }
 
+export const Compacted: Story = {
+  name: "Compacted chat",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="compacted" />
+    </Screen>
+  ),
+}
+
 export const Super: Story = {
   name: "The super agent",
   tags: ["future"],
