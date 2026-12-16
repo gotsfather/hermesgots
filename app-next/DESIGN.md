@@ -141,7 +141,7 @@ spacing:
   touch: 44px
   field: 48px
   float: 48px
-  face-button: 56px
+  face-button: 70px
   row: 56px
   header-fade: 92px
   rail: 80px
@@ -509,11 +509,25 @@ The tags live in `src/components/facts.ts`, and `FactTag` draws them.
 
 ## Colors
 
-The palette is Catppuccin's (https://catppuccin.com/palette/): Latte in the light and Mocha in the
-dark, with one green accent and the bots' own colours. **Light and dark use the
+A **theme** picks the palette the app draws with, and a **mode** (light, dark or system) picks
+which half of it. Settings › Appearance chooses both; AMOLED is the default theme.
+
+**Catppuccin** (https://catppuccin.com/palette/) is the first theme: Latte in the light and Mocha in
+the dark, with one green accent and the bots' own colours. **Light and dark use the
 same token names**: a screen reads `{colors.background}`, `{colors.card}`, `{colors.foreground}` and
-the rest, and the mode swaps the values in `src/index.css`. The values listed above are the light
-ones. A colour written as a literal instead of a token is a bug that shows only in the dark.
+the rest, and the theme and mode swap the values in `src/index.css`. The values listed above are
+Catppuccin's light ones. A colour written as a literal instead of a token is a bug that shows only
+in the dark.
+
+**AMOLED** is the second theme: it keeps Catppuccin's accents and tones and moves the neutral
+surfaces to pure white in the light and pure black in the dark. In the light `background`, `card`
+and `popover` are `oklch(1 0 0)`, `foreground` is `oklch(0.145 0 0)`, `muted` is `oklch(0.955 0 0)`,
+`muted-foreground` is `oklch(0.44 0 0)`, `border` is `oklch(0.88 0 0)` and `input` is
+`oklch(0.82 0 0)`. In the dark `background` is `oklch(0 0 0)`, `card` and `popover` are
+`oklch(0.145 0 0)`, `foreground` is `oklch(0.985 0 0)`, `muted` is `oklch(0.2 0 0)`,
+`muted-foreground` is `oklch(0.78 0 0)`, `border` is white at 12% and `input` is white at 18%. A
+device applies the theme as `data-theme` on the root element, so the cards' previews can show
+either palette beside the one in use.
 
 - **Background, card and popover:** the page, what is grouped on it, and what opens over both. Each
   has its own ink (`{colors.card-foreground}`, `{colors.popover-foreground}`), so text never borrows
@@ -578,7 +592,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar starts docked open at 320px.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 80px down.
+  runs under them. A chat starts 94px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -711,8 +725,9 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
 
 ### Header, face button and Roster
 
-The header is three floating buttons: the face (56px with a 48px coin) in the middle, the menu and
-search (48px) at the sides. Tap the face for the bot's profile. Hold it, or press the menu key, for
+The header is three floating buttons: the face (70px with a 60px coin) in the middle, the menu and
+search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
+grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
 the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See

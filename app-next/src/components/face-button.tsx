@@ -56,7 +56,7 @@ export function FaceButton({
       aria-haspopup="dialog"
       aria-expanded={!!open}
       className={cn(
-        "relative inline-flex size-14 shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+        "relative inline-flex size-[70px] shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
         open && "scale-105",
         className,
       )}
@@ -94,10 +94,14 @@ export function FaceButton({
       }}
     >
       <span data-bot-face className="inline-flex">
-        <CoinFace coin={bot} state={faceState(bot)} size={48} />
+        <CoinFace coin={bot} state={faceState(bot)} size={60} />
       </span>
-      <HoldRing holding={pressed || !!holding} className="-inset-0.5" />
-      <StatusDot presence={bot.presence} className="absolute right-0.5 bottom-0.5" />
+      <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />
+      <StatusDot
+        presence={bot.presence}
+        size={15}
+        className="absolute right-[2.5px] bottom-[2.5px]"
+      />
       <CountBadge count={others} className="absolute -top-1 -right-1" />
     </button>
   )

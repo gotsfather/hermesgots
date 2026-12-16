@@ -19,13 +19,15 @@ import {
   LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
+  PaletteIcon,
   SendIcon,
   SlidersHorizontalIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 
+import { AppearanceSettings } from "@/components/appearance-settings"
 import { FloatButton } from "@/components/float-button"
 import { BackButton, HomeTitle } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -50,9 +52,11 @@ import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-t
 import { signOut, useSyncState } from "@/lib/sync"
 import type { SettingsSectionId } from "@/lib/settings-sections"
 import { tell } from "@/lib/tell"
+import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
+  appearance: "Appearance",
   notifications: "Notifications",
 }
 
@@ -74,6 +78,7 @@ export function SettingsList({
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
   const user = useUser()
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
   const rows = [
@@ -82,6 +87,12 @@ export function SettingsList({
       icon: CircleUserRoundIcon,
       title: "Account",
       sub: user ?? "Signed in",
+    },
+    {
+      id: "appearance" as const,
+      icon: PaletteIcon,
+      title: "Appearance",
+      sub: themeLabel(theme),
     },
     ...(pushAvailable() && info
       ? [
@@ -180,6 +191,8 @@ export function SettingsPage({
         <NotificationsSettings />
       ) : section === "account" ? (
         <AccountSettings />
+      ) : section === "appearance" ? (
+        <AppearanceSettings />
       ) : (
         <SettingsList onOpen={onOpen} />
       )}
