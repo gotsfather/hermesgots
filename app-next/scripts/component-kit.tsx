@@ -47,6 +47,13 @@ export async function click(element: Element | null) {
   await settle()
 }
 
+/** Waits for an effect or network answer to make `ok` true, or fails with `words`. */
+export async function until(ok: () => boolean, words: string) {
+  for (let i = 0; i < 100 && !ok(); i += 1)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+  assert.ok(ok(), words)
+}
+
 /** A finger going down on a control, as a touch device sends it: what a held press starts from. */
 export async function pressDown(element: Element | null | undefined) {
   assert.ok(element, "the control is on screen")

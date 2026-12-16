@@ -33,9 +33,11 @@ import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
+import { fileNameOf } from "@/lib/media-kind"
+import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { randomId } from "@/lib/utils"
-import type { SentFile } from "@/chat-next/fold"
+import type { SentFile, Turn } from "@/chat-next/fold"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
@@ -265,9 +267,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       return true
     },
   })
-  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? []), [snap?.turns])
+  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
+    if (at >= 0) preview.open(sentFiles, at)
+  }
+  /** Opens a reply's MEDIA file in the same Previewer, over the chat's files. */
+  const openMedia = (path: string) => {
+    const at = sentFiles.findIndex((one) => one.path === path)
     if (at >= 0) preview.open(sentFiles, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
@@ -635,6 +642,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           }
           openAgent={agent?.session}
           onOpenFile={openFile}
+          onOpenMedia={openMedia}
+          host={host}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
               if (!took) tell("Couldn’t remove that message. Try again.")
@@ -700,24 +709,44 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
 }
 
-/** The files you sent in this chat that the host keeps, oldest first: the Previewer's Same chat. */
-function chatFiles(turns: { at?: number; files?: SentFile[] }[]): HostFile[] {
-  return turns.flatMap((turn) =>
-    (turn.files ?? []).flatMap((file) =>
-      file.path && !file.host
-        ? [
-            {
-              path: file.path,
-              name: file.name,
-              type: file.type,
-              size: file.size,
-              from: "You",
-              ...(turn.at ? { at: turn.at } : {}),
-            },
-          ]
-        : [],
-    ),
-  )
+/**
+ * The files in this chat that the host keeps, oldest first: the Previewer's Same chat. That is
+ * every file you sent and every file a reply named with a `MEDIA:` tag, once each by path.
+ */
+function chatFiles(turns: Turn[], botName: string): HostFile[] {
+  const files: HostFile[] = []
+  const seen = new Set<string>()
+  const add = (file: HostFile) => {
+    if (!file.path || seen.has(file.path)) return
+    seen.add(file.path)
+    files.push(file)
+  }
+  for (const turn of turns) {
+    for (const file of turn.files ?? [])
+      if (file.path && !file.host)
+        add({
+          path: file.path,
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          from: "You",
+          ...(turn.at ? { at: turn.at } : {}),
+        })
+    for (const part of turn.parts) {
+      if (part.kind !== "text") continue
+      for (const parsed of mediaImages(part.text)) {
+        if (parsed.kind !== "media") continue
+        for (const path of parsed.paths)
+          add({
+            path,
+            name: fileNameOf(path),
+            from: botName,
+            ...(turn.at ? { at: turn.at } : {}),
+          })
+      }
+    }
+  }
+  return files
 }
 
 const noSubscribe = () => () => {}

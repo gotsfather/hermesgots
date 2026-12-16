@@ -24,6 +24,7 @@ import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
@@ -47,6 +48,8 @@ export function ChatLog({
   onAgent,
   openAgent,
   onOpenFile,
+  onOpenMedia,
+  host,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -66,6 +69,10 @@ export function ChatLog({
   openAgent?: string
   /** Opens a file a message carried, one the host saved, in the Previewer. */
   onOpenFile?: (file: SentFile) => void
+  /** Opens one of a reply's MEDIA files in the Previewer. */
+  onOpenMedia?: (path: string) => void
+  /** The bot's host, which signs the files a reply names. */
+  host?: HostConnection
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const rows = useMemo(
@@ -239,7 +246,9 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? () => onHoldReply(row.t) : undefined}
+                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                host={host}
+                onOpenMedia={onOpenMedia}
               />
             )
           case "work":
