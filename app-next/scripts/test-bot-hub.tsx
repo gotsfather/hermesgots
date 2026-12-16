@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
@@ -13,7 +13,8 @@ import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
 import { DeviceProvider } from "@/components/responsive"
-import { ThreadSideList } from "@/components/sidebar"
+import { ALL, TODAY } from "@/components/menu-data"
+import { ThreadGroups, ThreadSideList } from "@/components/sidebar"
 import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
@@ -570,6 +571,90 @@ test("Done shows five recent rows and toggles the rest on Threads and the sideba
     assert.match(done(), /Done row 1/, "Show more reveals the oldest")
     await click(toggle("Show less"))
     assert.doesNotMatch(done(), /Done row 1/, "Show less folds it back")
+  })
+})
+
+test("a row archived in the prototype leads Done and keeps the recent five", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const row = find('button[aria-label^="Chat, Letter from the dentist"]')
+      assert.ok(row, "the row is in Idle")
+      await act(async () => {
+        row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done(), /Letter from the dentist/, "the newly archived row shows in Done")
+      assert.ok(
+        done().indexOf("Letter from the dentist") < done().indexOf("Tidy the changelog"),
+        "the newly archived row leads Done",
+      )
+      assert.doesNotMatch(done(), /Old invoice/, "Done still shows only the recent five")
+    },
+  )
+})
+
+test("Show more folds back when Today is left and reopened on the sidebar", async () => {
+  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `done${i + 1}`,
+    kind: "chat",
+    title: `Done row ${i + 1}`,
+    line: "",
+    when: "",
+    day: 0,
+    archived: true,
+    closedDay: 0,
+    closedAt: 1_000 + i,
+  }))
+  function ViewHarness() {
+    const [view, setView] = useState<"today" | "all">("today")
+    return (
+      <>
+        <button type="button" onClick={() => setView(view === "today" ? "all" : "today")}>
+          Switch view
+        </button>
+        <ThreadSideList rows={rows} view={view} onOpen={() => undefined} />
+      </>
+    )
+  }
+  await mount(<ViewHarness />, async () => {
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done row 1/)
+    await click(toggle("Switch view"))
+    await click(toggle("Switch view"))
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.doesNotMatch(done(), /Done row 1/, "returning to Today folds the extra Done rows")
+    assert.ok(toggle("Show more"), "with Show more offered again")
+  })
+
+  function GroupsHarness() {
+    const [all, setAll] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setAll(!all)}>
+          Switch groups
+        </button>
+        <ThreadGroups groups={all ? ALL : TODAY} />
+      </>
+    )
+  }
+  await mount(<GroupsHarness />, async () => {
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Old invoice/)
+    await click(toggle("Switch groups"))
+    await click(toggle("Switch groups"))
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.doesNotMatch(done(), /Old invoice/, "returning to Today folds the extra Done rows")
+    assert.ok(toggle("Show more"), "with Show more offered again")
   })
 })
 

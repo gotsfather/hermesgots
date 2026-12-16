@@ -140,6 +140,7 @@ export const THREADS: Thread[] = [
     when: "13:50",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 40 * 60_000,
     state: "resolved",
     project: "hermesgots",
   },
@@ -151,6 +152,7 @@ export const THREADS: Thread[] = [
     when: "13:40",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 50 * 60_000,
     archived: true,
   },
   {
@@ -161,6 +163,7 @@ export const THREADS: Thread[] = [
     when: "13:10",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 80 * 60_000,
     state: "resolved",
     project: "hermesgots",
   },
@@ -172,6 +175,7 @@ export const THREADS: Thread[] = [
     when: "12:40",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 110 * 60_000,
     archived: true,
   },
   {
@@ -182,6 +186,7 @@ export const THREADS: Thread[] = [
     when: "11:55",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 155 * 60_000,
     archived: true,
   },
   {
@@ -192,6 +197,7 @@ export const THREADS: Thread[] = [
     when: "10:20",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 250 * 60_000,
     archived: true,
   },
   {

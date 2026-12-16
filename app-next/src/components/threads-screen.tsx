@@ -515,11 +515,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       archive: (ids, archived) => {
         change(
           ids,
-          archived ? { archived, pinned: false, closedDay: 0 } : { archived, closedDay: undefined },
+          archived
+            ? { archived, pinned: false, closedDay: 0, closedAt: Date.now() }
+            : { archived, closedDay: undefined, closedAt: undefined },
         )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0 }),
+      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0, closedAt: Date.now() }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })

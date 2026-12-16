@@ -210,7 +210,12 @@ export function ThreadGroups({
   groups: SideGroup[]
   superAgent?: boolean
 }) {
+  const [seenGroups, setSeenGroups] = useState(groups)
   const [allDone, setAllDone] = useState(false)
+  if (seenGroups !== groups) {
+    setSeenGroups(groups)
+    setAllDone(false)
+  }
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g) => {
@@ -302,7 +307,12 @@ export function ThreadSideList({
   onLater?: (r: LaterRow) => void
 }) {
   const { live, need, working, idle, done } = todayGroups(rows)
+  const [seenView, setSeenView] = useState(view)
   const [allDone, setAllDone] = useState(false)
+  if (seenView !== view) {
+    setSeenView(view)
+    setAllDone(false)
+  }
   // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
     recent
