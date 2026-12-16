@@ -101,6 +101,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The New session screen folds into the box at the bottom of the home.
+- A new thread starts one too: its + sheet's Start a code session picks the project, and its first message starts the session there (see Threads).
 
 ### Where tasks fit
 

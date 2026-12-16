@@ -27,7 +27,8 @@ import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
-import { AskOnce, BottomSheet, SheetRow } from "./sheets"
+import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
+import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, pillFilter, threadGroups, type Pill, type Thread } from "./threads-data"
 
@@ -43,6 +44,7 @@ export type ThreadsStart =
   | "resolved"
   | "readonly"
   | "sending"
+  | "code"
 
 const hermes = BOTS[0]
 
@@ -95,7 +97,13 @@ export function useThreadsList({
   /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
   const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
   const [renaming, setRenaming] = useState("")
-  const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
+  const [text, setText] = useState(
+    start === "sending"
+      ? "Find a plumber for the dripping tap"
+      : start === "code"
+        ? "Make the drawer slide smoother"
+        : "",
+  )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
     if (!said) return
@@ -429,6 +437,8 @@ export function ThreadsScreen({ start = "list" }: { start?: ThreadsStart }) {
         ? "router"
         : "",
   )
+  // A new thread's + offers Start a code session, which lists the projects ready on the host.
+  const [coding, setCoding] = useState(start === "code")
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
@@ -483,7 +493,17 @@ export function ThreadsScreen({ start = "list" }: { start?: ThreadsStart }) {
       place="threads"
       waiting={list.waiting}
       dock={list.dock}
-      over={list.over}
+      over={
+        coding ? (
+          <ProjectSheet
+            projects={HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))}
+            onPick={() => setCoding(false)}
+            onClose={() => setCoding(false)}
+          />
+        ) : (
+          list.over
+        )
+      }
       onSearch={list.search}
     >
       {list.body}
