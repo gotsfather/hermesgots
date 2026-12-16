@@ -13,6 +13,8 @@ import { ModePill } from "@/components/code-parts"
 import type { Mode } from "@/components/code-data"
 import { HubScope } from "@/components/hub-scope"
 import { PickMenu } from "@/components/pick-menu"
+import { pickMarks, pickToken } from "@/chat-next/pick-token"
+import { usePicks } from "@/screens/use-picks"
 import { click, find, mount, settle } from "./component-kit"
 
 /** The box and its controls' widths, since jsdom has no layout to measure them. */
@@ -28,10 +30,11 @@ function withLayout(box: number) {
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     const words = this.tagName === "SPAN" ? (this.textContent?.trim() ?? "") : ""
     const stacked = this.closest("form")?.classList.contains("flex-wrap") ?? false
+    const boxed = this.getAttribute("data-slot") === "composer-field"
     const width =
       this.tagName === "FORM"
         ? box
-        : this.tagName === "TEXTAREA"
+        : this.tagName === "TEXTAREA" || boxed
           ? stacked
             ? box
             : 170
@@ -45,7 +48,7 @@ function withLayout(box: number) {
               : 44
     const height = this.tagName === "FORM" ? (stacked ? 88 : 44) : 44
     const top =
-      this.tagName === "TEXTAREA"
+      this.tagName === "TEXTAREA" || boxed
         ? 4
         : this.tagName === "BUTTON" || this.tagName === "SPAN"
           ? stacked
@@ -53,7 +56,7 @@ function withLayout(box: number) {
             : 4
           : 0
     const left =
-      this.tagName === "TEXTAREA"
+      this.tagName === "TEXTAREA" || boxed
         ? stacked
           ? 4
           : 121
@@ -165,13 +168,14 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
     await mount(<Box />, async () => {
       const form = () => find("form") as HTMLFormElement
       const field = find("form textarea") as HTMLTextAreaElement
+      const line = () => find('[data-slot="composer-field"]') as HTMLElement
       field.focus()
       assert.equal(document.activeElement, field)
-      assert.ok(!field.classList.contains("order-first"), "short words sit beside the controls")
+      assert.ok(!line().classList.contains("order-first"), "short words sit beside the controls")
       await type("x".repeat(30))
       assert.ok(form().classList.contains("flex-wrap"), "the row wraps")
-      assert.ok(field.classList.contains("order-first"), "long words take the line above")
-      assert.ok(field.classList.contains("w-full"), "and grow across it")
+      assert.ok(line().classList.contains("order-first"), "long words take the line above")
+      assert.ok(line().classList.contains("w-full"), "and grow across it")
       assert.equal(find("form textarea"), field, "the textarea is not remounted")
       assert.equal(document.activeElement, field, "and keeps focus")
       const end = form().lastElementChild as HTMLElement
@@ -182,7 +186,7 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
         "the mode pill stays below",
       )
       await type("short")
-      assert.ok(!field.classList.contains("order-first"), "short words return beside the controls")
+      assert.ok(!line().classList.contains("order-first"), "short words return beside the controls")
       assert.equal(find("form textarea"), field, "the same field returns inline")
       assert.equal(document.activeElement, field, "and keeps focus there too")
     })
@@ -195,13 +199,13 @@ test("the wrapped words sit tight above the controls row", async () => {
   const back = withLayout(360)
   try {
     await mount(<Box />, async () => {
-      const field = find("form textarea") as HTMLTextAreaElement
+      const line = () => find('[data-slot="composer-field"]') as HTMLElement
       await type("x".repeat(30))
-      assert.ok(field.classList.contains("order-first"))
-      assert.ok(field.classList.contains("pb-0.5"), "the words sit close above the controls")
-      assert.ok(!field.classList.contains("py-2.5"), "no extra room under the last line")
+      assert.ok(line().classList.contains("order-first"))
+      assert.ok(line().classList.contains("pb-0.5"), "the words sit close above the controls")
+      assert.ok(!line().classList.contains("py-2.5"), "no extra room under the last line")
       await type("short")
-      assert.ok(field.classList.contains("py-2.5"), "inline words keep the box centred")
+      assert.ok(line().classList.contains("py-2.5"), "inline words keep the box centred")
     })
   } finally {
     back()
@@ -213,9 +217,10 @@ test("a line break keeps the words above the controls", async () => {
   try {
     await mount(<Box />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
+      const line = find('[data-slot="composer-field"]') as HTMLElement
       field.focus()
       await type("a\nb")
-      assert.ok(field.classList.contains("order-first"))
+      assert.ok(line.classList.contains("order-first"))
       assert.equal(find("form textarea"), field)
       assert.equal(document.activeElement, field)
     })
@@ -229,8 +234,9 @@ test("a control that changes width lets words that now fit return beside it", as
   try {
     await mount(<ModeBox start={"x".repeat(20)} mode="edits" />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
+      const line = () => find('[data-slot="composer-field"]') as HTMLElement
       field.focus()
-      assert.ok(field.classList.contains("order-first"), "the wider mode pill leaves less room")
+      assert.ok(line().classList.contains("order-first"), "the wider mode pill leaves less room")
       await click(
         [...document.querySelectorAll("button")].find((b) => b.textContent === "switch mode") ??
           null,
@@ -238,7 +244,7 @@ test("a control that changes width lets words that now fit return beside it", as
       await act(async () => reportResize())
       await settle()
       assert.ok(
-        !field.classList.contains("order-first"),
+        !line().classList.contains("order-first"),
         "the narrower pill gives the words their room back",
       )
       assert.equal(document.activeElement, field)
@@ -271,13 +277,14 @@ test("the move to the line above animates the box and controls, unless motion is
     await mount(<Box />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
       const form = find("form") as HTMLFormElement
+      const line = () => find('[data-slot="composer-field"]') as HTMLElement
       await type("x".repeat(30))
-      assert.ok(field.classList.contains("order-first"))
+      assert.ok(line().classList.contains("order-first"))
       assert.equal(anim.calls.length, 5, "the box, the field and its three controls animate")
       const formCall = anim.calls.find((one) => one.el === form)
       assert.equal(formCall?.frames[0].height, "44px", "the box starts at its old height")
       assert.equal(formCall?.frames[1].height, "88px", "and ends at its new one")
-      const fieldCall = anim.calls.find((one) => one.el === field)
+      const fieldCall = anim.calls.find((one) => one.el === line())
       assert.equal(fieldCall?.frames[0].width, "170px", "the field starts in its room")
       assert.equal(fieldCall?.frames[1].width, "360px", "and grows across the box")
       assert.equal(fieldCall?.frames[0].transform, "translate(117px, 0px)", "and slides home")
@@ -291,7 +298,8 @@ test("the move to the line above animates the box and controls, unless motion is
       anim.calls.length = 0
       await type("short")
       assert.equal(anim.calls.length, 0, "reduced motion snaps without animating")
-      assert.ok(!field.classList.contains("order-first"))
+      assert.ok(!line().classList.contains("order-first"))
+      assert.equal(find("form textarea"), field)
     })
   } finally {
     if (wasReduced === undefined)
@@ -335,7 +343,7 @@ test("the mic stays beside the send or stop button", async () => {
   )
 })
 
-test("every row the composer's picker detects wears the bot's accent", async () => {
+test("the picker's rows stay plain while a matched token is accented in the field", async () => {
   await mount(
     <HubScope bot={BOTS[0]}>
       <PickMenu
@@ -351,10 +359,129 @@ test("every row the composer's picker detects wears the bot's accent", async () 
       const rows = [...document.querySelectorAll('[role="option"]')]
       assert.equal(rows.length, 2)
       for (const row of rows) {
-        const name = row.querySelector(".font-semibold")
-        assert.ok(name, "a row's name is semibold")
-        assert.ok(name.classList.contains("text-(--hub-fg)"), "and wears the bot's accent")
+        const name = row.querySelector(".font-medium")
+        assert.ok(name, "a row's name is plain")
+        assert.ok(!name.classList.contains("text-(--hub-fg)"), "and carries no accent")
       }
     },
   )
+})
+
+test("matched tokens are accented in the field while normal words stay plain", async () => {
+  const value = "run /plan and ask @Scout now"
+  const marks = [
+    { start: value.indexOf("/plan"), end: value.indexOf("/plan") + "/plan".length },
+    { start: value.indexOf("@Scout"), end: value.indexOf("@Scout") + "@Scout".length },
+  ]
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value={value} marks={marks} />
+    </HubScope>,
+    async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      assert.ok(field.classList.contains("text-transparent"), "the typed words sit under the mirror")
+      assert.ok(field.classList.contains("caret-foreground"), "the caret stays visible")
+      const mirror = find('[data-slot="composer-marks"]')
+      assert.equal(mirror?.getAttribute("aria-hidden"), "true", "the mirror is not read twice")
+      assert.equal(mirror?.textContent, value, "the mirror holds every typed word")
+      const picks = [...mirror!.querySelectorAll("[data-pick]")]
+      assert.deepEqual(
+        picks.map((one) => one.textContent),
+        ["/plan", "@Scout"],
+        "only the matched token is marked",
+      )
+      for (const one of picks)
+        assert.ok(one.classList.contains("text-(--hub-fg)"), "and wears the bot's accent")
+    },
+  )
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="just words" />
+    </HubScope>,
+    async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      assert.equal(find('[data-slot="composer-marks"]'), null, "plain words need no mirror")
+      assert.ok(!field.classList.contains("text-transparent"), "and keep the field's own text")
+    },
+  )
+})
+
+test("the mirror opens at the field's scroll when its marks arrive late", async () => {
+  function LateMarks() {
+    const [marked, setMarked] = useState(false)
+    return (
+      <div>
+        <button type="button" id="mark" onClick={() => setMarked(true)}>
+          mark
+        </button>
+        <Composer
+          botName="Hermes"
+          value={"line\n".repeat(12)}
+          marks={marked ? [{ start: 0, end: 4 }] : []}
+        />
+      </div>
+    )
+  }
+  await mount(<LateMarks />, async () => {
+    const field = find("form textarea") as HTMLTextAreaElement
+    field.scrollTop = 60
+    field.dispatchEvent(new Event("scroll", { bubbles: true }))
+    await settle()
+    assert.equal(find('[data-slot="composer-marks"]'), null)
+    await click(find("#mark"))
+    const mirror = find('[data-slot="composer-marks"]') as HTMLElement | null
+    assert.ok(mirror, "the mirror mounts once marks arrive")
+    assert.equal(mirror?.scrollTop, 60, "and starts where the field is scrolled to")
+  })
+})
+
+test("a switched bot's skills replace the ones read for the first bot", async () => {
+  const realFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/skills")) {
+      calls += 1
+      const name = calls === 1 ? "alpha" : "beta"
+      return new Response(
+        JSON.stringify({ data: [{ name, description: "done", enabled: true }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }
+    return new Response(JSON.stringify({}), { status: 200 })
+  }) as typeof fetch
+  function Probe() {
+    const [botId, setBotId] = useState("p1")
+    const [text, setText] = useState("/")
+    const { skillNames } = usePicks(botId, { server: "https://h.invalid", key: "k" }, pickToken(text))
+    const marks = pickMarks(text, skillNames, [])
+    return (
+      <div>
+        <button type="button" id="switch" onClick={() => setBotId("p2")}>
+          switch
+        </button>
+        <button type="button" id="type" onClick={() => setText("/beta now")}>
+          type
+        </button>
+        <span id="names">{skillNames.join(",")}</span>
+        <span id="marks">{JSON.stringify(marks)}</span>
+      </div>
+    )
+  }
+  try {
+    await mount(<Probe />, async () => {
+      await settle()
+      assert.equal(find("#names")?.textContent, "alpha")
+      await click(find("#switch"))
+      await settle()
+      assert.equal(find("#names")?.textContent, "beta", "the new bot's skills replace the old")
+      assert.equal(calls, 2, "the new bot's skills are read once")
+      await click(find("#type"))
+      await settle()
+      assert.match(find("#marks")?.textContent ?? "", /"start":0,"end":5/)
+      assert.match(find("#marks")?.textContent ?? "", /"kind":"skill"/)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })

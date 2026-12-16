@@ -36,3 +36,54 @@ export function ranked<T extends { name: string; sub?: string }>(items: T[], que
   )
   return [...starts, ...holds]
 }
+
+/** One matched `/skill` or `@reference` in the words the user is typing. */
+export interface PickMark {
+  start: number
+  end: number
+  kind: "skill" | "mention"
+}
+
+/** Characters that may follow a matched name: whitespace or punctuation, never another word letter. */
+const AFTER_NAME = /[\s.,;:!?)\]}'"”’]/
+
+/**
+ * The `/skill` names the bot can run and the `@reference` names it was pointed at, with where they
+ * sit in the composer's text. A sign starts a match only at a word boundary, as `pickToken` does,
+ * so `and/or`, `https://…` and an email address stay plain words.
+ */
+export function pickMarks(
+  text: string,
+  skills: string[] = [],
+  mentions: string[] = [],
+): PickMark[] {
+  if (!text) return []
+  const skillNames = [...new Set(skills.filter(Boolean))].sort((a, b) => b.length - a.length)
+  const mentionNames = [...new Set(mentions.filter(Boolean))].sort((a, b) => b.length - a.length)
+  const ends = (at: number) => at === text.length || AFTER_NAME.test(text[at])
+  const marks: PickMark[] = []
+  for (let i = 0; i < text.length; i += 1) {
+    const sign = text[i]
+    if ((sign !== "/" && sign !== "@") || (i > 0 && !/\s/.test(text[i - 1]))) continue
+    const start = i + 1
+    if (sign === "/") {
+      const found = skillNames.find((name) => {
+        const slice = text.slice(start, start + name.length)
+        return slice.toLowerCase() === name.toLowerCase() && ends(start + name.length)
+      })
+      if (found) {
+        marks.push({ start: i, end: start + found.length, kind: "skill" })
+        i = start + found.length - 1
+      }
+    } else {
+      const found = mentionNames.find(
+        (name) => text.startsWith(name, start) && ends(start + name.length),
+      )
+      if (found) {
+        marks.push({ start: i, end: start + found.length, kind: "mention" })
+        i = start + found.length - 1
+      }
+    }
+  }
+  return marks
+}

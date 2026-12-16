@@ -430,21 +430,72 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.ok(menu, "the menu opens")
     assert.match(menu?.textContent ?? "", /planPlans the work first/)
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
-    const skillName = [...menu!.querySelectorAll('[role="option"] span')].find(
-      (one) => one.textContent === "plan",
-    )
-    assert.ok(skillName?.classList.contains("font-semibold"), "a detected skill's name is semibold")
-    assert.ok(skillName?.classList.contains("text-(--hub-fg)"), "and carries the bot's accent")
     await click(button("planPlans the work first"))
-    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "/plan ")
+    const field = find("form textarea") as HTMLTextAreaElement
+    assert.equal(field.value, "/plan ")
+    const marked = find('[data-slot="composer-marks"] [data-pick]')
+    assert.equal(marked?.textContent, "/plan", "the picked skill is accented in the field")
+    assert.ok(marked?.classList.contains("text-(--hub-fg)"), "with the bot's accent")
+    assert.ok(field.classList.contains("text-transparent"), "and the field draws the marked words")
     await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+    await type("run /plan and /nope now")
+    await settle()
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-slot="composer-marks"] [data-pick]')].map(
+        (one) => one.textContent,
+      ),
+      ["/plan"],
+      "only the matched skill is accented, not the rest of the words",
+    )
     await type("/")
     await settle()
     assert.ok(find('[aria-label="Skills and commands"]'), "a / opens it again")
+    assert.equal(find('[data-slot="composer-marks"]'), null, "an unmatched token is plain")
     await type("")
     await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "taking the / out closes it")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a picked @ thread is accented in the message text", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "home",
+    profileId: "p1",
+    hermesSessionId: "gots-home",
+    title: "Home",
+    createdAt: 1,
+    updatedAt: 3,
+    changedAt: 1,
+  })
+  await db.conversations.put({
+    id: "car",
+    profileId: "p1",
+    hermesSessionId: "gots-car",
+    title: "Car insurance renewal",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  host()
+  await mount(screen, async () => {
+    await settle()
+    await type("ask @")
+    await settle()
+    const option = () =>
+      [...document.querySelectorAll('[role="option"]')].find((one) =>
+        one.textContent?.includes("Car insurance renewal"),
+      )
+    await until(() => Boolean(option()))
+    await click(option() ?? null)
+    const field = find("form textarea") as HTMLTextAreaElement
+    assert.equal(field.value, "ask @Car insurance renewal ")
+    const marked = find('[data-slot="composer-marks"] [data-pick]')
+    assert.equal(marked?.textContent, "@Car insurance renewal", "the reference is accented")
+    assert.ok(marked?.classList.contains("text-(--hub-fg)"), "with the bot's accent")
   })
   await db.conversations.clear()
   await db.profiles.clear()
