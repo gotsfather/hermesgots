@@ -38,7 +38,7 @@ import {
   PlaceList,
   SearchAnywhere,
   SidebarFoot,
-  ThreadSideList,
+  SidebarThreads,
   YouRow,
 } from "@/components/sidebar"
 import { todayCounts, type Thread } from "@/components/threads-data"
@@ -891,12 +891,12 @@ function BotHubFor({
                 others={others}
                 settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
                 threads={
-                  <ThreadSideList
+                  <SidebarThreads
                     rows={threads.rows}
-                    view="all"
-                    recent
+                    later={threads.later}
                     current={opens ?? undefined}
                     onOpen={openRow}
+                    onLater={openLater}
                   />
                 }
                 you={you}
@@ -1001,9 +1001,9 @@ function readFolded(): Partial<Record<Device, boolean>> {
 
 /**
  * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
- * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
- * foot above you. Pinned and
- * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ * for Roster), search for this bot, the places only the sidebar holds, then Today or All threads
+ * with this bot's threads, and Workshop pinned at the foot above you. It slides in from the left over
+ * a dimmed screen, and out again.
  */
 function Drawer({
   bot,
@@ -1023,7 +1023,7 @@ function Drawer({
   places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
-  /** Pinned and recent threads, under search. */
+  /** Today or All threads with this bot's threads, under search. */
   threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps
