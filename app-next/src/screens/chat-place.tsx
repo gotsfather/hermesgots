@@ -291,7 +291,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
   })
   // A new thread can still become a coding session while nothing is sent, where the host runs them.
-  const unsent = opens === null && !started && !newStarts
+  // The Threads box's message sends on arrival, so that thread is never offered a project.
+  const unsent = opens === null && !started && !newStarts && !sendNow?.trim()
   const info = usePluginInfo(unsent ? host : undefined)
   const canCode = Boolean(
     unsent && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
@@ -766,6 +767,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           />
         ) : picking && canCode ? (
           <ProjectSheet
+            anchor={plusAnchor}
             projects={ready}
             failed={projectList.failed}
             onClose={() => setPicking(false)}

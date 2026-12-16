@@ -279,12 +279,15 @@ export function PlusSheet({
  * thread a session in that project, and its first message starts it.
  */
 export function ProjectSheet({
+  anchor,
   projects,
   failed,
   onPick,
   onProjects,
   onClose,
 }: {
+  /** The + button the pick came from: wider screens open it beside that button too. */
+  anchor?: RefObject<HTMLElement | null>
   /** Undefined while they are read. */
   projects?: { id: string; name: string }[]
   failed?: boolean
@@ -293,8 +296,9 @@ export function ProjectSheet({
   onProjects?: () => void
   onClose?: () => void
 }) {
-  return (
-    <BottomSheet label="Start a code session" onClose={onClose}>
+  const device = useDevice()
+  const content = (
+    <>
       <p className="px-2 pb-1 font-semibold">Start a code session</p>
       {projects?.length ? (
         projects.map((p) => (
@@ -303,7 +307,9 @@ export function ProjectSheet({
       ) : projects || failed ? (
         <>
           <p className="px-2 py-3 text-sm text-muted-foreground">
-            {failed && !projects ? "Couldn’t read this bot’s projects." : "No projects ready yet"}
+            {failed && !projects
+              ? "Couldn’t read this bot’s projects."
+              : "Projects show here once one is ready."}
           </p>
           {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
         </>
@@ -312,6 +318,17 @@ export function ProjectSheet({
           <Spinner className="size-4" /> Reading projects…
         </p>
       )}
+    </>
+  )
+  if (device !== "phone" && anchor)
+    return (
+      <AnchorDialog label="Start a code session" anchor={anchor} onClose={onClose}>
+        {content}
+      </AnchorDialog>
+    )
+  return (
+    <BottomSheet label="Start a code session" onClose={onClose}>
+      {content}
     </BottomSheet>
   )
 }

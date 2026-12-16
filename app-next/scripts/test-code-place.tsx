@@ -461,72 +461,78 @@ test("a new thread's + starts a code session in a ready project, keeping what wa
     { ...PROJECTS[0], id: "site", name: "Website", status: "cloning" },
     { ...PROJECTS[0], id: "old", name: "Old blog", archived: true },
   ])
-  await mount(threadsScreen, async () => {
-    await settle()
-    await click(find('button[aria-label="Add a photo, file or skill"]'))
-    await settle()
-    await settle()
-    const box = find("textarea") as HTMLTextAreaElement
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-        box,
-        "Make the drawer slide smoother",
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await settle()
+      await settle()
+      const box = find("textarea") as HTMLTextAreaElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          box,
+          "Make the drawer slide smoother",
+        )
+        box.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(button("Start a code session"))
+      await settle()
+      await settle()
+      const sheet = find('[role="dialog"][aria-label="Start a code session"]')
+      assert.ok(sheet, "the projects come up")
+      assert.deepEqual(
+        [...sheet!.querySelectorAll("button")].map((row) => row.textContent?.trim()),
+        ["Gots"],
+        "only a project that is ready, and not archived",
       )
-      box.dispatchEvent(new Event("input", { bubbles: true }))
+      await click(button("Gots"))
+      await settle()
+      absent('[role="dialog"][aria-label="Start a code session"]', "a pick closes the sheet")
+      absent('[role="dialog"][aria-label="Add to your message"]', "and the + sheet stays shut")
+      assert.match(find("[data-thread-head]")?.textContent ?? "", /New session.*Gots/)
+      assert.equal(
+        (find("textarea") as HTMLTextAreaElement).value,
+        "Make the drawer slide smoother",
+        "what was typed stays",
+      )
+      await act(async () => {
+        find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+      await settle()
+      await settle()
+      const made = await db.conversations.toArray()
+      assert.equal(made.length, 1, "the first message makes the chat")
+      assert.equal(made[0].projectId, "gots", "in the project picked")
+      assert.ok(
+        wrote.some(
+          (w) =>
+            w.url.endsWith(`/sessions/${made[0].hermesSessionId}/workspace`) &&
+            (w.body as { project_id?: string }).project_id === "gots",
+        ),
+        "and the plugin is asked for its worktree there",
+      )
     })
-    await click(button("Start a code session"))
-    await settle()
-    await settle()
-    const sheet = find('[role="dialog"][aria-label="Start a code session"]')
-    assert.ok(sheet, "the projects come up")
-    assert.deepEqual(
-      [...sheet!.querySelectorAll("button")].map((row) => row.textContent?.trim()),
-      ["Gots"],
-      "only a project that is ready, and not archived",
-    )
-    await click(button("Gots"))
-    await settle()
-    absent('[role="dialog"][aria-label="Start a code session"]', "a pick closes the sheet")
-    absent('[role="dialog"][aria-label="Add to your message"]', "and the + sheet stays shut")
-    assert.match(find("[data-thread-head]")?.textContent ?? "", /New session.*Gots/)
-    assert.equal(
-      (find("textarea") as HTMLTextAreaElement).value,
-      "Make the drawer slide smoother",
-      "what was typed stays",
-    )
-    await act(async () => {
-      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-    })
-    await settle()
-    await settle()
-    const made = await db.conversations.toArray()
-    assert.equal(made.length, 1, "the first message makes the chat")
-    assert.equal(made[0].projectId, "gots", "in the project picked")
-    assert.ok(
-      wrote.some(
-        (w) =>
-          w.url.endsWith(`/sessions/${made[0].hermesSessionId}/workspace`) &&
-          (w.body as { project_id?: string }).project_id === "gots",
-      ),
-      "and the plugin is asked for its worktree there",
-    )
-  })
-  globalThis.fetch = realFetch
-  await db.conversations.clear()
-  await db.profiles.clear()
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("a new thread offers no code session where the host runs none", async () => {
   const realFetch = globalThis.fetch
   await newThreadWithPlus("nosessions", ["projects"], PROJECTS)
-  await mount(threadsScreen, async () => {
-    await settle()
-    await click(find('button[aria-label="Add a photo, file or skill"]'))
-    await settle()
-    await settle()
-    assert.ok(find('[role="dialog"][aria-label="Add to your message"]'))
-    assert.equal(button("Start a code session"), null)
-  })
-  globalThis.fetch = realFetch
-  await db.profiles.clear()
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await settle()
+      await settle()
+      assert.ok(find('[role="dialog"][aria-label="Add to your message"]'))
+      assert.equal(button("Start a code session"), null)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
