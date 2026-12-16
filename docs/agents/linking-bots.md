@@ -14,13 +14,16 @@ deprecated `app/`.
 
 **Where it starts:** setup's link step on a device that holds nothing yet
 (`app-next/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
-`setupDone`), the New bot sheet's **Link a host** panel when it has no linked host or through its
-**Link another host** button (`app-next/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival.
-The link step shows `hermes gots link` and **Enter address and key**, which opens
-`LinkHostSheet` (`app-next/src/components/link-host-sheet.tsx`) and runs the same link flow as the
-QR deep link. A `gots://link` arrival is handled in `app-next/src/App.tsx` beside the canvas link,
-and Android's manifest declares the `gots`/`link` intent filter. Settings holds the **Sync server**
-row and **Forget this device**.
+`setupDone`), the Hosts page's **Link a host** row
+(`app-next/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
+no linked host or through its **Link another host** button
+(`app-next/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival. The link step shows
+`hermes gots link` and the inline **Host address** and **API key** fields (`LinkHostForm` in
+`app-next/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
+sheet stands in front of them. A `gots://link` arrival is handled in `app-next/src/App.tsx` beside
+the canvas link, and Android's manifest declares the `gots`/`link` intent filter. Settings has a
+**Hosts** page listing every linked host and its bots, marking the host that matches the stored sync
+server with a **Sync server** badge, and holding **Forget this device**.
 
 **The host command.** `hermes gots link` runs `_cmd_link_host` in `plugin/link.py` and refuses a
 named profile with `Only the default profile links to Gots.` (exit 2), leaving it untouched.

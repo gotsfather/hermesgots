@@ -4,7 +4,7 @@ import { act } from "react"
 import { MemoryRouter } from "react-router"
 
 import App from "@/App"
-import { LinkHostSheet } from "@/components/link-host-sheet"
+import { LinkHostForm } from "@/components/link-host-form"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { click, find, mount, settle } from "./component-kit"
@@ -105,8 +105,14 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
         "the link step shows the host command",
       )
       assert.ok(
+        find('input[aria-label="Host address"]'),
+        "the host address is entered inline on the page",
+      )
+      assert.ok(find('input[aria-label="API key"]'), "the API key is entered inline on the page")
+      assert.equal(
         buttons().some((button) => button.textContent?.trim() === "Enter address and key"),
-        "manual host entry is offered",
+        false,
+        "manual entry opens no sheet of its own",
       )
       assert.equal(
         /vault|recovery code|leaderboard|Continue with/i.test(document.body.textContent ?? ""),
@@ -143,7 +149,7 @@ test("a host in another sync group names its sync server in the alert", async ()
     return new Response("{}", { status: 404 })
   }) as typeof fetch
   try {
-    await mount(<LinkHostSheet onClose={() => undefined} />, async () => {
+    await mount(<LinkHostForm />, async () => {
       const type = async (selector: string, text: string) => {
         const field = find(selector) as HTMLInputElement
         await act(async () => {
@@ -171,9 +177,10 @@ test("a host in another sync group names its sync server in the alert", async ()
   }
 })
 
-test("settings shows the sync server and Forget this device clears only local data", async () => {
+test("settings has a hosts page listing every linked host and marking the sync server", async () => {
   await clearDevice()
-  await db.profiles.put(profile("p1", "Hermes"))
+  await db.profiles.put({ ...profile("p1", "Hermes"), baseUrl: "https://sync.example/v1" })
+  await db.profiles.put({ ...profile("p2", "Other"), baseUrl: "https://other.example/v1" })
   await db.conversations.put({
     id: "c1",
     profileId: "p1",
@@ -197,12 +204,18 @@ test("settings shows the sync server and Forget this device clears only local da
   }) as typeof fetch
   try {
     await mount(
-      <SettingsPage section="sync" onOpen={() => undefined} onBack={() => undefined} />,
+      <SettingsPage section="hosts" onOpen={() => undefined} onBack={() => undefined} />,
       async () => {
         await until(
-          () => (document.body.textContent ?? "").includes("https://sync.example"),
-          "the sync server address is shown",
+          () => (document.body.textContent ?? "").includes("sync.example"),
+          "the hosts page lists the linked hosts",
         )
+        assert.match(document.body.textContent ?? "", /other\.example/, "every host is listed")
+        const sync = find('[data-host="https://sync.example"]')
+        const other = find('[data-host="https://other.example"]')
+        if (!sync || !other) throw new Error("expected one row a host")
+        assert.match(sync.textContent ?? "", /Sync server/, "the sync server is marked")
+        assert.doesNotMatch(other.textContent ?? "", /Sync server/, "other hosts are not")
         const forget = [...document.querySelectorAll("button")].find(
           (button) => button.textContent?.trim() === "Forget this device",
         )

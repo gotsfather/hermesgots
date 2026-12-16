@@ -4,7 +4,7 @@ import { CheckIcon, ChevronLeftIcon, CopyIcon } from "lucide-react"
 
 import { BotCoin } from "@/components/bot-coin"
 import { accentForHue } from "@/components/coin"
-import { LinkHostSheet } from "@/components/link-host-sheet"
+import { LinkHostForm } from "@/components/link-host-form"
 import { HelloArt, LinkArt, MeetArt } from "@/components/setup/setup-art"
 import { Spinner } from "@/components/ui/spinner"
 import { renameBot, useHostAnswers, hostLabel } from "@/lib/bots"
@@ -29,7 +29,6 @@ const primary =
   "flex h-[52px] items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-opacity disabled:bg-muted disabled:text-muted-foreground"
 const quiet =
   "h-11 rounded-full px-6 text-[15px] font-semibold whitespace-nowrap text-foreground/80 hover:bg-muted"
-const link = "h-11 self-start text-sm font-semibold whitespace-nowrap text-success-ink"
 const SPINNER = <Spinner className="size-[18px]" />
 
 function band(step: Step) {
@@ -286,9 +285,8 @@ export function Setup() {
   )
 }
 
-/** The command that links a host, and manual entry for a host whose QR code isn't to hand. */
+/** The command that links a host, and inline entry for a host whose QR code isn't to hand. */
 export function LinkStep() {
-  const [manual, setManual] = useState(false)
   const command = "hermes gots link"
   return (
     <div className="flex flex-col gap-3">
@@ -315,10 +313,12 @@ export function LinkStep() {
       <span className="text-[13px] leading-[1.4] text-muted-foreground">
         Scan the QR code it prints, or enter the address and key.
       </span>
-      <button type="button" className={link} onClick={() => setManual(true)}>
-        Enter address and key
-      </button>
-      {manual && <LinkHostSheet onClose={() => setManual(false)} />}
+      <div className="flex items-center gap-3">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs font-medium text-muted-foreground">or link manually</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <LinkHostForm />
     </div>
   )
 }

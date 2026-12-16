@@ -1,9 +1,10 @@
 /**
- * Settings, as today's app has it: the sync server, then how this device is notified. Hosts,
- * Appearance and Dictation come with the bot's profile and settings; until then the list holds the
- * rows this build has. On a phone the gear turns the menu into this list, as the menu board draws
- * it; on a wider screen the list is a page of the hub. Each row opens its own page.
+ * Settings, as today's app has it: the linked hosts, then how this device is notified. Appearance
+ * and Dictation come with the bot's profile and settings; until then the list holds the rows this
+ * build has. On a phone the gear turns the menu into this list, as the menu board draws it; on a
+ * wider screen the list is a page of the hub. Each row opens its own page.
  */
+import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -17,6 +18,7 @@ import {
   FolderXIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
+  PlusIcon,
   SendIcon,
   ServerIcon,
   SlidersHorizontalIcon,
@@ -24,16 +26,19 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { FloatButton } from "@/components/float-button"
+import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton, HomeTitle } from "@/components/page-frame"
-import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { hostLabel } from "@/lib/bots"
+import { db } from "@/lib/db"
 import { useSyncServer } from "@/lib/link-host-runtime"
+import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -52,9 +57,10 @@ import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-t
 import type { SettingsSectionId } from "@/lib/settings-sections"
 import { forgetDevice, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { normalizeWebAddress } from "@/lib/host-url"
 
 const TITLES: Record<SettingsSectionId, string> = {
-  sync: "Sync server",
+  hosts: "Hosts",
   notifications: "Notifications",
 }
 
@@ -65,8 +71,13 @@ const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
   none: undefined,
 }
 
-function serverLabel(server: { url: string } | null) {
-  return server ? hostLabel(`${server.url}/v1`) : NOT_SET
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
+  if (!hosts) return ""
+  if (hosts.length === 0) return "No hosts linked"
+  const bots = hosts.reduce((total, host) => total + host.bots.length, 0)
+  return `${plural(hosts.length, "host", "hosts")} · ${plural(bots, "bot", "bots")}`
 }
 
 /** The rows of Settings, each opening its page: plain in the phone's menu, as a card on a page. */
@@ -77,17 +88,18 @@ export function SettingsList({
   onOpen: (id: SettingsSectionId) => void
   plain?: boolean
 }) {
-  const server = useSyncServer()
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
   const rows = [
     {
-      id: "sync" as const,
+      id: "hosts" as const,
       icon: ServerIcon,
-      title: "Sync server",
-      sub: serverLabel(server),
+      title: "Hosts",
+      sub: hostsLine(hosts),
     },
     ...(pushAvailable() && info
       ? [
@@ -178,8 +190,8 @@ export function SettingsPage({
       <HomeTitle title={section ? TITLES[section] : "Settings"} />
       {section === "notifications" ? (
         <NotificationsSettings />
-      ) : section === "sync" ? (
-        <SyncSettings />
+      ) : section === "hosts" ? (
+        <HostsSettings />
       ) : (
         <SettingsList onOpen={onOpen} />
       )}
@@ -187,19 +199,54 @@ export function SettingsPage({
   )
 }
 
-function SyncSettings() {
+function HostsSettings() {
   const server = useSyncServer()
   const sync = useSyncState()
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
+  const [adding, setAdding] = useState(false)
   const [ask, setAsk] = useState(false)
+  const serverUrl = server ? normalizeWebAddress(server.url) : undefined
   return (
     <>
-      <SettingsSection title="Sync server">
-        <SettingsRow
-          icon={ServerIcon}
-          title="Sync server"
-          value={server ? server.url : NOT_SET}
-          sub={sync.error}
-        />
+      <SettingsSection title="Linked hosts" note={sync.error}>
+        {!hosts ? (
+          <p className="m-0 px-4 py-4 text-sm text-muted-foreground">Reading hosts…</p>
+        ) : (
+          <>
+            {hosts.length === 0 ? (
+              <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No hosts linked yet.</p>
+            ) : (
+              hosts.map((host) => (
+                <HostRow key={host.url} host={host} syncServer={host.url === serverUrl} />
+              ))
+            )}
+            {adding ? (
+              <div className="flex flex-col gap-2.5 p-4">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[13px] font-semibold text-muted-foreground">
+                    Link another host
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAdding(false)}
+                    className="h-8 rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <LinkHostForm onLinked={() => setAdding(false)} />
+              </div>
+            ) : (
+              <SettingsRow
+                icon={PlusIcon}
+                title="Link a host"
+                sub="Enter its address and API key"
+                onClick={() => setAdding(true)}
+              />
+            )}
+          </>
+        )}
       </SettingsSection>
       <SettingsSection title="This device">
         <SettingsRow
@@ -225,6 +272,42 @@ function SyncSettings() {
         )}
       </Presence>
     </>
+  )
+}
+
+function HostRow({ host, syncServer }: { host: LinkedHostSummary; syncServer: boolean }) {
+  const label = hostLabel(`${host.url}/v1`)
+  const on = host.bots.filter((bot) => !bot.disabled).length
+  const count =
+    on === host.bots.length
+      ? plural(host.bots.length, "bot", "bots")
+      : `${on} of ${plural(host.bots.length, "bot", "bots")} on`
+  return (
+    <div
+      data-host={host.url}
+      data-sync-server={syncServer ? "true" : undefined}
+      className="flex min-h-[64px] items-center gap-3 px-4 py-2.5"
+    >
+      <span
+        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl ${
+          syncServer ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted text-muted-foreground"
+        }`}
+      >
+        <ServerIcon className="size-4.5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-base font-semibold">{label}</span>
+        <span className="block truncate text-[13px] text-muted-foreground">
+          {host.url.replace(/^https?:\/\//, "")} · {count}
+        </span>
+      </span>
+      {syncServer && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-(--hub-soft) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--hub-fg)">
+          <CheckIcon className="size-3.5" aria-hidden />
+          Sync server
+        </span>
+      )}
+    </div>
   )
 }
 
