@@ -199,6 +199,8 @@ function BotHubFor({
   const location = useLocation()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
+  /** Where Roster opens: under the face that opened it, or beside the sidebar that did. */
+  const [rosterAnchor, setRosterAnchor] = useState<"face" | "side">("face")
   const [query, setQuery] = useState("")
   const [held, setHeld] = useState(false)
   const [sliding, setSliding] = useState<string>()
@@ -685,10 +687,13 @@ function BotHubFor({
   }
 
   const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
-  const faceHold = () => {
+  const openRosterAt = (anchor: "face" | "side") => {
+    setRosterAnchor(anchor)
     setRosterOpen(true)
     if (pointerDown.current) setHeld(true)
   }
+  const faceHold = () => openRosterAt("face")
+  const cardHold = () => openRosterAt("side")
   const session = codeSession.on ? codeSession.header : null
   const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
@@ -832,6 +837,8 @@ function BotHubFor({
         ) : undefined
       }
       rosterOpen={rosterOpen}
+      rosterAnchor={rosterAnchor}
+      onCard={cardHold}
       onFaceTap={faceTap}
       onFaceHold={faceHold}
       onMenu={() => setDrawer(true)}
@@ -848,6 +855,7 @@ function BotHubFor({
               onNew={openNewBot}
               onProfile={() => go("profile")}
               noManage
+              noArrow={device !== "phone" && rosterAnchor === "side"}
               sliding={sliding}
             />
           )}
@@ -888,6 +896,7 @@ function BotHubFor({
                 workshop={workshop}
                 onBot={() => {
                   setDrawer(false)
+                  setRosterAnchor("face")
                   setRosterOpen(true)
                 }}
                 onSearch={() => go("search")}
