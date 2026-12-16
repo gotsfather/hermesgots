@@ -58,7 +58,15 @@ interface ComposerProps {
   menu?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
+  /** The `/skill` words and `@reference` names to accent in the field. */
+  marks?: FieldMark[]
   className?: string
+}
+
+/** Where a matched `/skill` or `@reference` sits in the field's words. */
+export interface FieldMark {
+  start: number
+  end: number
 }
 
 /**
@@ -79,6 +87,7 @@ export function PromptForm({
   inputClassName,
   multiline,
   fieldRef,
+  marks,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -100,9 +109,13 @@ export function PromptForm({
    * sends and Shift+Enter starts a line; on a touch screen Enter starts a line and the button sends.
    */
   multiline?: boolean
+  /** The `/skill` and `@reference` ranges to accent in the words. */
+  marks?: FieldMark[]
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
+  const fieldBox = useRef<HTMLDivElement>(null)
+  const mirror = useRef<HTMLDivElement>(null)
   const attachBox = useCallback(
     (node: HTMLTextAreaElement | null) => {
       box.current = node
@@ -135,14 +148,15 @@ export function PromptForm({
         fitBox(el)
         return
       }
+      const field = fieldBox.current ?? el
       const controls = [...form.children].filter(
-        (child): child is HTMLElement => child !== el && child instanceof HTMLElement,
+        (child): child is HTMLElement => child instanceof HTMLElement && child !== field,
       )
       const style = getComputedStyle(form)
-      const fieldStyle = getComputedStyle(el)
+      const fieldStyle = getComputedStyle(field)
       const before = {
         form: form.getBoundingClientRect(),
-        field: el.getBoundingClientRect(),
+        field: field.getBoundingClientRect(),
         paddingLeft: parseFloat(fieldStyle.paddingLeft) || 0,
         paddingRight: parseFloat(fieldStyle.paddingRight) || 0,
         controls: controls.map((child) => child.getBoundingClientRect()),
@@ -162,7 +176,9 @@ export function PromptForm({
         restore.current()
         restore.current = () => {}
         flip.current =
-          !reducedMotion() && typeof form.animate === "function" && typeof el.animate === "function"
+          !reducedMotion() &&
+          typeof form.animate === "function" &&
+          typeof field.animate === "function"
             ? before
             : null
         setStacked(wide)
@@ -171,7 +187,7 @@ export function PromptForm({
       const pending = flip.current
       flip.current = null
       if (pending) {
-        const wrapped = animateWrap(form, el, controls, pending)
+        const wrapped = animateWrap(form, field, el, controls, pending)
         flips.current = wrapped.anims
         restore.current = wrapped.restore
         void Promise.all(wrapped.anims.map((one) => one.finished))
@@ -193,14 +209,18 @@ export function PromptForm({
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
     const form = el.form
+    const field = fieldBox.current ?? el
     const watch = new ResizeObserver(() => measure.current())
     watch.observe(el)
+    if (field !== el) watch.observe(field)
     if (form) {
       watch.observe(form)
-      for (const child of form.children) if (child !== el) watch.observe(child)
+      for (const child of form.children) if (child !== field) watch.observe(child)
     }
     return () => watch.disconnect()
   }, [multiline])
+  const pieces = splitMarks(value, marks)
+  const marked = pieces.some((one) => one.mark)
   if (multiline)
     return (
       <form
@@ -211,26 +231,66 @@ export function PromptForm({
         }}
       >
         {before}
-        <textarea
-          ref={attachBox}
-          rows={1}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onEscape?.(typed)
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
-              return
-            e.preventDefault()
-            if (typed) onSend?.()
-          }}
-          placeholder={label}
-          aria-label={label}
+        <div
+          ref={fieldBox}
+          data-slot="composer-field"
           className={cn(
-            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+            "relative min-w-0 flex-1",
             stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
-            inputClassName,
           )}
-        />
+        >
+          <div className="relative">
+            <textarea
+              ref={attachBox}
+              rows={1}
+              value={value}
+              onChange={(e) => onChange?.(e.target.value)}
+              onScroll={(e) => {
+                if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") onEscape?.(typed)
+                if (
+                  e.key !== "Enter" ||
+                  e.shiftKey ||
+                  e.nativeEvent.isComposing ||
+                  !enterSends()
+                )
+                  return
+                e.preventDefault()
+                if (typed) onSend?.()
+              }}
+              placeholder={label}
+              aria-label={label}
+              className={cn(
+                "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+                marked && "text-transparent caret-foreground",
+                inputClassName,
+              )}
+            />
+            {marked && (
+              <div
+                ref={mirror}
+                aria-hidden="true"
+                data-slot="composer-marks"
+                className={cn(
+                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 whitespace-pre-wrap break-words",
+                  inputClassName,
+                )}
+              >
+                {pieces.map((one, i) =>
+                  one.mark ? (
+                    <span key={i} data-pick="" className="text-(--hub-fg)">
+                      {one.text}
+                    </span>
+                  ) : (
+                    one.text
+                  ),
+                )}
+              </div>
+            )}
+          </div>
+        </div>
         <span className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
           {after(typed)}
         </span>
@@ -264,15 +324,29 @@ export function PromptForm({
 }
 
 /**
- * The tallest the box grows before its words scroll: eight 24px lines and its 20px of padding
- * (`max-h-[212px]`), as the height is the box's whole.
+ * The tallest the words grow before they scroll: eight 24px lines. The field's own padding sits on
+ * its wrapper (10px top and bottom inline, 10px and 2px stacked) so the eight lines are its whole.
  */
-const MAX_BOX = 212
+const MAX_BOX = 192
 
 /** Sets the box as tall as its words, up to `MAX_BOX`. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+/** Splits the field's words at the marked ranges, so the mirror can accent just those words. */
+function splitMarks(value: string, marks: FieldMark[] = []) {
+  const pieces: { text: string; mark: boolean }[] = []
+  let at = 0
+  for (const mark of marks) {
+    if (mark.start < at || mark.end <= mark.start || mark.end > value.length) continue
+    if (mark.start > at) pieces.push({ text: value.slice(at, mark.start), mark: false })
+    pieces.push({ text: value.slice(mark.start, mark.end), mark: true })
+    at = mark.end
+  }
+  if (at < value.length) pieces.push({ text: value.slice(at), mark: false })
+  return pieces
 }
 
 /**
@@ -282,7 +356,8 @@ function fitBox(el: HTMLTextAreaElement) {
  */
 function animateWrap(
   form: HTMLFormElement,
-  field: HTMLTextAreaElement,
+  field: HTMLElement,
+  scroller: HTMLTextAreaElement,
   controls: HTMLElement[],
   from: {
     form: DOMRect
@@ -301,8 +376,8 @@ function animateWrap(
   const easing =
     rootStyle.getPropertyValue("--ease-glide").trim() || "cubic-bezier(0.22, 1, 0.36, 1)"
   const timing: KeyframeAnimationOptions = { duration, easing }
-  const wasOverflow = field.style.overflowY
-  field.style.overflowY = "hidden"
+  const wasOverflow = scroller.style.overflowY
+  scroller.style.overflowY = "hidden"
   const anims = [
     form.animate([{ height: `${from.form.height}px` }, { height: `${formTo.height}px` }], timing),
     field.animate(
@@ -336,7 +411,7 @@ function animateWrap(
       ),
     ),
   ]
-  return { anims, restore: () => (field.style.overflowY = wasOverflow) }
+  return { anims, restore: () => (scroller.style.overflowY = wasOverflow) }
 }
 
 let ruler: CanvasRenderingContext2D | null | undefined
@@ -377,6 +452,7 @@ export function Composer({
   edge,
   tools,
   menu,
+  marks,
   ready,
   className,
   fieldRef,
@@ -424,6 +500,7 @@ export function Composer({
           onChange={onChange}
           onSend={onSend}
           ready={ready}
+          marks={marks}
           onEscape={() => busy && onStop?.()}
           label={words}
           before={
