@@ -3,7 +3,9 @@ import { ArchiveIcon, PinIcon, Trash2Icon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { BOTS } from "./bots"
+import { BotCoin } from "./bot-coin"
 import { HubScope } from "./hub-scope"
+import { ModelChooser } from "./model-picker"
 import { OptionsMenu } from "./options-menu"
 import { DeviceProvider } from "./responsive"
 import { MessageActions, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
@@ -32,6 +34,33 @@ export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
 export const PlusInANewThread: Story = {
   name: "Plus, in a new thread",
   render: () => <PlusSheet botName="Hermes" onCode={() => {}} project="hermesgots" />,
+}
+/** Each provider row wears its own logo in the leading tile, with a neutral glyph for an endpoint. */
+export const ModelPicker: Story = {
+  name: "Model picker",
+  render: () => (
+    <ModelChooser
+      botName="Hermes"
+      face={<BotCoin face={BOTS[0].face} label="Hermes" size={32} still />}
+      menu={{
+        model: "anthropic/claude-sonnet-4-5",
+        providers: [
+          {
+            slug: "anthropic",
+            name: "Anthropic",
+            models: ["claude-sonnet-4-5", "claude-opus-4-5"],
+          },
+          { slug: "openai", name: "OpenAI", models: ["gpt-5", "gpt-4o"] },
+          { slug: "google", name: "Google", models: ["gemini-2.5-pro"] },
+          { slug: "custom:my-router", name: "My Router", models: ["local-llama"] },
+        ],
+      }}
+      recent={[{ provider: "anthropic", model: "claude-sonnet-4-5" }]}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />
+  ),
 }
 /** On a tablet or desktop the + menu stands beside its + button, not as a centred sheet. */
 export const PlusBesideItsButton: Story = {
