@@ -2,6 +2,8 @@
 status: accepted
 ---
 
+**Superseded on one point by [ADR 0277](0277-local-transcription-looks-neutral-names-itself-and-hears-the-composer.md)**: the Model sheet no longer says Recommended or names older and newer phones — each model carries one static line (Lite “Faster, good for everyday use”, Pro “Slower, more accurate transcription”). Everything else here stands.
+
 # Local transcription hears the take on the phone
 
 Settings › Dictation gains a **Local Transcription** switch. When it is on, the Bubble's takes are

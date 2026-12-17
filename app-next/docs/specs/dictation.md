@@ -35,14 +35,15 @@ unlike its line here fails the tests.
 - **Not selected** · `empty` · New in the app
   Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the sheet is closed, and the Bot row stays removed.
 - **Model, nothing downloaded** · `missing` · New in the app
-  The Model sheet with neither model downloaded: Fluid Speech Pro marked Recommended with its Download button, Fluid Speech Pro Lite with its Download button, and no model ticked or selectable.
+  The Model sheet with neither model downloaded: Fluid Speech Pro over “1.2 GB · Slower, more accurate transcription” with its Download button, Fluid Speech Pro Lite over “0.7 GB · Faster, good for everyday use” with its Download button, and no model ticked or selectable.
 - **Model** · `models` · New in the app
-  The Model sheet on an older phone: Fluid Speech Pro Lite marked Recommended, chosen and showing its delete icon, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
+  The Model sheet with Fluid Speech Pro Lite chosen and showing its delete icon, Fluid Speech Pro over its static line, each line starting with its size and no Recommended or phone wording.
 
 ## Rules
 
 - The card is one 24 px card with 18 px padding: a 56 px dark disc holding the 42 px coin, “Bubble”
-  over “Talk into any app. The bot floats over your keyboard.”, and the switch at its end.
+  over “Talk into any app. The bot floats over your keyboard.”, and the switch at its end. While
+  Local Transcription is on the disc holds a neutral Lucide waveform instead of the coin.
 - Off lists the 3 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
@@ -55,9 +56,9 @@ unlike its line here fails the tests.
 - When the Bubble is on and Local Transcription is on, a Model section replaces the Bot row above
   the footer line: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
   and a chevron on the right; tapping the row opens the Model sheet. The picker has no explanatory
-  line, and each row's line starts with its size: on newer phones Pro says “Recommended” and Lite
-  says “Lite model for older phones”; on older phones Lite says “Recommended” and Pro says “Pro
-  model for newer phones”. A missing model offers an icon-only Download button, a downloading one
+  line, and each row's line starts with its size and ends in one static line, the same on every
+  phone: Pro says “Slower, more accurate transcription” and Lite says “Faster, good for everyday
+  use”; no row says Recommended or names older or newer phones. A missing model offers an icon-only Download button, a downloading one
   shows its percent, a ready model shows an icon-only delete button (never a Downloaded text), and
   the chosen model wears a tick. No model is chosen automatically: the Model row reads “Not
   selected” until a downloaded model is chosen, and only a downloaded (ready) model can be chosen on
@@ -72,7 +73,8 @@ unlike its line here fails the tests.
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
   scrolls into view.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
-  “<bot> · <N> words · <duration> spoken” as its subtext, then the words as heard; **Cleaned up** as a
+  “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
+  “Local/Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
   title with “<level> · provider/model” as its subtext, then the words that landed when they differ;
   then Delete and Copy. Delete asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
@@ -83,12 +85,14 @@ unlike its line here fails the tests.
 
 ## What the phone draws over other apps
 
-- Rest: a 52 px dark disc with the bot's 40 px coin, docked to the left or right edge, 20 px in.
+- Rest: a 52 px dark disc with the bot's 40 px coin — or, while Local Transcription is on, a
+  neutral waveform — docked to the left or right edge, 20 px in.
   It shows while the keyboard is up, during a take, and 5 s after; a one-time tip beside it says
   “Tap to talk” and “Drag to the bottom to turn off”.
-- Listening: a 252 px pill with a cancel cross, the 32 px coin in `listening`, live level bars, a
-  `m:ss` clock and the green Done. Tap Done or the pill to stop; a take stops at 10 minutes.
-- Turning into text: the 38 px coin in `thinking` inside a spinning ring; tap cancels it.
+- Listening: a 252 px pill with a cancel cross, live level bars in a neutral grey (no bot image),
+  a `m:ss` clock and the green Done. Tap Done or the pill to stop; a take stops at 10 minutes.
+- Turning into text: a spinning ring around the empty disc while the host hears the take, or the
+  app's working thinking orb while the local model transcribes; tap cancels it.
 - Typed: the coin in `done` for a moment while the words land in the focused field, once.
 - Turning off: dragging onto the 56 px bottom-centre circle turns it red; the toast says “Bubble
   turned off”. The notification says “<bot> is ready for dictation” and keeps its Turn off action.
@@ -103,7 +107,10 @@ unlike its line here fails the tests.
 
 ## What changes
 
-- The grey disc with a wave becomes the bot's coin.
+- The grey disc with a wave becomes the bot's coin; with Local Transcription on it stays a neutral
+  waveform, the pill drops the coin and the local wait is the app's working orb.
+- The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
+  model transcribes the take; off, the host does.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the three Android grants and asks for one at a time.
 - History sits on the Dictation page under the Bubble card, grouped by day, 25 rows at a time, with
