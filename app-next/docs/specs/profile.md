@@ -34,7 +34,7 @@ unlike its line here fails the tests.
 - **Notifications and the rest** · `bottom` · New in the app
   New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
 - **Advanced settings** · `advanced` · Works today
-  The host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
+  Its own page, like Settings: the Gots ntfy page and the host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
 - **Delete, asked once** · `delete` · Works today
   Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
 
