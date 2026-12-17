@@ -9,6 +9,7 @@ import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thin
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
 import { TODO_TOOLS } from "../lib/tool-preview.ts"
+import { parseArgs } from "../lib/tool-calls.ts"
 import { readEnvelope } from "../lib/json-envelope.ts"
 import { oneLine } from "../lib/words.ts"
 
@@ -114,6 +115,24 @@ export function dayLabel(at: number, now: number): string {
 
 /** The kinds of call that work on a file, which a step names by the file. */
 const FILE_KINDS = new Set(["read", "created", "edited"])
+
+/** Whether a call is only to-do writes: todo_list/todo, or a tool_call bridge batch of them. */
+function onlyTodoCall(call: ToolCall): boolean {
+  if (TODO_TOOLS.has(call.name)) return true
+  if (call.name !== "tool_call") return false
+  const args = call.arguments === undefined ? undefined : parseArgs(call.arguments)
+  if (args && typeof args === "object" && !Array.isArray(args)) {
+    const record = args as Record<string, unknown>
+    const entries = (Array.isArray(record.calls) ? record.calls : [record]).filter(
+      (entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object",
+    )
+    return (
+      entries.length > 0 &&
+      entries.every((entry) => typeof entry.name === "string" && TODO_TOOLS.has(entry.name))
+    )
+  }
+  return Boolean(call.label?.includes('"todos"'))
+}
 
 /** What a call ran on, as a step names it: a file's name, a todo call's count, else nothing. */
 function targetOf(tool: ToolEvent, kind: Kind) {
@@ -230,6 +249,8 @@ export function chatRows({
             })
           after = call.id
           const tool = toolOf(call, text, turnAt, { running: live, tail })
+          // The to-do list is shown in the work panel (and the phone's pill), so its calls stay out.
+          if (onlyTodoCall(call)) return
           gather(key, {
             step: callStep(call, tool, wordsOf(tool)),
             tool,
