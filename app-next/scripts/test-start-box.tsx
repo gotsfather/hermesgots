@@ -211,6 +211,38 @@ test("a choice with a target drills the row in, and picking it again backs out",
   })
 })
 
+test("the words inset inside a box with no leading control, and sit beside one with a +", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <StartBox choices={CHOICES} value="learn" text="" placeholder="Say" />
+    </HubScope>,
+    async () => {
+      assert.ok(
+        find('[data-slot="composer-field"]')?.classList.contains("pl-4"),
+        "no + means the field carries the left inset",
+      )
+    },
+  )
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <StartBox
+        choices={CHOICES}
+        value="learn"
+        text=""
+        placeholder="Say"
+        before={<button type="button">+</button>}
+      />
+    </HubScope>,
+    async () => {
+      assert.equal(
+        find('[data-slot="composer-field"]')?.classList.contains("pl-4"),
+        false,
+        "a + already gives the words their room",
+      )
+    },
+  )
+})
+
 test("the end button appears only once there are words", async () => {
   await mount(<Demo />, async () => {
     assert.equal(

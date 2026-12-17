@@ -355,6 +355,7 @@ function StartBoxBase({
           multiline
           fieldRef={fieldRef}
           className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
+          fieldClassName={before ? undefined : "pl-4"}
           value={text}
           onChange={onText}
           onSend={onSend}

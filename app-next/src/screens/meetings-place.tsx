@@ -896,7 +896,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         }}
       >
         {recorder.state !== "idle" ? (
-          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-3">
+          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-4">
             <span
               aria-hidden
               className={cn(

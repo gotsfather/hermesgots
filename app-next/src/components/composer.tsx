@@ -86,6 +86,7 @@ export function PromptForm({
   ready,
   className,
   inputClassName,
+  fieldClassName,
   multiline,
   fieldRef,
   marks,
@@ -105,6 +106,8 @@ export function PromptForm({
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
+  /** Inset on the words' own field, for a box with no leading control. */
+  fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
   /**
@@ -244,6 +247,7 @@ export function PromptForm({
           className={cn(
             "relative min-w-0 flex-1",
             stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
+            fieldClassName,
           )}
         >
           <div className="relative">
