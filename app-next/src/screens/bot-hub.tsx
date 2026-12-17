@@ -53,7 +53,8 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { changePage, swapBot, useClosing, type PagePattern } from "@/lib/motion"
+import { changePage, swapBot, swapTabs, useClosing, type PagePattern } from "@/lib/motion"
+import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -502,14 +503,17 @@ function BotHubFor({
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
+      // The switch slides by the bot list's order, the one Roster and Alt+1 use.
+      const dir: 1 | -1 =
+        bots.findIndex((b) => b.id === next.id) > bots.findIndex((b) => b.id === bot.id) ? 1 : -1
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
       if (overChat.current) {
         overChat.current = false
-        void goBack().then(() => swapBot(() => void navigate(to, { replace: true })))
-      } else swapBot(() => void navigate(to, { replace: true }))
+        void goBack().then(() => swapBot(() => void navigate(to, { replace: true }), dir))
+      } else swapBot(() => void navigate(to, { replace: true }), dir)
     },
-    [bot.id, navigate],
+    [bot.id, bots, navigate],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */
@@ -519,7 +523,10 @@ function BotHubFor({
     const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
     if (next === page) {
       // Another tab of the page on screen is a place on the same page, as its own tabs are.
-      if (tab && tab !== thread && next === "profile") void navigate(to, { replace: true })
+      if (tab && tab !== thread && next === "profile") {
+        const dir = PROFILE_TAB_ORDER.indexOf(tab) > PROFILE_TAB_ORDER.indexOf(profileTab) ? 1 : -1
+        swapTabs(() => void navigate(to, { replace: true }), dir, profilePage.tabBody.current)
+      }
       // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)

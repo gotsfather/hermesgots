@@ -29,7 +29,7 @@ import {
 } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
-import { useClosing } from "@/lib/motion"
+import { swapTabs, useClosing } from "@/lib/motion"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -104,6 +104,7 @@ export function Previewer(props: PreviewerProps) {
   const [draft, setDraft] = useState<string | undefined>(props.start?.draft)
   // What the host holds once a save is through, ahead of the caller reading it back.
   const [saved, setSaved] = useState<string>()
+  const content = useRef<HTMLDivElement>(null)
   const base = saved ?? file?.text ?? ""
   const words = draft ?? base
   const edited = draft !== undefined && draft !== base
@@ -124,11 +125,15 @@ export function Previewer(props: PreviewerProps) {
   }
 
   if (!file) return null
+  const goTo = (next: number, from: number) => {
+    const dir: 1 | -1 = next > from ? 1 : -1
+    swapTabs(() => props.onIndex(next), dir, content.current)
+  }
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
     if (edited) setLeaving(next)
-    else props.onIndex(next)
+    else goTo(next, index)
   }
 
   return (
@@ -151,88 +156,90 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={leave}
       />
-      {file.loading ? (
-        <Middle>
-          <Spinner className="size-6 text-muted-foreground" />
-        </Middle>
-      ) : file.failed ? (
-        <Middle>
-          <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
-          {props.onRetry && (
-            <button
-              type="button"
-              onClick={props.onRetry}
-              className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-            >
-              Try again
-            </button>
-          )}
-        </Middle>
-      ) : view === "image" ? (
-        <Picture
-          file={file}
-          files={files}
-          index={index}
-          others={props.others}
-          start={props.start?.tab}
-          now={props.now}
-          onIndex={props.onIndex}
-        />
-      ) : view === "note" ? (
-        <NoteBody
-          file={file}
-          tab={writing ? "write" : "read"}
-          onTab={props.onSave ? setNote : undefined}
-          words={words}
-          onWords={setDraft}
-          split={writing && device === "desktop"}
-        />
-      ) : view === "video" ? (
-        <Middle>
-          <video
-            controls
-            playsInline
-            src={file.src}
-            aria-label={file.name}
-            className="max-h-full max-w-full rounded-[18px] bg-muted"
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+        {file.loading ? (
+          <Middle>
+            <Spinner className="size-6 text-muted-foreground" />
+          </Middle>
+        ) : file.failed ? (
+          <Middle>
+            <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
+            {props.onRetry && (
+              <button
+                type="button"
+                onClick={props.onRetry}
+                className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+              >
+                Try again
+              </button>
+            )}
+          </Middle>
+        ) : view === "image" ? (
+          <Picture
+            file={file}
+            files={files}
+            index={index}
+            others={props.others}
+            start={props.start?.tab}
+            now={props.now}
+            onIndex={(next) => goTo(next, index)}
           />
-        </Middle>
-      ) : view === "audio" ? (
-        <Middle>
-          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-            <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
-          </span>
-          <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
-        </Middle>
-      ) : view === "page" ? (
-        <div className="min-h-0 flex-1 px-4 pb-3">
-          <iframe
-            title={file.name}
-            sandbox="allow-scripts"
-            srcDoc={previewerPage(file.text ?? "", file.folder)}
-            className="size-full rounded-[18px] bg-background ring-1 ring-border"
+        ) : view === "note" ? (
+          <NoteBody
+            file={file}
+            tab={writing ? "write" : "read"}
+            onTab={props.onSave ? setNote : undefined}
+            words={words}
+            onWords={setDraft}
+            split={writing && device === "desktop"}
           />
-        </div>
-      ) : (
-        <Middle>
-          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-            <FileIcon aria-hidden className="size-8 text-muted-foreground" />
-          </span>
-          <p className="text-center text-[15px] text-muted-foreground">
-            The app can’t show this kind of file.
-          </p>
-          {file.src && (
-            <button
-              type="button"
-              onClick={() => openLink(file.src!)}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-            >
-              <DownloadIcon aria-hidden className="size-4" />
-              Download
-            </button>
-          )}
-        </Middle>
-      )}
+        ) : view === "video" ? (
+          <Middle>
+            <video
+              controls
+              playsInline
+              src={file.src}
+              aria-label={file.name}
+              className="max-h-full max-w-full rounded-[18px] bg-muted"
+            />
+          </Middle>
+        ) : view === "audio" ? (
+          <Middle>
+            <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+              <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
+            </span>
+            <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
+          </Middle>
+        ) : view === "page" ? (
+          <div className="min-h-0 flex-1 px-4 pb-3">
+            <iframe
+              title={file.name}
+              sandbox="allow-scripts"
+              srcDoc={previewerPage(file.text ?? "", file.folder)}
+              className="size-full rounded-[18px] bg-background ring-1 ring-border"
+            />
+          </div>
+        ) : (
+          <Middle>
+            <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+              <FileIcon aria-hidden className="size-8 text-muted-foreground" />
+            </span>
+            <p className="text-center text-[15px] text-muted-foreground">
+              The app can’t show this kind of file.
+            </p>
+            {file.src && (
+              <button
+                type="button"
+                onClick={() => openLink(file.src!)}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+              >
+                <DownloadIcon aria-hidden className="size-4" />
+                Download
+              </button>
+            )}
+          </Middle>
+        )}
+      </div>
       {writing ? (
         <WriteFoot
           lines={edited ? changedLines(base, words) : 0}
@@ -266,7 +273,7 @@ export function Previewer(props: PreviewerProps) {
               setLeaving(undefined)
               setDraft(undefined)
               if (leaving === "close") onClose()
-              else props.onIndex(leaving)
+              else goTo(leaving, index)
             }}
             onNo={() => setLeaving(undefined)}
           />
@@ -497,6 +504,12 @@ function Picture({
   onIndex: (index: number) => void
 }) {
   const [tab, setTab] = useState<PictureTab>(start ?? "details")
+  const body = useRef<HTMLDivElement>(null)
+  const pickTab = (next: PictureTab) => {
+    if (next === tab) return
+    const dir: 1 | -1 = next === "others" ? 1 : -1
+    swapTabs(() => setTab(next), dir, body.current)
+  }
   const [zoomed, setZoomed] = useState<string>()
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
   // Zoom belongs to the picture it was set on: the next one opens whole.
@@ -548,58 +561,60 @@ function Picture({
         <Tabs
           label={file.name}
           value={tab}
-          onChange={setTab}
+          onChange={pickTab}
           tabs={[
             { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
           ]}
         />
       )}
-      {tab === "details" || !around ? (
-        rows.length > 0 && (
-          <dl className="flex flex-col">
-            {rows.map(([term, value]) => (
-              <div
-                key={term}
-                className="flex min-h-11 items-center justify-between gap-4 border-b border-border text-sm last:border-b-0"
-              >
-                <dt className="text-muted-foreground">{term}</dt>
-                <dd className="truncate font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )
-      ) : (
-        <ul className="grid grid-cols-3 gap-2">
-          {files.map((one, at) => {
-            const view = previewView(one.type, one.name)
-            const Icon = VIEW_ICON[view]
-            return (
-              <li key={one.key}>
-                <button
-                  type="button"
-                  aria-label={one.name}
-                  aria-current={at === index || undefined}
-                  onClick={() => onIndex(at)}
-                  className={cn(
-                    "flex aspect-square w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
-                    at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
-                  )}
+      <div ref={body}>
+        {tab === "details" || !around ? (
+          rows.length > 0 && (
+            <dl className="flex flex-col">
+              {rows.map(([term, value]) => (
+                <div
+                  key={term}
+                  className="flex min-h-11 items-center justify-between gap-4 border-b border-border text-sm last:border-b-0"
                 >
-                  {view === "image" && one.src ? (
-                    <img src={one.src} alt="" className="size-full rounded-xl object-cover" />
-                  ) : (
-                    <>
-                      <Icon aria-hidden className="size-5 text-muted-foreground" />
-                      <span className="w-full truncate text-center text-xs">{one.name}</span>
-                    </>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                  <dt className="text-muted-foreground">{term}</dt>
+                  <dd className="truncate font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )
+        ) : (
+          <ul className="grid grid-cols-3 gap-2">
+            {files.map((one, at) => {
+              const view = previewView(one.type, one.name)
+              const Icon = VIEW_ICON[view]
+              return (
+                <li key={one.key}>
+                  <button
+                    type="button"
+                    aria-label={one.name}
+                    aria-current={at === index || undefined}
+                    onClick={() => at !== index && onIndex(at)}
+                    className={cn(
+                      "flex aspect-square w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
+                      at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
+                    )}
+                  >
+                    {view === "image" && one.src ? (
+                      <img src={one.src} alt="" className="size-full rounded-xl object-cover" />
+                    ) : (
+                      <>
+                        <Icon aria-hidden className="size-5 text-muted-foreground" />
+                        <span className="w-full truncate text-center text-xs">{one.name}</span>
+                      </>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
@@ -621,6 +636,11 @@ function NoteBody({
   split: boolean
 }) {
   const phone = useDevice() === "phone"
+  const body = useRef<HTMLDivElement>(null)
+  const pickTab = (next: NoteTab) => {
+    if (!onTab || next === tab) return
+    swapTabs(() => onTab(next), next === "write" ? 1 : -1, body.current)
+  }
   const read =
     words.length > NOTE_DRAWN_MAX ? (
       <pre className="font-sans text-base whitespace-pre-wrap">{words}</pre>
@@ -635,28 +655,30 @@ function NoteBody({
         <Tabs
           label={file.name}
           value={tab}
-          onChange={onTab}
+          onChange={pickTab}
           tabs={[
             { id: "read", label: "Read" },
             { id: "write", label: "Write" },
           ]}
         />
       )}
-      {tab === "read" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
-      ) : (
-        <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
-          <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
-          {split && (
-            <div
-              aria-label="Preview"
-              className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
-            >
-              {read}
-            </div>
-          )}
-        </div>
-      )}
+      <div ref={body} className="flex min-h-0 flex-1 flex-col gap-3">
+        {tab === "read" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
+        ) : (
+          <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
+            <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
+            {split && (
+              <div
+                aria-label="Preview"
+                className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
+              >
+                {read}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

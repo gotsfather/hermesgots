@@ -4,9 +4,11 @@
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
 import { PencilIcon, type LucideIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { Switch } from "@/components/ui/switch"
+import { swapTabs } from "@/lib/motion"
+import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { cn } from "@/lib/utils"
 import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -110,10 +112,13 @@ export function ProfileTabs({
   tab,
   upcoming,
   onTab,
+  body,
 }: {
   tab: ProfileTab
   upcoming?: number
   onTab?: (t: ProfileTab) => void
+  /** The tab body that swaps when the pill moves. */
+  body?: RefObject<HTMLElement | null>
 }) {
   const tabs: [ProfileTab, string][] = [
     ["profile", "Profile"],
@@ -121,6 +126,11 @@ export function ProfileTabs({
     ["browser", "Browser"],
   ]
   const at = tabs.findIndex(([k]) => k === tab)
+  const pick = (next: ProfileTab) => {
+    if (next === tab) return
+    const dir = PROFILE_TAB_ORDER.indexOf(next) > PROFILE_TAB_ORDER.indexOf(tab) ? 1 : -1
+    swapTabs(() => onTab?.(next), dir, body?.current)
+  }
   return (
     <div
       role="tablist"
@@ -138,7 +148,7 @@ export function ProfileTabs({
           type="button"
           role="tab"
           aria-selected={k === tab}
-          onClick={() => onTab?.(k)}
+          onClick={() => pick(k)}
           className={cn(
             "relative rounded-full text-[15px]",
             k === tab ? "font-semibold" : "font-medium text-muted-foreground",

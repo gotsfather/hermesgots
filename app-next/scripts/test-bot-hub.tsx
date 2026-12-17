@@ -329,6 +329,82 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
   }
 })
 
+test("tabs and the bot switch slide in unison", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const doc = document as unknown as {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  const root = document.documentElement
+  const wasStart = doc.startViewTransition
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update) => {
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const endAll = async () => {
+    for (const end of ends.splice(0)) end()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const upcoming = [
+          ...document.querySelectorAll(
+            '[role="tablist"][aria-label="Profile sections"] [role="tab"]',
+          ),
+        ].find((tab) => tab.textContent?.startsWith("Upcoming"))
+        await click(upcoming ?? null)
+        assert.equal(root.dataset.swap, "tabs", "a profile tab slides the body laterally")
+        assert.equal(root.style.getPropertyValue("--swap-dir"), "1", "in the tab order's direction")
+        await endAll()
+        assert.equal(root.dataset.swap, undefined, "the swap flag resets when the transition ends")
+      },
+    )
+
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await openRoster(find('[aria-label^="Hermes,"]'))
+        await click(find('[data-bot-id="p2"]'))
+        assert.equal(root.dataset.swap, "bot", "a bot switch slides the list and page laterally")
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "1",
+          "from the bot's position in the list",
+        )
+        await endAll()
+        assert.equal(root.dataset.swap, undefined, "the bot swap flag resets when it ends")
+        await settle()
+        await openRoster(find('[aria-label^="Scout,"]'))
+        await click(find('[data-bot-id="p1"]'))
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "-1",
+          "back up the list slides the other way",
+        )
+        await endAll()
+      },
+    )
+  } finally {
+    if (wasStart === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = wasStart
+    delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
+    await db.profiles.clear()
+  }
+})
+
 test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([
@@ -602,9 +678,8 @@ test("Done shows five recent rows and toggles the rest on Threads and the sideba
       assert.match(done(), /Tidy the changelog/)
       assert.doesNotMatch(done(), /Old invoice/, "the sixth closed row waits behind Show more")
       const toggle = (label: string) =>
-        [...document.querySelectorAll("button")].find(
-          (b) => b.textContent?.trim() === label,
-        ) ?? null
+        [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+        null
       await click(toggle("Show more"))
       assert.ok(find('button[aria-expanded="true"]'), "the toggle says it is open")
       assert.match(done(), /Old invoice/, "Show more reveals the rest")
@@ -635,8 +710,7 @@ test("Done shows five recent rows and toggles the rest on Threads and the sideba
     assert.match(done(), /Done row 2/)
     assert.doesNotMatch(done(), /Done row 1/, "the sixth row waits behind Show more")
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(done(), /Done row 1/, "Show more reveals the oldest")
     await click(toggle("Show less"))
@@ -692,8 +766,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   }
   await mount(<ViewHarness />, async () => {
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done row 1/)
     await click(toggle("Switch view"))
@@ -716,8 +789,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   }
   await mount(<GroupsHarness />, async () => {
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Old invoice/)
     await click(toggle("Switch groups"))
@@ -1532,10 +1604,7 @@ test("Roster opens beside the sidebar without a notch", async () => {
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "no notch points at nothing")
         await click(find('button[aria-label="Close"]'))
-        assert.ok(
-          find('[role="dialog"][aria-label="Switch bots"]'),
-          "Roster stays while it leaves",
-        )
+        assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster stays while it leaves")
         await leave()
         absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes after leaving")
       },
@@ -1565,7 +1634,7 @@ test("a sidebar opening resized to a phone keeps Roster's notch", async () => {
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "with no notch")
         width = 390
-        const face = find('[data-device]')
+        const face = find("[data-device]")
         const watcher = (
           globalThis as unknown as {
             __resizeObservers: { watching: Element[]; report: () => void }[]
@@ -1604,7 +1673,10 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
         const at = find('[data-roster-at="face"]')
         assert.ok(at, "Roster opens under the Chat face")
-        assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
+        assert.ok(
+          at?.parentElement?.contains(find("main")),
+          "in the chat column, not beside the sidebar",
+        )
         assert.ok(find("[data-roster-notch]"), "with the top notch")
       },
     )

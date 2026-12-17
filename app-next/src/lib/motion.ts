@@ -1,8 +1,9 @@
 /**
  * What the app's comings and goings share: how long a layer takes to leave, how long the brief
  * reduced-motion fade takes, whether the reader asked for less motion, whether the layer something
- * sits in is leaving (`Presence` in `src/components/presence.tsx`), and changing the page with an
- * M3 pattern. The motion itself is in `src/index.css`, under "Things that come and go".
+ * sits in is leaving (`Presence` in `src/components/presence.tsx`), changing the page with an
+ * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
+ * "Things that come and go".
  */
 import { createContext, useContext } from "react"
 import { flushSync } from "react-dom"
@@ -80,20 +81,52 @@ export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
   changePage(change, dir < 0 ? "back" : "forward", dir)
 }
 
-/** The bot switch under way; an earlier one that ends late leaves the flag to the newer one. */
+/** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
 let swapping = 0
 
-/**
- * Switches bots with the sidebar's list sliding out and the new bot's sliding in (`hub-side` in
- * `src/index.css`). Where the browser can't, the bot just changes.
- */
-export function swapBot(change: () => void | Promise<void>) {
+/** The tab body named for the swap in progress, so a second body never shares its name. */
+let swappingBody: HTMLElement | null = null
+
+function swap(
+  change: () => void | Promise<void>,
+  kind: "bot" | "tabs",
+  dir: 1 | -1,
+  body?: HTMLElement | null,
+) {
   const root = document.documentElement
   const mine = ++swapping
   const t = transition(change, () => {
-    root.dataset.swap = "bot"
+    root.dataset.swap = kind
+    root.style.setProperty("--swap-dir", String(dir))
+    swappingBody?.classList.remove("m-tab")
+    swappingBody = body ?? null
+    swappingBody?.classList.add("m-tab")
   })
   void t?.finished.finally(() => {
-    if (swapping === mine) delete root.dataset.swap
+    if (swapping !== mine) return
+    delete root.dataset.swap
+    swappingBody?.classList.remove("m-tab")
+    swappingBody = null
   })
+}
+
+/**
+ * Switches tabs with the body sliding laterally, out and in on one direction (`m-tab` in
+ * `src/index.css`). Where the browser can't, the body just changes.
+ */
+export function swapTabs(
+  change: () => void | Promise<void>,
+  dir: 1 | -1 = 1,
+  body?: HTMLElement | null,
+) {
+  swap(change, "tabs", dir, body)
+}
+
+/**
+ * Switches bots with the sidebar's list and the page sliding laterally in unison on
+ * `--swap-dir` (`hub-side` and `hub-page` in `src/index.css`). Where the browser can't, the bot
+ * just changes.
+ */
+export function swapBot(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
+  swap(change, "bot", dir)
 }

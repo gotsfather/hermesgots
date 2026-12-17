@@ -820,27 +820,38 @@
 ::view-transition-old(hub-foot) {
   display: none;
 }
-/* Switching bots on a wide screen: the sidebar's list slides out to the left and the new bot's
- * slides in from it. It is named only while a bot switch runs, so a page slide never captures it. */
+/* Lateral peers slide in unison with no fade, by their order. A tab body is named only while a
+ * swap runs, so no standing name is captured. */
+:root[data-swap="tabs"] .m-tab {
+  view-transition-name: hub-tab;
+}
+:root[data-swap="tabs"]::view-transition-old(hub-tab) {
+  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-swap="tabs"]::view-transition-new(hub-tab) {
+  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* Switching bots on a wide screen: the sidebar's list and the page slide out and in in unison,
+ * with no fade. The list is named only while a bot switch runs, so a page slide never captures it. */
 :root[data-swap="bot"] .m-side {
   view-transition-name: hub-side;
 }
-:root[data-swap="bot"]::view-transition-old(hub-side) {
-  animation: m-side-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+:root[data-swap="bot"]::view-transition-old(hub-side),
+:root[data-swap="bot"]::view-transition-old(hub-page) {
+  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
-:root[data-swap="bot"]::view-transition-new(hub-side) {
-  animation: m-side-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+:root[data-swap="bot"]::view-transition-new(hub-side),
+:root[data-swap="bot"]::view-transition-new(hub-page) {
+  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
-@keyframes m-side-out {
+@keyframes m-lateral-out {
   to {
-    opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(calc(var(--swap-dir, 1) * -24px));
   }
 }
-@keyframes m-side-in {
+@keyframes m-lateral-in {
   from {
-    opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(calc(var(--swap-dir, 1) * 24px));
   }
 }
 ::view-transition-old(root),

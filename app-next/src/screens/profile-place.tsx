@@ -176,6 +176,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const [sheet, setSheet] = useState<Sheet>()
+  const tabBody = useRef<HTMLDivElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState("")
@@ -404,156 +405,158 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         onSave={() => void saveName()}
         onCancel={() => setRenaming(false)}
       />
-      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} />
-      {tab === "profile" && (
-        <>
-          <RightNow {...counts} onOpen={onThreads} />
-          {has("profile_files") && (
-            <SettingsSection title="Its files">
-              {files.failed && !shownFiles ? (
-                <p className="px-4 py-5 text-sm text-muted-foreground">
-                  {name}’s host didn’t send its files.
-                </p>
-              ) : (
-                <FileTiles
-                  disabled={!shownFiles}
-                  files={FILES.map(({ id, title, icon }) => {
-                    const file = shownFiles?.find((f) => f.id === id)
-                    return {
-                      title,
-                      // The file's own name on the host, for the tile's spoken name.
-                      sub: file?.path || title,
-                      icon,
-                      when: shownFiles ? editedWhen(file) : "…",
-                    }
-                  })}
-                  onOpen={(title) => {
-                    const file = FILES.find((f) => f.title === title)
-                    if (file && shownFiles) setSheet({ kind: "file", id: file.id })
-                  }}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {(has("host_model") || has("fallbacks")) && (
-            <SettingsSection title="Models">
-              {has("host_model") && (
+      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} body={tabBody} />
+      <div ref={tabBody} className="flex flex-col gap-5">
+        {tab === "profile" && (
+          <>
+            <RightNow {...counts} onOpen={onThreads} />
+            {has("profile_files") && (
+              <SettingsSection title="Its files">
+                {files.failed && !shownFiles ? (
+                  <p className="px-4 py-5 text-sm text-muted-foreground">
+                    {name}’s host didn’t send its files.
+                  </p>
+                ) : (
+                  <FileTiles
+                    disabled={!shownFiles}
+                    files={FILES.map(({ id, title, icon }) => {
+                      const file = shownFiles?.find((f) => f.id === id)
+                      return {
+                        title,
+                        // The file's own name on the host, for the tile's spoken name.
+                        sub: file?.path || title,
+                        icon,
+                        when: shownFiles ? editedWhen(file) : "…",
+                      }
+                    })}
+                    onOpen={(title) => {
+                      const file = FILES.find((f) => f.title === title)
+                      if (file && shownFiles) setSheet({ kind: "file", id: file.id })
+                    }}
+                  />
+                )}
+              </SettingsSection>
+            )}
+            {(has("host_model") || has("fallbacks")) && (
+              <SettingsSection title="Models">
+                {has("host_model") && (
+                  <SettingsRow
+                    icon={CpuIcon}
+                    title="Model"
+                    value={models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")}
+                    onClick={() => setSheet({ kind: "model" })}
+                  />
+                )}
+                {has("fallbacks") && (
+                  <SettingsRow
+                    icon={LifeBuoyIcon}
+                    title="Fallback model"
+                    value={chainWords(shownChain, fallbacks.failed)}
+                    disabled={!shownChain}
+                    onClick={() => setSheet({ kind: "fallback" })}
+                  />
+                )}
+              </SettingsSection>
+            )}
+            {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
+              <SettingsSection title="What it can use">
+                {has(SKILL_FEATURES.list) && (
+                  <SettingsRow
+                    icon={SparklesIcon}
+                    title="Skills"
+                    onClick={() => onSettings("skills")}
+                  />
+                )}
+                {has(MCP_FEATURES.list) && (
+                  <SettingsRow
+                    icon={WrenchIcon}
+                    title="Tools"
+                    sub="From its MCP servers"
+                    onClick={() => onSettings("tools")}
+                  />
+                )}
+                {has(WEBBRIDGE_FEATURE) && (
+                  <SettingsRow
+                    icon={GlobeIcon}
+                    title="Browser"
+                    sub="It may open web pages"
+                    onClick={() => onSettings("webBrowser")}
+                  />
+                )}
+              </SettingsSection>
+            )}
+            {hears && (
+              <SettingsSection title="Dictation">
                 <SettingsRow
-                  icon={CpuIcon}
-                  title="Model"
-                  value={models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")}
-                  onClick={() => setSheet({ kind: "model" })}
+                  icon={AudioLinesIcon}
+                  title="Use Dictation"
+                  sub="Speech turns into text on its host"
+                  checked={rowOn(hears, DICTATION_KEY)}
+                  disabled={hearSaving}
+                  onCheckedChange={(on) => void setHearing(on)}
                 />
-              )}
-              {has("fallbacks") && (
+              </SettingsSection>
+            )}
+            {has(LLM_PROVIDERS) && (
+              <SettingsSection title="Providers">
+                {keyed.map((one) => (
+                  <SettingsRow
+                    key={one.target}
+                    icon={KeyRoundIcon}
+                    title={one.title}
+                    value={`Key ${one.value}`}
+                    onClick={() => onSettings("providers")}
+                  />
+                ))}
                 <SettingsRow
-                  icon={LifeBuoyIcon}
-                  title="Fallback model"
-                  value={chainWords(shownChain, fallbacks.failed)}
-                  disabled={!shownChain}
-                  onClick={() => setSheet({ kind: "fallback" })}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
-            <SettingsSection title="What it can use">
-              {has(SKILL_FEATURES.list) && (
-                <SettingsRow
-                  icon={SparklesIcon}
-                  title="Skills"
-                  onClick={() => onSettings("skills")}
-                />
-              )}
-              {has(MCP_FEATURES.list) && (
-                <SettingsRow
-                  icon={WrenchIcon}
-                  title="Tools"
-                  sub="From its MCP servers"
-                  onClick={() => onSettings("tools")}
-                />
-              )}
-              {has(WEBBRIDGE_FEATURE) && (
-                <SettingsRow
-                  icon={GlobeIcon}
-                  title="Browser"
-                  sub="It may open web pages"
-                  onClick={() => onSettings("webBrowser")}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {hears && (
-            <SettingsSection title="Dictation">
-              <SettingsRow
-                icon={AudioLinesIcon}
-                title="Use Dictation"
-                sub="Speech turns into text on its host"
-                checked={rowOn(hears, DICTATION_KEY)}
-                disabled={hearSaving}
-                onCheckedChange={(on) => void setHearing(on)}
-              />
-            </SettingsSection>
-          )}
-          {has(LLM_PROVIDERS) && (
-            <SettingsSection title="Providers">
-              {keyed.map((one) => (
-                <SettingsRow
-                  key={one.target}
                   icon={KeyRoundIcon}
-                  title={one.title}
-                  value={`Key ${one.value}`}
+                  title={keyed.length ? "Every provider" : "Add a key"}
+                  sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
                   onClick={() => onSettings("providers")}
                 />
-              ))}
+              </SettingsSection>
+            )}
+            <SettingsSection title="Notifications">
               <SettingsRow
-                icon={KeyRoundIcon}
-                title={keyed.length ? "Every provider" : "Add a key"}
-                sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
-                onClick={() => onSettings("providers")}
+                icon={BellOffIcon}
+                title={`Mute ${name}`}
+                sub="No alerts until you turn this off"
+                checked={Boolean(profile?.muted)}
+                onCheckedChange={(on) => void setBotMuted(bot.id, on)}
               />
             </SettingsSection>
-          )}
-          <SettingsSection title="Notifications">
-            <SettingsRow
-              icon={BellOffIcon}
-              title={`Mute ${name}`}
-              sub="No alerts until you turn this off"
-              checked={Boolean(profile?.muted)}
-              onCheckedChange={(on) => void setBotMuted(bot.id, on)}
-            />
-          </SettingsSection>
-          {(deleting || advanced) && (
-            <SettingsSection title="Everything else">
-              {advanced && (
-                <SettingsRow
-                  icon={SlidersHorizontalIcon}
-                  title="Advanced settings"
-                  onClick={() => setSheet({ kind: "advanced" })}
-                />
-              )}
-              {deleting && (
-                <SettingsRow
-                  icon={Trash2Icon}
-                  title={`Delete ${name}`}
-                  sub={
-                    stays.length
-                      ? undefined
-                      : others.length
-                        ? "All your bots are on this host"
-                        : "It’s your only bot"
-                  }
-                  danger
-                  disabled={!stays.length}
-                  onClick={() => setSheet({ kind: "delete" })}
-                />
-              )}
-            </SettingsSection>
-          )}
-        </>
-      )}
-      {tab === "upcoming" && <Upcoming name={name} jobs={jobs} />}
-      {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+            {(deleting || advanced) && (
+              <SettingsSection title="Everything else">
+                {advanced && (
+                  <SettingsRow
+                    icon={SlidersHorizontalIcon}
+                    title="Advanced settings"
+                    onClick={() => setSheet({ kind: "advanced" })}
+                  />
+                )}
+                {deleting && (
+                  <SettingsRow
+                    icon={Trash2Icon}
+                    title={`Delete ${name}`}
+                    sub={
+                      stays.length
+                        ? undefined
+                        : others.length
+                          ? "All your bots are on this host"
+                          : "It’s your only bot"
+                    }
+                    danger
+                    disabled={!stays.length}
+                    onClick={() => setSheet({ kind: "delete" })}
+                  />
+                )}
+              </SettingsSection>
+            )}
+          </>
+        )}
+        {tab === "upcoming" && <Upcoming name={name} jobs={jobs} />}
+        {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+      </div>
     </ProfileFrame>
   )
 
@@ -723,7 +726,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       </Presence>
     </>
   )
-  return { body, over }
+  return { body, over, tabBody }
 }
 
 /** What deleting the bot does, as today's confirm says it, or nothing where it can't be deleted. */

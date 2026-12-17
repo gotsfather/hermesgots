@@ -67,6 +67,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - New thread box: 52 px, 8 px above the places row, hidden while you select.
 - The box's + and mic start a new thread too: it opens with the add sheet up or the mic on, and whatever you typed carries over.
 
+### Motion
+
+- Today and All, the filter pills, and the sidebar's Today/All switch slide the list laterally, the old body out and the new body in on one direction with no fade (`swapTabs` in `src/lib/motion.ts`). Under reduced motion the slide becomes the brief 100 ms fade.
+
 ### What Today shows
 
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).

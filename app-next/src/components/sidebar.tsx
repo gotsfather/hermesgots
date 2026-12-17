@@ -13,9 +13,10 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import { swapTabs } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -169,10 +170,17 @@ export function PlaceList({
 export function ViewSwitch({
   view,
   onView,
+  body,
 }: {
   view: "today" | "all"
   onView?: (v: "today" | "all") => void
+  /** The thread body that swaps when the switch moves. */
+  body?: RefObject<HTMLElement | null>
 }) {
+  const pick = (next: "today" | "all") => {
+    if (next === view) return
+    swapTabs(() => onView?.(next), next === "all" ? 1 : -1, body?.current)
+  }
   return (
     <div
       role="tablist"
@@ -190,7 +198,7 @@ export function ViewSwitch({
           type="button"
           role="tab"
           aria-selected={view === v}
-          onClick={() => onView?.(v)}
+          onClick={() => pick(v)}
           className={cn(
             "relative rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
             view === v ? "font-semibold" : "font-medium text-muted-foreground",
@@ -219,8 +227,7 @@ export function ThreadGroups({
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g) => {
-        const rows =
-          g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
+        const rows = g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
         return (
           <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
             <h3
@@ -523,6 +530,7 @@ export function DockedSidebar({
   view?: "today" | "all"
 }) {
   const [view, setView] = useState(firstView)
+  const body = useRef<HTMLDivElement>(null)
   // A bot that is away has only its last day to show, whichever list is picked.
   const away = bot.presence === "offline"
   const groups = away ? AWAY : view === "all" ? ALL : TODAY
@@ -532,8 +540,10 @@ export function DockedSidebar({
       {roster}
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
-      <ViewSwitch view={view} onView={setView} />
-      <ThreadGroups groups={groups} superAgent={superAgent} />
+      <ViewSwitch view={view} onView={setView} body={body} />
+      <div ref={body}>
+        <ThreadGroups groups={groups} superAgent={superAgent} />
+      </div>
     </SidebarFrame>
   )
 }

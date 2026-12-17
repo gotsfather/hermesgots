@@ -12,7 +12,7 @@
  *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useLayoutEffect, useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -256,6 +256,7 @@ function WideHub({
   rail,
 }: FrameProps & { rail: boolean }) {
   const [view, setView] = useState<"today" | "all">("today")
+  const threadsBody = useRef<HTMLDivElement>(null)
   // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
   const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
@@ -287,22 +288,24 @@ function WideHub({
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
           {!noThreads && (
             <>
-              {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
-              {threads ? (
-                <ThreadSideList
-                  rows={threads.rows}
-                  later={threads.later}
-                  view={todayEmpty ? "all" : view}
-                  current={threads.current}
-                  onOpen={threads.onOpen}
-                  onLater={threads.onLater}
-                />
-              ) : (
-                // A bot that is away has only its last day to show, whichever list is picked.
-                <ThreadGroups
-                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-                />
-              )}
+              {!todayEmpty && <ViewSwitch view={view} onView={setView} body={threadsBody} />}
+              <div ref={threadsBody}>
+                {threads ? (
+                  <ThreadSideList
+                    rows={threads.rows}
+                    later={threads.later}
+                    view={todayEmpty ? "all" : view}
+                    current={threads.current}
+                    onOpen={threads.onOpen}
+                    onLater={threads.onLater}
+                  />
+                ) : (
+                  // A bot that is away has only its last day to show, whichever list is picked.
+                  <ThreadGroups
+                    groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
+                  />
+                )}
+              </div>
             </>
           )}
         </SidebarFrame>

@@ -76,6 +76,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Rows at least 60 px in 20 px cards, 36 px icon tiles, 16 px titles and 13 px purposes.
 - Scrolled down, the top bar shows the bot’s 32 px face and name between Back and ⋯.
 
+### Motion
+
+- Moving between Profile, Upcoming and Browser slides the tab body laterally by the tabs' order, the old body out and the new body in on one direction with no fade. Under reduced motion the slide becomes the brief 100 ms fade.
+
 ### What moved where
 
 - Threads tab: now the Threads place, one tap from anywhere in the bot.

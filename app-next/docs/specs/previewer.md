@@ -66,6 +66,10 @@ The board's own measures and rules for this screen.
   saved”), then Previous file, Next file and Close, each 44 px.
 - Buttons: 44 px, one line each.
 
+### Motion
+
+- A picture's Details and Same chat tabs, a note's Read and Write tabs, and the Previous file and Next file arrows slide the body laterally by their direction, the old body out and the new body in on one direction with no fade. Under reduced motion the slide becomes the brief 100 ms fade.
+
 ### Where it opens
 
 - Chat: a file chip in your message, or a file a reply named with a `MEDIA:` tag. Same chat lists the files in this chat.
