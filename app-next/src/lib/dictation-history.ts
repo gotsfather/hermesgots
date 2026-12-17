@@ -88,15 +88,16 @@ const LEVEL_NAMES: Record<string, string> = {
 }
 
 /**
- * What tidied a take, under its cleaned-up words: the level it ran at and the provider/model that
- * heard and tidied it. The host keeps no per-take cleanup clock yet, so no duration is drawn.
+ * What tidied a take, as the subtext under its cleaned-up words: the level it ran at and the
+ * provider/model that heard and tidied it. The host keeps no per-take cleanup clock yet, so no
+ * duration is drawn.
  */
 export function tidiedLine(
   row: Pick<HostDictation, "level" | "provider" | "model">,
 ): string | null {
   const level = row.level && LEVEL_NAMES[row.level] ? row.level : undefined
   const parts: string[] = []
-  if (level) parts.push(`${LEVEL_NAMES[level]} cleanup`)
+  if (level) parts.push(LEVEL_NAMES[level])
   const who = [row.provider, row.model].filter(Boolean).join("/")
   if (who) parts.push(who)
   return parts.length ? parts.join(" · ") : null

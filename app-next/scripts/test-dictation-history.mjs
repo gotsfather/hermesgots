@@ -93,12 +93,12 @@ test("a take draws the words heard, the words tidied, or both when they differ",
 
 test("what tidied a take names the level and the provider/model under the cleaned-up words", () => {
   assert.equal(tidiedLine({}), null)
-  assert.equal(tidiedLine({ level: "none", provider: "groq" }), "None cleanup · groq")
+  assert.equal(tidiedLine({ level: "none", provider: "groq" }), "None · groq")
   assert.equal(
     tidiedLine({ level: "medium", provider: "groq", model: "whisper-large-v3" }),
-    "Medium cleanup · groq/whisper-large-v3",
+    "Medium · groq/whisper-large-v3",
   )
-  assert.equal(tidiedLine({ level: "light" }), "Light cleanup")
+  assert.equal(tidiedLine({ level: "light" }), "Light")
   assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
 })
 

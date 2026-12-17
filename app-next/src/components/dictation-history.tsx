@@ -261,8 +261,10 @@ export function DictationHistory() {
 }
 
 /**
- * One dictation, whole: its words as heard, the words that landed after cleanup, the count and
- * length, what tidied it, Copy and Delete. Delete asks first because it goes from the host too.
+ * One dictation, whole: **Transcribed** with the bot, word count and spoken length as its subtext
+ * over the words as heard, **Cleaned up** with the level and provider/model as its subtext over the
+ * words that landed when they differ, then Copy and Delete. Delete asks first because it goes from
+ * the host too.
  */
 export function DictationEntrySheet({
   item,
@@ -311,46 +313,36 @@ export function DictationEntrySheet({
       <BottomSheet label={time} onClose={onClose}>
         <p className="px-1 text-lg font-semibold">{time}</p>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
-          {heard && (
+          {(heard || tidied) && (
             <>
-              <p className="text-base whitespace-pre-wrap" data-dictation-heard>
-                <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-[15px] font-semibold" data-dictation-title>
                   Transcribed
-                </span>
-                {heard}
-              </p>
-              <p className="text-sm text-muted-foreground" data-dictation-meta>
-                {meta}
+                </p>
+                <p className="text-[13px] text-muted-foreground" data-dictation-meta>
+                  {meta}
+                </p>
+              </div>
+              <p className="text-base whitespace-pre-wrap" data-dictation-heard>
+                {heard ?? tidied}
               </p>
             </>
           )}
-          {tidied && (
+          {heard && tidied && (
             <>
-              <p className="text-base whitespace-pre-wrap" data-dictation-text>
-                {heard && (
-                  <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
-                    Cleaned up
-                  </span>
+              <div className="flex flex-col gap-0.5">
+                <p className="text-[15px] font-semibold" data-dictation-title>
+                  Cleaned up
+                </p>
+                {cleanup && (
+                  <p className="text-[13px] text-muted-foreground" data-dictation-tidied>
+                    {cleanup}
+                  </p>
                 )}
+              </div>
+              <p className="text-base whitespace-pre-wrap" data-dictation-text>
                 {tidied}
               </p>
-              {cleanup && (
-                <p className="text-sm text-muted-foreground" data-dictation-tidied>
-                  {cleanup}
-                </p>
-              )}
-            </>
-          )}
-          {!heard && (
-            <>
-              <p className="text-sm text-muted-foreground" data-dictation-meta>
-                {meta}
-              </p>
-              {cleanup && (
-                <p className="text-sm text-muted-foreground" data-dictation-tidied>
-                  {cleanup}
-                </p>
-              )}
             </>
           )}
           <div className="flex gap-2 pt-1">

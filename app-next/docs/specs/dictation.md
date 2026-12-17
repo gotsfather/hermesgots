@@ -45,10 +45,10 @@ unlike its line here fails the tests.
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
   scrolls into view.
-- A row opens its sheet: the time as its title; **Transcribed** for the words as heard with the bot,
-  word count and spoken length underneath; **Cleaned up** for the words that landed when they differ,
-  with the cleanup line (“Medium cleanup · provider/model”) underneath; then Delete and Copy.
-  Delete asks “Delete this dictation?” first.
+- A row opens its sheet: the time as its title; **Transcribed** as a title with
+  “<bot> · <N> words · <duration> spoken” as its subtext, then the words as heard; **Cleaned up** as a
+  title with “<level> · provider/model” as its subtext, then the words that landed when they differ;
+  then Delete and Copy. Delete asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.

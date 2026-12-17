@@ -478,16 +478,20 @@ test("a history row opens its sheet with its words, Copy and Delete", async () =
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet.textContent ?? ""
     assert.ok(words.indexOf("Transcribed") >= 0)
+    assert.ok(words.indexOf("Transcribed") < words.indexOf("Hermes · 2 words · 4.2s spoken"))
     assert.ok(
-      words.indexOf("Transcribed") < words.indexOf("Hermes · 2 words · 4.2s spoken"),
-      "the bot, words and spoken length sit under Transcribed",
+      words.indexOf("Hermes · 2 words · 4.2s spoken") < words.indexOf("hello, there"),
+      "the bot, words and spoken length are the subtext under the Transcribed title",
     )
     assert.ok(
-      words.indexOf("Hermes · 2 words · 4.2s spoken") < words.indexOf("Cleaned up"),
-      "Cleaned up follows them",
+      words.indexOf("hello, there") < words.indexOf("Cleaned up"),
+      "Cleaned up follows the transcribed words",
     )
-    assert.ok(words.indexOf("Cleaned up") < words.indexOf("Medium cleanup · groq/whisper-large-v3"))
-    assert.match(words, /hello, there/)
+    assert.ok(words.indexOf("Cleaned up") < words.indexOf("Medium · groq/whisper-large-v3"))
+    assert.ok(
+      words.indexOf("Medium · groq/whisper-large-v3") < words.indexOf("Hello there."),
+      "the cleanup level and provider/model are the subtext under the Cleaned up title",
+    )
     assert.match(words, /Hello there\./)
     assert.equal(words.includes("changed the words"), false)
     const copy = [...sheet.querySelectorAll("button")].find((one) =>
