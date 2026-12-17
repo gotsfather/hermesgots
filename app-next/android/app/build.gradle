@@ -64,6 +64,13 @@ dependencies {
     // the app and not only of the plugin that registers the token.
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation "androidx.work:work-runtime-ktx:$androidxWorkVersion"
+    // On-device transcription: LiteRT runtime, its GPU accelerator and the Qualcomm NPU runtime.
+    // Kept at LiteRT-LM 0.20.1's own LiteRT version so only one runtime implementation is packaged.
+    implementation "com.google.ai.edge.litert:litert:2.4.1"
+    implementation "com.google.ai.edge.litert:litert-gpu:2.4.1"
+    implementation "com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.4.1"
+    // Smart cleanup: the LiteRT-LM runtime that runs the small local cleanup model.
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.20.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:$orgJsonVersion"

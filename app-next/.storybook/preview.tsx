@@ -4,14 +4,17 @@ import { useEffect } from "react"
 import "../src/index.css"
 
 /**
- * The app's two modes are one class on the root, as next-themes sets it. A Screens story fills the
- * canvas edge to edge, as the app fills a window; every other story sits on a little padding.
+ * The app's two modes are one class on the root, as next-themes sets it, and its theme is the
+ * `data-theme` attribute `lib/theme.ts` writes. A Screens story fills the canvas edge to edge, as
+ * the app fills a window; every other story sits on a little padding.
  */
 const withMode: Decorator = function WithMode(Story, context) {
   const mode = context.globals.mode === "dark" ? "dark" : "light"
+  const theme = context.globals.theme === "catppuccin" ? "catppuccin" : "amoled"
   useEffect(() => {
     document.documentElement.classList.toggle("dark", mode === "dark")
-  }, [mode])
+    document.documentElement.dataset.theme = theme
+  }, [mode, theme])
   return (
     <div
       className={
@@ -40,8 +43,20 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    theme: {
+      description: "Theme",
+      toolbar: {
+        title: "Theme",
+        icon: "paintbrush",
+        items: [
+          { value: "amoled", title: "AMOLED" },
+          { value: "catppuccin", title: "Catppuccin" },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { mode: "light" },
+  initialGlobals: { mode: "light", theme: "amoled" },
   parameters: {
     layout: "fullscreen",
     backgrounds: { disable: true },

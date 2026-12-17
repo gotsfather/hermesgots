@@ -9,9 +9,10 @@ import { siteUrl } from "@/lib/native"
 import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-bots"
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
+import { syncThemeDocument } from "@/lib/theme-sync"
 
 /**
- * The app's own sync pass: the five plaintext documents on this device's sync server. A device
+ * The app's own sync pass: the six plaintext documents on this device's sync server. A device
  * that hasn't linked a host syncs nothing and keeps its local bots; the host link puts the first
  * server's record in place. Chat lists sync separately, on each bot's own host (`chat-sync.ts`).
  */
@@ -99,7 +100,7 @@ export function syncNow(): Promise<void> {
       const host = hostDocs(server)
       await importLegacyNetlify(siteUrl(), host).catch(() => undefined)
       try {
-        await syncDocuments(host, { bots: botsSync(bots) })
+        await syncDocuments(host, { bots: botsSync(bots), appearance: syncThemeDocument })
         setState({ error: undefined })
       } catch (error) {
         setState({ error: error instanceof Error ? error.message : "Sync failed" })

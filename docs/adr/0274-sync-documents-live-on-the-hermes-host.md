@@ -14,7 +14,7 @@ their own Hermes hosts.
 the servers that share them form a sync group.**
 
 - **The host is the sync server.** The first host the user links from the new app (`app-next/`)
-  becomes the sync server. It stores the five documents in its plugin store with the same contract
+  becomes the sync server. It stores the synced documents in its plugin store with the same contract (the five shared names plus `appearance` for the app's theme choice)
   the Netlify function kept: a fixed allowlist, a 1 MiB cap, an etag per write and 412 on a stale
   etag. Writes use `POST /sync/docs/{name}` (with `PUT` kept as an alias), and the document and
   group routes use the API-key Bearer auth every other plugin route uses; `POST /sync/members` is

@@ -56,6 +56,26 @@ export const Steps: Story = {
   ),
 }
 
+export const LongCommand: Story = {
+  name: "A long command",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="command" />
+    </Screen>
+  ),
+}
+
+export const WholeCommand: Story = {
+  name: "The whole command",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="call" />
+    </Screen>
+  ),
+}
+
 export const Approval: Story = {
   name: "Asking for an OK",
   tags: ["works-today"],
@@ -72,6 +92,16 @@ export const Question: Story = {
   render: () => (
     <Screen>
       <ChatScreen start="question" />
+    </Screen>
+  ),
+}
+
+export const Asked: Story = {
+  name: "Answered question",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="asked" />
     </Screen>
   ),
 }
@@ -132,6 +162,36 @@ export const Media: Story = {
   render: () => (
     <Screen>
       <ChatScreen start="media" />
+    </Screen>
+  ),
+}
+
+export const CopyAloud: Story = {
+  name: "Copy and read aloud",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="copy" />
+    </Screen>
+  ),
+}
+
+export const Compacted: Story = {
+  name: "Compacted chat",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="compacted" />
+    </Screen>
+  ),
+}
+
+export const Routine: Story = {
+  name: "A routine's answer",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="routine" />
     </Screen>
   ),
 }

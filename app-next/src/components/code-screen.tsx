@@ -1,26 +1,25 @@
 /**
  * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
- * needs you, what's working, what's ready to merge and what's resting, and the box at its foot starts
+ * needs you, what's working, what's ready and what's resting, and the box at its foot starts
  * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
- * screen and behind a strip on a phone; when it waits on you, the wait takes the box's place.
+ * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
-  ListChecksIcon,
   MapIcon,
   MessageCircleQuestionIcon,
+  PlusIcon,
   ShieldAlertIcon,
   SquareIcon,
   Trash2Icon,
-  UsersIcon,
   ChevronDownIcon,
-  GitPullRequestIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import type { FileChange } from "@/lib/session-work"
+import { sessionProgress, type FileChange } from "@/lib/session-work"
+import type { PullRequest } from "@/lib/project-board"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -42,29 +41,27 @@ import {
   EDITS,
   RESOLVED_THIS_WEEK,
   SESSIONS,
-  doneOf,
   isWaiting,
   makeSession,
-  sumOf,
-  type Mode,
   type Session,
   type SessionState,
 } from "./code-data"
+import { ModeBadge } from "./mode-badge"
 import {
-  ModePill,
   NeedCard,
   PlanCard,
   PrPill,
   SessionRow,
   SlotCard,
   ToolLine,
-  WorkSection,
+  WorkAside,
+  WorkList,
   WorkingCard,
   type Act,
-  type WorkRow,
 } from "./code-parts"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
+import { ProgressRing, progressLineClass } from "./thread-bar"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -73,7 +70,6 @@ import {
   GREEN_SOFT,
   GREEN_TEXT,
   LeadLine,
-  LineDiff,
   type Tone,
 } from "./work-marks"
 
@@ -101,8 +97,6 @@ const OPEN: Partial<Record<CodeStart, string>> = {
   file: "storybook",
   finish: "roster",
 }
-
-const MODES: Mode[] = ["plan", "edits", "auto"]
 
 interface Said {
   me?: boolean
@@ -165,12 +159,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             : "Always allowed in this project",
     )
   const answer = (id: string, a: string) => carryOn(id, `Answered “${a}”. Hermes carries on.`, a)
-  const merge = (id: string) => {
-    resolve(id)
-    setOpen(null)
-    setSheet("")
-    say("Merged #212. The session closes by itself.")
-  }
   const github = (n: number) => say(`Opens #${n} on GitHub`)
   const go = (id: string) => {
     setOpen(id)
@@ -222,7 +210,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   },
                   { t: ", " },
                   { t: `${working.length} working`, tone: "green" },
-                  { t: ` and ${ready.length} ready to merge` },
+                  { t: ` and ${ready.length} ready` },
                 ]
           }
         />
@@ -268,16 +256,15 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               ))}
             </div>
           </Band>
-          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}>
+          <Band name="Ready" dot={GREEN_FILL} tone="green" count={ready.length}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
                 ready
                 title={s.title}
-                sub={`#${s.pr?.n} · all 7 checks passed · ${s.project}`}
+                sub={`#${s.pr?.n} · Checks passed · ${s.project}`}
                 onOpen={() => go(s.id)}
                 acts={[
-                  { t: "Merge", dark: true, go: () => merge(s.id) },
                   {
                     t: "GitHub",
                     label: `Open #${s.pr?.n} on GitHub`,
@@ -338,7 +325,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onFinish={() => setSheet("finish")}
       onWork={() => setSheet("work")}
       onFile={openFile}
-      onMerge={() => merge(s.id)}
       onGithub={github}
       onSay={say}
     />
@@ -471,19 +457,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           setText("")
         }}
         before={
-          <ModePill
-            mode={s.mode}
-            onClick={() => {
-              const m = MODES[(MODES.indexOf(s.mode) + 1) % 3]
-              set(s.id, s.state, { mode: m })
-              say(`Mode: ${m === "plan" ? "Plan" : m === "auto" ? "Auto" : "Accept edits"}`)
-            }}
-          />
-        }
-        after={
-          s.pr && !phone ? (
-            <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />
-          ) : undefined
+          <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+            <PlusIcon aria-hidden className="size-5" />
+            <ModeBadge mode={s.mode === "edits" ? "accept_edits" : s.mode} />
+          </span>
         }
         send={
           stop ? (
@@ -519,10 +496,15 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {s && sheet === "work" && (
-            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet
+              title="The work"
+              sub={`${s.project} · ${s.branch}`}
+              subMono
+              onClose={() => setSheet("")}
+              flush
+            >
               <WorkPanel
                 session={s}
-                onMerge={() => merge(s.id)}
                 onGithub={github}
                 onSay={say}
                 onFile={openFile}
@@ -643,113 +625,49 @@ function FinishChoice({
   )
 }
 
-/** What a session has done so far, by section, as the panel beside the thread and the phone's sheet. */
+/** Whether a session has anything for the work panel to show: until it does, none is drawn. */
+const hasWork = (s: Session) =>
+  Boolean(s.todos.length || s.changes.length || s.helpers.length || s.pr || s.made.length)
+
+/** What a session has done so far, as one list beside the thread and in the phone's sheet. */
 export function WorkPanel({
   session: s,
-  onMerge,
   onGithub,
   onSay,
   onFile,
 }: {
   session: Session
-  onMerge?: () => void
   onGithub?: (n: number) => void
   onSay?: (t: string) => void
   /** Opens a changed file's sheet, for a file whose edits the board holds. */
   onFile?: (path: string) => void
 }) {
-  const [add, rem] = sumOf(s)
-  const d = doneOf(s)
-  const n = s.todos.length
-  const shown =
-    (s.plan && s.state === "plan") ||
-    n ||
-    s.changes.length ||
-    s.helpers.length ||
-    s.pr ||
-    s.made.length
+  const prs: PullRequest[] = s.pr
+    ? [
+        {
+          repo: "gotsfather/hermesgots",
+          number: s.pr.n,
+          title: s.title,
+          state: "open",
+          checks: s.pr.passed ? "success" : "failure",
+          url: `https://github.com/gotsfather/hermesgots/pull/${s.pr.n}`,
+        },
+      ]
+    : []
   return (
-    <div className="flex flex-col gap-3">
-      {s.plan && s.state === "plan" && (
-        <WorkSection
-          name="Plan"
-          note="Waiting for your go"
-          noteTone="info"
-          rows={s.plan.map((p, i) => ({ t: `${i + 1}. ${p}`, kind: "todo" as const }))}
-        />
-      )}
-      {n > 0 && (
-        <WorkSection
-          name="Steps"
-          note={`${d} of ${n}`}
-          noteTone="green"
-          bar={d / n}
-          rows={s.todos.map(([t, k]) => ({ t, kind: k }))}
-        />
-      )}
-      {s.changes.length > 0 && (
-        <WorkSection
-          name="Changes"
-          note={<LineDiff add={add} rem={rem} />}
-          rows={s.changes.map(([f, a, r]) => ({
-            t: f.split("/").slice(-2).join("/"),
-            mono: true,
-            kind: "file" as const,
-            add: a,
-            rem: r,
-            label: `See what changed in ${f}`,
-            go: () =>
-              EDITS[f] && onFile ? onFile(f) : onSay?.(`Shows what changed in ${f} on ${s.branch}`),
-          }))}
-          acts={[
-            {
-              t: "See the whole diff",
-              go: () => onSay?.(`Shows every change on ${s.branch} against main`),
-            },
-          ]}
-        />
-      )}
-      {s.helpers.length > 0 && (
-        <WorkSection
-          name="Sub-agents"
-          note={`${s.helpers.length} working`}
-          noteTone="info"
-          rows={s.helpers.map((t) => ({ t, kind: "helper" as const }))}
-        />
-      )}
-      {s.pr && (
-        <WorkSection
-          name="Pull request"
-          note={s.pr.passed ? "Ready to merge" : "1 check failed"}
-          noteTone={s.pr.passed ? "green" : "danger"}
-          rows={
-            s.pr.passed
-              ? [{ t: "All 7 checks passed", kind: "done" }]
-              : ([
-                  { t: "unit tests · sync.test.ts", kind: "fail" },
-                  { t: "6 other checks passed", kind: "done" },
-                ] as WorkRow[])
-          }
-          acts={[
-            ...(s.pr.passed ? [{ t: `Merge #${s.pr.n}`, dark: true, go: onMerge }] : []),
-            { t: "Open on GitHub", go: () => onGithub?.(s.pr?.n ?? 0) },
-          ]}
-        />
-      )}
-      {s.made.length > 0 && (
-        <WorkSection
-          name="Made"
-          note={String(s.made.length)}
-          rows={s.made.map(([t]) => ({ t, kind: "file" as const }))}
-        />
-      )}
-      {!shown && (
-        <WorkSection
-          name="Steps"
-          rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]}
-        />
-      )}
-    </div>
+    <WorkList
+      prs={prs}
+      steps={s.todos.map(([t, kind]) => ({ t, kind }))}
+      changes={s.changes.map(([path, add, rem]) => ({ path, add, rem }))}
+      helpers={s.helpers}
+      made={s.made.map(([name]) => ({ name }))}
+      onOpenPr={() => onGithub?.(s.pr?.n ?? 0)}
+      onOpenChange={(path) =>
+        EDITS[path] && onFile
+          ? onFile(path)
+          : onSay?.(`Shows what changed in ${path} on ${s.branch}`)
+      }
+    />
   )
 }
 
@@ -761,7 +679,6 @@ function SessionPage({
   onFinish,
   onWork,
   onFile,
-  onMerge,
   onGithub,
   onSay,
 }: {
@@ -772,16 +689,56 @@ function SessionPage({
   onFinish: () => void
   onWork: () => void
   onFile: (path: string) => void
-  onMerge: () => void
   onGithub: (n: number) => void
   onSay: (t: string) => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
-  const [add, rem] = sumOf(s)
-  const d = doneOf(s)
-  const n = s.todos.length
   const bot = superAgent ? (BOTS.find((b) => b.id === s.who) ?? BOTS[0]) : BOTS[0]
+  const items = s.todos.map(([content, kind]) => ({
+    content,
+    status: kind === "done" ? "completed" : kind === "doing" ? "in_progress" : "pending",
+  }))
+  const prs: PullRequest[] = s.pr
+    ? [
+        {
+          repo: "",
+          number: s.pr.n,
+          title: "",
+          state: "open",
+          checks: s.pr.passed ? "success" : "failure",
+          url: null,
+        },
+      ]
+    : []
+  const head = sessionProgress({
+    busy: s.state === "working",
+    items,
+    waiting: isWaiting(s.state),
+    prs,
+    work: hasWork(s),
+  })
+  const coin = head ? (
+    <ProgressRing progress={head} bot={bot} />
+  ) : (
+    <CoinFace coin={bot} size={phone ? 32 : 36} />
+  )
+  const titleBlock = (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-semibold">{s.title}</span>
+      {phone && head ? (
+        <span
+          className={cn("block truncate text-xs leading-tight", progressLineClass(head.tone))}
+        >
+          {head.line}
+        </span>
+      ) : (
+        <span className="block truncate font-mono text-xs text-muted-foreground">
+          {s.project} · {s.branch}
+        </span>
+      )}
+    </span>
+  )
   return (
     <div className="flex h-full flex-col">
       <header
@@ -791,65 +748,32 @@ function SessionPage({
         )}
       >
         <BackButton to="Code" onClick={onBack} />
-        <CoinFace coin={bot} size={phone ? 32 : 36} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{s.title}</span>
-          <span className="block truncate font-mono text-xs text-muted-foreground">
-            {s.project} · {s.branch}
-          </span>
-        </span>
+        {phone && head ? (
+          <button
+            type="button"
+            aria-label="Open the work"
+            onClick={onWork}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            {coin}
+            {titleBlock}
+          </button>
+        ) : (
+          <>
+            {coin}
+            {titleBlock}
+          </>
+        )}
         <HeadAction icon={CheckCheckIcon} label="Finish session" onClick={onFinish}>
           Finish
         </HeadAction>
       </header>
-      {phone && (
-        <button
-          type="button"
-          aria-label="Open the work"
-          onClick={onWork}
-          className="flex h-11 items-center gap-3 border-b border-border px-4 text-sm"
-        >
-          {s.state === "plan" && s.plan && (
-            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
-              <MapIcon aria-hidden className="size-4" />
-              Plan · {s.plan.length} steps
-            </span>
-          )}
-          {n > 0 && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-                GREEN_TEXT,
-              )}
-            >
-              <ListChecksIcon aria-hidden className="size-4" />
-              {d} of {n}
-            </span>
-          )}
-          {add + rem > 0 && <LineDiff add={add} rem={rem} />}
-          {s.helpers.length > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
-              <UsersIcon aria-hidden className="size-4" />
-              {s.helpers.length} sub-agents
-            </span>
-          )}
-          {s.pr && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-                s.pr.passed ? GREEN_TEXT : "text-destructive-ink",
-              )}
-            >
-              <GitPullRequestIcon aria-hidden className="size-4" />#{s.pr.n}
-            </span>
-          )}
-        </button>
-      )}
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(
-            "flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto",
-            phone ? "px-4 py-4" : "px-7 py-5",
+            "flex min-w-0 flex-col gap-3 overflow-y-auto",
+            phone ? "flex-1 px-4 py-4" : "px-7 py-5",
+            !phone && (hasWork(s) ? "flex-[1_1_736px]" : "flex-1"),
           )}
         >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
@@ -882,22 +806,15 @@ function SessionPage({
             )}
           </div>
         </div>
-        {!phone && (
-          <aside
-            aria-label="The work"
-            className={cn(
-              "shrink-0 overflow-y-auto border-l border-border p-4",
-              device === "tablet" ? "w-[300px]" : "w-[340px]",
-            )}
-          >
+        {!phone && hasWork(s) && (
+          <WorkAside device={device}>
             <WorkPanel
               session={s}
-              onMerge={onMerge}
               onGithub={onGithub}
               onSay={onSay}
               onFile={onFile}
             />
-          </aside>
+          </WorkAside>
         )}
       </div>
     </div>

@@ -229,6 +229,38 @@ class OnThePhone(Env):
         self.assertNotIn("actions", body, "a button is not a word: it rides in a header, not the JSON")
         self.assertEqual(body["title"], "Fix the build")
 
+    def test_the_new_apps_face_mark_rides_without_a_character(self):
+        push.set_web(self.path, APP)
+        headers = self.sent(Notice(title="Fix the build"))
+        self.assertEqual(headers["x-icon"], f"{APP}/pwa-192x192.png")
+
+    def test_the_face_mark_wins_over_a_character_the_old_app_wrote_back(self):
+        push.set_web(self.path, APP)
+        push.set_bot(self.path, None)
+        push.set_bot(self.path, "nova")
+        headers = self.sent(Notice(title="Fix the build", bot="nova"))
+        self.assertEqual(headers["x-icon"], f"{APP}/pwa-192x192.png")
+
+    def test_the_new_apps_coin_wins_over_a_character_the_old_app_wrote_back(self):
+        face = {
+            "hue": 150,
+            "tone": "solid",
+            "lobes": 7,
+            "turn": 0.1,
+            "eyes": "pill",
+            "finish": "matte",
+        }
+        push.set_web(self.path, APP)
+        push.set_bot(self.path, None)
+        push.set_coin(self.path, face)
+        push.set_bot(self.path, "nova")
+        headers = self.sent(Notice(title="Fix the build", bot="nova"))
+        self.assertEqual(
+            headers["x-icon"],
+            f"{APP}/.netlify/functions/face"
+            "?hue=150&tone=solid&lobes=7&turn=0.1&eyes=pill&finish=matte",
+        )
+
     def test_buttons_ride_even_where_the_picture_cannot(self):
         """A phone that chose ntfy never posts `push`, so nothing names the app's origin.
 

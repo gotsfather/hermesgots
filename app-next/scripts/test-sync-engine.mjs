@@ -152,6 +152,7 @@ test("sync merges the bots document over plaintext host documents and retries a 
   assert.equal("v" in stored, false, "the document is plaintext, not sealed")
 
   assert.deepEqual([...new Set(host.calls.map((call) => call.doc))].sort(), [
+    "appearance",
     "bots",
     "code",
     "prompts",
@@ -225,7 +226,7 @@ test("a new device recovers every linked host from the bots document", async () 
   )
 })
 
-test("syncDocuments reads the five documents concurrently", async () => {
+test("syncDocuments reads the six documents concurrently", async () => {
   const engine = await load("../src/lib/sync-engine.ts", "plaintext document sync engine")
   const docs = new Map([
     ["bots", { etag: "b1", data: {} }],
@@ -233,6 +234,7 @@ test("syncDocuments reads the five documents concurrently", async () => {
     ["settings", { etag: "s1", data: {} }],
     ["shares", { etag: "sh1", data: {} }],
     ["code", { etag: "c1", data: {} }],
+    ["appearance", { etag: "a1", data: {} }],
   ])
   let started = 0
   let release
@@ -242,7 +244,7 @@ test("syncDocuments reads the five documents concurrently", async () => {
   const host = {
     getDoc: async (doc) => {
       started += 1
-      if (started === 5) release()
+      if (started === 6) release()
       await gate
       const held = docs.get(doc)
       return held ? { etag: held.etag, data: structuredClone(held.data) } : null
@@ -256,5 +258,5 @@ test("syncDocuments reads the five documents concurrently", async () => {
       setTimeout(() => reject(new Error("documents were synced one at a time")), 1000),
     ),
   ])
-  assert.equal(started, 5)
+  assert.equal(started, 6)
 })

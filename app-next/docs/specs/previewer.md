@@ -1,9 +1,10 @@
 # The Previewer, a file beside the chat
 
 Tap a file and it opens beside what you were doing: a panel on the right from a tablet up, a sheet
-that leaves the top of the screen showing on a phone. Pictures open on Details, with the chat's or
-the folder's other files one tab away. Notes open on Read, and Write edits the markdown where the
-host can save it. Ask about this sends the file back to the bot with your question.
+that leaves the top of the screen showing on a phone. Pictures open on the chat's or the folder's
+other files, with Details one tab away. Notes open on Read, and Write edits the markdown where the
+host can save it. Ask about this sends the file back to the bot with your question. A command
+from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
 
 - **Screen:** `PreviewerScreen` in `src/components/previewer-screen.tsx`
 - **Stories:** `Redesign/Screens/Previewer` in `src/components/redesign-screen-previewer.stories.tsx`
@@ -21,11 +22,13 @@ named, tagged or started unlike its line here fails the tests.
 ### Pictures
 
 - **A picture** · `image` · New in the app · phone
-  The picture fills the sheet. Double tap zooms. Details: its shape, when and where.
+  The picture fills the sheet, with the chat's other files in a grid under it. Pinch or double tap
+  zooms, and a zoomed picture drags. Tap one to open it here.
 - **A picture** · `image` · New in the app · desktop
-  The same panel beside the chat, which stays as it was.
-- **Same chat** · `others` · New in the app · phone
-  Every file sent in this chat, in a grid. Tap one to open it here.
+  The same, in a wider panel beside the chat, which stays as it was. The wheel or a trackpad pinch
+  zooms at the pointer.
+- **Details** · `details` · New in the app · phone
+  The picture's shape, when and where; the second tab, after Same chat.
 
 ### Notes
 
@@ -58,16 +61,18 @@ The board's own measures and rules for this screen.
 
 ### Sizes
 
-- Panel: 460 px from the right edge from a tablet up. Writing on a desktop widens it to 880 px, at
-  most 72% of the screen.
+- Panel: 460 px from the right edge from a tablet up. A picture widens it to 720 px, at most 56% of
+  the screen; writing on a desktop widens it to 880 px, at most 72% of the screen.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners.
 - Header: the file's icon, its name and one line under it (size and who made it, or “Edited · not
   saved”), then Previous file, Next file and Close, each 44 px.
 - Buttons: 44 px, one line each.
+- Picture: fills the room above its tabs, at least half the screen's height, drawn whole.
 
 ### Where it opens
 
 - Chat: a file chip in your message, or a file a reply named with a `MEDIA:` tag. Same chat lists the files in this chat.
+- Chat: a command in a reply's work opens whole in the same frame, titled Terminal, with Command and Output (see [chat.md](chat.md)). Only one of the two shows at a time: opening a command closes a file, and opening a file closes the command.
 - Projects: Made lately and All files. Same folder lists the files in that piece of work.
 - Code: a file in Made. Same folder lists the files in that library folder.
 - Bot profile: Soul, User and Memory.

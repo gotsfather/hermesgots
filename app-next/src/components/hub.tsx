@@ -22,7 +22,7 @@ import { HubScope } from "./hub-scope"
 import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
-import { todayIsEmpty, type LaterRow, type Thread } from "./threads-data"
+import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -31,8 +31,8 @@ import {
   Rail,
   SearchAnywhere,
   SidebarFrame,
+  SidebarThreads,
   ThreadGroups,
-  ThreadSideList,
   ViewSwitch,
 } from "./sidebar"
 
@@ -185,7 +185,7 @@ function PhoneHub({
       <main
         className={cn(
           "m-page min-h-0 flex-1 overflow-y-auto px-4",
-          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
+          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+94px)]",
         )}
         // The box and the row float over the page's end, as the header floats over its top: the page
         // scrolls under both, and its last line still clears them.
@@ -256,12 +256,8 @@ function WideHub({
   rail,
 }: FrameProps & { rail: boolean }) {
   const [view, setView] = useState<"today" | "all">("today")
-  // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
-  const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
-  const card = rosterOpen
-    ? (onFaceTap ?? onFaceHold)
-    : (onCard ?? onFaceHold ?? onFaceTap)
+  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
   return (
     <HubScope
       bot={bot}
@@ -287,32 +283,25 @@ function WideHub({
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
           {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
-          {!noThreads && (
-            <>
-              {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
-              {threads ? (
-                <ThreadSideList
-                  rows={threads.rows}
-                  later={threads.later}
-                  view={todayEmpty ? "all" : view}
-                  current={threads.current}
-                  onOpen={threads.onOpen}
-                  onLater={threads.onLater}
-                />
-              ) : (
-                // A bot that is away has only its last day to show, whichever list is picked.
+          {!noThreads &&
+            (threads ? (
+              <SidebarThreads {...threads} />
+            ) : (
+              <>
+                <ViewSwitch view={view} onView={setView} />
+                {/* A bot that is away has only its last day to show, whichever list is picked. */}
                 <ThreadGroups
                   groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
                 />
-              )}
-            </>
-          )}
+              </>
+            ))}
         </SidebarFrame>
       )}
       <WideColumn
         dock={dock}
         head={head}
         wide={wide}
+        beside={Boolean(aside)}
         roster={rosterAnchor === "face" ? roster : undefined}
       >
         {children}
@@ -342,12 +331,18 @@ export function WideColumn({
   dock,
   head,
   wide,
+  beside,
   roster,
   children,
 }: {
   dock?: ReactNode
   head?: ReactNode
   wide?: "scroll" | "fill"
+  /**
+   * Something stands beside the column, such as a thread's work: the column then keeps to its own
+   * 720 px (672 and its gutters) and leaves the rest of the pane to it.
+   */
+  beside?: boolean
   /** Drawn under the Chat face, centered in the column, with its notch pointing up. */
   roster?: ReactNode
   children: ReactNode
@@ -355,7 +350,12 @@ export function WideColumn({
   const [top, headHeight] = useHeight()
   const under = head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : undefined
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-col",
+        beside ? "flex-[1_1_720px]" : "flex-1",
+      )}
+    >
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
           {head}
@@ -364,7 +364,7 @@ export function WideColumn({
       {roster && (
         <div
           data-roster-at="face"
-          className="pointer-events-auto absolute top-[80px] left-1/2 z-30 -translate-x-1/2"
+          className="pointer-events-auto absolute top-[94px] left-1/2 z-30 -translate-x-1/2"
         >
           {roster}
         </div>

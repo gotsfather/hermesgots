@@ -280,6 +280,12 @@ export function runsLine(runs: readonly HostRun[]) {
     : "No runs yet"
 }
 
+/** A run that stayed silent says it friendly, rather than echoing Hermes's `[SILENT]` marker. */
+export function saidWords(text: string) {
+  const trimmed = text.trim()
+  return /^\[silent\]$/i.test(trimmed) ? "No response" : trimmed
+}
+
 /** How long a run took: "26s", "4m 10s". */
 export function durOf(seconds?: number) {
   if (seconds === undefined) return ""

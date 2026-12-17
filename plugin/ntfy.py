@@ -336,19 +336,27 @@ def buttons(notice: Optional[Notice]) -> Optional[str]:
 
 
 def icon(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
-    """The badged picture of this profile's bot, at the app's own origin, or None while either is
-    unknown.
+    """This profile's picture at the app's own origin, or None while the origin is unknown.
 
-    The badge is the app's own file (``build-badges.mjs``), so it is named where the app lives rather
-    than at the host, which may be a tunnel or a LAN name that a phone's ntfy server can't reach.
+    The old app wears its character's badged picture (``/bots/<id>/notify.png``); a profile with no
+    character is the new app, which wears its Face mark (``/pwa-192x192.png``). The badge is the
+    app's own file (``build-badges.mjs``), so it is named where the app lives rather than at the
+    host, which may be a tunnel or a LAN name that a phone's ntfy server can't reach.
     """
-    if not origin or not bot:
+    if not origin:
         return None
+    from .push import FACE_MARK
+
+    if not bot:
+        return f"{origin}{FACE_MARK}"
     return f"{origin}/bots/{bot}/notify.png"
 
 
 def headers(
-    origin: Optional[str], bot: Optional[str], notice: Optional[Notice] = None
+    origin: Optional[str],
+    bot: Optional[str],
+    notice: Optional[Notice] = None,
+    picture: Optional[str] = None,
 ) -> Dict[str, str]:
     """What a publish carries beside its words: the buttons, and the picture where it can be named.
 
@@ -361,9 +369,9 @@ def headers(
     actions = buttons(notice)
     if actions:
         extra[ACTIONS] = actions
-    picture = icon(origin, bot)
-    if picture:
-        extra[ICON] = picture
+    shown = picture if picture is not None else icon(origin, bot)
+    if shown:
+        extra[ICON] = shown
     return extra
 
 
@@ -431,17 +439,24 @@ def deliver(
     held = target(path)
     if not held or not wants(held, category):
         return None
-    from .push import bot as bot_of, web as web_of
+    from .push import bot as bot_of, notification_picture, web as web_of
 
     chosen = [d for d in held.get("devices") or [] if isinstance(d, str)]
     if chosen and all(device in (on_screen or []) for device in chosen):
         return None
+    # The notice already carries the bot whose picture it wears; the store answers for a caller
+    # that handed one without it. A face the new app sent draws its coin; otherwise the new app
+    # wears its Face mark, and the old app its character's badged picture.
+    picture_bot = carried(notice).get("bot") or bot_of(path)
     status = publish(
         held,
         message(held, kind, category, session_id, notice),
-        # The notice already carries the bot whose picture it wears; the store answers for a caller
-        # that handed one without it.
-        headers(web_of(path), carried(notice).get("bot") or bot_of(path), notice),
+        headers(
+            web_of(path),
+            picture_bot,
+            notice,
+            picture=notification_picture(path, web_of(path), picture_bot, badge=True),
+        ),
     )
     if status is None or status >= 300:
         # 401 and 403 are the token; the app's own switch is where it is put right.

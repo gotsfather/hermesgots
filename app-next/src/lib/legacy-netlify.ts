@@ -14,7 +14,10 @@ import { legacyDocCodec } from "./legacy-doc-codec.ts"
 import { readLocal, writeLocal } from "./local.ts"
 import type { Doc } from "./merge.ts"
 import { isNative } from "./platform.ts"
-import { plaintextCodec, SYNC_DOCUMENTS, syncDocument, type SyncDocument } from "./sync-engine.ts"
+import { plaintextCodec, syncDocument, type SyncDocument } from "./sync-engine.ts"
+
+/** The deprecated app's sealed Netlify documents; `appearance` is not one of them. */
+const OLD_DOCUMENTS = ["bots", "prompts", "settings", "shares", "code"] as const satisfies readonly SyncDocument[]
 
 /** Set once every old document has landed, so later sync passes never ask Netlify again. */
 export const LEGACY_IMPORT_DONE_KEY = "legacy-import-done"
@@ -282,7 +285,7 @@ export async function importLegacyDocuments({
   if (!legacyKey) return "skipped"
   const codec = legacyDocCodec(legacyKey.key, legacyKey.userId)
   const reads = await Promise.all(
-    SYNC_DOCUMENTS.map(
+    OLD_DOCUMENTS.map(
       async (
         doc,
       ): Promise<{ doc: SyncDocument; entries: Doc<unknown> } | "unavailable" | null> => {

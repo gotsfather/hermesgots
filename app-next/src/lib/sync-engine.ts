@@ -14,7 +14,7 @@ export interface DocCodec {
 }
 
 /** The document names the host serves; `vault` and `inbox` are retired. */
-export const SYNC_DOCUMENTS = ["bots", "prompts", "settings", "shares", "code"] as const
+export const SYNC_DOCUMENTS = ["bots", "prompts", "settings", "shares", "code", "appearance"] as const
 
 export type SyncDocument = (typeof SYNC_DOCUMENTS)[number]
 
@@ -67,7 +67,7 @@ function hostHeldDocument(name: SyncDocument): DocumentSync {
   }
 }
 
-/** Syncs the five documents concurrently, using each document's handler or keeping the host's copy. */
+/** Syncs the six documents concurrently, using each document's handler or keeping the host's copy. */
 export async function syncDocuments(
   transport: DocTransport,
   documents: Partial<Record<SyncDocument, DocumentSync>> = {},

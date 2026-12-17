@@ -13,15 +13,7 @@ import { Previewer, type NoteTab, type PictureTab, type PreviewFile } from "./pr
 import { useDevice } from "./responsive"
 
 export type PreviewerStart =
-  | "image"
-  | "others"
-  | "note"
-  | "write"
-  | "soul"
-  | "discard"
-  | "page"
-  | "file"
-  | "failed"
+  "image" | "details" | "note" | "write" | "soul" | "discard" | "page" | "file" | "failed"
 
 const HERMES = BOTS[0]
 
@@ -121,7 +113,7 @@ const OPENS: Record<
   { files: PreviewFile[]; index: number; tab?: PictureTab; note?: NoteTab; draft?: string }
 > = {
   image: { files: CHAT, index: 0 },
-  others: { files: CHAT, index: 0, tab: "others" },
+  details: { files: CHAT, index: 0, tab: "details" },
   note: { files: CHAT, index: 1 },
   write: {
     files: CHAT,

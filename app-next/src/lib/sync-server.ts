@@ -1,7 +1,7 @@
 /**
  * The host's synced documents, over this device's stored sync server record.
  *
- * The host keeps the five documents plaintext under `/api/plugins/gots/sync/docs/{name}`, guarded by
+ * The host keeps the six documents plaintext under `/api/plugins/gots/sync/docs/{name}`, guarded by
  * the host's API key. `documentTransport` turns its 404, etag and 412 answers into the engine's
  * contract. The request uses the same plugin URL, Bearer key and timeout pattern as `pluginCall`.
  */

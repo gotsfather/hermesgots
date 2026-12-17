@@ -6,26 +6,35 @@
  */
 import { useRef, useState } from "react"
 
+import { AskedCard } from "./asked-card"
+import { VoiceProvider } from "./block-actions"
 import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
   BotText,
+  CompactionLine,
   DayLine,
   HandoffCard,
   MyBubble,
+  RoutineMessage,
   StatusLine,
   ThreadCard,
   WaitLine,
   WorkRow,
 } from "./chat-parts"
-import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { chatSeed, askedReceipt, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
+import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
 const noop = () => {}
+
+/** The prototype's voice: a press shows the waiting state and makes no network call. */
+const STORY_VOICE = { speak: () => new Promise<Blob>(() => {}) }
 
 /** The message the "Hold a message" frame holds: the overnight backup note. */
 const HELD =
@@ -39,13 +48,32 @@ const SUPER: Bot = {
   members: THREE,
 }
 
-export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botName?: string }) {
+export function ChatLog({
+  items,
+  botName = "Hermes",
+  bot = BOTS[0],
+  earlier,
+}: {
+  items: ChatItem[]
+  botName?: string
+  bot?: Bot
+  earlier?: boolean
+}) {
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+      {earlier && (
+        <div className="flex shrink-0 justify-center">
+          <Button data-earlier variant="ghost" size="sm" type="button" onClick={noop}>
+            Earlier messages
+          </Button>
+        </div>
+      )}
       {items.map((x, i) => {
         switch (x.k) {
           case "day":
             return <DayLine key={i} label={x.t} news={x.news} />
+          case "compaction":
+            return <CompactionLine key={i} />
           case "me":
             return (
               <MyBubble
@@ -58,7 +86,15 @@ export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botN
               />
             )
           case "bot":
-            return (
+            return x.routine ? (
+              <RoutineMessage
+                key={i}
+                text={x.t}
+                by={x.by ? botById(x.by) : undefined}
+                caret={x.caret}
+                routine={{ ...x.routine, onOpen: noop }}
+              />
+            ) : (
               <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
             )
           case "work":
@@ -82,6 +118,8 @@ export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botN
             return <WaitLine key={i} text={x.t} />
           case "answer":
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
+          case "asked":
+            return <AskedCard key={i} bot={bot} model={x.model} />
         }
       })}
     </div>
@@ -108,6 +146,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [text, setText] = useState(seed.text ?? "")
   const [now, setNow] = useState(false)
   const [sheet, setSheet] = useState(seed.sheet)
+  const calls = useCallPanel({ start: seed.call })
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const [picks, setPicks] = useState(["Lint", "Tests"])
   const [page, setPage] = useState(1)
@@ -126,6 +165,17 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         t: deny
           ? "Okay, I won’t run it. I can try a gentler fix that only reinstalls the one broken package. Should I?"
           : reply,
+      },
+    ])
+    setDock(undefined)
+  }
+  const answerQuestion = (draft: string) => {
+    setItems((xs) => [
+      ...xs.filter((x) => x.k !== "wait"),
+      { k: "asked", model: askedReceipt(picks, draft) },
+      {
+        k: "bot",
+        t: "Done. The pull request is open, and the checks you picked are running.",
       },
     ])
     setDock(undefined)
@@ -185,13 +235,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           pages={2}
           question="Open it as a draft?"
           choices={["Yes, as a draft", "No, ready for review"]}
-          onPick={(c) =>
-            answered(
-              `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
-              false,
-              "Done. The pull request is open, and the checks you picked are running.",
-            )
-          }
+          onPick={(c) => answerQuestion(c)}
         />
       )
     ) : (
@@ -231,6 +275,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
               onThread={noop}
             />
           )}
+          {calls.node}
           {toast && <Toast>{toast}</Toast>}
         </>
       }
@@ -239,10 +284,14 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          <ChatLog items={items} botName={name} />
+          {calls.wrap(
+            <VoiceProvider host={STORY_VOICE}>
+              <ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />
+            </VoiceProvider>,
+          )}
           {busy && seed.word && (
-            <div className="mx-auto mt-4 max-w-[672px]">
-              <StatusLine bot={bot} word={seed.word} />
+            <div className="mx-auto mt-8 max-w-[672px]">
+              <StatusLine look={seed.look ?? { state: "working" }} word={seed.word} />
             </div>
           )}
         </>

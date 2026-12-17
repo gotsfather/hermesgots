@@ -35,6 +35,8 @@ colors:
   info: "oklch(0.5586 0.2255 262.09)"
   info-ink: "oklch(0.48 0.21 262.09)"
   merged: "oklch(0.5547 0.2503 297.02)"
+  routine-ink: "oklch(0.48 0.22 297.02)"
+  routine-soft: "oklch(0.48 0.22 297.02 / 12%)"
   thought: "oklch(0.5547 0.2503 297.02)"
   band-hello: "oklch(0.945 0.03 140.44)"
   band-vault: "oklch(0.945 0.022 201.10)"
@@ -141,7 +143,7 @@ spacing:
   touch: 44px
   field: 48px
   float: 48px
-  face-button: 56px
+  face-button: 70px
   row: 56px
   header-fade: 92px
   rail: 80px
@@ -509,17 +511,34 @@ The tags live in `src/components/facts.ts`, and `FactTag` draws them.
 
 ## Colors
 
-The palette is Catppuccin's (https://catppuccin.com/palette/): Latte in the light and Mocha in the
-dark, with one green accent and the bots' own colours. **Light and dark use the
+A **theme** picks the palette the app draws with, and a **mode** (light, dark or system) picks
+which half of it. Settings › Appearance chooses both; AMOLED is the default theme.
+
+**Catppuccin** (https://catppuccin.com/palette/) is the first theme: Latte in the light and Mocha in
+the dark, with one green accent and the bots' own colours. **Light and dark use the
 same token names**: a screen reads `{colors.background}`, `{colors.card}`, `{colors.foreground}` and
-the rest, and the mode swaps the values in `src/index.css`. The values listed above are the light
-ones. A colour written as a literal instead of a token is a bug that shows only in the dark.
+the rest, and the theme and mode swap the values in `src/index.css`. The values listed above are
+Catppuccin's light ones. A colour written as a literal instead of a token is a bug that shows only
+in the dark.
+
+**AMOLED** is the second theme: it keeps Catppuccin's accents and tones and moves the neutral
+surfaces to pure white in the light and pure black in the dark. In the light `background`, `card`
+and `popover` are `oklch(1 0 0)`, `foreground` is `oklch(0.145 0 0)`, `muted` is `oklch(0.955 0 0)`,
+`muted-foreground` is `oklch(0.44 0 0)`, `border` is `oklch(0.88 0 0)` and `input` is
+`oklch(0.82 0 0)`. In the dark `background` is `oklch(0 0 0)`, `card` and `popover` are
+`oklch(0.145 0 0)`, `foreground` is `oklch(0.985 0 0)`, `muted` is `oklch(0.2 0 0)`,
+`muted-foreground` is `oklch(0.78 0 0)`, `border` is white at 12% and `input` is white at 18%. A
+device applies the theme as `data-theme` on the root element, so the cards' previews can show
+either palette beside the one in use.
 
 - **Background, card and popover:** the page, what is grouped on it, and what opens over both. Each
   has its own ink (`{colors.card-foreground}`, `{colors.popover-foreground}`), so text never borrows
   a colour from the surface under it.
 - **Primary:** the app's green — Latte's Green in the light and Mocha's Green in the dark — spent
   on one action per screen and on a current value.
+- **Routine line:** a routine's answer in a chat wears `{colors.routine-ink}` on its name, icon and
+  focus ring — a darker violet than `{colors.chart-4}` so 13px text keeps contrast — and
+  `{colors.routine-soft}` while pressed.
 - **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
   (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
@@ -578,7 +597,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar starts docked open at 320px.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 80px down.
+  runs under them. A chat starts 94px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -586,6 +605,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
 - **The foot of the screen belongs to the phone.** The composer and a sheet's last row stand clear
   of `env(safe-area-inset-bottom)`.
+- **A page with its own bar puts its heading in the bar.** Settings and a bot’s subpages draw their
+  26px semibold title in the top row beside Back, truncating on one line, so it stays with the way
+  back instead of sitting under it.
 - **Nothing scrolls sideways**, and no gesture swipes sideways on the face, because that edge is the
   system back gesture on both phones.
 
@@ -647,17 +669,27 @@ Motion says something is happening, and only that.
   scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
   is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
   drawn while it leaves.
+- **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
+  collapse into the header over `--leave` and unfold over `--arrive`, on `--ease-glide`, fading and
+  blurring as the panel's track closes. The header stays put while the chevron turns. The motion is
+  `.work-fold` in `src/index.css`; reduced motion snaps it.
 - **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
   row of places and the sidebar stay still. While the phone's menu is open or opening, the page
   underneath changes without the slide, since the sliding page would be drawn over the menu
   (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **The bot's face grows into its profile.** Opening the profile from the face is Material's
+  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
+  persists, growing from the header to its 104 px place over 300ms on Material's emphasized curve
+  (`cubic-bezier(0.2, 0, 0, 1)`), while the page it left fades out over 90ms and the profile fades
+  in over the last 210ms. Back runs it the other way. The rule is `data-morph="face"` in
+  `src/index.css`; the profile is the one page move that does not slide.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
 - **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
-  change at once, coins keep still.
+  change at once, a work row's steps vanish, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 
@@ -705,8 +737,9 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
 
 ### Header, face button and Roster
 
-The header is three floating buttons: the face (56px with a 48px coin) in the middle, the menu and
-search (48px) at the sides. Tap the face for the bot's profile. Hold it, or press the menu key, for
+The header is three floating buttons: the face (70px with a 60px coin) in the middle, the menu and
+search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
+grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
 the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See
@@ -723,8 +756,11 @@ Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
-holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
-the controls — a coding session's mode pill and the send button — they move to a line above across
+holds words or not; what the mic hears lands at the caret the take started from. A coding session's
+mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
+and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
+above and below it. When the words no longer fit beside
+the controls — the + button and the send button — they move to a line above across
 the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps
 with reduced motion. On a
@@ -737,9 +773,9 @@ step's mark, "Worked for 48s" at 15px, "6 steps · 1 failed" under it, the lines
 and a chevron. It is open while the bot works and folds once words come. Open, its steps hang on a
 2px rail, each with its own 28px mark holding its kind's 16px icon: a thought is a brain on a
 `{colors.thought}` tint with its words in `{colors.thought}` italics, a read or search a round muted
-mark, a command a terminal on `{colors.terminal}` with its card there too ("$" prompt and the
-command in bold, output in plain weight up to a set height and then scrolling, exit code when it
-failed), an edit a pen on green with its diff and line numbers, scrolling past a set height too;
+mark, a command a terminal on `{colors.terminal}` with its card there too, at a set height ("$"
+prompt and the command's first line in bold, how many lines more, its last five lines of output in
+plain weight, exit code when it failed; one tap opens it whole in the Previewer's frame), an edit a pen on green with its diff and line numbers, scrolling past a set height too;
 any other call one line, what it did in bold and what it did it on; additions on
 `{colors.success}` and removals on `{colors.destructive}` at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
 place. See [`docs/specs/chat.md`](docs/specs/chat.md).
@@ -747,7 +783,10 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 ### Rows, cards, sheets and fields
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
-open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
+open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. **A group caption sits where the card’s
+corner ends:** above a card with 20px corners, a group heading is inset 20px from the card’s left
+edge (and its aside 20px from the right), lining up with the card’s flat top rather than its outer
+edge (`SettingsSection` in `src/components/profile-parts.tsx`). Below 1024px a pop-up is a bottom
 sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
 its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its

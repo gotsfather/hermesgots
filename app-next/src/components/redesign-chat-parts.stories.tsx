@@ -80,6 +80,13 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
+        title="Running a command, read a file"
+        steps={[
+          { kind: "command", t: "Running a command", running: true, input: "pnpm test" },
+          { kind: "read", t: "Read app.log", input: "/var/log/app.log" },
+        ]}
+      />
+      <WorkRow
         title="Worked for 9s"
         sub="3 steps"
         added={1}
@@ -146,7 +153,18 @@ export const Work: Story = {
         done
         steps={[{ kind: "command", t: "Ran a command", input: "pnpm prune" }]}
       />
-      <StatusLine bot={BOTS[0]} word="Pondering" />
+      <StatusLine look={{ state: "working", variant: "gyro" }} word="Pondering" />
+    </>
+  ),
+}
+/** The end-of-chat status line: the orb's look follows what the bot is doing. */
+export const Status: Story = {
+  render: () => (
+    <>
+      <StatusLine look={{ state: "reasoning" }} word="Untangling" />
+      <StatusLine look={{ state: "working", variant: "gyro" }} word="Weighing" />
+      <StatusLine look={{ state: "searching", variant: "lighthouse" }} word="Plotting" />
+      <StatusLine look={{ state: "background", variant: "spiral" }} word="Mapping" />
     </>
   ),
 }

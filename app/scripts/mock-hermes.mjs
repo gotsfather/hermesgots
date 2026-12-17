@@ -305,7 +305,7 @@ let titleDelayMs = TITLE_DELAY_MS
 /** The plugin's chat list: id -> { at, deleted?, value? }. */
 const pluginChats = new Map()
 const pluginChatLists = new Map()
-const SYNC_DOCUMENTS = new Set(["bots", "prompts", "settings", "shares", "code"])
+const SYNC_DOCUMENTS = new Set(["bots", "prompts", "settings", "shares", "code", "appearance"])
 const SYNC_MAX_BYTES = 1024 * 1024
 const syncDocs = new Map()
 let syncGroupRecord = null
@@ -6087,7 +6087,7 @@ http
     ) {
       const { muted, bot } = await readBody(req)
       if (typeof muted !== "boolean") return json(res, 400, { error: { message: "Missing muted" } })
-      if (bot !== undefined && !/^[a-z0-9-]{1,32}$/.test(String(bot))) {
+      if (bot !== undefined && bot !== null && !/^[a-z0-9-]{1,32}$/.test(String(bot))) {
         return json(res, 400, { error: { message: "Not a bot" } })
       }
       return json(res, 200, { object: "gots.push.mute", muted })

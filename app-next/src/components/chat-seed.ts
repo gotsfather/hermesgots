@@ -3,11 +3,20 @@
  * different point. The words are the prototype's, which keep to what the app says today.
  */
 import type { SendState, Step } from "./chat-parts"
+import type { OrbLook } from "./ui/thinking-orbs"
+import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
   | { k: "me"; t: string; st?: SendState }
-  | { k: "bot"; t: string; by?: string; caret?: boolean }
+  | {
+      k: "bot"
+      t: string
+      by?: string
+      caret?: boolean
+      /** The routine line above the words, in the prototype's own words. */
+      routine?: { name: string; when?: string; runId?: string; jobId?: string }
+    }
   | {
       k: "work"
       title: string
@@ -22,32 +31,45 @@ export type ChatItem =
   | { k: "handoff"; bot: string; t: string; sub: string }
   | { k: "wait"; t: string }
   | { k: "answer"; t: string; deny?: boolean }
+  | { k: "asked"; model: Receipt }
+  | { k: "compaction" }
 
 export type ChatStart =
   | "empty"
   | "talk"
   | "working"
   | "steps"
+  | "command"
+  | "call"
   | "approval"
   | "question"
+  | "asked"
   | "busytype"
   | "plus"
   | "failed"
   | "offline"
   | "actions"
   | "media"
+  | "copy"
+  | "compacted"
+  | "routine"
   | "super"
 
 export interface ChatSeed {
   items: ChatItem[]
   busy?: boolean
   word?: string
+  look?: OrbLook
   dock?: "approval" | "question"
   text?: string
   sheet?: "plus" | "actions"
   offline?: boolean
   superAgent?: boolean
   made?: string
+  /** A command open whole beside the chat. */
+  call?: Step
+  /** The host compacted the chat: the log offers its archived rows above them. */
+  earlier?: boolean
 }
 
 const past: ChatItem[] = [
@@ -69,6 +91,65 @@ const news: ChatItem[] = [
 ]
 
 const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?" }
+
+const receiptQuestion = "Where should the drawer remember it was open?"
+const receiptChoices = ["On this device", "Synced to the host", "Not at all"]
+const receipt: Receipt = receiptOf({
+  arguments: JSON.stringify({
+    questions: [
+      {
+        question: receiptQuestion,
+        choices: ["On this device (Recommended)", ...receiptChoices.slice(1)],
+      },
+    ],
+  }),
+  result: JSON.stringify({
+    responses: [
+      {
+        question: receiptQuestion,
+        choices_offered: receiptChoices,
+        status: "answered",
+        user_response: "Synced to the host",
+      },
+    ],
+    outcome: "submitted",
+  }),
+}) ?? { questions: [] }
+
+/** The prototype's two-question receipt once its docked question card is answered. */
+export function askedReceipt(picks: string[], draft: string): Receipt {
+  const checks = "Which checks should run on it?"
+  const checkChoices = ["Lint", "Tests", "Build"]
+  const open = "Open it as a draft?"
+  const draftChoices = ["Yes, as a draft", "No, ready for review"]
+  return (
+    receiptOf({
+      arguments: JSON.stringify({
+        questions: [
+          { question: checks, choices: checkChoices, multi_select: true },
+          { question: open, choices: draftChoices },
+        ],
+      }),
+      result: JSON.stringify({
+        responses: [
+          {
+            question: checks,
+            choices_offered: checkChoices,
+            status: picks.length ? "answered" : "skipped",
+            user_response: picks.length ? picks : null,
+          },
+          {
+            question: open,
+            choices_offered: draftChoices,
+            status: "answered",
+            user_response: draft,
+          },
+        ],
+        outcome: "submitted",
+      }),
+    }) ?? { questions: [] }
+  )
+}
 
 const thought: Step = {
   kind: "thought",
@@ -142,6 +223,61 @@ const fixed: ChatItem = {
   ],
 }
 
+/** A command many lines long, sizing each month's photos against the cap, and what it printed. */
+const sized: Step = {
+  kind: "command",
+  t: "Ran a command",
+  dir: "/home/hermes/bin",
+  input: [
+    "for dir in ~/Pictures/2026-*; do",
+    '  size=$(du -sm "$dir" | cut -f1)',
+    "  # At 2 MB/s, a minute moves 120 MB",
+    '  echo "$(basename "$dir")  $size MB  $(( size / 120 )) min"',
+    "done",
+  ].join("\n"),
+  output: [
+    "2026-01  1126 MB  9 min",
+    "2026-02  922 MB  7 min",
+    "2026-03  1434 MB  11 min",
+    "2026-04  1229 MB  10 min",
+    "2026-05  2048 MB  17 min",
+    "2026-06  2662 MB  22 min",
+    "2026-07  3174 MB  26 min",
+    "2026-08  2253 MB  18 min",
+    "2026-09  1331 MB  11 min",
+    "2026-10  1024 MB  8 min",
+    "2026-11  1638 MB  13 min",
+    "2026-12  4096 MB  34 min",
+  ],
+  exit: 0,
+}
+
+/** The bot sizing each month: the long command, its card at a set height. */
+const measured: ChatItem = {
+  k: "work",
+  title: "Worked for 6s",
+  sub: "2 steps",
+  done: true,
+  open: true,
+  steps: [
+    {
+      kind: "thought",
+      t: "I’ll size each month’s photos, so the cap shows up as minutes rather than a rate.",
+    },
+    sized,
+  ],
+}
+
+const sizedItems: ChatItem[] = [
+  ...news,
+  ask,
+  measured,
+  {
+    k: "bot",
+    t: "At the 2 MB/s cap, December’s photos alone take over half an hour to upload. Lifting the cap in backup.sh fixes it.",
+  },
+]
+
 export const STARTERS = [
   "Did last night’s backup finish?",
   "What’s on my calendar today?",
@@ -159,6 +295,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         items: [...past, ...news, ask, work],
         busy: true,
         word: "Weighing",
+        look: { state: "working", variant: "gyro" },
         made: "2 files",
       }
     case "steps":
@@ -177,6 +314,10 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         made: "2 files",
       }
+    case "command":
+      return { items: sizedItems, made: "2 files" }
+    case "call":
+      return { items: sizedItems, made: "2 files", call: sized }
     case "plus":
       return { items: [...past, ...news], sheet: "plus", made: "2 files" }
     case "actions":
@@ -193,6 +334,71 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         made: "2 files",
       }
+    case "copy":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check backup.sh and tell me the upload cap" },
+          {
+            k: "bot",
+            t: [
+              "The script caps uploads at 2 MB/s.",
+              "",
+              "```sh",
+              "restic backup ~/Pictures --limit-upload 2048",
+              "```",
+              "",
+              "Lifting the cap should make it about five times faster.",
+            ].join("\n"),
+          },
+        ],
+      }
+    case "compacted":
+      return {
+        earlier: true,
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Why is the photo backup slow?" },
+          {
+            k: "bot",
+            t: "The log shows uploads stalling near 2 MB/s. It’s the script’s upload cap.",
+          },
+          { k: "compaction" },
+          { k: "me", t: "Lift the cap" },
+          { k: "bot", t: "Done. Tonight’s run will use the full link." },
+        ],
+      }
+    case "asked":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Make the drawer remember if it was open when I come back." },
+          {
+            k: "work",
+            title: "Worked for 1m 40s",
+            sub: "2 steps · 1 file changed",
+            added: 12,
+            removed: 3,
+            done: true,
+            steps: [
+              { kind: "read", t: "Read drawer.tsx", input: "src/components/drawer.tsx" },
+              {
+                kind: "edit",
+                t: "Edited drawer.tsx",
+                input: "src/components/drawer.tsx",
+                added: 12,
+                removed: 3,
+              },
+            ],
+          },
+          { k: "asked", model: receipt },
+          {
+            k: "bot",
+            t: "Done. It’s saved on the host now, so every device opens the drawer the same way.",
+          },
+        ],
+        made: "1 file",
+      }
     case "busytype":
       return {
         items: [
@@ -204,6 +410,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         busy: true,
         word: "Plotting",
+        look: { state: "working", variant: "gyro" },
         text: "Also check the shared drive",
       }
     case "approval":
@@ -285,6 +492,19 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [...past, { k: "me", t: "Did the backup run?", st: "failed" }],
         offline: true,
+      }
+    case "routine":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Remind me to check the Android build after lunch." },
+          { k: "bot", t: "Okay. I’ll ping you at 13:30." },
+          {
+            k: "bot",
+            t: "3 pull requests wait on your review. Main is green. Build 1.9.2 went to testers at 6:40. Nothing failed overnight.",
+            routine: { name: "Morning brief", when: "7:00", runId: "run-brief-7" },
+          },
+        ],
       }
     case "super":
       return {

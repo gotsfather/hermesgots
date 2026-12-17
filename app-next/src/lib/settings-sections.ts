@@ -1,5 +1,5 @@
 /** Settings' own pages, each at `settings/<id>` under a bot's hub. */
-export type SettingsSectionId = "hosts" | "notifications"
+export type SettingsSectionId = "appearance" | "dictation" | "hosts" | "notifications"
 
 export const isSettingsSection = (id: string | undefined): id is SettingsSectionId =>
-  id === "hosts" || id === "notifications"
+  id === "appearance" || id === "dictation" || id === "hosts" || id === "notifications"

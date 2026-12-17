@@ -8,7 +8,8 @@ naming a profile answers 403), and a named-profile gateway's home is refused the
 
 Documents
 ---------
-* The only allowed names are ``bots``, ``prompts``, ``settings``, ``shares`` and ``code``. Anything
+* The only allowed names are ``bots``, ``prompts``, ``settings``, ``shares``, ``code`` and
+  ``appearance``. Anything
   else — including the retired ``vault`` and ``inbox`` documents — is refused with 400.
 * Each document is a plaintext JSON object, at most 1 MiB; a non-object or malformed body answers
   400 and a body over the cap answers 413. No encryption key, vault or inbox machinery sits in
@@ -69,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 FEATURE = "sync_host"
 
-DOCUMENTS = ("bots", "prompts", "settings", "shares", "code")
+DOCUMENTS = ("bots", "prompts", "settings", "shares", "code", "appearance")
 
 MAX_BYTES = 1024 * 1024
 

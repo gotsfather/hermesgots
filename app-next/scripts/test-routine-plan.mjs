@@ -10,6 +10,7 @@ import {
   routinesOf,
   runsByJob,
   runsLine,
+  saidWords,
   standingOf,
   streakOf,
   stripOf,
@@ -142,6 +143,13 @@ test("the strip pads the start with grey and leaves a running run out", () => {
   assert.deepEqual(stripOf(runs, 4), [null, null, "ok", "fail"])
   assert.equal(runsLine(runs), "Last 2 runs · 1 failed")
   assert.equal(runsLine([]), "No runs yet")
+})
+
+test("a silent run reads friendly instead of its raw marker", () => {
+  assert.equal(saidWords("[SILENT]"), "No response")
+  assert.equal(saidWords("  [silent]\n"), "No response")
+  assert.equal(saidWords("All good."), "All good.")
+  assert.equal(saidWords("  "), "")
 })
 
 test("the form opens with what the host holds, and a save sends only what changed", () => {

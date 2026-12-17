@@ -1,6 +1,6 @@
 # Code, rethought as a workbench
 
-Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, sub-agents and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its pull requests, steps, changed files, sub-agents and made files. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Screen:** `CodeScreen` in `src/components/code-screen.tsx`
 - **Stories:** `Redesign/Screens/Code` in `src/components/redesign-screen-code.stories.tsx`
@@ -19,11 +19,11 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Code** · `home` · New in the app · phone
-  Four bands: Needs you, Working, Ready to merge and Resting. A command to allow or a question gets its answer buttons right on the card.
+  Four bands: Needs you, Working, Ready and Resting. A command to allow or a question gets its answer buttons right on the card.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded and every remaining step listed, changed files by name with a format icon, sub-agents and Library.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -41,14 +41,14 @@ unlike its line here fails the tests.
 - **A question** · `question` · Works today · desktop
   Today’s question card, with its choices as buttons. You can also type an answer of your own.
 - **A command, after a failed check** · `approval` · Works today · desktop
-  Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The work panel says which check.
+  Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The pull request row says Checks failed.
 
 ### On a tablet
 
 - **The work beside the chat** · `session` · New in the app · tablet
-  The same work panel, 300 px wide, next to the 80 px rail.
-- **Ready to merge** · `ready` · Needs plugin work · tablet
-  A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.
+  The same work panel, from 300 px wide, next to the 80 px rail.
+- **Checks passed** · `ready` · New in the app · tablet
+  A session whose pull request passed its checks sits in Ready and opens its pull request on GitHub. There is no Merge in the app.
 
 ### Starting and finishing
 
@@ -74,16 +74,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A sheet on a phone.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
+- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Finish session. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
-- The box: mode, the pull request pill, and Send, which turns into Stop while it works. The mode pill sits clear of + and the words; when the words outgrow the row they move to the line above, leaving the gap between the mode pill and Send empty.
+- The box: + with the session's mode badge and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, centred under the switch with room above and below it; the line keeps two lines of height so switching modes never moves the menu, and when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Steps, Changes, Sub-agents, Pull request and Made.
+- Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place and every remaining step is listed below, with the step in progress highlighted; finished pull requests fold when a live one sits beside them; every step row shares the same horizontal padding so its icon stays lined up; rows stack 2px apart so a hovered row and the step in progress never meet; and changed files show a format icon, their file name and the line counts, sorted by name, with the full path as the hover tooltip.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
@@ -100,7 +100,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Sections become four bands, and the list answers commands and questions in place.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
+- The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
 - The New session screen folds into the box at the bottom of the home.
+- A new thread starts one too: the Threads box's Code session choice picks the project, and its first message starts the session there (see Threads).
 
 ### Where tasks fit
 
@@ -113,5 +115,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: modes, the plan, approval and question cards, stop, sub-agents, the pull request pill, Resolve and Discard.
 - New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.
-- Needs plugin work: Merge, and the whole diff of a branch against main.
+- Needs plugin work: the whole diff of a branch against main.
 - Future: a super agent that shows every bot’s sessions together.

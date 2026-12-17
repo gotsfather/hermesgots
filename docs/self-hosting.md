@@ -32,7 +32,7 @@ The new app does not use Netlify Identity: it opens on local bots and links a ho
 
 ### Storage
 
-Your synced documents — `bots`, `prompts`, `settings`, `shares` and `code` — live plaintext in the Gots plugin store on the sync server host, in `$HERMES_HOME/plugin-data/gots/gots.db` (`sync_docs`), with no Netlify setup for them. The first host a device links is the sync server; there is no encryption key, vault or inbox in front of them, so anyone with the host key or disk access can read them.
+Your synced documents — `bots`, `prompts`, `settings`, `shares`, `code` and `appearance` — live plaintext in the Gots plugin store on the sync server host, in `$HERMES_HOME/plugin-data/gots/gots.db` (`sync_docs`), with no Netlify setup for them. The first host a device links is the sync server; there is no encryption key, vault or inbox in front of them, so anyone with the host key or disk access can read them.
 
 Netlify Blobs still holds what the legacy functions keep: the registry's link codes and sealed bot records, the old sealed documents (the deprecated app's `bots`, `prompts`, `settings`, `shares` and `code` plus its `vault` and `inbox`), counts, and the community board. Those old documents are sealed on the device before they arrive, with a data key that only the old passkey or recovery code unwraps. The new app reads them once on the first link, unseals them and merges them into the host's plaintext copies; the old Netlify copies stay in place.
 

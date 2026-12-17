@@ -1269,3 +1269,14 @@ chosen for a project. Kept in the `code` document, one record per choice, so a d
 know a record leaves it alone.
 _Avoid_: last session, recent project, start defaults
 
+
+**Theme**:
+The palette the app draws with: Catppuccin, or AMOLED. A device picks its theme in Settings ›
+Appearance, and the choice follows the account's `appearance` document, so another signed-in device
+draws the same palette. AMOLED is the default.
+_Avoid_: skin, colour scheme, palette
+
+**Mode**:
+Which half of the current theme the app draws: light, dark, or system to follow the device. It stays
+on this device, as next-themes keeps it, and only a theme follows the account.
+_Avoid_: theme, brightness, appearance

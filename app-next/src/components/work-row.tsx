@@ -1,8 +1,9 @@
 /**
  * One stretch of a reply's work: the thinking and calls between the bot's words, as one block. It
- * stays open while the bot works and folds to one line once words come, unless you opened or closed
- * it yourself. Open, every step shows what it did in one tap: a thought in its own words, a command
- * with what ran and what came back, an edit as its diff.
+ * stays open while the bot works and folds to one line once words come, its steps folding away
+ * rather than vanishing, unless you opened or closed it yourself. Open, every step shows what it
+ * did in one tap: a thought in its own words, a command with what ran and what came back, an edit
+ * as its diff.
  */
 import {
   BookOpenIcon,
@@ -11,25 +12,32 @@ import {
   FilePenLineIcon,
   FileTextIcon,
   GlobeIcon,
+  Maximize2Icon,
   SearchIcon,
   SquareIcon,
   SquareTerminalIcon,
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
+import { exitOf, linesOf } from "@/chat-next/steps"
 import { fileNameOf } from "@/lib/media-kind"
+import { EXIT_MS, reducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
+import { useOpenCall } from "./call-panel"
 import { Markdown } from "./markdown"
 import { PageSheet } from "./page-frame"
 import { Presence } from "./presence"
+import { StepNotes } from "./step-notes"
 import { LineDiff } from "./work-marks"
 
 /** While it works, the block shows this many of its latest steps, with the rest a tap above. */
 const LATEST = 4
+/** A command's card shows this many of its last lines of output; the rest opens with it whole. */
+const PEEK = 5
 /** A folded run lists this many files and searches before "and N more". */
 const ITEMS = 8
 
@@ -73,26 +81,45 @@ export function WorkRow({
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
   const open = chosen ?? (!!defaultOpen || !done)
+  // The steps stay mounted through the fold (`.work-fold` clears them over the leave time), so the
+  // panel folds shut instead of its contents vanishing in one frame.
+  const [wasOpen, setWasOpen] = useState(open)
+  const [folding, setFolding] = useState(false)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setFolding(wasOpen && !open)
+  }
+  useEffect(() => {
+    if (!folding) return
+    const timer = window.setTimeout(() => setFolding(false), reducedMotion() ? 0 : EXIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [folding])
   const [earlier, setEarlier] = useState(false)
   const n = all.length
+  // While the panel folds, its steps stay as they were, so nothing joins or leaves the list mid-fold.
+  const hiddenNow = !done && !earlier && n > LATEST ? n - LATEST : 0
+  const [frozenHidden, setFrozenHidden] = useState(hiddenNow)
+  // A render that closes the panel has not frozen the value yet: keep the one the open row showed.
+  if (!folding && wasOpen === open && frozenHidden !== hiddenNow) setFrozenHidden(hiddenNow)
+  const hidden = folding ? frozenHidden : hiddenNow
   const latest = all.at(-1)
+  // At work, name the call still running in the continuous; a later call in a batch may have ended
+  // first, and its past-tense words must not stand in for the call at work.
+  const atWork = all.findLast((step) => step.running)
   const line = stopped
     ? `You stopped it after ${steps(n)}`
     : !done
-      ? latest?.kind === "thought"
-        ? "Thinking…"
-        : (latest?.t ?? "Starting")
+      ? (atWork?.t ?? (latest?.kind === "thought" ? "Thinking…" : (latest?.t ?? "Starting")))
       : sub
-  const hidden = !done && !earlier && n > LATEST ? n - LATEST : 0
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setChosen(!open)}
         className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent/60"
       >
-        <span aria-hidden className="flex w-10 shrink-0 justify-center">
+        <span aria-hidden className="ml-1.5 flex size-7 shrink-0 items-center justify-center">
           <HeadMark done={!!done} stopped={!!stopped} last={latest} />
         </span>
         <span className="min-w-0 flex-1">
@@ -114,22 +141,38 @@ export function WorkRow({
           )}
         />
       </button>
-      {open && n > 0 && (
-        <div className="flex flex-col gap-3.5 pl-1.5">
-          {hidden > 0 && (
-            <button
-              type="button"
-              onClick={() => setEarlier(true)}
-              className="-my-2 ml-8 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              Show {steps(hidden).replace("step", "earlier step")}
-            </button>
-          )}
-          <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
-            {all.slice(hidden).map((step, i) => (
-              <StepItem key={hidden + i} step={step} first={i === 0} last={hidden + i === n - 1} />
-            ))}
-          </ol>
+      {n > 0 && (
+        <div
+          data-slot="work-fold"
+          data-open={open ? "true" : "false"}
+          inert={open ? undefined : true}
+          className="work-fold"
+        >
+          <div className="work-fold-inner">
+            {(open || folding) && (
+              <div className="flex flex-col gap-3.5 pt-2.5 pl-1.5">
+                {hidden > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEarlier(true)}
+                    className="-my-2 ml-8 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    Show {steps(hidden).replace("step", "earlier step")}
+                  </button>
+                )}
+                <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+                  {all.slice(hidden).map((step, i) => (
+                    <StepItem
+                      key={hidden + i}
+                      step={step}
+                      first={i === 0}
+                      last={hidden + i === n - 1}
+                    />
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -220,7 +263,7 @@ function StepBody({ step }: { step: Step }) {
             )}
           </span>
           {step.items?.length ? <Items items={step.items} /> : null}
-          <Notes step={step} />
+          <StepNotes step={step} />
         </>
       )
   }
@@ -246,65 +289,81 @@ function Thought({ text }: { text: string }) {
 }
 
 /**
- * A dark card: what ran in bold, its exit code when it failed, and what it printed in plain weight,
- * up to a set height with the rest a scroll inside. It opens at the end, the part that matters.
+ * A dark card of a set height: the command's first line in bold, how many more lines it runs to,
+ * then the last lines it printed, so a long command or a long output never makes a tall block. One
+ * tap opens it whole beside the chat; where no screen holds that panel, the card opens in place.
  */
 function Command({ step }: { step: Step }) {
+  const open = useOpenCall()
+  const [whole, setWhole] = useState(false)
   const out = step.output ?? []
-  const bad = step.exit !== undefined && step.exit !== 0
-  const outRef = useRef<HTMLPreElement>(null)
-  const last = out.at(-1)
-  // Each time the output grows, as a cut live result gives way to the whole one, open at its end.
-  useLayoutEffect(() => {
-    const el = outRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [out.length, last])
+  const exit = exitOf(step)
+  const lines = linesOf(step.input ?? "")
+  const more = Math.max(lines.length - 1, 0)
+  const shown = whole ? out : out.slice(-PEEK)
+  const earlier = out.length - shown.length
   return (
     <>
-      <div className="overflow-hidden rounded-xl bg-terminal text-terminal-foreground">
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-2 px-3 pt-2.5",
-            out.length > 0 ? "pb-0" : "pb-2.5",
-          )}
-        >
-          <span className="min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold break-words">
-            {step.input ? (
+      <button
+        type="button"
+        aria-label="Show the whole command"
+        aria-haspopup={open ? "dialog" : undefined}
+        aria-expanded={open ? undefined : whole}
+        onClick={() => (open ? open(step) : setWhole(!whole))}
+        className="block w-full min-w-0 overflow-hidden rounded-xl bg-terminal text-left text-terminal-foreground outline-none hover:bg-terminal/90 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex min-h-11 min-w-0 items-center gap-2 px-3 py-2.5">
+          <span
+            className={cn(
+              "min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold",
+              whole ? "break-words whitespace-pre-wrap" : "truncate",
+            )}
+          >
+            {lines.length > 0 ? (
               <>
                 <span aria-hidden className="text-terminal-prompt">
                   ${" "}
                 </span>
-                {step.input}
+                {whole ? lines.join("\n") : lines[0]}
               </>
             ) : (
               step.t
             )}
           </span>
-          {bad && (
-            <span className="shrink-0 rounded-full bg-destructive/30 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-terminal-foreground">
-              Exit {step.exit}
+          {more > 0 && !whole && (
+            <span className="shrink-0 text-xs whitespace-nowrap text-terminal-muted">
+              +{more} {more === 1 ? "line" : "lines"}
             </span>
           )}
-          {step.running && (
-            <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
+          {exit && (
+            <span className="shrink-0 rounded-full bg-destructive/30 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-terminal-foreground">
+              {exit}
+            </span>
           )}
-        </div>
+          {open && <Maximize2Icon aria-hidden className="size-3.5 shrink-0 text-terminal-muted" />}
+        </span>
         {out.length > 0 && (
-          <pre
-            ref={outRef}
-            tabIndex={0}
-            aria-label="Output"
-            className="m-0 max-h-60 overflow-y-auto px-3 pt-2 pb-3 font-mono text-xs leading-5 font-normal break-words whitespace-pre-wrap opacity-85"
-          >
-            {out.map((text, i) => (
-              <span key={i} className="block">
+          <span className="block border-t border-terminal-muted/20 px-3 pt-2 pb-2.5 font-mono text-xs leading-5">
+            {earlier > 0 && (
+              <span className="block text-terminal-muted">
+                {earlier} earlier {earlier === 1 ? "line" : "lines"}
+              </span>
+            )}
+            {shown.map((text, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "block opacity-85",
+                  whole ? "break-words whitespace-pre-wrap" : "truncate",
+                )}
+              >
                 {text || " "}
               </span>
             ))}
-          </pre>
+          </span>
         )}
-      </div>
-      <Notes step={step} />
+      </button>
+      <StepNotes step={step} />
     </>
   )
 }
@@ -333,11 +392,10 @@ function Edit({ step }: { step: Step }) {
           {step.added !== undefined && (
             <LineDiff add={step.added} rem={step.removed ?? 0} className="shrink-0" />
           )}
-          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
         {diff.length > 0 && <DiffLines lines={diff} className="max-h-72 overflow-y-auto" />}
       </div>
-      <Notes step={step} />
+      <StepNotes step={step} />
     </>
   )
 }
@@ -400,7 +458,7 @@ function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill
           </span>
         )}
       </span>
-      <Notes step={step} />
+      <StepNotes step={step} />
       <Presence>
         {open && skill.text && (
           <PageSheet title={skill.name} sub="Skill" onClose={() => setOpen(false)}>
@@ -427,25 +485,6 @@ function Items({ items }: { items: string[] }) {
       ))}
       {more > 0 && <span>and {more} more</span>}
     </span>
-  )
-}
-
-/** What a step can't show: why it failed, an output Hermes trimmed, a result still to come. */
-function Notes({ step }: { step: Step }) {
-  return (
-    <>
-      {step.failed && step.error && !step.output?.length && (
-        <span className="text-xs break-words text-destructive-ink">{step.error}</span>
-      )}
-      {step.trimmed && (
-        <span className="text-xs text-muted-foreground">
-          Hermes kept only a summary of this output.
-        </span>
-      )}
-      {step.partial && (
-        <span className="text-xs text-muted-foreground">The rest shows when the reply ends.</span>
-      )}
-    </>
   )
 }
 

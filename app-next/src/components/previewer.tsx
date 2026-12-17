@@ -19,7 +19,15 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
@@ -81,6 +89,8 @@ export interface PreviewerProps {
   onRemove?: () => Promise<void>
   /** Reads a file again that couldn't be read. */
   onRetry?: () => void
+  /** A picture has painted, so the screen can keep a copy of it on this device. */
+  onPainted?: (file: PreviewFile) => void
   /** Now, for the times the details print. */
   now?: number
   /** Where a moment opens: the tab, Write, its words typed, and Discard changes asked. */
@@ -91,8 +101,6 @@ export function Previewer(props: PreviewerProps) {
   const { files, index, onClose } = props
   const file = files[index]
   const device = useDevice()
-  const closing = useClosing()
-  const wide = device !== "phone"
   const view = file ? previewView(file.type, file.name) : "file"
   const [note, setNote] = useState<NoteTab>(props.start?.note ?? "read")
   const writing = view === "note" && note === "write" && Boolean(props.onSave)
@@ -107,17 +115,6 @@ export function Previewer(props: PreviewerProps) {
     props.start?.leaving ? "close" : undefined,
   )
   const leave = () => (edited ? setLeaving("close") : onClose())
-
-  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
-  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
-  const frame = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    frame.current?.focus({ preventScroll: true })
-    return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true })
-    }
-  }, [])
 
   // Another file drops what was typed in the last one, and opens on Read.
   const key = file?.key
@@ -137,29 +134,23 @@ export function Previewer(props: PreviewerProps) {
     else props.onIndex(next)
   }
 
-  const panel = (
-    <section
-      ref={frame}
-      role="dialog"
-      aria-label={file.name}
-      tabIndex={-1}
+  return (
+    <PanelFrame
+      label={file.name}
+      onClose={leave}
       onKeyDown={(e) => {
-        if (e.key === "Escape") leave()
         if (writing || (e.target as HTMLElement).closest("input, textarea")) return
         if (e.key === "ArrowLeft") step(-1)
         if (e.key === "ArrowRight") step(1)
       }}
-      className={cn(
-        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
-        wide
-          ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
-          : "m-sheet h-full rounded-t-[28px] shadow-xl",
-        wide && (writing && device === "desktop" ? "w-[min(880px,72%)]" : "w-[460px]"),
-      )}
+      width={
+        writing && device === "desktop"
+          ? "w-[min(880px,72%)]"
+          : view === "image"
+            ? "w-[min(720px,56%)]"
+            : undefined
+      }
     >
-      {!wide && (
-        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
-      )}
       <PanelHead
         file={file}
         view={view}
@@ -195,6 +186,7 @@ export function Previewer(props: PreviewerProps) {
           start={props.start?.tab}
           now={props.now}
           onIndex={props.onIndex}
+          onPainted={props.onPainted}
         />
       ) : view === "note" ? (
         <NoteBody
@@ -290,6 +282,64 @@ export function Previewer(props: PreviewerProps) {
           />
         )}
       </Presence>
+    </PanelFrame>
+  )
+}
+
+/**
+ * The Previewer's frame, for anything opened beside a screen rather than over it: a sheet on a phone
+ * that leaves the top of the screen showing, a panel at the right edge from 1024 px. Escape closes it.
+ */
+export function PanelFrame({
+  label,
+  onClose,
+  onKeyDown,
+  width,
+  children,
+}: {
+  label: string
+  onClose: () => void
+  onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
+  /** The panel's width from 1024 px, 460 px unless given. */
+  width?: string
+  children: ReactNode
+}) {
+  const wide = useDevice() !== "phone"
+  const closing = useClosing()
+
+  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
+  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
+  const frame = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    frame.current?.focus({ preventScroll: true })
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const panel = (
+    <section
+      ref={frame}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose()
+        else onKeyDown?.(e)
+      }}
+      className={cn(
+        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
+        wide
+          ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
+          : "m-sheet h-full rounded-t-[28px] shadow-xl",
+        wide && (width ?? "w-[460px]"),
+      )}
+    >
+      {!wide && (
+        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
+      )}
+      {children}
     </section>
   )
 
@@ -308,7 +358,7 @@ export function Previewer(props: PreviewerProps) {
       data-closing={closing || undefined}
       className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip"
     >
-      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={leave} />
+      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={onClose} />
       <div className="relative flex h-[calc(100%-var(--safe-top)-4.5rem)] flex-col">{panel}</div>
     </div>
   )
@@ -366,7 +416,7 @@ function PanelHead({
   )
 }
 
-function RoundButton({
+export function RoundButton({
   label,
   icon: Icon,
   onClick,
@@ -438,7 +488,135 @@ function Tabs<T extends string>({
   )
 }
 
-/** A picture, whole, then its details or the files it came with. Double tap zooms to twice its fit. */
+const ZOOM_MAX = 6
+
+interface View {
+  scale: number
+  x: number
+  y: number
+}
+
+/**
+ * A picture drawn whole in a box that takes the room the details leave, never less than half the
+ * screen. A wheel or a trackpad pinch zooms at the pointer, two fingers pinch on a touch screen,
+ * a zoomed picture drags around, and a double tap or double click goes in or back to whole.
+ */
+function ZoomBox({
+  src,
+  name,
+  onShape,
+  onPainted,
+}: {
+  src: string
+  name: string
+  onShape: (w: number, h: number) => void
+  onPainted?: () => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
+  const now = useRef(view)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+
+  // Zooms by `by` with the point (x, y), from the box's centre, staying where it is.
+  const zoomAt = (by: number, x: number, y: number) => {
+    const el = box.current
+    const was = now.current
+    const scale = Math.min(ZOOM_MAX, Math.max(1, was.scale * by))
+    const k = scale / was.scale
+    set(el, { scale, x: x - (x - was.x) * k, y: y - (y - was.y) * k })
+  }
+  const set = (el: HTMLElement | null, next: View) => {
+    // A picture never leaves the box: at whole size it sits centred, zoomed it pans to its edges.
+    const w = el ? ((next.scale - 1) * el.clientWidth) / 2 : 0
+    const h = el ? ((next.scale - 1) * el.clientHeight) / 2 : 0
+    const view =
+      next.scale <= 1
+        ? { scale: 1, x: 0, y: 0 }
+        : {
+            scale: next.scale,
+            x: Math.min(w, Math.max(-w, next.x)),
+            y: Math.min(h, Math.max(-h, next.y)),
+          }
+    now.current = view
+    setView(view)
+  }
+  const fromCentre = (clientX: number, clientY: number) => {
+    const rect = box.current!.getBoundingClientRect()
+    return { x: clientX - rect.left - rect.width / 2, y: clientY - rect.top - rect.height / 2 }
+  }
+
+  // The wheel has to be held from the page, which React's own listener can't do.
+  const wheel = useEffectEvent((e: WheelEvent) => {
+    // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
+    const by = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
+    // Whole, a wheel down has nothing to zoom out of: let the details below scroll.
+    if (!e.ctrlKey && now.current.scale <= 1 && by <= 1) return
+    e.preventDefault()
+    const at = fromCentre(e.clientX, e.clientY)
+    zoomAt(by, at.x, at.y)
+  })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const listen = (e: WheelEvent) => wheel(e)
+    el.addEventListener("wheel", listen, { passive: false })
+    return () => el.removeEventListener("wheel", listen)
+  }, [])
+
+  const zoomed = view.scale > 1
+  return (
+    <div
+      ref={box}
+      className={cn(
+        "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
+        // Whole, a drag scrolls the details; zoomed, it moves the picture.
+        zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
+      )}
+      onDoubleClick={(e) => {
+        const at = fromCentre(e.clientX, e.clientY)
+        if (zoomed) set(box.current, { scale: 1, x: 0, y: 0 })
+        else zoomAt(2.5, at.x, at.y)
+      }}
+      onPointerDown={(e) => {
+        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const all = pointers.current
+        const last = all.get(e.pointerId)
+        if (!last) return
+        const before = [...all.values()]
+        all.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (all.size === 2) {
+          const after = [...all.values()]
+          const gap = (p: { x: number; y: number }[]) =>
+            Math.hypot(p[0]!.x - p[1]!.x, p[0]!.y - p[1]!.y)
+          const mid = fromCentre((after[0]!.x + after[1]!.x) / 2, (after[0]!.y + after[1]!.y) / 2)
+          if (gap(before) > 0) zoomAt(gap(after) / gap(before), mid.x, mid.y)
+        } else if (all.size === 1 && now.current.scale > 1) {
+          const was = now.current
+          set(box.current, { ...was, x: was.x + e.clientX - last.x, y: was.y + e.clientY - last.y })
+        }
+      }}
+      onPointerUp={(e) => pointers.current.delete(e.pointerId)}
+      onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
+    >
+      <img
+        src={src}
+        alt={name}
+        draggable={false}
+        onLoad={(e) => {
+          onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+          onPainted?.()
+        }}
+        className="absolute inset-0 size-full object-contain select-none"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+      />
+    </div>
+  )
+}
+
+/** A picture, whole, then its details or the files it came with. Double tap zooms in, or back to whole. */
 function Picture({
   file,
   files,
@@ -447,6 +625,7 @@ function Picture({
   start,
   now,
   onIndex,
+  onPainted,
 }: {
   file: PreviewFile
   files: PreviewFile[]
@@ -455,12 +634,10 @@ function Picture({
   start?: PictureTab
   now?: number
   onIndex: (index: number) => void
+  onPainted?: (file: PreviewFile) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "details")
-  const [zoomed, setZoomed] = useState<string>()
+  const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
-  // Zoom belongs to the picture it was set on: the next one opens whole.
-  const zoom = zoomed === file.key
   const around = files.length > 1
   const rows: [string, string][] = [
     ...(file.width && file.height
@@ -475,43 +652,28 @@ function Picture({
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
-      <div
-        className={cn(
-          "relative flex h-[clamp(200px,42dvh,520px)] shrink-0 rounded-[18px] bg-muted",
-          zoom ? "overflow-auto" : "items-center justify-center overflow-hidden",
-        )}
-        onDoubleClick={() => setZoomed(zoom ? undefined : file.key)}
-      >
-        {file.src ? (
-          <img
-            src={file.src}
-            alt={file.name}
-            draggable={false}
-            onLoad={(e) =>
-              setShape({
-                key: file.key,
-                w: e.currentTarget.naturalWidth,
-                h: e.currentTarget.naturalHeight,
-              })
-            }
-            className={cn(
-              "select-none",
-              zoom ? "max-w-none" : "max-h-full max-w-full object-contain",
-            )}
-            style={zoom ? { width: "200%" } : undefined}
-          />
-        ) : (
+      {file.src ? (
+        <ZoomBox
+          // Zoom belongs to the picture it was set on: the next one opens whole.
+          key={file.key}
+          src={file.src}
+          name={file.name}
+          onShape={(w, h) => setShape({ key: file.key, w, h })}
+          onPainted={onPainted ? () => onPainted(file) : undefined}
+        />
+      ) : (
+        <div className="flex min-h-[clamp(240px,50dvh,640px)] flex-1 items-center justify-center rounded-[18px] bg-muted">
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
-        )}
-      </div>
+        </div>
+      )}
       {around && (
         <Tabs
           label={file.name}
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
+            { id: "details", label: "Details" },
           ]}
         />
       )}
@@ -547,7 +709,12 @@ function Picture({
                   )}
                 >
                   {view === "image" && one.src ? (
-                    <img src={one.src} alt="" className="size-full rounded-xl object-cover" />
+                    <img
+                      src={one.src}
+                      alt=""
+                      onLoad={() => onPainted?.(one)}
+                      className="size-full rounded-xl object-cover"
+                    />
                   ) : (
                     <>
                       <Icon aria-hidden className="size-5 text-muted-foreground" />

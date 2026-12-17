@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from "dexie"
 
 import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { Face } from "@/lib/face"
+import { mediaKeyPrefix } from "@/lib/media-key"
 
 /**
  * The new app's own store. It is named apart from today's `gots` so both apps can run on one origin
@@ -130,6 +131,18 @@ export interface MeetingChunk {
   blob: Blob
 }
 
+/**
+ * A picture this device has painted, kept so a returning screen draws it without the host: its
+ * bytes, what they are, how many they are and when it was drawn.
+ */
+export interface MediaCacheRow {
+  key: string
+  blob: Blob
+  type: string
+  size: number
+  at: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -139,6 +152,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   meetingRecordings: EntityTable<MeetingRecording, "id">
   missionShares: EntityTable<MissionShare, "id">
   meetingChunks: Table<MeetingChunk, [string, number]>
+  mediaCache: EntityTable<MediaCacheRow, "key">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -171,6 +185,8 @@ db.version(6)
       delete row.chunks
     })
   })
+// What a picture has painted, kept on the device so a returning chat draws it without the host.
+db.version(7).stores({ mediaCache: "key, at" })
 
 /** Drops recordings and their sound together. */
 export async function dropRecordings(ids: string[]) {
@@ -240,14 +256,18 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       db.meetingRecordings,
       db.meetingChunks,
       db.missionShares,
+      db.mediaCache,
     ],
     async () => {
+      const profile = await db.profiles.get(id)
       await db.conversations.where("profileId").equals(id).delete()
       await dropRecordings(
         (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
       )
       // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
       await db.missionShares.where("profileId").equals(id).delete()
+      if (profile)
+        await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -276,6 +296,7 @@ export async function clearDeviceData() {
       db.meetingRecordings,
       db.missionShares,
       db.meetingChunks,
+      db.mediaCache,
     ],
     async () => {
       await Promise.all([
@@ -287,6 +308,7 @@ export async function clearDeviceData() {
         db.meetingRecordings.clear(),
         db.missionShares.clear(),
         db.meetingChunks.clear(),
+        db.mediaCache.clear(),
       ])
     },
   )

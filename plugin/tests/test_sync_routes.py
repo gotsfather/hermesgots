@@ -16,7 +16,7 @@ from plugin.store import SCHEMA_VERSION, connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 DOCS_PATH = plugin.PREFIX + "/sync/docs/{name}"
-DOCUMENTS = ("bots", "prompts", "settings", "shares", "code")
+DOCUMENTS = ("bots", "prompts", "settings", "shares", "code", "appearance")
 MAX_BYTES = 1024 * 1024
 
 

@@ -1,8 +1,8 @@
 /**
  * Projects, with a real bot: the projects on its server as a gallery, and one project as a board of
  * its sessions, their pull requests and the GitHub issues ready for the bot. What the host can't do
- * yet stays hidden: the box that starts a session and To do's Start come with Code, Merge waits on
- * the host offering it, and meeting action items come with Meetings.
+ * yet stays hidden: the box that starts a session and To do's Start come with Code, the app never
+ * merges a pull request, and meeting action items come with Meetings.
  *
  * Its reads are in `lib/projects-host.ts`, the lanes in `lib/project-board.ts`.
  */
@@ -61,7 +61,6 @@ import {
   addProjectRepo,
   createProject,
   deleteProject,
-  mergeSessionPr,
   readProjectLibrary,
   readReadyIssues,
   removeProjectRepo,
@@ -189,7 +188,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       issues: withIssues,
       now,
       when,
-      canMerge: has(F.merge),
       botName: bot.name,
     })
 
@@ -366,7 +364,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const board = current && boardFor(current, issues.value)
   const files = library.value ?? []
   const fileCount = files.reduce((n, f) => n + f.files.length, 0)
-  const chatOf = (id?: string) => sessions.find((c) => c.id === id)
 
   const act = (card: BoardCard, a: CardAct) => {
     switch (a) {
@@ -378,15 +375,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       case "github":
         if (card.url) openLink(card.url)
         return
-      case "merge": {
-        const chat = chatOf(card.session)
-        if (!chat || !card.pr) return
-        const number = card.pr.number
-        void write(
-          () => mergeSessionPr(host!, chat.hermesSessionId),
-          `Merged #${number}. The session closes by itself.`,
-        ).then((merged) => merged && prRead.reread())
-      }
     }
   }
 

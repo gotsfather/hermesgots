@@ -10,23 +10,30 @@ import type { Bot } from "@/components/bots"
 import {
   AnswerLine,
   BotText,
+  CompactionLine,
   DayLine,
   MyBubble,
+  RoutineMessage,
   StatusLine,
   ThreadCard,
   WaitLine,
   WorkRow,
 } from "@/components/chat-parts"
+import { AskedCard } from "@/components/asked-card"
+import { receiptOf } from "@/lib/clarify-receipt"
 import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
+import { loaderLook } from "@/chat-next/loader"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
+import { useRoutineRuns } from "./use-routine-runs"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
 const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
@@ -40,6 +47,7 @@ export function ChatLog({
   snap,
   onStart,
   onOlder,
+  onEarlier,
   onRetry,
   onResend,
   onRemove,
@@ -50,12 +58,15 @@ export function ChatLog({
   openAgent,
   onOpenFile,
   onOpenMedia,
+  onOpenRoutine,
   host,
 }: {
   bot: Bot
   snap: ChatSnapshot
   onStart: (words: string) => void
   onOlder: () => void
+  /** Reads the rows a compaction archived. */
+  onEarlier: () => void
   onRetry: (request: string) => void
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
   onRemove: (id: string) => void
@@ -72,10 +83,24 @@ export function ChatLog({
   onOpenFile?: (file: SentFile) => void
   /** Opens one of a reply's MEDIA files in the Previewer. */
   onOpenMedia?: (path: string) => void
+  /** Opens a routine's run, else the routine's own page. */
+  onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
+  const routineJobs = useMemo(
+    () =>
+      Array.from(
+        new Set(turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : []))),
+      ).sort(),
+    [turns],
+  )
+  const needRoutineAll = useMemo(
+    () => turns.some((turn) => turn.routine && !turn.routineName),
+    [turns],
+  )
+  const routineRuns = useRoutineRuns(host, routineJobs, needRoutineAll)
   const rows = useMemo(
     () =>
       chatRows({
@@ -88,6 +113,7 @@ export function ChatLog({
         queued: thread.queue?.items,
         origin,
         thinking: thread.thinking,
+        routine: routineRuns,
       }),
     [
       turns,
@@ -99,10 +125,12 @@ export function ChatLog({
       thread.queue,
       origin,
       thread.thinking,
+      routineRuns,
     ],
   )
   const waiting = thread.waiting
   const word = useRotatingWord(working, writing(turns))
+  const look = loaderLook({ working, busy, turns, agents: thread.agents })
   const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
@@ -112,15 +140,26 @@ export function ChatLog({
   // one row's text, so nothing arriving at the end slips by. An empty chat draws no log, so both
   // the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
-  /** How far the view's top sits from the log's end, kept for rows read in above. */
+  /** How far the log's end sits below the scroller's top, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
+  /**
+   * The log's own end in the scroller's frame, never the scroller's whole height: that carries the
+   * composer's padding, so it grows when the composer does and a row read in above would restore
+   * the reader by the composer's growth too. Measured off the log's box, typing leaves it alone.
+   */
+  const logEnd = () => {
+    const box = log.current
+    const scroller = end.current?.closest("main")
+    if (!box || !scroller) return undefined
+    return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
+  }
   const drawn = rows.length > 0
   useLayoutEffect(() => {
     const scroller = end.current?.closest("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
       pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
-      fromBottom.current = scroller.scrollHeight - scroller.scrollTop
+      fromBottom.current = logEnd() ?? fromBottom.current
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
@@ -150,11 +189,13 @@ export function ChatLog({
     const readAbove =
       before !== undefined && before !== firstRow && rows.some((r) => r.id === before)
     if (!scroller || !readAbove || fromBottom.current === undefined || pinned.current) return
-    scroller.scrollTop = scroller.scrollHeight - fromBottom.current
+    const now = logEnd()
+    if (now === undefined) return
+    scroller.scrollTop += now - fromBottom.current
   }, [firstRow, rows])
   useLayoutEffect(() => {
-    const scroller = end.current?.closest("main")
-    if (scroller) fromBottom.current = scroller.scrollHeight - scroller.scrollTop
+    const now = logEnd()
+    if (now !== undefined) fromBottom.current = now
   })
 
   // Asks for older rows again when the top of the log comes into view: the walk below reads what it
@@ -207,6 +248,25 @@ export function ChatLog({
       className="relative mx-auto flex max-w-[672px] flex-col gap-4"
     >
       <div ref={top} aria-hidden className="h-px" />
+      {snap.earlier && (
+        <div className="flex shrink-0 justify-center">
+          <Button
+            data-earlier
+            variant="ghost"
+            size="sm"
+            disabled={snap.earlier === "reading"}
+            onClick={onEarlier}
+          >
+            {snap.earlier === "reading" ? (
+              <Spinner className="size-4" />
+            ) : snap.earlier === "failed" ? (
+              "Couldn’t load earlier messages. Try again"
+            ) : (
+              "Earlier messages"
+            )}
+          </Button>
+        </div>
+      )}
       {snap.older && (
         <div
           data-loading-older
@@ -224,6 +284,8 @@ export function ChatLog({
         switch (row.k) {
           case "day":
             return <DayLine key={row.id} label={row.t} />
+          case "compaction":
+            return <CompactionLine key={row.id} />
           case "me":
             return (
               <MyBubble
@@ -256,7 +318,28 @@ export function ChatLog({
               />
             )
           case "bot":
-            return (
+            return row.routine ? (
+              <RoutineMessage
+                key={row.id}
+                text={row.t}
+                caret={row.caret}
+                stopped={row.stopped}
+                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                host={host}
+                onOpenMedia={onOpenMedia}
+                routine={{
+                  ...row.routine,
+                  onOpen:
+                    row.routine.runId || row.routine.jobId
+                      ? () =>
+                          onOpenRoutine?.({
+                            runId: row.routine!.runId,
+                            jobId: row.routine!.jobId,
+                          })
+                      : undefined,
+                }}
+              />
+            ) : (
               <BotText
                 key={row.id}
                 text={row.t}
@@ -299,6 +382,10 @@ export function ChatLog({
                 }
               />
             )
+          case "asked": {
+            const model = receiptOf(row.call)
+            return model ? <AskedCard key={row.id} bot={bot} model={model} /> : null
+          }
           case "queued": {
             const id = row.id.slice(2)
             return (
@@ -333,7 +420,11 @@ export function ChatLog({
           }
         />
       ) : (
-        working && <StatusLine bot={bot} word={word} />
+        working && (
+          <div data-slot="status-gap" className="mt-4">
+            <StatusLine look={look} word={word} />
+          </div>
+        )
       )}
       <div ref={end} aria-hidden />
     </div>

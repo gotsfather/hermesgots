@@ -1,6 +1,6 @@
 /**
- * A coding session's Made sidebar opens its files in the existing Previewer, beside the other
- * files the session filed.
+ * A coding session's Library sidebar opens its files in the existing Previewer, beside the other
+ * files in the same library folder.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -83,7 +83,7 @@ function host() {
   }) as typeof fetch
 }
 
-test("a Made file opens in the Previewer", async () => {
+test("a Library file opens in the Previewer", async () => {
   const realFetch = globalThis.fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   globalThis.fetch = host()
@@ -116,14 +116,14 @@ test("a Made file opens in the Previewer", async () => {
           () => Boolean(find('aside[aria-label="The work"]')),
           "the work sidebar is beside the thread",
         )
-        const made = find('section[aria-label="Made"]')
-        assert.ok(made, "the Made section is in the sidebar")
-        const row = made.querySelector('button[aria-label="Open chart.png"]')
-        assert.ok(row, "a Made row opens its file")
-        await click(row)
+        const library = find('section[aria-label="Library"]')
+        assert.ok(library, "the Library section is in the sidebar")
+        const row = library?.querySelector('button[aria-label="Open chart.png"]')
+        assert.ok(row, "a Library row opens its file")
+        await click(row ?? null)
         await until(
           () => Boolean(document.querySelector('[role="dialog"] img[alt="chart.png"]')),
-          "the Previewer opens the Made file",
+          "the Previewer opens the Library file",
         )
         assert.match(
           document.querySelector('[role="dialog"]')?.textContent ?? "",
