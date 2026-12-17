@@ -4,7 +4,7 @@
  * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useEffectEvent, useMemo } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { LaterRow, Thread } from "@/components/threads-data"
@@ -12,7 +12,11 @@ import { useThreadsList } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { startable } from "@/lib/project-board"
+import { PROJECT_FEATURES } from "@/lib/projects-host"
 import { laterToday, useHostJobs } from "@/lib/routines-today"
+import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
 import { fillLines, lineClock } from "@/lib/thread-lines"
 import {
@@ -37,6 +41,8 @@ export function useThreadsPlace(
     onOpen,
     onNew,
     onStartWith,
+    onStartCode,
+    onProjects,
     onLater,
     onRemoved,
   }: {
@@ -45,6 +51,10 @@ export function useThreadsPlace(
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
     onStartWith?: (how: "plus" | "talk", text: string) => void
+    /** Starts a new thread as a code session in the project. */
+    onStartCode?: (text: string, projectId: string) => void
+    /** Opens Projects where there is none ready. */
+    onProjects?: () => void
     onLater: (r: LaterRow) => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
@@ -70,6 +80,21 @@ export function useThreadsPlace(
   }, [bot.id])
   const chats = read?.chats
   const seating = read?.seating
+  const server = profile?.baseUrl
+  const key = profile?.apiKey
+  const host = useMemo<HostConnection | undefined>(
+    () => (server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined),
+    [server, key],
+  )
+  const info = usePluginInfo(onScreen ? host : undefined)
+  const canCode = Boolean(
+    onScreen && profile && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
+  )
+  const projectList = useProjectList(host, canCode, `threads-start:${bot.id}`)
+  const projects =
+    projectList.projects && startable(projectList.projects).map((p) => ({ id: p.id, name: p.name }))
+  const [projectId, setProjectId] = useState("")
+  const project = projects?.find((p) => p.id === projectId) ?? projects?.[0]
   const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
   const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
@@ -124,6 +149,7 @@ export function useThreadsPlace(
   }
   const list = useThreadsList({
     botName: bot.name,
+    botId: bot.id,
     rows,
     later,
     today,
@@ -132,6 +158,22 @@ export function useThreadsPlace(
     onLater,
     onNew,
     onStartWith,
+    code: canCode
+      ? {
+          projects,
+          failed: projectList.failed,
+          project,
+          onProject: (picked) => setProjectId(picked.id),
+          onProjects,
+          onStart: (text) => {
+            if (!project) {
+              tell("Choose a project first")
+              return
+            }
+            onStartCode?.(text, project.id)
+          },
+        }
+      : undefined,
     say: (text) => tell(text),
     onRemoved,
   })

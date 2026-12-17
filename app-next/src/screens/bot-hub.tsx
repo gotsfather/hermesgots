@@ -281,6 +281,8 @@ function BotHubFor({
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
+    onStartCode: (text, projectId) => openThread("new", { send: text, projectId }),
+    onProjects: () => go("projects"),
     onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {

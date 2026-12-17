@@ -4,7 +4,7 @@
  * the typed words belong to the place; the row's keyboard, the saved choice per bot and place, the
  * files chip, and the target chip above the box live here.
  */
-import { ArrowUpIcon, ChevronDownIcon, FileIcon, XIcon, type LucideIcon } from "lucide-react"
+import { ArrowUpIcon, ChevronDownIcon, FileIcon, MicIcon, XIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
@@ -59,6 +59,7 @@ export function useStartChoice(
   botId: string,
   place: string,
   choices: StartChoice[],
+  fallback?: string,
 ): [string, (id: string) => void] {
   const key = `gots:start:${botId}:${place}`
   const read = (): string | undefined => {
@@ -68,7 +69,8 @@ export function useStartChoice(
       return undefined
     }
   }
-  const first = choices[0]?.id ?? ""
+  const first =
+    (fallback && choices.some((c) => c.id === fallback) ? fallback : choices[0]?.id) ?? ""
   // What the device kept. Null until the reader picks here, so a choice that appears once the
   // host answers (Ask, Code session) becomes the default ahead of the ones already drawn.
   const [kept, setKept] = useState<string | null>(() => read() ?? null)
@@ -119,6 +121,8 @@ export interface StartBoxProps {
   /** The input's accessible name; defaults to the placeholder. */
   label?: string
   before?: ReactNode
+  /** The mic, where this place can hear you: starts a new thread with the mic on. */
+  onTalk?: () => void
   /** The end button, told whether there are words. */
   after?: (typed: boolean) => ReactNode
   /** Replaces the box itself while recording. */
@@ -145,6 +149,7 @@ function StartBoxBase({
   label,
   before,
   after,
+  onTalk,
   children,
   ready,
   fieldRef,
@@ -195,6 +200,21 @@ function StartBoxBase({
     e.preventDefault()
     pick(to)
   }
+  const controls = (typed: boolean) => (
+    <>
+      {onTalk && (
+        <button
+          type="button"
+          aria-label="Talk"
+          onClick={onTalk}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <MicIcon className="size-5" />
+        </button>
+      )}
+      {after?.(typed)}
+    </>
+  )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {shown && (
@@ -286,7 +306,7 @@ function StartBoxBase({
               label={placeholder}
               ariaLabel={label}
               before={before}
-              after={after ?? (() => null)}
+              after={controls}
             />
           </div>
         ) : (
@@ -302,7 +322,7 @@ function StartBoxBase({
             label={placeholder}
             ariaLabel={label}
             before={before}
-            after={after ?? (() => null)}
+            after={controls}
           />
         ))}
     </div>

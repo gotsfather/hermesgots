@@ -796,6 +796,146 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
   await db.profiles.clear()
 })
 
+test("the Threads box offers Thread and Code session, and starts in the picked project", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+    {
+      id: "site",
+      name: "Website",
+      created_at: 1_759_999_900,
+      status: "ready",
+      folders: [{ path: "/w/site", git: true, repo: "gotsfather/site", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) {
+      wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      return new Response(JSON.stringify({ ok: true }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-start.invalid/v1" },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const radios = () => [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ]
+        assert.deepEqual(
+          radios().map((b) => b.textContent?.trim()),
+          ["Thread", "Code session"],
+        )
+        const threadBox = find('textarea[aria-label="Start a new thread with Hermes"]')
+        if (!(threadBox instanceof HTMLTextAreaElement)) throw new Error("the thread box is on screen")
+        assert.equal(threadBox.placeholder, "Start a new thread with Hermes")
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            threadBox,
+            "Build the site",
+          )
+          threadBox.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await settle()
+        await click(radios()[1])
+        await settle()
+        const codeBox = find('textarea[aria-label="Start a code session"]')
+        if (!(codeBox instanceof HTMLTextAreaElement)) throw new Error("the code box is on screen")
+        assert.equal(codeBox.placeholder, "What should it do?")
+        assert.equal(codeBox.value, "Build the site", "what was typed moves across")
+        assert.ok(
+          find('button[aria-label="Project: Gots"]'),
+          `the first ready project is on the chip: ${[
+            ...document.querySelectorAll('button[aria-label^="Project:"]'),
+          ].map((b) => b.getAttribute("aria-label"))}`,
+        )
+        await click(find('button[aria-label="Project: Gots"]'))
+        await settle()
+        const sheet = find('[role="dialog"][aria-label="Start a code session"]')
+        assert.ok(sheet, "the project picker opens")
+        const website = [...sheet!.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Website",
+        )
+        assert.ok(website, "a ready project is listed")
+        await click(website ?? null)
+        await settle()
+        assert.ok(
+          find('button[aria-label="Project: Website"]'),
+          `the chip names the picked project: ${[
+            ...document.querySelectorAll('button[aria-label^="Project:"]'),
+          ].map((b) => b.getAttribute("aria-label"))}`,
+        )
+        const submit = find('form button[type="submit"]')
+        assert.ok(submit, "the send button shows once there are words")
+        await click(submit)
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray()).find((c) => c.id !== "car")
+        assert.ok(made, "the first message makes the chat")
+        assert.equal(made.projectId, "site", "in the picked project")
+        assert.ok(
+          wrote.some((w) => w.url.endsWith("/workspace")),
+          "and asks the plugin for its worktree",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    localStorage.clear()
+  }
+})
+
+test("the Threads box has no choice row where the host runs no sessions", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.equal(
+        find('[role="radiogroup"][aria-label="What to start"]'),
+        null,
+        "one way in has no row",
+      )
+      assert.ok(find('textarea[aria-label="Start a new thread with Hermes"]'))
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a page opens at its top, not where the last page was scrolled to", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(
