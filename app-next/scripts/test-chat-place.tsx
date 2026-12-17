@@ -358,16 +358,17 @@ test("a command waiting on your OK takes the composer's place, and your answer g
   await db.profiles.clear()
 })
 
-test("a question can be answered in your own words, which the log keeps as yours", async () => {
+test("a question answered in your own words draws its receipt instead of an answer line", async () => {
   await db.profiles.put(profile)
   const fake = host()
   await mount(screen, async () => {
     await settle()
     await type("Open a PR")
     await submit()
+    await fake.event({ event: "tool.started", seq: 0, tool: "clarify", tool_call_id: "c1" })
     await fake.event({
       event: "clarify.request",
-      seq: 0,
+      seq: 1,
       prompt_id: "q1",
       question: "Open it as a draft?",
       choices: ["Yes", "No"],
@@ -383,8 +384,13 @@ test("a question can be answered in your own words, which the log keeps as yours
       execution_generation: 0,
       answer: "As a draft, with tests",
     })
-    assert.match(log(), /As a draft, with tests/)
-    assert.match(log(), /You answered in your own words/)
+    const text = log()
+    assert.match(text, /Hermes asked/)
+    assert.match(text, /Open it as a draft\?/)
+    assert.match(text, /As a draft, with tests/)
+    assert.match(text, /Instead of/)
+    assert.doesNotMatch(text, /You answered in your own words/)
+    assert.ok(find("figure"), "the receipt card draws in the log")
   })
   await db.conversations.clear()
   await db.profiles.clear()
