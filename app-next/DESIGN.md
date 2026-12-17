@@ -737,11 +737,16 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion is in
   `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer drawn
   while it leaves.
-- **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
-  side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
-  row of places and the sidebar stay still. While the phone's menu is open or opening, the page
-  underneath changes without the slide, since the sliding page would be drawn over the menu
-  (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **Pages fade through or slide.** Opening a top-level destination — a place, Workshop, search,
+  Settings or Profile, from the sidebar, rail, phone menu, row of places or Workshop — fades the
+  old page out on `--ease-emphasized-accelerate` and fades the new page in after it, each on
+  `--dur-short3` with no slide (`changePage` in `src/lib/motion.ts`). A drill-down — a thread, a
+  project, a code session, a canvas, a research mission, a meeting, a routine, a shelf item, a
+  settings section or a settings page under the profile — slides the new page 8px in from the side
+  it sits on as the old one fades out, and Back slides the other way; the header, the row of places
+  and the sidebar stay still. While the phone's menu is open or opening, the page underneath changes
+  without motion, since a transitioning page would be drawn over the menu (`turnPage` in
+  `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in

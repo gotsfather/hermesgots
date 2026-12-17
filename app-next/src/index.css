@@ -771,8 +771,9 @@
   animation: m-shrink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 
-/* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
- * 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
+/* A page coming and going: a top-level destination fades through, the old page out then the new
+ * page in after it; a drill-down slides the one leaving 8px back as it fades and the new one in
+ * from 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
 .m-page {
   view-transition-name: hub-page;
 }
@@ -781,6 +782,23 @@
 }
 ::view-transition-new(hub-page) {
   animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+@keyframes m-page-top-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-page-top-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-page="top"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="top"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
 }
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */

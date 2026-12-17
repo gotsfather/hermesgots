@@ -262,6 +262,73 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
   ...fields,
 })
 
+test("a nav destination fades through and a drill-down keeps its slide", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  const doc = document as unknown as {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  const root = document.documentElement
+  const wasStart = doc.startViewTransition
+  const ends: (() => void)[] = []
+  let started = 0
+  doc.startViewTransition = (update) => {
+    started += 1
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const endAll = async () => {
+    for (const end of ends.splice(0)) end()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
+        assert.equal(root.dataset.page, "top", "a nav destination fades through")
+        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+        await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
+        assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
+      },
+    )
+    await endAll()
+    delete root.dataset.page
+    const before = started
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('button[aria-label="Menu"]'))
+        const tiles = [
+          ...(find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"]`)?.querySelectorAll(
+            "button",
+          ) ?? []),
+        ]
+        await click(tiles[0])
+        assert.equal(root.dataset.page, undefined, "the drawer path leaves the flag alone")
+        assert.equal(started, before, "the drawer path starts no transition")
+      },
+    )
+  } finally {
+    if (wasStart === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = wasStart
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([
