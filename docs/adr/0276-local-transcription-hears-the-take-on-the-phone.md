@@ -13,11 +13,14 @@ button. The Model sheet has no explanatory line and no Downloaded label: on newe
 “Recommended” and Lite is the Lite model for older phones; on older phones Lite says “Recommended”
 and Pro is the Pro model for newer phones.
 
-- **Lite is the CPU set.** The model publisher ships two sets of the same 0.63 B TDT model: the
-  `f16` encoders for the GPU/NPU (3.7 GB with the mel files, decoder and tokenizer) and the `i8`
-  encoders for the CPU (1.9 GB). The Full set is recommended from 8 GB of RAM; under that the Lite
-  set is. The reader can still choose the other model on the Model sheet, once that model is
-  downloaded: no model is chosen automatically and the Model row reads “Not selected” until one is.
+- **One 20 s model set per backend.** The model publisher ships the same 0.63 B TDT model in
+  `f16` encoders for the GPU/NPU and `i8` encoders for the CPU, with separate 10 s, 20 s and 30 s
+  graphs. The app ships only the 20 s graph of each set: Full (f16 encoder, 20 s mel, decoder,
+  tokenizer) is about 1.2 GB, and Lite (i8 encoder, 20 s mel, decoder, tokenizer) is about 0.7 GB.
+  The Full set is recommended from 8 GB of RAM; under that the Lite set is. The reader can still
+  choose the other model on the Model sheet, once that model is downloaded: no model is chosen
+  automatically and the Model row reads “Not selected” until one is. Audio over 20 s is cut into
+  consecutive 20 s windows, each transcribed and the texts joined, so no length is truncated.
 - **The weights are downloaded, never packaged.** Files are fetched from
   `litert-community/fluid-speech-pro` into app storage and checked by byte count and SHA-256 before
   a `.verified` marker lets them load. The download runs in a foreground service with an ongoing
@@ -35,6 +38,6 @@ and Pro is the Pro model for newer phones.
   typed. When the phone has a bot, the completed take is still logged to its History like any
   Bubble take; a botless local take just types its words.
 - **One engine API owns the pipeline.** `LocalSttEngine` takes 16 kHz mono 16-bit PCM (or a WAV),
-  cuts 30 s windows, uses the smallest 10/20/30 s bucket that holds each, runs the greedy TDT
-  decode, decodes token ids with the model's `tokenizer.json`, and cleans the joined text. Loading,
-  inference and cleanup are synchronized and `close()` releases every native handle.
+  cuts 20 s windows through the single 20 s mel/encoder graph, runs the greedy TDT decode, decodes
+  token ids with the model's `tokenizer.json`, and cleans the joined text. Loading, inference and
+  cleanup are synchronized and `close()` releases every native handle.

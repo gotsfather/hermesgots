@@ -120,7 +120,7 @@ test("no model is chosen until one is downloaded and chosen", async () => {
     )
     assert.equal(words.includes("Downloaded"), false, "the row has no Downloaded label")
     assert.equal(words.includes("Not downloaded"), false, "the row has no not-downloaded label")
-    assert.equal(words.includes("3.7 GB"), false, "the row leaves the size to the picker")
+    assert.equal(words.includes("1.2 GB"), false, "the row leaves the size to the picker")
     await click(row())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "tapping the row opens the model picker")
@@ -214,8 +214,8 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(sheet.textContent?.includes("Fluid Speech Pro Lite")),
       "the sheet lists both models",
     )
-    assert.match(sheet.textContent ?? "", /1\.9 GB · Recommended/)
-    assert.match(sheet.textContent ?? "", /3\.7 GB · Pro model for newer phones/)
+    assert.match(sheet.textContent ?? "", /0\.7 GB · Recommended/)
+    assert.match(sheet.textContent ?? "", /1\.2 GB · Pro model for newer phones/)
     assert.equal(
       sheet.textContent?.includes("This phone only"),
       false,
@@ -245,10 +245,10 @@ test("the model sheet marks the recommended model on a newer phone", async () =>
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet)
     await until(
-      () => Boolean(sheet.textContent?.includes("3.7 GB · Recommended")),
+      () => Boolean(sheet.textContent?.includes("1.2 GB · Recommended")),
       "the newer phone's recommended Full model is marked",
     )
-    assert.match(sheet.textContent ?? "", /1\.9 GB · Lite model for older phones/)
+    assert.match(sheet.textContent ?? "", /0\.7 GB · Lite model for older phones/)
   })
 })
 

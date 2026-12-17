@@ -3,6 +3,7 @@ package dev.hermesgots
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -11,12 +12,12 @@ class LocalSttAudioTest {
 
     @Test
     fun theSmallestBucketThatHoldsTheWindowIsChosen() {
-        assertEquals(10, LocalSttAudio.bucketFor(1))
-        assertEquals(10, LocalSttAudio.bucketFor(160_000))
-        assertEquals(20, LocalSttAudio.bucketFor(160_001))
+        assertEquals(20, LocalSttAudio.bucketFor(1))
+        assertEquals(20, LocalSttAudio.bucketFor(160_000))
         assertEquals(20, LocalSttAudio.bucketFor(320_000))
-        assertEquals(30, LocalSttAudio.bucketFor(320_001))
-        assertEquals(30, LocalSttAudio.bucketFor(LocalSttAudio.WINDOW))
+        assertEquals(20, LocalSttAudio.bucketFor(LocalSttAudio.WINDOW))
+        assertEquals(listOf(20), LocalSttAudio.BUCKETS.toList())
+        assertTrue(LocalSttAudio.WINDOW < 20 * LocalSttAudio.RATE)
     }
 
     @Test
