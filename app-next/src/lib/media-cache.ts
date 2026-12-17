@@ -9,6 +9,7 @@
  * hangs off the table's own delete, wherever the delete comes from.
  */
 import { db, type MediaCacheRow } from "@/lib/db"
+import { MEDIA_TOUCH_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { mediaKey } from "@/lib/media-key"
 import { mediaKind } from "@/lib/media-kind"
 
@@ -49,10 +50,13 @@ function release(key: string) {
   URL.revokeObjectURL(url)
 }
 
-/** The copy this device holds for a picture, if it holds one. */
+/** The copy this device holds for a picture, if it holds one. A draw moves the row to the newest
+ * end, so what is let go of next is what nothing has drawn longest; an hour of staleness is close
+ * enough, and a write per draw would put every blob back for a clock. */
 export async function cachedMedia(server: string, path: string) {
   const row = await db.mediaCache.get(mediaKey(server, path))
   if (!row) return undefined
+  if (Date.now() - row.at > MEDIA_TOUCH_MS) void db.mediaCache.update(row.key, { at: Date.now() })
   return { url: urlOf(row), type: row.type, size: row.size }
 }
 
@@ -66,13 +70,16 @@ export async function rememberMedia(
   path: string,
   read: { url: string; type: string; size?: number },
 ) {
-  if (mediaKind(read.type) !== "image") return
+  if (mediaKind(read.type, path) !== "image") return
   if ((read.size ?? 0) > KEPT_IMAGE_BYTES) return
   const key = mediaKey(server, path)
   if (await db.mediaCache.get(key)) return
   let response: Response
   try {
-    response = await fetch(read.url, { cache: "force-cache" })
+    response = await fetch(read.url, {
+      cache: "force-cache",
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    })
   } catch {
     return
   }

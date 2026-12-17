@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { BotText } from "@/components/chat-parts"
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { loadMedia } from "@/lib/media-url"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, settle, until } from "./component-kit"
 
@@ -72,7 +73,7 @@ function host() {
         url: `${HOST}/media?path=${encodeURIComponent(path)}`,
         type: picture ? "image/png" : "application/pdf",
         size: 1200,
-        expires: Date.now() + 600_000,
+        expires: Math.floor(Date.now() / 1000) + 600,
       })
     }
     return json({}, 404)
@@ -165,7 +166,11 @@ test("the Same chat grid draws every picture without a click", async () => {
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
-    await db.mediaCache.clear()
+    try {
+      await db.mediaCache.clear()
+    } catch {
+      // The table may not exist before the cache's own version.
+    }
   }
 })
 
@@ -206,6 +211,12 @@ test("returning to a chat draws its pictures with no waiting state and no sign a
         () => Boolean(document.querySelector('[role="dialog"] img[alt="gallery-one.png"]')),
         "the Previewer draws the picture at once",
       )
+      assert.match(
+        document.querySelector('[role="dialog"] img[alt="gallery-one.png"]')?.getAttribute("src") ??
+          "",
+        /^blob:/,
+        "the Previewer draws it from the device's own copy",
+      )
       assert.equal(
         document.querySelectorAll('[role="dialog"] [data-slot="spinner"]').length,
         0,
@@ -219,7 +230,98 @@ test("returning to a chat draws its pictures with no waiting state and no sign a
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
-    await db.mediaCache.clear()
+    try {
+      await db.mediaCache.clear()
+    } catch {
+      // The table may not exist before the cache's own version.
+    }
+  }
+})
+
+test("a signed URL is asked for once, and a spent one is minted again", async () => {
+  const realFetch = globalThis.fetch
+  let expires = Math.floor(Date.now() / 1000) + 600
+  let asked = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).endsWith("/media/url")) {
+      asked += 1
+      return json({
+        url: `${HOST}/media?mint=${asked}`,
+        type: "image/png",
+        expires,
+      })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const host = { baseUrl: `${HOST}/v1`, apiKey: "key" }
+  try {
+    const [first, second] = await Promise.all([
+      loadMedia(host, "/tmp/asked-once.png"),
+      loadMedia(host, "/tmp/asked-once.png"),
+    ])
+    assert.equal(first.url, second.url, "two asks share one mint")
+    assert.equal(asked, 1, "the host is asked once")
+    expires = Math.floor(Date.now() / 1000) - 10
+    const stale = await loadMedia(host, "/tmp/spent.png")
+    const fresh = await loadMedia(host, "/tmp/spent.png")
+    assert.notEqual(stale.url, fresh.url, "a spent URL is minted again")
+    assert.equal(asked, 3, "one mint for the stale URL and one for the new")
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test("a picture that failed draws once the host answers again", async () => {
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const revoke = URL.revokeObjectURL
+  let made = 0
+  URL.createObjectURL = () => `blob:photo-${++made}`
+  URL.revokeObjectURL = () => {}
+  const state = { offline: true }
+  const asked: string[] = []
+  globalThis.fetch = galleryHost(state, asked)
+  await seedGallery()
+  await db.profiles.put({ ...profile, baseUrl: "https://reopen-media.invalid/v1" })
+  try {
+    await mount(chatScreen, async () => {
+      await settle()
+      await until(() => Boolean(find('[aria-label="Open gallery-one.png"]')), "the tile's row")
+      await click(find('[aria-label="Open gallery-one.png"]'))
+      await until(
+        () =>
+          (document.querySelector('[role="dialog"]')?.textContent ?? "").includes(
+            "The host is away.",
+          ),
+        "the Previewer says the host is away",
+      )
+      await click(find('[role="dialog"] button[aria-label="Close"]'))
+      await leave()
+      state.offline = false
+      await click(find('[aria-label="Open gallery-one.png"]'))
+      await until(
+        () => Boolean(document.querySelector('[role="dialog"] img[alt="gallery-one.png"]')),
+        "the picture draws once the host answers",
+      )
+      assert.equal(
+        (document.querySelector('[role="dialog"]')?.textContent ?? "").includes(
+          "The host is away.",
+        ),
+        false,
+        "the old failure is gone",
+      )
+    })
+  } finally {
+    URL.createObjectURL = make
+    URL.revokeObjectURL = revoke
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    try {
+      await db.mediaCache.clear()
+    } catch {
+      // The table may not exist before the cache's own version.
+    }
   }
 })
 

@@ -31,9 +31,11 @@ interface Read {
   got: Pick<PreviewFile, "src" | "text" | "folder" | "type" | "size" | "failed">
 }
 
-/** Adds what a read answered to what is already known about one file. */
+/** Adds what a successful read answered to what is already known about one file. */
 function keep(all: Record<string, Read>, path: string, got: Read["got"]) {
-  return { ...all, [path]: { got: { ...all[path]?.got, ...got } } }
+  const merged = { ...all[path]?.got, ...got }
+  delete merged.failed
+  return { ...all, [path]: { got: merged } }
 }
 
 /** The host's own sentence where it gave one, else the way the app says it could not reach it. */
@@ -72,8 +74,7 @@ export function usePreviewer({
 
   // Every picture in the list is signed together, so a tab that lists the chat's or the folder's
   // pictures draws each thumbnail without a click each. A picture this device has painted draws
-  // from its copy before any ask. A read landing runs this again, which finds the URLs the store
-  // already holds and asks the host for nothing.
+  // from its copy before any ask.
   useEffect(() => {
     if (!host || !shown) return
     let stale = false
@@ -104,7 +105,7 @@ export function usePreviewer({
             }),
           )
         } catch (error) {
-          if (one.path !== path) return
+          if (stale || one.path !== path) return
           setReads((all) => ({ ...all, [one.path]: { got: { failed: saidBy(error, hostName) } } }))
         }
       })()
@@ -117,13 +118,13 @@ export function usePreviewer({
 
   // The file shown that is not a picture: a clip or a recording points at its URL, and a note or a
   // page reads its words through it. A file whose URL is spent is minted another by the store.
+  const shownGot = file ? reads[file.path]?.got : undefined
   useEffect(() => {
     if (!host || !file) return
     const view = previewView(file.type, file.name)
     if (view === "image") return
-    const read = reads[file.path]?.got
-    if (read?.failed) return
-    if (read?.src && (!readsText(view) || read.text !== undefined)) return
+    if (shownGot?.failed) return
+    if (shownGot?.src && (!readsText(view) || shownGot.text !== undefined)) return
     const stop = new AbortController()
     const { path, name, type } = file
     void (async () => {
@@ -149,7 +150,7 @@ export function usePreviewer({
     })()
     return () => stop.abort()
     // `again` reads a failed file a second time.
-  }, [host, file, reads, hostName, again])
+  }, [host, file, hostName, again, shownGot])
 
   const files: PreviewFile[] = (shown?.files ?? []).map((one) => {
     const got = reads[one.path]?.got

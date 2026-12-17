@@ -5,13 +5,13 @@
  * rather than the host (ADR 0075).
  */
 import type { HostConnection } from "@/lib/plugin-info"
+import { mediaKey } from "@/lib/media-key"
 import { signMedia, type SignedFile } from "@/lib/preview-host"
 
 /** A signed URL is given up a minute before it runs out, so a load that starts now can finish. */
 const SKEW_MS = 60_000
 
-const keyOf = (host: HostConnection, path: string) =>
-  `${host.baseUrl.trim().replace(/\/+$/, "")}\u0000${path}`
+const keyOf = (host: HostConnection, path: string) => mediaKey(host.baseUrl, path)
 
 /** Whether a URL the host signed is spent, or near enough that a load would outlive it. */
 function spent(expires: number | undefined, now = Date.now()) {
