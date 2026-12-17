@@ -213,7 +213,7 @@ export function BotCoin({
 
   return (
     <svg
-      className={`bc bc-${state}${still ? " bc-still" : ""}${className ? ` ${className}` : ""}`}
+      className={["bc", `bc-${state}`, still && "bc-still", className].filter(Boolean).join(" ")}
       width={size}
       height={size}
       viewBox="0 0 48 48"
