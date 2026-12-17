@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react"
 import { CheckCheckIcon } from "lucide-react"
-import { Navigate, useLocation, useNavigate, useParams } from "react-router"
+import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
@@ -219,16 +219,17 @@ function BotHubFor({
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
-  /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
-  const overChat = useRef(false)
+  /** The history keys of the entries pushed above the Chat entry, oldest first. */
+  const overChat = useRef<string[]>([])
+  const navType = useNavigationType()
   /** Whether the settings page on screen was stepped onto from the profile, so leaving it steps back. */
   const settingsPushed = useRef(false)
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
-  const goBack = () =>
+  const goBack = (steps = 1) =>
     new Promise<void>((resolve) => {
       landed.current = resolve
-      void navigate(-1)
+      void navigate(-steps)
       // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
       setTimeout(resolve, 600)
     })
@@ -266,7 +267,6 @@ function BotHubFor({
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
     // From Chat a thread is pushed over it, as any page is; from the list, it is a step in.
-    if (page === "chat") overChat.current = true
     turnPage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
@@ -493,9 +493,10 @@ function BotHubFor({
       if (next.id === bot.id) return
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
-      if (overChat.current) {
-        overChat.current = false
-        void goBack().then(() => swapBot(() => void navigate(to, { replace: true })))
+      if (overChat.current.length) {
+        const steps = overChat.current.length
+        overChat.current = []
+        void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
       } else swapBot(() => void navigate(to, { replace: true }))
     },
     [bot.id, navigate],
@@ -514,20 +515,20 @@ function BotHubFor({
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)
         turnPage(
-          () => void navigate(botPath(bot.id, next), { replace: overChat.current }),
+          () => void navigate(botPath(bot.id, next), { replace: overChat.current.length > 0 }),
           -1,
           still,
         )
       return
     }
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
-    if (next === "chat" && overChat.current) {
-      overChat.current = false
-      turnPage(goBack, dir, still)
+    if (next === "chat" && overChat.current.length) {
+      const steps = overChat.current.length
+      overChat.current = []
+      turnPage(() => goBack(steps), dir, still)
       return
     }
     const push = page === "chat"
-    if (push) overChat.current = true
     turnPage(() => void navigate(to, { replace: !push }), dir, still)
   }
 
@@ -612,9 +613,24 @@ function BotHubFor({
     writeLocal("rail", JSON.stringify(next))
   }
 
+  // The entries above Chat, by the router's key for each: a push adds one, a replace renames the
+  // top, a pop to an earlier one drops those after it, and Chat itself empties them.
+  useEffect(() => {
+    const above = overChat.current
+    if (page === "chat") {
+      above.length = 0
+      return
+    }
+    if (navType === "PUSH") above.push(location.key)
+    else if (navType === "REPLACE") {
+      if (above.length) above[above.length - 1] = location.key
+    } else {
+      const at = above.lastIndexOf(location.key)
+      above.length = at >= 0 ? at + 1 : 0
+    }
+  }, [location.key, navType, page])
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
-    if (page === "chat") overChat.current = false
     if (
       page !== "threads" &&
       page !== "projects" &&
@@ -646,7 +662,6 @@ function BotHubFor({
   const openSettings = (id: SettingsSectionId) => {
     setDrawer(false)
     const push = page !== "settings"
-    if (page === "chat") overChat.current = true
     turnPage(
       () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
       1,
