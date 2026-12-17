@@ -381,7 +381,7 @@ export function dayWords(at: number, now: number): Day {
 }
 
 export type Lane = "needs" | "working" | "todo" | "done"
-export type CardAct = "plan" | "open" | "failed" | "merge" | "github" | "start"
+export type CardAct = "plan" | "open" | "failed" | "github" | "start"
 
 export interface BoardCard {
   id: string
@@ -397,8 +397,6 @@ export interface BoardCard {
   session?: string
   /** The pull request or issue its GitHub buttons open. */
   url?: string
-  /** The pull request a Merge takes, by session. */
-  pr?: PullRequest
   /** When it moved here, which orders a lane. */
   at: number
 }
@@ -427,7 +425,6 @@ export function boardOf({
   issues,
   now,
   when,
-  canMerge,
   botName,
 }: {
   sessions: BoardSession[]
@@ -435,8 +432,6 @@ export function boardOf({
   now: number
   /** A day as a card says it (`dayWords`). */
   when: (at: number) => Day
-  /** Whether the host can merge a pull request for a session. */
-  canMerge: boolean
   botName: string
 }): Board {
   const board: Board = { needs: [], working: [], todo: [], done: [] }
@@ -464,23 +459,15 @@ export function boardOf({
         tone: "info",
         acts: failed.url ? [{ id: "failed", t: "See what failed" }] : undefined,
         url: failed.url ?? undefined,
-        pr: failed,
         at: s.at,
       })
     } else if (ready && !s.running) {
       board.needs.push({
         ...base,
-        sub:
-          ready.checks === "success"
-            ? `#${ready.number} passed its checks and is ready to merge`
-            : `#${ready.number} is ready to merge`,
+        sub: `#${ready.number} checks passed`,
         tone: "info",
-        acts: [
-          ...(canMerge ? [{ id: "merge" as const, t: "Merge" }] : []),
-          ...(ready.url ? [{ id: "github" as const, t: "Open on GitHub" }] : []),
-        ],
+        acts: ready.url ? [{ id: "github" as const, t: "Open on GitHub" }] : [],
         url: ready.url ?? undefined,
-        pr: ready,
         at: s.at,
       })
     } else if (s.running) {

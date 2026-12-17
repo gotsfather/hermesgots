@@ -235,6 +235,7 @@ export function PageSheet({
   subMono,
   onClose,
   foot,
+  flush,
   children,
 }: {
   title: string
@@ -244,6 +245,8 @@ export function PageSheet({
   onClose?: () => void
   /** Buttons that stay under the content while it scrolls. */
   foot?: ReactNode
+  /** Let the content carry its own side padding, as the work list does. */
+  flush?: boolean
   children: ReactNode
 }) {
   return (
@@ -266,7 +269,8 @@ export function PageSheet({
       </header>
       <div
         className={cn(
-          "flex min-h-0 flex-col gap-4 overflow-y-auto px-5",
+          "flex min-h-0 flex-col gap-4 overflow-y-auto",
+          !flush && "px-5",
           foot ? "pb-3" : "pb-[max(1.5rem,var(--safe-bottom))]",
         )}
       >
