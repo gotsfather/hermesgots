@@ -20,10 +20,13 @@ const HOST = "https://h.invalid"
 const realFetch = globalThis.fetch
 const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
 const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 afterEach(() => {
   globalThis.fetch = realFetch
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+  if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
+  else delete (navigator as { clipboard?: unknown }).clipboard
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
 })
 const profile: Profile = {
@@ -247,13 +250,24 @@ test("a wrapper note draws the routine line and opens its run", async () => {
     await settle()
     const line = () => find('[data-slot="routine-line"]') as HTMLElement | null
     await until(() => line() !== null)
-    assert.equal(log().includes("Cronjob Response"), false, "the wrapper is stripped from the words")
+    assert.equal(
+      log().includes("Cronjob Response"),
+      false,
+      "the wrapper is stripped from the words",
+    )
     assert.match(log(), /Morning brief/)
     assert.match(log(), /Main is green\./)
-    assert.equal(document.querySelectorAll('[role="log"] .bg-muted').length, 0, "no bubble of yours is drawn")
+    assert.equal(
+      document.querySelectorAll('[role="log"] .bg-muted').length,
+      0,
+      "no bubble of yours is drawn",
+    )
     const button = line() as HTMLElement
     assert.equal(button.tagName, "BUTTON")
-    assert.match(button.getAttribute("aria-label") ?? "", /^Morning brief, routine run at .+\. Open run$/)
+    assert.match(
+      button.getAttribute("aria-label") ?? "",
+      /^Morning brief, routine run at .+\. Open run$/,
+    )
     assert.ok(button.querySelector("svg.lucide-chevron-right"))
     await until(() => (button.getAttribute("aria-label") ?? "").includes("Open run"))
     await click(button)
@@ -783,10 +797,52 @@ test("holding a reply offers Copy, Read it aloud and Make it a thread, and readi
     assert.ok(sheet, "the message's actions open")
     assert.match(sheet?.textContent ?? "", /Copy/)
     assert.match(sheet?.textContent ?? "", /Make it a thread/, "a reply can start a thread")
-    await click(button("Read it aloud"))
+    const sheetSpeak = [...(sheet?.querySelectorAll("button") ?? [])].find(
+      (one) => one.textContent?.trim() === "Read it aloud",
+    )
+    await click(sheetSpeak ?? null)
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
     await leave()
     assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a reply block copies and reads aloud its words through the host's voice", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+  ])
+  const written: string[] = []
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
+    },
+  })
+  await mount(screen, async () => {
+    await settle()
+    const copy = find('button[aria-label="Copy this text"]')
+    assert.ok(copy, "the reply block offers Copy")
+    await click(copy)
+    assert.deepEqual(written, ["Yes, at 3:12."])
+    const speak = find('button[aria-label="Read it aloud"]')
+    assert.ok(speak, "the reply block offers Read it aloud")
+    await click(speak)
+    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
   })
   await db.conversations.clear()
   await db.profiles.clear()
