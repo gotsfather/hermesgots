@@ -1,6 +1,6 @@
 /**
  * Dictation, as the Bubble board draws it: Settings › Dictation's Bubble card over its History
- * section at each moment the board shows — off with the three Android grants, turning on at its
+ * section at each moment the board shows — off with the four Android grants, turning on at its
  * last step, on with the Bot row and History below, and the Bot for the Bubble sheet. A story
  * wrapper over the real card, sheet and history entry sheet, with a seeded phone's answers.
  */
@@ -115,6 +115,7 @@ const STATE: Record<
       microphone: true,
       overlay: false,
       accessibility: false,
+      battery: false,
     },
     asking: null,
     bot: "Hermes",
@@ -126,9 +127,10 @@ const STATE: Record<
       localTranscription: false,
       microphone: true,
       overlay: true,
-      accessibility: false,
+      accessibility: true,
+      battery: false,
     },
-    asking: "accessibility",
+    asking: "battery",
     bot: "Hermes",
     models: MODELS,
   },
@@ -139,6 +141,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -151,6 +154,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -163,6 +167,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -175,6 +180,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -187,6 +193,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -199,6 +206,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",
@@ -211,6 +219,7 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
     },
     asking: null,
     bot: "Hermes",

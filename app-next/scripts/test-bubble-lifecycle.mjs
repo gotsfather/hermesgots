@@ -18,6 +18,13 @@ test("the idle Bubble starts as specialUse and adds the microphone only from the
   assert.match(service, /BubbleRules\.plan\(action\)/)
 })
 
+test("the setup asks Android for the battery exemption", () => {
+  assert.match(manifest, /REQUEST_IGNORE_BATTERY_OPTIMIZATIONS/)
+  const plugin = read("android/app/src/main/java/dev/hermesgots/BubblePlugin.kt")
+  assert.match(plugin, /\.put\("battery", ignoringBatteryOptimizations\(\)\)/)
+  assert.match(plugin, /fun openBattery\(call: PluginCall\)/)
+})
+
 test("a lost accessibility binding hides the mark without turning the Bubble off", () => {
   assert.match(accessibility, /BubbleService\.accessibility\(false\)/)
   assert.equal(/private fun quit\(\)/.test(service), false)

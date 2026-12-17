@@ -1,12 +1,13 @@
 /**
  * Settings › Dictation's Bubble card, as the Bubble board draws it: the bot's coin over its name
- * and switch, the three Android grants while it is off, one step of the setup at a time while it is
+ * and switch, the four Android grants while it is off, one step of the setup at a time while it is
  * being turned on, and the Bot row once it runs. Presentational: the screen wires the phone and
  * this draws what it says.
  */
 import {
   AppWindowIcon,
   AudioWaveformIcon,
+  BatteryChargingIcon,
   CheckIcon,
   ChevronRightIcon,
   KeyboardIcon,
@@ -17,6 +18,7 @@ import {
 import { BotCoin } from "@/components/bot-coin"
 import { BottomSheet } from "@/components/sheets"
 import {
+  BUBBLE_GRANTS,
   bubbleChecks,
   bubbleStep,
   stepDots,
@@ -30,6 +32,7 @@ const GRANT_ICONS: Record<BubbleGrant, LucideIcon> = {
   microphone: MicIcon,
   overlay: AppWindowIcon,
   accessibility: KeyboardIcon,
+  battery: BatteryChargingIcon,
 }
 
 /** The bot the card draws: its name and its coin. */
@@ -166,7 +169,7 @@ export function BubbleCard({
               />
             ))}
             <span className="ml-1.5 text-[13px] text-muted-foreground">
-              Step {step.number} of 3
+              Step {step.number} of {BUBBLE_GRANTS.length}
             </span>
           </div>
           <span className="text-[17px] font-semibold">{step.title}</span>
@@ -195,7 +198,7 @@ export function BubbleCard({
       {!on && !step && (
         <div className="flex flex-col border-t border-border pt-1.5">
           <span className="pt-1.5 pb-1 text-[13px] text-muted-foreground">
-            Android needs 3 permissions
+            Android needs {BUBBLE_GRANTS.length} permissions
           </span>
           {bubbleChecks(state).map((check) => {
             const Icon = GRANT_ICONS[check.grant]

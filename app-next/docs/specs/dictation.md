@@ -2,7 +2,7 @@
 
 Settings › Dictation's Bubble section, as the Bubble board draws it. The Bubble is the
 bot over the keyboard in any app: tap it, talk, and your words are typed into the field you are in.
-The section shows the bot's coin and switch, the three Android permissions it needs while it is off,
+The section shows the bot's coin and switch, the four Android permissions it needs while it is off,
 one setup step at a time while it is being turned on, and the Bot row once it runs. Below the card
 is History, every bot's dictations under Today, Yesterday and the day they were said on, 25 at a
 time as the reader scrolls.
@@ -23,9 +23,9 @@ matter (no device means a phone). The note under it is what the moment shows.
 unlike its line here fails the tests.
 
 - **Off** · `off` · New in the app
-  The Bubble card with the bot's offline coin, its name and switch, the Local Transcription switch, and the three Android grants: Microphone Allowed, Float over apps and Type into apps Not yet.
+  The Bubble card with the bot's offline coin, its name and switch, the Local Transcription switch, and the four Android grants: Microphone Allowed, Float over apps, Type into apps and Keep running Not yet.
 - **Turning it on** · `setup` · New in the app
-  One grant at a time: the dots, “Step 3 of 3”, what the grant is for, and Open beside Not now.
+  One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
   The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
 - **Bot for the Bubble** · `pick` · Works today
@@ -46,10 +46,10 @@ unlike its line here fails the tests.
 - The card is one 24 px card with 18 px padding: a 56 px dark disc holding the 42 px coin, “Bubble”
   over “Talk into any app. The bot floats over your keyboard.”, and the switch at its end. While
   Local Transcription is on the disc holds a neutral Lucide waveform instead of the coin.
-- Off lists the 3 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
+- Off lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
-  (Open), type into apps (Open). Not now leaves the Bubble off.
+  (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
 - The Local Transcription switch sits under the Bubble header in every state, above the Bot row
   once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
   When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
@@ -126,7 +126,8 @@ unlike its line here fails the tests.
 - The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
   model transcribes the take; off, the host does.
 - A clock in the pill, a smile when words land, and a one-time tip.
-- Settings shows the three Android grants and asks for one at a time.
+- Settings shows the four Android grants and asks for one at a time.
+- The battery exemption keeps Android from stopping the Bubble in the background.
 - History sits on the Dictation page under the Bubble card, grouped by day, 25 rows at a time, with
   a detail sheet that can Copy or Delete a take.
 - Toast words get shorter.

@@ -42,6 +42,7 @@ interface BubblePlugin {
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
   openAccessibility(): Promise<void>
+  openBattery(): Promise<void>
 }
 
 const Bubble = registerPlugin<BubblePlugin>(PLUGIN)
@@ -51,7 +52,7 @@ export function bubbleAvailable() {
   return isNative() && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-/** What the phone says about the Bubble: whether it runs, and each of its three grants. */
+/** What the phone says about the Bubble: whether it runs, and each of its four grants. */
 export async function bubbleState(): Promise<BubbleState | undefined> {
   if (!bubbleAvailable()) return
   try {
@@ -62,6 +63,7 @@ export async function bubbleState(): Promise<BubbleState | undefined> {
       microphone: raw?.microphone === true,
       overlay: raw?.overlay === true,
       accessibility: raw?.accessibility === true,
+      battery: raw?.battery === true,
     }
   } catch {
     return
@@ -166,6 +168,12 @@ export async function openBubbleOverlay(): Promise<string | undefined> {
 export async function openBubbleAccessibility(): Promise<string | undefined> {
   if (!bubbleAvailable()) return
   return openScreen("the accessibility settings", () => Bubble.openAccessibility())
+}
+
+/** Android's battery exemption, so battery management stops killing the Bubble. */
+export async function openBubbleBattery(): Promise<string | undefined> {
+  if (!bubbleAvailable()) return
+  return openScreen("the battery settings", () => Bubble.openBattery())
 }
 
 /** What a bot hears with, as the picker's line: its host's speech settings, else its `info`. */
