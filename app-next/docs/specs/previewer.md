@@ -1,8 +1,8 @@
 # The Previewer, a file beside the chat
 
 Tap a file and it opens beside what you were doing: a panel on the right from a tablet up, a sheet
-that leaves the top of the screen showing on a phone. Pictures open on Details, with the chat's or
-the folder's other files one tab away. Notes open on Read, and Write edits the markdown where the
+that leaves the top of the screen showing on a phone. Pictures open on the chat's or the folder's
+other files, with Details one tab away. Notes open on Read, and Write edits the markdown where the
 host can save it. Ask about this sends the file back to the bot with your question. A command
 from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
 
@@ -22,13 +22,13 @@ named, tagged or started unlike its line here fails the tests.
 ### Pictures
 
 - **A picture** · `image` · New in the app · phone
-  The picture fills the sheet. Pinch or double tap zooms, and a zoomed picture drags. Details: its
-  shape, when and where.
+  The picture fills the sheet, with the chat's other files in a grid under it. Pinch or double tap
+  zooms, and a zoomed picture drags. Tap one to open it here.
 - **A picture** · `image` · New in the app · desktop
   The same, in a wider panel beside the chat, which stays as it was. The wheel or a trackpad pinch
   zooms at the pointer.
-- **Same chat** · `others` · New in the app · phone
-  Every file sent in this chat, in a grid. Tap one to open it here.
+- **Details** · `details` · New in the app · phone
+  The picture's shape, when and where; the second tab, after Same chat.
 
 ### Notes
 
@@ -67,7 +67,7 @@ The board's own measures and rules for this screen.
 - Header: the file's icon, its name and one line under it (size and who made it, or “Edited · not
   saved”), then Previous file, Next file and Close, each 44 px.
 - Buttons: 44 px, one line each.
-- Picture: fills the room above its details, at least half the screen's height, drawn whole.
+- Picture: fills the room above its tabs, at least half the screen's height, drawn whole.
 
 ### Where it opens
 

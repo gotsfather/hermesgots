@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -540,18 +541,22 @@ function ZoomBox({
   }
 
   // The wheel has to be held from the page, which React's own listener can't do.
+  const wheel = useEffectEvent((e: WheelEvent) => {
+    // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
+    const by = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
+    // Whole, a wheel down has nothing to zoom out of: let the details below scroll.
+    if (!e.ctrlKey && now.current.scale <= 1 && by <= 1) return
+    e.preventDefault()
+    const at = fromCentre(e.clientX, e.clientY)
+    zoomAt(by, at.x, at.y)
+  })
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const at = fromCentre(e.clientX, e.clientY)
-      // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
-      zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), at.x, at.y)
-    }
-    el.addEventListener("wheel", wheel, { passive: false })
-    return () => el.removeEventListener("wheel", wheel)
-  })
+    const listen = (e: WheelEvent) => wheel(e)
+    el.addEventListener("wheel", listen, { passive: false })
+    return () => el.removeEventListener("wheel", listen)
+  }, [])
 
   const zoomed = view.scale > 1
   return (
@@ -603,7 +608,7 @@ function ZoomBox({
   )
 }
 
-/** A picture, whole, then its details or the files it came with. Double tap zooms to twice its fit. */
+/** A picture, whole, then its details or the files it came with. Double tap zooms in, or back to whole. */
 function Picture({
   file,
   files,
@@ -621,7 +626,7 @@ function Picture({
   now?: number
   onIndex: (index: number) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "details")
+  const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
   const around = files.length > 1
   const rows: [string, string][] = [
@@ -656,8 +661,8 @@ function Picture({
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
+            { id: "details", label: "Details" },
           ]}
         />
       )}
