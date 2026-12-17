@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
+import { cachedMedia, forgetCached, rememberMedia } from "@/lib/media-cache"
 import { loadMedia, forgetMedia } from "@/lib/media-url"
 import type { HostConnection } from "@/lib/plugin-info"
 import { previewView, readsText } from "@/lib/preview-file"
@@ -70,15 +71,29 @@ export function usePreviewer({
   const path = file?.path
 
   // Every picture in the list is signed together, so a tab that lists the chat's or the folder's
-  // pictures draws each thumbnail without a click each. A read landing runs this again, which
-  // finds the URLs the store already holds and asks the host for nothing.
+  // pictures draws each thumbnail without a click each. A picture this device has painted draws
+  // from its copy before any ask. A read landing runs this again, which finds the URLs the store
+  // already holds and asks the host for nothing.
   useEffect(() => {
     if (!host || !shown) return
     let stale = false
     for (const one of shown.files) {
       if (previewView(one.type, one.name) !== "image") continue
-      void loadMedia(host, one.path).then(
-        (signed) => {
+      void (async () => {
+        const cached = await cachedMedia(host.baseUrl, one.path).catch(() => undefined)
+        if (stale) return
+        if (cached) {
+          setReads((all) =>
+            keep(all, one.path, {
+              src: cached.url,
+              ...(cached.type ? { type: cached.type } : {}),
+              ...(cached.size !== undefined ? { size: cached.size } : {}),
+            }),
+          )
+          return
+        }
+        try {
+          const signed = await loadMedia(host, one.path)
           if (stale) return
           setReads((all) =>
             keep(all, one.path, {
@@ -88,12 +103,11 @@ export function usePreviewer({
               ...(signed.folder ? { folder: signed.folder } : {}),
             }),
           )
-        },
-        (error: unknown) => {
-          if (stale || one.path !== path) return
+        } catch (error) {
+          if (one.path !== path) return
           setReads((all) => ({ ...all, [one.path]: { got: { failed: saidBy(error, hostName) } } }))
-        },
-      )
+        }
+      })()
     }
     return () => {
       stale = true
@@ -171,8 +185,20 @@ export function usePreviewer({
               delete rest[path]
               return rest
             })
-            setAgain(again + 1)
+            void forgetCached(host.baseUrl, path).finally(() => setAgain(again + 1))
           }}
+          onPainted={
+            host
+              ? (one) => {
+                  if (!one.src) return
+                  void rememberMedia(host.baseUrl, one.key, {
+                    url: one.src,
+                    type: one.type ?? "",
+                    size: one.size,
+                  })
+                }
+              : undefined
+          }
           onAsk={
             onAsk && file
               ? (words) => {

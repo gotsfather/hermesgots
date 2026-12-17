@@ -165,6 +165,7 @@ test("the Same chat grid draws every picture without a click", async () => {
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
+    await db.mediaCache.clear()
   }
 })
 
@@ -218,6 +219,7 @@ test("returning to a chat draws its pictures with no waiting state and no sign a
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
+    await db.mediaCache.clear()
   }
 })
 

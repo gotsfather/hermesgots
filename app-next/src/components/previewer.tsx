@@ -89,6 +89,8 @@ export interface PreviewerProps {
   onRemove?: () => Promise<void>
   /** Reads a file again that couldn't be read. */
   onRetry?: () => void
+  /** A picture has painted, so the screen can keep a copy of it on this device. */
+  onPainted?: (file: PreviewFile) => void
   /** Now, for the times the details print. */
   now?: number
   /** Where a moment opens: the tab, Write, its words typed, and Discard changes asked. */
@@ -184,6 +186,7 @@ export function Previewer(props: PreviewerProps) {
           start={props.start?.tab}
           now={props.now}
           onIndex={props.onIndex}
+          onPainted={props.onPainted}
         />
       ) : view === "note" ? (
         <NoteBody
@@ -502,10 +505,12 @@ function ZoomBox({
   src,
   name,
   onShape,
+  onPainted,
 }: {
   src: string
   name: string
   onShape: (w: number, h: number) => void
+  onPainted?: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
@@ -600,7 +605,10 @@ function ZoomBox({
         src={src}
         alt={name}
         draggable={false}
-        onLoad={(e) => onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+        onLoad={(e) => {
+          onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+          onPainted?.()
+        }}
         className="absolute inset-0 size-full object-contain select-none"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
       />
@@ -617,6 +625,7 @@ function Picture({
   start,
   now,
   onIndex,
+  onPainted,
 }: {
   file: PreviewFile
   files: PreviewFile[]
@@ -625,6 +634,7 @@ function Picture({
   start?: PictureTab
   now?: number
   onIndex: (index: number) => void
+  onPainted?: (file: PreviewFile) => void
 }) {
   const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
@@ -649,6 +659,7 @@ function Picture({
           src={file.src}
           name={file.name}
           onShape={(w, h) => setShape({ key: file.key, w, h })}
+          onPainted={onPainted ? () => onPainted(file) : undefined}
         />
       ) : (
         <div className="flex min-h-[clamp(240px,50dvh,640px)] flex-1 items-center justify-center rounded-[18px] bg-muted">
@@ -698,7 +709,12 @@ function Picture({
                   )}
                 >
                   {view === "image" && one.src ? (
-                    <img src={one.src} alt="" className="size-full rounded-xl object-cover" />
+                    <img
+                      src={one.src}
+                      alt=""
+                      onLoad={() => onPainted?.(one)}
+                      className="size-full rounded-xl object-cover"
+                    />
                   ) : (
                     <>
                       <Icon aria-hidden className="size-5 text-muted-foreground" />
