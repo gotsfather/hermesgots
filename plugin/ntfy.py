@@ -336,14 +336,19 @@ def buttons(notice: Optional[Notice]) -> Optional[str]:
 
 
 def icon(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
-    """The badged picture of this profile's bot, at the app's own origin, or None while either is
-    unknown.
+    """This profile's picture at the app's own origin, or None while the origin is unknown.
 
-    The badge is the app's own file (``build-badges.mjs``), so it is named where the app lives rather
-    than at the host, which may be a tunnel or a LAN name that a phone's ntfy server can't reach.
+    The old app wears its character's badged picture (``/bots/<id>/notify.png``); a profile with no
+    character is the new app, which wears its Face mark (``/pwa-192x192.png``). The badge is the
+    app's own file (``build-badges.mjs``), so it is named where the app lives rather than at the
+    host, which may be a tunnel or a LAN name that a phone's ntfy server can't reach.
     """
-    if not origin or not bot:
+    if not origin:
         return None
+    from .push import FACE_MARK
+
+    if not bot:
+        return f"{origin}{FACE_MARK}"
     return f"{origin}/bots/{bot}/notify.png"
 
 

@@ -604,6 +604,23 @@ class TheAddress(unittest.TestCase):
         self.assertEqual(answer["status"], 200)
         self.assertEqual(push.base(self.path), "https://bot.example/api/plugins/gots")
 
+    def test_a_mute_write_with_no_bot_clears_the_stored_character(self) -> None:
+        push.set_bot(self.path, "nova")
+        request = self.request("/api/plugins/gots/push/mute", headers={"Host": "bot.example"})
+        body = {"muted": True, "bot": None}
+
+        async def read() -> Any:
+            return body
+
+        async def text() -> str:
+            return json.dumps(body)
+
+        request.json = read
+        request.text = text
+        answer = asyncio.run(route(self.app, plugin.PREFIX + "/push/mute", "POST")(request))
+        self.assertEqual(answer["status"], 200)
+        self.assertIsNone(push.bot(self.path))
+
     def test_a_stored_address_that_is_not_one_is_not_used(self) -> None:
         push.set_base(self.path, "javascript:alert(1)")
         self.assertIsNone(push.base(self.path))

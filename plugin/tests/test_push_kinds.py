@@ -486,6 +486,11 @@ class Messages(unittest.TestCase):
             push.set_bot(self.path, "../etc")
         self.assertIsNone(push.bot(self.path))
 
+    def test_clearing_the_bot_character_drops_it(self):
+        push.set_bot(self.path, "penny")
+        push.set_bot(self.path, None)
+        self.assertIsNone(push.bot(self.path))
+
 
 class Turns(unittest.TestCase):
     def setUp(self):
@@ -767,6 +772,27 @@ class OnScreen(unittest.TestCase):
                 bodies[0]["actions"],
                 [{"label": "Allow once", "url": "https://bot.example/once"}],
                 "the button a press posts back",
+            )
+
+    def test_the_relay_wears_the_new_apps_face_mark_without_a_character(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "gots.db"
+            bodies = []
+            state = {"token": "token", "site": "https://app.example"}
+
+            def call(site, method, route, **kwargs):
+                bodies.append(kwargs.get("body"))
+                return {}
+
+            push.set_web(path, "https://hermesgots.dev")
+            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+                push.link, "call", call
+            ):
+                push._relay(path, "approval", "chat_input", "gots-1", push.Notice())
+            self.assertEqual(
+                bodies[0]["icon"],
+                "https://hermesgots.dev/pwa-192x192.png",
+                "the new app has no character picture, so it wears its Face mark",
             )
 
 

@@ -350,7 +350,8 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # can carry no button), so it is told whose picture to wear and where that picture is: the app's
     # own file, at the origin its subscription named, never the host's address, which may be a
     # tunnel. It is the bot's plain face rather than the badge the browser's tray and ntfy wear:
-    # Android badges a conversation's picture with the app's icon itself.
+    # Android badges a conversation's picture with the app's icon itself. A profile with no
+    # character (the new app) wears its Face mark instead.
     picture = face(web(path), fields.get("bot"))
     answer = _post_relay(
         state,
@@ -396,10 +397,16 @@ def _post_relay(
 
 
 def face(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
-    """This profile's bot's own picture, unbadged, at the app's own origin, or None while either is
-    unknown: what the Android tray wears (``ntfy.icon`` is the badged one, for trays that can't)."""
-    if not origin or not bot:
+    """This profile's bot's picture at the app's own origin, or None while the origin is unknown.
+
+    The old app wears its character's plain face (``/bots/<id>/happy.png``). A profile with no
+    character is the new app, which wears its Face mark (``/pwa-192x192.png``); Android badges a
+    conversation's picture with the app's icon itself, so ntfy's icon is the badged copy.
+    """
+    if not origin:
         return None
+    if not bot:
+        return f"{origin}{FACE_MARK}"
     return f"{origin}/bots/{bot}/happy.png"
 
 
@@ -719,6 +726,9 @@ def notify(
 
 
 BOT_ID = re.compile(r"^[a-z0-9-]{1,32}$")
+# The new app's Face mark at its own origin: its notification picture until the tray draws each
+# bot's own coin. The old app keeps its character's pictures under ``/bots/<id>/``.
+FACE_MARK = "/pwa-192x192.png"
 
 
 def _pref(path: Path, key: str, valid: Any = None) -> Optional[str]:
@@ -747,8 +757,14 @@ def _set_pref(path: Path, key: str, value: Optional[str]) -> None:
         conn.close()
 
 
-def set_bot(path: Path, bot: str) -> None:
-    """Which of the app's bot characters this profile is, so a notification shows its picture."""
+def set_bot(path: Path, bot: Optional[str]) -> None:
+    """Which of the app's bot characters this profile is, so a notification shows its picture.
+
+    None forgets the character: the new app draws its own Face mark instead of an old character.
+    """
+    if bot is None:
+        _set_pref(path, "bot", None)
+        return
     if not BOT_ID.match(bot):
         raise PushError("Not a bot.")
     _set_pref(path, "bot", bot)
@@ -1002,8 +1018,9 @@ def base(path: Path) -> Optional[str]:
 
 
 # The app's own origin, as a browser's `location.origin` spells it: scheme, host and port, no path,
-# no search and no fragment. A notification's picture is the app's own file (`/bots/<id>/notify.png`),
-# so it is named at this origin rather than at the host, which may be a tunnel or a LAN name.
+# no search and no fragment. A notification's picture is the app's own file (`/bots/<id>/notify.png`
+# for the old app's character, `/pwa-192x192.png` for the new app's Face mark), so it is named at
+# this origin rather than at the host, which may be a tunnel or a LAN name.
 WEB = re.compile(r"^https?://[^\s/?#]+$")
 
 

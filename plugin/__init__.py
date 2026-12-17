@@ -3694,12 +3694,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         muted = body.get("muted") if body else None
         if not isinstance(muted, bool):
             return _error(web, "Missing muted", 400)
-        # Which bot character the profile is, for the notification's picture (0.33).
-        character = body.get("bot")
-        if character is not None and not (isinstance(character, str) and push.BOT_ID.match(character)):
+        # Which bot character the profile is, for the notification's picture (0.33). None forgets
+        # the character, so the new app wears its Face mark instead.
+        has_character = bool(body) and "bot" in body
+        character = body.get("bot") if has_character else None
+        if (
+            has_character
+            and character is not None
+            and not (isinstance(character, str) and push.BOT_ID.match(character))
+        ):
             return _error(web, "Not a bot", 400)
         await asyncio.to_thread(push.set_bot_muted, store_path(), muted)
-        if character:
+        if has_character:
             await asyncio.to_thread(push.set_bot, store_path(), character)
         # Another route the native app really calls, and it says where it reached this bot as it
         # does so: a phone that never subscribes still has an address its buttons post back to.

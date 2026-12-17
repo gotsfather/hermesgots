@@ -229,6 +229,11 @@ class OnThePhone(Env):
         self.assertNotIn("actions", body, "a button is not a word: it rides in a header, not the JSON")
         self.assertEqual(body["title"], "Fix the build")
 
+    def test_the_new_apps_face_mark_rides_without_a_character(self):
+        push.set_web(self.path, APP)
+        headers = self.sent(Notice(title="Fix the build"))
+        self.assertEqual(headers["x-icon"], f"{APP}/pwa-192x192.png")
+
     def test_buttons_ride_even_where_the_picture_cannot(self):
         """A phone that chose ntfy never posts `push`, so nothing names the app's origin.
 
