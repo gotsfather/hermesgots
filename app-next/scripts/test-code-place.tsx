@@ -645,12 +645,29 @@ test("the Threads box's Code session choice starts a code session in a ready pro
         "Make the drawer slide smoother",
         "what was typed carries over to the code session",
       )
-      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await click(find('button[aria-label^="Add a photo, file or skill"]'))
       await settle()
       const sheet = find('[role="dialog"][aria-label="Add to your message"]')
       assert.ok(sheet, "the + sheet opens in place")
+      const modeTabs = () =>
+        [
+          ...(sheet!.querySelectorAll('[role="tablist"][aria-label="Mode"] [role="tab"]') ?? []),
+        ] as HTMLElement[]
+      assert.deepEqual(
+        modeTabs().map((tab) => tab.textContent),
+        ["Plan", "Accept edits", "Auto"],
+        "the Code session's + sheet carries the Mode switch",
+      )
+      assert.equal(modeTabs()[2].getAttribute("aria-selected"), "true", "Auto starts selected")
+      await click(modeTabs()[0])
+      await settle()
+      assert.equal(
+        find('button[aria-label^="Add a photo, file or skill"]')?.getAttribute("aria-label"),
+        "Add a photo, file or skill. Mode: Plan",
+        "the badge on + takes the picked mode",
+      )
       assert.equal(button("Start a code session"), null, "+ has no code session setting")
-      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await click(find('button[aria-label^="Add a photo, file or skill"]'))
       await settle()
       await click(find('button[aria-label="Project: Gots"]'))
       await settle()
@@ -680,13 +697,15 @@ test("the Threads box's Code session choice starts a code session in a ready pro
       const made = await db.conversations.toArray()
       assert.equal(made.length, 1, "the first message makes the chat")
       assert.equal(made[0].projectId, "gots", "in the project picked")
+      assert.equal(made[0].mode, "plan", "in the mode picked in +")
       assert.ok(
         wrote.some(
           (w) =>
             w.url.endsWith(`/sessions/${made[0].hermesSessionId}/workspace`) &&
-            (w.body as { project_id?: string }).project_id === "gots",
+            (w.body as { project_id?: string }).project_id === "gots" &&
+            (w.body as { mode?: string }).mode === "plan",
         ),
-        "and the plugin is asked for its worktree there",
+        "and the plugin is asked for its worktree there in that mode",
       )
     })
   } finally {

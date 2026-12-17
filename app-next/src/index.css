@@ -933,6 +933,30 @@
   }
 }
 
+/* The choice and target chips of StartBox: the row slides a choice away while its label fades
+ * out first, and widens a chip's room before its label fades in, so text never sits clipped in a
+ * half-width pill. */
+.start-choice {
+  transition:
+    max-width 200ms ease-out,
+    transform 200ms ease-out,
+    padding-right 200ms ease-out,
+    opacity 75ms ease-out;
+}
+.start-choice[data-in] {
+  transition:
+    max-width 200ms ease-out,
+    transform 200ms ease-out,
+    padding-right 200ms ease-out,
+    opacity 100ms ease-out 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-choice,
+  .start-choice[data-in] {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .m-scrim,
   .m-fade,
