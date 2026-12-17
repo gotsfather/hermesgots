@@ -16,7 +16,8 @@ and Pro is the Pro model for newer phones.
 - **Lite is the CPU set.** The model publisher ships two sets of the same 0.63 B TDT model: the
   `f16` encoders for the GPU/NPU (3.7 GB with the mel files, decoder and tokenizer) and the `i8`
   encoders for the CPU (1.9 GB). The Full set is recommended from 8 GB of RAM; under that the Lite
-  set is. The reader can still choose the other model on the Model sheet.
+  set is. The reader can still choose the other model on the Model sheet, once that model is
+  downloaded: no model is chosen automatically and the Model row reads “Not selected” until one is.
 - **The weights are downloaded, never packaged.** Files are fetched from
   `litert-community/fluid-speech-pro` into app storage and checked by byte count and SHA-256 before
   a `.verified` marker lets them load. The download runs in a foreground service with an ongoing

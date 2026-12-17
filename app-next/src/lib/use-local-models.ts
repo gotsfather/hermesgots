@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import type { LocalModelId, LocalModelsState } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
+import { tell } from "@/lib/tell"
 
 export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) {
   const [state, setState] = useState<LocalModelsState>()
@@ -48,9 +49,10 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
         const next = await bridge.state()
         if (next) {
           const started = next.models.find((one) => one.id === id)
-          const stillMissing = started?.phase === "missing" &&
-            !next.models.some((one) => one.phase === "downloading" || one.phase === "ready")
-          if (stillMissing) {
+          // The service may not have written its first progress tick by the time `state` answers:
+          // keep the row downloading so the poll keeps asking until the phone reports it.
+          const startedYet = started?.phase === "downloading" || started?.phase === "ready"
+          if (!startedYet) {
             setState({
               ...next,
               models: next.models.map((one) =>
@@ -61,7 +63,10 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
             setState(next)
           }
         }
-      } catch {
+      } catch (error) {
+        tell.error(
+          error instanceof Error && error.message ? error.message : "Couldn’t download the model.",
+        )
         await refresh()
       } finally {
         setBusy(false)
@@ -73,7 +78,11 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   const remove = useCallback(
     async (id: LocalModelId) => {
       setBusy(true)
-      await bridge.remove(id)
+      try {
+        await bridge.remove(id)
+      } catch {
+        tell.error("Couldn’t delete the model.")
+      }
       await refresh()
       setBusy(false)
     },
@@ -83,7 +92,11 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   const choose = useCallback(
     async (id: LocalModelId) => {
       setPicking(false)
-      await bridge.select(id)
+      try {
+        await bridge.select(id)
+      } catch {
+        tell.error("Couldn’t choose the model.")
+      }
       await refresh()
     },
     [bridge, refresh],

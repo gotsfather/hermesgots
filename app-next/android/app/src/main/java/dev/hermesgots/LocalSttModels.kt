@@ -101,7 +101,7 @@ object LocalSttModels {
 
     data class ModelsState(
         val recommended: String,
-        val selected: String,
+        val selected: String?,
         val models: List<ModelStatus>,
     )
 }

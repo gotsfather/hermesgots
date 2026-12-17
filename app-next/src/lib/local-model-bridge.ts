@@ -30,25 +30,18 @@ export function localModelAvailable() {
   return isNative() && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-async function quietly(task: () => Promise<unknown>, label: string) {
-  try {
-    await task()
-  } catch (error) {
-    console.debug(`[gots] ${label}`, error)
-  }
-}
-
 export const liveLocalModelBridge: LocalModelBridge = {
   available: localModelAvailable,
   state: async () => {
     if (!localModelAvailable()) return
     try {
       return await LocalStt.state()
-    } catch {
+    } catch (error) {
+      console.debug("[gots] reading the transcription models", error)
       return
     }
   },
-  download: (model) => quietly(() => LocalStt.download({ model }), "downloading a transcription model"),
-  remove: (model) => quietly(() => LocalStt.remove({ model }), "deleting a transcription model"),
-  select: (model) => quietly(() => LocalStt.select({ model }), "choosing a transcription model"),
+  download: (model) => LocalStt.download({ model }),
+  remove: (model) => LocalStt.remove({ model }),
+  select: (model) => LocalStt.select({ model }),
 }

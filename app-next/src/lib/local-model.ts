@@ -131,12 +131,25 @@ export interface LocalModelStatus {
 /** What the phone reports to the model card: this phone's pick, its recommendation and each state. */
 export interface LocalModelsState {
   recommended: LocalModelId
-  selected: LocalModelId
+  /** The model this phone has chosen, or null where none is chosen or its files are gone. */
+  selected: LocalModelId | null
   models: LocalModelStatus[]
 }
 
 export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) {
   return state?.models.find((one) => one.id === id)
+}
+
+/** The model the phone has chosen and that is downloaded; null until one is. */
+export function chosenModelId(state?: LocalModelsState): LocalModelId | null {
+  const id = state?.selected
+  if (!id) return null
+  return statusOf(state, id)?.phase === "ready" ? id : null
+}
+
+/** Whether a model can be chosen: only one already downloaded can be selected. */
+export function selectableModel(state: LocalModelsState | undefined, id: LocalModelId): boolean {
+  return statusOf(state, id)?.phase === "ready"
 }
 
 /** The one line under a model's name on the card: its size and what the set runs on. */

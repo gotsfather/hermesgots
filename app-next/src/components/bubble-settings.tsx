@@ -18,7 +18,7 @@ import { hostLabel } from "@/lib/bots"
 import { readBubbleSpeechLine } from "@/lib/bubble"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
-import { localModel } from "@/lib/local-model"
+import { chosenModelId, localModel } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
@@ -235,8 +235,8 @@ export function BubbleSettings({
   const bot = bubbleBot
     ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id) }
     : undefined
-  const selectedModel = models.state?.selected ?? models.state?.recommended ?? "full"
-  const modelName = localModel(selectedModel)?.title ?? "Fluid Speech Pro"
+  const selectedModel = chosenModelId(models.state)
+  const modelName = (selectedModel && localModel(selectedModel)?.title) || "Not selected"
   return (
     <>
       <BubbleCard

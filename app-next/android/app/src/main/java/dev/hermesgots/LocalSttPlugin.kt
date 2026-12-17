@@ -6,6 +6,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import org.json.JSONObject
 
 /**
  * The page's side of on-device transcription: which model this phone recommends and picked,
@@ -52,11 +53,15 @@ class LocalSttPlugin : Plugin() {
     @PluginMethod
     fun select(call: PluginCall) {
         val id = call.getString("model").orEmpty()
-        if (LocalSttModels.model(id) == null) {
+        val model = LocalSttModels.model(id)
+        if (model == null) {
             call.reject("Unknown transcription model.")
             return
         }
-        LocalModelStore.setSelected(context, id)
+        if (!LocalModelStore.setSelected(context, id)) {
+            call.reject("Download ${model.title} first.")
+            return
+        }
         call.resolve()
     }
 
@@ -71,7 +76,7 @@ class LocalSttPlugin : Plugin() {
         }
         return JSObject()
             .put("recommended", state.recommended)
-            .put("selected", state.selected)
+            .put("selected", state.selected ?: JSONObject.NULL)
             .put("models", models)
     }
 }

@@ -246,12 +246,16 @@ object BubbleConfig {
         prefs(context).edit().putBoolean(LOCAL, on).apply()
     }
 
-    /** The transcription model this phone picked; unset means the recommended one. */
+    /** The transcription model this phone picked; unset means none is chosen. */
     fun localModel(context: Context): String? =
         prefs(context).getString(LOCAL_MODEL, null)?.takeIf { it.isNotBlank() }
 
     fun setLocalModel(context: Context, id: String) {
         prefs(context).edit().putString(LOCAL_MODEL, id).apply()
+    }
+
+    fun clearLocalModel(context: Context) {
+        prefs(context).edit().remove(LOCAL_MODEL).apply()
     }
 
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)

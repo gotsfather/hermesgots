@@ -55,10 +55,13 @@ unlike its line here fails the tests.
   says “Lite model for older phones”; on older phones Lite says “Recommended” and Pro says “Pro
   model for newer phones”. A missing model offers an icon-only Download button, a downloading one
   shows its percent, a ready model shows an icon-only delete button (never a Downloaded text), and
-  the chosen model wears a tick. Downloads continue in the background with an ongoing notification
-  showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
-  3.7 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) under 8 GB. Local
-  transcription runs Fluid Speech Pro's clean mode on the phone; no cleanup model is called.
+  the chosen model wears a tick. No model is chosen automatically: the Model row reads “Not
+  selected” until a downloaded model is chosen, and only a downloaded (ready) model can be chosen on
+  the sheet — a missing or downloading row takes no press. Downloads continue in the background with
+  an ongoing notification showing progress and Cancel, and resume after a dropped connection. Fluid
+  Speech Pro (Full, 3.7 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) under
+  8 GB. Local transcription runs Fluid Speech Pro's clean mode on the phone; no cleanup model is
+  called.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

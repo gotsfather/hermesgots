@@ -12,7 +12,13 @@ import { DictationEntrySheet, type DictationSheetItem } from "./dictation-histor
 import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
-import { localModel, type LocalModelId, type LocalModelsState } from "@/lib/local-model"
+import {
+  chosenModelId,
+  localModel,
+  selectableModel,
+  type LocalModelId,
+  type LocalModelsState,
+} from "@/lib/local-model"
 import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
@@ -65,7 +71,7 @@ const HOSTS: BubblePickHost[] = [
 
 const MODELS: LocalModelsState = {
   recommended: "full",
-  selected: "full",
+  selected: null,
   models: [
     { id: "full", phase: "missing" },
     { id: "lite", phase: "missing" },
@@ -274,7 +280,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <BubbleCard
             state={state}
             bot={FACES[bot]}
-            modelName={localModel(models.selected ?? models.recommended)?.title}
+            modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
@@ -336,6 +342,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <LocalModelSheet
             state={models}
             onPick={(id) => {
+              if (!selectableModel(models, id)) return
               setModels({ ...models, selected: id })
               setModelPick(false)
             }}

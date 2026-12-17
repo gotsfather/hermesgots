@@ -1,14 +1,16 @@
 /**
- * The model picker sheet: every model this phone can download, the one it recommends marked with a
- * tick when chosen, and the action that fits its state — Download when missing, percent while
- * downloading, or a Delete icon once it is ready.
+ * The model picker sheet: every model this phone can download, the one it has chosen marked with a
+ * tick, and the action that fits its state — Download when missing, percent while downloading, or a
+ * Delete icon once it is ready. Only a downloaded model can be chosen.
  */
 import { CheckIcon, DownloadIcon, Trash2Icon } from "lucide-react"
 
 import { BottomSheet } from "@/components/sheets"
 import {
+  chosenModelId,
   localModel,
   pickerDetail,
+  selectableModel,
   statusOf,
   type LocalModelId,
   type LocalModelsState,
@@ -31,7 +33,7 @@ export function LocalModelSheet({
   onClose: () => void
 }) {
   const recommendedId = state?.recommended ?? "full"
-  const selectedId = state?.selected ?? recommendedId
+  const selectedId = chosenModelId(state)
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
     <BottomSheet label="Model" onClose={onClose}>
@@ -42,6 +44,7 @@ export function LocalModelSheet({
         const chosen = id === selectedId
         const status = statusOf(state, id)
         const downloading = status?.phase === "downloading"
+        const ready = selectableModel(state, id)
         return (
           <div
             key={id}
@@ -54,8 +57,11 @@ export function LocalModelSheet({
               type="button"
               aria-pressed={chosen}
               aria-label={`Choose ${model.title}`}
-              onClick={() => onPick(id)}
-              className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
+              disabled={!ready}
+              onClick={() => {
+                if (ready) onPick(id)
+              }}
+              className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[15px] font-medium">{model.title}</span>
@@ -63,7 +69,9 @@ export function LocalModelSheet({
                   {pickerDetail(model, id === recommendedId)}
                 </span>
               </span>
-              {chosen && <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />}
+              {chosen && (
+                <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
+              )}
             </button>
             {status?.phase === "ready" ? (
               <button
@@ -83,7 +91,7 @@ export function LocalModelSheet({
               <button
                 type="button"
                 aria-label={`Download ${model.title}`}
-                disabled={busy || anyDownloading}
+                disabled={busy || anyDownloading || !state}
                 onClick={() => onDownload(id)}
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-success-ink p-0 text-background disabled:opacity-60"
               >
