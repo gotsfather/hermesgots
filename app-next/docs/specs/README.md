@@ -18,6 +18,7 @@ then the measures and rules its design board set. The rules every screen shares 
 | Research | [research.md](research.md) | `Redesign/Screens/Research` |
 | Canvas | [canvas.md](canvas.md) | `Redesign/Screens/Canvas` |
 | Previewer | [previewer.md](previewer.md) | `Redesign/Screens/Previewer` |
+| Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 
 ## How a moment is written
 

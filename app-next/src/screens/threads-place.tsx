@@ -18,7 +18,7 @@ import { PROJECT_FEATURES } from "@/lib/projects-host"
 import { laterToday, useHostJobs } from "@/lib/routines-today"
 import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
-import { fillLines, lineClock } from "@/lib/thread-lines"
+import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
 import {
   archiveThreads,
   removeThreads,
@@ -120,10 +120,14 @@ export function useThreadsPlace(
   }, [chats, runs, now, bots, seating])
 
   // The lines the shown rows lack, a few sessions at a time: only the rows a list shows, keyed by
-  // what makes one due, so a write elsewhere in the table doesn't start another pass.
-  const due = (chats ?? [])
-    .filter((chat) => isThread(chat) && !isArchived(chat) && !chat.resolvedAt)
-    .filter((chat) => ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs))
+  // what makes one due, so a write elsewhere in the table doesn't start another pass. A title an
+  // older build kept local is landed wherever its record is, even outside the list's rows.
+  const due = (chats ?? []).filter((chat) => {
+    if (chat.room) return false
+    if (legacyTitle(chat) !== undefined) return true
+    if (!isThread(chat) || isArchived(chat) || chat.resolvedAt) return false
+    return ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs)
+  })
   const dueKey = due.map((chat) => `${chat.id}:${lineClock(chat, runs)}`).join(",")
   const fill = useEffectEvent(() => {
     if (profile && due.length) void fillLines(profile, due, runs)
