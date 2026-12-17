@@ -1,8 +1,8 @@
 /**
- * Dictation, as the Bubble board draws it: Settings › Dictation's On this phone section at each
- * moment the board shows — off with the three Android grants, turning on at its last step, on with
- * the Bot and History rows, and the Bot for the Bubble sheet. A story wrapper over the real card
- * and sheet, with a seeded phone's answers.
+ * Dictation, as the Bubble board draws it: Settings › Dictation's Bubble section at each moment the
+ * board shows — off with the three Android grants, turning on at its last step, on with the Bot and
+ * History rows, and the Bot for the Bubble sheet. A story wrapper over the real card and sheet, with
+ * a seeded phone's answers.
  */
 import { ArrowLeftIcon } from "lucide-react"
 import { useState } from "react"
@@ -108,10 +108,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
         <h2 className="text-xl font-semibold tracking-[-0.01em]">Dictation</h2>
       </header>
       <div className="flex flex-1 flex-col gap-3 overflow-auto px-4 pt-1 pb-6">
-        <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
-          <h3 className="px-1 pt-2 text-[13px] font-semibold text-muted-foreground">
-            On this phone
-          </h3>
+        <div className="mx-auto flex w-full max-w-[600px] flex-col">
           <BubbleCard
             state={state}
             bot={FACES[bot]}

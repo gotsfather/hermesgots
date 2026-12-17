@@ -1,5 +1,5 @@
 /**
- * Settings › Dictation, On this phone: the Bubble card's three states, the grant walk that skips
+ * Settings › Dictation: the Bubble card's three states, the grant walk that skips
  * what is already allowed and starts the service once none is missing, the bot picker grouped by
  * host with each bot's speech line, and the History row.
  */

@@ -1,5 +1,5 @@
 /**
- * Settings › Dictation, section "On this phone": the Bubble card wired to the phone's grants and
+ * Settings › Dictation's Bubble section: the Bubble card wired to the phone's grants and
  * the bot picker. The three-grant walk reads the phone on every return, skips what is already
  * allowed, and asks one missing grant at a time before it starts the service.
  */

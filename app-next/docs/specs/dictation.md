@@ -1,6 +1,6 @@
 # Dictation, and the Bubble over the keyboard
 
-Settings › Dictation's **On this phone** section, as the Bubble board draws it. The Bubble is the
+Settings › Dictation's Bubble section, as the Bubble board draws it. The Bubble is the
 bot over the keyboard in any app: tap it, talk, and your words are typed into the field you are in.
 The section shows the bot's coin and switch, the three Android permissions it needs while it is off,
 one setup step at a time while it is being turned on, and the Bot and History rows once it runs.

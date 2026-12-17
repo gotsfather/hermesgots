@@ -219,10 +219,7 @@ export function SettingsPage({
         history ? (
           <DictationHistory />
         ) : (
-          <div className="flex flex-col gap-3">
-            <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">On this phone</h3>
-            <BubbleSettings onOpenHistory={onOpenHistory} />
-          </div>
+          <BubbleSettings onOpenHistory={onOpenHistory} />
         )
       ) : section === "notifications" ? (
         <NotificationsSettings />
