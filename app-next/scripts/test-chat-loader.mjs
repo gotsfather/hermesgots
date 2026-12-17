@@ -125,3 +125,11 @@ test("with no live turn, helpers are background; busy is working; host-only work
   assert.deepEqual(look({ turns: [done], busy: true }), { state: "working" })
   assert.deepEqual(look({ turns: [done], busy: false }), { state: "waiting" })
 })
+
+test("an unfinished transcript turn is stale until this page follows a run", () => {
+  const open = turn({ done: false })
+  assert.deepEqual(look({ turns: [open], busy: false }), { state: "waiting" })
+  assert.deepEqual(look({ turns: [open], busy: false, agents: [agent()] }), {
+    state: "background",
+  })
+})

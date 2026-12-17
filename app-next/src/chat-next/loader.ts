@@ -62,7 +62,9 @@ export function loaderLook({ working, busy, turns, agents }: LoaderInput): OrbLo
   if (!working) return BASE
   const helpers = runningHelpers(agents)
   const last = turns.at(-1)
-  const live = last && !last.done ? last : undefined
+  // A transcript can end on an unfinished turn with no run followed here (a user row waiting for its
+  // reply), which is not live work this page is watching.
+  const live = busy && last && !last.done ? last : undefined
   if (!live) {
     if (helpers > 0) return background(helpers > 1)
     // The host says the session is at work, but this page has not joined a run: it waits on the

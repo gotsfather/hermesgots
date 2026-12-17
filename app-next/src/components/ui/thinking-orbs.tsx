@@ -35,9 +35,9 @@ const dist2 = (a: number[], b: number[]) =>
   (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
 /**
  * The k points nearest pts[i], nearest first: one pass keeping a short sorted list, not a sort of them all.
- * Plain loops, as it runs once per dot at mount. @internal Shared with `renders.ts`, not part of the API.
+ * Plain loops, as it runs once per dot at mount.
  */
-export const nearest = (pts: number[][], i: number, k: number) => {
+const nearest = (pts: number[][], i: number, k: number) => {
   const idx: number[] = [],
     d: number[] = [],
     p = pts[i]
@@ -127,7 +127,7 @@ function rewind(t: number, w: number) {
 }
 
 function yawOf(state: Look, t: number) {
-  // The rewind at double time, at half the rate, so it still averages 4.5s a turn.
+  // The rewind at double time, at half the rate.
   if (state === "retrying") return rewind(2 * t, TAU / 9000)
   if (state === "retrying-surge") {
     // Every turn, at 3.25s, starts fast and eases out, then the next launches straight away.
