@@ -110,10 +110,7 @@ export function BubbleCard({
       </div>
 
       {!on && step && (
-        <div
-          data-bubble-setup
-          className="flex flex-col gap-3 border-t border-border pt-3.5"
-        >
+        <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
           <div className="flex items-center gap-1.5">
             {stepDots(step.grant).map((dot) => (
               <span
@@ -155,7 +152,7 @@ export function BubbleCard({
 
       {!on && !step && (
         <div className="flex flex-col border-t border-border pt-1.5">
-          <span className="pb-1 pt-1.5 text-[13px] text-muted-foreground">
+          <span className="pt-1.5 pb-1 text-[13px] text-muted-foreground">
             Android needs 3 permissions
           </span>
           {bubbleChecks(state).map((check) => {
@@ -173,9 +170,7 @@ export function BubbleCard({
                 <span
                   className={cn(
                     "rounded-full px-2.5 py-[5px] text-xs font-semibold whitespace-nowrap",
-                    allowed
-                      ? "bg-success/12 text-success-ink"
-                      : "bg-muted text-muted-foreground",
+                    allowed ? "bg-success/12 text-success-ink" : "bg-muted text-muted-foreground",
                   )}
                 >
                   {check.state}

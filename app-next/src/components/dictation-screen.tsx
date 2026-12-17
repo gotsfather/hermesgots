@@ -58,29 +58,31 @@ const HOSTS: BubblePickHost[] = [
   },
 ]
 
-const STATE: Record<DictationStart, { state: BubbleState; asking: BubbleGrant | null; bot: string }> =
-  {
-    off: {
-      state: { enabled: false, microphone: true, overlay: false, accessibility: false },
-      asking: null,
-      bot: "Hermes",
-    },
-    setup: {
-      state: { enabled: false, microphone: true, overlay: true, accessibility: false },
-      asking: "accessibility",
-      bot: "Hermes",
-    },
-    on: {
-      state: { enabled: true, microphone: true, overlay: true, accessibility: true },
-      asking: null,
-      bot: "Hermes",
-    },
-    pick: {
-      state: { enabled: true, microphone: true, overlay: true, accessibility: true },
-      asking: null,
-      bot: "Hermes",
-    },
-  }
+const STATE: Record<
+  DictationStart,
+  { state: BubbleState; asking: BubbleGrant | null; bot: string }
+> = {
+  off: {
+    state: { enabled: false, microphone: true, overlay: false, accessibility: false },
+    asking: null,
+    bot: "Hermes",
+  },
+  setup: {
+    state: { enabled: false, microphone: true, overlay: true, accessibility: false },
+    asking: "accessibility",
+    bot: "Hermes",
+  },
+  on: {
+    state: { enabled: true, microphone: true, overlay: true, accessibility: true },
+    asking: null,
+    bot: "Hermes",
+  },
+  pick: {
+    state: { enabled: true, microphone: true, overlay: true, accessibility: true },
+    asking: null,
+    bot: "Hermes",
+  },
+}
 
 const FACES: Record<string, { name: string; face: Face }> = {
   Hermes: { name: "Hermes", face: HERMES },

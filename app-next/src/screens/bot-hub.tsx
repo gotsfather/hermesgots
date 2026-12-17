@@ -686,10 +686,7 @@ function BotHubFor({
   /** Dictation's History page, pushed over the Dictation page it was opened from. */
   const openDictationHistory = () => {
     if (!section) return
-    turnPage(
-      () => void navigate(`${botPath(bot.id, "settings")}/${section}/history`),
-      1,
-    )
+    turnPage(() => void navigate(`${botPath(bot.id, "settings")}/${section}/history`), 1)
   }
   /** Back from Settings: on a phone to the menu it opened from, on a wider screen to its list. */
   const leaveSettings = () => {
@@ -963,8 +960,7 @@ function BotHubFor({
             )}
           </Presence>
           <Presence>
-            {(page === "chat" || opens !== undefined) &&
-              chat.sheetWith({ mode: codeSession.mode })}
+            {(page === "chat" || opens !== undefined) && chat.sheetWith({ mode: codeSession.mode })}
           </Presence>
           {page === "threads" && threads.over}
           {page === "profile" && profilePage.over}

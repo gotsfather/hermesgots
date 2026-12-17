@@ -2,7 +2,4 @@
 export type SettingsSectionId = "account" | "appearance" | "dictation" | "notifications"
 
 export const isSettingsSection = (id: string | undefined): id is SettingsSectionId =>
-  id === "account" ||
-  id === "appearance" ||
-  id === "dictation" ||
-  id === "notifications"
+  id === "account" || id === "appearance" || id === "dictation" || id === "notifications"

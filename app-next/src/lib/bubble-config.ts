@@ -82,9 +82,7 @@ export function dictationInfoOf(raw: unknown): BubbleHostInfo {
     ready: dictation.ready === true,
     ...(wait && wait > 0 ? { waitMs: wait } : {}),
     cloud: provider.cloud === true,
-    ...(typeof dictation.model === "string" && dictation.model
-      ? { model: dictation.model }
-      : {}),
+    ...(typeof dictation.model === "string" && dictation.model ? { model: dictation.model } : {}),
     ...(typeof provider.name === "string" && provider.name ? { provider: provider.name } : {}),
   }
 }

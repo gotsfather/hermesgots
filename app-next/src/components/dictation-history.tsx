@@ -36,11 +36,7 @@ export function DictationHistory() {
         }
       }),
     )
-    setRows(
-      lists
-        .flat()
-        .sort((a, b) => (b.row.seenAt || b.row.at) - (a.row.seenAt || a.row.at)),
-    )
+    setRows(lists.flat().sort((a, b) => (b.row.seenAt || b.row.at) - (a.row.seenAt || a.row.at)))
   })
   useEffect(() => {
     void load()

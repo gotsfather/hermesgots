@@ -70,11 +70,9 @@ export async function bubbleState(): Promise<BubbleState | undefined> {
 async function hostInfo(bot: Profile): Promise<BubbleHostInfo | undefined> {
   if (!hasBubbleHost(bot)) return undefined
   try {
-    const raw = await pluginCall<unknown>(
-      { baseUrl: bot.baseUrl, apiKey: bot.apiKey },
-      "/info",
-      { signal: AbortSignal.timeout(8_000) },
-    )
+    const raw = await pluginCall<unknown>({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, "/info", {
+      signal: AbortSignal.timeout(8_000),
+    })
     return dictationInfoOf(raw)
   } catch {
     return undefined

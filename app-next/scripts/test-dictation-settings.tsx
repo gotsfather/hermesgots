@@ -95,7 +95,10 @@ test("off shows the Bubble card and the three grants, each Allowed or Not yet", 
   })
   await mount(<BubbleSettings bridge={bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card draws once the phone answers")
-    assert.match(document.body.textContent ?? "", /Talk into any app\. The bot floats over your keyboard\./)
+    assert.match(
+      document.body.textContent ?? "",
+      /Talk into any app\. The bot floats over your keyboard\./,
+    )
     assert.equal(switchOf()?.getAttribute("aria-checked"), "false")
     const words = document.body.textContent ?? ""
     assert.match(words, /Android needs 3 permissions/)
@@ -105,7 +108,12 @@ test("off shows the Bubble card and the three grants, each Allowed or Not yet", 
 })
 
 test("turning on walks the missing grants one at a time, skips allowed ones, and starts", async () => {
-  const fake = fakeBridge({ enabled: false, microphone: true, overlay: false, accessibility: false })
+  const fake = fakeBridge({
+    enabled: false,
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+  })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
@@ -124,7 +132,10 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
     assert.deepEqual(fake.calls, ["openOverlay", "openAccessibility"])
     fake.state.accessibility = true
     await act(async () => fake.returning())
-    await until(() => fake.calls.includes("enable"), "the service starts once all three are allowed")
+    await until(
+      () => fake.calls.includes("enable"),
+      "the service starts once all three are allowed",
+    )
     await until(
       () => Boolean(document.body.textContent?.includes("Hears your recordings")),
       "the card draws its on rows",
@@ -138,7 +149,12 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
 })
 
 test("a grant still missing after coming back stays on its step and starts nothing", async () => {
-  const fake = fakeBridge({ enabled: false, microphone: true, overlay: false, accessibility: false })
+  const fake = fakeBridge({
+    enabled: false,
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+  })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
@@ -151,7 +167,12 @@ test("a grant still missing after coming back stays on its step and starts nothi
 })
 
 test("Not now leaves the Bubble off and the grants list back", async () => {
-  const fake = fakeBridge({ enabled: false, microphone: true, overlay: false, accessibility: false })
+  const fake = fakeBridge({
+    enabled: false,
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+  })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
@@ -206,7 +227,11 @@ test("the bot sheet groups by host, shows each bot's speech line, and picks this
     if (url.endsWith("/info"))
       return json({
         features: ["speech_model"],
-        dictation: { ready: true, model: "whisper-large-v3", provider: { name: "local", cloud: false } },
+        dictation: {
+          ready: true,
+          model: "whisper-large-v3",
+          provider: { name: "local", cloud: false },
+        },
       })
     if (url.endsWith("/speech"))
       return url.includes("home.example")
@@ -255,8 +280,7 @@ test("History lists each bot's dictations newest first, or says there are none",
         status: 200,
         headers: { "Content-Type": "application/json" },
       })
-    if (url.includes("empty.example"))
-      return json({ dictations: [] })
+    if (url.includes("empty.example")) return json({ dictations: [] })
     if (url.includes("home.example"))
       return json({
         dictations: [
@@ -271,11 +295,10 @@ test("History lists each bot's dictations newest first, or says there are none",
     bot("p2", "Scout", "empty.example", 2),
   ])
   await mount(<DictationHistory />, async () => {
-    await until(
-      () => Boolean(document.body.textContent?.includes("Newest words")),
-      "the rows land",
+    await until(() => Boolean(document.body.textContent?.includes("Newest words")), "the rows land")
+    const rows = [...document.querySelectorAll(".whitespace-pre-wrap")].map(
+      (row) => row.textContent,
     )
-    const rows = [...document.querySelectorAll(".whitespace-pre-wrap")].map((row) => row.textContent)
     assert.deepEqual(rows, ["Newest words", "Older words"])
     assert.match(document.body.textContent ?? "", /Hermes · 2 words/)
   })
@@ -294,8 +317,8 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
   await mount(<SettingsList plain bubble onOpen={(id) => opened.push(id)} />, async () => {
     await settle()
     const rows = [...document.querySelectorAll('section[aria-label="Settings"] button')]
-    const titles = rows.map(
-      (row) => row.querySelector(".min-w-0")?.firstElementChild?.textContent?.trim(),
+    const titles = rows.map((row) =>
+      row.querySelector(".min-w-0")?.firstElementChild?.textContent?.trim(),
     )
     assert.deepEqual(titles, ["Account", "Appearance", "Dictation"])
     const dictation = rows.find((row) => row.textContent?.includes("Dictation"))

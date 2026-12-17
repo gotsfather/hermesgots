@@ -96,9 +96,7 @@ export function BubbleSettings({
       setBusy(true)
       const ended = await bridge.enable()
       if (ended.started) {
-        tell(
-          finishedStep ? "Bubble is on. Open any app and start typing." : "Bubble is on",
-        )
+        tell(finishedStep ? "Bubble is on. Open any app and start typing." : "Bubble is on")
       } else {
         const why = REFUSED[ended.reason as BubbleGrant]
         tell.error(why ?? "The Bubble couldn’t start.")

@@ -32,7 +32,10 @@ test("the three grants are listed in the design's order, each Allowed or Not yet
 })
 
 test("turning on skips the grants already allowed and asks the first missing one", () => {
-  assert.equal(firstMissing({ microphone: false, overlay: false, accessibility: false }), "microphone")
+  assert.equal(
+    firstMissing({ microphone: false, overlay: false, accessibility: false }),
+    "microphone",
+  )
   assert.equal(firstMissing({ microphone: true, overlay: false, accessibility: false }), "overlay")
   assert.equal(
     firstMissing({ microphone: true, overlay: true, accessibility: false }),

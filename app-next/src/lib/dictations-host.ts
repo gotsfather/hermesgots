@@ -20,11 +20,9 @@ export async function listDictations(
   limit = PAGE,
   signal?: AbortSignal,
 ): Promise<HostDictation[]> {
-  const answer = await pluginCall<{ dictations?: unknown[] }>(
-    host,
-    `/dictations?limit=${limit}`,
-    { signal },
-  )
+  const answer = await pluginCall<{ dictations?: unknown[] }>(host, `/dictations?limit=${limit}`, {
+    signal,
+  })
   return Array.isArray(answer.dictations)
     ? answer.dictations.flatMap((raw) => {
         const row = readHostDictation(raw)
