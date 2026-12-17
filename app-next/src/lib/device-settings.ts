@@ -3,7 +3,7 @@
  * keeps the same fields (`Settings` in its `db.ts`), and one row of the settings table, written in
  * one transaction so two writers never undo each other's field.
  */
-import { db } from "@/lib/db"
+import { db, type Profile } from "@/lib/db"
 
 export interface DeviceSettings {
   /** This browser's Web Push identity: a device id and the VAPID key pair made for it. */
@@ -18,6 +18,31 @@ export interface DeviceSettings {
   pushCategories?: Partial<Record<string, boolean>>
   /** The Meetings experiment, whose pushes are reachable only while it is on. */
   meetings?: boolean
+  /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
+  bubbleProfileId?: string
+}
+
+/** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */
+export async function getBubbleProfile(): Promise<Profile | undefined> {
+  const { bubbleProfileId } = await getSettings()
+  if (bubbleProfileId) {
+    const bot = await db.profiles.get(bubbleProfileId)
+    if (bot && !bot.disabled && bot.baseUrl.trim() && bot.apiKey) return bot
+  }
+  const bots = await db.profiles.toArray()
+  return bots
+    .filter((bot) => !bot.disabled && bot.baseUrl.trim() && bot.apiKey)
+    .sort((a, b) => a.createdAt - b.createdAt)[0]
+}
+
+/** Picks the Bubble's bot on this phone. Chat navigation never writes this. */
+export async function setBubbleProfile(id: string) {
+  await saveSettings({ bubbleProfileId: id })
+}
+
+/** Pins the bot the Bubble resolved so a later first choice cannot carry it away. */
+export async function pinBubbleProfile(id: string) {
+  if (!(await getSettings()).bubbleProfileId) await setBubbleProfile(id)
 }
 
 const KEY = "device"

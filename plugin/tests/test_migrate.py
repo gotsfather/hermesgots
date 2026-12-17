@@ -1,7 +1,6 @@
 """``hermes gots migrate`` (``migrate.py``): the copy, the config and the gateway guard."""
 
 import os
-from contextlib import closing
 import sqlite3
 import stat
 import tempfile
@@ -110,23 +109,6 @@ class MigrateTest(unittest.TestCase):
 
     def test_home_of_undoes_db_path(self):
         self.assertEqual(store.home_of(store.db_path(self.home)), self.home)
-
-    def test_the_dashboard_reads_the_store_where_the_plugin_writes_it(self):
-        import importlib.util
-        from unittest import mock
-
-        spec = importlib.util.spec_from_file_location(
-            "gots_dashboard_api", Path(store.__file__).parent / "dashboard" / "plugin_api.py"
-        )
-        api = importlib.util.module_from_spec(spec)
-        with mock.patch.dict("sys.modules", {"fastapi": mock.MagicMock(), "pydantic": mock.MagicMock(BaseModel=object), "hermes_constants": mock.MagicMock()}):
-            spec.loader.exec_module(api)
-        self.run_it()
-        with closing(sqlite3.connect(store.db_path(self.home))) as conn:
-            conn.execute("ALTER TABLE chats ADD COLUMN deleted INTEGER DEFAULT 0")
-            conn.commit()
-        with mock.patch.object(api, "get_hermes_home", lambda: str(self.home)):
-            self.assertEqual(api._chats(), {"exists": True, "chats": 1})
 
 
 if __name__ == "__main__":

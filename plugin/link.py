@@ -1,11 +1,13 @@
-"""Links a Hermes profile to a Gots account, so it shows up in the app as a bot by itself.
+"""Links a Hermes profile to Gots, by host QR or by the legacy registry code.
 
-``hermes gots link <code> --site <app URL>`` claims a link code the app minted, which gives this
-profile a host token. The profile's bot record (name, URL, API key) is sealed to the account's inbox
-key before it leaves (ECIES on P-256, the same scheme as ``openFromInbox`` in the app's ``vault.ts``),
-so the registry passes it along without being able to read it. The gateway then re-publishes the
-record when it changes and checks in every 10 minutes (``run``). Everything is best effort: a
-registry that can't be reached only means the app's copy is a little stale.
+``hermes gots link`` configures the default profile's ``.env`` and prints a ``gots://link`` deep
+link and QR code for the app. The deprecated app still uses ``hermes gots link <code> --site <app
+URL>``, which claims a link code the app minted and gives this profile a host token. The profile's
+bot record (name, URL, API key) is sealed to the account's inbox key before it leaves (ECIES on
+P-256, the same scheme as ``openFromInbox`` in the app's ``vault.ts``), so the registry passes it
+along without being able to read it. The gateway then re-publishes the record when it changes and
+checks in every 10 minutes (``run``). Everything is best effort: a registry that can't be reached
+only means the app's copy is a little stale.
 
 State lives in ``$HERMES_HOME/plugin-data/gots/link.json`` (0600), per profile.
 """
@@ -19,7 +21,6 @@ import json
 import logging
 import os
 import re
-import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,20 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import migrate, store, ticker
+from .host_env import (
+    address_for,
+    apply_env,
+    default_url,
+    enable_platform,
+    env_changes,
+    env_value,
+    host_base,
+    profile_name,
+    read_env,
+    root_home,
+    set_env,
+    split_profile_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,12 +50,18 @@ TIMEOUT_SECONDS = 15
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
 INFO = b"gots-inbox-v1"
-DEFAULT_PORT = 8642
 # What a second profile home needs to be the same host's bot: the account's own record, and the
 # token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
 # or `url`, which are the profile's own.
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
 LINK_SYNC_FEATURE = "link_sync"
+
+DEFAULT_PROFILE_ONLY = (
+    "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
+)
+APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost")
+DEEP_LINK = "gots://link"
+RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"
 
 # `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
 _ticker = ticker.Ticker("link")
@@ -146,9 +167,6 @@ def call(
     return json.loads(raw) if raw else None
 
 
-# State and the profile
-
-
 def state_path(home: Path) -> Path:
     return store.data_dir(home) / "link.json"
 
@@ -170,40 +188,6 @@ def save_state(home: Path, state: Dict[str, Any]) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(state, handle, indent=2)
     os.replace(temp, path)
-
-
-def profile_name(home: Path) -> str:
-    return home.name if home.parent.name == "profiles" else "default"
-
-
-def root_home(home: Path) -> Path:
-    return home.parent.parent if home.parent.name == "profiles" else home
-
-
-def read_env(home: Path) -> Dict[str, str]:
-    """The profile's ``.env``, read directly so it works for any home, not just the active one."""
-    values: Dict[str, str] = {}
-    try:
-        lines = (home / ".env").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return values
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.removeprefix("export ").partition("=")
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-            value = value[1:-1]
-        values[key.strip()] = value
-    return values
-
-
-def env_value(home: Path, key: str, *, process: bool = False) -> str:
-    value = read_env(home).get(key, "")
-    if not value and process:
-        value = os.environ.get(key, "")
-    return value
 
 
 def authorization(home: Path) -> Optional[str]:
@@ -237,6 +221,12 @@ def display_name_of(home: Path) -> str:
     return ""
 
 
+def host_name(home: Path) -> str:
+    """The name a host or bot goes by: metadata display name, Hermes for default, else profile."""
+    profile = profile_name(home)
+    return display_name_of(home) or ("Hermes" if profile == "default" else profile)
+
+
 def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str, Any] | None:
     """What the app needs to talk to this profile, or None when it has no URL or key yet."""
     from . import VERSION
@@ -246,9 +236,8 @@ def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str,
     url = state.get("url")
     if not api_key or not url:
         return None
-    display = display_name_of(home)
     return {
-        "name": display or ("Hermes" if profile == "default" else profile),
+        "name": host_name(home),
         "profile": profile,
         "baseUrl": url,
         "apiKey": api_key,
@@ -435,34 +424,6 @@ def linked_homes(home: Path) -> List[Path]:
     return [path for path in homes if not (path.resolve() in seen or seen.add(path.resolve()))]
 
 
-def address_for(home: Path, base: str) -> str:
-    """Where one profile home is reached, from the host's own address."""
-    profile = profile_name(home)
-    return base if profile == "default" else f"{base.rstrip('/')}/p/{profile}"
-
-
-def split_profile_url(url: str) -> tuple[str, Optional[str]]:
-    """Splits a trailing ``/p/<profile>`` segment from a profile URL, returning ``(base, profile)``."""
-    trimmed = url.rstrip("/")
-    match = re.match(r"^(.*)/p/([^/?#]+)$", trimmed)
-    if not match:
-        return trimmed, None
-    return match.group(1), match.group(2)
-
-
-def host_base(home: Path, url: str) -> str:
-    """The host's own address, from the address one of its profiles was given.
-
-    Empty when there is none to spread from: a named profile whose address is not the main gateway's
-    ``/p/<name>`` stands on a server of its own, and no sibling is reached through it.
-    """
-    profile = profile_name(home)
-    if profile == "default":
-        return url
-    base, slug = split_profile_url(url)
-    return base if slug == profile else ""
-
-
 def live(state: Dict[str, Any]) -> bool:
     """Whether a state holds a token this host has not been told is dead.
 
@@ -642,78 +603,6 @@ def _confirm(question: str, assume: bool) -> bool:
         return False
 
 
-def default_url(home: Path, state: Dict[str, Any]) -> str:
-    """Saved URL, else the dashboard's public URL (Hermes has none for the API server), else the
-    host and port. A profile served by the main gateway sits under ``/p/<name>`` of its URL."""
-    if state.get("url"):
-        return state["url"]
-    profile = profile_name(home)
-    root = root_home(home)
-    if profile != "default":
-        main = load_state(root).get("url") or ""
-        if main:
-            return address_for(home, main)
-    public = ""
-    try:
-        from hermes_cli.dashboard_auth.prefix import resolve_public_url
-
-        public = resolve_public_url()
-    except Exception:
-        public = env_value(home, "HERMES_DASHBOARD_PUBLIC_URL", process=True)
-    if public:
-        return public.rstrip("/")
-    port = env_value(home, "API_SERVER_PORT", process=True) or str(DEFAULT_PORT)
-    return f"http://{socket.gethostname()}:{port}"
-
-
-def set_env(home: Path, key: str, value: str) -> None:
-    """Writes one line into a profile's ``.env``, replacing what the file held for that key.
-
-    The writer linking uses for the lines Gots needs to reach a profile, and the one the platform
-    adapter uses for its home channel (`platform_gots.name_channel`).
-    """
-    try:
-        from hermes_cli.config import get_env_path, save_env_value
-
-        if Path(get_env_path()).resolve() == (home / ".env").resolve():
-            save_env_value(key, value)
-            return
-    except Exception:
-        pass
-    path = home / ".env"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    pattern = re.compile(rf"^\s*(export\s+)?{re.escape(key)}=")
-    lines = [line for line in lines if not pattern.match(line)] + [f"{key}={value}"]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def env_changes(
-    home: Path, url: str, origins: List[str], *, process_env: bool = True
-) -> Dict[str, str]:
-    """Lines the profile's ``.env`` still needs for Gots to reach it at ``url``.
-
-    ``process_env`` is the caller's word that this home is the process's own profile, whose key may
-    stand in the environment rather than in its ``.env``. A profile the host merely serves is never
-    that one: its key is minted here, since the launch profile's key would reach nothing there.
-    """
-    env = read_env(home)
-    changes: Dict[str, str] = {}
-    held = env.get("API_SERVER_KEY") or (os.environ.get("API_SERVER_KEY") if process_env else "")
-    if not held:
-        changes["API_SERVER_KEY"] = os.urandom(32).hex()
-    # A profile behind the main gateway's /p/<name> rides that gateway's server and CORS.
-    if f"/p/{profile_name(home)}" in url:
-        return changes
-    if env.get("API_SERVER_ENABLED", "").lower() not in ("true", "1", "yes"):
-        changes["API_SERVER_ENABLED"] = "true"
-    current = [o.strip() for o in env.get("API_SERVER_CORS_ORIGINS", "").split(",") if o.strip()]
-    if "*" not in current:
-        missing = [origin for origin in origins if origin not in current]
-        if missing:
-            changes["API_SERVER_CORS_ORIGINS"] = ",".join(current + missing)
-    return changes
-
-
 def is_linked(state: Dict[str, Any], site: str = "") -> bool:
     """Linked, and the registry still knows this host's token. Linked to another site than `site`
     is not linked here: a state copied over by `migrate` names the site it was claimed at, and
@@ -769,48 +658,6 @@ def set_url(home: Path, state: Dict[str, Any], url: str) -> str:
     return url
 
 
-def apply_env(home: Path, changes: Dict[str, str]) -> None:
-    for key, value in changes.items():
-        set_env(home, key, value)
-
-
-# Where a profile turns Gots on as a delivery platform (ADR 0081). Hermes reads it at startup, so a
-# write only takes effect after a restart — which is why the link step says so.
-PLATFORM_KEY = "platforms.gots.enabled"
-
-
-def enable_platform(home: Path) -> bool:
-    """Turns the Gots platform on in the profile's ``config.yaml``; True when the file changed.
-
-    Without it a routine's delivery fails with Hermes's own "platform 'gots' not configured/enabled"
-    rather than arriving in a chat, so linking a bot is when it is turned on. The key is written
-    alone, so the rest of the file and its comments stay as the user wrote them; a profile that
-    already has it on is left alone and needs no restart for this.
-    """
-    path = home / "config.yaml"
-    try:
-        from utils import atomic_roundtrip_yaml_update
-    except Exception:
-        return False
-    held: Dict[str, Any] = {}
-    try:
-        from gateway.run import _load_gateway_config
-
-        config = _load_gateway_config(config_path=path) or {}
-        section = (config.get("platforms") or {}).get("gots")
-        held = section if isinstance(section, dict) else {}
-    except Exception:
-        logger.debug("gots: couldn't read %s", path, exc_info=True)
-    if held.get("enabled") is True:
-        return False
-    try:
-        atomic_roundtrip_yaml_update(path, PLATFORM_KEY, True)
-        return True
-    except Exception:
-        logger.warning("gots: couldn't turn the Gots platform on in %s", path, exc_info=True)
-        return False
-
-
 def base_address(value: Any, *, exact: bool = False) -> Optional[str]:
     """A configured address as the place it names: ``scheme://host`` and any path under it.
 
@@ -846,11 +693,67 @@ def http_warning(url: str) -> Optional[str]:
     return None
 
 
-def cmd_link(args: Any) -> int:
-    from hermes_constants import get_hermes_home
+def app_origins(extra: Optional[List[str]]) -> List[str]:
+    """The app origins the host allows, defaults first and each once."""
+    ordered: List[str] = []
+    for origin in (*APP_ORIGINS, *(extra or [])):
+        value = str(origin).strip()
+        if value and value not in ordered:
+            ordered.append(value)
+    return ordered
 
-    home = Path(get_hermes_home())
-    state = load_state(home)
+
+def deep_link(url: str, key: str) -> str:
+    return f"{DEEP_LINK}?{urllib.parse.urlencode({'url': url, 'key': key})}"
+
+
+def print_link(url: str, key: str) -> None:
+    """Prints the deep link and a terminal QR code, or the address and key without qrcode."""
+    target = deep_link(url, key)
+    print(f"Open this link in Gots on your phone:\n{target}")
+    try:
+        import qrcode
+    except ImportError:
+        print(f"Address: {url}")
+        print(f"Key: {key}")
+        return
+    qr = qrcode.QRCode(border=1)
+    qr.add_data(target)
+    qr.make(fit=True)
+    qr.print_ascii(invert=True)
+
+
+def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
+    if profile_name(home) != "default":
+        print(DEFAULT_PROFILE_ONLY)
+        return 2
+    assume = bool(args.yes)
+    try:
+        url = set_url(home, state, args.url or _ask(
+            "The URL your phone reaches this Hermes host at", default_url(home, state), assume
+        ))
+        changes = env_changes(
+            home, url, app_origins(getattr(args, "origin", None)), process_env=False
+        )
+        if changes:
+            apply_env(home, changes)
+        key = env_value(home, "API_SERVER_KEY")
+        if not key:
+            print("Couldn't read API_SERVER_KEY from this profile's .env.")
+            return 1
+        print_link(url, key)
+        enable_platform(home)
+        print(RESTART_HINT)
+        warning = http_warning(url)
+        if warning:
+            print(f"Note: {warning}")
+        return 0
+    except LinkError as error:
+        print(str(error))
+        return 1
+
+
+def _cmd_link_legacy(home: Path, state: Dict[str, Any], args: Any) -> int:
     site = (args.site or state.get("site") or "").rstrip("/")
     if not site:
         print("Add --site with the address you open Gots at, as the app's command does.")
@@ -884,24 +787,20 @@ def cmd_link(args: Any) -> int:
                 print("Skipped. The app can't reach this profile until they're set.")
 
         if publish(home, state, process_env=True, force=True):
-            # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
-            # The host is linked once, so every profile it serves arrives with it (ADR 0246).
             adopted = link_host(home, state, url=state.get("url") or url)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
             if adopted:
                 others = ", ".join(profile_name(path) for path in adopted)
                 print(f"This host serves {others} too, so they arrive as bots of their own.")
-                # The keys written into their .env are read when a gateway starts.
                 restart = True
         else:
             print("Linked, but this profile has no API_SERVER_KEY yet, so the app can't use it.")
-        # Gots is a delivery platform now, so a routine made in a chat can answer there (ADR 0081).
         if enable_platform(home):
             restart = True
             print("Turned Gots on as a delivery platform, so a routine's answer can arrive in a chat.")
         if restart:
-            print("Restart the gateway to apply the changes: hermes gateway restart")
+            print(RESTART_HINT)
         warning = http_warning(url)
         if warning:
             print(f"Note: {warning}")
@@ -909,6 +808,16 @@ def cmd_link(args: Any) -> int:
     except LinkError as error:
         print(str(error))
         return 1
+
+
+def cmd_link(args: Any) -> int:
+    from hermes_constants import get_hermes_home
+
+    home = Path(get_hermes_home())
+    state = load_state(home)
+    if not args.code and not args.site:
+        return _cmd_link_host(home, state, args)
+    return _cmd_link_legacy(home, state, args)
 
 
 def shown_env(key: str, value: str) -> str:
@@ -976,9 +885,14 @@ def cmd_status(args: Any) -> int:
 def setup_cli(parser: Any) -> None:
     commands = parser.add_subparsers(dest="gots_command")
     link = commands.add_parser("link", help="Link this profile to your Gots account")
-    link.add_argument("code", nargs="?", help="The link code from the app")
-    link.add_argument("--site", help="The address you open Gots at")
+    link.add_argument("code", nargs="?", help="The link code from the deprecated app")
+    link.add_argument("--site", help="The address you open Gots at (deprecated app link)")
     link.add_argument("--url", help="The URL the app reaches this profile's API server at")
+    link.add_argument(
+        "--origin",
+        action="append",
+        help="An extra app origin allowed to call the API server; repeatable",
+    )
     link.add_argument("--yes", "-y", action="store_true", help="Accept the defaults")
     link.set_defaults(func=cmd_link)
     unlink = commands.add_parser("unlink", help="Remove this profile from your Gots account")

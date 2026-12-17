@@ -2,7 +2,21 @@
  * The bot profile's own pieces with a real bot: its bar, and the Upcoming and Browser tabs. One of its
  * files opens in the Previewer. The page that puts them together is `screens/profile-place.tsx`.
  */
-import { ArrowLeftIcon, CalendarIcon, EllipsisIcon, GlobeIcon, XIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  AudioLinesIcon,
+  BellRingIcon,
+  CalendarIcon,
+  EllipsisIcon,
+  GlobeIcon,
+  LockIcon,
+  NetworkIcon,
+  SlidersHorizontalIcon,
+  TerminalIcon,
+  Volume2Icon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { FloatButton } from "@/components/float-button"
@@ -11,14 +25,16 @@ import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-part
 import { useDevice } from "@/components/responsive"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { BROWSER_SESSIONS_MS } from "@/lib/freshness"
+import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
 import type { HostConnection } from "@/lib/plugin-info"
+import type { ProfileSubpage } from "@/lib/profile-subpages"
 import { closeBrowserSession, readBrowserSessions, type BrowserSession } from "@/lib/profile-host"
 import { whenText, words } from "@/lib/profile-words"
 import { routineGroups } from "@/lib/routine-groups"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
 
-/** The page's own bar over its column: Back, and ⋯ for the bot. */
+/** The page's own bar over its column: Back, its title, and ⋯ for the bot. */
 export function ProfileFrame({
   name,
   back = "Chat",
@@ -30,7 +46,7 @@ export function ProfileFrame({
   name: string
   /** Where Back goes, for the wide bar's words. */
   back?: string
-  /** A page under the profile names itself under the bar. */
+  /** A page under the profile names itself in the bar. */
   title?: string
   onBack: () => void
   /** Opens the bot's … menu from its button. */
@@ -40,13 +56,22 @@ export function ProfileFrame({
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
-      <div className="flex min-h-14 items-center justify-between gap-2">
+      <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={back} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
+        )}
+        {title ? (
+          <h1
+            className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
+          >
+            {title}
+          </h1>
+        ) : (
+          <span className="flex-1" />
         )}
         {!onMore ? null : wide ? (
           <button
@@ -68,14 +93,73 @@ export function ProfileFrame({
           </FloatButton>
         )}
       </div>
-      {title && <h1 className="px-1 text-[26px] font-semibold">{title}</h1>}
       {children}
     </div>
   )
 }
 
+/** The Advanced settings page's rows: the Gots ntfy page while offered, then the host's settings pages. */
+const ADVANCED_ICONS: Record<ConfigTab, LucideIcon> = {
+  general: SlidersHorizontalIcon,
+  terminal: TerminalIcon,
+  delegation: NetworkIcon,
+  browser: GlobeIcon,
+  tts: Volume2Icon,
+  stt: AudioLinesIcon,
+  vault: LockIcon,
+}
+
+export function AdvancedSettingsList({
+  ntfy,
+  pages = CONFIG_TAB_IDS,
+  onOpen,
+}: {
+  /** Whether the host offers its ntfy page. */
+  ntfy: boolean
+  /** The host's settings pages it offers. */
+  pages?: readonly ConfigTab[]
+  onOpen?: (page: ProfileSubpage) => void
+}) {
+  return (
+    <>
+      {ntfy && (
+        <SettingsSection title="Gots">
+          <SettingsRow
+            icon={BellRingIcon}
+            title="ntfy"
+            sub="Where it publishes for phones on ntfy"
+            onClick={onOpen && (() => onOpen("ntfy"))}
+          />
+        </SettingsSection>
+      )}
+      {pages.length > 0 && (
+        <SettingsSection title="Hermes">
+          {pages.map((one) => (
+            <SettingsRow
+              key={one}
+              icon={ADVANCED_ICONS[one]}
+              title={CONFIG_TABS[one].title}
+              sub={CONFIG_TABS[one].sub}
+              onClick={onOpen && (() => onOpen(one))}
+            />
+          ))}
+        </SettingsSection>
+      )}
+    </>
+  )
+}
+
 /** The enabled routines under Daily, Weekly, Monthly and Custom, each with when it runs. */
-export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undefined }) {
+export function Upcoming({
+  name,
+  jobs,
+  onOpen,
+}: {
+  name: string
+  jobs: unknown[] | undefined
+  /** Opens that routine's page. */
+  onOpen?: (id: string) => void
+}) {
   const groups = useMemo(
     () => routineGroups(cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled)),
     [jobs],
@@ -98,6 +182,7 @@ export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undef
                   typeof job.nextRunAt === "string" ? job.nextRunAt : null,
                 ) || NOT_SET
               }
+              onClick={onOpen ? () => onOpen(job.id) : undefined}
             />
           ))}
         </SettingsSection>

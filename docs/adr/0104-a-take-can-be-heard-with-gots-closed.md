@@ -1,5 +1,7 @@
 # A take can be heard with Gots closed
 
+**Superseded on one point by [ADR 0278](0278-the-bubble-starts-as-specialuse-and-adds-the-microphone-when-visible.md)**: the idle Bubble's foreground service starts as `specialUse` rather than the microphone type, and adds the microphone type only from a visible app or a bubble tap. Everything else here stands.
+
 A take is the host's: the device cuts it into Pieces, uploads each as it closes, and one Confirm
 answers the words. Nothing in that belongs to the composer — but everything that runs it does. The
 recorder is `getUserMedia` plus a `MediaRecorder` in the WebView, its Pieces are uploaded by the

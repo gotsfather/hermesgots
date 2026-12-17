@@ -1,42 +1,32 @@
 /**
- * A coding session, as its thread shows it: the header names its project and branch, and its menu
- * holds Finish; the work beside the thread on a wide screen, behind a strip on a phone (its steps, the
- * files its edits changed, its sub-agents, its pull request and what it made); its mode and pull request
- * above the box; and a plan waiting for a go in the box's place. A session is any of the bot's
- * threads in a project, so this adds to the thread rather than replacing it.
+ * A coding session, as its thread shows it: the header names its project and branch, and its ring
+ * carries the session's progress; its menu holds Finish; the work beside the thread on a wide screen,
+ * behind the header pill on a phone (its steps, the files its edits changed, its sub-agents, its pull
+ * request and what it made); its mode on the box; and a plan waiting for a go in the box's place. A session is any of the bot's threads in a project, so this adds to the thread
+ * rather than replacing it.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   CheckIcon,
-  GitPullRequestIcon,
-  ListChecksIcon,
   MapIcon,
   Trash2Icon,
-  UsersIcon,
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
-import {
-  ModePill,
-  PrPill,
-  SlotCard,
-  WorkAside,
-  WorkSection,
-  type WorkRow,
-} from "@/components/code-parts"
+import { SlotCard, WorkAside, WorkList } from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { ReadOnlyCard } from "@/components/threads-screen"
-import { GREEN_SOFT, GREEN_TEXT, LineDiff } from "@/components/work-marks"
+import type { ThreadProgress } from "@/components/thread-bar"
+import { GREEN_SOFT, GREEN_TEXT } from "@/components/work-marks"
 import { ChangeSheet } from "@/components/change-sheet"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
-import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { prsIn } from "@/lib/project-board"
-import { PROJECT_FEATURES as F, mergeSessionPr } from "@/lib/projects-host"
+import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import {
   branchOf,
   keepWorkspace,
@@ -51,11 +41,11 @@ import {
 import {
   MODE_WORDS,
   changesOf,
-  nextMode,
   planApprovalMessage,
   prLine,
   sessionPr,
-  shortPath,
+  sessionProgress,
+  type ModeControl,
   type SessionClose,
   type SessionMode,
 } from "@/lib/session-work"
@@ -66,9 +56,6 @@ import { cn } from "@/lib/utils"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
 import { usePreviewer } from "@/screens/use-previewer"
-
-/** The design's names for the plugin's modes. */
-const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const
 
 export interface CodeSessionOptions {
   /** The session's chat, once it has one. */
@@ -82,13 +69,12 @@ export interface CodeSessionPlace {
   on: boolean
   /** What its header says, and Finish for its menu while the session is open. */
   header: { title: string; line: string; finish?: () => void } | null
-  /** The phone's strip under the header, which opens the work. */
-  strip: ReactNode
+  /** The header pill's ring, line and dot; null when resolved or with nothing to show. */
+  progress: ThreadProgress | null
   /** The work beside the thread on a tablet or desktop. */
   aside: ReactNode
-  edge: ReactNode
-  /** Inside the box beside +: the session's mode. */
-  tools: ReactNode
+  /** The session's mode, for + badge and + menu switch; absent once resolved. */
+  mode?: ModeControl
   slot: ReactNode
   over: ReactNode
 }
@@ -144,61 +130,32 @@ export function useCodeSession(
   const [sheet, setSheet] = useState<"" | "work" | "finish">("")
   const [file, setFile] = useState("")
   const [busy, setBusy] = useState(false)
+  /** While a mode change is on its way to the host, so the + menu can spin and refuse taps. */
+  const [savingMode, setSavingMode] = useState(false)
   /** The plan set aside with Keep planning, by its file, so a new plan asks again. */
   const [keptPlanning, setKeptPlanning] = useState<string>()
 
   const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
   const done = items.filter((item) => item.status === "completed").length
+  const steps = items.map((item) => ({
+    t: item.content,
+    kind: (item.status === "completed"
+      ? "done"
+      : item.status === "in_progress"
+        ? "doing"
+        : "todo") as "done" | "doing" | "todo",
+  }))
   const changes = changesOf(snap?.turns ?? [])
-  const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
-  const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
+  const helpers = (snap?.thread.agents ?? [])
+    .filter((agent) => agent.status === "running")
+    .map((agent) => agent.goal)
+  const openEdits = (path: string) => {
+    setSheet("")
+    setFile(path)
+  }
   /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
   const threadWork = (
-    <>
-      {items.length > 0 && (
-        <WorkSection
-          name="Steps"
-          note={`${done} of ${items.length}`}
-          noteTone="green"
-          bar={done / items.length}
-          rows={items.map((item): WorkRow => ({
-            t: item.content,
-            kind:
-              item.status === "completed"
-                ? "done"
-                : item.status === "in_progress"
-                  ? "doing"
-                  : "todo",
-          }))}
-        />
-      )}
-      {changes.length > 0 && (
-        <WorkSection
-          name="Changes"
-          note={<LineDiff add={add} rem={rem} />}
-          rows={changes.map((c) => ({
-            t: shortPath(c.path),
-            mono: true,
-            kind: "file" as const,
-            add: c.add,
-            rem: c.rem,
-            label: `Open the edits to ${shortPath(c.path)}`,
-            go: () => {
-              setSheet("")
-              setFile(c.path)
-            },
-          }))}
-        />
-      )}
-      {helpers.length > 0 && (
-        <WorkSection
-          name="Sub-agents"
-          note={`${helpers.length} working`}
-          noteTone="info"
-          rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
-        />
-      )}
-    </>
+    <WorkList steps={steps} changes={changes} helpers={helpers} onOpenChange={openEdits} />
   )
   const changeSheet = file !== "" && (
     <ChangeSheet
@@ -216,14 +173,13 @@ export function useCodeSession(
     return {
       on: false,
       header: null,
-      strip: null,
+      progress: null,
       aside: (
         <WorkAside device={device}>
-          <div className="flex flex-col gap-3">{threadWork}</div>
+          {threadWork}
         </WorkAside>
       ),
-      edge: null,
-      tools: null,
+      mode: undefined,
       slot: null,
       over: <Presence>{changeSheet}</Presence>,
     }
@@ -232,10 +188,9 @@ export function useCodeSession(
     return {
       on: false,
       header: null,
-      strip: null,
+      progress: null,
       aside: null,
-      edge: null,
-      tools: null,
+      mode: undefined,
       slot: null,
       over: null,
     }
@@ -253,7 +208,7 @@ export function useCodeSession(
   const madeFolders = library.value ?? []
   const made = madeFolders.flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
 
-  /** Opens a Made file in the Previewer, beside the other files in its library folder. */
+  /** Opens a Library file in the Previewer, beside the other files in its library folder. */
   const openMade = (path: string) => {
     const folder = madeFolders.find((one) => one.files.some((file) => file.path === path))
     if (!folder) return
@@ -273,7 +228,8 @@ export function useCodeSession(
     tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
 
   const changeMode = async (next: SessionMode) => {
-    if (!host || busy) return false
+    if (!host || busy || savingMode) return false
+    setSavingMode(true)
     setBusy(true)
     try {
       const workspace = has("sessions") ? await setWorkspaceMode(host, session, next) : null
@@ -285,20 +241,7 @@ export function useCodeSession(
       failure(error)
       return false
     } finally {
-      setBusy(false)
-    }
-  }
-
-  const merge = async () => {
-    if (!host || busy || !pr) return
-    setBusy(true)
-    try {
-      await mergeSessionPr(host, session)
-      tell(`Merged #${pr.number}`)
-      prRead.reread()
-    } catch (error) {
-      failure(error)
-    } finally {
+      setSavingMode(false)
       setBusy(false)
     }
   }
@@ -349,88 +292,20 @@ export function useCodeSession(
   }
 
   const prLook = pr && prLine(pr)
-  const strip = phone &&
-    (items.length > 0 || add + rem > 0 || helpers.length > 0 || pr || made.length > 0) && (
-      <button
-        type="button"
-        aria-label="Open the work"
-        onClick={() => setSheet("work")}
-        className="mx-auto mb-2 flex h-11 w-full max-w-[672px] items-center gap-3 rounded-2xl bg-muted px-4 text-sm"
-      >
-        {items.length > 0 && (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-              GREEN_TEXT,
-            )}
-          >
-            <ListChecksIcon aria-hidden className="size-4" />
-            {done} of {items.length}
-          </span>
-        )}
-        {add + rem > 0 && <LineDiff add={add} rem={rem} />}
-        {helpers.length > 0 && (
-          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
-            <UsersIcon aria-hidden className="size-4" />
-            {helpers.length} {helpers.length === 1 ? "sub-agent" : "sub-agents"}
-          </span>
-        )}
-        {pr && (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-              prLook?.tone === "green"
-                ? GREEN_TEXT
-                : prLook?.tone === "danger"
-                  ? "text-destructive-ink"
-                  : "text-muted-foreground",
-            )}
-          >
-            <GitPullRequestIcon aria-hidden className="size-4" />#{pr.number}
-          </span>
-        )}
-        {made.length > 0 && items.length === 0 && (
-          <span className="text-muted-foreground">{made.length} made</span>
-        )}
-      </button>
-    )
 
   const panel = (
-    <div className="flex flex-col gap-3">
-      {threadWork}
-      {pr && prLook && (
-        <WorkSection
-          name="Pull request"
-          note={prLook.words[0].toUpperCase() + prLook.words.slice(1)}
-          noteTone={prLook.tone}
-          rows={[{ t: pr.title || `#${pr.number}`, kind: "file" }]}
-          acts={[
-            ...(has(F.merge) &&
-            pr.state === "open" &&
-            pr.checks !== "failure" &&
-            pr.checks !== "pending"
-              ? [{ t: `Merge #${pr.number}`, dark: true, go: () => void merge() }]
-              : []),
-            ...(pr.url ? [{ t: "Open on GitHub", go: () => openLink(pr.url!) }] : []),
-          ]}
-        />
-      )}
-      {made.length > 0 && (
-        <WorkSection
-          name="Made"
-          note={String(made.length)}
-          rows={made.slice(0, 8).map((file) => ({
-            t: file.name,
-            kind: "file" as const,
-            label: `Open ${file.name}`,
-            go: () => {
-              setSheet("")
-              openMade(file.path)
-            },
-          }))}
-        />
-      )}
-    </div>
+    <WorkList
+      prs={prs}
+      steps={steps}
+      changes={changes}
+      helpers={helpers}
+      made={made.map((file) => ({ name: file.name, path: file.path }))}
+      onOpenChange={openEdits}
+      onOpenMade={(file) => {
+        setSheet("")
+        if (file.path) openMade(file.path)
+      }}
+    />
   )
 
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
@@ -442,29 +317,18 @@ export function useCodeSession(
     made.length > 0
   const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
 
-  // The mode sits in the box beside +; the pull request, on a wide screen, on the box's edge.
-  const tools = !resolved && (
-    <ModePill
-      inBox
-      mode={PILL_MODE[mode]}
-      onClick={() => {
-        const next = nextMode(mode)
-        void changeMode(next).then((took) => took && tell(`Mode: ${MODE_WORDS[next]}`))
-      }}
-    />
-  )
-  const edge = !resolved && pr && prLook && !phone && (
-    <div className="flex items-center gap-2">
-      <PrPill
-        n={pr.number}
-        passed={prLook.tone === "green"}
-        words={prLook.words}
-        tone={prLook.tone}
-        onClick={pr.url ? () => openLink(pr.url!) : undefined}
-      />
-    </div>
-  )
-
+  // The mode sits on the + button as its badge and moves in the + menu.
+  const modeForBox: ModeControl | undefined = !resolved
+    ? {
+        value: mode,
+        saving: savingMode,
+        onChange: async (next) => {
+          const took = await changeMode(next)
+          if (took) tell(`Mode: ${MODE_WORDS[next]}`)
+          return took
+        },
+      }
+    : undefined
   const planFile = typeof row.planFile === "string" ? row.planFile : ""
   const planWaits =
     !resolved && row.planPending === true && !snap?.busy && keptPlanning !== (planFile || "plan")
@@ -477,6 +341,43 @@ export function useCodeSession(
   // A session the host won't take another turn in (its project or a repository went) says why in
   // the box's place, once it's quiet.
   const blocked = typeof row.blocked === "string" && row.blocked && !snap?.busy ? row.blocked : ""
+
+  // The header pill's ring, line and dot, from the same reads the work panel draws.
+  const waiting = Boolean(planWaits || blocked || snap?.thread.waiting)
+  const head = sessionProgress({
+    resolved,
+    busy: Boolean(snap?.busy),
+    items,
+    waiting,
+    prs,
+    work,
+  })
+  const progress: ThreadProgress | null = head && {
+    frac: head.frac,
+    spin: head.spin,
+    line: head.line,
+    lineTone: head.tone,
+    dot: head.dot,
+    label: (() => {
+      const parts = [title.replace(/[.!?]+$/, "").trim()]
+      if (waiting) parts.push("Waiting for you")
+      if (items.length > 0) {
+        parts.push(`${done} of ${items.length} steps done`)
+        if (done < items.length) {
+          const now =
+            items.find((item) => item.status === "in_progress")?.content ??
+            items.find((item) => item.status !== "completed")?.content
+          if (now) parts.push(`Now: ${now}`)
+        }
+      }
+      if (snap?.busy && items.length === 0) parts.push("Working")
+      if (pr && prLook) parts.push(`Pull request ${pr.number}, ${prLook.words}`)
+      parts.push("Open the work")
+      return `${parts.filter(Boolean).join(". ")}.`
+    })(),
+    open: () => setSheet("work"),
+  }
+
   const slot = blocked ? (
     <ReadOnlyCard reason={blocked} />
   ) : (
@@ -508,7 +409,14 @@ export function useCodeSession(
       {preview.node}
       <Presence>
         {sheet === "work" && (
-          <PageSheet key="work" title="The work" sub={title} onClose={() => setSheet("")}>
+          <PageSheet
+            key="work"
+            title="The work"
+            sub={where || title}
+            subMono
+            onClose={() => setSheet("")}
+            flush
+          >
             <div className="overflow-y-auto">{panel}</div>
           </PageSheet>
         )}
@@ -545,7 +453,7 @@ export function useCodeSession(
     </>
   )
 
-  return { on: true, header, strip, aside, edge, tools, slot, over }
+  return { on: true, header, progress, aside, mode: modeForBox, slot, over }
 }
 
 function FinishChoice({

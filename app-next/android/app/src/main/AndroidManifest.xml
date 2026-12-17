@@ -37,6 +37,13 @@
                 <data android:scheme="gots" android:host="canvas" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gots" android:host="link" />
+            </intent-filter>
+
             <!-- A tap on an ntfy notification: the ntfy app opens the link the plugin published. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -82,11 +89,33 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- The Bubble: a window over other apps, and the microphone a take needs while it is one. -->
+        <!-- The Bubble: a window over other apps, and the microphone a take needs while it is one.
+             The idle Bubble starts as specialUse, the one type Android lets a boot or background
+             start create; the microphone type is added only while the app or the bubble is visible. -->
         <service
             android:name=".BubbleService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent dictation Bubble shown over the keyboard in any app" />
+        </service>
+
+        <!-- A reboot or app update restores the Bubble when the user left it on. -->
+        <receiver
+            android:name=".BubbleBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Keeps a transcription model download running in the background with a Cancel action. -->
+        <service
+            android:name=".LocalModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Where the words land: the field the app in front has focused, and nothing else. -->
         <service
@@ -171,6 +200,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- The Bubble draws over the app in front, and holds the microphone while it does. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Android's battery exemption keeps the Bubble running when Gots stays in the background. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 </manifest>

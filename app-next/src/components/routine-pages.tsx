@@ -27,9 +27,8 @@ import {
   GREEN_FILL,
   GREEN_SOFT,
   GREEN_TEXT,
-  RunStrip,
+  RunHistory,
   WorkSpinner,
-  type Run,
 } from "./work-marks"
 
 export type Standing = "ok" | "fail" | "running" | "paused"
@@ -56,8 +55,6 @@ export function RoutinePage({
   error,
   last,
   runs,
-  strip,
-  runsLine,
   next,
   skip,
   prompt,
@@ -86,8 +83,6 @@ export function RoutinePage({
   last: { line: string; ok: boolean | null; body: ReactNode; onOpen?: () => void }
   /** Its finished runs, oldest first; the list shows the newest six, and a pick names one by its place here. */
   runs: PageRun[]
-  strip: Run[]
-  runsLine: string
   /** When it runs next; none where the host gives no next run. */
   next?: { clock: string; day: string; soon: string }
   /** Skipping the next run, where it can be; the button stays hidden otherwise. */
@@ -216,26 +211,22 @@ export function RoutinePage({
           {runs.length > 0 && (
             <section aria-label="Runs" className="flex flex-col gap-3">
               <SectionHead name="Runs" dot="bg-foreground/60" />
-              <span className="text-xs text-muted-foreground">{runsLine}</span>
-              <RunStrip
-                runs={strip}
-                label={runsLine}
+              <RunHistory
+                runs={runs.map((run) => (run.ok ? "ok" : "fail"))}
                 height={24}
-                onPick={(i) => {
-                  // The strip's places end at the newest run, as the list does.
-                  const k = runs.length - strip.length + i
-                  if (k >= 0) onOpenRun(k)
-                }}
+                onPick={onOpenRun}
               />
               {days.map((d) => (
-                <div key={d.label} className="flex flex-col">
-                  <span className="text-xs font-semibold text-muted-foreground">{d.label}</span>
+                <div key={d.label} className="flex flex-col gap-0.5">
+                  <span className="px-3 text-xs font-semibold text-muted-foreground">
+                    {d.label}
+                  </span>
                   {d.rows.map(({ i, run }) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => onOpenRun(i)}
-                      className="flex h-11 items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-accent"
+                      className="flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
                     >
                       <span
                         aria-hidden
@@ -360,8 +351,8 @@ export function RoutinePage({
   )
 }
 
-/** One run, read back: what it was asked, the tools it used, and what it said or the error. */
-export function RunSheet({
+/** One run, read back as a page of its own: what it was asked, the tools it used, and what it said or the error. */
+export function RunPage({
   title,
   sub,
   prompt,
@@ -371,7 +362,7 @@ export function RunSheet({
   failed,
   bot,
   reading,
-  onClose,
+  onBack,
 }: {
   title: string
   sub?: string
@@ -384,33 +375,46 @@ export function RunSheet({
   bot: string
   /** The run's transcript is still on its way, or couldn't be read: the words to show for now. */
   reading?: string
-  onClose: () => void
+  onBack: () => void
 }) {
+  const device = useDevice()
+  const phone = device === "phone"
   return (
-    <PageSheet title={title} sub={sub} onClose={onClose}>
-      {prompt && (
-        <p className="max-w-[90%] self-end rounded-[22px] bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">
-          {prompt}
-        </p>
-      )}
-      {reading && <p className="text-sm text-muted-foreground">{reading}</p>}
-      {tools.length > 0 && (
-        <div className="flex flex-col">
-          {tools.map((t, i) => (
-            <ToolLine key={i} tool={t} failed={failed && i === tools.length - 1} />
-          ))}
+    <div className="flex flex-col">
+      <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+        <BackButton to={title} onClick={onBack} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-semibold">{title}</span>
+          {sub && <span className="block truncate text-sm text-muted-foreground">{sub}</span>}
+        </span>
+      </header>
+      <div className={cn(phone ? "p-4" : "px-7 py-5")}>
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+          {prompt && (
+            <p className="max-w-[90%] self-end rounded-[22px] bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">
+              {prompt}
+            </p>
+          )}
+          {reading && <p className="text-sm text-muted-foreground">{reading}</p>}
+          {tools.length > 0 && (
+            <div className="flex flex-col">
+              {tools.map((t, i) => (
+                <ToolLine key={i} tool={t} failed={failed && i === tools.length - 1} />
+              ))}
+            </div>
+          )}
+          {!failed && said && <div className="leading-relaxed">{said}</div>}
+          {failed && (
+            <p className="rounded-2xl bg-destructive/8 px-3 py-2.5 font-mono text-[13px] break-words text-destructive-ink">
+              {error ?? "The run stopped with an error."}
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            A run can’t be continued. To follow up, ask {bot} in a chat.
+          </p>
         </div>
-      )}
-      {!failed && said && <div className="leading-relaxed">{said}</div>}
-      {failed && (
-        <p className="rounded-2xl bg-destructive/8 px-3 py-2.5 font-mono text-[13px] break-words text-destructive-ink">
-          {error ?? "The run stopped with an error."}
-        </p>
-      )}
-      <p className="text-sm text-muted-foreground">
-        A run can’t be continued. To follow up, ask {bot} in a chat.
-      </p>
-    </PageSheet>
+      </div>
+    </div>
   )
 }
 
@@ -493,13 +497,15 @@ export function FormSheet({
             {f.prompt.length} / 5000
           </span>
         </span>
-        <textarea
-          rows={4}
-          maxLength={5000}
-          value={f.prompt}
-          onChange={(e) => set({ prompt: e.target.value })}
-          className="w-full rounded-2xl bg-muted px-4 py-3 text-base ring-1 ring-transparent outline-none focus:ring-ring"
-        />
+        <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-transparent focus-within:ring-ring">
+          <textarea
+            rows={8}
+            maxLength={5000}
+            value={f.prompt}
+            onChange={(e) => set({ prompt: e.target.value })}
+            className="block w-full resize-none bg-transparent px-4 py-3 text-base outline-none"
+          />
+        </div>
       </label>
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium">When</span>

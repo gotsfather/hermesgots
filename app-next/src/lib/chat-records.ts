@@ -232,10 +232,14 @@ export interface Message {
   hermesRowId?: number
   /**
    * A routine's message: the bot said it while working, not in a turn of this chat (ADR 0081). The
-   * fold sets it from the row's display kind, and the chip it carries is drawn only where the host's
-   * `sessions/{id}/routines` names the run behind it.
+   * fold sets it from the row's display kind or its cron wrapper, and the line above it names the
+   * routine and opens its run.
    */
   routine?: boolean
+  /** The routine's name, from the cron wrapper the host wrote. */
+  routineName?: string
+  /** The cron job behind a routine's message, from the same wrapper. */
+  routineJobId?: string
   /**
    * When that row was written, on the host's clock. A compaction re-emits the carried tail under fresh
    * row ids with their times untouched, so this, not the row id, is what identifies a turn the device

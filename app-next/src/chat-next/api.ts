@@ -756,11 +756,16 @@ export async function followRun(
   onEvent: (event: RunEvent) => void,
   signal?: AbortSignal,
   idleMs = RUN_STREAM_IDLE_MS,
+  lastSeq?: number,
 ) {
-  const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events`, {
-    headers: headers(connection),
-    signal,
-  })
+  const query = lastSeq === undefined ? "" : `?last_seq=${lastSeq}`
+  const response = await ask(
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events${query}`,
+    {
+      headers: headers(connection),
+      signal,
+    },
+  )
   await goneRun(response, runId)
   ensure(response)
   if (!response.body) throw new Error("The host sent no stream.")

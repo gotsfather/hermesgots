@@ -1,0 +1,131 @@
+package dev.hermesgots
+
+/**
+ * The models Settings › Dictation offers: the Fluid Speech Pro sets that hear a take (f16 for the
+ * GPU and NPU, i8 for the CPU) and the Smart cleanup model that tidies the words. Each carries its
+ * files, sizes and SHA-256 checksums, the repository each downloads from and which set a phone
+ * should download. No Android imports, so the JVM unit tests pin the catalogue without a device.
+ */
+object LocalSttModels {
+    const val REPO = "litert-community/fluid-speech-pro"
+    const val SMART_REPO = "litert-community/Qwen3.5-0.8B"
+    const val REVISION = "main"
+    const val SMART_ID = "smart"
+
+    data class SttFile(
+        val name: String,
+        val bytes: Long,
+        val sha256: String,
+        val repo: String = REPO,
+    )
+
+    data class SttModel(
+        val id: String,
+        /** "speech" hears the take; "cleanup" tidies the words it heard. */
+        val kind: String,
+        val title: String,
+        val detail: String,
+        val sizeLabel: String,
+        val files: List<SttFile>,
+        val encoders: List<String>,
+    )
+
+    /** Under this much RAM the phone gets the CPU set. */
+    const val LITE_UNDER_BYTES = 8L * 1024 * 1024 * 1024
+
+    private const val TOKENIZER = "tokenizer.json"
+    private const val DECODER = "fluid_speech_pro_decoder_i8.tflite"
+
+    private val MEL = listOf(
+        SttFile("fluid_speech_pro_mel_20s.tflite", 2_252_068L, "7684c1444fd4d1dfd6bf51c33d9548312fd2322ead7bcfd269ee3218f45ba28a"),
+    )
+
+    private val ENCODERS_I8 = listOf(
+        SttFile("fluid_speech_pro_encoder_20s_i8.tflite", 640_882_528L, "4706e10d44c457ad0135e3ac42f73371cea72aeb9fa4122da36ca664f299adcd"),
+    )
+
+    private val ENCODERS_F16 = listOf(
+        SttFile("fluid_speech_pro_encoder_20s_f16.tflite", 1_219_256_704L, "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc"),
+    )
+
+    private val TOKENIZER_FILE = SttFile(
+        TOKENIZER,
+        1_159_960L,
+        "45a7f44c5e012cfd09e72b333274370ba7785740d27fb1486364e0bb7bbf8b1a",
+    )
+    private val DECODER_FILE = SttFile(
+        DECODER,
+        17_866_768L,
+        "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
+    )
+
+    /** Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+    private val SMART_FILE = SttFile(
+        "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+        486_539_264L,
+        "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+        SMART_REPO,
+    )
+
+    val MODELS: List<SttModel> = listOf(
+        SttModel(
+            id = "full",
+            kind = "speech",
+            title = "Fluid Speech Pro",
+            detail = "Slower, more accurate transcription",
+            sizeLabel = "1.2 GB",
+            files = MEL + ENCODERS_F16 + listOf(DECODER_FILE, TOKENIZER_FILE),
+            encoders = ENCODERS_F16.map { it.name },
+        ),
+        SttModel(
+            id = "lite",
+            kind = "speech",
+            title = "Fluid Speech Pro Lite",
+            detail = "Faster, good for everyday use",
+            sizeLabel = "0.7 GB",
+            files = MEL + ENCODERS_I8 + listOf(DECODER_FILE, TOKENIZER_FILE),
+            encoders = ENCODERS_I8.map { it.name },
+        ),
+        SttModel(
+            id = SMART_ID,
+            kind = "cleanup",
+            title = "Smart",
+            detail = "Cleans up filler words and punctuation.",
+            sizeLabel = "0.5 GB",
+            files = listOf(SMART_FILE),
+            encoders = emptyList(),
+        ),
+    )
+
+    /** The transcription models, in the order the picker lists them. */
+    val SPEECH_MODELS: List<SttModel> = MODELS.filter { it.kind == "speech" }
+
+    /** The `f16` set runs on GPU/NPU and the `i8` set on the CPU. */
+    val isGpu: (SttModel) -> Boolean = { it.id == "full" }
+
+    fun model(id: String?): SttModel? = MODELS.firstOrNull { it.id == id }
+
+    fun recommendedId(totalMemoryBytes: Long): String =
+        if (totalMemoryBytes > 0 && totalMemoryBytes < LITE_UNDER_BYTES) "lite" else "full"
+
+    fun totalBytes(model: SttModel): Long = model.files.sumOf { it.bytes }
+
+    fun url(file: SttFile): String {
+        val encoded = java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20")
+        return "https://huggingface.co/${file.repo}/resolve/$REVISION/$encoded"
+    }
+
+    data class ModelStatus(
+        val id: String,
+        val phase: String,
+        val progress: Int? = null,
+        val error: String? = null,
+    )
+
+    data class ModelsState(
+        val recommended: String,
+        val selected: String?,
+        val models: List<ModelStatus>,
+        val cleanup: String,
+    )
+}

@@ -13,7 +13,7 @@ const LENGTH = 176
 
 export function HoldRing({
   holding,
-  size = 60,
+  size = 75,
   className,
 }: {
   holding: boolean

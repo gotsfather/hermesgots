@@ -33,7 +33,11 @@ export function kindOf(chat: Conversation): Thread["kind"] {
   return chat.room ? "room" : chat.projectId ? "session" : "chat"
 }
 
-/** The title a row shows: the reader's, else Hermes's, else today's app's placeholder. */
+/**
+ * The title a row shows: the reader's, else Hermes's, else today's app's placeholder. Hermes's title
+ * is written onto the synced `title`; `hermesTitle` is the local field an older build kept, read
+ * here so a row already drawn with it keeps its name until the next pass lands it.
+ */
 export function titleOf(chat: Conversation) {
   if (chat.titleEdited || chat.title !== NEW_CHAT_TITLE) return chat.title || NEW_CHAT_TITLE
   return (chat.hermesTitle as string | undefined) || NEW_CHAT_TITLE
