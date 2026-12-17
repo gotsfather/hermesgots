@@ -560,6 +560,8 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       "the Local Transcription switch sits above the Bot row",
     )
     assert.match(words, /Transcribe your recordings locally\./)
+    assert.ok(document.querySelector(".bc"), "the card header wears the bot's coin while local is off")
+    assert.equal(document.querySelector("svg.lucide-audio-waveform"), null)
     const botRow = document.querySelector('button[aria-label^="Bot, "]')
     assert.ok(botRow)
     assert.equal(
@@ -598,6 +600,11 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       'button[aria-label="Model, Not selected. Change model"]',
     )
     assert.ok(modelRow)
+    assert.equal(document.querySelector(".bc"), null, "the header's bot coin is gone while local is on")
+    assert.ok(
+      document.querySelector("svg.lucide-audio-waveform"),
+      "the card header wears the neutral waveform while local transcription is on",
+    )
     const withRow = document.body.textContent ?? ""
     assert.ok(
       withRow.indexOf("Local Transcription") < withRow.indexOf("Model"),
