@@ -77,3 +77,47 @@ test("the motion tokens are the M3 easing and duration values", () => {
   }
   assert.ok(!css.includes("--ease-glide"), "the old glide curve is gone")
 })
+
+test("Roster expands from the face and keeps its 200ms stagger", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const block = (selector: string) => {
+    const start = css.indexOf(selector)
+    assert.notEqual(start, -1, `${selector} is missing`)
+    let depth = 0
+    for (let i = css.indexOf("{", start); i < css.length; i++) {
+      if (css[i] === "{") depth++
+      else if (css[i] === "}" && --depth === 0) return css.slice(start, i + 1)
+    }
+    assert.fail(`${selector} has no closing brace`)
+  }
+  const grow = block("@keyframes m-grow")
+  const shrink = block("@keyframes m-shrink")
+  assert.ok(!/\bscale\w*\b/.test(grow), "Roster grows without scaling")
+  assert.ok(!/\bscale\w*\b/.test(shrink), "Roster shrinks without scaling")
+  assert.ok(grow.includes("clip-path"), "Roster expands along y from the face")
+  assert.ok(shrink.includes("clip-path"), "Roster collapses along y back to the face")
+  const roster = block(".m-roster {")
+  assert.ok(roster.includes("transform-origin: top center"), "Roster expands from the face")
+  assert.match(
+    roster,
+    /animation:\s*m-grow\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
+    "Roster keeps its 200ms enter duration and decelerate ease",
+  )
+  const row = block(".m-roster-row {")
+  assert.match(
+    row,
+    /animation:\s*m-row-in\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
+    "Roster rows keep the enter duration and decelerate ease",
+  )
+  assert.match(
+    row,
+    /animation-delay:\s*calc\(var\(--i,\s*0\)\s*\*\s*24ms\)/,
+    "Roster rows stay 24ms apart",
+  )
+  const closing = block("[data-closing] .m-roster,\n[data-closing].m-roster {")
+  assert.match(
+    closing,
+    /animation:\s*m-shrink\s+var\(--dur-short4\)\s+var\(--ease-emphasized-accelerate\)/,
+    "Roster leaves on the M3 exit duration and accelerate ease",
+  )
+})

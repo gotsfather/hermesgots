@@ -75,11 +75,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion and touch
 
-- Ring: 450 ms, linear. Roster grows from the face in 200 ms; rows follow 24 ms apart.
+- Ring: 450 ms, linear. Roster expands from the face in 200 ms; rows follow 24 ms apart.
 - The row under a sliding finger scales to 102% in 140 ms.
 - A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
 - After a switch the screen cross-fades. The face in the header already shows the new bot, so no note.
-- Reduced motion: a brief 100 ms fade in place of the ring sweep and grow; faces stay still.
+- Reduced motion: a brief 100 ms fade in place of the ring sweep and expand; faces stay still.
 
 ### Edge cases
 

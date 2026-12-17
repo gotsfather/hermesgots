@@ -691,16 +691,26 @@
     transform: translateX(100%);
   }
 }
+/* Roster expands along y from the face. Negative insets keep its notch and shadow outside the
+ * clip, so the clip never cuts them off. */
 @keyframes m-grow {
   from {
     opacity: 0;
-    transform: scale(0.9);
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-3rem);
   }
 }
 @keyframes m-shrink {
+  from {
+    opacity: 1;
+    clip-path: inset(-3rem);
+  }
   to {
     opacity: 0;
-    transform: scale(0.94);
+    clip-path: inset(-3rem -3rem 100% -3rem);
   }
 }
 @keyframes m-row-in {
