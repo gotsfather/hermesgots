@@ -197,6 +197,36 @@ test("all done steps fold as All N done, and a list with no pull request omits t
   })
 })
 
+test("every pending step is listed after the fold, not only the next one", async () => {
+  const steps = [
+    { t: "One", kind: "done" as const },
+    { t: "Two", kind: "doing" as const },
+    { t: "Three", kind: "todo" as const },
+    { t: "Four", kind: "todo" as const },
+    { t: "Five", kind: "todo" as const },
+    { t: "Six", kind: "todo" as const },
+  ]
+  await mount(<WorkList steps={steps} />, async () => {
+    const section = find('section[aria-label="Steps"]')
+    assert.match(section?.textContent ?? "", /1 of 6/)
+    const rows = [...document.querySelectorAll('section[aria-label="Steps"] li')].map(
+      (li) => li.textContent?.trim() ?? "",
+    )
+    assert.deepEqual(rows, ["1 done", "Two", "Three", "Four", "Five", "Six"])
+    assert.equal(
+      section?.querySelectorAll(".bg-primary\\/12").length,
+      1,
+      "only the step in progress is highlighted",
+    )
+  })
+  await mount(<WorkList steps={steps.slice(0, 1).concat(steps.slice(2))} />, async () => {
+    const rows = [...document.querySelectorAll('section[aria-label="Steps"] li')].map(
+      (li) => li.textContent?.trim() ?? "",
+    )
+    assert.deepEqual(rows, ["1 done", "Three", "Four", "Five", "Six"])
+  })
+})
+
 test("finished pull requests show whole when none is live, and closed ones fold beside live ones", async () => {
   await mount(
     <WorkList prs={[pr(212, "open", { checks: "success" }), pr(209, "closed"), pr(205, "merged")]} />,

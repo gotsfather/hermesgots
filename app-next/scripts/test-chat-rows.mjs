@@ -388,6 +388,80 @@ const call = (id, name, args, result) => ({
     : { result: typeof result === "string" ? result : JSON.stringify(result) }),
 })
 
+test("todo calls draw no step of their own; the list lives in the work panel", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Plan the move",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "todo_list",
+                { todos: [{ id: "1", content: "Pack", status: "in_progress" }] },
+                { revision: 1, todos: [{ id: "1", content: "Pack", status: "in_progress" }] },
+              ),
+              call("2", "terminal", { command: "ls" }, { output: "ok", exit_code: 0 }),
+              call(
+                "3",
+                "tool_call",
+                { calls: [{ name: "todo_list", arguments: "{}" }] },
+                { revision: 2, todos: [] },
+              ),
+              call(
+                "4",
+                "tool_call",
+                { calls: [{ name: "todo_list", arguments: "{}" }, { name: "todo", arguments: "{}" }] },
+                { revision: 3, todos: [] },
+              ),
+            ],
+          },
+          { kind: "text", text: "On it." },
+        ],
+      }),
+    ],
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.deepEqual(
+    work?.steps.map((step) => step.kind),
+    ["command"],
+    "only the command draws",
+  )
+  assert.equal(work?.title, "Ran a command")
+  assert.equal(work?.sub, "1 step")
+})
+
+test("a stretch of only todo calls leaves no work block", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Plan it",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "todo_list",
+                { todos: [] },
+                { revision: 1, todos: [] },
+              ),
+            ],
+          },
+          { kind: "text", text: "Planned." },
+        ],
+      }),
+    ],
+  })
+  assert.equal(
+    rows.some((row) => row.k === "work"),
+    false,
+  )
+  assert.equal(rows.at(-1)?.t, "Planned.")
+})
+
 test("thinking and calls between the bot's words are one block; words end it", () => {
   const rows = chatRows({
     turns: [

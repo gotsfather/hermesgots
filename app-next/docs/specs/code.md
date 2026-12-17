@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded, changed files by name with a format icon, sub-agents and Library.
+  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded and every remaining step listed, changed files by name with a format icon, sub-agents and Library.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -83,7 +83,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: + with the session's mode badge and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, with room above and below it; when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place, finished pull requests fold when a live one sits beside them, every step row shares the same horizontal padding so its icon stays lined up, rows stack 2px apart so a hovered row and the step in progress never meet, the step in progress is highlighted, and changed files show a format icon, their file name and the line counts, sorted by name, with the full path as the hover tooltip.
+- Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place and every remaining step is listed below, with the step in progress highlighted; finished pull requests fold when a live one sits beside them; every step row shares the same horizontal padding so its icon stays lined up; rows stack 2px apart so a hovered row and the step in progress never meet; and changed files show a format icon, their file name and the line counts, sorted by name, with the full path as the hover tooltip.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
