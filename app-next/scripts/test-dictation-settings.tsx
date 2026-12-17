@@ -42,6 +42,10 @@ function fakeBridge(initial: BubbleState) {
   const bridge: BubbleBridge = {
     available: () => true,
     state: async () => ({ ...state }),
+    setLocalTranscription: async (on: boolean) => {
+      calls.push(`local:${on}`)
+      state.localTranscription = on
+    },
     requestMicrophone: async () => {
       calls.push("requestMicrophone")
       return state.microphone
@@ -91,6 +95,7 @@ const switchOf = () => document.querySelector('[role="switch"][aria-label="Bubbl
 test("off shows the Bubble card and the three grants, each Allowed or Not yet", async () => {
   const { bridge } = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -112,6 +117,7 @@ test("off shows the Bubble card and the three grants, each Allowed or Not yet", 
 test("turning on walks the missing grants one at a time, skips allowed ones, and starts", async () => {
   const fake = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -158,6 +164,7 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
 test("a press on the switch while walking the grants puts the walk away", async () => {
   const fake = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -175,6 +182,7 @@ test("a press on the switch while walking the grants puts the walk away", async 
 test("one return seen twice starts the Bubble once", async () => {
   const fake = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -199,6 +207,7 @@ test("one return seen twice starts the Bubble once", async () => {
 test("a grant still missing after coming back stays on its step and starts nothing", async () => {
   const fake = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -217,6 +226,7 @@ test("a grant still missing after coming back stays on its step and starts nothi
 test("Not now leaves the Bubble off and the grants list back", async () => {
   const fake = fakeBridge({
     enabled: false,
+    localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
@@ -233,6 +243,7 @@ test("Not now leaves the Bubble off and the grants list back", async () => {
 test("turning off keeps each grant Allowed, and the card has no History row", async () => {
   const fake = fakeBridge({
     enabled: true,
+    localTranscription: false,
     microphone: true,
     overlay: true,
     accessibility: true,
@@ -528,3 +539,98 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
     assert.deepEqual(opened, ["dictation"])
   })
 })
+
+test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot row has no coin", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: true,
+  })
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(
+      () => Boolean(document.body.textContent?.includes("Hears your recordings")),
+      "the on card draws",
+    )
+    const words = document.body.textContent ?? ""
+    assert.ok(
+      words.indexOf("Local Transcription") < words.indexOf("Hears your recordings"),
+      "the Local Transcription switch sits above the Bot row",
+    )
+    assert.match(words, /Transcribe your recordings locally\./)
+    const botRow = document.querySelector('button[aria-label^="Bot, "]')
+    assert.ok(botRow)
+    assert.equal(botRow.querySelectorAll("svg").length, 1, "the Bot row carries only its chevron, no coin")
+    assert.equal(botRow.querySelector(".bc, .bc-body"), null, "no coin on the Bot row")
+    const localSwitch = document.querySelector(
+      '[role="switch"][aria-label="Local Transcription"]',
+    )
+    assert.equal(localSwitch?.getAttribute("aria-checked"), "false")
+    await click(localSwitch)
+    await until(() => Boolean(fake.calls.includes("local:true")), "the switch writes the phone")
+    await until(
+      () => Boolean(document.body.textContent?.includes("Cleans up your recording.")),
+      "the Bot subtext changes when local transcription is on",
+    )
+    assert.equal(
+      document.body.textContent?.includes("Hears your recordings"),
+      false,
+      "only one Bot subtext is drawn",
+    )
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]')?.getAttribute(
+        "aria-checked",
+      ),
+      "true",
+    )
+  })
+})
+
+test("changing the bot picks it without a toast", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    if (url.endsWith("/info"))
+      return json({ dictation: { ready: true, model: "whisper-large-v3" } })
+    if (url.endsWith("/speech")) return json({ speech: { model: "whisper-large-v3" } })
+    return json({}, 404)
+  }) as typeof fetch
+  const fake = fakeBridge({
+    enabled: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: true,
+  })
+  await db.profiles.bulkPut([
+    bot("p1", "Hermes", "home.example", 1),
+    bot("p2", "Scout", "work.example", 2),
+  ])
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(
+      () => Boolean(document.body.textContent?.includes("Hears your recordings")),
+      "the on card draws",
+    )
+    await click(document.querySelector('button[aria-label^="Bot, "]'))
+    const sheet = document.querySelector('[role="dialog"][aria-label="Bot for the Bubble"]')
+    assert.ok(sheet)
+    const scout = [...sheet.querySelectorAll("button")].find((one) =>
+      one.textContent?.includes("Scout"),
+    )
+    assert.ok(scout)
+    await click(scout)
+    await until(() => fake.calls.includes("setBot:p2"), "the bot is picked")
+    assert.equal(
+      document.body.textContent?.includes("Bubble uses Scout"),
+      false,
+      "changing the bot shows no toast",
+    )
+  })
+})
+

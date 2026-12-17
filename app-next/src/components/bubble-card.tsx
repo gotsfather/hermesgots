@@ -44,6 +44,7 @@ export interface BubbleCardProps {
   asking?: BubbleGrant | null
   busy?: boolean
   onToggle: (on: boolean) => void
+  onLocalTranscription: (on: boolean) => void
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
@@ -57,6 +58,7 @@ export function BubbleCard({
   asking = null,
   busy = false,
   onToggle,
+  onLocalTranscription,
   onGrant,
   onNotNow,
   onPickBot,
@@ -102,6 +104,33 @@ export function BubbleCard({
             aria-hidden
             className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
             style={{ left: lit ? 24 : 4 }}
+          />
+        </button>
+      </div>
+
+      <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px]">Local Transcription</span>
+          <span className="text-[13px] leading-[1.4] text-muted-foreground">
+            Transcribe your recordings locally.
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={state.localTranscription}
+          aria-label="Local Transcription"
+          disabled={busy}
+          onClick={() => onLocalTranscription(!state.localTranscription)}
+          className={cn(
+            "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
+            state.localTranscription ? "bg-success-ink" : "bg-border",
+          )}
+        >
+          <span
+            aria-hidden
+            className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+            style={{ left: state.localTranscription ? 24 : 4 }}
           />
         </button>
       </div>
@@ -186,10 +215,11 @@ export function BubbleCard({
             onClick={onPickBot}
             className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
           >
-            <BotCoin face={bot.face} label={bot.name} state="ready" size={32} still />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-[15px]">Bot</span>
-              <span className="text-[13px] text-muted-foreground">Hears your recordings</span>
+              <span className="text-[13px] text-muted-foreground">
+                {state.localTranscription ? "Cleans up your recording." : "Hears your recordings"}
+              </span>
             </span>
             <span className="text-[15px] text-muted-foreground">{bot.name}</span>
             <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />

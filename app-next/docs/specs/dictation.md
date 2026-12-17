@@ -27,9 +27,13 @@ unlike its line here fails the tests.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 3 of 3”, what the grant is for, and Open beside Not now.
 - **On** · `on` · Works today
-  The ready coin, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
+  The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
+- **Local Transcription** · `local` · New in the app
+  Local Transcription switched on, the Bot row saying “Cleans up your recording.”, and the model card showing the recommended model downloaded with Delete and Choose model.
+- **Transcription model** · `models` · New in the app
+  The model sheet: Fluid Speech Pro marked recommended for this phone, Fluid Speech Pro Lite downloaded and chosen, each with its size.
 
 ## Rules
 
@@ -39,8 +43,19 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open). Not now leaves the Bubble off.
-- On shows the Bot row (a 32 px coin, “Bot”, “Hears your recordings”, the bot's name) and the line:
-  “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
+- On shows the Local Transcription switch under the Bubble header and above the Bot row: Title
+  “Local Transcription”, Subtext “Transcribe your recordings locally.” When it is on, the Bot row's
+  subtext is “Cleans up your recording.” and otherwise “Hears your recordings”. The Bot row carries
+  no coin (the coin is in the card's header), and changing the bot shows no toast. The line below
+  the Bot row reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the
+  notification.”
+- Under the Bubble card and above History sits the Transcription model card: the phone's selected
+  model (recommended on older phones), a Recommended chip when it is this phone's recommended
+  model, a status pill (Downloaded, Not downloaded, Downloading N%, Download failed), a Download or
+  Delete button, and a Choose model row that opens the model sheet. Fluid Speech Pro (Full, 3.7 GB)
+  runs on the GPU or NPU and is recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) runs on
+  the CPU and is recommended under 8 GB. The sheet says “This phone only. Downloads happen over
+  Wi-Fi.” and draws each model with its size, Downloaded when it is, and a tick on the chosen one.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

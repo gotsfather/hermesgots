@@ -16,6 +16,8 @@ import {
 import { Presence } from "@/components/presence"
 import { hostLabel } from "@/lib/bots"
 import { readBubbleSpeechLine } from "@/lib/bubble"
+import { LocalModelSettings } from "@/components/local-model-settings"
+import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
@@ -64,11 +66,18 @@ function pickHosts(bots: Profile[], lines: Record<string, string>): BubblePickHo
   return [...byHost].map(([name, list]) => ({ name, bots: list }))
 }
 
-export function DictationSection({ bridge = liveBubbleBridge }: { bridge?: BubbleBridge } = {}) {
+export function DictationSection({
+  bridge = liveBubbleBridge,
+  modelBridge = liveLocalModelBridge,
+}: {
+  bridge?: BubbleBridge
+  modelBridge?: LocalModelBridge
+} = {}) {
   if (!bridge.available()) return null
   return (
     <div className="flex flex-col gap-5">
       <BubbleSettings bridge={bridge} />
+      <LocalModelSettings bridge={modelBridge} />
       <DictationHistory />
     </div>
   )
@@ -207,7 +216,11 @@ export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleB
     setPicking(false)
     if (picked.id === bubbleBot?.id) return
     await bridge.setBot(picked.id)
-    tell(`Bubble uses ${picked.name}`)
+  }
+
+  const local = async (on: boolean) => {
+    await bridge.setLocalTranscription(on)
+    await refresh()
   }
 
   if (!available || !state) return null
@@ -222,6 +235,7 @@ export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleB
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
+        onLocalTranscription={(on) => void local(on)}
         onGrant={(one) => void grant(one)}
         onNotNow={() => {
           setAsking(null)

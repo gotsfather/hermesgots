@@ -12,6 +12,7 @@ import {
   openBubbleAccessibility,
   openBubbleOverlay,
   requestBubbleMicrophone,
+  setBubbleLocalTranscription,
 } from "@/lib/bubble"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db } from "@/lib/db"
@@ -20,6 +21,7 @@ import { setBubbleProfile } from "@/lib/device-settings"
 export interface BubbleBridge {
   available: () => boolean
   state: () => Promise<BubbleState | undefined>
+  setLocalTranscription: (on: boolean) => Promise<void>
   requestMicrophone: () => Promise<boolean>
   enable: () => Promise<{ started: boolean; reason?: string }>
   disable: () => Promise<void>
@@ -32,6 +34,7 @@ export interface BubbleBridge {
 export const liveBubbleBridge: BubbleBridge = {
   available: bubbleAvailable,
   state: bubbleState,
+  setLocalTranscription: setBubbleLocalTranscription,
   requestMicrophone: requestBubbleMicrophone,
   enable: enableBubble,
   disable: disableBubble,

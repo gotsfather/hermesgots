@@ -55,3 +55,23 @@ export const Pick: Story = {
     </Screen>
   ),
 }
+
+export const Local: Story = {
+  name: "Local Transcription",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="local" />
+    </Screen>
+  ),
+}
+
+export const Models: Story = {
+  name: "Transcription model",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="models" />
+    </Screen>
+  ),
+}

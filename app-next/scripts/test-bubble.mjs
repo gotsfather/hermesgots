@@ -18,6 +18,45 @@ import {
 } from "../src/lib/bubble-config.ts"
 import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
+import {
+  LITE_UNDER_BYTES,
+  LOCAL_MODELS,
+  localModel,
+  modelBytes,
+  modelDetail,
+  recommendedModelId,
+} from "../src/lib/local-model.ts"
+
+test("older phones recommend the Lite model and newer ones the Full model", () => {
+  assert.equal(recommendedModelId(4 * 1024 ** 3), "lite")
+  assert.equal(recommendedModelId(LITE_UNDER_BYTES - 1), "lite")
+  assert.equal(recommendedModelId(LITE_UNDER_BYTES), "full")
+  assert.equal(recommendedModelId(12 * 1024 ** 3), "full")
+  assert.equal(localModel("lite")?.title, "Fluid Speech Pro Lite")
+  assert.equal(localModel("nope"), undefined)
+  assert.equal(localModel("full")?.sizeLabel, "3.7 GB")
+  assert.equal(localModel("lite")?.sizeLabel, "1.9 GB")
+})
+
+test("each model carries its files, checksums and summed size", () => {
+  for (const model of LOCAL_MODELS) {
+    assert.equal(model.files.length, 8, `${model.id} has mel x3, encoder x3, decoder and tokenizer`)
+    assert.equal(new Set(model.files.map((file) => file.name)).size, 8)
+    for (const file of model.files) {
+      assert.match(file.sha256, /^[0-9a-f]{64}$/)
+      assert.ok(file.bytes > 0)
+    }
+    assert.equal(
+      modelBytes(model),
+      model.files.reduce((sum, file) => sum + file.bytes, 0),
+    )
+  }
+  const lite = localModel("lite")
+  const full = localModel("full")
+  assert.ok(lite && full)
+  assert.equal(modelDetail(lite, true), "1.9 GB · Recommended for this phone")
+  assert.match(modelDetail(full, false), /GPU or NPU/)
+})
 
 test("the three grants are listed in the design's order, each Allowed or Not yet", () => {
   assert.deepEqual([...BUBBLE_GRANTS], ["microphone", "overlay", "accessibility"])
