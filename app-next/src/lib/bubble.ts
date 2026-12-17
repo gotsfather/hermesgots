@@ -1,0 +1,264 @@
+/**
+ * The Bubble: the one bot whose speech-to-text reaches other apps, mirrored to where the phone's
+ * own service can read it, plus the grants that let it run and the takes it kept for History.
+ *
+ * The page is the only side that knows a bot's key, its vocabulary and how a multiplexed host
+ * spells its profile, so every change of selection or connection is written out from here. The
+ * phone keeps the last copy: a service that waited for the page to be alive could not start a take.
+ */
+import { Capacitor, registerPlugin } from "@capacitor/core"
+import { App } from "@capacitor/app"
+import { useLiveQuery } from "dexie-react-hooks"
+import { useEffect } from "react"
+
+import {
+  bubbleBlock,
+  dictationInfoOf,
+  hasBubbleHost,
+  speechLineFromInfo,
+  speechLineOf,
+  type BubbleBlock,
+  type BubbleHostInfo,
+} from "@/lib/bubble-config"
+import type { BubbleState } from "@/lib/bubble-setup"
+import { db, type Profile } from "@/lib/db"
+import { getBubbleProfile, pinBubbleProfile } from "@/lib/device-settings"
+import { postDictation } from "@/lib/dictations-host"
+import type { KeptTake } from "@/lib/dictation-take"
+import { isNative } from "@/lib/platform"
+import { pluginCall, pluginInfo } from "@/lib/plugin-info"
+
+const PLUGIN = "Bubble"
+
+interface BubblePlugin {
+  configure(options: BubbleBlock): Promise<void>
+  clear(): Promise<void>
+  requestMicrophone(): Promise<{ granted: boolean }>
+  enable(): Promise<{ started: boolean; reason?: string }>
+  disable(): Promise<void>
+  state(): Promise<Partial<BubbleState>>
+  takeaways(): Promise<{ kept?: KeptTake[] }>
+  took(options: { ids: string[] }): Promise<void>
+  openOverlay(): Promise<void>
+  openAccessibility(): Promise<void>
+}
+
+const Bubble = registerPlugin<BubblePlugin>(PLUGIN)
+
+/** The Android app only: a browser has no service, no window over other apps and no accessibility. */
+export function bubbleAvailable() {
+  return isNative() && Capacitor.isPluginAvailable(PLUGIN)
+}
+
+/** What the phone says about the Bubble: whether it runs, and each of its three grants. */
+export async function bubbleState(): Promise<BubbleState | undefined> {
+  if (!bubbleAvailable()) return
+  try {
+    const raw = await Bubble.state()
+    return {
+      enabled: raw?.enabled === true,
+      microphone: raw?.microphone === true,
+      overlay: raw?.overlay === true,
+      accessibility: raw?.accessibility === true,
+    }
+  } catch {
+    return
+  }
+}
+
+/** What the bot's host says about dictation: its bound on a Confirm and whether it leaves the host. */
+async function hostInfo(bot: Profile): Promise<BubbleHostInfo | undefined> {
+  if (!hasBubbleHost(bot)) return undefined
+  try {
+    const raw = await pluginCall<unknown>({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, "/info", {
+      signal: AbortSignal.timeout(8_000),
+    })
+    return dictationInfoOf(raw)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Writes the bot a take would be heard by. With no bot this phone can call, the phone is told to
+ * forget the one it held so nothing it shows names a bot that is gone. A failed write is tried
+ * again and then left to the next change rather than swallowing the phone's copy forever.
+ */
+export async function mirrorBubble(profile?: Profile) {
+  if (!bubbleAvailable()) return
+  const bot = profile ?? (await getBubbleProfile())
+  if (!bot || !hasBubbleHost(bot)) return forgetBubble()
+  const info = await hostInfo(bot)
+  const block = bubbleBlock(bot, info)
+  for (const attempt of [1, 2]) {
+    try {
+      await Bubble.configure(block)
+      return
+    } catch (error) {
+      if (attempt === 2) console.debug("[gots] mirroring the Bubble's bot", error)
+    }
+  }
+}
+
+async function forgetBubble() {
+  for (const attempt of [1, 2]) {
+    try {
+      await Bubble.clear()
+      return
+    } catch (error) {
+      if (attempt === 2) console.debug("[gots] withdrawing the Bubble's bot", error)
+    }
+  }
+}
+
+/** The microphone, a runtime grant the phone asks in place and a service cannot start without. */
+export async function requestBubbleMicrophone(): Promise<boolean> {
+  if (!bubbleAvailable()) return false
+  try {
+    return (await Bubble.requestMicrophone())?.granted === true
+  } catch {
+    return false
+  }
+}
+
+export async function enableBubble(): Promise<{ started: boolean; reason?: string }> {
+  if (!bubbleAvailable()) return { started: false, reason: "platform" }
+  try {
+    return await Bubble.enable()
+  } catch (error) {
+    return { started: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export async function disableBubble() {
+  if (!bubbleAvailable()) return
+  await Bubble.disable().catch((error: unknown) =>
+    console.debug("[gots] turning the Bubble off", error),
+  )
+}
+
+async function openScreen(what: string, open: () => Promise<void>): Promise<string | undefined> {
+  try {
+    await open()
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error ?? "")
+    return reason ? `Couldn't open ${what}: ${reason}` : `Couldn't open ${what}`
+  }
+}
+
+/** The phone's own screen for drawing over other apps: the grant is the phone's to give. */
+export async function openBubbleOverlay(): Promise<string | undefined> {
+  if (!bubbleAvailable()) return
+  return openScreen("the draw-over settings", () => Bubble.openOverlay())
+}
+
+/** The phone's own accessibility list, where the Bubble's service is switched on. */
+export async function openBubbleAccessibility(): Promise<string | undefined> {
+  if (!bubbleAvailable()) return
+  return openScreen("the accessibility settings", () => Bubble.openAccessibility())
+}
+
+/** What a bot hears with, as the picker's line: its host's speech settings, else its `info`. */
+export async function readBubbleSpeechLine(bot: Profile): Promise<string> {
+  if (!hasBubbleHost(bot)) return "Dictation off"
+  const host = { baseUrl: bot.baseUrl, apiKey: bot.apiKey }
+  const features = (await pluginInfo(host).catch(() => undefined))?.features
+  if (features?.includes("speech_model")) {
+    try {
+      const raw = await pluginCall<unknown>(host, "/speech", {
+        signal: AbortSignal.timeout(8_000),
+      })
+      return speechLineOf(raw)
+    } catch {
+      // A host that won't answer its speech settings falls through to what `info` says.
+    }
+  }
+  const info = await hostInfo(bot)
+  return info ? speechLineFromInfo(info) : "Dictation off"
+}
+
+/**
+ * Puts back what the phone could not type, and writes each take as a Dictation on its bot's host.
+ * The phone is told only which takes were written, so a failed write is handed over again rather
+ * than lost behind a promise the phone already made; each row keeps the phone's id, so the same
+ * take is one row, not two.
+ */
+export async function collectTakeaways(profiles?: Profile[]) {
+  if (!bubbleAvailable()) return
+  const kept = await Bubble.takeaways()
+    .then((answer) => answer?.kept ?? [])
+    .catch(() => [])
+  if (!kept.length) return
+  const bots = profiles ?? (await db.profiles.toArray())
+  const written: string[] = []
+  for (const take of kept) {
+    const bot = bots.find((one) => one.id === take.profileId)
+    // A take whose bot is gone stays on the phone for when it is back, like any write that failed.
+    if (!bot || !hasBubbleHost(bot)) continue
+    const ok = await postDictation({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, take)
+      .then(() => true)
+      .catch((error: unknown) => {
+        console.debug("[gots] writing a kept take", error)
+        return false
+      })
+    if (ok) written.push(take.id)
+  }
+  if (written.length) await Bubble.took({ ids: written }).catch(() => undefined)
+}
+
+/** Calls back when the app comes back to the screen: a resume, or a tab shown again. */
+export function onAppReturn(listener: () => void) {
+  const shown = () => {
+    if (document.visibilityState === "visible") listener()
+  }
+  document.addEventListener("visibilitychange", shown)
+  let handle: { remove: () => Promise<void> } | undefined
+  if (isNative())
+    void App.addListener("resume", listener).then((one) => {
+      handle = one
+    })
+  return () => {
+    document.removeEventListener("visibilitychange", shown)
+    void handle?.remove()
+  }
+}
+
+/**
+ * Keeps the phone's copy of the Bubble's bot in step, wherever it or its connection moves. Chat
+ * navigation never moves it, so this hangs off the hub rather than off one screen that names it.
+ */
+export function useBubbleMirror() {
+  const active = useLiveQuery(getBubbleProfile, [])
+  const activeId = active?.id
+  useEffect(() => {
+    if (activeId) void pinBubbleProfile(activeId)
+  }, [activeId])
+  const mirror = [
+    active?.id ?? "",
+    active?.baseUrl ?? "",
+    active?.apiKey ?? "",
+    (active?.vocabulary ?? []).join(","),
+    active?.name ?? "",
+    active?.face ? JSON.stringify(active.face) : "",
+  ].join("\u0000")
+  useEffect(() => {
+    void mirrorBubble()
+  }, [mirror])
+}
+
+/**
+ * Drains the phone's kept takes when the app comes back to the screen and when a bot is added to
+ * it: a take kept while Gots was warm is written before the next cold start, not at it.
+ */
+export function useBubbleTakeaways() {
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const ids = (profiles ?? []).map((one) => one.id).join(",")
+  useEffect(() => {
+    if (!ids) return
+    void collectTakeaways()
+  }, [ids])
+  useEffect(() => {
+    if (!ids) return
+    return onAppReturn(() => void collectTakeaways())
+  }, [ids])
+}

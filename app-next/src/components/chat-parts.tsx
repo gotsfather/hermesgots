@@ -23,6 +23,7 @@ import { CoinFace } from "./coin-face"
 import { Markdown } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
+import { Orb, type OrbLook } from "./ui/thinking-orbs"
 
 /** The quiet break below, with its label between two hairlines. */
 function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; slot?: string }) {
@@ -308,11 +309,20 @@ export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
   )
 }
 
-/** Under your message while the bot thinks: its face and one of the app's rotating words. */
-export function StatusLine({ bot, word }: { bot: Bot; word: string }) {
+/** Under your message while the bot thinks: its orb and one of the app's rotating words. */
+export function StatusLine({ look, word }: { look: OrbLook; word: string }) {
+  const named = look.state
+    ? look.variant && look.variant !== "default"
+      ? `${look.state}-${look.variant}`
+      : look.state
+    : "base"
   return (
-    <p role="status" className="flex items-center gap-2 text-sm font-medium text-(--hub-fg)">
-      <CoinFace coin={bot} state="busy" size={24} /> {word}
+    <p
+      role="status"
+      data-look={named}
+      className="flex items-center gap-2 text-sm font-medium text-(--hub-fg)"
+    >
+      <Orb {...look} size={20} className="shrink-0" /> {word}
     </p>
   )
 }
