@@ -51,6 +51,7 @@ import {
   type WorkshopProps,
 } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
+import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { morphFace, slidePage, swapBot, useClosing } from "@/lib/motion"
@@ -197,6 +198,9 @@ function BotHubFor({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
+  useBubbleMirror()
+  useBubbleTakeaways()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Where Roster opens: under the face that opened it, or beside the sidebar that did. */
