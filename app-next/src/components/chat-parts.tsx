@@ -6,23 +6,27 @@
  */
 import {
   ArrowDownIcon,
+  CalendarClockIcon,
   CheckIcon,
   ChevronRightIcon,
   FileIcon,
   LayersIcon,
   XIcon,
 } from "lucide-react"
+import { useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
+import { BlockActions } from "./block-actions"
 import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Markdown } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
+import { Orb, type OrbLook } from "./ui/thinking-orbs"
 
 /** The quiet break below, with its label between two hairlines. */
 function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; slot?: string }) {
@@ -189,6 +193,7 @@ export function BotText({
           .filter(Boolean)
           .join("\n\n")
   const hold = useHold(onHold ? () => onHold(plain) : undefined)
+  const blockId = useId()
   const last = parts.length - 1
   const end = caret ? "caret" : stopped ? "stopped" : undefined
   const endsInMedia = parts.at(-1)?.kind === "media"
@@ -207,12 +212,14 @@ export function BotText({
       )}
       {parts.map((part, at) =>
         part.kind === "text" ? (
-          <Markdown
-            key={`${part.at}-text`}
-            text={part.text}
-            end={at === last ? end : undefined}
-            className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
-          />
+          <div key={`${part.at}-text`} className="flex flex-col gap-1">
+            <Markdown
+              text={part.text}
+              end={at === last ? end : undefined}
+              className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
+            />
+            {caret ? null : <BlockActions id={`${blockId}-${part.at}`} text={part.text} />}
+          </div>
         ) : (
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
@@ -234,6 +241,120 @@ export function BotText({
 }
 
 export type { Step }
+
+export interface RoutineLineData {
+  /** The routine's name. The line is drawn only when a name is known. */
+  name: string
+  /** When the routine ran, already written in the reader's words: `7:00`, `Mon 7:00`, `3 Dec, 7:00`. */
+  when?: string
+  /** The run the line opens, where the ledger names it. */
+  runId?: string
+  /** The routine the line opens when no run is named. */
+  jobId?: string
+  /** Opens the run, else the routine's own page. */
+  onOpen?: () => void
+  /** Drawn pressed for the state sheet; the live button takes the tint from the browser. */
+  pressed?: boolean
+  /** Drawn focused for the state sheet; the live button takes the ring from the keyboard. */
+  focused?: boolean
+}
+
+/**
+ * One routine's line above its answer: the routine's icon and name, when it ran, and an arrow that
+ * opens the run. It keeps the 44px hit height with a pseudo-element around the 32px pill, so the
+ * line stays tight to the words below it. With neither a run nor a routine to open, it is plain
+ * text with no arrow.
+ */
+export function RoutineLine({
+  name,
+  when,
+  runId,
+  jobId,
+  onOpen,
+  pressed,
+  focused,
+}: RoutineLineData) {
+  const hasTarget = Boolean(runId || jobId)
+  const label = `${name}, routine run${when ? ` at ${when}` : ""}. ${runId ? "Open run" : "Open routine"}`
+  const pill = cn(
+    "relative -ml-[10px] inline-flex h-8 max-w-full items-center gap-1.5 rounded-full pr-3 pl-[10px] whitespace-nowrap text-routine-ink",
+    hasTarget &&
+      "outline-none select-none focus-visible:ring-2 focus-visible:ring-routine-ink active:bg-routine-soft",
+    pressed && "bg-routine-soft",
+    focused && "ring-2 ring-routine-ink",
+  )
+  const body = (
+    <>
+      <CalendarClockIcon className="size-[15px] shrink-0" aria-hidden />
+      <span className="min-w-0 truncate text-[13px] leading-none font-semibold">{name}</span>
+      {when && (
+        <span className="shrink-0 text-[13px] leading-none font-medium text-muted-foreground">
+          · {when}
+        </span>
+      )}
+      {hasTarget && (
+        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      )}
+    </>
+  )
+  if (!hasTarget) {
+    return (
+      <span data-slot="routine-line" className={pill}>
+        {body}
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-slot="routine-line"
+      aria-label={label}
+      onClick={onOpen}
+      className={cn(
+        pill,
+        "cursor-pointer after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5",
+      )}
+    >
+      {body}
+    </button>
+  )
+}
+
+/** The bot's words in a routine's answer: its line above them, the words alone for hold and copy. */
+export function RoutineMessage({
+  text,
+  routine,
+  by,
+  caret,
+  stopped,
+  onHold,
+  host,
+  onOpenMedia,
+}: {
+  text: string
+  routine?: RoutineLineData
+  by?: Bot
+  caret?: boolean
+  stopped?: boolean
+  onHold?: (text: string) => void
+  host?: HostConnection
+  onOpenMedia?: (path: string) => void
+}) {
+  return (
+    <div className="flex w-full flex-col items-start gap-[2px]">
+      {routine?.name && <RoutineLine {...routine} />}
+      <BotText
+        text={text}
+        by={by}
+        caret={caret}
+        stopped={stopped}
+        onHold={onHold}
+        host={host}
+        onOpenMedia={onOpenMedia}
+      />
+    </div>
+  )
+}
 
 export { WorkRow } from "./work-row"
 
@@ -308,11 +429,20 @@ export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
   )
 }
 
-/** Under your message while the bot thinks: its face and one of the app's rotating words. */
-export function StatusLine({ bot, word }: { bot: Bot; word: string }) {
+/** Under your message while the bot thinks: its orb and one of the app's rotating words. */
+export function StatusLine({ look, word }: { look: OrbLook; word: string }) {
+  const named = look.state
+    ? look.variant && look.variant !== "default"
+      ? `${look.state}-${look.variant}`
+      : look.state
+    : "base"
   return (
-    <p role="status" className="flex items-center gap-2 text-sm font-medium text-(--hub-fg)">
-      <CoinFace coin={bot} state="busy" size={24} /> {word}
+    <p
+      role="status"
+      data-look={named}
+      className="flex items-center gap-2 text-sm font-medium text-(--hub-fg)"
+    >
+      <Orb {...look} size={20} className="shrink-0" /> {word}
     </p>
   )
 }

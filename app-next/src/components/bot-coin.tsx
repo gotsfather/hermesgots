@@ -146,6 +146,8 @@ export interface BotCoinProps {
   size?: number
   /** Holds every motion, for a coin that sits in a list or a picker. */
   still?: boolean
+  /** Draws the coin for a dark surface in either colour mode, as the design canvas's `dark` asks. */
+  dark?: boolean
   className?: string
 }
 
@@ -155,10 +157,11 @@ export function BotCoin({
   state = "ready",
   size = 48,
   still = false,
+  dark: darkSurface,
   className,
 }: BotCoinProps) {
   const { resolvedTheme } = useTheme()
-  const dark = resolvedTheme === "dark"
+  const dark = darkSurface ?? resolvedTheme === "dark"
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const d = useMemo(
     () => coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0),
@@ -210,7 +213,7 @@ export function BotCoin({
 
   return (
     <svg
-      className={`bc bc-${state}${still ? " bc-still" : ""}${className ? ` ${className}` : ""}`}
+      className={["bc", `bc-${state}`, still && "bc-still", className].filter(Boolean).join(" ")}
       width={size}
       height={size}
       viewBox="0 0 48 48"

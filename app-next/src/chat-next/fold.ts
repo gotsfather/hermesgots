@@ -9,7 +9,7 @@ import type { Attachment, MessageStats } from "../lib/db.ts"
 import type { Mention } from "../lib/mention-marker.ts"
 import { progressReminderNotes } from "../lib/progress-reminder.ts"
 import type { CanvasPoint } from "../lib/point-marker.ts"
-import { isRoutineRow } from "../lib/routine-message.ts"
+import { isRoutineRow, routineNoteOf } from "../lib/routine-message.ts"
 import { appendThinking, watchedSpan, type ReasoningRun, type Watched } from "../lib/thinking.ts"
 import { readRequest } from "../lib/request-text.ts"
 import { checkReportOf, type CheckReport } from "../lib/check-report.ts"
@@ -128,6 +128,10 @@ export interface Turn {
   retry?: boolean
   /** A routine's message: the bot said it while working, a turn of its own (ADR 0081). */
   routine?: boolean
+  /** The routine's name, from the wrapper Hermes wrote or a marked row's own header. */
+  routineName?: string
+  /** The cron job behind a routine's message, where the row names one. */
+  routineJobId?: string
   /**
    * A canvas build's check report, which the host posts on the build's session as a user row: the
    * turn is the build answering it, and its request is drawn as the report's card, not a bubble.
@@ -241,7 +245,10 @@ const isScaffold = (row: ReadRow) =>
   isSeamScaffolding(row)
 
 const isRequest = (row: ReadRow) =>
-  row.role === "user" && !DELIVERY.test(row.content) && !isScaffold(row)
+  row.role === "user" &&
+  !DELIVERY.test(row.content) &&
+  !routineNoteOf(row.content) &&
+  !isScaffold(row)
 
 function pushCall(parts: Part[], call: ToolCall) {
   const last = parts.at(-1)
@@ -294,8 +301,10 @@ export const drawnWordsOf = (row: Row): string => {
   if (boundary?.kind === "alone") return ""
   const kept = boundary ? { ...drawn, content: boundary.after } : drawn
   if (isScaffold(kept)) return ""
-  if (kept.role !== "user") return kept.content
+  if (kept.role !== "user") return routineNoteOf(kept.content)?.text ?? kept.content
   const content = seamDrawnContent(kept)
+  const note = routineNoteOf(content)
+  if (note) return note.text
   return DELIVERY.test(content) ? "" : requestOf(content).user
 }
 
@@ -380,6 +389,20 @@ export function foldTurns(
       // input: the host stores no flag for them, so they are matched by kind and by their words.
       if (isScaffold(row)) continue
       const content = seamDrawnContent(row)
+      // A routine's local delivery is a user note carrying Hermes's cron wrapper: it reads as the
+      // bot's message, opens a turn of its own and keeps the routine's name and job.
+      const note = routineNoteOf(content)
+      if (note) {
+        const turn = openTurn(row, {
+          routine: true,
+          row: row.id,
+          done: true,
+          ...(note.name ? { routineName: note.name } : {}),
+          ...(note.jobId ? { routineJobId: note.jobId } : {}),
+        })
+        if (note.text) turn.parts.push({ kind: "text", text: note.text })
+        continue
+      }
       if (DELIVERY.test(content)) {
         const last = turns.at(-1)
         const wake =
@@ -395,9 +418,16 @@ export function foldTurns(
     // turn of its own, and the row folds into that one (ADR 0081). The turn is the routine row's, so
     // the message keeps the id the chip is matched to.
     const routine = isRoutineRow(row)
+    const routineNote = routine ? routineNoteOf(row.content) : undefined
+    if (routineNote) row = { ...row, content: routineNote.text }
     const opened =
       row.role === "assistant" && routine
-        ? openTurn(row, { routine: true, row: row.id })
+        ? openTurn(row, {
+            routine: true,
+            row: row.id,
+            ...(routineNote?.name ? { routineName: routineNote.name } : {}),
+            ...(routineNote?.jobId ? { routineJobId: routineNote.jobId } : {}),
+          })
         : undefined
     // Rows read newest first can open on a reply whose request is older still: it is drawn alone. A
     // reply the host carried across a compaction opens the turn its archived request left.

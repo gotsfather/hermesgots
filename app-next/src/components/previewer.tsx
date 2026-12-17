@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -140,7 +141,13 @@ export function Previewer(props: PreviewerProps) {
         if (e.key === "ArrowLeft") step(-1)
         if (e.key === "ArrowRight") step(1)
       }}
-      width={writing && device === "desktop" ? "w-[min(880px,72%)]" : undefined}
+      width={
+        writing && device === "desktop"
+          ? "w-[min(880px,72%)]"
+          : view === "image"
+            ? "w-[min(720px,56%)]"
+            : undefined
+      }
     >
       <PanelHead
         file={file}
@@ -478,7 +485,130 @@ function Tabs<T extends string>({
   )
 }
 
-/** A picture, whole, then its details or the files it came with. Double tap zooms to twice its fit. */
+const ZOOM_MAX = 6
+
+interface View {
+  scale: number
+  x: number
+  y: number
+}
+
+/**
+ * A picture drawn whole in a box that takes the room the details leave, never less than half the
+ * screen. A wheel or a trackpad pinch zooms at the pointer, two fingers pinch on a touch screen,
+ * a zoomed picture drags around, and a double tap or double click goes in or back to whole.
+ */
+function ZoomBox({
+  src,
+  name,
+  onShape,
+}: {
+  src: string
+  name: string
+  onShape: (w: number, h: number) => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
+  const now = useRef(view)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+
+  // Zooms by `by` with the point (x, y), from the box's centre, staying where it is.
+  const zoomAt = (by: number, x: number, y: number) => {
+    const el = box.current
+    const was = now.current
+    const scale = Math.min(ZOOM_MAX, Math.max(1, was.scale * by))
+    const k = scale / was.scale
+    set(el, { scale, x: x - (x - was.x) * k, y: y - (y - was.y) * k })
+  }
+  const set = (el: HTMLElement | null, next: View) => {
+    // A picture never leaves the box: at whole size it sits centred, zoomed it pans to its edges.
+    const w = el ? ((next.scale - 1) * el.clientWidth) / 2 : 0
+    const h = el ? ((next.scale - 1) * el.clientHeight) / 2 : 0
+    const view =
+      next.scale <= 1
+        ? { scale: 1, x: 0, y: 0 }
+        : {
+            scale: next.scale,
+            x: Math.min(w, Math.max(-w, next.x)),
+            y: Math.min(h, Math.max(-h, next.y)),
+          }
+    now.current = view
+    setView(view)
+  }
+  const fromCentre = (clientX: number, clientY: number) => {
+    const rect = box.current!.getBoundingClientRect()
+    return { x: clientX - rect.left - rect.width / 2, y: clientY - rect.top - rect.height / 2 }
+  }
+
+  // The wheel has to be held from the page, which React's own listener can't do.
+  const wheel = useEffectEvent((e: WheelEvent) => {
+    // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
+    const by = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
+    // Whole, a wheel down has nothing to zoom out of: let the details below scroll.
+    if (!e.ctrlKey && now.current.scale <= 1 && by <= 1) return
+    e.preventDefault()
+    const at = fromCentre(e.clientX, e.clientY)
+    zoomAt(by, at.x, at.y)
+  })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const listen = (e: WheelEvent) => wheel(e)
+    el.addEventListener("wheel", listen, { passive: false })
+    return () => el.removeEventListener("wheel", listen)
+  }, [])
+
+  const zoomed = view.scale > 1
+  return (
+    <div
+      ref={box}
+      className={cn(
+        "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
+        // Whole, a drag scrolls the details; zoomed, it moves the picture.
+        zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
+      )}
+      onDoubleClick={(e) => {
+        const at = fromCentre(e.clientX, e.clientY)
+        if (zoomed) set(box.current, { scale: 1, x: 0, y: 0 })
+        else zoomAt(2.5, at.x, at.y)
+      }}
+      onPointerDown={(e) => {
+        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const all = pointers.current
+        const last = all.get(e.pointerId)
+        if (!last) return
+        const before = [...all.values()]
+        all.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (all.size === 2) {
+          const after = [...all.values()]
+          const gap = (p: { x: number; y: number }[]) =>
+            Math.hypot(p[0]!.x - p[1]!.x, p[0]!.y - p[1]!.y)
+          const mid = fromCentre((after[0]!.x + after[1]!.x) / 2, (after[0]!.y + after[1]!.y) / 2)
+          if (gap(before) > 0) zoomAt(gap(after) / gap(before), mid.x, mid.y)
+        } else if (all.size === 1 && now.current.scale > 1) {
+          const was = now.current
+          set(box.current, { ...was, x: was.x + e.clientX - last.x, y: was.y + e.clientY - last.y })
+        }
+      }}
+      onPointerUp={(e) => pointers.current.delete(e.pointerId)}
+      onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
+    >
+      <img
+        src={src}
+        alt={name}
+        draggable={false}
+        onLoad={(e) => onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+        className="absolute inset-0 size-full object-contain select-none"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+      />
+    </div>
+  )
+}
+
+/** A picture, whole, then its details or the files it came with. Double tap zooms in, or back to whole. */
 function Picture({
   file,
   files,
@@ -496,11 +626,8 @@ function Picture({
   now?: number
   onIndex: (index: number) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "details")
-  const [zoomed, setZoomed] = useState<string>()
+  const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
-  // Zoom belongs to the picture it was set on: the next one opens whole.
-  const zoom = zoomed === file.key
   const around = files.length > 1
   const rows: [string, string][] = [
     ...(file.width && file.height
@@ -515,43 +642,27 @@ function Picture({
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
-      <div
-        className={cn(
-          "relative flex h-[clamp(200px,42dvh,520px)] shrink-0 rounded-[18px] bg-muted",
-          zoom ? "overflow-auto" : "items-center justify-center overflow-hidden",
-        )}
-        onDoubleClick={() => setZoomed(zoom ? undefined : file.key)}
-      >
-        {file.src ? (
-          <img
-            src={file.src}
-            alt={file.name}
-            draggable={false}
-            onLoad={(e) =>
-              setShape({
-                key: file.key,
-                w: e.currentTarget.naturalWidth,
-                h: e.currentTarget.naturalHeight,
-              })
-            }
-            className={cn(
-              "select-none",
-              zoom ? "max-w-none" : "max-h-full max-w-full object-contain",
-            )}
-            style={zoom ? { width: "200%" } : undefined}
-          />
-        ) : (
+      {file.src ? (
+        <ZoomBox
+          // Zoom belongs to the picture it was set on: the next one opens whole.
+          key={file.key}
+          src={file.src}
+          name={file.name}
+          onShape={(w, h) => setShape({ key: file.key, w, h })}
+        />
+      ) : (
+        <div className="flex min-h-[clamp(240px,50dvh,640px)] flex-1 items-center justify-center rounded-[18px] bg-muted">
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
-        )}
-      </div>
+        </div>
+      )}
       {around && (
         <Tabs
           label={file.name}
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
+            { id: "details", label: "Details" },
           ]}
         />
       )}

@@ -96,6 +96,16 @@ export const Question: Story = {
   ),
 }
 
+export const Asked: Story = {
+  name: "Answered question",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="asked" />
+    </Screen>
+  ),
+}
+
 export const Busytype: Story = {
   name: "Talking while it works",
   tags: ["works-today"],
@@ -156,12 +166,32 @@ export const Media: Story = {
   ),
 }
 
+export const CopyAloud: Story = {
+  name: "Copy and read aloud",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="copy" />
+    </Screen>
+  ),
+}
+
 export const Compacted: Story = {
   name: "Compacted chat",
   tags: ["works-today"],
   render: () => (
     <Screen>
       <ChatScreen start="compacted" />
+    </Screen>
+  ),
+}
+
+export const Routine: Story = {
+  name: "A routine's answer",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="routine" />
     </Screen>
   ),
 }

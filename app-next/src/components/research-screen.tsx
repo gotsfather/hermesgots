@@ -19,12 +19,13 @@ import {
 } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
-import { HeadAction, HomeTitle, PageFrame, PhoneTop, SectionHead } from "./page-frame"
+import { HeadAction, FootSlot, HomeTitle, PageFrame, PhoneTop, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
 import { BriefForm, ScopeForm } from "./research-forms"
-import { AskCard, LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
+import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
+import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   MissionPage,
   Sheets,
@@ -188,7 +189,14 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [brief, setBrief] = useState<{ id: string; d: BriefDraft }>()
   const [scope, setScope] = useState<{ id: string; d: ScopeDraft }>()
-  const [kind, setKind] = useState<Kind>("learn")
+  const kindChoices = KIND_ORDER.map((k) => ({
+    id: k,
+    label: KINDS[k].short,
+    icon: KINDS[k].icon,
+    tone: { soft: KINDS[k].soft, text: KINDS[k].text },
+  }))
+  const [kindId, setKind] = useStartChoice("hermes", "research", kindChoices)
+  const kind: Kind = KIND_ORDER.includes(kindId as Kind) ? (kindId as Kind) : "learn"
   const [ask, setAsk] = useState("")
   const [chip, setChip] = useState<"all" | Kind>("all")
   const [sharing, setSharing] = useState<Sharing>({
@@ -377,16 +385,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
             Search
           </HeadAction>
         )}
-      </div>
-      <div className="mt-[22px]">
-        <AskCard
-          value={ask}
-          kind={kind}
-          onChange={setAsk}
-          onKind={setKind}
-          onStart={begin}
-          onSoon={(t) => say(`${t} is coming soon`)}
-        />
       </div>
       {needs.length > 0 && (
         <section aria-label="Needs you" className="mt-7 flex flex-col gap-2.5">
@@ -718,6 +716,30 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       }}
       bot={BOTS[0]}
       superAgent={superAgent}
+      foot={
+        !page ? (
+          <FootSlot>
+            <StartBox
+              className="px-0"
+              choices={kindChoices}
+              value={kind}
+              onChoice={setKind}
+              text={ask}
+              onText={setAsk}
+              onSend={begin}
+              placeholder={KINDS[kind].ex}
+              label={`Start research: ${KINDS[kind].short}`}
+              after={(typed) =>
+                typed ? (
+                  <StartButton type="submit" label="Start research">
+                    Start
+                  </StartButton>
+                ) : null
+              }
+            />
+          </FootSlot>
+        ) : undefined
+      }
       over={
         <>
           {over}

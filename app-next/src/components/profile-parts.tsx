@@ -36,7 +36,9 @@ export function ProfileTop({
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <span className="relative inline-flex size-[120px] items-center justify-center rounded-full bg-(--coin-pale)">
-        <CoinFace coin={bot} state={faceState(bot)} size={104} />
+        <span data-bot-face className="inline-flex">
+          <CoinFace coin={bot} state={faceState(bot)} size={104} />
+        </span>
         {!renaming && (
           <button
             type="button"

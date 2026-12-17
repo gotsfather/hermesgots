@@ -25,6 +25,7 @@ import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
+import { onWake } from "@/lib/wake"
 import { spoken } from "@/lib/words"
 
 import {
@@ -63,6 +64,7 @@ import { attachmentsText } from "@/lib/attachment-text"
 import { isPhoto } from "@/lib/attachment-caps"
 import { mentionText, type Mention } from "@/lib/mention-marker"
 import {
+  ENDINGS,
   initial,
   reduce,
   threadTurns,
@@ -114,6 +116,11 @@ const TODO_READS = [1500, 5000]
 const AGENTS_SOON = 800
 /** How often the helpers are read again while one of them is still at work. */
 const AGENTS_AGAIN = 4000
+/**
+ * How many times one follow call reopens a stream the host still lists as working before the
+ * shared poll takes over. A host that closes a stream it says is running should not spin the page.
+ */
+const REJOIN_LIMIT = 3
 
 /** Whether the host holds archived rows above the live transcript: a seam or a compaction record. */
 const compacted = (turns: Turn[], compactions?: SessionCompaction[]) =>
@@ -707,7 +714,12 @@ export class ChatDriver {
     const index = Math.max(0, this.snap.turns.length - 1)
     // Its place in the thread, which holds as older turns are read in above.
     const turn = this.snap.origin + index
-    this.set({ answers: [...this.snap.answers, { ...note, turn }] })
+    this.set({
+      answers: [
+        ...this.snap.answers,
+        { ...note, turn, ...(waiting.kind === "question" ? { clarify: true } : {}) },
+      ],
+    })
     return true
   }
 
@@ -790,33 +802,72 @@ export class ChatDriver {
     const session = this.session
     if (!session) return
     const { signal } = this.alive
-    this.following = run
+    let followed = run
+    this.following = followed
     this.set({})
-    try {
-      await followRun(
-        this.connection,
-        run,
-        (event) => {
-          this.apply({ type: "run", event, at: Date.now() })
-          if (event.event === "tool.completed" && writesTodos(event)) this.readTodosSoon()
-          // A helper set to work, or done with: its card says so without waiting for the turn's end.
-          if (
-            (event.event === "tool.started" || event.event === "tool.completed") &&
-            event.tool === DELEGATE
-          )
-            this.readAgentsSoon(AGENTS_SOON)
-        },
-        signal,
-      )
-    } catch (error) {
+    let reconnects = 0
+    for (;;) {
+      let ended = false
+      let letGo = false
+      // A phone or laptop that slept can come back holding a connection that died without closing:
+      // let the stream go as the app wakes, and read the run again from the host's own account.
+      const woken = new AbortController()
+      const stopWaking = onWake(() => woken.abort())
+      try {
+        await followRun(
+          this.connection,
+          followed,
+          (event) => {
+            if (ENDINGS.includes(event.event)) ended = true
+            this.apply({ type: "run", event, at: Date.now() })
+            if (event.event === "tool.completed" && writesTodos(event)) this.readTodosSoon()
+            // A helper set to work, or done with: its card says so without waiting for the turn's end.
+            if (
+              (event.event === "tool.started" || event.event === "tool.completed") &&
+              event.tool === DELEGATE
+            )
+              this.readAgentsSoon(AGENTS_SOON)
+          },
+          AbortSignal.any([signal, woken.signal]),
+        )
+        // A stream that closes with no ending event says nothing about the run: the host's run list
+        // does, and a phone that slept or a tunnel that dropped holds a dead connection like this.
+        letGo = !ended
+      } catch (error) {
+        if (signal.aborted) return
+        if (error instanceof RunGone) ended = true
+        else if (error instanceof RunStalled || error instanceof TypeError || woken.signal.aborted)
+          letGo = true
+        else this.apply({ type: "failed", error: spoken(error, LOST) })
+      } finally {
+        stopWaking()
+      }
       if (signal.aborted) return
-      const quiet =
-        error instanceof RunGone || error instanceof RunStalled || error instanceof TypeError
-      if (!quiet) this.apply({ type: "failed", error: spoken(error, LOST) })
-    } finally {
-      if (!signal.aborted) this.apply({ type: "ended" })
+      if (letGo) {
+        const still = await readLiveRun(this.connection, session, signal)
+        if (signal.aborted) return
+        if (still === undefined) {
+          // The host could not say: the shared poll joins the run again when it can.
+          this.joined.delete(followed)
+        } else if (still !== null) {
+          // The host still works a run: join it again on what is already drawn, replay its events
+          // from the start, and keep following it.
+          if (still !== followed) {
+            followed = still
+            this.following = followed
+            this.joined.add(followed)
+          }
+          this.apply({ type: "attach", run: followed })
+          void this.readWaiting(followed)
+          if (reconnects++ < REJOIN_LIMIT) continue
+          // A host whose streams keep ending at once hands the run back to the shared poll.
+          this.joined.delete(followed)
+        }
+      }
+      break
     }
     if (signal.aborted) return
+    this.apply({ type: "ended" })
     // Whatever the stream said, the host's transcript is what the turn was. The chat stays busy until
     // it lands, so a message sent meanwhile isn't wiped by the read of the turn before it.
     try {
@@ -828,7 +879,7 @@ export class ChatDriver {
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     } finally {
-      if (this.following === run) this.following = undefined
+      if (this.following === followed) this.following = undefined
       if (!signal.aborted) this.set({})
     }
     if (signal.aborted) return

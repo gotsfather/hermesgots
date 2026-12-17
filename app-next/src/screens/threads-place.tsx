@@ -4,7 +4,7 @@
  * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useEffectEvent, useMemo } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { LaterRow, Thread } from "@/components/threads-data"
@@ -12,9 +12,13 @@ import { useThreadsList } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { startable } from "@/lib/project-board"
+import { PROJECT_FEATURES } from "@/lib/projects-host"
 import { laterToday, useHostJobs } from "@/lib/routines-today"
+import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
-import { fillLines, lineClock } from "@/lib/thread-lines"
+import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
 import {
   archiveThreads,
   removeThreads,
@@ -34,17 +38,26 @@ export function useThreadsPlace(
   bots: Bot[],
   {
     onScreen,
+    shown,
     onOpen,
     onNew,
     onStartWith,
+    onStartCode,
+    onProjects,
     onLater,
     onRemoved,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
+    /** Whether the Threads list is the page open now: opening it again starts on Thread. */
+    shown?: boolean
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
     onStartWith?: (how: "plus" | "talk", text: string) => void
+    /** Starts a new thread as a code session in the project. */
+    onStartCode?: (text: string, projectId: string) => void
+    /** Opens Projects where there is none ready. */
+    onProjects?: () => void
     onLater: (r: LaterRow) => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
@@ -70,6 +83,21 @@ export function useThreadsPlace(
   }, [bot.id])
   const chats = read?.chats
   const seating = read?.seating
+  const server = profile?.baseUrl
+  const key = profile?.apiKey
+  const host = useMemo<HostConnection | undefined>(
+    () => (server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined),
+    [server, key],
+  )
+  const info = usePluginInfo(onScreen ? host : undefined)
+  const canCode = Boolean(
+    onScreen && profile && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
+  )
+  const projectList = useProjectList(host, canCode, `threads-start:${bot.id}`)
+  const projects =
+    projectList.projects && startable(projectList.projects).map((p) => ({ id: p.id, name: p.name }))
+  const [projectId, setProjectId] = useState("")
+  const project = projects?.find((p) => p.id === projectId) ?? projects?.[0]
   const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
   const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
@@ -95,10 +123,14 @@ export function useThreadsPlace(
   }, [chats, runs, now, bots, seating])
 
   // The lines the shown rows lack, a few sessions at a time: only the rows a list shows, keyed by
-  // what makes one due, so a write elsewhere in the table doesn't start another pass.
-  const due = (chats ?? [])
-    .filter((chat) => isThread(chat) && !isArchived(chat) && !chat.resolvedAt)
-    .filter((chat) => ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs))
+  // what makes one due, so a write elsewhere in the table doesn't start another pass. A title an
+  // older build kept local is landed wherever its record is, even outside the list's rows.
+  const due = (chats ?? []).filter((chat) => {
+    if (chat.room) return false
+    if (legacyTitle(chat) !== undefined) return true
+    if (!isThread(chat) || isArchived(chat) || chat.resolvedAt) return false
+    return ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs)
+  })
   const dueKey = due.map((chat) => `${chat.id}:${lineClock(chat, runs)}`).join(",")
   const fill = useEffectEvent(() => {
     if (profile && due.length) void fillLines(profile, due, runs)
@@ -127,11 +159,28 @@ export function useThreadsPlace(
     rows,
     later,
     today,
+    shown,
     marks,
     onOpen,
     onLater,
     onNew,
     onStartWith,
+    code: canCode
+      ? {
+          projects,
+          failed: projectList.failed,
+          project,
+          onProject: (picked) => setProjectId(picked.id),
+          onProjects,
+          onStart: (text) => {
+            if (!project) {
+              tell("Choose a project first")
+              return
+            }
+            onStartCode?.(text, project.id)
+          },
+        }
+      : undefined,
     say: (text) => tell(text),
     onRemoved,
   })

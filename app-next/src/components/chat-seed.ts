@@ -3,11 +3,20 @@
  * different point. The words are the prototype's, which keep to what the app says today.
  */
 import type { SendState, Step } from "./chat-parts"
+import type { OrbLook } from "./ui/thinking-orbs"
+import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
   | { k: "me"; t: string; st?: SendState }
-  | { k: "bot"; t: string; by?: string; caret?: boolean }
+  | {
+      k: "bot"
+      t: string
+      by?: string
+      caret?: boolean
+      /** The routine line above the words, in the prototype's own words. */
+      routine?: { name: string; when?: string; runId?: string; jobId?: string }
+    }
   | {
       k: "work"
       title: string
@@ -22,6 +31,7 @@ export type ChatItem =
   | { k: "handoff"; bot: string; t: string; sub: string }
   | { k: "wait"; t: string }
   | { k: "answer"; t: string; deny?: boolean }
+  | { k: "asked"; model: Receipt }
   | { k: "compaction" }
 
 export type ChatStart =
@@ -33,19 +43,23 @@ export type ChatStart =
   | "call"
   | "approval"
   | "question"
+  | "asked"
   | "busytype"
   | "plus"
   | "failed"
   | "offline"
   | "actions"
   | "media"
+  | "copy"
   | "compacted"
+  | "routine"
   | "super"
 
 export interface ChatSeed {
   items: ChatItem[]
   busy?: boolean
   word?: string
+  look?: OrbLook
   dock?: "approval" | "question"
   text?: string
   sheet?: "plus" | "actions"
@@ -77,6 +91,65 @@ const news: ChatItem[] = [
 ]
 
 const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?" }
+
+const receiptQuestion = "Where should the drawer remember it was open?"
+const receiptChoices = ["On this device", "Synced to the host", "Not at all"]
+const receipt: Receipt = receiptOf({
+  arguments: JSON.stringify({
+    questions: [
+      {
+        question: receiptQuestion,
+        choices: ["On this device (Recommended)", ...receiptChoices.slice(1)],
+      },
+    ],
+  }),
+  result: JSON.stringify({
+    responses: [
+      {
+        question: receiptQuestion,
+        choices_offered: receiptChoices,
+        status: "answered",
+        user_response: "Synced to the host",
+      },
+    ],
+    outcome: "submitted",
+  }),
+}) ?? { questions: [] }
+
+/** The prototype's two-question receipt once its docked question card is answered. */
+export function askedReceipt(picks: string[], draft: string): Receipt {
+  const checks = "Which checks should run on it?"
+  const checkChoices = ["Lint", "Tests", "Build"]
+  const open = "Open it as a draft?"
+  const draftChoices = ["Yes, as a draft", "No, ready for review"]
+  return (
+    receiptOf({
+      arguments: JSON.stringify({
+        questions: [
+          { question: checks, choices: checkChoices, multi_select: true },
+          { question: open, choices: draftChoices },
+        ],
+      }),
+      result: JSON.stringify({
+        responses: [
+          {
+            question: checks,
+            choices_offered: checkChoices,
+            status: picks.length ? "answered" : "skipped",
+            user_response: picks.length ? picks : null,
+          },
+          {
+            question: open,
+            choices_offered: draftChoices,
+            status: "answered",
+            user_response: draft,
+          },
+        ],
+        outcome: "submitted",
+      }),
+    }) ?? { questions: [] }
+  )
+}
 
 const thought: Step = {
   kind: "thought",
@@ -222,6 +295,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         items: [...past, ...news, ask, work],
         busy: true,
         word: "Weighing",
+        look: { state: "working", variant: "gyro" },
         made: "2 files",
       }
     case "steps":
@@ -260,6 +334,25 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         made: "2 files",
       }
+    case "copy":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check backup.sh and tell me the upload cap" },
+          {
+            k: "bot",
+            t: [
+              "The script caps uploads at 2 MB/s.",
+              "",
+              "```sh",
+              "restic backup ~/Pictures --limit-upload 2048",
+              "```",
+              "",
+              "Lifting the cap should make it about five times faster.",
+            ].join("\n"),
+          },
+        ],
+      }
     case "compacted":
       return {
         earlier: true,
@@ -275,6 +368,37 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           { k: "bot", t: "Done. Tonight’s run will use the full link." },
         ],
       }
+    case "asked":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Make the drawer remember if it was open when I come back." },
+          {
+            k: "work",
+            title: "Worked for 1m 40s",
+            sub: "2 steps · 1 file changed",
+            added: 12,
+            removed: 3,
+            done: true,
+            steps: [
+              { kind: "read", t: "Read drawer.tsx", input: "src/components/drawer.tsx" },
+              {
+                kind: "edit",
+                t: "Edited drawer.tsx",
+                input: "src/components/drawer.tsx",
+                added: 12,
+                removed: 3,
+              },
+            ],
+          },
+          { k: "asked", model: receipt },
+          {
+            k: "bot",
+            t: "Done. It’s saved on the host now, so every device opens the drawer the same way.",
+          },
+        ],
+        made: "1 file",
+      }
     case "busytype":
       return {
         items: [
@@ -286,6 +410,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         busy: true,
         word: "Plotting",
+        look: { state: "working", variant: "gyro" },
         text: "Also check the shared drive",
       }
     case "approval":
@@ -367,6 +492,19 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [...past, { k: "me", t: "Did the backup run?", st: "failed" }],
         offline: true,
+      }
+    case "routine":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Remind me to check the Android build after lunch." },
+          { k: "bot", t: "Okay. I’ll ping you at 13:30." },
+          {
+            k: "bot",
+            t: "3 pull requests wait on your review. Main is green. Build 1.9.2 went to testers at 6:40. Nothing failed overnight.",
+            routine: { name: "Morning brief", when: "7:00", runId: "run-brief-7" },
+          },
+        ],
       }
     case "super":
       return {

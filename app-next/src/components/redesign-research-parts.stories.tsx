@@ -1,12 +1,10 @@
 /**
- * The pieces of the Research board: the ask box, a card that waits on you, a mission being read,
+ * The pieces of the Research board: a card that waits on you, a mission being read,
  * a finished one in the library, the verdicts, a comparison's scores and a mission's stages.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { useState } from "react"
 
 import {
-  AskCard,
   ClaimChip,
   KindPill,
   LibraryCard,
@@ -16,7 +14,6 @@ import {
   WorkCard,
 } from "./research-parts"
 import { StageList } from "./work-marks"
-import { DeviceProvider } from "./responsive"
 import {
   CONTENT,
   KIND_ORDER,
@@ -27,7 +24,6 @@ import {
   previewOf,
   stageAt,
   stageFill,
-  type Kind,
   type Verdict,
 } from "./research-data"
 
@@ -40,38 +36,6 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const by = (id: string) => MISSIONS.find((m) => m.id === id) ?? MISSIONS[0]
-
-function Ask() {
-  const [value, setValue] = useState("")
-  const [kind, setKind] = useState<Kind>("learn")
-  return (
-    <div className="flex w-[900px] flex-col gap-6">
-      <DeviceProvider device="desktop">
-        <AskCard
-          value={value}
-          kind={kind}
-          onChange={setValue}
-          onKind={setKind}
-        />
-      </DeviceProvider>
-      <div className="w-[358px]">
-        <DeviceProvider device="phone">
-          <AskCard
-            value={value}
-            kind={kind}
-            onChange={setValue}
-            onKind={setKind}
-          />
-        </DeviceProvider>
-      </div>
-    </div>
-  )
-}
-
-export const AskBox: Story = {
-  name: "Ask box",
-  render: () => <Ask />,
-}
 
 export const Kinds: Story = {
   name: "Kinds",

@@ -2,7 +2,8 @@
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
  * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
  * card, and is drawn inside the screen it belongs to (ADR 0270). The + button's menu sits beside
- * its button on a wider screen. The … menu is `OptionsMenu`.
+ * its button on a wider screen, and the project picker drops from the button that opened it. The
+ * … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
@@ -18,14 +19,24 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@/components/ui/dropdown-menu"
 import { useClosing } from "@/lib/motion"
+import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
+import { ModeLineIcon } from "./mode-badge"
 import { useDevice } from "./responsive"
+import { Segmented } from "./segmented"
 
 interface SheetProps {
   label: string
@@ -191,6 +202,11 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
+const MODE_OPTIONS = (["plan", "accept_edits", "auto"] as const).map((value) => ({
+  value,
+  label: MODE_WORDS[value],
+}))
+
 /**
  * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
  * in a new thread whose host runs sessions, starting a code session in one of its projects.
@@ -203,6 +219,7 @@ export function PlusSheet({
   anchor,
   onCode,
   project,
+  mode,
 }: {
   botName: string
   onClose?: () => void
@@ -216,8 +233,22 @@ export function PlusSheet({
   onCode?: () => void
   /** The project already picked for it. */
   project?: string
+  /** A coding session's mode: a Mode part at the top of the menu switches it. */
+  mode?: ModeControl
 }) {
   const device = useDevice()
+  // The pick moves the switch at once; it clears when the row holds it, or on a failed write.
+  const [picked, setPicked] = useState<SessionMode>()
+  if (picked !== undefined && (mode === undefined || mode.value === picked)) setPicked(undefined)
+  const shown = picked ?? mode?.value
+  const saving = Boolean(mode && (mode.saving || (picked !== undefined && picked !== mode.value)))
+  const pick = async (next: SessionMode) => {
+    if (!mode || saving || next === shown) return
+    setPicked(next)
+    await mode.onChange(next)
+    // The row holds whatever the host answered, so the pick yields to it rather than sticking.
+    setPicked(undefined)
+  }
   const content = (
     <>
       <div className="grid grid-cols-3 gap-2">
@@ -241,6 +272,24 @@ export function PlusSheet({
           </label>
         ))}
       </div>
+      {mode && shown && (
+        <div className="flex flex-col gap-2 py-2">
+          <Segmented
+            label="Mode"
+            options={MODE_OPTIONS}
+            value={shown}
+            onChange={(next) => void pick(next)}
+            saving={saving}
+          />
+          <p
+            aria-live="polite"
+            className="flex gap-2 px-2 text-[13px] leading-[18px] text-muted-foreground"
+          >
+            <ModeLineIcon mode={shown} />
+            {MODE_LINES[shown]}
+          </p>
+        </div>
+      )}
       <SheetRow
         icon={SlashIcon}
         title="Skills and commands"
@@ -274,8 +323,9 @@ export function PlusSheet({
 }
 
 /**
- * Start a code session's pick: the bot's projects that are ready, one row each. A pick makes the new
- * thread a session in that project, and its first message starts it.
+ * The project picker: the bot's projects that are ready, one row each. A pick makes the new
+ * thread a session in that project, and its first message starts it. A wider screen drops a menu
+ * from the button that opened it; a phone raises its bottom sheet.
  */
 export function ProjectSheet({
   anchor,
@@ -285,7 +335,7 @@ export function ProjectSheet({
   onProjects,
   onClose,
 }: {
-  /** The + button the pick came from: wider screens open it beside that button too. */
+  /** The + button or project chip the pick came from: wider screens anchor the menu to it. */
   anchor?: RefObject<HTMLElement | null>
   /** Undefined while they are read. */
   projects?: { id: string; name: string }[]
@@ -296,9 +346,49 @@ export function ProjectSheet({
   onClose?: () => void
 }) {
   const device = useDevice()
+  if (device !== "phone" && anchor)
+    return (
+      <ProjectMenu anchor={anchor} onClose={onClose}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Select Project</DropdownMenuLabel>
+          {projects?.length ? (
+            projects.map((p) => (
+              <DropdownMenuItem key={p.id} onClick={() => onPick(p)}>
+                <FolderIcon />
+                {p.name}
+              </DropdownMenuItem>
+            ))
+          ) : projects || failed ? (
+            <>
+              <DropdownMenuItem
+                disabled
+                className="text-muted-foreground data-disabled:opacity-100"
+              >
+                {failed && !projects
+                  ? "Couldn’t read this bot’s projects."
+                  : "Projects show here once one is ready."}
+              </DropdownMenuItem>
+              {onProjects && (
+                <DropdownMenuItem onClick={onProjects}>
+                  <FolderIcon />
+                  Open Projects
+                </DropdownMenuItem>
+              )}
+            </>
+          ) : (
+            <DropdownMenuItem
+              disabled
+              className="text-muted-foreground data-disabled:opacity-100"
+            >
+              <Spinner className="size-4" /> Reading projects…
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+      </ProjectMenu>
+    )
   const content = (
     <>
-      <p className="px-2 pb-1 font-semibold">Start a code session</p>
+      <p className="px-2 pb-1 font-semibold">Select Project</p>
       {projects?.length ? (
         projects.map((p) => (
           <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
@@ -319,16 +409,47 @@ export function ProjectSheet({
       )}
     </>
   )
-  if (device !== "phone" && anchor)
-    return (
-      <AnchorDialog label="Start a code session" anchor={anchor} onClose={onClose}>
-        {content}
-      </AnchorDialog>
-    )
   return (
-    <BottomSheet label="Start a code session" onClose={onClose}>
+    <BottomSheet label="Select Project" onClose={onClose}>
       {content}
     </BottomSheet>
+  )
+}
+
+/** The desktop Project picker: a dropdown anchored to the button that opened it, closing on a pick or a press away. */
+function ProjectMenu({
+  anchor,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>
+  onClose?: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    const button = anchor.current
+    return () => {
+      const at = document.activeElement
+      if (button?.isConnected && (!at || at === document.body)) button.focus({ preventScroll: true })
+    }
+  }, [anchor])
+  return (
+    <DropdownMenu
+      open
+      modal={false}
+      onOpenChange={(open) => {
+        if (!open) onClose?.()
+      }}
+    >
+      <DropdownMenuContent
+        anchor={anchor}
+        aria-label="Select Project"
+        align="start"
+        className="w-60"
+      >
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

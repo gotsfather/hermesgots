@@ -20,8 +20,9 @@ import {
 } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { act } from "react"
 
-import { find, mount, settle } from "./component-kit"
+import { click, find, mount, settle } from "./component-kit"
 
 const T = Date.now()
 const RECORD = {
@@ -246,6 +247,7 @@ async function onCanvas(
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+    localStorage.clear()
   }
 }
 
@@ -301,12 +303,140 @@ test("a bot with no canvases still shows the board's tiles from other bots", asy
       async () => {
         assert.ok(find('section[aria-label="Your board"]'))
         assert.match(main(), /Ask for a page, get one/)
+        assert.equal(
+          [...document.querySelectorAll("button")].some(
+            (b) => b.textContent?.trim() === "A habit tracker",
+          ),
+          false,
+          "no starters row on the empty home",
+        )
       },
       [],
     )
   } finally {
     setBoard(() => [])
   }
+})
+
+async function typeInto(input: Element | null, text: string) {
+  assert.ok(input instanceof HTMLTextAreaElement)
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+    set?.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await settle()
+}
+
+const startRadios = () => [
+  ...document.querySelectorAll('[role="radiogroup"][aria-label="What to start"] [role="radio"]'),
+]
+
+test("Canvas starts a page from the bottom box, with ideas and files", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  await onCanvas(
+    "startpage",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      assert.deepEqual(
+        startRadios().map((b) => b.textContent?.trim()),
+        ["Page", "Widget"],
+      )
+      const box = find('textarea[aria-label="Make something…"]')
+      assert.ok(box instanceof HTMLTextAreaElement)
+      assert.equal(box.placeholder, "Make something…")
+
+      await click(find('button[aria-label="Add files"]'))
+      await settle()
+      assert.match(document.body.textContent ?? "", /Ideas/)
+      const idea = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "A habit tracker",
+      )
+      await click(idea ?? null)
+      await settle()
+      assert.equal((find("textarea") as HTMLTextAreaElement).value, "A habit tracker")
+
+      const picker = find('input[type="file"][multiple]')
+      assert.ok(picker instanceof HTMLInputElement)
+      await act(async () => {
+        Object.defineProperty(picker, "files", {
+          configurable: true,
+          value: [new File(["x"], "photo.jpg", { type: "image/jpeg" })],
+        })
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await settle()
+      assert.match(document.body.textContent ?? "", /photo\.jpg/)
+      await click(find('button[aria-label="Remove photo.jpg"]'))
+      assert.doesNotMatch(document.body.textContent ?? "", /photo\.jpg/)
+
+      await click(startRadios()[1])
+      const widget = find('textarea[aria-label="Start a widget"]')
+      assert.equal(widget?.getAttribute("placeholder"), "What should the widget show?")
+      assert.equal((widget as HTMLTextAreaElement).value, "A habit tracker", "words stay")
+      await click(startRadios()[0])
+      await typeInto(find('textarea[aria-label="Make something…"]'), "A plant tracker")
+      await click(find('form button[type="submit"]'))
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        path: "/canvases",
+        body: {
+          prompt: "A plant tracker",
+          profile_id: "p1",
+          body: { input: [{ role: "user", content: "A plant tracker" }] },
+          builds: true,
+        },
+      })
+    },
+    [RECORD],
+    {
+      extra: (path, init) => {
+        if (path === "/canvases" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
+          wrote.push({ path, body })
+          return new Response(
+            JSON.stringify({ canvas: { ...RECORD, id: "c2", title: body.prompt } }),
+          )
+        }
+        return undefined
+      },
+    },
+  )
+})
+
+test("Canvas starts a widget from the bottom box with the widget prompt", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  await onCanvas(
+    "startwidget",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      await click(startRadios()[1])
+      await typeInto(
+        find('textarea[aria-label="Start a widget"]'),
+        "This month’s total",
+      )
+      await click(find('form button[type="submit"]'))
+      await settle()
+      assert.equal(wrote.at(-1)?.path, "/canvases")
+      assert.equal(
+        wrote.at(-1)?.body.prompt,
+        "This month’s total. Add a home-screen widget view to this canvas.",
+      )
+    },
+    [RECORD],
+    {
+      extra: (path, init) => {
+        if (path === "/canvases" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
+          wrote.push({ path, body })
+          return new Response(
+            JSON.stringify({ canvas: { ...RECORD, id: "c2", title: String(body.prompt) } }),
+          )
+        }
+        return undefined
+      },
+    },
+  )
 })
 
 test("a Gallery canvas the store has moved past offers its newer version", async () => {

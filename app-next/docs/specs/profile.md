@@ -34,7 +34,7 @@ unlike its line here fails the tests.
 - **Notifications and the rest** · `bottom` · New in the app
   New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
 - **Advanced settings** · `advanced` · Works today
-  The host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
+  Its own page, like Settings: the Gots ntfy page and the host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
 - **Delete, asked once** · `delete` · Works today
   Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
 
@@ -56,7 +56,7 @@ unlike its line here fails the tests.
 ### Its other tabs
 
 - **Upcoming** · `upcoming` · New in the app
-  Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab.
+  Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab, and each row opens its routine’s page.
 - **Browser** · `browser` · New in the app
   One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
 - **No browser on this host** · `nobrowser` · Works today
@@ -88,9 +88,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### The Profile tab, top to bottom
 
 - Right now: needs you, working now and routines later today, each opening Threads (new).
-- Who it is: Soul, User and Memory, each with “Not written yet” or the date it changed.
+- Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed.
 - Models: Model and Fallback model, through today’s model picker.
-- What it can use, Dictation and Providers, with today’s rows.
+- What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
+  the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
 
 ### The Face maker

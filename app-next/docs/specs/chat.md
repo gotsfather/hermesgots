@@ -28,6 +28,10 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
+- **Copy and read aloud** · `copy` · Works today
+  A finished reply ends on Copy and Read it aloud, as today. A fenced code block carries its own Copy code.
+- **A routine's answer** · `routine` · New in the app
+  A routine's answer reads as the bot's own words under one line: the routine's icon and name, when it ran, and a tap that opens the run.
 - **A long command** · `command` · New in the app
   A command many lines long keeps to a set height: its first line, how many more it runs to, and the last 5 lines it printed. One tap opens it whole.
 - **The whole command** · `call` · New in the app · phone
@@ -43,6 +47,8 @@ unlike its line here fails the tests.
   Drawn in the composer’s place, as today. The plain sentence is the approval’s own description; the command is one tap away.
 - **Asking a question** · `question` · Works today
   Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
+- **Answered question** · `asked` · New in the app
+  A clarify call is answered: its card shows the question, every choice, the pick and any own words.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
@@ -66,7 +72,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide on a phone and 448 px (two thirds of the column) wider, with 22 px corners.
-- Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. When the words no longer fit beside the mode pill and Send they move to a line above, full width, sitting 6 px above the controls' row (2 px field padding plus the 4 px row gap), and the controls keep the bottom row with the gap between them empty; the mode pill sits clear of + and the words, and the move is animated (the box grows, the field slides across and the controls step down), snapping with reduced motion. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
+- Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. When the words no longer fit beside the controls and Send they move to a line above, full width, sitting 6 px above the controls' row (2 px field padding plus the 4 px row gap), and the controls keep the bottom row with the gap between them empty; the move is animated (the box grows, the field slides across and the controls step down), snapping with reduced motion. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
 - Skills and mentions the composer detects for `/` and `@` wear the bot's accent (`--hub-fg`) in the field's words, so a matched name stands apart from normal text while the `/` and `@` menu rows stay plain.
 - Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in at the caret the take started from and returns focus there, and Send sends them. The mic stays beside Send or Stop even when the box holds words. Hold the mic to talk until you let go; slide off it first to drop the take.
 - The + menu: beside its + button on a tablet or desktop, a card closed by Escape or a press away; from the bottom edge as a sheet on a phone.
@@ -76,26 +82,30 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - One tap opens the whole command beside the chat, in the Previewer's frame: a sheet on a phone, a 460 px panel from 1024 px. Its title is Terminal, with the working directory under it in mono, cut from the start when long; then Command and Output. Each part's heading counts its lines when there's more than one (“Command · 3 lines”, “Output · 30 lines”). The command is bold on the terminal's dark, and on a phone stops at 6 lines with Show all; the output is plain, each line numbered, and its exit code sits beside Output when it failed. A step keeps at most the last 400 lines of output: then the heading reads “Output · last 400 lines” and the lines aren't numbered, since the numbers would start mid-way. Opening a command closes a file open in the Previewer, and opening a file closes the command: one sheet at a time. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
-- On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it. The to-do pill then leaves the box. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
+- On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it, up to 560 px. The to-do pill then leaves the box, and the panel slides in from the right. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
 
 ### Loading a chat
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
 - The host's compaction draws a Compaction divider between the messages either side of it.
 
 ### A reply, start to finish
 
-- Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
+- Send, and a thinking orb appears under your message with one of the app’s rotating words (Untangling, Weighing…). The orb’s look follows what the bot is doing: reasoning while it thinks, a spinning ring for a command or tool call, a lens for a file, search or skill lookup, a beacon for a web search, a background sphere for a sub-agent (spiralled for several), a rewind for a retry and a comet when the host counts work this page has not joined.
 - Everything the bot does between its words is one work block: its thinking and its calls together. Words, a sub-agent card or your steer end the block.
-- While it works the block is open, showing its last 4 steps with the earlier ones a tap above; its subtitle names the call at work in the continuous (“Running a command”), even where another call in the batch finished after it. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Your own tap to open or close it wins.
-- Open, each step shows what it did, with its own mark on the rail. A thought is a brain and violet italics, three lines then More. A command is a dark terminal mark and a dark card: “$” and its first line, the end of its output and, when it failed, its exit code. An edit is a green pen mark and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Every Hermes file edit draws this way: a patch (a V4A one shows each file it touched), a written file, and a skill’s edits, one at a time or in a batch, worked out from what the call was given since the skill tool returns no diff. Reads and searches have round muted marks, and in a row they fold into one step that lists them. Any other call is one line: what it did in bold, then what it did it on. A skill the bot read is one line too, the skill's name a link that opens its text. Every mark sits in the middle of its step. The step at work pulses.
+- While it works the block is open, showing its last 4 steps with the earlier ones a tap above; its subtitle names the call at work in the continuous (“Running a command”), even where another call in the batch finished after it. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Its steps collapse into the header over the leave time and unfold over the arrive time, fading as they go; reduced motion snaps them. Your own tap to open or close it wins.
+- Open, each step shows what it did, with its own mark on the rail. A thought is a brain and violet italics, three lines then More. A command is a dark terminal mark and a dark card: “$” and its first line, the end of its output and, when it failed, its exit code. An edit is a green pen mark and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Every Hermes file edit draws this way: a patch (a V4A one shows each file it touched), a written file, and a skill’s edits, one at a time or in a batch, worked out from what the call was given since the skill tool returns no diff. Reads and searches have round muted marks, and in a row they fold into one step that lists them. Any other call is one line: what it did in bold, then what it did it on. A skill the bot read is one line too, the skill's name a link that opens its text. Every mark sits in the middle of its step. The step at work pulses, and its mark is the only sign it is still running: its card draws no second loader, no spinner beside the command or edit.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
-- Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
+- Every finished prose block of a reply ends on Copy and Read it aloud, muted under the words with a 44 px tap area: Copy writes the block’s markdown and shows a check for a moment; Read it aloud shows a spinner while the host speaks, then a square that stops it, and reading another block stops the first. A block that is only a fenced block of code offers neither because the fenced block carries its own Copy code. A streaming reply offers none.
+- A fenced code block is the dark block with its language above the source and Copy code beside it; the label says code when the fence names none.
+- Steps name calls as today (“Ran a command”, “Read app.log”), except a to-do call (`todo_list`, `todo`), which draws no step of its own: its list is in the work panel (and the phone’s to-do pill), not the chat. Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
 - A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.
+- A routine's answer reads as the bot's own words, not your bubble. Above the words sits its line: the calendar-clock icon, the routine's name, its when (7:00 today, Mon 7:00 this week, 3 Dec, 7:00 older) and an arrow. The line is a 32 px pill pulled 10 px left so the icon lines up with the text column, with a 44 px tap height and a 2 px gap to the words. The name cuts with an ellipsis; the time and arrow never cut. A tap or Enter opens that run; with no run id it opens the routine's own page, and with neither a run nor a routine the line has no arrow and takes no press. Its accessible name is “Morning brief, routine run at 7:00. Open run”. Copy and other message actions act on the words alone.
 
 ### Talking while it works
 
@@ -111,7 +121,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
 - Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
-- Once answered, one quiet line records what you said. One that timed out says “No longer waiting”.
+- Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.
+- An answered clarify call draws a Receipt card after the work block that holds it, instead of a quiet line or your own words as a separate bubble. The card is read-only: the bot’s coin and name asked, the question, every offered choice as a chip, picked ones filled with a check and the rest outlined, a recommended star where the call’s arguments mark one. Own words show as a quote block, then “Instead of” and every choice as a dimmed chip; any real picks stay filled. Skipped shows a “Skipped” tag, a timeout and unanswered show “No answer”, and a single such card sits at opacity 85.
+- A call with several questions is one card: “N questions” on the right, each question numbered “1 of 2” above it and divided by a 1px border line, with a skipped or unanswered question’s tag above its number. Any choice over 28 characters switches that question to a list of rows, each with an empty ring or filled check-circle, text that wraps, and a soft tint on the picked row. More than four choices show every pick and the recommendation, then the first others until three show in Hermes’s order; the rest fold into “+N more” and tap open in place with “Show fewer”, for the session only. Nothing wraps button text, and chips carry a screen-reader picked word.
 
 ### When things go wrong
 
@@ -127,4 +139,4 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Future super agent: every reply would carry a 20 px sticker and its bot’s name. It needs new plugin work.
 - Hand-offs today: agent_ask gets a one-off answer from another bot. That bot keeps no chat of it, so nothing appears in its own list.
 - The chat is a polite live log, the mood line a status, and each docked card a group named by its question.
-- Reduced motion stops the spinner, the bobbing sticker and the caret; nothing depends on movement to make sense.
+- Reduced motion stops the spinner, the orb's motion and the caret; nothing depends on movement to make sense.

@@ -10,10 +10,14 @@ import {
   ArrowLeftIcon,
   BellOffIcon,
   CheckCheckIcon,
+  CodeXmlIcon,
   EllipsisIcon,
+  FolderIcon,
   HistoryIcon,
+  MessageCircleIcon,
   PencilIcon,
   PinIcon,
+  PlusIcon,
   Trash2Icon,
   XIcon,
   type LucideIcon,
@@ -24,10 +28,11 @@ import { SearchField } from "@/components/search-field"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
-import { Composer } from "./composer"
+import { AskedCard } from "./asked-card"
+import { askedReceipt } from "./chat-seed"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
-import { WorkAside, WorkSection } from "./code-parts"
+import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
@@ -35,6 +40,7 @@ import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import { ViewSwitch } from "./sidebar"
+import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
 import {
   DONE_SHOWN,
@@ -95,6 +101,19 @@ export interface ThreadsListProps {
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
   onRemoved?: (ids: string[]) => void
+  /** Where the host runs code sessions: adds the choice and the project chip. */
+  code?: {
+    projects?: { id: string; name: string }[]
+    failed?: boolean
+    project?: { id: string; name: string }
+    onProject: (project: { id: string; name: string }) => void
+    onProjects?: () => void
+    onStart: (text: string) => void
+  }
+  /** The choice a story opens on. */
+  initialChoice?: string
+  /** Whether the list is the page open now: opening it again starts on Thread. */
+  shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
 }
@@ -110,10 +129,31 @@ export function useThreadsList({
   onLater,
   onNew,
   onStartWith,
+  code,
+  initialChoice,
   say,
   onRemoved,
+  shown = true,
   start = "today",
 }: ThreadsListProps) {
+  const [pickingCode, setPickingCode] = useState(false)
+  const projectChip = useRef<HTMLButtonElement>(null)
+  const threadChoices = [
+    { id: "thread", label: "Thread", icon: MessageCircleIcon },
+    ...(code
+      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
+      : []),
+  ]
+  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
+  // resets the choice and clears a Code session whose project chip was reset away. A story may
+  // open on Code session.
+  const [choice, setChoice] = useState(initialChoice ?? "thread")
+  const [seenShown, setSeenShown] = useState(shown)
+  if (seenShown !== shown) {
+    setSeenShown(shown)
+    if (shown) setChoice("thread")
+  }
+  const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [view, setView] = useState<"today" | "all">(
     start === "today" || start === "empty" || start === "sending" ? "today" : "all",
@@ -217,30 +257,58 @@ export function useThreadsList({
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
-    <Composer
-      botName={botName}
-      value={text}
-      onChange={setText}
+    <StartBox
+      choices={threadChoices}
+      value={codeOn ? "code" : "thread"}
+      onChoice={setChoice}
+      text={text}
+      onText={setText}
       onSend={() => {
         if (!text.trim()) return
-        onNew(text.trim())
+        if (codeOn) {
+          code?.onStart(text.trim())
+          setChoice("thread")
+        } else onNew(text.trim())
         setText("")
       }}
-      placeholder={`Start a new thread with ${botName}`}
-      onPlus={
-        onStartWith &&
-        (() => {
-          onStartWith("plus", text)
-          setText("")
-        })
+      placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
+      label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
+      target={
+        code ? (
+          <StartBox.Target
+            buttonRef={projectChip}
+            icon={FolderIcon}
+            name={code.project?.name ?? "Choose a project"}
+            label={`Project: ${code.project?.name ?? "Choose a project"}`}
+            onClick={() => setPickingCode(true)}
+          />
+        ) : undefined
+      }
+      before={
+        onStartWith ? (
+          <button
+            type="button"
+            aria-label="Add a photo, file or skill"
+            aria-haspopup="dialog"
+            onClick={() => {
+              onStartWith("plus", text)
+              setText("")
+            }}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <PlusIcon className="size-5" />
+          </button>
+        ) : undefined
       }
       onTalk={
-        onStartWith &&
-        (() => {
-          onStartWith("talk", text)
-          setText("")
-        })
+        onStartWith
+          ? () => {
+              onStartWith("talk", text)
+              setText("")
+            }
+          : undefined
       }
+      after={(typed) => (typed ? <StartSend /> : null)}
     />
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
@@ -264,6 +332,26 @@ export function useThreadsList({
   const askingRow = rows.find((r) => r.id === asking)
   const over = (
     <>
+      {pickingCode && code && (
+        <ProjectSheet
+          anchor={projectChip}
+          projects={code.projects}
+          failed={code.failed}
+          onPick={(p) => {
+            code.onProject(p)
+            setPickingCode(false)
+          }}
+          onProjects={
+            code.onProjects
+              ? () => {
+                  setPickingCode(false)
+                  code.onProjects?.()
+                }
+              : undefined
+          }
+          onClose={() => setPickingCode(false)}
+        />
+      )}
       {menuRow && (
         <OptionsMenu
           label="Thread options"
@@ -495,8 +583,8 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           ? "heat"
           : "",
   )
-  // A new thread's + offers Start a code session, which lists the projects ready on the host.
-  const [coding, setCoding] = useState(start === "code")
+  // The code session choice works in a ready project on the host; the code story opens on it.
+  const mockProjects = HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
@@ -505,6 +593,27 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     later: LATER_TODAY,
     today: "Tuesday, 15 December",
     start,
+    shown: !open,
+    initialChoice: start === "code" ? "code" : undefined,
+    code: {
+      projects: mockProjects,
+      project: mockProjects[0],
+      onProject: () => {},
+      onStart: (title) =>
+        setRows((rs) => [
+          {
+            id: `new-${rs.length}`,
+            kind: "session",
+            title,
+            line: "Starting",
+            when: "Now",
+            day: 0,
+            state: "working",
+          },
+          ...rs,
+        ]),
+    },
+    onStartWith: () => {},
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
       setRows((rs) => [
@@ -566,17 +675,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       place="threads"
       waiting={list.waiting}
       dock={list.dock}
-      over={
-        coding ? (
-          <ProjectSheet
-            projects={HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))}
-            onPick={() => setCoding(false)}
-            onClose={() => setCoding(false)}
-          />
-        ) : (
-          list.over
-        )
-      }
+      over={list.over}
       onSearch={list.search}
     >
       {list.body}
@@ -896,7 +995,7 @@ function ThreadPage({
   const device = useDevice()
   const [page, setPage] = useState(1)
   const [picks, setPicks] = useState(["Lint", "Tests"])
-  const [answer, setAnswer] = useState("")
+  const [answer, setAnswer] = useState<ReturnType<typeof askedReceipt> | null>(null)
   const card =
     mode === "resolved" ? (
       <ResolvedCard />
@@ -922,9 +1021,7 @@ function ThreadPage({
         question="Open it as a draft?"
         choices={["Yes, as a draft", "No, ready for review"]}
         onPick={(c) => {
-          setAnswer(
-            `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
-          )
+          setAnswer(askedReceipt(picks, c))
           setPage(3)
         }}
       />
@@ -1024,7 +1121,7 @@ function ThreadPage({
         )}
         {answer && (
           <>
-            <MyBubble text={answer} botName="Hermes" />
+            <AskedCard bot={hermes} model={answer} />
             <BotText text="Done. The pull request is open, and the checks you picked are running." />
           </>
         )}
@@ -1037,28 +1134,14 @@ function ThreadPage({
 function HeatWork({ device }: { device: Device }) {
   return (
     <WorkAside device={device}>
-      <div className="flex flex-col gap-3">
-        <WorkSection
-          name="Steps"
-          note="1 of 3"
-          noteTone="green"
-          bar={1 / 3}
-          rows={[
-            { t: "Find installers near the house", kind: "done" },
-            { t: "Ask three for a quote", kind: "doing" },
-            { t: "Put the quotes side by side", kind: "todo" },
-          ]}
-        />
-        <WorkSection
-          name="Sub-agents"
-          note="2 working"
-          noteTone="info"
-          rows={[
-            { t: "Ask Warmte Direct for a quote", kind: "helper" },
-            { t: "Ask Klimaat Plus for a quote", kind: "helper" },
-          ]}
-        />
-      </div>
+      <WorkList
+        steps={[
+          { t: "Find installers near the house", kind: "done" },
+          { t: "Ask three for a quote", kind: "doing" },
+          { t: "Put the quotes side by side", kind: "todo" },
+        ]}
+        helpers={["Ask Warmte Direct for a quote", "Ask Klimaat Plus for a quote"]}
+      />
     </WorkAside>
   )
 }
