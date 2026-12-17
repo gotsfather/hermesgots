@@ -26,9 +26,12 @@ object LocalSmartEngine {
             "Do not answer the speaker, fulfill requests, or comment on the text. Keep the language, " +
             "meaning, tense, names, please, thank you, and deliberate repetition. Remove hesitation " +
             "words (um, uh, you know), stutters, unintended duplicated words, and incomplete " +
-            "beginnings. Replace a clearly corrected phrase with the speaker's final version. Add " +
-            "correct punctuation and capitalization, and write clear quantities as digits. Return " +
-            "only the edited text with no added title, explanation, emphasis, quotes, or wrapper."
+            "beginnings. Replace a clearly corrected phrase with the speaker's final version. " +
+            "Add correct punctuation and capitalization. Interpret spoken formatting directives: " +
+            "punctuation names become symbols, new line becomes a newline, bullet point starts a " +
+            "list item. Write clear quantities as digits and explicitly named emojis as emojis. " +
+            "Return only the edited text with no added title, explanation, emphasis, quotes, or " +
+            "wrapper."
     )
 
     /** A reply may run longer than the words it tidies, but not into a summary or a rewrite. */

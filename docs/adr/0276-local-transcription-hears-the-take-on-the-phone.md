@@ -38,8 +38,10 @@ and Pro is the Pro model for newer phones.
   before the take is typed. The Dictation settings also offer **Cleanup: Normal or Smart**: Smart
   downloads Qwen3.5-0.8B packed for LiteRT-LM (0.5 GB, `litert-community/Qwen3.5-0.8B`), the base
   FluidVoice's Fluid-1 Pico builds on, and runs it over the finished words with greedy decoding
-  and thinking off (`LocalSmartEngine`). A reply is accepted only inside the take's word bounds
-  (`SmartText.tidy`); otherwise the words as heard land. The Cleanup choice is per device, defaults
+  and thinking off (`LocalSmartEngine`). It also interprets spoken formatting directives
+  (punctuation names, new lines, bullet points, quantities and named emojis). A reply is accepted
+  only inside the take's word bounds (`SmartText.tidy`); otherwise the words as heard land. The
+  Cleanup choice is per device, defaults
   to Normal, and deleting the Smart model returns it to Normal. When the phone has a bot, the
   completed take is still logged to its History like any Bubble take; a botless local take just
   types its words.
