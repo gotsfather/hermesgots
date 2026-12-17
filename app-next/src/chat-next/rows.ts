@@ -233,7 +233,8 @@ export function chatRows({
     const spanOf = spans(turn.row !== undefined ? thinking?.[turn.row] : undefined)
     let after: string | undefined
     let text = 0
-    // The stretch being gathered: thinking and calls until words, a helper card or a steer end it.
+    // The stretch being gathered: thinking and calls until words, a helper card, an answered clarify
+    // or a steer end it.
     const open: { block?: Block } = {}
     const blocks = new Map<string, number>()
     const gather = (blockId: string, entry: Entry) => {
