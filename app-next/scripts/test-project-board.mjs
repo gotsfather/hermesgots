@@ -111,25 +111,27 @@ test("a waiting session needs you, with the button its wait asks for", () => {
     sessions: [session({ wait: { kind: "plan", text: "Plan ready for review" } })],
     now: NOW,
     when,
-    canMerge: false,
     botName: "Hermes",
   })
   assert.equal(board.needs.length, 1)
   assert.deepEqual(board.needs[0].acts, [{ id: "plan", t: "Read the plan" }])
 })
 
-test("a pull request ready to merge offers Merge only where the host can merge", () => {
-  const args = { sessions: [session({ prs: [pr()] })], now: NOW, when, botName: "Hermes" }
-  const without = boardOf({ ...args, canMerge: false })
-  assert.equal(without.needs[0].sub, "#212 passed its checks and is ready to merge")
+test("a pull request whose checks passed opens on GitHub and the board carries no Merge act", () => {
+  const board = boardOf({
+    sessions: [session({ prs: [pr()] })],
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs[0].sub, "#212 checks passed")
   assert.deepEqual(
-    without.needs[0].acts.map((a) => a.id),
+    board.needs[0].acts.map((a) => a.id),
     ["github"],
   )
-  const withMerge = boardOf({ ...args, canMerge: true })
-  assert.deepEqual(
-    withMerge.needs[0].acts.map((a) => a.id),
-    ["merge", "github"],
+  assert.ok(
+    !board.needs.some((c) => c.acts?.some((a) => a.id === "merge" || a.t === "Merge")),
+    "no card offers Merge",
   )
 })
 
@@ -138,7 +140,6 @@ test("failed checks need you; a draft's don't", () => {
     sessions: [session({ prs: [pr({ checks: "failure" })] })],
     now: NOW,
     when,
-    canMerge: true,
     botName: "Hermes",
   })
   assert.equal(failed.needs[0].sub, "Checks failed on #212")
@@ -146,7 +147,6 @@ test("failed checks need you; a draft's don't", () => {
     sessions: [session({ prs: [pr({ state: "draft", checks: "failure" })] })],
     now: NOW,
     when,
-    canMerge: true,
     botName: "Hermes",
   })
   assert.equal(draft.needs.length, 0)
@@ -163,7 +163,6 @@ test("running sessions work, resting ones fade under them, merged ones are done 
     ],
     now: NOW,
     when,
-    canMerge: true,
     botName: "Hermes",
   })
   assert.deepEqual(
@@ -189,7 +188,6 @@ test("issues ready for the bot are to-dos, and blocked ones say what they wait o
     issues,
     now: NOW,
     when,
-    canMerge: false,
     botName: "Hermes",
   })
   assert.equal(board.todo[0].sub, "Ready for Hermes")
@@ -206,7 +204,6 @@ test("a card's pills count what needs you, works and is left; resting only when 
     ],
     now: NOW,
     when,
-    canMerge: false,
     botName: "Hermes",
   })
   assert.deepEqual(flowOfBoard(busy), [
@@ -217,7 +214,6 @@ test("a card's pills count what needs you, works and is left; resting only when 
     sessions: [session()],
     now: NOW,
     when,
-    canMerge: false,
     botName: "Hermes",
   })
   assert.deepEqual(flowOfBoard(quiet), [["rest", 1]])
@@ -239,12 +235,11 @@ test("the card's last line is the newest news, else when it was last worked on",
     sessions: [session({ prs: [pr()] })],
     now: NOW,
     when,
-    canMerge: false,
     botName: "Hermes",
   })
   assert.equal(
     lastLineOf(project, board, when),
-    "Latest: Smoother drawer · #212 passed its checks and is ready to merge",
+    "Latest: Smoother drawer · #212 checks passed",
   )
 })
 

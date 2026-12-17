@@ -140,7 +140,6 @@ const SAYS = new Map<string, Record<string, string>>([
     {
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
-      merged: "Merged #212 just now",
     },
   ],
   [
@@ -204,7 +203,8 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "previewer",
     {
-      others: "Same chat (5)",
+      image: "Same chat (5)",
+      details: "2048 × 1365",
       write: "2 lines changed",
       discard: "Discard changes?",
       file: "The app can’t show this kind of file.",

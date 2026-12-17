@@ -43,7 +43,7 @@ export const Pills: Story = {
   name: "Pill buttons",
   render: () => (
     <div className="flex flex-wrap items-center gap-2">
-      <PillButton dark>Merge</PillButton>
+      <PillButton dark>Save</PillButton>
       <PillButton>Open on GitHub</PillButton>
       <PillButton danger>Delete</PillButton>
       <PillButton size={44} dark>

@@ -131,10 +131,13 @@ export function StepRing({
   done,
   total,
   size = 52,
+  bare,
 }: {
   done: number
   total: number
   size?: number
+  /** Draw the ring alone, without its count, as a small section mark does. */
+  bare?: boolean
 }) {
   const r = 22
   const c = 2 * Math.PI * r
@@ -159,9 +162,11 @@ export function StepRing({
           className="stroke-primary dark:stroke-success"
         />
       </svg>
-      <span className="text-[13px] font-semibold tabular-nums">
-        {done}/{total}
-      </span>
+      {!bare && (
+        <span className="text-[13px] font-semibold tabular-nums">
+          {done}/{total}
+        </span>
+      )}
     </span>
   )
 }

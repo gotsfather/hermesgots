@@ -15,20 +15,20 @@ import {
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
-import { PrPill, SlotCard, WorkAside, WorkSection, type WorkRow } from "@/components/code-parts"
+import { PrPill, SlotCard, WorkAside, WorkList } from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { ReadOnlyCard } from "@/components/threads-screen"
 import type { ThreadProgress } from "@/components/thread-bar"
-import { GREEN_SOFT, GREEN_TEXT, LineDiff } from "@/components/work-marks"
+import { GREEN_SOFT, GREEN_TEXT } from "@/components/work-marks"
 import { ChangeSheet } from "@/components/change-sheet"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { prsIn } from "@/lib/project-board"
-import { PROJECT_FEATURES as F, mergeSessionPr } from "@/lib/projects-host"
+import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import {
   branchOf,
   keepWorkspace,
@@ -43,11 +43,11 @@ import {
 import {
   MODE_WORDS,
   changesOf,
+  moreOpenPrs,
   planApprovalMessage,
   prLine,
   sessionPr,
   sessionProgress,
-  shortPath,
   type ModeControl,
   type SessionClose,
   type SessionMode,
@@ -141,56 +141,25 @@ export function useCodeSession(
 
   const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
   const done = items.filter((item) => item.status === "completed").length
+  const steps = items.map((item) => ({
+    t: item.content,
+    kind: (item.status === "completed"
+      ? "done"
+      : item.status === "in_progress"
+        ? "doing"
+        : "todo") as "done" | "doing" | "todo",
+  }))
   const changes = changesOf(snap?.turns ?? [])
-  const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
-  const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
+  const helpers = (snap?.thread.agents ?? [])
+    .filter((agent) => agent.status === "running")
+    .map((agent) => agent.goal)
+  const openEdits = (path: string) => {
+    setSheet("")
+    setFile(path)
+  }
   /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
   const threadWork = (
-    <>
-      {items.length > 0 && (
-        <WorkSection
-          name="Steps"
-          note={`${done} of ${items.length}`}
-          noteTone="green"
-          bar={done / items.length}
-          rows={items.map((item): WorkRow => ({
-            t: item.content,
-            kind:
-              item.status === "completed"
-                ? "done"
-                : item.status === "in_progress"
-                  ? "doing"
-                  : "todo",
-          }))}
-        />
-      )}
-      {changes.length > 0 && (
-        <WorkSection
-          name="Changes"
-          note={<LineDiff add={add} rem={rem} />}
-          rows={changes.map((c) => ({
-            t: shortPath(c.path),
-            mono: true,
-            kind: "file" as const,
-            add: c.add,
-            rem: c.rem,
-            label: `Open the edits to ${shortPath(c.path)}`,
-            go: () => {
-              setSheet("")
-              setFile(c.path)
-            },
-          }))}
-        />
-      )}
-      {helpers.length > 0 && (
-        <WorkSection
-          name="Sub-agents"
-          note={`${helpers.length} working`}
-          noteTone="info"
-          rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
-        />
-      )}
-    </>
+    <WorkList steps={steps} changes={changes} helpers={helpers} onOpenChange={openEdits} />
   )
   const changeSheet = file !== "" && (
     <ChangeSheet
@@ -211,7 +180,7 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          <div className="flex flex-col gap-3">{threadWork}</div>
+          {threadWork}
         </WorkAside>
       ),
       edge: null,
@@ -245,7 +214,7 @@ export function useCodeSession(
   const madeFolders = library.value ?? []
   const made = madeFolders.flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
 
-  /** Opens a Made file in the Previewer, beside the other files in its library folder. */
+  /** Opens a Library file in the Previewer, beside the other files in its library folder. */
   const openMade = (path: string) => {
     const folder = madeFolders.find((one) => one.files.some((file) => file.path === path))
     if (!folder) return
@@ -279,20 +248,6 @@ export function useCodeSession(
       return false
     } finally {
       setSavingMode(false)
-      setBusy(false)
-    }
-  }
-
-  const merge = async () => {
-    if (!host || busy || !pr) return
-    setBusy(true)
-    try {
-      await mergeSessionPr(host, session)
-      tell(`Merged #${pr.number}`)
-      prRead.reread()
-    } catch (error) {
-      failure(error)
-    } finally {
       setBusy(false)
     }
   }
@@ -345,41 +300,18 @@ export function useCodeSession(
   const prLook = pr && prLine(pr)
 
   const panel = (
-    <div className="flex flex-col gap-3">
-      {threadWork}
-      {pr && prLook && (
-        <WorkSection
-          name="Pull request"
-          note={prLook.words[0].toUpperCase() + prLook.words.slice(1)}
-          noteTone={prLook.tone}
-          rows={[{ t: pr.title || `#${pr.number}`, kind: "file" }]}
-          acts={[
-            ...(has(F.merge) &&
-            pr.state === "open" &&
-            pr.checks !== "failure" &&
-            pr.checks !== "pending"
-              ? [{ t: `Merge #${pr.number}`, dark: true, go: () => void merge() }]
-              : []),
-            ...(pr.url ? [{ t: "Open on GitHub", go: () => openLink(pr.url!) }] : []),
-          ]}
-        />
-      )}
-      {made.length > 0 && (
-        <WorkSection
-          name="Made"
-          note={String(made.length)}
-          rows={made.slice(0, 8).map((file) => ({
-            t: file.name,
-            kind: "file" as const,
-            label: `Open ${file.name}`,
-            go: () => {
-              setSheet("")
-              openMade(file.path)
-            },
-          }))}
-        />
-      )}
-    </div>
+    <WorkList
+      prs={prs}
+      steps={steps}
+      changes={changes}
+      helpers={helpers}
+      made={made.map((file) => ({ name: file.name, path: file.path }))}
+      onOpenChange={openEdits}
+      onOpenMade={(file) => {
+        setSheet("")
+        if (file.path) openMade(file.path)
+      }}
+    />
   )
 
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
@@ -411,6 +343,7 @@ export function useCodeSession(
         passed={prLook.tone === "green"}
         words={prLook.words}
         tone={prLook.tone}
+        more={moreOpenPrs(prs, pr)}
         onClick={pr.url ? () => openLink(pr.url!) : undefined}
       />
     </div>
@@ -502,6 +435,7 @@ export function useCodeSession(
             sub={where || title}
             subMono
             onClose={() => setSheet("")}
+            flush
           >
             <div className="overflow-y-auto">{panel}</div>
           </PageSheet>
