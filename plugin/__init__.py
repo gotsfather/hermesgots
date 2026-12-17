@@ -4090,36 +4090,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Transcription failed.", 502)
         return web.json_response({"object": "gots.dictation", **result})
 
-    async def cleanup_dictation(request: "web.Request") -> "web.Response":
-        """Tidies the words the phone heard on its own; no audio ever reached this host."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request)
-        if body is None:
-            return _error(web, "Body must be a JSON object", 400)
-        path = store_path()
-        level, cleanup_model = await asyncio.to_thread(
-            lambda: (_cleanup_level(path), _cleanup_pick(path))
-        )
-        try:
-            result = await asyncio.to_thread(
-                dictation.cleanup_text,
-                path,
-                body.get("heard"),
-                ms=body.get("ms") or 0,
-                level=level,
-                model=cleanup_model,
-                vocabulary=dictation.clean_vocabulary(body.get("vocabulary")),
-                hint=dictation.clean_hint(body.get("hint")),
-            )
-        except dictation.DictationError as error:
-            return _error(web, str(error), error.status)
-        except Exception:
-            logger.warning("gots: couldn't clean up a local dictation", exc_info=True)
-            return _error(web, "Transcription failed.", 502)
-        return web.json_response({"object": "gots.dictation", **result})
-
     async def cancel_dictation(request: "web.Request") -> "web.Response":
         """Takes a take off the host at once, rather than leaving its audio to expire."""
         denied = unauthorized(request)
@@ -4247,7 +4217,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/dictation/warm", warm_dictation)
     # A take's three verbs (ADR 0074): a Piece goes up blind, the Confirm answers for the whole take,
     # and Cancel takes its audio away at once.
-    app.router.add_post(f"{PREFIX}/dictation/cleanup", cleanup_dictation)
     app.router.add_post(f"{PREFIX}/dictation/{{take}}/piece", dictation_piece)
     app.router.add_post(f"{PREFIX}/dictation/{{take}}/confirm", confirm_dictation)
     app.router.add_delete(f"{PREFIX}/dictation/{{take}}", cancel_dictation)

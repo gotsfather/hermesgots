@@ -571,14 +571,22 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
     await click(localSwitch)
     await until(() => Boolean(fake.calls.includes("local:true")), "the switch writes the phone")
     await until(
-      () => Boolean(document.body.textContent?.includes("Cleans up your recording.")),
-      "the Bot subtext changes when local transcription is on",
+      () => Boolean(
+        document.querySelector('button[aria-label="Model, Fluid Speech Pro. Change model"]'),
+      ),
+      "the Model row draws above the footer once local transcription is on",
     )
     assert.equal(
       document.body.textContent?.includes("Hears your recordings"),
       false,
-      "only one Bot subtext is drawn",
+      "the Bot row is removed when local transcription is on",
     )
+    assert.equal(
+      document.body.textContent?.includes("Cleans up your recording."),
+      false,
+      "nothing mentions bot cleanup",
+    )
+    assert.equal(document.querySelector('button[aria-label^="Bot, "]'), null, "the Bot row is gone")
     assert.equal(
       document.querySelector('[role="switch"][aria-label="Local Transcription"]')?.getAttribute(
         "aria-checked",
@@ -586,13 +594,13 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       "true",
     )
     const modelRow = document.querySelector(
-      'button[aria-label="Transcription Model, Fluid Speech Pro. Change model"]',
+      'button[aria-label="Model, Fluid Speech Pro. Change model"]',
     )
     assert.ok(modelRow)
     const withRow = document.body.textContent ?? ""
     assert.ok(
-      withRow.indexOf("Transcription Model") < withRow.indexOf("Cleans up your recording."),
-      "the Transcription Model row sits above the Bot row",
+      withRow.indexOf("Local Transcription") < withRow.indexOf("Model"),
+      "the Model row sits under the Local Transcription row",
     )
     assert.match(withRow, /Local model for transcription/)
     assert.equal(

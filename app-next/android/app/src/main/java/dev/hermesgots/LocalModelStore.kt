@@ -14,10 +14,19 @@ import java.util.concurrent.ConcurrentHashMap
  * The phone's copy of the Fluid Speech Pro files: downloads them from the model repository into
  * app-private storage, checks each file's byte count and SHA-256 before it is kept, and answers
  * which models are downloaded or on their way. The APK carries no model weights.
+ *
+ * A file is fetched into `<name>.part` and resumed with an HTTP `Range` request when the connection
+ * drops or the user starts the download again later; a lost network is retried with backoff while
+ * the foreground download service is alive. A full part is verified by SHA-256 before it is renamed
+ * to its real name.
  */
 object LocalModelStore {
     private const val DIR = "local-stt"
     private const val VERIFIED = ".verified"
+
+    private class Cancelled : Exception()
+
+    private class Fatal(message: String) : Exception(message)
 
     private val progress = ConcurrentHashMap<String, Int>()
     private val failures = ConcurrentHashMap<String, String>()
@@ -89,8 +98,21 @@ object LocalModelStore {
     }
 
     /**
-     * Downloads and verifies every file of a model. Runs on the caller's thread; a second call for
-     * the same model returns at once because the first already holds the model's lock.
+     * Stops a download from the notification's Cancel action. The `.part` files stay behind, so
+     * pressing Download again resumes where it stopped instead of starting over.
+     */
+    fun cancelDownload(context: Context, id: String) {
+        if (LocalSttModels.model(id) == null) return
+        cancelled.add(id)
+        active[id]?.let { runCatching { it.disconnect() } }
+        progress.remove(id)
+        failures.remove(id)
+    }
+
+    /**
+     * Downloads and verifies every file of a model. Runs on the caller's thread (the foreground
+     * download service's worker); a second call for the same model returns at once because the
+     * first already holds the model's lock.
      */
     fun download(context: Context, id: String, onProgress: ((Int) -> Unit)? = null) {
         val model = LocalSttModels.model(id) ?: return
@@ -110,6 +132,7 @@ object LocalModelStore {
             var completed = 0L
             try {
                 for (file in model.files) {
+                    if (cancelled.contains(id)) throw Cancelled()
                     val target = File(folder, file.name)
                     if (valid(target, file)) {
                         completed += file.bytes
@@ -118,22 +141,31 @@ object LocalModelStore {
                     }
                     if (target.exists()) target.delete()
                     val part = File(folder, "${file.name}.part")
-                    if (part.exists()) part.delete()
-                    copyChunked(id, file, part, completed, total, onProgress)
+                    if (part.exists() && part.length() > file.bytes) part.delete()
+                    if (part.isFile && part.length() == file.bytes) {
+                        // A complete part left by an interrupted run: verify it before fetching more.
+                    } else {
+                        report(id, completed + part.length().coerceAtLeast(0), total, onProgress)
+                        downloadFile(id, file, part, completed, total, onProgress)
+                    }
+                    if (cancelled.contains(id)) throw Cancelled()
                     if (!valid(part, file)) {
                         part.delete()
-                        throw IOException("${file.name} didn't match its checksum.")
+                        throw Fatal("${file.name} didn't match its checksum.")
                     }
                     if (!part.renameTo(target)) {
                         part.delete()
-                        throw IOException("Couldn't keep ${file.name}.")
+                        throw Fatal("Couldn't keep ${file.name}.")
                     }
                     completed += file.bytes
                     report(id, completed, total, onProgress)
                 }
+                if (cancelled.contains(id)) throw Cancelled()
                 File(folder, VERIFIED).writeText("${model.id}\n")
                 progress.remove(id)
                 onProgress?.invoke(100)
+            } catch (_: Cancelled) {
+                progress.remove(id)
             } catch (error: Exception) {
                 progress.remove(id)
                 if (!cancelled.contains(id)) fail(id, error.message ?: "The download didn't finish.")
@@ -141,10 +173,137 @@ object LocalModelStore {
         }
     }
 
+    private fun downloadFile(
+        id: String,
+        file: LocalSttModels.SttFile,
+        part: File,
+        base: Long,
+        total: Long,
+        onProgress: ((Int) -> Unit)?,
+    ) {
+        var attempt = 0
+        while (true) {
+            if (cancelled.contains(id)) throw Cancelled()
+            try {
+                if (!part.isFile || part.length() != file.bytes) {
+                    fetchInto(id, file, part, base, total, onProgress)
+                }
+                return
+            } catch (error: Fatal) {
+                throw error
+            } catch (_: Cancelled) {
+                throw Cancelled()
+            } catch (error: IOException) {
+                if (cancelled.contains(id)) throw Cancelled()
+                // A dropped connection is expected on a phone: keep the part and try again,
+                // resuming from its length once the network is back.
+                val held = if (part.isFile) part.length() else 0L
+                report(id, base + held, total, onProgress)
+                attempt++
+                val wait = minOf(30_000L, 1_500L * (1L shl minOf(attempt, 4)))
+                try {
+                    Thread.sleep(wait)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw Cancelled()
+                }
+            }
+        }
+    }
+
+    private fun fetchInto(
+        id: String,
+        file: LocalSttModels.SttFile,
+        part: File,
+        base: Long,
+        total: Long,
+        onProgress: ((Int) -> Unit)?,
+    ) {
+        val existing = if (part.isFile) {
+            if (part.length() > file.bytes) {
+                part.delete()
+                0L
+            } else {
+                part.length()
+            }
+        } else {
+            0L
+        }
+        val connection = URL(LocalSttModels.url(file)).openConnection() as HttpURLConnection
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Gots-Android")
+        if (existing > 0) connection.setRequestProperty("Range", "bytes=$existing-")
+        active[id] = connection
+        try {
+            if (cancelled.contains(id)) throw Cancelled()
+            val code = connection.responseCode
+            val offset: Long
+            val append: Boolean
+            when {
+                code == HttpURLConnection.HTTP_PARTIAL && existing > 0 -> {
+                    val range = connection.getHeaderField("Content-Range").orEmpty()
+                    if (!range.startsWith("bytes $existing-")) {
+                        part.delete()
+                        throw IOException("The model server resumed at the wrong byte.")
+                    }
+                    offset = existing
+                    append = true
+                }
+                code == HttpURLConnection.HTTP_OK -> {
+                    offset = 0
+                    append = false
+                }
+                code == HttpURLConnection.HTTP_NOT_FOUND ||
+                    code == HttpURLConnection.HTTP_FORBIDDEN ||
+                    code == 416 && existing == file.bytes -> {
+                    if (code == 416 && existing == file.bytes) return
+                    throw Fatal("The model server answered $code.")
+                }
+                code == 416 -> {
+                    // A stale partial the server cannot resume: drop it and fetch from the start.
+                    part.delete()
+                    report(id, base, total, onProgress)
+                    throw IOException("Restarting the file after a range error.")
+                }
+                else -> throw Fatal("The model server answered $code.")
+            }
+            val buffer = ByteArray(64 * 1024)
+            var written = offset
+            var lastPercent = progress[id] ?: -1
+            connection.inputStream.use { input ->
+                FileOutputStream(part, append).use { output ->
+                    while (true) {
+                        if (cancelled.contains(id)) throw Cancelled()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        val percent = ((base + written) * 100 / total.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            progress[id] = percent
+                            onProgress?.invoke(percent)
+                        }
+                    }
+                }
+            }
+            if (written != file.bytes) {
+                throw IOException("${file.name} was $written bytes, expected ${file.bytes}.")
+            }
+        } finally {
+            active.remove(id, connection)
+            runCatching { connection.disconnect() }
+        }
+    }
+
     private fun report(id: String, done: Long, total: Long, onProgress: ((Int) -> Unit)?) {
         val percent = if (total <= 0) 0 else ((done * 100) / total).toInt().coerceIn(0, 100)
-        progress[id] = percent
-        onProgress?.invoke(percent)
+        if (progress[id] != percent) {
+            progress[id] = percent
+            onProgress?.invoke(percent)
+        }
     }
 
     private fun fail(id: String, message: String) {
@@ -155,57 +314,6 @@ object LocalModelStore {
     private fun valid(file: File, expected: LocalSttModels.SttFile): Boolean {
         if (!file.isFile || file.length() != expected.bytes) return false
         return sha256(file) == expected.sha256
-    }
-
-    private fun copyChunked(
-        id: String,
-        file: LocalSttModels.SttFile,
-        part: File,
-        base: Long,
-        total: Long,
-        onProgress: ((Int) -> Unit)?,
-    ) {
-        val connection = URL(LocalSttModels.url(file)).openConnection() as HttpURLConnection
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 60_000
-        connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "Gots-Android")
-        active[id] = connection
-        val digest = MessageDigest.getInstance("SHA-256")
-        try {
-            if (cancelled.contains(id)) throw IOException("Download cancelled.")
-            val code = connection.responseCode
-            if (code !in 200..299) throw IOException("The model server answered $code.")
-            val buffer = ByteArray(64 * 1024)
-            var written = 0L
-            var lastPercent = -1
-            connection.inputStream.use { input ->
-                FileOutputStream(part).use { output ->
-                    while (true) {
-                        if (cancelled.contains(id)) throw IOException("Download cancelled.")
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        written += read
-                        val percent = ((base + written) * 100 / total.coerceAtLeast(1)).toInt()
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            progress[id] = percent
-                            onProgress?.invoke(percent)
-                        }
-                    }
-                }
-            }
-            if (written != file.bytes) {
-                throw IOException("${file.name} was ${written} bytes, expected ${file.bytes}.")
-            }
-            val got = digest.digest().joinToString("") { "%02x".format(it) }
-            if (got != file.sha256) throw IOException("${file.name} didn't match its checksum.")
-        } finally {
-            active.remove(id, connection)
-            runCatching { connection.disconnect() }
-        }
     }
 
     private fun sha256(file: File): String {

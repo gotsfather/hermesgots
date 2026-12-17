@@ -240,7 +240,7 @@ const SAYS = new Map<string, Record<string, string>>([
       setup: "Step 3 of 3",
       on: "Hears your recordings",
       pick: "Bot for the Bubble",
-      local: "Cleans up your recording.",
+      local: "Local model for transcription",
       models: "Recommended",
     },
   ],

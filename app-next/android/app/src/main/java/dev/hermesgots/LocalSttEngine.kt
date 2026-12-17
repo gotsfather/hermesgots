@@ -70,7 +70,7 @@ object LocalSttEngine {
         val audioMs = samples.size * 1000L / LocalSttAudio.RATE
         val rtf = if (audioMs <= 0) 0f else (elapsedMs.toFloat() / audioMs.toFloat())
         return SttResult(
-            text = texts.joinToString(" "),
+            text = LocalSttClean.clean(texts.joinToString(" ")),
             tokens = tokenCount,
             audioMs = audioMs,
             elapsedMs = elapsedMs,

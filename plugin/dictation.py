@@ -900,43 +900,6 @@ def confirm(
     }
 
 
-def cleanup_text(
-    profile: Optional[Any],
-    heard: str,
-    *,
-    ms: int = 0,
-    level: Optional[str] = None,
-    model: Optional[Dict[str, str]] = None,
-    vocabulary: Optional[Sequence[str]] = None,
-    hint: str = "",
-) -> Dict[str, Any]:
-    """Tidies a take the phone heard itself: local transcription wrote the words, the bot cleans them.
-
-    The answer has the same shape a Confirm answers with, so the app writes the row and types the
-    cleaned words the same way whichever side heard the take.
-    """
-    from . import dictation_cleanup
-
-    if not isinstance(heard, str) or not heard.strip():
-        raise DictationError("The recording was empty.", 400)
-    answer = dictation_cleanup.finish(
-        heard.strip(),
-        vocabulary or (),
-        hint=hint,
-        prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(),
-        model=model,
-    )
-    return {
-        "text": answer["text"],
-        "heard": heard.strip(),
-        "ms": max(0, int(ms or 0)),
-        "level": answer["level"],
-        "cleaned": bool(answer["cleaned"]),
-        "provider": "local",
-        "model": "fluid-speech-pro",
-    }
-
-
 def cancel(profile: Optional[Any], take_id: str) -> bool:
     """Takes a take off the host at once: its words and its audio, without waiting for its window."""
     key = (str(profile or ""), str(take_id))

@@ -650,7 +650,7 @@ class BubbleService : Service() {
             return
         }
         if (local) {
-            finishLocal(current, client)
+            finishLocal(current)
             return
         }
         client.confirm(current, pieces.get()).fold(
@@ -668,10 +668,10 @@ class BubbleService : Service() {
     }
 
     /**
-     * A take heard on the phone: every Piece's audio runs through the local model, and only the
-     * words reach the bot's host, which cleans them up at its Cleanup level.
+     * A take heard on the phone: every Piece's audio runs through the local model in clean mode,
+     * and the words are typed as they are. Nothing goes to a host model for tidying.
      */
-    private fun finishLocal(current: String, client: BubbleNet) {
+    private fun finishLocal(current: String) {
         val audio = synchronized(localPieces) {
             val copy = localPieces.toList()
             localPieces.clear()
@@ -697,21 +697,18 @@ class BubbleService : Service() {
             give(current, BubbleText.HEARD_NOTHING)
             return
         }
-        val cleaned = client.cleanup(heard, ms)
-        // The take was cancelled while the host was tidying its words: drop the answer, type nothing.
-        if (take != current) return
-        cleaned.fold(
-            { answer ->
-                if (answer.text.isBlank()) {
-                    give(current, BubbleText.HEARD_NOTHING)
-                } else {
-                    val typed = land(answer)
-                    forget()
-                    if (typed) done()
-                }
-            },
-            { give(current, it.message ?: "The host didn't answer.") },
+        val answer = BubbleNet.Answer(
+            text = heard,
+            heard = heard,
+            ms = ms,
+            level = null,
+            cleaned = false,
+            provider = null,
+            model = null,
         )
+        val typed = land(answer)
+        forget()
+        if (typed) done()
     }
 
     /** The coin's smile once the words are in the field, for a moment before the mark rests. */

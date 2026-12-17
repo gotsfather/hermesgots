@@ -67,7 +67,7 @@ export const Local: Story = {
 }
 
 export const Models: Story = {
-  name: "Transcription model",
+  name: "Model",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

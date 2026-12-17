@@ -6,16 +6,14 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.util.concurrent.Executors
 
 /**
  * The page's side of on-device transcription: which model this phone recommends and picked,
- * whether each is downloaded, and the two writes that download or delete one. Downloads run on a
- * single background thread so a second press cannot start another copy of the same model.
+ * whether each is downloaded, and the writes that download, delete or choose one. A download runs
+ * in a foreground service with an ongoing notification, progress and Cancel.
  */
 @CapacitorPlugin(name = "LocalStt")
 class LocalSttPlugin : Plugin() {
-    private val worker = Executors.newSingleThreadExecutor()
 
     @PluginMethod
     fun state(call: PluginCall) {
@@ -29,10 +27,14 @@ class LocalSttPlugin : Plugin() {
             call.reject("Unknown transcription model.")
             return
         }
-        worker.execute {
-            LocalModelStore.download(context, id)
+        if (LocalModelDownloadService.isBusy() ||
+            LocalModelStore.state(context).models.any { it.phase == "downloading" }
+        ) {
+            call.reject("A model download is already running.")
+            return
         }
-        // The page polls `state` for progress; this call answers as soon as the work is queued.
+        LocalModelDownloadService.start(context, id)
+        // The page polls `state` for progress; the download answers in the notification.
         call.resolve()
     }
 

@@ -32,9 +32,10 @@ export function LocalModelSheet({
 }) {
   const recommendedId = state?.recommended ?? "full"
   const selectedId = state?.selected ?? recommendedId
+  const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
-    <BottomSheet label="Transcription Model" onClose={onClose}>
-      <p className="px-1 pb-2 text-lg font-semibold">Transcription Model</p>
+    <BottomSheet label="Model" onClose={onClose}>
+      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
       {(["full", "lite"] as LocalModelId[]).map((id) => {
         const model = localModel(id)
         if (!model) return null
@@ -82,12 +83,11 @@ export function LocalModelSheet({
               <button
                 type="button"
                 aria-label={`Download ${model.title}`}
-                disabled={busy}
+                disabled={busy || anyDownloading}
                 onClick={() => onDownload(id)}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-success-ink px-3.5 text-[14px] font-semibold whitespace-nowrap text-background disabled:opacity-60"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-success-ink p-0 text-background disabled:opacity-60"
               >
                 <DownloadIcon aria-hidden className="size-4" />
-                Download
               </button>
             )}
           </div>

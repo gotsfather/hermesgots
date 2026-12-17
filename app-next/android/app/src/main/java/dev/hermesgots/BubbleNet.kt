@@ -108,30 +108,6 @@ class BubbleNet(val bot: BubbleConfig.Bot) {
         }
     }
 
-    /** The words the phone heard locally, tidied at the bot's Cleanup level. */
-    fun cleanup(heard: String, ms: Int): Result<Answer> {
-        val connection = open("${bot.root}/dictation/cleanup", "POST", bound())
-        return try {
-            connection.setRequestProperty("Content-Type", "application/json")
-            val body = JSONObject()
-                .put("heard", heard)
-                .put("ms", ms)
-                .put("vocabulary", bot.vocabulary)
-                .toString()
-                .toByteArray()
-            connection.setFixedLengthStreamingMode(body.size)
-            connection.outputStream.use { it.write(body) }
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                return Result.failure(IOException("$code ${reason(connection)}".trim()))
-            }
-            val answer = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            Result.success(parseAnswer(answer))
-        } catch (error: Exception) {
-            Result.failure(IOException(error.message ?: UNREACHED))
-        }
-    }
-
     private fun parseAnswer(answer: JSONObject): Answer {
         val text = answer.optString("text")
         val heard = answer.optString("heard").ifBlank { text }
