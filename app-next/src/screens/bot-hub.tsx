@@ -732,6 +732,7 @@ function BotHubFor({
         lineTone={session ? "mono" : "info"}
         backTo={fromBoard ?? "threads"}
         onBack={leaveThread}
+        progress={codeSession.on ? codeSession.progress : null}
         onMenu={
           openChat &&
           ((button) =>
@@ -741,9 +742,7 @@ function BotHubFor({
               button,
             ))
         }
-      >
-        {codeSession.on && codeSession.strip}
-      </ThreadBar>
+      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <FaceButton

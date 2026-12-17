@@ -835,3 +835,160 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
     await db.profiles.clear()
   }
 })
+
+const progressRows = (() => {
+  const todos = [
+    { id: "1", content: "Read the plan", status: "completed" },
+    { id: "2", content: "Open the drawer", status: "completed" },
+    { id: "3", content: "Measure the open", status: "completed" },
+    { id: "4", content: "Keep the list still", status: "completed" },
+    { id: "5", content: "Update the changelog", status: "completed" },
+    { id: "6", content: "Compare the cover", status: "in_progress" },
+    { id: "7", content: "Write the notes", status: "pending" },
+  ]
+  return [
+    {
+      id: 1,
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos }) },
+        },
+      ],
+    },
+    {
+      id: 2,
+      role: "tool",
+      content: JSON.stringify({ revision: 1, todos }),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+    },
+  ]
+})()
+
+test("a phone code session's pill carries the ring and line, opens the work sheet, and draws no strip", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("ring")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", {
+        worktree: { branch: "feat/smoother-drawer", repos: [] },
+      }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const head = find("[data-thread-head]")!
+        assert.match(head.textContent ?? "", /5 of 7 · Compare the cover/)
+        assert.doesNotMatch(head.textContent ?? "", /Gots · feat\/smoother-drawer/)
+        assert.equal(button("Open the work"), null, "the grey strip under the header is gone")
+        const pill = head.querySelector<HTMLButtonElement>(
+          'button[aria-label^="Smoother drawer. 5 of 7 steps done."]',
+        )
+        assert.ok(pill, "the pill is a button named for the session and its step")
+        assert.equal(
+          pill.getAttribute("aria-label"),
+          "Smoother drawer. 5 of 7 steps done. Now: Compare the cover. Open the work.",
+        )
+        assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring wraps the coin")
+        await click(pill)
+        const sheet = find('[role="dialog"][aria-label="The work"]')
+        assert.ok(sheet, "a tap anywhere on the pill opens the work sheet")
+        assert.equal(sheet.querySelector("h2")?.textContent, "The work")
+        const sub = sheet.querySelector("header p")
+        assert.equal(sub?.textContent, "Gots · feat/smoother-drawer")
+        assert.match(sub?.getAttribute("class") ?? "", /font-mono/, "project and branch in mono")
+        assert.match(sheet.textContent ?? "", /Steps.*5 of 7/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a waiting code session says Waiting for you on the phone pill", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("waits")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", { planPending: true }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const head = find("[data-thread-head]")!
+        assert.match(head.textContent ?? "", /Waiting for you/)
+        const line = [...head.querySelectorAll("p")].find((p) =>
+          /Waiting for you/.test(p.textContent ?? ""),
+        )
+        assert.match(line?.getAttribute("class") ?? "", /text-info-ink/)
+        assert.ok(
+          head.querySelector('button[aria-label*="Waiting for you"]'),
+          "the label says it too, not colour alone",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("on a desktop the code session's pill keeps project and branch and is not a button", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("wide-ring")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", {
+        worktree: { branch: "feat/smoother-drawer", repos: [] },
+      }),
+    ])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          const head = find("[data-thread-head]")!
+          assert.match(head.textContent ?? "", /Gots · feat\/smoother-drawer/)
+          assert.doesNotMatch(head.textContent ?? "", /5 of 7 · Compare the cover/)
+          assert.equal(
+            head.querySelector('button[aria-label^="Smoother drawer."]'),
+            null,
+            "the work is already beside the chat, so the pill is not a button",
+          )
+          assert.ok(head.querySelector('svg[viewBox="0 0 36 36"]'), "the ring still shows")
+        },
+      ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})

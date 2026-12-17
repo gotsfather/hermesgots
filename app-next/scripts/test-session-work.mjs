@@ -19,6 +19,7 @@ import {
   prLine,
   RESTING_MS,
   sessionPr,
+  sessionProgress,
   shortPath,
   workspaceIn,
 } from "../src/lib/session-work.ts"
@@ -235,4 +236,163 @@ test("the plan hint is the plugin's own line, word for word", () => {
   assert.ok(block, "prompt_builder.py still sets PLAN_HINT")
   const plugin = [...block[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("")
   assert.equal(PLAN_HINT, plugin)
+})
+
+const step = (content, status) => ({ content, status })
+const seven = [
+  step("Read the plan", "completed"),
+  step("Open the drawer", "completed"),
+  step("Measure the open", "completed"),
+  step("Keep the list still", "completed"),
+  step("Update the changelog", "completed"),
+  step("Compare the cover", "in_progress"),
+  step("Write the notes", "pending"),
+]
+
+test("session progress: the in-progress step fills the ring, the cancelled step is left out", () => {
+  assert.deepEqual(
+    sessionProgress({ busy: true, items: [...seven, step("Dropped", "cancelled")] }),
+    {
+      frac: 5 / 7,
+      spin: false,
+      line: "5 of 7 · Compare the cover",
+      tone: "muted",
+      dot: null,
+    },
+  )
+})
+
+test("session progress: with no step in progress, the next pending step is named", () => {
+  const items = [
+    step("One", "completed"),
+    step("Two", "completed"),
+    step("Three", "pending"),
+    step("Four", "pending"),
+  ]
+  assert.equal(sessionProgress({ busy: true, items }).line, "2 of 4 · Three")
+})
+
+test("session progress: busy with no to-dos turns a quarter arc and says Working", () => {
+  assert.deepEqual(sessionProgress({ busy: true, items: [] }), {
+    frac: null,
+    spin: true,
+    line: "Working",
+    tone: "muted",
+    dot: null,
+  })
+})
+
+test("session progress: waiting for you keeps the count or an empty ring", () => {
+  assert.deepEqual(sessionProgress({ waiting: true, items: seven, busy: true }), {
+    frac: 5 / 7,
+    spin: false,
+    line: "Waiting for you",
+    tone: "info",
+    dot: null,
+  })
+  assert.deepEqual(sessionProgress({ waiting: true, items: [] }), {
+    frac: null,
+    spin: false,
+    line: "Waiting for you",
+    tone: "info",
+    dot: null,
+  })
+})
+
+test("session progress: all done, checks running, passed, failed, more than one, draft and merged", () => {
+  const done = seven.slice(0, 5).map((item) => ({ ...item, status: "completed" }))
+  assert.deepEqual(sessionProgress({ items: done }), {
+    frac: 1,
+    spin: false,
+    line: "All 5 done",
+    tone: "muted",
+    dot: null,
+  })
+  assert.deepEqual(sessionProgress({ items: [], prs: [pr(212, "open", "pending")] }), {
+    frac: 1,
+    spin: false,
+    line: "#212 checks running",
+    tone: "muted",
+    dot: null,
+  })
+  assert.deepEqual(sessionProgress({ items: seven, prs: [pr(212, "open", "success")] }), {
+    frac: 5 / 7,
+    spin: false,
+    line: "#212 checks passed",
+    tone: "green",
+    dot: "green",
+  })
+  assert.deepEqual(sessionProgress({ items: [], prs: [pr(212, "open", "failure")] }), {
+    frac: 1,
+    spin: false,
+    line: "#212 checks failed",
+    tone: "danger",
+    dot: "red",
+  })
+  assert.deepEqual(
+    sessionProgress({
+      items: [],
+      prs: [pr(212, "open", "success"), pr(213, "open", "pending")],
+    }),
+    {
+      frac: 1,
+      spin: false,
+      line: "#212 checks passed +1",
+      tone: "green",
+      dot: "green",
+    },
+  )
+  assert.deepEqual(sessionProgress({ items: [], prs: [pr(212, "draft", "success")] }), {
+    frac: 1,
+    spin: false,
+    line: "#212 draft",
+    tone: "muted",
+    dot: null,
+  })
+  assert.deepEqual(sessionProgress({ items: [], prs: [pr(212, "merged")] }), {
+    frac: 1,
+    spin: false,
+    line: "#212 merged",
+    tone: "muted",
+    dot: null,
+  })
+})
+
+test("session progress: the priority order and nothing to show", () => {
+  // Waiting beats checks failed.
+  assert.equal(
+    sessionProgress({ waiting: true, items: seven, prs: [pr(212, "open", "failure")] }).line,
+    "Waiting for you",
+  )
+  // Merged always shows a full ring, even with steps left.
+  assert.equal(sessionProgress({ items: seven, prs: [pr(212, "merged")] }).frac, 1)
+  // More than one open pull request appends the rest, muted, to the line in every state.
+  const two = [pr(1, "open", "failure"), pr(2, "open", "success")]
+  assert.equal(sessionProgress({ items: [], prs: two }).line, "#1 checks failed +1")
+  assert.equal(sessionProgress({ waiting: true, items: seven, prs: two }).line, "Waiting for you +1")
+  const running = [pr(1, "open", "success"), pr(2, "open", "pending")]
+  assert.equal(
+    sessionProgress({ busy: true, items: seven, prs: running }).line,
+    "5 of 7 · Compare the cover +1",
+  )
+  // Checks failed beats working on steps.
+  assert.equal(
+    sessionProgress({ busy: true, items: seven, prs: [pr(212, "open", "failure")] }).line,
+    "#212 checks failed",
+  )
+  // Working on steps beats a passing pull request, which still wears its green dot.
+  const steps = sessionProgress({ busy: true, items: seven, prs: [pr(212, "open", "success")] })
+  assert.equal(steps.line, "5 of 7 · Compare the cover")
+  assert.equal(steps.dot, "green")
+  // The pull request beats all done.
+  const done = seven.slice(0, 5).map((item) => ({ ...item, status: "completed" }))
+  assert.equal(
+    sessionProgress({ items: done, prs: [pr(212, "open", "pending")] }).line,
+    "#212 checks running",
+  )
+  // Resolved or empty is null.
+  assert.equal(sessionProgress({ resolved: true, busy: true, items: seven }), null)
+  assert.equal(sessionProgress({ items: [], busy: false, prs: [] }), null)
+  // Work that is not steps still has a pill to open the work sheet.
+  assert.ok(sessionProgress({ work: true }))
 })

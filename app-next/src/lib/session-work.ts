@@ -349,3 +349,100 @@ export function prLine(pr: PullRequest): { words: string; tone: "green" | "dange
   if (pr.checks === "success") return { words: "checks passed", tone: "green" }
   return { words: "open", tone: "green" }
 }
+
+/** A session's header ring and line: what the canvas's states table names. */
+export interface SessionProgress {
+  /** Done ÷ total, or null where there is no fraction to fill. */
+  frac: number | null
+  /** A quarter arc turning while the bot works with no to-dos yet. */
+  spin: boolean
+  line: string
+  tone: "muted" | "info" | "green" | "danger"
+  dot: "green" | "red" | null
+}
+
+export interface SessionProgressInput {
+  /** A resolved session has no ring. */
+  resolved?: boolean
+  busy?: boolean
+  /** The bot's to-do list; cancelled items are left out. */
+  items?: readonly { content: string; status: string }[]
+  /** Waiting on the reader: a plan, a question, an approval or a blocked session. */
+  waiting?: boolean
+  prs?: readonly PullRequest[]
+  /** Changes, sub-agents or made files are there for the work to show. */
+  work?: boolean
+}
+
+/**
+ * The header pill's ring and line for a code session. The priority order is the hand-off's:
+ * waiting for you, then checks failed, then working on steps, then the pull request, then all done.
+ * Null when the session is resolved or has nothing to show.
+ */
+export function sessionProgress(input: SessionProgressInput): SessionProgress | null {
+  const { resolved, busy, waiting } = input
+  if (resolved) return null
+  const items = (input.items ?? []).filter((item) => item.status !== "cancelled")
+  const total = items.length
+  const done = items.filter((item) => item.status === "completed").length
+  const steps = total > 0
+  const frac = steps ? done / total : null
+  const now =
+    items.find((item) => item.status === "in_progress")?.content ??
+    items.find((item) => item.status !== "completed")?.content ??
+    ""
+  const pr = sessionPr([...(input.prs ?? [])])
+  const failed = Boolean(pr && prFailed(pr))
+  const shown = steps || busy || waiting || Boolean(pr) || Boolean(input.work)
+  if (!shown) return null
+
+  const prDot: SessionProgress["dot"] =
+    pr && pr.state === "open" && pr.checks === "success"
+      ? "green"
+      : pr && pr.state === "open" && pr.checks === "failure"
+        ? "red"
+        : null
+  const open = (input.prs ?? []).filter((one) => one.state === "open").length
+  const extra = pr ? open - (pr.state === "open" ? 1 : 0) : 0
+  const withExtra = (line: string) => (extra > 0 ? `${line} +${extra}` : line)
+
+  if (waiting) {
+    return { frac, spin: false, line: withExtra("Waiting for you"), tone: "info", dot: prDot }
+  }
+  if (pr && failed) {
+    return {
+      frac: steps && done < total ? done / total : 1,
+      spin: false,
+      line: withExtra(`#${pr.number} checks failed`),
+      tone: "danger",
+      dot: "red",
+    }
+  }
+  if (steps && done < total && (busy || !pr)) {
+    return {
+      frac: done / total,
+      spin: false,
+      line: withExtra(`${done} of ${total} · ${now}`),
+      tone: "muted",
+      dot: prDot,
+    }
+  }
+  if (pr) {
+    const look = prLine(pr)
+    const tone = look.tone === "danger" ? "danger" : look.words === "checks passed" ? "green" : "muted"
+    return {
+      frac: pr.state === "merged" ? 1 : steps && done < total ? done / total : 1,
+      spin: false,
+      line: withExtra(`#${pr.number} ${look.words}`),
+      tone,
+      dot: prDot,
+    }
+  }
+  if (busy && !steps) {
+    return { frac: null, spin: true, line: "Working", tone: "muted", dot: null }
+  }
+  if (steps) {
+    return { frac: 1, spin: false, line: `All ${total} done`, tone: "muted", dot: null }
+  }
+  return { frac: null, spin: false, line: "All 0 done", tone: "muted", dot: null }
+}

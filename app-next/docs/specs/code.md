@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+  The header pill opens the work; its header names the project and branch: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -79,7 +79,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
+- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Finish session. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: + with the session's mode badge, the pull request pill, and Send, which turns into Stop while it works. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, with room above and below it; when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
@@ -100,6 +100,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Sections become four bands, and the list answers commands and questions in place.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
+- The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
 - The New session screen folds into the box at the bottom of the home.
 - A new thread starts one too: its + sheet's Start a code session picks the project, and its first message starts the session there (see Threads).
 
