@@ -79,6 +79,148 @@ function host() {
   }) as typeof fetch
 }
 
+const GALLERY = ["/tmp/gallery-one.png", "/tmp/gallery-two.png", "/tmp/gallery-three.png"]
+
+/** A host that signs three pictures and serves their bytes, while it is not away. */
+function galleryHost(state: { offline: boolean }, asked: string[]) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info"))
+      return json({ features: ["media", "media_url"], dictation: { ready: true } })
+    if (url.endsWith("/runs/live")) return json({ sessions: {}, run_ids: {} })
+    if (url.includes("/messages?"))
+      return json({
+        data: [
+          { id: 1, role: "user", content: "Draw three", timestamp: 1 },
+          {
+            id: 2,
+            role: "assistant",
+            content: `Here:\n\n${GALLERY.map((path) => `MEDIA:${path}`).join("\n")}`,
+            finish_reason: "stop",
+            timestamp: 2,
+          },
+        ],
+      })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (method === "POST" && url.endsWith("/media/url")) {
+      if (state.offline) return json({ error: "The host is away." }, 503)
+      const body = JSON.parse(String(init?.body ?? "{}")) as { path?: string }
+      const path = body.path ?? ""
+      asked.push(path)
+      return json({
+        url: `${HOST}/media?path=${encodeURIComponent(path)}&mint=${asked.length}`,
+        type: "image/png",
+        size: 9,
+        expires: Math.floor(Date.now() / 1000) + 600,
+      })
+    }
+    if (method === "GET" && url.includes("/media?")) {
+      if (state.offline) return json({ error: "The host is away." }, 503)
+      return new Response("png bytes", {
+        headers: { "Content-Type": "image/png", "Content-Length": "9" },
+      })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+}
+
+async function seedGallery() {
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+}
+
+const chatScreen = (
+  <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const galleryTiles = () => document.querySelectorAll('[aria-label^="Open gallery-"] img').length
+
+test("the Same chat grid draws every picture without a click", async () => {
+  const realFetch = globalThis.fetch
+  const state = { offline: false }
+  const asked: string[] = []
+  globalThis.fetch = galleryHost(state, asked)
+  await seedGallery()
+  try {
+    await mount(chatScreen, async () => {
+      await settle()
+      await until(() => galleryTiles() === 3, "the three chat tiles draw")
+      await click(find('[aria-label="Open gallery-one.png"]'))
+      await until(
+        () => document.querySelectorAll('[role="dialog"] ul img').length === 3,
+        "the Same chat grid draws a thumbnail for each picture without a click each",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("returning to a chat draws its pictures with no waiting state and no sign ask", async () => {
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const revoke = URL.revokeObjectURL
+  let made = 0
+  URL.createObjectURL = () => `blob:photo-${++made}`
+  URL.revokeObjectURL = () => {}
+  const state = { offline: false }
+  const asked: string[] = []
+  globalThis.fetch = galleryHost(state, asked)
+  await seedGallery()
+  try {
+    await mount(chatScreen, async () => {
+      await settle()
+      await until(() => galleryTiles() === 3, "the three chat tiles draw")
+      for (const img of document.querySelectorAll('[aria-label^="Open gallery-"] img'))
+        await act(async () => {
+          img.dispatchEvent(new Event("load"))
+        })
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
+    })
+    state.offline = true
+    const before = asked.length
+    await mount(chatScreen, async () => {
+      await settle()
+      await until(() => galleryTiles() === 3, "the device's copies draw the tiles")
+      assert.equal(document.querySelectorAll('[aria-busy="true"]').length, 0, "no tile waits")
+      for (const img of document.querySelectorAll('[aria-label^="Open gallery-"] img'))
+        assert.match(img.getAttribute("src") ?? "", /^blob:/, "drawn from the device's own copy")
+      assert.equal(asked.length, before, "the host signs none of them again")
+      await click(find('[aria-label="Open gallery-one.png"]'))
+      await until(
+        () => Boolean(document.querySelector('[role="dialog"] img[alt="gallery-one.png"]')),
+        "the Previewer draws the picture at once",
+      )
+      assert.equal(
+        document.querySelectorAll('[role="dialog"] [data-slot="spinner"]').length,
+        0,
+        "no spinner waits on the host",
+      )
+      assert.equal(asked.length, before, "and the Previewer asks the host for nothing")
+    })
+  } finally {
+    URL.createObjectURL = make
+    URL.revokeObjectURL = revoke
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host()
