@@ -4,7 +4,7 @@
  * the typed words belong to the place; the row's keyboard, the saved choice per bot and place, the
  * files chip, and the target chip above the box live here.
  */
-import { ChevronDownIcon, FileIcon, XIcon, type LucideIcon } from "lucide-react"
+import { ArrowUpIcon, ChevronDownIcon, FileIcon, XIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
@@ -251,9 +251,9 @@ function StartBoxBase({
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
       {files && files.length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-1">
-          {files.map((f) => (
+          {files.map((f, i) => (
             <span
-              key={f.name}
+              key={`${f.name}-${i}`}
               className="inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-[13px] font-medium ring-1 ring-border"
             >
               <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -270,28 +270,59 @@ function StartBoxBase({
           ))}
         </div>
       )}
-      {target && <div className="px-1">{target}</div>}
-      {children ?? (
-        <PromptForm
-          multiline
-          fieldRef={fieldRef}
-          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
-          value={text}
-          onChange={onText}
-          onSend={onSend}
-          onEscape={onEscape}
-          ready={ready}
-          label={placeholder}
-          ariaLabel={label}
-          before={before}
-          after={after ?? (() => null)}
-        />
-      )}
+      {children ??
+        (target ? (
+          <div className="flex flex-col rounded-[26px] bg-muted py-1 pr-1.5 pl-1">
+            <div className="px-1 pt-1.5 pb-0.5">{target}</div>
+            <PromptForm
+              multiline
+              fieldRef={fieldRef}
+              className="flex min-h-[52px] items-end gap-1 py-1"
+              value={text}
+              onChange={onText}
+              onSend={onSend}
+              onEscape={onEscape}
+              ready={ready}
+              label={placeholder}
+              ariaLabel={label}
+              before={before}
+              after={after ?? (() => null)}
+            />
+          </div>
+        ) : (
+          <PromptForm
+            multiline
+            fieldRef={fieldRef}
+            className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
+            value={text}
+            onChange={onText}
+            onSend={onSend}
+            onEscape={onEscape}
+            ready={ready}
+            label={placeholder}
+            ariaLabel={label}
+            before={before}
+            after={after ?? (() => null)}
+          />
+        ))}
     </div>
   )
 }
 
 export const StartBox = Object.assign(StartBoxBase, { Target: StartTarget })
+
+/** The round send arrow of a box that starts from words alone. */
+export function StartSend({ label = "Send" }: { label?: string }) {
+  return (
+    <button
+      type="submit"
+      aria-label={label}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+    >
+      <ArrowUpIcon className="size-5" />
+    </button>
+  )
+}
 
 /** The send button's colours for a worded end control: Start, Ask, Save. */
 export function StartButton({
