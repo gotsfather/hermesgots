@@ -1,8 +1,8 @@
 /**
  * Settings, as today's app has it: the linked hosts, then how this device looks and is notified.
  * Appearance and Dictation come with the bot's profile and settings; until then the list holds the
- * rows this build has. On a phone the gear turns the menu into this list, as the menu board draws
- * it; on a wider screen the list is a page of the hub. Each row opens its own page.
+ * rows this build has. Every width opens the list as a page of the hub, and each row opens its own
+ * page.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import {
@@ -88,14 +88,12 @@ function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
   return `${plural(hosts.length, "host", "hosts")} · ${plural(bots, "bot", "bots")}`
 }
 
-/** The rows of Settings, each opening its page: plain in the phone's menu, as a card on a page. */
+/** The rows of Settings, each opening its page: a card on a page. */
 export function SettingsList({
   onOpen,
-  plain,
   bubble = bubbleAvailable(),
 }: {
   onOpen: (id: SettingsSectionId) => void
-  plain?: boolean
   /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
   bubble?: boolean
 }) {
@@ -140,30 +138,6 @@ export function SettingsList({
         ]
       : []),
   ]
-  if (plain)
-    return (
-      <div className="flex flex-col gap-2">
-        <section aria-label="Settings" className="flex flex-col">
-          {rows.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onOpen(r.id)}
-              className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
-            >
-              <r.icon className="size-5 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block">{r.title}</span>
-                {r.sub && (
-                  <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
-                )}
-              </span>
-            </button>
-          ))}
-        </section>
-        <VersionLabel />
-      </div>
-    )
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Settings" className="flex flex-col">
