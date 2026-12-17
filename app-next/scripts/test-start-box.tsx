@@ -234,11 +234,21 @@ test("a choice with a target drills the row in, and picking it again backs out",
     const hidden = (el: Element | null) =>
       el?.parentElement?.getAttribute("aria-hidden") === "true"
     assert.equal(hidden(target()), true, "the target waits for the second step")
+    assert.equal(
+      target()?.parentElement?.hasAttribute("data-in"),
+      false,
+      "its chip starts faded out before the row widens it",
+    )
 
     await click(radios()[1])
     assert.equal(radios()[1].getAttribute("aria-checked"), "true")
     assert.equal(radios()[0].getAttribute("aria-hidden"), "true", "the other choice leaves")
     assert.equal(hidden(target()), false, "the target joins the row")
+    assert.ok(
+      target()?.parentElement?.classList.contains("start-choice") &&
+        target()?.parentElement?.hasAttribute("data-in"),
+      "the target fades in after its room is there",
+    )
 
     await click(radios()[1])
     assert.equal(picked, "learn", "picking it again backs out to the first choice")

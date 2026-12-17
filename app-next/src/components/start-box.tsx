@@ -293,8 +293,9 @@ function StartBoxBase({
               return (
                 <span
                   key={c.id}
+                  data-in={!hidden ? "" : undefined}
                   className={cn(
-                    "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                    "start-choice inline-flex shrink-0 items-center overflow-hidden",
                     hidden
                       ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
                       : "max-w-[220px] translate-x-0 pr-1 opacity-100",
@@ -338,8 +339,9 @@ function StartBoxBase({
             {target && (
               <span
                 aria-hidden={!targetShown || undefined}
+                data-in={targetShown ? "" : undefined}
                 className={cn(
-                  "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                  "start-choice inline-flex shrink-0 items-center overflow-hidden",
                   targetShown
                     ? "max-w-[180px] translate-x-0 pr-1 opacity-100"
                     : "pointer-events-none invisible max-w-0 -translate-x-2 pr-0 opacity-0",

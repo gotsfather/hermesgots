@@ -1084,11 +1084,34 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
             ...document.querySelectorAll('button[aria-label^="Project:"]'),
           ].map((b) => b.getAttribute("aria-label"))}`,
         )
-        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        const plus = () => find('button[aria-label^="Add a photo, file or skill"]')
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Auto",
+          "the Code session's + wears the Auto mode badge",
+        )
+        await click(plus())
         await settle()
         assert.ok(
           find('[role="dialog"][aria-label="Add to your message"]'),
           "the add sheet opens in place",
+        )
+        const modeTabs = [
+          ...(find('[role="dialog"][aria-label="Add to your message"]')?.querySelectorAll(
+            '[role="tablist"][aria-label="Mode"] [role="tab"]',
+          ) ?? []),
+        ] as HTMLElement[]
+        assert.deepEqual(
+          modeTabs.map((tab) => tab.textContent),
+          ["Plan", "Accept edits", "Auto"],
+          "the + sheet carries the Mode switch",
+        )
+        await click(modeTabs[0])
+        await settle()
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "picking Plan moves the badge",
         )
         assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session stays picked")
         assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stays in the row")
@@ -1099,7 +1122,7 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
           null,
           "no Start a code session row in +",
         )
-        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await click(plus())
         await settle()
         await click(find('button[aria-label="Project: Gots"]'))
         await settle()
@@ -1141,9 +1164,14 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
         )
         assert.ok(made, "the first message makes the chat")
         assert.equal(made.projectId, "site", "in the picked project")
+        assert.equal(made.mode, "plan", "in the mode picked in +")
         assert.ok(
-          wrote.some((w) => w.url.endsWith("/workspace")),
-          "and asks the plugin for its worktree",
+          wrote.some(
+            (w) =>
+              w.url.endsWith("/workspace") &&
+              (w.body as { mode?: string }).mode === "plan",
+          ),
+          "and asks the plugin for its worktree in that mode",
         )
         await click(find('button[aria-label="Back to threads"]'))
         await settle()

@@ -29,6 +29,7 @@ import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import type { Mention } from "@/lib/mention-marker"
+import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { usePicks } from "@/screens/use-picks"
@@ -40,6 +41,7 @@ import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
+import { ModeBadge } from "./mode-badge"
 import { OptionsMenu } from "./options-menu"
 import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
@@ -128,12 +130,14 @@ export interface ThreadsListProps {
   start?: ThreadsStart
 }
 
-/** Files and mentions sent with the box's first message. */
+/** Files, mentions and mode sent with the box's first message. */
 export interface ThreadsSend {
   files?: File[]
   mentions?: Mention[]
   /** The project a code session starts in, for the new thread's header. */
   projectName?: string
+  /** The mode a new code session starts in. */
+  mode?: SessionMode
 }
 
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
@@ -162,6 +166,7 @@ export function useThreadsList({
   const [plus, setPlus] = useState(false)
   const [staged, setStaged] = useState<Staged[]>([])
   const [mentions, setMentions] = useState<Mention[]>([])
+  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
     ...(code
@@ -178,6 +183,7 @@ export function useThreadsList({
     if (shown) {
       setChoice("thread")
       setPlus(false)
+      setMode(DEFAULT_MODE)
     }
   }
   const codeOn = choice === "code" && Boolean(code)
@@ -342,8 +348,9 @@ export function useThreadsList({
           ...(named.length ? { mentions: named } : {}),
         }
         if (codeOn) {
-          code?.onStart(words, { ...extra, projectName: code?.project?.name })
+          code?.onStart(words, { ...extra, projectName: code?.project?.name, mode })
           setChoice("thread")
+          setMode(DEFAULT_MODE)
         } else onNew(words, extra)
         setText("")
         setStaged([])
@@ -366,13 +373,18 @@ export function useThreadsList({
         <button
           ref={plusAnchor}
           type="button"
-          aria-label="Add a photo, file or skill"
+          aria-label={
+            codeOn
+              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+              : "Add a photo, file or skill"
+          }
           aria-haspopup="dialog"
           aria-expanded={plus}
           onClick={() => setPlus((open) => !open)}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PlusIcon className="size-5" />
+          {codeOn && <ModeBadge mode={mode} />}
         </button>
       }
       onTalk={
@@ -414,6 +426,18 @@ export function useThreadsList({
           onClose={() => setPlus(false)}
           onFiles={addFiles}
           onKey={addKey}
+          mode={
+            codeOn
+              ? {
+                  value: mode,
+                  saving: false,
+                  onChange: async (next) => {
+                    setMode(next)
+                    return true
+                  },
+                }
+              : undefined
+          }
         />
       )}
       {pickingCode && code && (

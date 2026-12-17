@@ -319,6 +319,7 @@ function BotHubFor({
         send: text,
         projectId,
         projectName: extra?.projectName,
+        mode: extra?.mode,
         files: extra?.files,
         mentions: extra?.mentions,
       }),
