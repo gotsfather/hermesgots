@@ -23,7 +23,7 @@ matter (no device means a phone). The note under it is what the moment shows.
 unlike its line here fails the tests.
 
 - **Off** · `off` · New in the app
-  The Bubble card with the bot's offline coin, its name and switch, and the three Android grants: Microphone Allowed, Float over apps and Type into apps Not yet.
+  The Bubble card with the bot's offline coin, its name and switch, the Local Transcription switch, and the three Android grants: Microphone Allowed, Float over apps and Type into apps Not yet.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 3 of 3”, what the grant is for, and Open beside Not now.
 - **On** · `on` · Works today
@@ -43,12 +43,12 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open). Not now leaves the Bubble off.
-- On shows the Local Transcription switch under the Bubble header and above the Bot row: Title
-  “Local Transcription”, Subtext “Transcribe your recordings locally.” When it is on, the Bot row's
-  subtext is “Cleans up your recording.” and otherwise “Hears your recordings”. The Bot row carries
-  no coin (the coin is in the card's header), and changing the bot shows no toast. The line below
-  the Bot row reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the
-  notification.”
+- The Local Transcription switch sits under the Bubble header in every state, above the Bot row
+  once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
+  When it is on, the Bot row's subtext is “Cleans up your recording.” and otherwise “Hears your
+  recordings”. The Bot row carries no coin (the coin is in the card's header), and changing the bot
+  shows no toast. The line below the Bot row reads: “Works with Gots closed. To turn it off, drag it
+  to the bottom or use the notification.”
 - Under the Bubble card and above History sits the Transcription model card: the phone's selected
   model (recommended on older phones), a Recommended chip when it is this phone's recommended
   model, a status pill (Downloaded, Not downloaded, Downloading N%, Download failed), a Download or

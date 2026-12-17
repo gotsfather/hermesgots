@@ -174,7 +174,7 @@ object LocalSttEngine {
                 val melFile = File(folder, "fluid_speech_pro_mel_${secs}s.tflite")
                 val encName = model.encoders.first { it.contains("_${secs}s_") }
                 val encFile = File(folder, encName)
-                val melModel = CompiledModel.create(melFile.path, opts, env)
+                val melModel = CompiledModel.create(melFile.path, cpu, env)
                 val mel = try {
                     Signature(melModel, listOf("serving_default", ""), listOf("audio", "n_valid"), listOf("features", "mel_mask", "frame_mask"))
                 } catch (error: Throwable) {

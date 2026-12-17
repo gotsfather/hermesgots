@@ -178,7 +178,7 @@ class BubbleService : Service() {
         hideBin()
         removeMark()
         abandon("teardown", queued = true)
-        LocalSttEngine.close()
+        Thread({ LocalSttEngine.close() }, "gots-bubble-stt-close").start()
         uploads.shutdown()
         super.onDestroy()
     }
@@ -677,21 +677,30 @@ class BubbleService : Service() {
             localPieces.clear()
             copy
         }
+        if (take != current) return
         val heard: String
-        val ms: Int
+        val ms = audio.sumOf { it.second }
         try {
-            val texts = audio.map { (wav, _) -> LocalSttEngine.transcribeWav(this, wav).text.trim() }
-            heard = texts.filter { it.isNotEmpty() }.joinToString(" ")
-            ms = audio.sumOf { it.second }
+            val texts = ArrayList<String>()
+            for ((wav, _) in audio) {
+                if (take != current) return
+                val text = LocalSttEngine.transcribeWav(this, wav).text.trim()
+                if (text.isNotEmpty()) texts.add(text)
+            }
+            heard = texts.joinToString(" ")
         } catch (error: Exception) {
-            give(current, "Local transcription failed: ${error.message ?: "unknown"}")
+            if (take == current) give(current, "Local transcription failed: ${error.message ?: "unknown"}")
             return
         }
+        if (take != current) return
         if (heard.isBlank()) {
             give(current, BubbleText.HEARD_NOTHING)
             return
         }
-        client.cleanup(heard, ms).fold(
+        val cleaned = client.cleanup(heard, ms)
+        // The take was cancelled while the host was tidying its words: drop the answer, type nothing.
+        if (take != current) return
+        cleaned.fold(
             { answer ->
                 if (answer.text.isBlank()) {
                     give(current, BubbleText.HEARD_NOTHING)
@@ -791,20 +800,22 @@ class BubbleService : Service() {
         val dying = recorder
         val client = net
         val current = take
+        val wasLocal = local
         recorder = null
         take = null
         local = false
         synchronized(localPieces) { localPieces.clear() }
         if (dying == null && current == null) return
+        // A local take never reached the host, so there is nothing there to drop.
         if (queued) {
-            current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
+            if (!wasLocal) current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
             Thread({ dying?.stop() }, "gots-bubble-$label").start()
             return
         }
         Thread(
             {
                 runCatching { dying?.stop() }
-                current?.let { id -> client?.cancel(id) }
+                if (!wasLocal) current?.let { id -> client?.cancel(id) }
             },
             "gots-bubble-$label",
         ).start()

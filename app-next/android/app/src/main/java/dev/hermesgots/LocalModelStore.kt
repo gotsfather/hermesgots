@@ -22,6 +22,8 @@ object LocalModelStore {
     private val progress = ConcurrentHashMap<String, Int>()
     private val failures = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Any>()
+    private val cancelled = ConcurrentHashMap.newKeySet<String>()
+    private val active = ConcurrentHashMap<String, HttpURLConnection>()
 
     fun totalMemoryBytes(context: Context): Long {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -71,11 +73,15 @@ object LocalModelStore {
         )
     }
 
-    /** Deletes a model's files and any half-finished download. */
+    /** Deletes a model's files, stopping a download that is still in flight instead of waiting it out. */
     fun remove(context: Context, id: String) {
         if (LocalSttModels.model(id) == null) return
+        cancelled.add(id)
+        active[id]?.let { runCatching { it.disconnect() } }
         val lock = locks.computeIfAbsent(id) { Any() }
         synchronized(lock) {
+            cancelled.remove(id)
+            active.remove(id)
             progress.remove(id)
             failures.remove(id)
             dir(context, id).deleteRecursively()
@@ -91,6 +97,7 @@ object LocalModelStore {
         val lock = locks.computeIfAbsent(id) { Any() }
         synchronized(lock) {
             if (isReady(context, id)) return
+            cancelled.remove(id)
             failures.remove(id)
             progress[id] = 0
             onProgress?.invoke(0)
@@ -128,7 +135,8 @@ object LocalModelStore {
                 progress.remove(id)
                 onProgress?.invoke(100)
             } catch (error: Exception) {
-                fail(id, error.message ?: "The download didn't finish.")
+                progress.remove(id)
+                if (!cancelled.contains(id)) fail(id, error.message ?: "The download didn't finish.")
             }
         }
     }
@@ -162,8 +170,10 @@ object LocalModelStore {
         connection.readTimeout = 60_000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "Gots-Android")
+        active[id] = connection
         val digest = MessageDigest.getInstance("SHA-256")
         try {
+            if (cancelled.contains(id)) throw IOException("Download cancelled.")
             val code = connection.responseCode
             if (code !in 200..299) throw IOException("The model server answered $code.")
             val buffer = ByteArray(64 * 1024)
@@ -172,6 +182,7 @@ object LocalModelStore {
             connection.inputStream.use { input ->
                 FileOutputStream(part).use { output ->
                     while (true) {
+                        if (cancelled.contains(id)) throw IOException("Download cancelled.")
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
@@ -192,6 +203,7 @@ object LocalModelStore {
             val got = digest.digest().joinToString("") { "%02x".format(it) }
             if (got != file.sha256) throw IOException("${file.name} didn't match its checksum.")
         } finally {
+            active.remove(id, connection)
             runCatching { connection.disconnect() }
         }
     }
