@@ -179,6 +179,7 @@ class BubbleService : Service() {
         removeMark()
         abandon("teardown", queued = true)
         Thread({ LocalSttEngine.close() }, "gots-bubble-stt-close").start()
+        Thread({ LocalSmartEngine.close() }, "gots-bubble-smart-close").start()
         uploads.shutdown()
         super.onDestroy()
     }
@@ -713,14 +714,17 @@ class BubbleService : Service() {
             give(current, BubbleText.HEARD_NOTHING, local = true)
             return
         }
+        val smart = BubbleConfig.localCleanup(this) == "smart" &&
+            LocalModelStore.isReady(this, LocalSttModels.SMART_ID)
+        val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
         val answer = BubbleNet.Answer(
-            text = heard,
+            text = cleaned ?: heard,
             heard = heard,
             ms = ms,
             level = null,
-            cleaned = false,
-            provider = null,
-            model = null,
+            cleaned = cleaned != null && cleaned != heard,
+            provider = if (cleaned != null) "On-device" else null,
+            model = if (cleaned != null) "Smart" else null,
         )
         val typed = land(answer)
         forget()

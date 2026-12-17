@@ -14,6 +14,7 @@ import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
 import {
   chosenModelId,
+  cleanupName,
   localModel,
   selectableModel,
   type LocalModelId,
@@ -24,7 +25,7 @@ import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
 export type DictationStart =
-  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models"
+  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models" | "smart"
 
 const HERMES: Face = {
   hue: 150,
@@ -76,7 +77,9 @@ const MODELS: LocalModelsState = {
   models: [
     { id: "full", phase: "missing" },
     { id: "lite", phase: "missing" },
+    { id: "smart", phase: "missing" },
   ],
+  cleanup: "normal",
 }
 
 const READY: LocalModelsState = {
@@ -85,7 +88,9 @@ const READY: LocalModelsState = {
   models: [
     { id: "full", phase: "ready" },
     { id: "lite", phase: "missing" },
+    { id: "smart", phase: "ready" },
   ],
+  cleanup: "smart",
 }
 
 const LITE: LocalModelsState = {
@@ -94,7 +99,9 @@ const LITE: LocalModelsState = {
   models: [
     { id: "full", phase: "missing" },
     { id: "lite", phase: "ready" },
+    { id: "smart", phase: "missing" },
   ],
+  cleanup: "normal",
 }
 
 const STATE: Record<
@@ -197,6 +204,18 @@ const STATE: Record<
     bot: "Hermes",
     models: LITE,
   },
+  smart: {
+    state: {
+      enabled: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
 }
 
 const FACES: Record<string, { name: string; face: Face }> = {
@@ -280,7 +299,9 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const [state, setState] = useState(seed.state)
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
-  const [modelPick, setModelPick] = useState(start === "models" || start === "missing")
+  const [modelPick, setModelPick] = useState(
+    start === "models" || start === "missing" || start === "smart",
+  )
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
@@ -306,6 +327,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             state={state}
             bot={FACES[bot]}
             modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
+            cleanupName={cleanupName(models)}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
@@ -313,6 +335,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             }}
             onLocalTranscription={(on) => setState((now) => ({ ...now, localTranscription: on }))}
             onPickModel={() => setModelPick(true)}
+            onPickCleanup={() => setModelPick(true)}
             onGrant={(grant) => {
               if (asking !== grant) return
               const next = { ...state, [grant]: true } as BubbleState
@@ -367,12 +390,21 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <LocalModelSheet
             state={models}
             onPick={(id) => {
-              if (!selectableModel(models, id)) return
+              if (id === "smart" || !selectableModel(models, id)) return
               setModels({ ...models, selected: id })
               setModelPick(false)
             }}
+            onCleanup={(mode) => {
+              if (mode === "smart" && !selectableModel(models, "smart")) return
+              setModels({ ...models, cleanup: mode })
+            }}
             onDownload={(id) => setModels(readyModel(models, id))}
-            onDelete={(id) => setModels(missingModel(models, id))}
+            onDelete={(id) =>
+              setModels({
+                ...missingModel(models, id),
+                cleanup: id === "smart" ? "normal" : models.cleanup,
+              })
+            }
             onClose={() => setModelPick(false)}
           />
         )}

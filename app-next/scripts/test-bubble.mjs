@@ -20,14 +20,18 @@ import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
 import {
   LITE_UNDER_BYTES,
-  LOCAL_MODELS,
+  SMART_MODEL_ID,
+  SPEECH_MODELS,
   cardDetail,
+  chosenCleanup,
   chosenModelId,
+  cleanupName,
   localModel,
   modelBytes,
   pickerDetail,
   recommendedModelId,
   selectableModel,
+  smartReady,
 } from "../src/lib/local-model.ts"
 
 test("older phones recommend the Lite model and newer ones the Full model", () => {
@@ -42,7 +46,7 @@ test("older phones recommend the Lite model and newer ones the Full model", () =
 })
 
 test("each model carries its files, checksums and summed size", () => {
-  for (const model of LOCAL_MODELS) {
+  for (const model of SPEECH_MODELS) {
     assert.equal(model.files.length, 4, `${model.id} has mel, encoder, decoder and tokenizer`)
     assert.equal(new Set(model.files.map((file) => file.name)).size, 4)
     for (const file of model.files) {
@@ -54,6 +58,20 @@ test("each model carries its files, checksums and summed size", () => {
       model.files.reduce((sum, file) => sum + file.bytes, 0),
     )
   }
+  const smart = localModel(SMART_MODEL_ID)
+  assert.ok(smart)
+  assert.equal(smart.kind, "cleanup")
+  assert.equal(smart.title, "Smart")
+  assert.equal(smart.sizeLabel, "0.5 GB")
+  assert.equal(smart.files.length, 1)
+  assert.equal(smart.files[0].name, "Qwen3.5-0.8B_mixed48_h1024.litertlm")
+  assert.equal(smart.files[0].bytes, 486_539_264)
+  assert.equal(smart.repo, "litert-community/Qwen3.5-0.8B")
+  assert.equal(modelBytes(smart), 486_539_264)
+  assert.equal(
+    pickerDetail(smart, false),
+    "0.5 GB · Cleans up filler words and punctuation.",
+  )
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
@@ -65,13 +83,41 @@ test("each model carries its files, checksums and summed size", () => {
   assert.equal(pickerDetail(lite, true), "0.7 GB · Recommended")
 })
 
+test("Smart cleanup is chosen only when its model is downloaded", () => {
+  const missing = {
+    recommended: "full",
+    selected: "full",
+    cleanup: "smart",
+    models: [
+      { id: "full", phase: "ready" },
+      { id: "lite", phase: "missing" },
+      { id: "smart", phase: "missing" },
+    ],
+  }
+  assert.equal(smartReady(missing), false)
+  assert.equal(chosenCleanup(missing), "normal")
+  assert.equal(cleanupName(missing), "Normal")
+  const ready = {
+    ...missing,
+    models: missing.models.map((one) =>
+      one.id === "smart" ? { id: "smart", phase: "ready" } : one,
+    ),
+  }
+  assert.equal(smartReady(ready), true)
+  assert.equal(chosenCleanup(ready), "smart")
+  assert.equal(cleanupName(ready), "Smart")
+  assert.equal(chosenCleanup({ ...ready, cleanup: "normal" }), "normal")
+})
+
 test("only a downloaded model is shown as chosen and can be chosen", () => {
   const missing = {
     recommended: "full",
     selected: null,
+    cleanup: "normal",
     models: [
       { id: "full", phase: "missing" },
       { id: "lite", phase: "missing" },
+      { id: "smart", phase: "missing" },
     ],
   }
   assert.equal(chosenModelId(missing), null)
@@ -79,9 +125,11 @@ test("only a downloaded model is shown as chosen and can be chosen", () => {
   const ready = {
     recommended: "lite",
     selected: "lite",
+    cleanup: "normal",
     models: [
       { id: "full", phase: "missing" },
       { id: "lite", phase: "ready" },
+      { id: "smart", phase: "missing" },
     ],
   }
   assert.equal(chosenModelId(ready), "lite")

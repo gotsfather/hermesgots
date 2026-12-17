@@ -75,6 +75,10 @@ function fakeBridge(initial: LocalModelsState, available = true) {
       calls.push(`select:${id}`)
       state = { ...state, selected: id }
     },
+    setCleanup: async (mode) => {
+      calls.push(`cleanup:${mode}`)
+      state = { ...state, cleanup: mode }
+    },
   }
   return { bridge, calls, state: () => state }
 }
@@ -85,7 +89,9 @@ const MISSING: LocalModelsState = {
   models: [
     { id: "full", phase: "missing" },
     { id: "lite", phase: "missing" },
+    { id: "smart", phase: "missing" },
   ],
+  cleanup: "normal",
 }
 
 const button = (label: string) =>
@@ -125,10 +131,11 @@ test("no model is chosen until one is downloaded and chosen", async () => {
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "tapping the row opens the model picker")
     assert.equal(
-      sheet.querySelector('[aria-label="Chosen"]'),
+      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
       null,
       "an undownloaded model is not marked chosen",
     )
+    assert.ok(button("Choose Normal")?.querySelector('[aria-label="Chosen"]'), "Normal cleanup is chosen by default")
     const choose = button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined
     assert.ok(choose, "the model row is on the sheet")
     assert.equal(choose.disabled, true, "an undownloaded model cannot be chosen")
@@ -195,7 +202,9 @@ test("the model sheet lists both models and chooses the non-recommended one", as
     models: [
       { id: "full", phase: "ready" },
       { id: "lite", phase: "ready" },
+      { id: "smart", phase: "missing" },
     ],
+    cleanup: "normal",
   })
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(
@@ -259,7 +268,9 @@ test("a downloading model shows its progress and offers no second download", asy
     models: [
       { id: "full", phase: "downloading", progress: 42 },
       { id: "lite", phase: "missing" },
+      { id: "smart", phase: "missing" },
     ],
+    cleanup: "normal",
   })
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the row draws")
@@ -299,6 +310,7 @@ test("a download whose first state answer still says missing keeps showing progr
     download: async () => undefined,
     remove: async () => undefined,
     select: async () => undefined,
+    setCleanup: async () => undefined,
   }
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={bridge} />, async () => {
     await until(() => Boolean(row()), "the Model row draws")
@@ -325,7 +337,11 @@ test("a phone that cannot answer the model plugin shows no chosen model and no d
     await click(row())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
-    assert.equal(sheet.querySelector('[aria-label="Chosen"]'), null, "nothing is shown as chosen")
+    assert.equal(
+      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
+      null,
+      "nothing is shown as chosen",
+    )
     const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
     assert.ok(download, "the missing model offers Download")
     assert.equal(
@@ -343,7 +359,9 @@ test("a chosen model that is no longer downloaded is not shown as chosen", async
     models: [
       { id: "full", phase: "missing" },
       { id: "lite", phase: "missing" },
+      { id: "smart", phase: "missing" },
     ],
+    cleanup: "normal",
   })
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the row draws")
@@ -352,10 +370,45 @@ test("a chosen model that is no longer downloaded is not shown as chosen", async
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     assert.equal(
-      sheet.querySelector('[aria-label="Chosen"]'),
+      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
       null,
       "no tick on an undownloaded row",
     )
     assert.ok(button("Download Fluid Speech Pro"), "the undownloaded model offers Download")
+  })
+})
+test("Cleanup offers Normal and Smart, and Smart needs its model downloaded first", async () => {
+  const models = fakeBridge(MISSING)
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
+    await until(() => Boolean(row()), "the row draws")
+    const cleanupRow = () => document.querySelector('button[aria-label^="Cleanup,"]')
+    await until(() => Boolean(cleanupRow()), "the Cleanup row draws with local transcription on")
+    assert.match(cleanupRow()?.textContent ?? "", /Normal/)
+    await click(cleanupRow())
+    const sheet = find('[role="dialog"][aria-label="Model"]')
+    assert.ok(sheet, "the sheet opens")
+    await until(() => Boolean(sheet.textContent?.includes("Cleanup")), "the Cleanup section is drawn")
+    const smart = button("Choose Smart") as HTMLButtonElement | undefined
+    assert.ok(smart, "Smart is listed")
+    assert.equal(smart!.disabled, true, "Smart cannot be chosen before its model is downloaded")
+    await click(button("Download Smart"))
+    await until(() => models.calls.includes("download:smart"), "Download fetches the Smart model")
+    await until(
+      () => (button("Choose Smart") as HTMLButtonElement | undefined)?.disabled === false,
+      "the downloaded Smart model can be chosen",
+    )
+    await click(button("Choose Smart"))
+    await until(() => models.calls.includes("cleanup:smart"), "choosing Smart sets the cleanup mode")
+    await leave()
+    await settle()
+    await until(
+      () => Boolean(cleanupRow()?.textContent?.includes("Smart")),
+      "the Cleanup row reads Smart",
+    )
+    await click(cleanupRow())
+    await click(button("Choose Normal"))
+    await until(() => models.calls.includes("cleanup:normal"), "choosing Normal turns cleanup off")
+    await click(button("Delete Smart"))
+    await until(() => models.calls.includes("remove:smart"), "Delete removes the Smart model")
   })
 })

@@ -19,18 +19,22 @@ class LocalSttModelsTest {
     }
 
     @Test
-    fun theCatalogueHoldsTheLiteAndFullSetsWithEveryFile() {
-        assertEquals(listOf("full", "lite"), LocalSttModels.MODELS.map { it.id })
+    fun theCatalogueHoldsTheSpeechSetsAndTheSmartCleanupModel() {
+        assertEquals(listOf("full", "lite", "smart"), LocalSttModels.MODELS.map { it.id })
+        assertEquals(listOf("full", "lite"), LocalSttModels.SPEECH_MODELS.map { it.id })
         val lite = LocalSttModels.model("lite")
         val full = LocalSttModels.model("full")
+        val smart = LocalSttModels.model("smart")
         assertNotNull(lite)
         assertNotNull(full)
+        assertNotNull(smart)
         assertNull(LocalSttModels.model("nope"))
         assertTrue(lite!!.files.any { it.name.endsWith("_20s_i8.tflite") })
         assertFalse(lite.files.any { it.name.contains("_f16") })
         assertTrue(full!!.files.any { it.name.endsWith("_20s_f16.tflite") })
         assertFalse(full.files.any { it.name.contains("_i8.tflite") && it.name.contains("encoder") })
-        for (model in LocalSttModels.MODELS) {
+        for (model in LocalSttModels.SPEECH_MODELS) {
+            assertEquals("speech", model.kind)
             assertEquals(4, model.files.size)
             assertEquals(4, model.files.map { it.name }.toSet().size)
             assertTrue(model.files.any { it.name.contains("_20s_") })
@@ -40,14 +44,23 @@ class LocalSttModelsTest {
             assertEquals(model.files.sumOf { it.bytes }, LocalSttModels.totalBytes(model))
         }
         assertTrue(LocalSttModels.totalBytes(lite) < LocalSttModels.totalBytes(full))
+        assertEquals("cleanup", smart!!.kind)
+        assertEquals("Smart", smart.title)
+        assertEquals(486_539_264L, LocalSttModels.totalBytes(smart))
+        assertTrue(smart.files.all { it.repo == LocalSttModels.SMART_REPO })
     }
 
     @Test
-    fun theDownloadUrlPointsAtTheModelRepository() {
+    fun theDownloadUrlPointsAtTheModelsOwnRepository() {
         val encoder = LocalSttModels.model("lite")!!.files.first { it.name.endsWith("20s_i8.tflite") }
         assertEquals(
             "https://huggingface.co/litert-community/fluid-speech-pro/resolve/main/fluid_speech_pro_encoder_20s_i8.tflite",
             LocalSttModels.url(encoder),
+        )
+        val smart = LocalSttModels.model("smart")!!.files.single()
+        assertEquals(
+            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_mixed48_h1024.litertlm",
+            LocalSttModels.url(smart),
         )
     }
 }
