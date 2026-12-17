@@ -12,6 +12,7 @@ export type BubbleGrant = (typeof BUBBLE_GRANTS)[number]
 /** What the phone reports: whether the Bubble runs, and each grant it has given. */
 export interface BubbleState {
   enabled: boolean
+  running: boolean
   localTranscription: boolean
   microphone: boolean
   overlay: boolean

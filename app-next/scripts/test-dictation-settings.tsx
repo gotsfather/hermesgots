@@ -99,6 +99,7 @@ const switchOf = () => document.querySelector('[role="switch"][aria-label="Bubbl
 test("off shows the Bubble card and the four grants, each Allowed or Not yet", async () => {
   const { bridge } = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -127,6 +128,7 @@ test("off shows the Bubble card and the four grants, each Allowed or Not yet", a
 test("turning on walks the missing grants one at a time, skips allowed ones, and starts", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -184,6 +186,7 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
 test("a press on the switch while walking the grants puts the walk away", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -203,6 +206,7 @@ test("a press on the switch while walking the grants puts the walk away", async 
 test("one return seen twice starts the Bubble once", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -230,6 +234,7 @@ test("one return seen twice starts the Bubble once", async () => {
 test("a grant still missing after coming back stays on its step and starts nothing", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -250,6 +255,7 @@ test("a grant still missing after coming back stays on its step and starts nothi
 test("Not now leaves the Bubble off and the grants list back", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
@@ -268,6 +274,7 @@ test("Not now leaves the Bubble off and the grants list back", async () => {
 test("turning off keeps each grant Allowed, and the card has no History row", async () => {
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,
@@ -321,7 +328,7 @@ test("the bot sheet groups by host, shows each bot's speech line, and picks this
         : json({ speech: { model: "" } })
     return json({}, 404)
   }) as typeof fetch
-  const fake = fakeBridge({ enabled: true, microphone: true, overlay: true, accessibility: true, battery: true })
+  const fake = fakeBridge({ enabled: true, running: true, microphone: true, overlay: true, accessibility: true, battery: true })
   await db.profiles.bulkPut([
     bot("p1", "Hermes", "home.example", 1),
     bot("p2", "Scout", "work.example", 2),
@@ -612,6 +619,7 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
 test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot row has no coin", async () => {
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,
@@ -700,6 +708,7 @@ test("changing the bot picks it without a toast", async () => {
   }) as typeof fetch
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,

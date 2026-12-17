@@ -94,6 +94,16 @@
                 android:value="Persistent dictation Bubble shown over the keyboard in any app" />
         </service>
 
+        <!-- A reboot or app update restores the Bubble when the user left it on. -->
+        <receiver
+            android:name=".BubbleBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Keeps a transcription model download running in the background with a Cancel action. -->
         <service
             android:name=".LocalModelDownloadService"
@@ -188,5 +198,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 </manifest>

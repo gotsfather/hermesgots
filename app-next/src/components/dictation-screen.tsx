@@ -111,6 +111,7 @@ const STATE: Record<
   off: {
     state: {
       enabled: false,
+      running: false,
       localTranscription: false,
       microphone: true,
       overlay: false,
@@ -124,6 +125,7 @@ const STATE: Record<
   setup: {
     state: {
       enabled: false,
+      running: false,
       localTranscription: false,
       microphone: true,
       overlay: true,
@@ -137,6 +139,7 @@ const STATE: Record<
   on: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: false,
       microphone: true,
       overlay: true,
@@ -150,6 +153,7 @@ const STATE: Record<
   pick: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: false,
       microphone: true,
       overlay: true,
@@ -163,6 +167,7 @@ const STATE: Record<
   local: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: true,
       microphone: true,
       overlay: true,
@@ -176,6 +181,7 @@ const STATE: Record<
   empty: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: true,
       microphone: true,
       overlay: true,
@@ -189,6 +195,7 @@ const STATE: Record<
   missing: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: true,
       microphone: true,
       overlay: true,
@@ -202,6 +209,7 @@ const STATE: Record<
   models: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: true,
       microphone: true,
       overlay: true,
@@ -215,6 +223,7 @@ const STATE: Record<
   smart: {
     state: {
       enabled: true,
+      running: true,
       localTranscription: true,
       microphone: true,
       overlay: true,

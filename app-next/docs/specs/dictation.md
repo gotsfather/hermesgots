@@ -128,6 +128,7 @@ unlike its line here fails the tests.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the four Android grants and asks for one at a time.
 - The battery exemption keeps Android from stopping the Bubble in the background.
+- A phone reboot or opening Gots restores the Bubble when it was left on.
 - History sits on the Dictation page under the Bubble card, grouped by day, 25 rows at a time, with
   a detail sheet that can Copy or Delete a take.
 - Toast words get shorter.

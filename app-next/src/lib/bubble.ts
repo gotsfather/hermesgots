@@ -35,6 +35,7 @@ interface BubblePlugin {
   clear(): Promise<void>
   requestMicrophone(): Promise<{ granted: boolean }>
   enable(): Promise<{ started: boolean; reason?: string }>
+  ensure(): Promise<void>
   disable(): Promise<void>
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
@@ -59,6 +60,7 @@ export async function bubbleState(): Promise<BubbleState | undefined> {
     const raw = await Bubble.state()
     return {
       enabled: raw?.enabled === true,
+      running: raw?.running === true,
       localTranscription: raw?.localTranscription === true,
       microphone: raw?.microphone === true,
       overlay: raw?.overlay === true,
@@ -146,6 +148,14 @@ export async function disableBubble() {
   if (!bubbleAvailable()) return
   await Bubble.disable().catch((error: unknown) =>
     console.debug("[gots] turning the Bubble off", error),
+  )
+}
+
+/** Brings the Bubble back when Gots opens or resumes and the phone has every grant. */
+export async function ensureBubble() {
+  if (!bubbleAvailable()) return
+  await Bubble.ensure().catch((error: unknown) =>
+    console.debug("[gots] restoring the Bubble", error),
   )
 }
 
@@ -262,6 +272,11 @@ export function useBubbleMirror() {
   useEffect(() => {
     void mirrorBubble()
   }, [mirror])
+  useEffect(() => {
+    if (!bubbleAvailable()) return
+    void ensureBubble()
+    return onAppReturn(() => void ensureBubble())
+  }, [])
 }
 
 /**

@@ -25,6 +25,24 @@ test("the setup asks Android for the battery exemption", () => {
   assert.match(plugin, /fun openBattery\(call: PluginCall\)/)
 })
 
+test("a boot receiver and the app opening restore the Bubble", () => {
+  assert.match(manifest, /android\.intent\.action\.BOOT_COMPLETED/)
+  assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/)
+  assert.match(manifest, /BubbleBootReceiver/)
+  assert.match(manifest, /RECEIVE_BOOT_COMPLETED/)
+  const boot = read("android/app/src/main/java/dev/hermesgots/BubbleBootReceiver.kt")
+  assert.match(boot, /BubbleRules\.restoresAtBoot\(/)
+  assert.match(boot, /BubbleService\.boot\(context\)/)
+  const plugin = read("android/app/src/main/java/dev/hermesgots/BubblePlugin.kt")
+  assert.match(plugin, /fun ensure\(call: PluginCall\)/)
+  assert.match(plugin, /BubbleRules\.reconciles\(/)
+  assert.match(plugin, /\.put\("running"/)
+  const bubble = read("src/lib/bubble.ts")
+  assert.match(bubble, /export async function ensureBubble\(\)/)
+  assert.match(bubble, /void ensureBubble\(\)/)
+  assert.match(bubble, /onAppReturn\(\(\) => void ensureBubble\(\)\)/)
+})
+
 test("a lost accessibility binding hides the mark without turning the Bubble off", () => {
   assert.match(accessibility, /BubbleService\.accessibility\(false\)/)
   assert.equal(/private fun quit\(\)/.test(service), false)

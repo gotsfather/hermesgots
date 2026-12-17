@@ -21,6 +21,7 @@ afterEach(async () => {
 
 const ON: BubbleState = {
   enabled: true,
+  running: true,
   localTranscription: true,
   microphone: true,
   overlay: true,

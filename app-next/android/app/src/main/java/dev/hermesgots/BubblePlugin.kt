@@ -121,6 +121,26 @@ class BubblePlugin : Plugin() {
         call.resolve()
     }
 
+    /** Starts or refreshes the Bubble when Gots opens or resumes, if the phone has every grant. */
+    @PluginMethod
+    fun ensure(call: PluginCall) {
+        val enabled = BubbleConfig.enabled(context)
+        val overlay = Settings.canDrawOverlays(context)
+        val accessibility = GotsAccessibilityService.connected()
+        val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val running = BubbleService.watching()
+        val work = runCatching {
+            if (BubbleRules.reconciles(enabled, overlay, accessibility, microphone, running)) {
+                BubbleService.start(context)
+            } else if (enabled && overlay && accessibility && microphone) {
+                BubbleService.refresh(context)
+            }
+        }
+        if (work.isFailure) call.reject(work.exceptionOrNull()?.message ?: "The Bubble couldn't start.")
+        else call.resolve()
+    }
+
     @PluginMethod
     fun state(call: PluginCall) {
         val answer = JSObject()
@@ -131,6 +151,7 @@ class BubblePlugin : Plugin() {
             .put("overlay", Settings.canDrawOverlays(context))
             .put("accessibility", GotsAccessibilityService.connected())
             .put("battery", ignoringBatteryOptimizations())
+            .put("running", BubbleService.watching())
         call.resolve(answer)
     }
 
