@@ -31,9 +31,9 @@ unlike its line here fails the tests.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
-  Local Transcription switched on, the Bot row saying “Cleans up your recording.”, and the model card showing Fluid Speech Pro downloaded with its Delete icon and Choose model.
+  Local Transcription switched on, the Transcription Model row (Fluid Speech Pro with its chevron) above the Bot row, and the Bot row saying “Cleans up your recording.”
 - **Transcription model** · `models` · New in the app
-  The model sheet on an older phone: Fluid Speech Pro Lite marked Recommended and chosen, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
+  The model sheet on an older phone: Fluid Speech Pro Lite marked Recommended, chosen and showing its delete icon, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
 
 ## Rules
 
@@ -49,16 +49,15 @@ unlike its line here fails the tests.
   recordings”. The Bot row carries no coin (the coin is in the card's header), and changing the bot
   shows no toast. The line below the Bot row reads: “Works with Gots closed. To turn it off, drag it
   to the bottom or use the notification.”
-- Under the Bubble card and above History sits the Transcription model card: the phone's selected
-  model with its size and detail, a status pill only while it is not downloaded, downloading or
-  failed, a Download button or an icon-only Delete button once ready, and a Choose model row (no
-  size on the row) that opens the model sheet. The card draws no Recommended chip and no Downloaded
-  pill. Fluid Speech Pro (Full, 3.7 GB) runs on the GPU or NPU and is recommended from 8 GB of RAM;
-  Fluid Speech Pro Lite (1.9 GB) runs on the CPU and is recommended under 8 GB. The model sheet has
+- When the Bubble is on and Local Transcription is on, a Transcription Model section sits above
+  the Bot row: Title “Transcription Model”, Subtext “Local model for transcription”, the chosen
+  model's name and a chevron on the right; tapping the row opens the model picker. The picker has
   no explanatory line, and each row's line starts with its size: on newer phones Pro says
   “Recommended” and Lite says “Lite model for older phones”; on older phones Lite says
-  “Recommended” and Pro says “Pro model for newer phones”. A downloaded model says “Downloaded”
-  beside the chosen tick.
+  “Recommended” and Pro says “Pro model for newer phones”. A missing model offers Download, a
+  downloading one shows its percent, a ready model shows a delete icon that removes it (never a
+  Downloaded text), and the chosen model wears a tick. Fluid Speech Pro (Full, 3.7 GB) is
+  recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) under 8 GB.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

@@ -16,8 +16,10 @@ import {
 import { Presence } from "@/components/presence"
 import { hostLabel } from "@/lib/bots"
 import { readBubbleSpeechLine } from "@/lib/bubble"
-import { LocalModelSettings } from "@/components/local-model-settings"
+import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
+import { localModel } from "@/lib/local-model"
+import { useLocalModels } from "@/lib/use-local-models"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
@@ -76,20 +78,26 @@ export function DictationSection({
   if (!bridge.available()) return null
   return (
     <div className="flex flex-col gap-5">
-      <BubbleSettings bridge={bridge} />
-      <LocalModelSettings bridge={modelBridge} />
+      <BubbleSettings bridge={bridge} modelBridge={modelBridge} />
       <DictationHistory />
     </div>
   )
 }
 
-export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleBridge }) {
+export function BubbleSettings({
+  bridge = liveBubbleBridge,
+  modelBridge = liveLocalModelBridge,
+}: {
+  bridge?: BubbleBridge
+  modelBridge?: LocalModelBridge
+}) {
   const [state, setState] = useState<BubbleState>()
   const [asking, setAsking] = useState<BubbleGrant | null>(null)
   const [waiting, setWaiting] = useState<BubbleGrant | null>(null)
   const [busy, setBusy] = useState(false)
   const checking = useRef(false)
   const [picking, setPicking] = useState(false)
+  const models = useLocalModels(modelBridge)
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
@@ -227,15 +235,19 @@ export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleB
   const bot = bubbleBot
     ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id) }
     : undefined
+  const selectedModel = models.state?.selected ?? models.state?.recommended ?? "full"
+  const modelName = localModel(selectedModel)?.title ?? "Fluid Speech Pro"
   return (
     <>
       <BubbleCard
         state={state}
         bot={bot}
+        modelName={modelName}
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
         onLocalTranscription={(on) => void local(on)}
+        onPickModel={() => models.setPicking(true)}
         onGrant={(one) => void grant(one)}
         onNotNow={() => {
           setAsking(null)
@@ -250,6 +262,18 @@ export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleB
             chosenId={bubbleBot?.id}
             onPick={(picked) => void pick(picked)}
             onClose={() => setPicking(false)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {models.picking && (
+          <LocalModelSheet
+            state={models.state}
+            busy={models.busy}
+            onPick={(id) => void models.choose(id)}
+            onDownload={(id) => void models.download(id)}
+            onDelete={(id) => void models.remove(id)}
+            onClose={() => models.setPicking(false)}
           />
         )}
       </Presence>

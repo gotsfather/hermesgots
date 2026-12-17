@@ -40,11 +40,14 @@ export interface BubbleBotView {
 export interface BubbleCardProps {
   state: BubbleState
   bot?: BubbleBotView
+  /** The chosen local transcription model's title, shown on the Transcription Model row. */
+  modelName?: string
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
   onToggle: (on: boolean) => void
   onLocalTranscription: (on: boolean) => void
+  onPickModel?: () => void
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
@@ -55,10 +58,12 @@ const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 export function BubbleCard({
   state,
   bot = FALLBACK_BOT,
+  modelName = "Fluid Speech Pro",
   asking = null,
   busy = false,
   onToggle,
   onLocalTranscription,
+  onPickModel,
   onGrant,
   onNotNow,
   onPickBot,
@@ -210,6 +215,23 @@ export function BubbleCard({
 
       {on && (
         <div className="flex flex-col border-t border-border">
+          {state.localTranscription && (
+            <button
+              type="button"
+              aria-label={`Transcription Model, ${modelName}. Change model`}
+              onClick={onPickModel}
+              className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15px]">Transcription Model</span>
+                <span className="text-[13px] text-muted-foreground">
+                  Local model for transcription
+                </span>
+              </span>
+              <span className="text-[15px] text-muted-foreground">{modelName}</span>
+              <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+            </button>
+          )}
           <button
             type="button"
             aria-label={`Bot, ${bot.name}. Change bot`}

@@ -1,14 +1,55 @@
 /**
- * Settings › Dictation's Transcription model card: the recommended model, its downloaded state,
- * Download and Delete, and the sheet that picks another model.
+ * Settings › Dictation's Transcription Model row: the model name and chevron above Bot when Local
+ * Transcription is on, the sheet that picks and manages models, and its copy on newer and older
+ * phones.
  */
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { afterEach } from "node:test"
 
-import { LocalModelSettings } from "@/components/local-model-settings"
-import type { LocalModelId, LocalModelsState } from "@/lib/local-model"
+import { BubbleSettings } from "@/components/bubble-settings"
+import type { BubbleBridge } from "@/lib/bubble-bridge"
+import type { BubbleState } from "@/lib/bubble-setup"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
-import { click, find, leave, mount, until } from "./component-kit"
+import type { LocalModelsState } from "@/lib/local-model"
+import { db } from "@/lib/db"
+import { click, find, leave, mount, settle, until } from "./component-kit"
+
+afterEach(async () => {
+  await db.profiles.clear()
+  await db.settings.clear()
+})
+
+const ON: BubbleState = {
+  enabled: true,
+  localTranscription: true,
+  microphone: true,
+  overlay: true,
+  accessibility: true,
+}
+
+function fakeBubble(initial: BubbleState = ON) {
+  const state = { ...initial }
+  const bridge: BubbleBridge = {
+    available: () => true,
+    state: async () => ({ ...state }),
+    setLocalTranscription: async (on: boolean) => {
+      state.localTranscription = on
+    },
+    requestMicrophone: async () => state.microphone,
+    enable: async () => {
+      state.enabled = true
+      return { started: true }
+    },
+    disable: async () => {
+      state.enabled = false
+    },
+    openOverlay: async () => undefined,
+    openAccessibility: async () => undefined,
+    setBot: async () => undefined,
+    onReturn: () => () => undefined,
+  }
+  return bridge
+}
 
 function fakeBridge(initial: LocalModelsState) {
   let state: LocalModelsState = structuredClone(initial)
@@ -52,47 +93,52 @@ const button = (label: string) =>
     (one) => one.getAttribute("aria-label") === label || one.textContent?.trim() === label,
   )
 
-test("the model card shows the recommended model, downloads it and deletes it", async () => {
-  const fake = fakeBridge(MISSING)
-  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
-    await until(
-      () => Boolean(document.body.textContent?.includes("Fluid Speech Pro")),
-      "the model card draws once the phone answers",
-    )
-    assert.match(document.body.textContent ?? "", /Transcription model/)
-    assert.match(document.body.textContent ?? "", /Not downloaded/)
+const row = () => document.querySelector('button[aria-label^="Transcription Model,"]')
+
+test("the Transcription Model row opens the picker, downloads and shows the delete icon", async () => {
+  const models = fakeBridge(MISSING)
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
+    await until(() => Boolean(row()), "the Transcription Model row draws once the phone answers")
+    const words = document.body.textContent ?? ""
+    assert.match(words, /Transcription Model/)
+    assert.match(words, /Local model for transcription/)
+    assert.match(words, /Fluid Speech Pro/)
     assert.equal(
-      document.body.textContent?.includes("Recommended"),
+      words.includes("Recommended"),
       false,
-      "the card does not draw the recommendation chip",
+      "the card leaves the recommendation to the picker",
     )
-    assert.match(document.body.textContent ?? "", /3\.7 GB/)
+    assert.equal(words.includes("Downloaded"), false, "the row has no Downloaded label")
+    assert.equal(words.includes("Not downloaded"), false, "the row has no not-downloaded label")
+    assert.equal(words.includes("3.7 GB"), false, "the row leaves the size to the picker")
+    await click(row())
+    const sheet = find('[role="dialog"][aria-label="Transcription Model"]')
+    assert.ok(sheet, "tapping the row opens the model picker")
     await click(button("Download Fluid Speech Pro"))
     await until(
-      () => fake.calls.includes("download:full"),
+      () => models.calls.includes("download:full"),
       "Download asks the phone to fetch the model",
     )
     await until(
       () => Boolean(button("Delete Fluid Speech Pro")),
-      "the card shows the delete icon once the phone reports it downloaded",
+      "the downloaded model shows the delete icon",
     )
     assert.equal(
-      document.body.textContent?.includes("Downloaded"),
+      sheet.textContent?.includes("Downloaded"),
       false,
-      "the card has no redundant Downloaded label",
+      "the picker has no Downloaded label",
     )
     await click(button("Delete Fluid Speech Pro"))
-    await until(() => fake.calls.includes("remove:full"), "Delete asks the phone to remove it")
+    await until(() => models.calls.includes("remove:full"), "Delete asks the phone to remove the model")
     await until(
-      () => Boolean(document.body.textContent?.includes("Not downloaded")),
-      "the card returns to Not downloaded",
+      () => Boolean(button("Download Fluid Speech Pro")),
+      "a removed model offers Download again",
     )
-    assert.match(document.body.textContent ?? "", /Not downloaded/)
   })
 })
 
 test("the model sheet lists both models and chooses the non-recommended one", async () => {
-  const fake = fakeBridge({
+  const models = fakeBridge({
     recommended: "lite",
     selected: "lite",
     models: [
@@ -100,18 +146,18 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       { id: "lite", phase: "ready" },
     ],
   })
-  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(
-      () => Boolean(document.body.textContent?.includes("Fluid Speech Pro Lite")),
-      "the phone's lite pick draws",
+      () => Boolean(row()?.textContent?.includes("Fluid Speech Pro Lite")),
+      "the row draws the phone's lite pick",
     )
     assert.equal(
       document.body.textContent?.includes("Recommended"),
       false,
       "the card leaves the recommendation to the picker",
     )
-    await click(button("Choose model"))
-    const sheet = find('[role="dialog"][aria-label="Transcription model"]')
+    await click(row())
+    const sheet = find('[role="dialog"][aria-label="Transcription Model"]')
     assert.ok(sheet, "the model sheet opens")
     await until(
       () => Boolean(sheet.textContent?.includes("Fluid Speech Pro Lite")),
@@ -125,27 +171,24 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       "the sheet carries no extra explanatory line",
     )
     assert.equal(sheet.textContent?.includes("Recommended for this phone"), false)
-    const full = [...sheet.querySelectorAll("button")].find((one) =>
-      one.textContent?.includes("Fluid Speech Pro"),
-    )
-    assert.ok(full)
-    await click(full)
-    await until(() => fake.calls.includes("select:full"), "picking a model selects it on the phone")
+    await click(button("Choose Fluid Speech Pro"))
+    await until(() => models.calls.includes("select:full"), "picking a model selects it on the phone")
     await leave()
-    assert.equal(find('[role="dialog"][aria-label="Transcription model"]'), null, "the sheet closes")
+    assert.equal(find('[role="dialog"][aria-label="Transcription Model"]'), null, "the sheet closes")
+    await settle()
     await until(
-      () => Boolean(document.body.textContent?.includes("Full model for newer phones")),
-      "the card draws the model that was chosen",
+      () => Boolean(row()?.textContent?.includes("Fluid Speech Pro")),
+      "the row draws the model that was chosen",
     )
   })
 })
 
 test("the model sheet marks the recommended model on a newer phone", async () => {
-  const fake = fakeBridge(MISSING)
-  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
-    await until(() => Boolean(document.body.textContent?.includes("Not downloaded")), "card draws")
-    await click(button("Choose model"))
-    const sheet = find('[role="dialog"][aria-label="Transcription model"]')
+  const models = fakeBridge(MISSING)
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
+    await until(() => Boolean(row()), "the row draws")
+    await click(row())
+    const sheet = find('[role="dialog"][aria-label="Transcription Model"]')
     assert.ok(sheet)
     await until(
       () => Boolean(sheet.textContent?.includes("3.7 GB · Recommended")),
@@ -156,7 +199,7 @@ test("the model sheet marks the recommended model on a newer phone", async () =>
 })
 
 test("a downloading model shows its progress and offers no second download", async () => {
-  const fake = fakeBridge({
+  const models = fakeBridge({
     recommended: "full",
     selected: "full",
     models: [
@@ -164,30 +207,12 @@ test("a downloading model shows its progress and offers no second download", asy
       { id: "lite", phase: "missing" },
     ],
   })
-  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
-    await until(
-      () => Boolean(document.body.textContent?.includes("Downloading 42%")),
-      "progress lands",
-    )
-    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(download)
-    assert.equal(download.disabled, true, "a download in progress is not started twice")
-  })
-})
-
-test("the card's ids and the chosen model survive a re-read", async () => {
-  const fake = fakeBridge(MISSING)
-  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
-    await until(() => Boolean(document.body.textContent?.includes("Not downloaded")), "card draws")
-    await click(button("Choose model"))
-    const sheet = find('[role="dialog"][aria-label="Transcription model"]')
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
+    await until(() => Boolean(row()), "the row draws")
+    await click(row())
+    const sheet = find('[role="dialog"][aria-label="Transcription Model"]')
     assert.ok(sheet)
-    const lite = [...sheet.querySelectorAll("button")].find((one) =>
-      one.textContent?.includes("Lite"),
-    )
-    const id: LocalModelId = "lite"
-    assert.ok(lite)
-    await click(lite)
-    await until(() => fake.state().selected === id, "the phone's pick moved to Lite")
+    await until(() => Boolean(sheet.textContent?.includes("42%")), "progress lands")
+    assert.equal(button("Download Fluid Speech Pro"), undefined, "no second Download while fetching")
   })
 })

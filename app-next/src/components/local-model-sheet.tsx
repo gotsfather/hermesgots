@@ -1,0 +1,98 @@
+/**
+ * The model picker sheet: every model this phone can download, the one it recommends marked with a
+ * tick when chosen, and the action that fits its state — Download when missing, percent while
+ * downloading, or a Delete icon once it is ready.
+ */
+import { CheckIcon, DownloadIcon, Trash2Icon } from "lucide-react"
+
+import { BottomSheet } from "@/components/sheets"
+import {
+  localModel,
+  pickerDetail,
+  statusOf,
+  type LocalModelId,
+  type LocalModelsState,
+} from "@/lib/local-model"
+import { cn } from "@/lib/utils"
+
+export function LocalModelSheet({
+  state,
+  busy = false,
+  onPick,
+  onDownload,
+  onDelete,
+  onClose,
+}: {
+  state?: LocalModelsState
+  busy?: boolean
+  onPick: (id: LocalModelId) => void
+  onDownload: (id: LocalModelId) => void
+  onDelete: (id: LocalModelId) => void
+  onClose: () => void
+}) {
+  const recommendedId = state?.recommended ?? "full"
+  const selectedId = state?.selected ?? recommendedId
+  return (
+    <BottomSheet label="Transcription Model" onClose={onClose}>
+      <p className="px-1 pb-2 text-lg font-semibold">Transcription Model</p>
+      {(["full", "lite"] as LocalModelId[]).map((id) => {
+        const model = localModel(id)
+        if (!model) return null
+        const chosen = id === selectedId
+        const status = statusOf(state, id)
+        const downloading = status?.phase === "downloading"
+        return (
+          <div
+            key={id}
+            className={cn(
+              "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
+              chosen ? "bg-success/10" : "hover:bg-accent",
+            )}
+          >
+            <button
+              type="button"
+              aria-pressed={chosen}
+              aria-label={`Choose ${model.title}`}
+              onClick={() => onPick(id)}
+              className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15px] font-medium">{model.title}</span>
+                <span className="text-[13px] text-muted-foreground">
+                  {pickerDetail(model, id === recommendedId)}
+                </span>
+              </span>
+              {chosen && <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />}
+            </button>
+            {status?.phase === "ready" ? (
+              <button
+                type="button"
+                aria-label={`Delete ${model.title}`}
+                disabled={busy}
+                onClick={() => onDelete(id)}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+              >
+                <Trash2Icon aria-hidden className="size-4" />
+              </button>
+            ) : downloading ? (
+              <span className="shrink-0 pr-2 text-[12px] whitespace-nowrap text-muted-foreground">
+                {status.progress ?? 0}%
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Download ${model.title}`}
+                disabled={busy}
+                onClick={() => onDownload(id)}
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-success-ink px-3.5 text-[14px] font-semibold whitespace-nowrap text-background disabled:opacity-60"
+              >
+                <DownloadIcon aria-hidden className="size-4" />
+                Download
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </BottomSheet>
+  )
+}

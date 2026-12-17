@@ -9,10 +9,10 @@ import { useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
 import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
-import { LocalModelCard, LocalModelSheet } from "./local-model-card"
+import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
-import type { LocalModelId, LocalModelsState } from "@/lib/local-model"
+import { localModel, type LocalModelId, type LocalModelsState } from "@/lib/local-model"
 import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
@@ -157,7 +157,7 @@ const STATE: Record<
   models: {
     state: {
       enabled: true,
-      localTranscription: false,
+      localTranscription: true,
       microphone: true,
       overlay: true,
       accessibility: true,
@@ -274,12 +274,14 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <BubbleCard
             state={state}
             bot={FACES[bot]}
+            modelName={localModel(models.selected ?? models.recommended)?.title}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
               setAsking(null)
             }}
             onLocalTranscription={(on) => setState((now) => ({ ...now, localTranscription: on }))}
+            onPickModel={() => setModelPick(true)}
             onGrant={(grant) => {
               if (asking !== grant) return
               const next = { ...state, [grant]: true } as BubbleState
@@ -290,14 +292,6 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
           />
-          <div className="mt-3">
-            <LocalModelCard
-              state={models}
-              onDownload={(id) => setModels(readyModel(models, id))}
-              onDelete={(id) => setModels(missingModel(models, id))}
-              onOpenPicker={() => setModelPick(true)}
-            />
-          </div>
           <div className="mt-5 flex flex-col gap-5">
             {groups.map((group) => (
               <section key={group.key} className="flex flex-col gap-1.5">
@@ -345,6 +339,8 @@ export function DictationScreen({ start }: { start: DictationStart }) {
               setModels({ ...models, selected: id })
               setModelPick(false)
             }}
+            onDownload={(id) => setModels(readyModel(models, id))}
+            onDelete={(id) => setModels(missingModel(models, id))}
             onClose={() => setModelPick(false)}
           />
         )}

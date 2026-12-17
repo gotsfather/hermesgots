@@ -585,6 +585,21 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       ),
       "true",
     )
+    const modelRow = document.querySelector(
+      'button[aria-label="Transcription Model, Fluid Speech Pro. Change model"]',
+    )
+    assert.ok(modelRow)
+    const withRow = document.body.textContent ?? ""
+    assert.ok(
+      withRow.indexOf("Transcription Model") < withRow.indexOf("Cleans up your recording."),
+      "the Transcription Model row sits above the Bot row",
+    )
+    assert.match(withRow, /Local model for transcription/)
+    assert.equal(
+      modelRow?.querySelectorAll("svg").length,
+      1,
+      "the model row carries its chevron",
+    )
   })
 })
 
