@@ -762,6 +762,34 @@
   animation: m-shrink var(--leave) ease-out both;
 }
 
+/* A work row's steps fold away when the reply's words come, and unfold on a tap: the grid track
+ * collapses to nothing over `--leave` and opens back over `--arrive`, its clip fading and blurring
+ * with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
+.work-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--arrive) var(--ease-glide);
+}
+.work-fold-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--leave) var(--ease-glide),
+    filter var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] .work-fold-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--arrive) var(--ease-glide),
+    filter var(--arrive) var(--ease-glide);
+}
+
 /* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
  * 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
 .m-page {
@@ -900,6 +928,10 @@
   [data-closing].m-panel,
   [data-closing] .m-roster {
     animation: none !important;
+  }
+  .work-fold,
+  .work-fold > .work-fold-inner {
+    transition: none !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),

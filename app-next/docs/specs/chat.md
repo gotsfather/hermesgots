@@ -43,6 +43,8 @@ unlike its line here fails the tests.
   Drawn in the composer’s place, as today. The plain sentence is the approval’s own description; the command is one tap away.
 - **Asking a question** · `question` · Works today
   Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
+- **Answered question** · `asked` · New in the app
+  A clarify call is answered: its card shows the question, every choice, the pick and any own words.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
@@ -82,6 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
 - The host's compaction draws a Compaction divider between the messages either side of it.
 
@@ -89,7 +92,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
 - Everything the bot does between its words is one work block: its thinking and its calls together. Words, a sub-agent card or your steer end the block.
-- While it works the block is open, showing its last 4 steps with the earlier ones a tap above; its subtitle names the call at work in the continuous (“Running a command”), even where another call in the batch finished after it. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Your own tap to open or close it wins.
+- While it works the block is open, showing its last 4 steps with the earlier ones a tap above; its subtitle names the call at work in the continuous (“Running a command”), even where another call in the batch finished after it. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Its steps collapse into the header over the leave time and unfold over the arrive time, fading as they go; reduced motion snaps them. Your own tap to open or close it wins.
 - Open, each step shows what it did, with its own mark on the rail. A thought is a brain and violet italics, three lines then More. A command is a dark terminal mark and a dark card: “$” and its first line, the end of its output and, when it failed, its exit code. An edit is a green pen mark and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Every Hermes file edit draws this way: a patch (a V4A one shows each file it touched), a written file, and a skill’s edits, one at a time or in a batch, worked out from what the call was given since the skill tool returns no diff. Reads and searches have round muted marks, and in a row they fold into one step that lists them. Any other call is one line: what it did in bold, then what it did it on. A skill the bot read is one line too, the skill's name a link that opens its text. Every mark sits in the middle of its step. The step at work pulses.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
@@ -111,7 +114,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
 - Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
-- Once answered, one quiet line records what you said. One that timed out says “No longer waiting”.
+- Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.
+- An answered clarify call draws a Receipt card after the work block that holds it, instead of a quiet line or your own words as a separate bubble. The card is read-only: the bot’s coin and name asked, the question, every offered choice as a chip, picked ones filled with a check and the rest outlined, a recommended star where the call’s arguments mark one. Own words show as a quote block, then “Instead of” and every choice as a dimmed chip; any real picks stay filled. Skipped shows a “Skipped” tag, a timeout and unanswered show “No answer”, and a single such card sits at opacity 85.
+- A call with several questions is one card: “N questions” on the right, each question numbered “1 of 2” above it and divided by a 1px border line, with a skipped or unanswered question’s tag above its number. Any choice over 28 characters switches that question to a list of rows, each with an empty ring or filled check-circle, text that wraps, and a soft tint on the picked row. More than four choices show every pick and the recommendation, then the first others until three show in Hermes’s order; the rest fold into “+N more” and tap open in place with “Show fewer”, for the session only. Nothing wraps button text, and chips carry a screen-reader picked word.
 
 ### When things go wrong
 

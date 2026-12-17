@@ -1,8 +1,9 @@
 /**
  * One stretch of a reply's work: the thinking and calls between the bot's words, as one block. It
- * stays open while the bot works and folds to one line once words come, unless you opened or closed
- * it yourself. Open, every step shows what it did in one tap: a thought in its own words, a command
- * with what ran and what came back, an edit as its diff.
+ * stays open while the bot works and folds to one line once words come, its steps folding away
+ * rather than vanishing, unless you opened or closed it yourself. Open, every step shows what it
+ * did in one tap: a thought in its own words, a command with what ran and what came back, an edit
+ * as its diff.
  */
 import {
   BookOpenIcon,
@@ -18,12 +19,13 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
 import { exitOf, linesOf } from "@/chat-next/steps"
 import { fileNameOf } from "@/lib/media-kind"
+import { EXIT_MS, reducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useOpenCall } from "./call-panel"
 import { Markdown } from "./markdown"
@@ -79,8 +81,27 @@ export function WorkRow({
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
   const open = chosen ?? (!!defaultOpen || !done)
+  // The steps stay mounted through the fold (`.work-fold` clears them over the leave time), so the
+  // panel folds shut instead of its contents vanishing in one frame.
+  const [wasOpen, setWasOpen] = useState(open)
+  const [folding, setFolding] = useState(false)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setFolding(wasOpen && !open)
+  }
+  useEffect(() => {
+    if (!folding) return
+    const timer = window.setTimeout(() => setFolding(false), reducedMotion() ? 0 : EXIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [folding])
   const [earlier, setEarlier] = useState(false)
   const n = all.length
+  // While the panel folds, its steps stay as they were, so nothing joins or leaves the list mid-fold.
+  const hiddenNow = !done && !earlier && n > LATEST ? n - LATEST : 0
+  const [frozenHidden, setFrozenHidden] = useState(hiddenNow)
+  // A render that closes the panel has not frozen the value yet: keep the one the open row showed.
+  if (!folding && wasOpen === open && frozenHidden !== hiddenNow) setFrozenHidden(hiddenNow)
+  const hidden = folding ? frozenHidden : hiddenNow
   const latest = all.at(-1)
   // At work, name the call still running in the continuous; a later call in a batch may have ended
   // first, and its past-tense words must not stand in for the call at work.
@@ -90,9 +111,8 @@ export function WorkRow({
     : !done
       ? (atWork?.t ?? (latest?.kind === "thought" ? "Thinking…" : (latest?.t ?? "Starting")))
       : sub
-  const hidden = !done && !earlier && n > LATEST ? n - LATEST : 0
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
@@ -121,22 +141,38 @@ export function WorkRow({
           )}
         />
       </button>
-      {open && n > 0 && (
-        <div className="flex flex-col gap-3.5 pl-1.5">
-          {hidden > 0 && (
-            <button
-              type="button"
-              onClick={() => setEarlier(true)}
-              className="-my-2 ml-8 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              Show {steps(hidden).replace("step", "earlier step")}
-            </button>
-          )}
-          <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
-            {all.slice(hidden).map((step, i) => (
-              <StepItem key={hidden + i} step={step} first={i === 0} last={hidden + i === n - 1} />
-            ))}
-          </ol>
+      {n > 0 && (
+        <div
+          data-slot="work-fold"
+          data-open={open ? "true" : "false"}
+          inert={open ? undefined : true}
+          className="work-fold"
+        >
+          <div className="work-fold-inner">
+            {(open || folding) && (
+              <div className="flex flex-col gap-3.5 pt-2.5 pl-1.5">
+                {hidden > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEarlier(true)}
+                    className="-my-2 ml-8 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    Show {steps(hidden).replace("step", "earlier step")}
+                  </button>
+                )}
+                <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+                  {all.slice(hidden).map((step, i) => (
+                    <StepItem
+                      key={hidden + i}
+                      step={step}
+                      first={i === 0}
+                      last={hidden + i === n - 1}
+                    />
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
