@@ -56,7 +56,7 @@ object LocalSttModels {
         SttModel(
             id = "full",
             title = "Fluid Speech Pro",
-            detail = "Full model for newer phones. Runs on the GPU or NPU.",
+            detail = "Slower, more accurate transcription",
             sizeLabel = "1.2 GB",
             files = MEL + ENCODERS_F16 + listOf(DECODER_FILE, TOKENIZER_FILE),
             encoders = ENCODERS_F16.map { it.name },
@@ -64,7 +64,7 @@ object LocalSttModels {
         SttModel(
             id = "lite",
             title = "Fluid Speech Pro Lite",
-            detail = "Lite model for older phones. Runs on the CPU.",
+            detail = "Faster, good for everyday use",
             sizeLabel = "0.7 GB",
             files = MEL + ENCODERS_I8 + listOf(DECODER_FILE, TOKENIZER_FILE),
             encoders = ENCODERS_I8.map { it.name },

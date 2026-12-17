@@ -57,12 +57,10 @@ test("each model carries its files, checksums and summed size", () => {
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
-  assert.equal(cardDetail(lite), "0.7 GB · Lite model for older phones. Runs on the CPU.")
-  assert.match(cardDetail(full), /GPU or NPU/)
-  assert.equal(pickerDetail(full, true), "1.2 GB · Recommended")
-  assert.equal(pickerDetail(full, false), "1.2 GB · Pro model for newer phones")
-  assert.equal(pickerDetail(lite, false), "0.7 GB · Lite model for older phones")
-  assert.equal(pickerDetail(lite, true), "0.7 GB · Recommended")
+  assert.equal(cardDetail(lite), "0.7 GB · Faster, good for everyday use")
+  assert.equal(cardDetail(full), "1.2 GB · Slower, more accurate transcription")
+  assert.equal(pickerDetail(full), "1.2 GB · Slower, more accurate transcription")
+  assert.equal(pickerDetail(lite), "0.7 GB · Faster, good for everyday use")
 })
 
 test("only a downloaded model is shown as chosen and can be chosen", () => {

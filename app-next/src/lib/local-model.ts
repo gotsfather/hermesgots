@@ -15,7 +15,7 @@ export interface LocalModelFile {
 export interface LocalModel {
   id: LocalModelId
   title: string
-  /** What the phone runs it on, in the reader's words. */
+  /** The picker's one static line for this model, in the reader's words. */
   detail: string
   sizeLabel: string
   files: LocalModelFile[]
@@ -52,14 +52,14 @@ export const LOCAL_MODELS: LocalModel[] = [
   {
     id: "full",
     title: "Fluid Speech Pro",
-    detail: "Full model for newer phones. Runs on the GPU or NPU.",
+    detail: "Slower, more accurate transcription",
     sizeLabel: "1.2 GB",
     files: [MEL_20S, ENCODER_F16_20S, DECODER, TOKENIZER],
   },
   {
     id: "lite",
     title: "Fluid Speech Pro Lite",
-    detail: "Lite model for older phones. Runs on the CPU.",
+    detail: "Faster, good for everyday use",
     sizeLabel: "0.7 GB",
     files: [MEL_20S, ENCODER_I8_20S, DECODER, TOKENIZER],
   },
@@ -122,14 +122,9 @@ export function cardDetail(model: LocalModel): string {
 }
 
 /**
- * The line under a model's name in the picker: its size, then “Recommended” for this phone's
- * set or the other set's one-line reason. The recommendation flips on older phones.
+ * The line under a model's name in the picker: its size, then its one static line — the same on
+ * every phone. The recommendation still exists on the phone, but no screen phrases it.
  */
-export function pickerDetail(model: LocalModel, recommended: boolean): string {
-  const line = recommended
-    ? "Recommended"
-    : model.id === "full"
-      ? "Pro model for newer phones"
-      : "Lite model for older phones"
-  return `${model.sizeLabel} · ${line}`
+export function pickerDetail(model: LocalModel): string {
+  return `${model.sizeLabel} · ${model.detail}`
 }

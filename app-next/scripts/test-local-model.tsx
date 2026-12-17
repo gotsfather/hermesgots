@@ -188,7 +188,7 @@ test("no model is chosen until one is downloaded and chosen", async () => {
   })
 })
 
-test("the model sheet lists both models and chooses the non-recommended one", async () => {
+test("the model sheet lists both models with a static line each and chooses the other one", async () => {
   const models = fakeBridge({
     recommended: "lite",
     selected: "lite",
@@ -214,8 +214,8 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(sheet.textContent?.includes("Fluid Speech Pro Lite")),
       "the sheet lists both models",
     )
-    assert.match(sheet.textContent ?? "", /0\.7 GB · Recommended/)
-    assert.match(sheet.textContent ?? "", /1\.2 GB · Pro model for newer phones/)
+    assert.match(sheet?.textContent ?? "", /0\.7 GB · Faster, good for everyday use/)
+    assert.match(sheet?.textContent ?? "", /1\.2 GB · Slower, more accurate transcription/)
     assert.equal(
       sheet.textContent?.includes("This phone only"),
       false,
@@ -237,7 +237,7 @@ test("the model sheet lists both models and chooses the non-recommended one", as
   })
 })
 
-test("the model sheet marks the recommended model on a newer phone", async () => {
+test("the model sheet shows the same two lines whichever model this phone recommends", async () => {
   const models = fakeBridge(MISSING)
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the row draws")
@@ -245,10 +245,13 @@ test("the model sheet marks the recommended model on a newer phone", async () =>
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet)
     await until(
-      () => Boolean(sheet.textContent?.includes("1.2 GB · Recommended")),
-      "the newer phone's recommended Full model is marked",
+      () => Boolean(sheet?.textContent?.includes("1.2 GB · Slower, more accurate transcription")),
+      "the Full model carries its static line",
     )
-    assert.match(sheet.textContent ?? "", /0\.7 GB · Lite model for older phones/)
+    assert.match(sheet?.textContent ?? "", /0\.7 GB · Faster, good for everyday use/)
+    assert.equal(sheet?.textContent?.includes("Recommended"), false)
+    assert.equal(sheet?.textContent?.includes("newer phones"), false)
+    assert.equal(sheet?.textContent?.includes("older phones"), false)
   })
 })
 

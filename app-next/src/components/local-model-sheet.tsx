@@ -32,7 +32,6 @@ export function LocalModelSheet({
   onDelete: (id: LocalModelId) => void
   onClose: () => void
 }) {
-  const recommendedId = state?.recommended ?? "full"
   const selectedId = chosenModelId(state)
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
@@ -65,9 +64,7 @@ export function LocalModelSheet({
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[15px] font-medium">{model.title}</span>
-                <span className="text-[13px] text-muted-foreground">
-                  {pickerDetail(model, id === recommendedId)}
-                </span>
+                <span className="text-[13px] text-muted-foreground">{pickerDetail(model)}</span>
               </span>
               {chosen && (
                 <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
