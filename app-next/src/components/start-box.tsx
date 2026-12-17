@@ -93,10 +93,16 @@ export function useStartChoice(
   return [active, pick]
 }
 
-function toneClass(tone?: StartTone) {
-  if (!tone || tone === "hub") return "bg-(--hub-soft) text-(--hub-fg)"
-  if (tone === "red") return "bg-destructive/12 text-destructive-ink"
-  return `${tone.soft} ${tone.text}`
+function toneWash(tone?: StartTone) {
+  if (!tone || tone === "hub") return "bg-(--hub-soft)"
+  if (tone === "red") return "bg-destructive/12"
+  return tone.soft
+}
+
+function toneText(tone?: StartTone) {
+  if (!tone || tone === "hub") return "text-(--hub-fg)"
+  if (tone === "red") return "text-destructive-ink"
+  return tone.text
 }
 
 export interface StartBoxProps {
@@ -294,13 +300,19 @@ function StartBoxBase({
                   >
                     <span
                       className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? toneClass(c.tone) : "bg-background ring-1 ring-border text-muted-foreground",
+                        "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                        on ? toneText(c.tone) : "ring-1 ring-border text-muted-foreground",
                         c.off && "opacity-50",
                       )}
                     >
-                      <Icon aria-hidden className="size-[15px]" />
-                      {c.label}
+                      {on && (
+                        <span
+                          aria-hidden
+                          className={cn("absolute inset-0 rounded-full", toneWash(c.tone))}
+                        />
+                      )}
+                      <Icon aria-hidden className="relative size-[15px]" />
+                      <span className="relative">{c.label}</span>
                     </span>
                   </button>
                 </span>
