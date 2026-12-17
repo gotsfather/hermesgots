@@ -76,6 +76,22 @@ test("one choice draws no row, two choices draw the row", async () => {
   })
 })
 
+test("both chips keep an opaque surface under a picked tint", async () => {
+  await mount(<Demo />, async () => {
+    const chip = (i: number) => radios()[i].firstElementChild as HTMLElement
+    const tint = (i: number) => chip(i).querySelector("span[aria-hidden]")
+    assert.ok(chip(0).classList.contains("bg-background"), "the picked chip has an opaque surface")
+    assert.match(tint(0)?.className ?? "", /bg-\(--hub-soft\)/, "the hub tint sits over that surface")
+    assert.ok(chip(1).classList.contains("bg-background"), "the other chip has an opaque surface")
+
+    await click(radios()[1])
+    assert.ok(chip(1).classList.contains("bg-background"), "the picked chip has an opaque surface")
+    assert.match(tint(1)?.className ?? "", /bg-destructive\/12/, "the red tint sits over that surface")
+    assert.ok(chip(0).classList.contains("bg-background"), "the other chip has an opaque surface")
+    assert.equal(tint(0), null, "the unpicked chip carries no tint layer")
+  })
+})
+
 test("a press picks a choice and arrow keys move and pick", async () => {
   await mount(<Demo />, async () => {
     await click(radios()[1])
