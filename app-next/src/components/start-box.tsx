@@ -35,15 +35,19 @@ export function StartTarget({
   name,
   label,
   onClick,
+  buttonRef,
 }: {
   icon: LucideIcon
   name: string
   /** The accessible name, such as `Project: Gots`. */
   label?: string
   onClick?: () => void
+  /** The button itself, for an anchored menu that opens from it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       aria-label={label ?? name}
       onClick={onClick}
@@ -166,7 +170,11 @@ function StartBoxBase({
   const row = useRef<HTMLDivElement>(null)
   const chips = useRef<(HTMLButtonElement | null)[]>([])
   const [more, setMore] = useState(false)
-  const [drilled, setDrilled] = useState(false)
+  // A targeted choice already picked opens on its second step, so its target never goes unseen
+  // when the box mounts on it (a story's start). A place that always shows targets keeps its row.
+  const [drilled, setDrilled] = useState(
+    () => !targetAlways && Boolean(choices.find((c) => c.id === value)?.target),
+  )
   const shown = choices.length >= 2
   const at = choices.findIndex((c) => c.id === value)
   const active = choices.find((c) => c.id === value)

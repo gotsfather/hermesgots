@@ -2,7 +2,8 @@
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
  * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
  * card, and is drawn inside the screen it belongs to (ADR 0270). The + button's menu sits beside
- * its button on a wider screen. The … menu is `OptionsMenu`.
+ * its button on a wider screen, and the project picker drops from the button that opened it. The
+ * … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
@@ -22,6 +23,13 @@ import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@/components/ui/dropdown-menu"
 import { useClosing } from "@/lib/motion"
 import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
@@ -315,8 +323,9 @@ export function PlusSheet({
 }
 
 /**
- * Start a code session's pick: the bot's projects that are ready, one row each. A pick makes the new
- * thread a session in that project, and its first message starts it.
+ * The project picker: the bot's projects that are ready, one row each. A pick makes the new
+ * thread a session in that project, and its first message starts it. A wider screen drops a menu
+ * from the button that opened it; a phone raises its bottom sheet.
  */
 export function ProjectSheet({
   anchor,
@@ -326,7 +335,7 @@ export function ProjectSheet({
   onProjects,
   onClose,
 }: {
-  /** The + button the pick came from: wider screens open it beside that button too. */
+  /** The + button or project chip the pick came from: wider screens anchor the menu to it. */
   anchor?: RefObject<HTMLElement | null>
   /** Undefined while they are read. */
   projects?: { id: string; name: string }[]
@@ -337,9 +346,49 @@ export function ProjectSheet({
   onClose?: () => void
 }) {
   const device = useDevice()
+  if (device !== "phone" && anchor)
+    return (
+      <ProjectMenu anchor={anchor} onClose={onClose}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Select Project</DropdownMenuLabel>
+          {projects?.length ? (
+            projects.map((p) => (
+              <DropdownMenuItem key={p.id} onClick={() => onPick(p)}>
+                <FolderIcon />
+                {p.name}
+              </DropdownMenuItem>
+            ))
+          ) : projects || failed ? (
+            <>
+              <DropdownMenuItem
+                disabled
+                className="text-muted-foreground data-disabled:opacity-100"
+              >
+                {failed && !projects
+                  ? "Couldn’t read this bot’s projects."
+                  : "Projects show here once one is ready."}
+              </DropdownMenuItem>
+              {onProjects && (
+                <DropdownMenuItem onClick={onProjects}>
+                  <FolderIcon />
+                  Open Projects
+                </DropdownMenuItem>
+              )}
+            </>
+          ) : (
+            <DropdownMenuItem
+              disabled
+              className="text-muted-foreground data-disabled:opacity-100"
+            >
+              <Spinner className="size-4" /> Reading projects…
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+      </ProjectMenu>
+    )
   const content = (
     <>
-      <p className="px-2 pb-1 font-semibold">Start a code session</p>
+      <p className="px-2 pb-1 font-semibold">Select Project</p>
       {projects?.length ? (
         projects.map((p) => (
           <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
@@ -360,16 +409,47 @@ export function ProjectSheet({
       )}
     </>
   )
-  if (device !== "phone" && anchor)
-    return (
-      <AnchorDialog label="Start a code session" anchor={anchor} onClose={onClose}>
-        {content}
-      </AnchorDialog>
-    )
   return (
-    <BottomSheet label="Start a code session" onClose={onClose}>
+    <BottomSheet label="Select Project" onClose={onClose}>
       {content}
     </BottomSheet>
+  )
+}
+
+/** The desktop Project picker: a dropdown anchored to the button that opened it, closing on a pick or a press away. */
+function ProjectMenu({
+  anchor,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>
+  onClose?: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    const button = anchor.current
+    return () => {
+      const at = document.activeElement
+      if (button?.isConnected && (!at || at === document.body)) button.focus({ preventScroll: true })
+    }
+  }, [anchor])
+  return (
+    <DropdownMenu
+      open
+      modal={false}
+      onOpenChange={(open) => {
+        if (!open) onClose?.()
+      }}
+    >
+      <DropdownMenuContent
+        anchor={anchor}
+        aria-label="Select Project"
+        align="start"
+        className="w-60"
+      >
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

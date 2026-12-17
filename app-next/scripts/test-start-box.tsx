@@ -248,6 +248,25 @@ test("a choice with a target drills the row in, and picking it again backs out",
   })
 })
 
+test("a targeted choice already picked shows its target without a second press", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <StartBox
+        choices={TARGETED}
+        value="compare"
+        text=""
+        placeholder="What should it do?"
+        target={<StartBox.Target icon={FolderIcon} name="Gots" label="Project: Gots" />}
+      />
+    </HubScope>,
+    async () => {
+      const target = find('button[aria-label="Project: Gots"]')
+      assert.equal(radios()[0].getAttribute("aria-hidden"), "true", "the other choice is away")
+      assert.equal(target?.parentElement?.getAttribute("aria-hidden"), null, "the target shows")
+    },
+  )
+})
+
 test("the words inset inside a box with no leading control, and sit beside one with a +", async () => {
   await mount(
     <HubScope bot={BOTS[0]}>

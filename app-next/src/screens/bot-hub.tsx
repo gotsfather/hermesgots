@@ -297,6 +297,7 @@ function BotHubFor({
     // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
     onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
+    shown: page === "threads" && opens === undefined,
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
