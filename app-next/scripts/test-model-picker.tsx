@@ -56,6 +56,10 @@ test("the model picker draws a provider's logo instead of its first letter", asy
         ["bg-muted"],
         "every provider's tile keeps the same neutral grey, never a random colour",
       )
+      const scores = [...document.querySelectorAll("p")].find((p) =>
+        p.textContent?.startsWith("Scores: BenchLM overall"),
+      )
+      assert.ok(scores?.classList.contains("text-center"), "the BenchLM score note is centred")
 
       await click(openai)
       assert.equal(

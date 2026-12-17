@@ -283,7 +283,7 @@ export function ModelChooser({
               )}
               {flat && rows.length === 0 && <Note>No model matches “{query.trim()}”</Note>}
               {date && (rows.length > 0 || !flat) && (
-                <p className="px-2.5 pt-3 text-xs text-muted-foreground">
+                <p className="px-2.5 pt-3 text-center text-xs text-muted-foreground">
                   Scores: BenchLM overall, {date}
                 </p>
               )}
