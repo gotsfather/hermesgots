@@ -38,6 +38,18 @@ test("a 16 kHz stream is passed through untouched", () => {
   assert.deepEqual([...resample(samples, resamplerFor(LOCAL_RATE))], [...samples])
 })
 
+test("a stream below 16 kHz is interpolated up rather than passed off as 16 kHz", () => {
+  const state = resamplerFor(8_000)
+  assert.equal(state.ratio, 0.5)
+  // A ramp doubles in length: each sample is followed by the midpoint to the next one.
+  const out = resample(Float32Array.from([0, 1, 2, 3]), state)
+  assert.deepEqual([...out], [0, 0.5, 1, 1.5, 2, 2.5])
+  // The last sample carries into the next chunk instead of being dropped or duplicated.
+  const next = resample(Float32Array.from([4, 5]), state)
+  assert.equal(next[0], 3)
+  assert.equal(next[1], 3.5)
+})
+
 test("the WAV is 16 kHz mono 16-bit PCM with the samples as little-endian int16", () => {
   const bytes = wavBytes(Float32Array.from([0.5, -0.5, 2]))
   const text = (at, length) => String.fromCharCode(...bytes.subarray(at, at + length))

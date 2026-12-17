@@ -36,7 +36,7 @@ export function resample(input: Float32Array, state: Resampler): Float32Array {
     state.pos = 0
     state.primed = true
   }
-  if (state.ratio <= 1) {
+  if (state.ratio === 1) {
     state.last = input[input.length - 1]
     return Float32Array.from(input)
   }

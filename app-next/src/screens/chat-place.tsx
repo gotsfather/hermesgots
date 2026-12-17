@@ -438,20 +438,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   )
 
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
-  // With Local Transcription on in Settings, the phone's own model hears the take instead.
+  // With Local Transcription on in Settings, the phone's own model hears the take instead, so a
+  // host that can't be reached leaves the mic as local transcription allows.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
   useEffect(() => {
     if (server === undefined || key === undefined) return
     let live = true
-    readDictation({ server, key }).then(
-      async (answer) => {
-        const setup = await localTakeSetup()
-        if (!live) return
-        if (!setup.local) return setHears(answer)
-        setHears(setup.problem ? { ready: false, reason: setup.problem } : { ready: true })
-      },
-      () => live && setHears(undefined),
-    )
+    void (async () => {
+      const answer = await readDictation({ server, key }).catch(() => undefined)
+      const setup = await localTakeSetup()
+      if (!live) return
+      if (!setup.local) return setHears(answer)
+      setHears(setup.problem ? { ready: false, reason: setup.problem } : { ready: true })
+    })()
     return () => {
       live = false
     }

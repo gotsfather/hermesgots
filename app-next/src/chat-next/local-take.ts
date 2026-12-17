@@ -60,6 +60,7 @@ export class LocalTake {
   private levels = Array<number>(BARS).fill(0)
   private work: Promise<void> = Promise.resolve()
   private stopped = false
+  private cancelled = false
 
   constructor(bridge: LocalModelBridge, onLevels?: (levels: number[]) => void) {
     this.bridge = bridge
@@ -76,27 +77,33 @@ export class LocalTake {
         autoGainControl: true,
       },
     })
-    let audio: AudioContext
+    let audio: AudioContext | undefined
     try {
-      audio = new AudioContext({ sampleRate: LOCAL_RATE })
-    } catch {
-      audio = new AudioContext()
+      try {
+        audio = new AudioContext({ sampleRate: LOCAL_RATE })
+      } catch {
+        audio = new AudioContext()
+      }
+      await audio.resume().catch(() => {})
+      this.audio = audio
+      this.resampler = resamplerFor(audio.sampleRate)
+      const source = audio.createMediaStreamSource(this.stream)
+      const processor = audio.createScriptProcessor(4096, 1, 1)
+      processor.onaudioprocess = (event) => this.take(event.inputBuffer.getChannelData(0))
+      source.connect(processor)
+      processor.connect(audio.destination)
+      this.source = source
+      this.processor = processor
+    } catch (error) {
+      // Nothing is listening yet: the stream and the context must not outlive the failed start.
+      await this.stopCapture()
+      throw error
     }
-    await audio.resume().catch(() => {})
-    this.audio = audio
-    this.resampler = resamplerFor(audio.sampleRate)
-    const source = audio.createMediaStreamSource(this.stream)
-    const processor = audio.createScriptProcessor(4096, 1, 1)
-    processor.onaudioprocess = (event) => this.take(event.inputBuffer.getChannelData(0))
-    source.connect(processor)
-    processor.connect(audio.destination)
-    this.source = source
-    this.processor = processor
   }
 
-  /** One chunk of the mic: resampled to 16 kHz, metered for the bars, cut into a piece at 20 s. */
+  /** One chunk of the mic: resampled to 16 kHz, metered for the bars, cut into pieces at 20 s. */
   private take(chunk: Float32Array) {
-    if (this.stopped || !this.resampler) return
+    if (this.stopped || this.cancelled || !this.resampler) return
     const samples = resample(chunk, this.resampler)
     if (!samples.length) return
     if (!prefersReducedMotion()) {
@@ -108,27 +115,40 @@ export class LocalTake {
     }
     this.chunks.push(samples)
     this.held += samples.length
-    if (this.held >= LOCAL_PIECE_SAMPLES) this.cut()
+    while (this.held >= LOCAL_PIECE_SAMPLES) this.cut(LOCAL_PIECE_SAMPLES)
   }
 
-  /** Joins the chunks held into a piece and starts transcribing it in the background. */
-  private cut() {
-    if (!this.held) return
-    const samples = new Float32Array(this.held)
+  /**
+   * Moves up to `limit` samples off the front of the chunks held into a piece and starts
+   * transcribing it in the background. A chunk that crosses the 20 s mark is split, so a piece is
+   * never longer than one 20 s model window.
+   */
+  private cut(limit = this.held) {
+    const length = Math.min(limit, this.held)
+    if (!length) return
+    const samples = new Float32Array(length)
     let at = 0
-    for (const chunk of this.chunks) {
-      samples.set(chunk, at)
-      at += chunk.length
+    while (at < length) {
+      const head = this.chunks[0]
+      const need = length - at
+      if (head.length <= need) {
+        samples.set(head, at)
+        at += head.length
+        this.chunks.shift()
+      } else {
+        samples.set(head.subarray(0, need), at)
+        this.chunks[0] = head.subarray(need)
+        at += need
+      }
     }
-    this.chunks = []
-    this.held = 0
+    this.held -= length
     const piece: Piece = { samples }
     this.pieces.push(piece)
     this.work = this.work.then(() => this.ask(piece).catch(() => {}))
   }
 
   private async ask(piece: Piece) {
-    if (piece.text !== undefined) return
+    if (piece.text !== undefined || this.cancelled) return
     const answer = await this.bridge.transcribe(base64Of(wavBytes(piece.samples)))
     piece.text = typeof answer?.text === "string" ? answer.text : ""
   }
@@ -138,6 +158,7 @@ export class LocalTake {
     this.processor?.disconnect()
     this.source?.disconnect()
     for (const track of this.stream?.getTracks() ?? []) track.stop()
+    this.stream = undefined
     void this.audio?.close().catch(() => {})
     this.processor = undefined
     this.source = undefined
@@ -147,6 +168,7 @@ export class LocalTake {
 
   /** Stops and answers the words; a piece that failed is asked for again here (that is Retry). */
   async finish(): Promise<string> {
+    if (this.cancelled) return ""
     if (!this.stopped) {
       await this.stopCapture()
       this.cut()
@@ -162,8 +184,9 @@ export class LocalTake {
       .join(" ")
   }
 
-  /** Stops and drops the take, nothing sent to a host. */
+  /** Stops and drops the take: no piece already queued reaches the phone's model. */
   async cancel() {
+    this.cancelled = true
     await this.stopCapture()
     this.chunks = []
     this.held = 0
