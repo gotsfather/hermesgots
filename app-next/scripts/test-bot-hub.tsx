@@ -368,6 +368,34 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
   await db.profiles.clear()
 })
 
+test("Chat opens on the first press after a thread was opened over Threads", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
+      await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
+      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      await settle()
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens on the first press")
+      absent("h2", "with no thread's header")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("the phone menu draws the Today and All threads switch and groups like the web sidebar", async () => {
   const now = Date.now()
   const today = now - 60_000
