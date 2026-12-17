@@ -25,7 +25,16 @@ import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
 export type DictationStart =
-  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models" | "smart"
+  | "off"
+  | "setup"
+  | "on"
+  | "pick"
+  | "local"
+  | "empty"
+  | "missing"
+  | "models"
+  | "smart"
+  | "nosmart"
 
 const HERMES: Face = {
   hue: 150,
@@ -234,6 +243,20 @@ const STATE: Record<
     bot: "Hermes",
     models: READY,
   },
+  nosmart: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
 }
 
 const FACES: Record<string, { name: string; face: Face }> = {
@@ -323,8 +346,9 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
   const [modelPick, setModelPick] = useState(
-    start === "models" || start === "missing" || start === "smart",
+    start === "models" || start === "missing" || start === "smart" || start === "nosmart",
   )
+  const smartCleanup = start !== "nosmart"
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
@@ -350,7 +374,8 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             state={state}
             bot={FACES[bot]}
             modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
-            cleanupName={cleanupName(models)}
+            cleanupName={cleanupName(models, smartCleanup)}
+            smartCleanup={smartCleanup}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
@@ -412,13 +437,14 @@ export function DictationScreen({ start }: { start: DictationStart }) {
         {modelPick && (
           <LocalModelSheet
             state={models}
+            smartCleanup={smartCleanup}
             onPick={(id) => {
               if (id === "smart" || !selectableModel(models, id)) return
               setModels({ ...models, selected: id })
               setModelPick(false)
             }}
             onCleanup={(mode) => {
-              if (mode === "smart" && !selectableModel(models, "smart")) return
+              if (mode === "smart" && (!smartCleanup || !selectableModel(models, "smart"))) return
               setModels({ ...models, cleanup: mode })
             }}
             onDownload={(id) => setModels(readyModel(models, id))}
