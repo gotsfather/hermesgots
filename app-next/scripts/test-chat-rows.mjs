@@ -694,6 +694,57 @@ test("a clarify call with no result yet draws no asked row", () => {
   )
 })
 
+test("an answered clarify receipt splits the work row at its call", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Open a PR",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("t1", "terminal", { command: "git status" }, { output: "", exit_code: 0 }),
+              call(
+                "c1",
+                "clarify",
+                { questions: [{ question: "Open it as a draft?", choices: ["Yes", "No"] }] },
+                {
+                  responses: [
+                    {
+                      question: "Open it as a draft?",
+                      choices_offered: ["Yes", "No"],
+                      status: "answered",
+                      user_response: "Yes",
+                    },
+                  ],
+                  outcome: "submitted",
+                },
+              ),
+              call("t2", "terminal", { command: "git diff" }, { output: "", exit_code: 0 }),
+            ],
+          },
+          { kind: "text", text: "Done." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work", "asked", "work", "bot"],
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.k === "work").map((row) => row.steps.length),
+    [2, 1],
+    "the question's own step stays above its card, and the call after it draws below",
+  )
+  assert.equal(rows.find((row) => row.k === "asked")?.call.id, "c1")
+  assert.equal(
+    new Set(rows.map((row) => row.id)).size,
+    rows.length,
+    "split work rows keep distinct ids",
+  )
+})
+
 test("a routine turn's bot row carries its line, matched to the run that started before it", () => {
   const runAt = new Date(2026, 11, 15, 7, 0).getTime()
   const rows = chatRows({
