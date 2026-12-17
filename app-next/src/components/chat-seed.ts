@@ -3,6 +3,7 @@
  * different point. The words are the prototype's, which keep to what the app says today.
  */
 import type { SendState, Step } from "./chat-parts"
+import type { OrbLook } from "./ui/thinking-orbs"
 import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
@@ -49,6 +50,7 @@ export interface ChatSeed {
   items: ChatItem[]
   busy?: boolean
   word?: string
+  look?: OrbLook
   dock?: "approval" | "question"
   text?: string
   sheet?: "plus" | "actions"
@@ -284,6 +286,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         items: [...past, ...news, ask, work],
         busy: true,
         word: "Weighing",
+        look: { state: "working", variant: "gyro" },
         made: "2 files",
       }
     case "steps":
@@ -379,6 +382,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         busy: true,
         word: "Plotting",
+        look: { state: "working", variant: "gyro" },
         text: "Also check the shared drive",
       }
     case "approval":

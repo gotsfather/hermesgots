@@ -27,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
+import { loaderLook } from "@/chat-next/loader"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -110,6 +111,7 @@ export function ChatLog({
   )
   const waiting = thread.waiting
   const word = useRotatingWord(working, writing(turns))
+  const look = loaderLook({ working, busy, turns, agents: thread.agents })
   const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
@@ -378,7 +380,7 @@ export function ChatLog({
           }
         />
       ) : (
-        working && <StatusLine bot={bot} word={word} />
+        working && <StatusLine look={look} word={word} />
       )}
       <div ref={end} aria-hidden />
     </div>

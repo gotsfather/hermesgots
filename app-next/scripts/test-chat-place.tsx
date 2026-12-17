@@ -213,6 +213,81 @@ test("sends a message, streams the reply, and settles on the host's transcript",
   await db.profiles.clear()
 })
 
+test("the status line's orb follows what the bot is doing", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Is the backup done?")
+    await submit()
+    const line = () => find('[role="status"][data-look]')
+    const shape = () => line()?.getAttribute("data-look")
+    assert.equal(shape(), "working", "a fresh turn starts on the working orb")
+    await fake.event({ event: "reasoning.available", seq: 0, text: "Weighing the log" })
+    assert.equal(shape(), "reasoning", "thinking walks the reasoning orb")
+    await fake.event({
+      event: "tool.started",
+      seq: 1,
+      tool: "terminal",
+      preview: "pnpm test",
+      tool_call_id: "c1",
+    })
+    assert.equal(shape(), "working-gyro", "a command spins the gyro")
+    await fake.event({
+      event: "tool.completed",
+      seq: 2,
+      tool: "terminal",
+      preview: "ok",
+      tool_call_id: "c1",
+    })
+    await fake.event({
+      event: "tool.started",
+      seq: 3,
+      tool: "read_file",
+      preview: "app.log",
+      tool_call_id: "c2",
+    })
+    assert.equal(shape(), "searching", "a file read searches with the lens")
+    await fake.event({
+      event: "tool.completed",
+      seq: 4,
+      tool: "read_file",
+      preview: "ok",
+      tool_call_id: "c2",
+    })
+    await fake.event({
+      event: "tool.started",
+      seq: 5,
+      tool: "web_search",
+      preview: "plumber",
+      tool_call_id: "c3",
+    })
+    assert.equal(shape(), "searching-lighthouse", "a web search sweeps the lighthouse")
+    await fake.event({
+      event: "tool.completed",
+      seq: 6,
+      tool: "web_search",
+      preview: "ok",
+      tool_call_id: "c3",
+    })
+    await fake.event({ event: "message.delta", seq: 7, delta: "Yes, at 3:12." })
+    assert.equal(shape(), "working", "writing returns to the working orb")
+    assert.ok(
+      line()?.querySelector("svg circle"),
+      "the status line draws the orb, not the coin face",
+    )
+    fake.setRows([
+      { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+      { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+    ])
+    await fake.event({ event: "run.completed", seq: 8 })
+    await fake.end()
+    assert.equal(line(), null, "the orb goes at the turn's end")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a message the host can't take stays as not sent, and Try again sends it", async () => {
   await db.profiles.put(profile)
   const fake = host({ refuse: true })
@@ -1172,7 +1247,9 @@ test("a page read in above keeps the reader's row while the composer grows", asy
       const foot = find(".m-foot") as HTMLElement
       Object.defineProperty(foot, "offsetHeight", { configurable: true, get: () => 300 })
       const watching = (
-        globalThis as unknown as { __resizeObservers: { watching: Element[]; report: () => void }[] }
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
       ).__resizeObservers.find((one) => one.watching.includes(foot))
       assert.ok(watching, "the foot is watched for its own height")
       await act(async () => {
