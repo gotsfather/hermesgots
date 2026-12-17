@@ -241,6 +241,8 @@ const SAYS = new Map<string, Record<string, string>>([
       on: "Hears your recordings",
       pick: "Bot for the Bubble",
       local: "Local model for transcription",
+      empty: "Not selected",
+      missing: "Recommended",
       models: "Recommended",
     },
   ],

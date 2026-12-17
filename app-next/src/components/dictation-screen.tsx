@@ -23,7 +23,8 @@ import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
-export type DictationStart = "off" | "setup" | "on" | "pick" | "local" | "models"
+export type DictationStart =
+  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models"
 
 const HERMES: Face = {
   hue: 150,
@@ -160,6 +161,30 @@ const STATE: Record<
     bot: "Hermes",
     models: READY,
   },
+  empty: {
+    state: {
+      enabled: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: MODELS,
+  },
+  missing: {
+    state: {
+      enabled: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: MODELS,
+  },
   models: {
     state: {
       enabled: true,
@@ -255,7 +280,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const [state, setState] = useState(seed.state)
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
-  const [modelPick, setModelPick] = useState(start === "models")
+  const [modelPick, setModelPick] = useState(start === "models" || start === "missing")
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)

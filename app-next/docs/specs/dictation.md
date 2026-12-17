@@ -32,6 +32,10 @@ unlike its line here fails the tests.
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
   Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) above the line that works with Gots closed; the Bot row is removed.
+- **Not selected** · `empty` · New in the app
+  Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the sheet is closed, and the Bot row stays removed.
+- **Model, nothing downloaded** · `missing` · New in the app
+  The Model sheet with neither model downloaded: Fluid Speech Pro marked Recommended with its Download button, Fluid Speech Pro Lite with its Download button, and no model ticked or selectable.
 - **Model** · `models` · New in the app
   The Model sheet on an older phone: Fluid Speech Pro Lite marked Recommended, chosen and showing its delete icon, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
 
