@@ -23,7 +23,7 @@ export interface ModelChoice {
 
 /**
  * A bot: one Hermes profile on a linked host. The field names are today's app's, because both apps
- * merge the same sealed `bots` document: a row is the synced record with this device's own fields
+ * merge the same `bots` document: a row is the synced record with this device's own fields
  * beside it, so a field this build doesn't know (another device's, or today's app's) rides along
  * untouched and is written back as it came.
  */
@@ -45,7 +45,7 @@ export interface Profile {
   recentModels?: ModelChoice[]
   vocabulary?: string[]
   hostModel?: ModelChoice
-  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync.ts`).
+  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync-bots.ts`).
   disabled?: boolean
   seenAt?: number
   pluginVersion?: string
@@ -217,6 +217,21 @@ export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
 }
 
+/** Writes one bot row and clears any tombstone left for it on this device. */
+export async function saveProfile(profile: Profile) {
+  await saveProfiles([profile])
+}
+
+/** Writes pulled bot rows and clears their tombstones in one local transaction. */
+export async function saveProfiles(profiles: Profile[]) {
+  if (!profiles.length) return
+  await db.transaction("rw", db.profiles, db.tombstones, async () => {
+    const ids = profiles.map((profile) => `bot:${profile.id}` as `bot:${string}`)
+    await db.profiles.bulkPut(profiles)
+    await db.tombstones.bulkDelete(ids)
+  })
+}
+
 /** Changes a bot's synced fields, moving the clock sync merges on. */
 export async function updateProfile(id: string, changes: Partial<Profile>) {
   await db.profiles.update(id, { ...changes, updatedAt: Date.now() })
@@ -261,8 +276,15 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
   void removeCanvasWidgetBot(id)
 }
 
-/** Everything this device holds for an account, for signing out. */
-export async function clearAccountData() {
+/** Removes every local bot a host linked, leaving each bot's tombstone for the `bots` document. */
+export async function deleteHostBots(hostId: string) {
+  for (const bot of await db.profiles.where("hostId").equals(hostId).toArray()) {
+    await deleteProfile(bot.id)
+  }
+}
+
+/** Everything this device holds, for Forget this device. */
+export async function clearDeviceData() {
   await db.transaction(
     "rw",
     [

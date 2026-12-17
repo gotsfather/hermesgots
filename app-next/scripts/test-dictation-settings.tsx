@@ -618,7 +618,7 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
     const titles = rows.map((row) =>
       row.querySelector(".min-w-0")?.firstElementChild?.textContent?.trim(),
     )
-    assert.deepEqual(titles, ["Account", "Appearance", "Dictation"])
+    assert.deepEqual(titles, ["Hosts", "Appearance", "Dictation"])
     const dictation = rows.find((row) => row.textContent?.includes("Dictation"))
     await click(dictation)
     assert.deepEqual(opened, ["dictation"])

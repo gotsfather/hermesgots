@@ -144,6 +144,7 @@ def create_profile(
     linked = False
     bot_id: Optional[str] = None
     base_url: Optional[str] = None
+    homes: List[Path] = []
     try:
         homes = link.served_homes(adapter)
         holder_home = link.holder(homes)
@@ -163,8 +164,26 @@ def create_profile(
     except Exception:
         logger.debug("gots: post-create adoption failed for %s", canon, exc_info=True)
 
-    api_key = _ensure_profile_api_key(profile_dir)
+    host_link = False
     if not linked:
+        try:
+            for home in homes:
+                if link.profile_name(home) != "default":
+                    continue
+                state = link.load_state(home)
+                url = str(state.get("url") or "")
+                base = link.host_base(home, url) if url else ""
+                if not base:
+                    continue
+                base_url = link.address_for(profile_dir, base)
+                linked = True
+                host_link = True
+                break
+        except Exception:
+            logger.debug("gots: couldn't read this host's link for %s", canon, exc_info=True)
+
+    api_key = _ensure_profile_api_key(profile_dir)
+    if not linked or host_link:
         try:
             link.enable_platform(profile_dir)
         except Exception:

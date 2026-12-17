@@ -2,7 +2,7 @@
  * The app's themes, and the device's choice between them. A **theme** is the colour palette the
  * whole app draws with: Catppuccin's Latte and Mocha, or AMOLED's true white and true black with
  * Catppuccin's accents. A **mode** (light, dark or system) stays with next-themes on this device;
- * only the theme choice follows the account, as the appearance document `sync.ts` carries.
+ * only the theme choice follows the linked host, as the appearance document `sync.ts` carries.
  *
  * The choice is kept in this device's localStorage for the first paint, as the mode is, and the
  * same record is the one the account sync merges on its clock. `data-theme` on the root element
