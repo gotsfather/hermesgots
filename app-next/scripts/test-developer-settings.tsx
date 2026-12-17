@@ -23,7 +23,7 @@ const smartSwitch = () => document.querySelector('[role="switch"][aria-label="Sm
 
 test("four taps on the version reveal nothing, and the fifth unlocks Developer", async () => {
   const opened: string[] = []
-  await mount(<SettingsList plain onOpen={(id) => opened.push(id)} />, async () => {
+  await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
     await settle()
     assert.equal(buttonNamed("Developer"), undefined, "Developer is hidden on a fresh device")
     for (let tap = 0; tap < 4; tap++) await click(versionButton() ?? null)
@@ -36,7 +36,7 @@ test("four taps on the version reveal nothing, and the fifth unlocks Developer",
   assert.equal(stored.developer, true, "the unlock is kept on this device")
 })
 
-test("Developer is its own group at the end of Settings, inside the list's foot", async () => {
+test("Developer is its own group at the end of Settings, above the version", async () => {
   await saveSettings({ developer: true })
   const opened: string[] = []
   await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
@@ -49,8 +49,9 @@ test("Developer is its own group at the end of Settings, inside the list's foot"
     )
     assert.ok(developer, "Developer stands in its own section")
     assert.ok(list.compareDocumentPosition(developer) & Node.DOCUMENT_POSITION_FOLLOWING)
-    const foot = list.parentElement?.querySelector("p") ?? list.parentElement?.lastElementChild
+    const foot = versionButton()
     assert.ok(foot?.textContent?.includes("Gots v"), "the version stays at the foot")
+    if (!foot) return
     assert.ok(developer.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING)
     await click(buttonNamed("Developer") ?? null)
     assert.deepEqual(opened, ["developer"])

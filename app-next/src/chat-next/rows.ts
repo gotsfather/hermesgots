@@ -233,20 +233,28 @@ export function chatRows({
     const spanOf = spans(turn.row !== undefined ? thinking?.[turn.row] : undefined)
     let after: string | undefined
     let text = 0
-    // The stretch being gathered: thinking and calls until words, a helper card or a steer end it.
+    // The stretch being gathered: thinking and calls until words, a helper card, an answered clarify
+    // or a steer end it.
     const open: { block?: Block } = {}
+    const blocks = new Map<string, number>()
     const gather = (blockId: string, entry: Entry) => {
-      open.block ??= { id: blockId, entries: [], stopped: false, asked: [] }
+      if (!open.block) {
+        const seen = blocks.get(blockId) ?? 0
+        blocks.set(blockId, seen + 1)
+        open.block = {
+          id: seen ? `${blockId}-${seen + 1}` : blockId,
+          entries: [],
+          stopped: false,
+        }
+      }
       open.block.entries.push(entry)
     }
     const flush = (working = false) => {
-      if (open.block) {
-        rows.push(workRow(open.block, working))
-        for (const call of open.block.asked) {
-          if (call.result) rows.push({ k: "asked", id: `${open.block.id}-asked-${call.id}`, call })
-        }
-      }
+      if (!open.block) return undefined
+      const block = open.block
       delete open.block
+      rows.push(workRow(block, working))
+      return block
     }
     turn.parts.forEach((part, index) => {
       const key = `${id}-${index}`
@@ -286,7 +294,10 @@ export function chatRows({
             ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
-          if (call.name === "clarify" && open.block) open.block.asked.push(call)
+          if (call.name === "clarify" && call.result) {
+            const block = flush()
+            if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
+          }
         })
         if (halted && index === lastTools && open.block) open.block.stopped = true
         const helpers = turnCards[index] ?? []
@@ -444,7 +455,6 @@ interface Block {
   id: string
   entries: Entry[]
   stopped: boolean
-  asked: ToolCall[]
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
