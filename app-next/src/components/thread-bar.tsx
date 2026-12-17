@@ -57,13 +57,13 @@ export function ProgressRing({
         className="absolute inset-0 size-full -rotate-90"
         fill="none"
       >
-        <circle cx="18" cy="18" r={r} strokeWidth="3" className="stroke-muted" />
+        <circle cx="18" cy="18" r={r} strokeWidth="1.5" className="stroke-muted" />
         <circle
           data-progress-arc
           cx="18"
           cy="18"
           r={r}
-          strokeWidth="3"
+          strokeWidth="1.5"
           strokeLinecap="round"
           className={cn(
             "stroke-success dark:stroke-success-ink",

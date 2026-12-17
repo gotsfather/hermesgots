@@ -1,9 +1,9 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready to merge and what's resting, and the box that starts a new one in a project. A session is
+ * ready and what's resting, and the box that starts a new one in a project. A session is
  * one of the bot's threads in a project, so opening one opens that thread, where the work sits
- * beside it. What the host can't do stays hidden: Merge waits on the host offering it, and a
- * session's whole diff against main needs plugin work.
+ * beside it. What the host can't do stays hidden: a session's whole diff against main needs plugin
+ * work, and the app never merges a pull request.
  *
  * The bands are `lib/session-work.ts`'s, the session routes `lib/session-host.ts`'s.
  */
@@ -35,7 +35,7 @@ import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { dayWords, prsIn, startable } from "@/lib/project-board"
-import { PROJECT_FEATURES as F, mergeSessionPr } from "@/lib/projects-host"
+import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
@@ -172,19 +172,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       setBusy(undefined)
     }
   }
-  const merge = async (card: CodeCard) => {
-    if (!host || busy || !card.pr) return
-    setBusy(card.id)
-    try {
-      await mergeSessionPr(host, card.session)
-      tell(`Merged #${card.pr.number}`)
-      prRead.reread()
-    } catch (error) {
-      tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
-    } finally {
-      setBusy(undefined)
-    }
-  }
   const github = (card: CodeCard): Act[] =>
     card.pr?.url
       ? [
@@ -262,7 +249,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                     },
                     { t: ", " },
                     { t: `${lead.working} working`, tone: "green" },
-                    { t: ` and ${board.ready.length} ready to merge` },
+                    { t: ` and ${board.ready.length} ready` },
                   ]
             }
           />
@@ -340,7 +327,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={board.ready.length}>
+          <Band name="Ready" dot={GREEN_FILL} tone="green" count={board.ready.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.ready.map((card) => (
                 <SessionRow
@@ -349,12 +336,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   title={card.title}
                   sub={`${card.sub} · ${card.project}`}
                   onOpen={() => onThread(card.id)}
-                  acts={[
-                    ...(has(F.merge)
-                      ? [{ t: "Merge", dark: true, go: () => void merge(card) }]
-                      : []),
-                    ...github(card),
-                  ]}
+                  acts={github(card)}
                 />
               ))}
             </div>

@@ -59,6 +59,16 @@ test("on a phone the pill with progress is a button that opens the work and show
     assert.doesNotMatch(pill.textContent ?? "", /Gots · feat\/smoother-drawer/)
     assert.ok(pill.classList.contains("h-12"), "the pill keeps its height")
     assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring is drawn round the coin")
+    assert.equal(
+      pill.querySelector("[data-progress-arc]")?.getAttribute("stroke-width"),
+      "1.5",
+      "the ring is half the 3px track it first drew",
+    )
+    assert.equal(
+      pill.querySelector('svg[viewBox="0 0 36 36"] circle')?.getAttribute("stroke-width"),
+      "1.5",
+      "both the track and the arc keep the same thinner stroke",
+    )
     assert.ok(
       pill.querySelector('svg[viewBox="0 0 36 36"]')?.getAttribute("aria-hidden") === "true",
       "the ring is hidden from screen readers",

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
+  changeFolders,
   changesOf,
   closeIn,
   codeBoardOf,
@@ -12,11 +13,15 @@ import {
   MODE_LINES,
   MODE_WORDS,
   modeOf,
+  moreOpenPrs,
   needWords,
   nextMode,
   PLAN_HINT,
   planApprovalMessage,
+  prHeading,
   prLine,
+  prOrder,
+  prRows,
   RESTING_MS,
   sessionPr,
   sessionProgress,
@@ -184,8 +189,8 @@ test("the board: a wait needs you, work runs, a green PR is ready, the rest rest
   assert.deepEqual(ids(board.resting), ["draft"])
   assert.deepEqual(ids(board.resolved), ["done"])
   assert.equal(board.working[0].where, "Gots · gots/run")
-  assert.equal(board.ready[0].sub, "#4 passed its checks")
-  assert.equal(board.ready[1].sub, "#5 is ready to merge")
+  assert.equal(board.ready[0].sub, "#4 checks passed")
+  assert.equal(board.ready[1].sub, "#5 checks passed")
   assert.equal(board.resolved[0].sub, `Resolved on ${NOW - 5}`)
   assert.equal(hiddenCount(sessions, board), 2)
   assert.deepEqual(codeLead(board), { needs: 2, working: 2 })
@@ -217,7 +222,7 @@ test("a Needs you card says what the session wants", () => {
   ])
 })
 
-test("a session's pull request: a failed one first, then one to merge, then the newest open", () => {
+test("a session's pull request: a failed one first, then a green one, then the newest open", () => {
   assert.equal(sessionPr([pr(1, "open", "success"), pr(2, "open", "failure")])?.number, 2)
   assert.equal(sessionPr([pr(1, "draft"), pr(2, "open", "success")])?.number, 2)
   assert.equal(sessionPr([pr(1, "draft"), pr(4, "draft"), pr(9, "merged")])?.number, 4)
@@ -227,7 +232,88 @@ test("a session's pull request: a failed one first, then one to merge, then the 
   assert.deepEqual(prLine(pr(1, "open", "failure")), { words: "checks failed", tone: "danger" })
   assert.deepEqual(prLine(pr(1, "open", "pending")), { words: "checks running", tone: "muted" })
   assert.deepEqual(prLine(pr(1, "open", "success")), { words: "checks passed", tone: "green" })
-  assert.deepEqual(prLine(pr(1, "open")), { words: "open", tone: "green" })
+  assert.deepEqual(prLine(pr(1, "open")), { words: "checks passed", tone: "green" })
+})
+
+test("pull requests order failed first, open and draft newest first, merged and closed last", () => {
+  const list = [
+    pr(5, "merged"),
+    pr(2, "open", "success"),
+    pr(9, "closed"),
+    pr(4, "draft"),
+    pr(7, "open", "failure"),
+    pr(6, "open"),
+    pr(8, "open", "failure"),
+  ]
+  assert.deepEqual(
+    prOrder(list).map((p) => p.number),
+    [8, 7, 6, 4, 2, 9, 5],
+  )
+})
+
+test("finished pull requests fold only when live ones are beside them", () => {
+  const live = prRows([pr(5, "merged"), pr(2, "open", "success")])
+  assert.deepEqual(
+    live.rows.map((p) => p.number),
+    [2],
+  )
+  assert.deepEqual(
+    live.folded.map((p) => p.number),
+    [5],
+  )
+  const allDone = prRows([pr(9, "closed"), pr(5, "merged")])
+  assert.deepEqual(
+    allDone.rows.map((p) => p.number),
+    [9, 5],
+  )
+  assert.deepEqual(allDone.folded, [])
+  const draft = prRows([pr(4, "draft"), pr(5, "merged")])
+  assert.deepEqual(
+    draft.rows.map((p) => p.number),
+    [4],
+  )
+  assert.equal(draft.folded.length, 1)
+})
+
+test("a session's pull request heading is singular for one and counts open or draft ones", () => {
+  assert.deepEqual(prHeading([pr(2, "open", "success")]), {
+    name: "Pull request",
+    note: "1 open",
+  })
+  assert.deepEqual(prHeading([pr(2, "open", "success"), pr(3, "merged")]), {
+    name: "Pull requests",
+    note: "1 open",
+  })
+  assert.deepEqual(prHeading([pr(3, "merged")]), { name: "Pull request" })
+})
+
+test("the edge pill counts the session's other open or draft pull requests", () => {
+  const failed = pr(7, "open", "failure")
+  const list = [failed, pr(2, "open", "success"), pr(4, "draft"), pr(5, "merged")]
+  assert.equal(moreOpenPrs(list, failed), 2)
+  assert.equal(moreOpenPrs([pr(5, "merged")], pr(5, "merged")), 0)
+  assert.equal(moreOpenPrs([], undefined), 0)
+})
+
+test("changed files group by folder alphabetically with root last and files stay most-changed first", () => {
+  const changes = [
+    { path: "app-next/src/components/drawer.tsx", add: 96, rem: 22 },
+    { path: "app-next/src/lib/spring.ts", add: 41, rem: 0 },
+    { path: "app-next/src/components/drawer.test.tsx", add: 28, rem: 4 },
+    { path: "android/app/src/main/MainActivity.kt", add: 9, rem: 11 },
+    { path: "app-next/src/index.css", add: 2, rem: 4 },
+    { path: "CHANGELOG.md", add: 6, rem: 0 },
+  ]
+  assert.deepEqual(
+    changeFolders(changes).map((g) => [g.folder, g.files.map((f) => f.path.split("/").pop())]),
+    [
+      ["android/app/src/main", ["MainActivity.kt"]],
+      ["app-next/src", ["index.css"]],
+      ["app-next/src/components", ["drawer.tsx", "drawer.test.tsx"]],
+      ["app-next/src/lib", ["spring.ts"]],
+      ["/", ["CHANGELOG.md"]],
+    ],
+  )
 })
 
 test("the plan hint is the plugin's own line, word for word", () => {

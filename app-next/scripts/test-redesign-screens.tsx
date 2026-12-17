@@ -137,7 +137,6 @@ const SAYS = new Map<string, Record<string, string>>([
     {
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
-      merged: "Merged #212 just now",
     },
   ],
   [

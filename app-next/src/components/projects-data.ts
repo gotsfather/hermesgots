@@ -59,7 +59,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
       ["working", 2],
       ["todo", 6],
     ],
-    last: "Latest: #212 is ready to merge · 6 min ago",
+    last: "Latest: #212 checks passed · 6 min ago",
   },
   website: {
     id: "website",
@@ -72,7 +72,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     who: "scout",
     needs: true,
     flow: [["needs", 1]],
-    last: "Latest: #18 is ready to merge · yesterday",
+    last: "Latest: #18 checks passed · yesterday",
   },
   homelab: {
     id: "homelab",
@@ -173,7 +173,7 @@ export const SHELVES = [
 export type Lane = "needs" | "working" | "todo" | "done"
 
 /** What a lane card's button does, whatever its words say. */
-export type CardAct = "plan" | "open" | "failed" | "merge" | "github" | "start"
+export type CardAct = "plan" | "open" | "failed" | "github" | "start"
 
 export interface LaneCardData {
   id: string
@@ -214,12 +214,9 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     {
       id: "roster",
       title: "Roster on tablet",
-      sub: "#212 passed its checks and is ready to merge",
+      sub: "#212 checks passed",
       tone: "info",
-      acts: [
-        { id: "merge", t: "Merge" },
-        { id: "github", t: "Open on GitHub" },
-      ],
+      acts: [{ id: "github", t: "Open on GitHub" }],
     },
   ],
   working: [
@@ -310,7 +307,7 @@ export const LANES: { key: Lane; name: string; dot: string; tone?: Tone; empty: 
     name: "Needs you",
     dot: "bg-info",
     tone: "info",
-    empty: "Plans to read, failed checks and pull requests to merge show here",
+    empty: "Plans to read, failed checks and pull requests whose checks passed show here",
   },
   {
     key: "working",
