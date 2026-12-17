@@ -22,6 +22,9 @@ const rowNamed = (name: string) =>
 const markOf = (button: Element | null) =>
   button?.querySelector("[data-provider-mark]")?.getAttribute("data-provider-mark") ?? null
 
+const tileOf = (button: Element | null) =>
+  (button?.querySelector("[data-provider-mark]")?.parentElement as HTMLElement | null) ?? null
+
 test("the model picker draws a provider's logo instead of its first letter", async () => {
   await mount(
     <ModelChooser
@@ -44,6 +47,14 @@ test("the model picker draws a provider's logo instead of its first letter", asy
         markOf(rowNamed("My Router")),
         "none",
         "a provider with no artwork wears the neutral glyph",
+      )
+      const backgrounds = [...(tileOf(openai)?.classList ?? [])].filter((name) =>
+        name.startsWith("bg-"),
+      )
+      assert.deepEqual(
+        backgrounds,
+        ["bg-muted"],
+        "every provider's tile keeps the same neutral grey, never a random colour",
       )
 
       await click(openai)

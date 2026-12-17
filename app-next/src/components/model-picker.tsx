@@ -339,30 +339,12 @@ interface Row {
   model: string
 }
 
-/** A provider's mark: its own logo on a Latte accent of its own. */
-const TONES = [
-  "bg-[#fe640b]",
-  "bg-[#1e66f5]",
-  "bg-[#40a02b]",
-  "bg-[#8839ef]",
-  "bg-[#ea76cb]",
-  "bg-[#e64553]",
-]
-
-function toneOf(slug: string) {
-  let hash = 0
-  for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) | 0
-  return TONES[Math.abs(hash) % TONES.length]
-}
-
+/** A provider's mark: its own logo on the same muted tile as every other row. */
 function Mark({ provider }: { provider: ModelProvider }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-[10px] text-sm font-semibold text-white",
-        toneOf(provider.slug),
-      )}
+      className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-foreground"
     >
       <ProviderMark slug={provider.slug} name={provider.name} className="size-5" />
     </span>
