@@ -161,6 +161,35 @@ test("a command with no text shows no Command part", async () => {
   })
 })
 
+test("a running step shows only its pulsing mark, with no loader inside its card", async () => {
+  const running: Step[] = [
+    { kind: "command", t: "Running a command", input: "pnpm test", running: true },
+    {
+      kind: "edit",
+      t: "Edited app.ts",
+      input: "/repo/app.ts",
+      added: 2,
+      removed: 1,
+      running: true,
+      diff: [],
+    },
+  ]
+  await drawn(<WorkRow title="Work" steps={running} />, async (container) => {
+    const steps = container.querySelector('[data-slot="work-fold"]') as HTMLElement
+    assert.ok(steps, "the running row draws its steps")
+    assert.equal(
+      steps.querySelector('[data-slot="spinner"]'),
+      null,
+      "no loader sits inside the steps beside the pulsing mark",
+    )
+    assert.equal(
+      steps.querySelectorAll("li span.animate-pulse").length,
+      2,
+      "each running step's own mark pulses",
+    )
+  })
+})
+
 const thought: Step = { kind: "thought", t: "Reading the log." }
 
 test("a work row folding for the reply's words keeps its steps until the panel collapses", async () => {

@@ -340,9 +340,6 @@ function Command({ step }: { step: Step }) {
               {exit}
             </span>
           )}
-          {step.running && (
-            <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
-          )}
           {open && <Maximize2Icon aria-hidden className="size-3.5 shrink-0 text-terminal-muted" />}
         </span>
         {out.length > 0 && (
@@ -395,7 +392,6 @@ function Edit({ step }: { step: Step }) {
           {step.added !== undefined && (
             <LineDiff add={step.added} rem={step.removed ?? 0} className="shrink-0" />
           )}
-          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
         {diff.length > 0 && <DiffLines lines={diff} className="max-h-72 overflow-y-auto" />}
       </div>
