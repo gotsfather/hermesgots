@@ -28,9 +28,8 @@ import { useState } from "react"
 
 import { Banner } from "@/components/banner"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
-import { ProfileFrame } from "@/components/profile-pages"
+import { AdvancedSettingsList, ProfileFrame } from "@/components/profile-pages"
 import type { GeneralSettings } from "@/lib/general-settings"
-import { CONFIG_TAB_IDS, CONFIG_TABS } from "@/lib/host-config"
 import { BOTS, type Bot } from "./bots"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
@@ -147,6 +146,7 @@ const VISITS = [
 
 export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileStart; bot?: Bot }) {
   const bot = given ?? BOTS[0]
+  if (start === "advanced") return <AdvancedPage bot={bot} />
   if (SETTINGS_STARTS.includes(start))
     return <SettingsPage start={start as SettingsStart} bot={bot} />
   return <ProfileBody start={start} bot={bot} />
@@ -164,10 +164,8 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   const [draft, setDraft] = useState(bot.name)
   const [name, setName] = useState(bot.name)
   const [face, setFace] = useState(bot.face)
-  const [sheet, setSheet] = useState<"" | "picture" | "advanced" | "file" | "delete">(
-    start === "picture" || start === "advanced" || start === "file" || start === "delete"
-      ? start
-      : "",
+  const [sheet, setSheet] = useState<"" | "picture" | "file" | "delete">(
+    start === "picture" || start === "file" || start === "delete" ? start : "",
   )
   const [mute, setMute] = useState(false)
   const [show, setShow] = useState(true)
@@ -293,7 +291,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                     <SettingsRow
                       icon={SlidersHorizontalIcon}
                       title="Advanced settings"
-                      onClick={() => setSheet("advanced")}
+                      onClick={() => undefined}
                     />
                     <SettingsRow
                       icon={Trash2Icon}
@@ -362,20 +360,6 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
           />
         </BottomSheet>
       )}
-      {sheet === "advanced" && (
-        <BottomSheet label="Advanced settings" onClose={() => setSheet("")}>
-          <SettingsSection title="Hermes">
-            {CONFIG_TAB_IDS.map((one) => (
-              <SettingsRow
-                key={one}
-                icon={one === "delegation" ? NetworkIcon : SlidersHorizontalIcon}
-                title={CONFIG_TABS[one].title}
-                sub={CONFIG_TABS[one].sub}
-              />
-            ))}
-          </SettingsSection>
-        </BottomSheet>
-      )}
       {sheet === "file" && (
         <Previewer
           key={file}
@@ -401,6 +385,27 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
         />
       )}
       {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
+
+/**
+ * The host's own settings pages over the profile, or the list of them and the Gots ntfy page, which
+ * Advanced settings opens as its own page.
+ */
+function AdvancedPage({ bot }: { bot: Bot }) {
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4">
+        <ProfileFrame
+          name={bot.name}
+          back="Profile"
+          title="Advanced settings"
+          onBack={() => undefined}
+        >
+          <AdvancedSettingsList ntfy />
+        </ProfileFrame>
+      </main>
     </HubScope>
   )
 }

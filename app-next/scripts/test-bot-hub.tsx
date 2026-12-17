@@ -1291,6 +1291,54 @@ test("a profile holds its fallback row until the chain is read, and keeps a bot 
   }
 })
 
+test("Advanced settings is a page of its own, opened from the profile and stepping back to it", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["general_page", "push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(
+        [...document.querySelectorAll("main button")].find(
+          (b) => b.textContent === "Advanced settings",
+        ) ?? null,
+      )
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      absent('[role="dialog"]', "Advanced settings is a page, not a popup")
+      assert.match(main(), /Advanced settings/)
+      assert.match(main(), /GotsntfyWhere it publishes for phones on ntfy/)
+      assert.match(main(), /HermesGeneralLimits, session timeouts and updates/)
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "a page is a step in")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.equal(
+        find("[data-nav]")?.getAttribute("data-nav"),
+        "POP",
+        "Back returns to the profile",
+      )
+      assert.ok(find('[aria-label="Profile sections"]'), "the Profile tab is back")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
 test("Advanced settings opens a host's settings page from its schema, and a switch writes there", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://settings.invalid/v1", apiKey: "own" },
@@ -1334,7 +1382,7 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
         (b) => b.textContent === "Advanced settings",
       )
       await click(row ?? null)
-      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+      const page = [...document.querySelectorAll("main button")].find((b) =>
         b.textContent?.startsWith("General"),
       )
       await click(page ?? null)
@@ -1704,7 +1752,7 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
         ) ?? null,
       )
       await click(
-        [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        [...document.querySelectorAll("main button")].find((b) =>
           b.textContent?.startsWith("ntfy"),
         ) ?? null,
       )
@@ -1851,7 +1899,7 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
         (b) => b.textContent === "Advanced settings",
       )
       await click(row ?? null)
-      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+      const page = [...document.querySelectorAll("main button")].find((b) =>
         b.textContent?.startsWith("Delegation"),
       )
       await click(page ?? null)
@@ -1881,6 +1929,10 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
       await settle()
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "Back steps out of it")
       assert.match(main(), /Advanced settings/)
+      assert.match(main(), /DelegationSubagent limits and approvals/, "it returns to Advanced")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "and Back again returns to the profile")
     },
   )
   globalThis.fetch = realFetch

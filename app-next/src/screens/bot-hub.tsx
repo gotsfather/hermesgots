@@ -476,16 +476,13 @@ function BotHubFor({
         next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
         { replace: true },
       ),
-    // A settings page is a page under the profile, and Back from it is the profile: opening one
-    // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
+    // A settings page is a page under the profile, and Back from it is the page that opened it: each
+    // one is pushed, so the phone's own back lands on the profile too, and leaving one steps back.
     settings: page === "profile" ? subpageAt(thread) : undefined,
     onSettings: (next) => {
       if (next) {
-        const over = page === "profile" && !subpageAt(thread)
-        settingsPushed.current = over || settingsPushed.current
-        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
-          replace: !over,
-        })
+        settingsPushed.current = true
+        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`)
         return
       }
       if (settingsPushed.current) {
