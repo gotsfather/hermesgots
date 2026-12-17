@@ -1,7 +1,7 @@
 /**
- * The two marks a face carries: a dot for the bot's own state, and the blue count of other bots that
- * need the reader. The count is the only place other bots show while you are in one bot's hub, so it
- * stays small and disappears at zero.
+ * The two status marks: a dot for a bot's own state on its profile host line, and the blue count of
+ * other bots that need the reader. The count is the only place other bots show while you are in one
+ * bot's hub, so it stays small and disappears at zero.
  */
 import { cn } from "@/lib/utils"
 import type { Presence } from "./bots"
@@ -14,7 +14,7 @@ const DOT: Record<Presence, string> = {
   offline: "bg-muted-foreground",
 }
 
-/** The state dot, ringed in the page's colour so it reads on any face. */
+/** The state dot on the profile host line. */
 export function StatusDot({
   presence,
   size = 12,

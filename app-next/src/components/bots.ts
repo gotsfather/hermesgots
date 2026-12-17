@@ -104,5 +104,5 @@ export const FACE_WORDS: Record<Presence, string> = {
 export const needYou = (bots: Bot[], current: string) =>
   bots.filter((b) => b.id !== current && (b.presence === "waiting" || b.presence === "stuck"))
 
-/** The cue a bot's face wears: a failed run is told by its red dot, so the face stays still. */
+/** The cue a bot's face wears: a failed run leaves the face still and is read out in its label. */
 export const faceState = (bot: Bot): FaceState => (bot.presence === "stuck" ? "idle" : bot.presence)

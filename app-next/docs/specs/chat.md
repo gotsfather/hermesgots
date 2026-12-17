@@ -118,7 +118,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### When it needs you
 
 - Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.
-- The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
+- The face’s coin wears a blue ring. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
 - Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
 - Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.

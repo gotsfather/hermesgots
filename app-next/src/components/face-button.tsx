@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { FACE_WORDS, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { HOLD_MS, HoldRing } from "./hold-ring"
-import { CountBadge, StatusDot } from "./status-marks"
+import { CountBadge } from "./status-marks"
 
 interface FaceButtonProps {
   bot: Bot
@@ -97,11 +97,6 @@ export function FaceButton({
         <CoinFace coin={bot} state={faceState(bot)} size={60} />
       </span>
       <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />
-      <StatusDot
-        presence={bot.presence}
-        size={15}
-        className="absolute right-[2.5px] bottom-[2.5px]"
-      />
       <CountBadge count={others} className="absolute -top-1 -right-1" />
     </button>
   )
