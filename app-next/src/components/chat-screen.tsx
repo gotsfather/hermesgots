@@ -7,6 +7,7 @@
 import { useRef, useState } from "react"
 
 import { AskedCard } from "./asked-card"
+import { VoiceProvider } from "./block-actions"
 import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
@@ -31,6 +32,9 @@ import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
 const noop = () => {}
+
+/** The prototype's voice: a press shows the waiting state and makes no network call. */
+const STORY_VOICE = { speak: () => new Promise<Blob>(() => {}) }
 
 /** The message the "Hold a message" frame holds: the overnight backup note. */
 const HELD =
@@ -280,7 +284,11 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          {calls.wrap(<ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />)}
+          {calls.wrap(
+            <VoiceProvider host={STORY_VOICE}>
+              <ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />
+            </VoiceProvider>,
+          )}
           {busy && seed.word && (
             <div className="mx-auto mt-8 max-w-[672px]">
               <StatusLine look={seed.look ?? { state: "working" }} word={seed.word} />

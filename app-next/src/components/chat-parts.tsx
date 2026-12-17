@@ -13,11 +13,13 @@ import {
   LayersIcon,
   XIcon,
 } from "lucide-react"
+import { useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
+import { BlockActions } from "./block-actions"
 import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -191,6 +193,7 @@ export function BotText({
           .filter(Boolean)
           .join("\n\n")
   const hold = useHold(onHold ? () => onHold(plain) : undefined)
+  const blockId = useId()
   const last = parts.length - 1
   const end = caret ? "caret" : stopped ? "stopped" : undefined
   const endsInMedia = parts.at(-1)?.kind === "media"
@@ -209,12 +212,14 @@ export function BotText({
       )}
       {parts.map((part, at) =>
         part.kind === "text" ? (
-          <Markdown
-            key={`${part.at}-text`}
-            text={part.text}
-            end={at === last ? end : undefined}
-            className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
-          />
+          <div key={`${part.at}-text`} className="flex flex-col gap-1">
+            <Markdown
+              text={part.text}
+              end={at === last ? end : undefined}
+              className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
+            />
+            {caret ? null : <BlockActions id={`${blockId}-${part.at}`} text={part.text} />}
+          </div>
         ) : (
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
@@ -272,9 +277,9 @@ export function RoutineLine({
   const hasTarget = Boolean(runId || jobId)
   const label = `${name}, routine run${when ? ` at ${when}` : ""}. ${runId ? "Open run" : "Open routine"}`
   const pill = cn(
-    "relative -ml-[10px] inline-flex h-8 max-w-full items-center gap-1.5 rounded-full pr-3 pl-[10px] text-routine-ink whitespace-nowrap",
+    "relative -ml-[10px] inline-flex h-8 max-w-full items-center gap-1.5 rounded-full pr-3 pl-[10px] whitespace-nowrap text-routine-ink",
     hasTarget &&
-      "outline-none select-none active:bg-routine-soft focus-visible:ring-2 focus-visible:ring-routine-ink",
+      "outline-none select-none focus-visible:ring-2 focus-visible:ring-routine-ink active:bg-routine-soft",
     pressed && "bg-routine-soft",
     focused && "ring-2 ring-routine-ink",
   )
@@ -305,7 +310,10 @@ export function RoutineLine({
       data-slot="routine-line"
       aria-label={label}
       onClick={onOpen}
-      className={cn(pill, "cursor-pointer after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5")}
+      className={cn(
+        pill,
+        "cursor-pointer after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5",
+      )}
     >
       {body}
     </button>
