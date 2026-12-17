@@ -77,10 +77,13 @@ unlike its line here fails the tests.
   8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the 20 s encoder and mel files are
   downloaded for each set; audio over 20 s is cut into consecutive 20 s windows and the texts joined.
   Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
-  words); Smart runs the local cleanup model over the finished words, greedy and thinking off,
-  including spoken formatting directives (punctuation names, new line, bullet point, quantities and
-  named emojis), and falls back to the words as heard when the reply fails or falls outside the
-  take's bounds.
+  words); Smart runs the local cleanup model over the finished words from
+  `res/raw/smart_cleanup_prompt.txt`, greedy and thinking off, including spoken formatting directives
+  (punctuation names, new line, bullet point, quantities and named emojis). A spoken list keeps one
+  `- ` item per line, and the reply filter keeps those line breaks while counting words without the
+  list markers. It falls back to the words as heard when the reply fails or falls outside the take's
+  bounds. Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
+  fixtures in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
