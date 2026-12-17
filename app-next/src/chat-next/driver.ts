@@ -25,6 +25,7 @@ import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
+import { onWake } from "@/lib/wake"
 import { spoken } from "@/lib/words"
 
 import {
@@ -808,6 +809,10 @@ export class ChatDriver {
     for (;;) {
       let ended = false
       let letGo = false
+      // A phone or laptop that slept can come back holding a connection that died without closing:
+      // let the stream go as the app wakes, and read the run again from the host's own account.
+      const woken = new AbortController()
+      const stopWaking = onWake(() => woken.abort())
       try {
         await followRun(
           this.connection,
@@ -823,7 +828,7 @@ export class ChatDriver {
             )
               this.readAgentsSoon(AGENTS_SOON)
           },
-          signal,
+          AbortSignal.any([signal, woken.signal]),
         )
         // A stream that closes with no ending event says nothing about the run: the host's run list
         // does, and a phone that slept or a tunnel that dropped holds a dead connection like this.
@@ -831,8 +836,11 @@ export class ChatDriver {
       } catch (error) {
         if (signal.aborted) return
         if (error instanceof RunGone) ended = true
-        else if (error instanceof RunStalled || error instanceof TypeError) letGo = true
+        else if (error instanceof RunStalled || error instanceof TypeError || woken.signal.aborted)
+          letGo = true
         else this.apply({ type: "failed", error: spoken(error, LOST) })
+      } finally {
+        stopWaking()
       }
       if (signal.aborted) return
       if (letGo) {

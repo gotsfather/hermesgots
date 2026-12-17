@@ -335,7 +335,8 @@ test("a stream that drops mid-run is followed again while the host still names t
   const rows: unknown[] = [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }]
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith("/runs/live")) return json({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
+    if (url.endsWith("/runs/live"))
+      return json({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/v1/runs/r1/events")) {
       streams += 1
@@ -366,7 +367,10 @@ test("a stream that drops mid-run is followed again while the host still names t
   assert.equal(driver.get().working, true, "the chat still shows the run working")
   push?.(`data: ${JSON.stringify({ event: "message.delta", seq: 0, delta: "Still going" })}\n\n`)
   await wait()
-  assert.ok(JSON.stringify(driver.get().turns).includes("Still going"), "the reopened stream's words are drawn")
+  assert.ok(
+    JSON.stringify(driver.get().turns).includes("Still going"),
+    "the reopened stream's words are drawn",
+  )
   driver.close()
   await wait()
   await db.conversations.clear()
@@ -413,4 +417,53 @@ test("a stream that drops while the host names no run ends the follow", async ()
   driver.close()
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("waking the app reopens the stream the chat was following", async () => {
+  await seedOpenChat()
+  let streams = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/runs/live"))
+      return json({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
+    if (url.includes("/messages?"))
+      return json({ data: [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }] })
+    if (url.endsWith("/v1/runs/r1/events")) {
+      streams += 1
+      return new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    }
+    if (url.endsWith("/v1/runs/r1")) return json({ status: "running" })
+    return json({}, 404)
+  }) as typeof fetch
+  const realNow = Date.now
+  let clock = realNow()
+  Date.now = () => clock
+  const previous = Object.getOwnPropertyDescriptor(document, "visibilityState")
+  let state: "visible" | "hidden" = "visible"
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+  const visibility = (next: "visible" | "hidden") => {
+    state = next
+    document.dispatchEvent(new Event("visibilitychange"))
+  }
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" }, "c1")
+  try {
+    await driver.open()
+    for (let i = 0; i < 60 && streams === 0; i++) await wait()
+    assert.equal(streams, 1)
+    visibility("hidden")
+    clock += 6000
+    visibility("visible")
+    for (let i = 0; i < 60 && streams < 2; i++) await wait()
+    assert.equal(streams, 2, "the stream is reopened after the wake")
+    assert.equal(driver.get().working, true)
+  } finally {
+    driver.close()
+    Date.now = realNow
+    if (previous) Object.defineProperty(document, "visibilityState", previous)
+    else delete (document as { visibilityState?: string }).visibilityState
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
