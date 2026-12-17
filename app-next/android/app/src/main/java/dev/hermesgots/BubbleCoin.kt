@@ -457,7 +457,9 @@ internal class BubbleCoinView(context: Context) : View(context) {
     private val tick = object : Runnable {
         override fun run() {
             invalidate()
-            if (BubbleCoin.animates(state) && isAttachedToWindow && moving()) postDelayed(this, FRAME_MS)
+            if (BubbleCoin.animates(state) && isAttachedToWindow && isShown && moving()) {
+                postDelayed(this, FRAME_MS)
+            }
         }
     }
 
@@ -473,7 +475,9 @@ internal class BubbleCoinView(context: Context) : View(context) {
         contentDescription = "$label, ${BubbleCoin.word(state)}"
         removeCallbacks(tick)
         invalidate()
-        if (BubbleCoin.animates(state) && isAttachedToWindow && moving()) postDelayed(tick, FRAME_MS)
+        if (BubbleCoin.animates(state) && isAttachedToWindow && isShown && moving()) {
+            postDelayed(tick, FRAME_MS)
+        }
     }
 
     private fun moving(): Boolean {
@@ -483,7 +487,16 @@ internal class BubbleCoinView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (BubbleCoin.animates(state) && moving()) postDelayed(tick, FRAME_MS)
+        if (BubbleCoin.animates(state) && isShown && moving()) postDelayed(tick, FRAME_MS)
+    }
+
+    /** A coin behind another face is not drawn, so it must not wake the phone every frame. */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        removeCallbacks(tick)
+        if (isVisible && BubbleCoin.animates(state) && isAttachedToWindow && moving()) {
+            postDelayed(tick, FRAME_MS)
+        }
     }
 
     override fun onDetachedFromWindow() {

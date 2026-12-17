@@ -3,6 +3,7 @@
  * the one bot block mirrored to native storage, and the speech model line under a bot's name.
  * Import-free but for the host's route rule, so the unit tier pins both without a phone.
  */
+import { faceOf } from "./face.ts"
 import { pluginRoot } from "./host-url.ts"
 
 /** What the host's `info` says about dictation: its bound on a Confirm and whether it leaves. */
@@ -58,7 +59,7 @@ export function bubbleBlock(bot: BubbleBot, info?: Partial<BubbleHostInfo>): Bub
     vocabulary: bot.vocabulary ?? [],
     waitMs,
     cloud: info?.cloud === true,
-    ...(bot.face ? { face: bot.face } : {}),
+    face: faceOf(bot.face, bot.id),
   }
 }
 

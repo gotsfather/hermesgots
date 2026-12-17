@@ -16,6 +16,7 @@ import {
   speechLineFromInfo,
   speechLineOf,
 } from "../src/lib/bubble-config.ts"
+import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
 
 test("the three grants are listed in the design's order, each Allowed or Not yet", () => {
@@ -73,9 +74,18 @@ test("the block carries the profile's own root, the host's bound and the bot's f
   assert.equal(block.cloud, true)
   assert.equal(block.vocabulary[0], "Gots")
   assert.equal(block.face?.hue, 150)
+  assert.deepEqual(
+    block.face,
+    faceOf({ hue: 150, tone: "solid", lobes: 7, turn: 0.1, eyes: "pill", finish: "matte" }, "p1"),
+  )
   const unasked = bubbleBlock({ id: "p2", name: "Scout", baseUrl: "https://h/v1", apiKey: "k" })
   assert.equal(unasked.waitMs, -1)
   assert.equal(unasked.cloud, false)
+  assert.deepEqual(
+    unasked.face,
+    faceOf(undefined, "p2"),
+    "a bot with no face sends the one native draws",
+  )
   assert.equal(hasBubbleHost({ baseUrl: "https://h/v1", apiKey: "" }), false)
 })
 

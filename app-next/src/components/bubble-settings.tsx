@@ -4,7 +4,7 @@
  * allowed, and asks one missing grant at a time before it starts the service.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useCallback, useEffect, useEffectEvent, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import {
   BotBubbleSheet,
@@ -74,6 +74,7 @@ export function BubbleSettings({
   const [asking, setAsking] = useState<BubbleGrant | null>(null)
   const [waiting, setWaiting] = useState<BubbleGrant | null>(null)
   const [busy, setBusy] = useState(false)
+  const checking = useRef(false)
   const [picking, setPicking] = useState(false)
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
@@ -123,19 +124,25 @@ export function BubbleSettings({
   )
 
   // Coming back from one of the phone's screens is the only moment its grant can be read as given.
+  // A resume and a tab shown again can both fire for one return, hence the synchronous guard.
   const returned = useEffectEvent(async () => {
-    if (!waiting) return
-    const now = await refresh()
-    const asked = waiting
-    setWaiting(null)
-    if (!now) {
-      setBusy(false)
-      return
-    }
-    if (now[asked]) await advance(now, true)
-    else {
-      setBusy(false)
-      tell.error(REFUSED[asked])
+    if (!waiting || checking.current) return
+    checking.current = true
+    try {
+      const now = await refresh()
+      const asked = waiting
+      setWaiting(null)
+      if (!now) {
+        setBusy(false)
+        return
+      }
+      if (now[asked]) await advance(now, true)
+      else {
+        setBusy(false)
+        tell.error(REFUSED[asked])
+      }
+    } finally {
+      checking.current = false
     }
   })
   useEffect(() => {
@@ -145,6 +152,11 @@ export function BubbleSettings({
 
   const toggle = async (on: boolean) => {
     if (busy) return
+    // The card's switch is drawn on while it walks the grants: a press there puts the walk away.
+    if (asking) {
+      setAsking(null)
+      return
+    }
     if (!on) {
       setBusy(true)
       setAsking(null)

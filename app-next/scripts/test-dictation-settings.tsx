@@ -38,7 +38,7 @@ function bot(id: string, name: string, host: string, createdAt: number): Profile
 function fakeBridge(initial: BubbleState) {
   const state = { ...initial }
   const calls: string[] = []
-  let returning: (() => void) | undefined
+  const returning = new Set<() => void>()
   const bridge: BubbleBridge = {
     available: () => true,
     state: async () => ({ ...state }),
@@ -67,9 +67,9 @@ function fakeBridge(initial: BubbleState) {
       calls.push(`setBot:${id}`)
     },
     onReturn: (listener) => {
-      returning = listener
+      returning.add(listener)
       return () => {
-        returning = undefined
+        returning.delete(listener)
       }
     },
   }
@@ -77,9 +77,11 @@ function fakeBridge(initial: BubbleState) {
     bridge,
     state,
     calls,
-    returning: () => {
-      assert.ok(returning, "the return listener is registered while a screen is open")
-      returning()
+    returning: (times = 1) => {
+      assert.ok(returning.size > 0, "the return listener is registered while a screen is open")
+      for (let round = 0; round < times; round++) {
+        for (const listener of [...returning]) listener()
+      }
     },
   }
 }
@@ -144,6 +146,47 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
     assert.match(
       document.body.textContent ?? "",
       /Works with Gots closed\. To turn it off, drag it to the bottom or use the notification\./,
+    )
+  })
+})
+
+test("a press on the switch while walking the grants puts the walk away", async () => {
+  const fake = fakeBridge({
+    enabled: false,
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+  })
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(() => Boolean(switchOf()), "the card is on screen")
+    await click(switchOf())
+    assert.match(document.body.textContent ?? "", /Step 2 of 3/)
+    await click(switchOf())
+    assert.match(document.body.textContent ?? "", /Android needs 3 permissions/)
+    assert.deepEqual(fake.calls, [], "cancelling asks nothing of the phone")
+  })
+})
+
+test("one return seen twice starts the Bubble once", async () => {
+  const fake = fakeBridge({
+    enabled: false,
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+  })
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(() => Boolean(switchOf()), "the card is on screen")
+    await click(switchOf())
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Open"))
+    fake.state.overlay = true
+    fake.state.accessibility = true
+    await act(async () => fake.returning(2))
+    await until(() => fake.calls.includes("enable"), "the service starts")
+    await settle()
+    assert.equal(
+      fake.calls.filter((one) => one === "enable").length,
+      1,
+      "a resume and a tab shown again are one return",
     )
   })
 })

@@ -193,10 +193,8 @@ export async function collectTakeaways(profiles?: Profile[]) {
   const written: string[] = []
   for (const take of kept) {
     const bot = bots.find((one) => one.id === take.profileId)
-    if (!bot || !hasBubbleHost(bot)) {
-      written.push(take.id)
-      continue
-    }
+    // A take whose bot is gone stays on the phone for when it is back, like any write that failed.
+    if (!bot || !hasBubbleHost(bot)) continue
     const ok = await postDictation({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, take)
       .then(() => true)
       .catch((error: unknown) => {
