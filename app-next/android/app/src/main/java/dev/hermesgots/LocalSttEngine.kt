@@ -284,7 +284,9 @@ object LocalSttEngine {
             for (candidate in keys) {
                 val made = LinkedHashMap<String, TensorBuffer>()
                 try {
-                    for (name in inputNames) made[name] = model.createInputBuffer(candidate, name)
+                    for (name in inputNames) {
+                        made[name] = model.createInputBuffer(inputName = name, signature = candidate)
+                    }
                     chosen = candidate
                     inBuffers = made
                     break
@@ -301,7 +303,9 @@ object LocalSttEngine {
             inputs = wrote
             val out = LinkedHashMap<String, TensorBuffer>()
             try {
-                for (name in outputNames) out[name] = model.createOutputBuffer(picked, name)
+                for (name in outputNames) {
+                    out[name] = model.createOutputBuffer(outputName = name, signature = picked)
+                }
             } catch (error: Throwable) {
                 out.values.forEach { runCatching { it.close() } }
                 wrote.values.forEach { runCatching { it.close() } }
