@@ -165,6 +165,7 @@ function BotHub() {
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
+  const settingsHistory = page === "settings" && sub === "dictation" && more === "history"
   const under =
     sub === undefined ||
     (page === "threads" ||
@@ -176,10 +177,22 @@ function BotHub() {
       page === "shelf") &&
       Boolean(sub))
       ? true
-      : (page === "settings" && isSettingsSection(sub)) ||
+      : (page === "settings" &&
+          isSettingsSection(sub) &&
+          (more === undefined || settingsHistory)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
-  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
+  if (!page || (more !== undefined && !settingsHistory) || !under)
+    return <Navigate to={botPath(bot.id)} replace />
+  return (
+    <BotHubFor
+      bot={bot}
+      bots={bots}
+      recent={recent}
+      page={page}
+      thread={sub || undefined}
+      history={settingsHistory}
+    />
+  )
 }
 
 function BotHubFor({
@@ -188,6 +201,7 @@ function BotHubFor({
   recent,
   page,
   thread,
+  history,
 }: {
   bot: Bot
   bots: Bot[]
@@ -195,6 +209,8 @@ function BotHubFor({
   page: Page
   /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
   thread?: string
+  /** Dictation's History page, at `settings/dictation/history`. */
+  history?: boolean
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -667,8 +683,23 @@ function BotHubFor({
       1,
     )
   }
+  /** Dictation's History page, pushed over the Dictation page it was opened from. */
+  const openDictationHistory = () => {
+    if (!section) return
+    turnPage(
+      () => void navigate(`${botPath(bot.id, "settings")}/${section}/history`),
+      1,
+    )
+  }
   /** Back from Settings: on a phone to the menu it opened from, on a wider screen to its list. */
   const leaveSettings = () => {
+    if (history && section) {
+      slidePage(
+        () => void navigate(`${botPath(bot.id, "settings")}/${section}`, { replace: true }),
+        -1,
+      )
+      return
+    }
     if (section && device !== "phone") {
       slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
       return
@@ -968,7 +999,13 @@ function BotHubFor({
       ) : page === "threads" ? (
         threads.body
       ) : page === "settings" ? (
-        <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
+        <SettingsPage
+          section={section}
+          history={history}
+          onOpen={openSettings}
+          onBack={leaveSettings}
+          onOpenHistory={openDictationHistory}
+        />
       ) : page === "profile" ? (
         profilePage.body
       ) : page === "projects" ? (

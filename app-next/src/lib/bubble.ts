@@ -211,11 +211,20 @@ export async function collectTakeaways(profiles?: Profile[]) {
 }
 
 /** Calls back when the app comes back to the screen: a resume, or a tab shown again. */
-function onReturn(listener: () => void) {
-  document.addEventListener("visibilitychange", () => {
+export function onAppReturn(listener: () => void) {
+  const shown = () => {
     if (document.visibilityState === "visible") listener()
-  })
-  if (isNative()) void App.addListener("resume", listener)
+  }
+  document.addEventListener("visibilitychange", shown)
+  let handle: { remove: () => Promise<void> } | undefined
+  if (isNative())
+    void App.addListener("resume", listener).then((one) => {
+      handle = one
+    })
+  return () => {
+    document.removeEventListener("visibilitychange", shown)
+    void handle?.remove()
+  }
 }
 
 /**
@@ -254,6 +263,6 @@ export function useBubbleTakeaways() {
   }, [ids])
   useEffect(() => {
     if (!ids) return
-    return onReturn(() => void collectTakeaways())
+    return onAppReturn(() => void collectTakeaways())
   }, [ids])
 }

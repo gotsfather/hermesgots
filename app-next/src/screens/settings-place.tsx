@@ -19,6 +19,7 @@ import {
   LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
+  MicIcon,
   PaletteIcon,
   SendIcon,
   SlidersHorizontalIcon,
@@ -28,12 +29,15 @@ import {
 import { useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { BubbleSettings } from "@/components/bubble-settings"
+import { DictationHistory } from "@/components/dictation-history"
 import { FloatButton } from "@/components/float-button"
 import { BackButton, HomeTitle } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { BottomSheet, SheetRow } from "@/components/sheets"
+import { bubbleAvailable } from "@/lib/bubble"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -57,6 +61,7 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
   appearance: "Appearance",
+  dictation: "Dictation",
   notifications: "Notifications",
 }
 
@@ -71,9 +76,12 @@ const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
 export function SettingsList({
   onOpen,
   plain,
+  bubble = bubbleAvailable(),
 }: {
   onOpen: (id: SettingsSectionId) => void
   plain?: boolean
+  /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
+  bubble?: boolean
 }) {
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
@@ -94,6 +102,16 @@ export function SettingsList({
       title: "Appearance",
       sub: themeLabel(theme),
     },
+    ...(bubble
+      ? [
+          {
+            id: "dictation" as const,
+            icon: MicIcon,
+            title: "Dictation",
+            sub: undefined,
+          },
+        ]
+      : []),
     ...(pushAvailable() && info
       ? [
           {
@@ -119,7 +137,9 @@ export function SettingsList({
               <r.icon className="size-5 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block">{r.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+                {r.sub && (
+                  <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+                )}
               </span>
             </button>
           ))}
@@ -167,27 +187,41 @@ function useUser() {
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
+  history,
   onOpen,
   onBack,
+  onOpenHistory,
 }: {
   section?: SettingsSectionId
+  /** The History page under Dictation, at `settings/dictation/history`. */
+  history?: boolean
   onOpen: (id: SettingsSectionId) => void
   onBack: () => void
+  onOpenHistory?: () => void
 }) {
   const wide = useDevice() !== "phone"
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
+    <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex items-center gap-2">
         {wide ? (
-          <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
+          <BackButton to={history || section ? "Settings" : undefined} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
         )}
       </div>
-      <HomeTitle title={section ? TITLES[section] : "Settings"} />
-      {section === "notifications" ? (
+      <HomeTitle title={history ? "History" : section ? TITLES[section] : "Settings"} />
+      {section === "dictation" ? (
+        history ? (
+          <DictationHistory />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">On this phone</h3>
+            <BubbleSettings onOpenHistory={onOpenHistory} />
+          </div>
+        )
+      ) : section === "notifications" ? (
         <NotificationsSettings />
       ) : section === "account" ? (
         <AccountSettings />
