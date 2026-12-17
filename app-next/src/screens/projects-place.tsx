@@ -415,7 +415,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         phone ? "gap-4 pb-4" : "min-h-0 flex-1 gap-5 px-7 pt-5",
       )}
     >
-      <div className={cn("flex items-center", phone && "pt-1")}>
+      <div className={cn("m-morph flex items-center", phone && "pt-1")}>
         <BackButton to="Projects" onClick={() => onOpen(undefined)} />
         <span className="flex-1" />
         <button

@@ -405,6 +405,99 @@ test("tabs and the bot switch slide in unison", async () => {
   }
 })
 
+test("a canvas card morphs into the canvas", async () => {
+  const canvas = {
+    id: "c1",
+    title: "Plant log",
+    session_id: "s1",
+    chat_id: "",
+    version: 3,
+    pinned: false,
+    archived: false,
+    vault: false,
+    mark: "leaf",
+    builds: true,
+    foreign: false,
+    at: Date.now() - 5 * 60_000,
+    docs_at: 0,
+    has_widget: false,
+    widget: null,
+  }
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://canvas-morph.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["canvas"] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [canvas] }))
+    if (path.startsWith("/canvases/"))
+      return new Response(
+        JSON.stringify({
+          canvas: { ...canvas, html: "<p>Ok</p>", tools: [], grants: [] },
+          builds: [],
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const doc = document as unknown as {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  const root = document.documentElement
+  const wasStart = doc.startViewTransition
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update) => {
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const endAll = async () => {
+    for (const end of ends.splice(0)) end()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () =>
+            [...document.querySelectorAll('section[aria-label="Canvases"] button')].some((b) =>
+              b.textContent?.includes("Plant log"),
+            ),
+          "the canvas card draws",
+        )
+        const card =
+          [...document.querySelectorAll('section[aria-label="Canvases"] button')].find((b) =>
+            b.textContent?.includes("Plant log"),
+          ) ?? null
+        assert.ok(card?.classList.contains("m-morph"), "the canvas card carries the shared class")
+        await click(card)
+        assert.equal(root.dataset.page, "morph", "a card opens with the morph pattern")
+        const detail = find("main header")
+        assert.ok(
+          detail?.classList.contains("m-morph"),
+          "the detail header carries the shared class",
+        )
+        await endAll()
+        await click(find('button[aria-label="Back to Canvas"]'))
+        assert.equal(root.dataset.page, "back", "Back keeps the backward slide")
+      },
+    )
+  } finally {
+    if (wasStart === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = wasStart
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([

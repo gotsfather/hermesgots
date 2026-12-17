@@ -82,6 +82,14 @@ named, tagged or started unlike its line here fails the tests.
 - The answer names every item it used, and the part. Continue in chat or Research more from it.
 - Search matches words, not meaning. A question in other words can miss.
 
+### Motion
+
+- Opening a card is a container transform: the card grows into the item’s header on `--dur-long2`
+  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from an item uses the backward slide.
+
 ### What this needs, honestly
 
 - Needs plugin work: everything a host does here. Plugin 0.155 (PR 238) adds the shelf, its reading

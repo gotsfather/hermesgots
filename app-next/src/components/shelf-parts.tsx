@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { markMorphCard } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -79,8 +80,11 @@ export function ShelfCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
-      className="flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      onClick={(e) => {
+        markMorphCard(e.currentTarget)
+        onOpen()
+      }}
+      className="m-morph flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex items-center gap-2">
         <KindChip kind={item.kind} />
@@ -322,7 +326,9 @@ export function EmptyWays({ botName }: { botName: string }) {
 export function ShelfPageHead({ onBack, children }: { onBack: () => void; children?: ReactNode }) {
   const phone = useDevice() === "phone"
   return (
-    <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+    <header
+      className={cn("m-morph flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
+    >
       <BackButton to="Shelf" onClick={onBack} />
       <span className="flex-1" />
       {children}

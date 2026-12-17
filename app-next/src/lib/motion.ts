@@ -81,6 +81,17 @@ export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
   changePage(change, dir < 0 ? "back" : "forward", dir)
 }
 
+/**
+ * Leaves the shared card name on the tapped card only, so a list's other cards don't cancel the
+ * morph. Called as a card opens, before the view transition takes its snapshots.
+ */
+export function markMorphCard(el: Element) {
+  const scope = el.closest(".m-page") ?? document
+  for (const one of scope.querySelectorAll(".m-morph"))
+    if (one !== el) one.classList.remove("m-morph")
+  el.classList.add("m-morph")
+}
+
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
 let swapping = 0
 

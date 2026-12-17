@@ -105,6 +105,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A failing routine could show up in a tasks place across chats, as something that needs you.
 - For now, Needs you is the routines part of that idea.
 
+### Motion
+
+- Opening a card is a container transform: the card grows into the routine’s header on `--dur-long2`
+  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from a routine uses the backward slide.
+
 ### What this needs, honestly
 
 - Works today: the merged list, run now, pause, edit, delete, the form, runs and their transcripts, pushes.

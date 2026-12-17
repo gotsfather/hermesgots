@@ -7,6 +7,7 @@
 import { ArrowUpIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { markMorphCard } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -204,9 +205,12 @@ export function NeedCard({
     >
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(e) => {
+          markMorphCard(e.currentTarget)
+          onOpen?.()
+        }}
         aria-label={`Open ${title}, ${what}`}
-        className="flex flex-col gap-1.5 text-left"
+        className="m-morph flex flex-col gap-1.5 text-left"
       >
         <span className="flex items-center gap-2">
           <KindPill kind={kind} />
@@ -295,10 +299,13 @@ export function WorkCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(e) => {
+        markMorphCard(e.currentTarget)
+        onOpen?.()
+      }}
       aria-label={`Open ${title}, ${meter}`}
       className={cn(
-        "flex flex-col gap-3 rounded-[22px] bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
+        "m-morph flex flex-col gap-3 rounded-[22px] bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4",
       )}
     >
@@ -384,10 +391,13 @@ export function LibraryCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(e) => {
+        markMorphCard(e.currentTarget)
+        onOpen?.()
+      }}
       aria-label={`Open ${title}`}
       className={cn(
-        "flex flex-col gap-2.5 rounded-[22px] bg-muted/40 p-[18px] text-left ring-1 ring-border hover:bg-accent/50",
+        "m-morph flex flex-col gap-2.5 rounded-[22px] bg-muted/40 p-[18px] text-left ring-1 ring-border hover:bg-accent/50",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4",
       )}
     >

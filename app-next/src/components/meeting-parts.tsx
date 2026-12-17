@@ -6,6 +6,7 @@
 import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, UploadIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { markMorphCard } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useDevice, type Device } from "./responsive"
 import { PillButton } from "./page-frame"
@@ -340,9 +341,12 @@ export function MeetingCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(e) => {
+        markMorphCard(e.currentTarget)
+        onOpen?.()
+      }}
       className={cn(
-        "flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
+        "m-morph flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
         fresh && "motion-safe:animate-in motion-safe:fade-in",
       )}
     >

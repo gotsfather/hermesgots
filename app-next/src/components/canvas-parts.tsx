@@ -19,6 +19,7 @@ import {
 import { createElement, type ReactNode } from "react"
 
 import type { Face } from "@/lib/face"
+import { markMorphCard } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import {
@@ -346,9 +347,12 @@ export function CanvasCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(e) => {
+        markMorphCard(e.currentTarget)
+        onOpen()
+      }}
       className={cn(
-        "flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+        "m-morph flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
         canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
         canvas.archived && "opacity-60",
       )}
@@ -422,7 +426,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex items-center gap-2 border-b border-border",
+        "m-morph flex items-center gap-2 border-b border-border",
         phone ? "px-2 py-2" : "px-4 py-3",
       )}
     >

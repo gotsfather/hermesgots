@@ -105,6 +105,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Ticking one off works with plugin 0.154 (`meeting_todo_done`). An older host shows no tick.
 - Later, the same list could live in a tasks place, next to the bot’s own to-do list from a chat.
 
+### Motion
+
+- Opening a card is a container transform: the card grows into the meeting’s header on
+  `--dur-long2` with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from a meeting uses the backward slide.
+
 ### What this needs, honestly
 
 - Works today: recording, upload, the steps and parts, Try again, notes, topics, moments, ask, Start, copy, delete.

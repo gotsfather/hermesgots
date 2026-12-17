@@ -800,6 +800,29 @@
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
     both;
 }
+/* Container transform: a card grows into its detail header only while a morph runs. The root morph
+ * flag names the shared part, the tapped card keeps the name so a list's other cards never share
+ * it, and the rest of the page fades out quickly before the new page fades in. */
+:root[data-page="morph"] .m-morph {
+  view-transition-name: hub-morph;
+}
+:root[data-page="morph"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="morph"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
+}
+:root[data-page="morph"]::view-transition-group(hub-morph) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-emphasized-decelerate);
+}
+:root[data-page="morph"]::view-transition-old(hub-morph) {
+  animation: m-fade-out var(--dur-medium1) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="morph"]::view-transition-new(hub-morph) {
+  animation: m-fade-in var(--dur-long2) var(--ease-emphasized-decelerate) both;
+}
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */
 .m-head {

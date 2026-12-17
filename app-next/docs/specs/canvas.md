@@ -116,6 +116,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Checked on phone and tablet sizes, light and dark.
 - Every change is a version. Going back makes a new one.
 
+### Motion
+
+- Opening a card is a container transform: the card grows into the canvas’s header on `--dur-long2`
+  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from a canvas uses the backward slide.
+
 ### What this needs, honestly
 
 - Works today: making, changing, the plan and its OK, pointing, versions, widgets and their

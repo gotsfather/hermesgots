@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react"
 
+import { markMorphCard } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -34,7 +35,14 @@ export function FailCard({
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-destructive/40">
-      <button type="button" onClick={onOpen} className="flex flex-col gap-0.5 text-left">
+      <button
+        type="button"
+        onClick={(e) => {
+          markMorphCard(e.currentTarget)
+          onOpen?.()
+        }}
+        className="m-morph flex flex-col gap-0.5 text-left"
+      >
         <span className="text-[13px] font-semibold text-destructive-ink">{why}</span>
         <span className="font-semibold">{name}</span>
         <span className="text-sm text-muted-foreground">{sched}</span>
@@ -90,8 +98,11 @@ export function NextHero({
     >
       <button
         type="button"
-        onClick={onOpen}
-        className="flex shrink-0 flex-col items-start gap-1 text-left"
+        onClick={(e) => {
+          markMorphCard(e.currentTarget)
+          onOpen?.()
+        }}
+        className="m-morph flex shrink-0 flex-col items-start gap-1 text-left"
         style={{ minWidth: phone ? undefined : device === "tablet" ? 230 : 260 }}
       >
         <span className={cn("text-sm font-semibold", GREEN_TEXT)}>Next up · {day}</span>
@@ -156,8 +167,11 @@ export function RoutineRow({
     >
       <button
         type="button"
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={(e) => {
+          markMorphCard(e.currentTarget)
+          onOpen?.()
+        }}
+        className="m-morph flex min-w-0 flex-1 items-center gap-3 text-left"
       >
         <span className="flex w-[76px] shrink-0 flex-col">
           {spin ? (

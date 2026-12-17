@@ -314,7 +314,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
@@ -348,7 +348,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
@@ -372,7 +372,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${meetingsPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${meetingsPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
@@ -390,7 +390,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${researchPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${researchPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
@@ -406,7 +406,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${canvasPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${canvasPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
@@ -422,7 +422,7 @@ function BotHubFor({
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
-        changePage(() => void navigate(`${shelfPath}/${encodeURIComponent(id)}`), "forward", 1)
+        changePage(() => void navigate(`${shelfPath}/${encodeURIComponent(id)}`), "morph", 1)
       } else if (boardPushed.current) {
         boardPushed.current = false
         changePage(goBack, "back", -1)
