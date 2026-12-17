@@ -22,9 +22,11 @@ named, tagged or started unlike its line here fails the tests.
 ### Pictures
 
 - **A picture** · `image` · New in the app · phone
-  The picture fills the sheet. Double tap zooms. Details: its shape, when and where.
+  The picture fills the sheet. Pinch or double tap zooms, and a zoomed picture drags. Details: its
+  shape, when and where.
 - **A picture** · `image` · New in the app · desktop
-  The same panel beside the chat, which stays as it was.
+  The same, in a wider panel beside the chat, which stays as it was. The wheel or a trackpad pinch
+  zooms at the pointer.
 - **Same chat** · `others` · New in the app · phone
   Every file sent in this chat, in a grid. Tap one to open it here.
 
@@ -59,12 +61,13 @@ The board's own measures and rules for this screen.
 
 ### Sizes
 
-- Panel: 460 px from the right edge from a tablet up. Writing on a desktop widens it to 880 px, at
-  most 72% of the screen.
+- Panel: 460 px from the right edge from a tablet up. A picture widens it to 720 px, at most 56% of
+  the screen; writing on a desktop widens it to 880 px, at most 72% of the screen.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners.
 - Header: the file's icon, its name and one line under it (size and who made it, or “Edited · not
   saved”), then Previous file, Next file and Close, each 44 px.
 - Buttons: 44 px, one line each.
+- Picture: fills the room above its details, at least half the screen's height, drawn whole.
 
 ### Where it opens
 
