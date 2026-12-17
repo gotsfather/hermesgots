@@ -201,7 +201,8 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "previewer",
     {
-      others: "Same chat (5)",
+      image: "Same chat (5)",
+      details: "2048 × 1365",
       write: "2 lines changed",
       discard: "Discard changes?",
       file: "The app can’t show this kind of file.",
@@ -471,4 +472,19 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await click(button("Discard"))
     absent("textarea", "Discard left the file open")
   })
+})
+
+test("answering a prototype question draws a receipt card, not the old answer line", async () => {
+  for (const screen of ["chat", "threads"] as const) {
+    await mount(
+      screen === "chat" ? <ChatScreen start="question" /> : <ThreadsScreen start="waiting" />,
+      async () => {
+        await click(button("Next"))
+        await click(button("Yes, as a draft"))
+        const text = document.body.textContent ?? ""
+        assert.ok(document.querySelector("[data-asked-card]"), `${screen} draws a receipt card`)
+        assert.doesNotMatch(text, /You picked/)
+      },
+    )
+  }
 })

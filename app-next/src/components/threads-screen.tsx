@@ -28,6 +28,8 @@ import { SearchField } from "@/components/search-field"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
+import { AskedCard } from "./asked-card"
+import { askedReceipt } from "./chat-seed"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { WorkAside, WorkSection } from "./code-parts"
@@ -980,7 +982,7 @@ function ThreadPage({
   const device = useDevice()
   const [page, setPage] = useState(1)
   const [picks, setPicks] = useState(["Lint", "Tests"])
-  const [answer, setAnswer] = useState("")
+  const [answer, setAnswer] = useState<ReturnType<typeof askedReceipt> | null>(null)
   const card =
     mode === "resolved" ? (
       <ResolvedCard />
@@ -1006,9 +1008,7 @@ function ThreadPage({
         question="Open it as a draft?"
         choices={["Yes, as a draft", "No, ready for review"]}
         onPick={(c) => {
-          setAnswer(
-            `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
-          )
+          setAnswer(askedReceipt(picks, c))
           setPage(3)
         }}
       />
@@ -1108,7 +1108,7 @@ function ThreadPage({
         )}
         {answer && (
           <>
-            <MyBubble text={answer} botName="Hermes" />
+            <AskedCard bot={hermes} model={answer} />
             <BotText text="Done. The pull request is open, and the checks you picked are running." />
           </>
         )}

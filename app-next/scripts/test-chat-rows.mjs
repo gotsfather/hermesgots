@@ -176,7 +176,7 @@ test("a stretch with nothing to name is still a title", () => {
   assert.equal(wordsOf({ ...skill, status: "completed" }), "Read a skill")
 })
 
-test("a prompt's answer sits under the turn that asked, with your own words above it", () => {
+test("an approval answer keeps its line under the turn that asked, and clarify marks draw none", () => {
   const rows = chatRows({
     turns: [
       turn({ user: "Fix it", at: NOW - 60_000, parts: [{ kind: "text", text: "On it." }] }),
@@ -184,7 +184,8 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
     ],
     answers: [
       { turn: 0, text: "You didn’t allow it", deny: true },
-      { turn: 1, text: "You answered in your own words", said: "Make it a draft" },
+      { turn: 1, text: "You answered in your own words", said: "Make it a draft", clarify: true },
+      { turn: 1, text: "You allowed it once" },
     ],
     now: NOW,
   })
@@ -196,8 +197,7 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
       ["answer", "You didn’t allow it", true],
       ["me", "Open a PR", false],
       ["bot", "Opened.", false],
-      ["me", "Make it a draft", false],
-      ["answer", "You answered in your own words", false],
+      ["answer", "You allowed it once", false],
     ],
   )
 })
@@ -555,5 +555,67 @@ test("a helper card ends the block, so the work after it is a block of its own",
   assert.deepEqual(
     rows.map((row) => row.k),
     ["me", "work", "helper", "work"],
+  )
+})
+
+test("a clarify answer gives one asked row after its work block", () => {
+  const asked = (id, question, choices, answer) =>
+    call(
+      id,
+      "clarify",
+      { questions: [{ question, choices }] },
+      {
+        responses: [{ question, choices_offered: choices, status: "answered", user_response: answer }],
+        outcome: "submitted",
+      },
+    )
+  const first = asked("c1", "Open it as a draft?", ["Yes", "No"], "Yes")
+  const second = asked("c2", "Run the checks?", ["Lint", "Tests"], "Tests")
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Open a PR",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("t1", "terminal", { command: "git status" }, { output: "", exit_code: 0 }),
+              first,
+              second,
+            ],
+          },
+          { kind: "text", text: "Done." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work", "asked", "asked", "bot"],
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.k === "asked").map((row) => row.call.id),
+    ["c1", "c2"],
+    "both calls in one block draw their cards in order",
+  )
+})
+
+test("a clarify call with no result yet draws no asked row", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Ask me",
+        parts: [
+          {
+            kind: "tools",
+            calls: [call("c1", "clarify", { questions: [{ question: "Ready?" }] })],
+          },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work"],
   )
 })
