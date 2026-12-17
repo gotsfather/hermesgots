@@ -917,6 +917,16 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
           wrote.some((w) => w.url.endsWith("/workspace")),
           "and asks the plugin for its worktree",
         )
+        await click(find('button[aria-label="Back to threads"]'))
+        await settle()
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
+        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
+        assert.ok(
+          find('textarea[aria-label="Start a new thread with Hermes"]'),
+          "and the thread box is back",
+        )
+        assert.equal(targetHidden(), true, "with no project chip hanging off it")
       },
     )
   } finally {

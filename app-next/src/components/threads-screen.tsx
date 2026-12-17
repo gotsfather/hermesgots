@@ -40,7 +40,7 @@ import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import { ViewSwitch } from "./sidebar"
-import { StartBox, StartSend, useStartChoice } from "./start-box"
+import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
 import {
   DONE_SHOWN,
@@ -86,8 +86,6 @@ export interface ThreadMarks {
 
 export interface ThreadsListProps {
   botName: string
-  /** The bot's id, for the start choice kept on this device. */
-  botId?: string
   rows: Thread[]
   later: LaterRow[]
   /** Today's date, as the Today view heads it. */
@@ -121,7 +119,6 @@ export interface ThreadsListProps {
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
 export function useThreadsList({
   botName,
-  botId = botName,
   rows,
   later,
   today,
@@ -143,7 +140,9 @@ export function useThreadsList({
       ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
       : []),
   ]
-  const [choice, setChoice] = useStartChoice(botId, "threads", threadChoices, initialChoice)
+  // Threads always opens on Thread: the list stays mounted across pages, so remembering Code
+  // session would leave it selected with its project chip reset away. A story may open on it.
+  const [choice, setChoice] = useState(initialChoice ?? "thread")
   const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [view, setView] = useState<"today" | "all">(
@@ -256,8 +255,10 @@ export function useThreadsList({
       onText={setText}
       onSend={() => {
         if (!text.trim()) return
-        if (codeOn) code?.onStart(text.trim())
-        else onNew(text.trim())
+        if (codeOn) {
+          code?.onStart(text.trim())
+          setChoice("thread")
+        } else onNew(text.trim())
         setText("")
       }}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
@@ -576,7 +577,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
     botName: hermes.name,
-    botId: "hermes",
     rows,
     later: LATER_TODAY,
     today: "Tuesday, 15 December",

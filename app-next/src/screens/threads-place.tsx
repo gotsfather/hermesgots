@@ -153,7 +153,6 @@ export function useThreadsPlace(
   }
   const list = useThreadsList({
     botName: bot.name,
-    botId: bot.id,
     rows,
     later,
     today,
