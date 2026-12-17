@@ -32,9 +32,40 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   const download = useCallback(
     async (id: LocalModelId) => {
       setBusy(true)
-      await bridge.download(id)
-      await refresh()
-      setBusy(false)
+      // The service may not have written its first progress tick yet: mark it here so the poll starts.
+      setState((now) =>
+        now
+          ? {
+              ...now,
+              models: now.models.map((one) =>
+                one.id === id ? { id, phase: "downloading", progress: 0 } : one,
+              ),
+            }
+          : now,
+      )
+      try {
+        await bridge.download(id)
+        const next = await bridge.state()
+        if (next) {
+          const started = next.models.find((one) => one.id === id)
+          const stillMissing = started?.phase === "missing" &&
+            !next.models.some((one) => one.phase === "downloading" || one.phase === "ready")
+          if (stillMissing) {
+            setState({
+              ...next,
+              models: next.models.map((one) =>
+                one.id === id ? { id, phase: "downloading", progress: 0 } : one,
+              ),
+            })
+          } else {
+            setState(next)
+          }
+        }
+      } catch {
+        await refresh()
+      } finally {
+        setBusy(false)
+      }
     },
     [bridge, refresh],
   )

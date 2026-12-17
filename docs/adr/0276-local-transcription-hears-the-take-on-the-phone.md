@@ -31,7 +31,8 @@ and Pro is the Pro model for newer phones.
   a host model for tidying and the host has no cleanup route for them. Fluid Speech Pro's clean
   mode edits repeated words and filler words; the published LiteRT files omit the publisher's
   learned clean-mode adapter, so the engine applies the same text edits locally before the take is
-  typed. The completed take is still logged to the bot's History like any Bubble take.
+  typed. When the phone has a bot, the completed take is still logged to its History like any
+  Bubble take; a botless local take just types its words.
 - **One engine API owns the pipeline.** `LocalSttEngine` takes 16 kHz mono 16-bit PCM (or a WAV),
   cuts 30 s windows, uses the smallest 10/20/30 s bucket that holds each, runs the greedy TDT
   decode, decodes token ids with the model's `tokenizer.json`, and cleans the joined text. Loading,

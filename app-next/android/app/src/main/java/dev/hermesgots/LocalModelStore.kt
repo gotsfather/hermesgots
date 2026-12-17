@@ -33,6 +33,7 @@ object LocalModelStore {
     private val locks = ConcurrentHashMap<String, Any>()
     private val cancelled = ConcurrentHashMap.newKeySet<String>()
     private val active = ConcurrentHashMap<String, HttpURLConnection>()
+    private val workers = ConcurrentHashMap<String, Thread>()
 
     fun totalMemoryBytes(context: Context): Long {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -87,6 +88,7 @@ object LocalModelStore {
         if (LocalSttModels.model(id) == null) return
         cancelled.add(id)
         active[id]?.let { runCatching { it.disconnect() } }
+        workers[id]?.interrupt()
         val lock = locks.computeIfAbsent(id) { Any() }
         synchronized(lock) {
             cancelled.remove(id)
@@ -105,6 +107,7 @@ object LocalModelStore {
         if (LocalSttModels.model(id) == null) return
         cancelled.add(id)
         active[id]?.let { runCatching { it.disconnect() } }
+        workers[id]?.interrupt()
         progress.remove(id)
         failures.remove(id)
     }
@@ -130,45 +133,50 @@ object LocalModelStore {
             }
             val total = LocalSttModels.totalBytes(model)
             var completed = 0L
+            workers[id] = Thread.currentThread()
             try {
-                for (file in model.files) {
-                    if (cancelled.contains(id)) throw Cancelled()
-                    val target = File(folder, file.name)
-                    if (valid(target, file)) {
+                try {
+                    for (file in model.files) {
+                        if (cancelled.contains(id)) throw Cancelled()
+                        val target = File(folder, file.name)
+                        if (valid(target, file)) {
+                            completed += file.bytes
+                            report(id, completed, total, onProgress)
+                            continue
+                        }
+                        if (target.exists()) target.delete()
+                        val part = File(folder, "${file.name}.part")
+                        if (part.exists() && part.length() > file.bytes) part.delete()
+                        if (part.isFile && part.length() == file.bytes) {
+                            // A complete part left by an interrupted run: verify it before fetching more.
+                        } else {
+                            report(id, completed + part.length().coerceAtLeast(0), total, onProgress)
+                            downloadFile(id, file, part, completed, total, onProgress)
+                        }
+                        if (cancelled.contains(id)) throw Cancelled()
+                        if (!valid(part, file)) {
+                            part.delete()
+                            throw Fatal("${file.name} didn't match its checksum.")
+                        }
+                        if (!part.renameTo(target)) {
+                            part.delete()
+                            throw Fatal("Couldn't keep ${file.name}.")
+                        }
                         completed += file.bytes
                         report(id, completed, total, onProgress)
-                        continue
-                    }
-                    if (target.exists()) target.delete()
-                    val part = File(folder, "${file.name}.part")
-                    if (part.exists() && part.length() > file.bytes) part.delete()
-                    if (part.isFile && part.length() == file.bytes) {
-                        // A complete part left by an interrupted run: verify it before fetching more.
-                    } else {
-                        report(id, completed + part.length().coerceAtLeast(0), total, onProgress)
-                        downloadFile(id, file, part, completed, total, onProgress)
                     }
                     if (cancelled.contains(id)) throw Cancelled()
-                    if (!valid(part, file)) {
-                        part.delete()
-                        throw Fatal("${file.name} didn't match its checksum.")
-                    }
-                    if (!part.renameTo(target)) {
-                        part.delete()
-                        throw Fatal("Couldn't keep ${file.name}.")
-                    }
-                    completed += file.bytes
-                    report(id, completed, total, onProgress)
+                    File(folder, VERIFIED).writeText("${model.id}\n")
+                    progress.remove(id)
+                    onProgress?.invoke(100)
+                } catch (_: Cancelled) {
+                    progress.remove(id)
+                } catch (error: Exception) {
+                    progress.remove(id)
+                    if (!cancelled.contains(id)) fail(id, error.message ?: "The download didn't finish.")
                 }
-                if (cancelled.contains(id)) throw Cancelled()
-                File(folder, VERIFIED).writeText("${model.id}\n")
-                progress.remove(id)
-                onProgress?.invoke(100)
-            } catch (_: Cancelled) {
-                progress.remove(id)
-            } catch (error: Exception) {
-                progress.remove(id)
-                if (!cancelled.contains(id)) fail(id, error.message ?: "The download didn't finish.")
+            } finally {
+                workers.remove(id, Thread.currentThread())
             }
         }
     }
