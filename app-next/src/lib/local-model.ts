@@ -1,10 +1,18 @@
 /**
- * The on-device transcription models Settings › Dictation offers: the Fluid Speech Pro files from
- * `litert-community/fluid-speech-pro`, their sizes and SHA-256 checksums, and which one this phone
- * should download. Import-free so the unit tier pins the choice without a phone.
+ * The on-device models Settings › Dictation offers: Fluid Speech Pro files from
+ * `litert-community/fluid-speech-pro` that transcribe a take, and the Smart cleanup model from
+ * `litert-community/Qwen3.5-0.8B` that tidies its words, with their sizes and SHA-256 checksums
+ * and which transcription set this phone should download. Import-free so the unit tier pins the
+ * choice without a phone.
  */
 
-export type LocalModelId = "full" | "lite"
+export type LocalModelId = "full" | "lite" | "smart"
+
+/** What a model is for: hearing the take, or cleaning up the words it heard. */
+export type LocalModelKind = "speech" | "cleanup"
+
+/** How a local take's words are tidied before they are typed. */
+export type CleanupMode = "normal" | "smart"
 
 export interface LocalModelFile {
   name: string
@@ -14,10 +22,13 @@ export interface LocalModelFile {
 
 export interface LocalModel {
   id: LocalModelId
+  kind: LocalModelKind
   title: string
-  /** What the phone runs it on, in the reader's words. */
+  /** What the phone runs it on, or what it does, in the reader's words; the picker prints it as the model's one static line. */
   detail: string
   sizeLabel: string
+  /** The Hugging Face repository the files download from. */
+  repo: string
   files: LocalModelFile[]
 }
 
@@ -47,28 +58,56 @@ export const ENCODER_F16_20S: LocalModelFile = {
   sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
 }
 
-/** The two model sets the Fluid Speech Pro repository ships, full for GPU/NPU and lite for CPU. */
+/** The Smart cleanup weights: Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+export const SMART_MODEL_FILE: LocalModelFile = {
+  name: "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+  bytes: 486_539_264,
+  sha256: "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+}
+
+const SPEECH_REPO = "litert-community/fluid-speech-pro"
+const SMART_REPO = "litert-community/Qwen3.5-0.8B"
+
+/** The speech model sets and the Smart cleanup model this phone can download. */
 export const LOCAL_MODELS: LocalModel[] = [
   {
     id: "full",
+    kind: "speech",
     title: "Fluid Speech Pro",
-    detail: "Full model for newer phones. Runs on the GPU or NPU.",
+    detail: "Slower, more accurate transcription",
     sizeLabel: "1.2 GB",
+    repo: SPEECH_REPO,
     files: [MEL_20S, ENCODER_F16_20S, DECODER, TOKENIZER],
   },
   {
     id: "lite",
+    kind: "speech",
     title: "Fluid Speech Pro Lite",
-    detail: "Lite model for older phones. Runs on the CPU.",
+    detail: "Faster, good for everyday use",
     sizeLabel: "0.7 GB",
+    repo: SPEECH_REPO,
     files: [MEL_20S, ENCODER_I8_20S, DECODER, TOKENIZER],
   },
+  {
+    id: "smart",
+    kind: "cleanup",
+    title: "Smart",
+    detail: "Cleans up filler words and punctuation.",
+    sizeLabel: "0.5 GB",
+    repo: SMART_REPO,
+    files: [SMART_MODEL_FILE],
+  },
 ]
+
+export const SMART_MODEL_ID: LocalModelId = "smart"
+
+/** The transcription models, in the order the picker lists them. */
+export const SPEECH_MODELS: LocalModel[] = LOCAL_MODELS.filter((one) => one.kind === "speech")
 
 /** Phones under 8 GB of RAM get the smaller CPU set, which needs far less memory to load. */
 export const LITE_UNDER_BYTES = 8 * 1024 ** 3
 
-export function recommendedModelId(totalMemoryBytes: number): LocalModelId {
+export function recommendedModelId(totalMemoryBytes: number): "full" | "lite" {
   return totalMemoryBytes > 0 && totalMemoryBytes < LITE_UNDER_BYTES ? "lite" : "full"
 }
 
@@ -92,20 +131,22 @@ export interface LocalModelStatus {
   error?: string
 }
 
-/** What the phone reports to the model card: this phone's pick, its recommendation and each state. */
+/** What the phone reports to the model card: this phone's pick, recommendation and each state. */
 export interface LocalModelsState {
-  recommended: LocalModelId
-  /** The model this phone has chosen, or null where none is chosen or its files are gone. */
-  selected: LocalModelId | null
+  recommended: "full" | "lite"
+  /** The transcription model this phone has chosen, or null where none is chosen. */
+  selected: "full" | "lite" | null
   models: LocalModelStatus[]
+  /** Whether a local take's words are tidied by the Smart model or typed as heard. */
+  cleanup: CleanupMode
 }
 
 export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) {
   return state?.models.find((one) => one.id === id)
 }
 
-/** The model the phone has chosen and that is downloaded; null until one is. */
-export function chosenModelId(state?: LocalModelsState): LocalModelId | null {
+/** The transcription model the phone has chosen and that is downloaded; null until one is. */
+export function chosenModelId(state?: LocalModelsState): string | null {
   const id = state?.selected
   if (!id) return null
   return statusOf(state, id)?.phase === "ready" ? id : null
@@ -116,20 +157,25 @@ export function selectableModel(state: LocalModelsState | undefined, id: LocalMo
   return statusOf(state, id)?.phase === "ready"
 }
 
-/** The one line under a model's name on the card: its size and what the set runs on. */
-export function cardDetail(model: LocalModel): string {
-  return `${model.sizeLabel} · ${model.detail}`
+/** Whether the Smart cleanup model is downloaded and can be turned on. */
+export function smartReady(state: LocalModelsState | undefined): boolean {
+  return selectableModel(state, SMART_MODEL_ID)
+}
+
+/** What tidies a local take right now: Smart only when it is chosen and its model is on disk. */
+export function chosenCleanup(state?: LocalModelsState): CleanupMode {
+  return state?.cleanup === "smart" && smartReady(state) ? "smart" : "normal"
+}
+
+/** What the Cleanup row reads: Smart when it runs, else Normal. */
+export function cleanupName(state?: LocalModelsState): string {
+  return chosenCleanup(state) === "smart" ? "Smart" : "Normal"
 }
 
 /**
- * The line under a model's name in the picker: its size, then “Recommended” for this phone's
- * set or the other set's one-line reason. The recommendation flips on older phones.
+ * The line under a model's name in the picker: its size, then its one static line — the same on
+ * every phone. The recommendation still exists on the phone, but no screen phrases it.
  */
-export function pickerDetail(model: LocalModel, recommended: boolean): string {
-  const line = recommended
-    ? "Recommended"
-    : model.id === "full"
-      ? "Pro model for newer phones"
-      : "Lite model for older phones"
-  return `${model.sizeLabel} · ${line}`
+export function pickerDetail(model: LocalModel): string {
+  return `${model.sizeLabel} · ${model.detail}`
 }

@@ -179,6 +179,7 @@ class BubbleService : Service() {
         removeMark()
         abandon("teardown", queued = true)
         Thread({ LocalSttEngine.close() }, "gots-bubble-stt-close").start()
+        Thread({ LocalSmartEngine.close() }, "gots-bubble-smart-close").start()
         uploads.shutdown()
         super.onDestroy()
     }
@@ -713,14 +714,20 @@ class BubbleService : Service() {
             give(current, BubbleText.HEARD_NOTHING, local = true)
             return
         }
+        val smart = BubbleConfig.localCleanup(this) == "smart" &&
+            LocalModelStore.isReady(this, LocalSttModels.SMART_ID)
+        val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
+        val tidied = cleaned != null && cleaned != heard
+        // Who heard the take for its History row: the phone, with the model that ran it; a Smart
+        // cleanup is named on the level, so the transcription model stays the provider/model.
         val answer = BubbleNet.Answer(
-            text = heard,
+            text = cleaned ?: heard,
             heard = heard,
             ms = ms,
-            level = null,
-            cleaned = false,
-            provider = null,
-            model = null,
+            level = if (tidied) "smart" else null,
+            cleaned = tidied,
+            provider = "Local",
+            model = LocalSttModels.model(LocalModelStore.selected(this))?.title,
         )
         val typed = land(answer)
         forget()

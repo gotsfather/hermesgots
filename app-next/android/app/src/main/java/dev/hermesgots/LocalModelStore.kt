@@ -44,17 +44,35 @@ object LocalModelStore {
 
     fun recommended(context: Context): String = LocalSttModels.recommendedId(totalMemoryBytes(context))
 
-    /** The model this phone has chosen and that is on disk; null until one is. */
+    /** The transcription model this phone has chosen and that is on disk; null until one is. */
     fun selected(context: Context): String? {
         val saved = BubbleConfig.localModel(context) ?: return null
         val model = LocalSttModels.model(saved) ?: return null
+        if (model.kind != "speech") return null
         return if (isReady(context, model.id)) model.id else null
     }
 
-    /** Chooses a model only once it is downloaded; false leaves the choice unchanged. */
+    /** Chooses a transcription model only once it is downloaded; false leaves the choice unchanged. */
     fun setSelected(context: Context, id: String): Boolean {
-        if (LocalSttModels.model(id) == null || !isReady(context, id)) return false
+        val model = LocalSttModels.model(id) ?: return false
+        if (model.kind != "speech" || !isReady(context, id)) return false
         BubbleConfig.setLocalModel(context, id)
+        return true
+    }
+
+    /** Whether local takes are tidied by the Smart model right now: chosen and on disk. */
+    fun cleanup(context: Context): String =
+        if (BubbleConfig.localCleanup(context) == "smart" && isReady(context, LocalSttModels.SMART_ID)) {
+            "smart"
+        } else {
+            "normal"
+        }
+
+    /** Turns Smart cleanup on or off; choosing Smart needs its downloaded model. */
+    fun setCleanup(context: Context, mode: String): Boolean {
+        if (mode != "normal" && mode != "smart") return false
+        if (mode == "smart" && !isReady(context, LocalSttModels.SMART_ID)) return false
+        BubbleConfig.setLocalCleanup(context, mode)
         return true
     }
 
@@ -85,6 +103,7 @@ object LocalModelStore {
             recommended = recommended,
             selected = selected,
             models = LocalSttModels.MODELS.map { status(context, it.id) },
+            cleanup = cleanup(context),
         )
     }
 
@@ -102,6 +121,9 @@ object LocalModelStore {
             failures.remove(id)
             dir(context, id).deleteRecursively()
             if (BubbleConfig.localModel(context) == id) BubbleConfig.clearLocalModel(context)
+            if (id == LocalSttModels.SMART_ID && BubbleConfig.localCleanup(context) == "smart") {
+                BubbleConfig.setLocalCleanup(context, "normal")
+            }
         }
     }
 
