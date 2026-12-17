@@ -65,6 +65,7 @@ The board's own measures and rules for this screen.
 - Header: the file's icon, its name and one line under it (size and who made it, or “Edited · not
   saved”), then Previous file, Next file and Close, each 44 px.
 - Buttons: 44 px, one line each.
+- Picture: fills the room above its details, at least half the screen's height, drawn whole.
 
 ### Where it opens
 

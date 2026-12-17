@@ -517,7 +517,8 @@ function Picture({
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
       <div
         className={cn(
-          "relative flex h-[clamp(200px,42dvh,520px)] shrink-0 rounded-[18px] bg-muted",
+          // The picture takes the room the details leave, and never less than half the screen.
+          "relative flex min-h-[clamp(240px,50dvh,640px)] flex-1 rounded-[18px] bg-muted",
           zoom ? "overflow-auto" : "items-center justify-center overflow-hidden",
         )}
         onDoubleClick={() => setZoomed(zoom ? undefined : file.key)}
@@ -536,7 +537,7 @@ function Picture({
             }
             className={cn(
               "select-none",
-              zoom ? "max-w-none" : "max-h-full max-w-full object-contain",
+              zoom ? "max-w-none" : "absolute inset-0 size-full object-contain",
             )}
             style={zoom ? { width: "200%" } : undefined}
           />
