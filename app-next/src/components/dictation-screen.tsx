@@ -9,13 +9,15 @@ import { useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
 import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
+import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
+import { localModel, type LocalModelId, type LocalModelsState } from "@/lib/local-model"
 import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
-export type DictationStart = "off" | "setup" | "on" | "pick"
+export type DictationStart = "off" | "setup" | "on" | "pick" | "local" | "models"
 
 const HERMES: Face = {
   hue: 150,
@@ -61,29 +63,108 @@ const HOSTS: BubblePickHost[] = [
   },
 ]
 
+const MODELS: LocalModelsState = {
+  recommended: "full",
+  selected: "full",
+  models: [
+    { id: "full", phase: "missing" },
+    { id: "lite", phase: "missing" },
+  ],
+}
+
+const READY: LocalModelsState = {
+  recommended: "full",
+  selected: "full",
+  models: [
+    { id: "full", phase: "ready" },
+    { id: "lite", phase: "missing" },
+  ],
+}
+
+const LITE: LocalModelsState = {
+  recommended: "lite",
+  selected: "lite",
+  models: [
+    { id: "full", phase: "missing" },
+    { id: "lite", phase: "ready" },
+  ],
+}
+
 const STATE: Record<
   DictationStart,
-  { state: BubbleState; asking: BubbleGrant | null; bot: string }
+  { state: BubbleState; asking: BubbleGrant | null; bot: string; models: LocalModelsState }
 > = {
   off: {
-    state: { enabled: false, microphone: true, overlay: false, accessibility: false },
+    state: {
+      enabled: false,
+      localTranscription: false,
+      microphone: true,
+      overlay: false,
+      accessibility: false,
+    },
     asking: null,
     bot: "Hermes",
+    models: MODELS,
   },
   setup: {
-    state: { enabled: false, microphone: true, overlay: true, accessibility: false },
+    state: {
+      enabled: false,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: false,
+    },
     asking: "accessibility",
     bot: "Hermes",
+    models: MODELS,
   },
   on: {
-    state: { enabled: true, microphone: true, overlay: true, accessibility: true },
+    state: {
+      enabled: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
     asking: null,
     bot: "Hermes",
+    models: READY,
   },
   pick: {
-    state: { enabled: true, microphone: true, overlay: true, accessibility: true },
+    state: {
+      enabled: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
     asking: null,
     bot: "Hermes",
+    models: READY,
+  },
+  local: {
+    state: {
+      enabled: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  models: {
+    state: {
+      enabled: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: LITE,
   },
 }
 
@@ -95,6 +176,20 @@ const FACES: Record<string, { name: string; face: Face }> = {
 const NOW = Date.now()
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+
+function readyModel(state: LocalModelsState, id: LocalModelId): LocalModelsState {
+  return {
+    ...state,
+    models: state.models.map((one) => (one.id === id ? { id, phase: "ready" } : one)),
+  }
+}
+
+function missingModel(state: LocalModelsState, id: LocalModelId): LocalModelsState {
+  return {
+    ...state,
+    models: state.models.map((one) => (one.id === id ? { id, phase: "missing" } : one)),
+  }
+}
 
 function history(
   id: string,
@@ -154,6 +249,8 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const [state, setState] = useState(seed.state)
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
+  const [modelPick, setModelPick] = useState(start === "models")
+  const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
   const groups = byDay(
@@ -177,11 +274,14 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <BubbleCard
             state={state}
             bot={FACES[bot]}
+            modelName={localModel(models.selected ?? models.recommended)?.title}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
               setAsking(null)
             }}
+            onLocalTranscription={(on) => setState((now) => ({ ...now, localTranscription: on }))}
+            onPickModel={() => setModelPick(true)}
             onGrant={(grant) => {
               if (asking !== grant) return
               const next = { ...state, [grant]: true } as BubbleState
@@ -195,7 +295,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
           <div className="mt-5 flex flex-col gap-5">
             {groups.map((group) => (
               <section key={group.key} className="flex flex-col gap-1.5">
-                <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">
+                <h3 className="px-5 text-[13px] font-semibold text-muted-foreground">
                   {group.label}
                 </h3>
                 <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
@@ -228,6 +328,20 @@ export function DictationScreen({ start }: { start: DictationStart }) {
               setPicking(false)
             }}
             onClose={() => setPicking(false)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {modelPick && (
+          <LocalModelSheet
+            state={models}
+            onPick={(id) => {
+              setModels({ ...models, selected: id })
+              setModelPick(false)
+            }}
+            onDownload={(id) => setModels(readyModel(models, id))}
+            onDelete={(id) => setModels(missingModel(models, id))}
+            onClose={() => setModelPick(false)}
           />
         )}
       </Presence>

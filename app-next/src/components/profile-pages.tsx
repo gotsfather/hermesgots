@@ -34,7 +34,7 @@ import { routineGroups } from "@/lib/routine-groups"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
 
-/** The page's own bar over its column: Back, and ⋯ for the bot. */
+/** The page's own bar over its column: Back, its title, and ⋯ for the bot. */
 export function ProfileFrame({
   name,
   back = "Chat",
@@ -46,7 +46,7 @@ export function ProfileFrame({
   name: string
   /** Where Back goes, for the wide bar's words. */
   back?: string
-  /** A page under the profile names itself under the bar. */
+  /** A page under the profile names itself in the bar. */
   title?: string
   onBack: () => void
   /** Opens the bot's … menu from its button. */
@@ -56,13 +56,22 @@ export function ProfileFrame({
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
-      <div className="flex min-h-14 items-center justify-between gap-2">
+      <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={back} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
+        )}
+        {title ? (
+          <h1
+            className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
+          >
+            {title}
+          </h1>
+        ) : (
+          <span className="flex-1" />
         )}
         {!onMore ? null : wide ? (
           <button
@@ -84,7 +93,6 @@ export function ProfileFrame({
           </FloatButton>
         )}
       </div>
-      {title && <h1 className="px-1 text-[26px] font-semibold">{title}</h1>}
       {children}
     </div>
   )

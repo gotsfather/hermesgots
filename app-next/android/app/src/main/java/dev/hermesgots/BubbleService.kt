@@ -60,6 +60,10 @@ class BubbleService : Service() {
     private var recorder: BubbleRecorder? = null
     private var net: BubbleNet? = null
 
+    /** Whether the current take is transcribed on the phone instead of uploaded. */
+    @Volatile private var local = false
+    private val localPieces = mutableListOf<Pair<ByteArray, Int>>()
+
     /**
      * What a take is doing, written from the upload thread as well as this one: the fields below are
      * the service's whole state, and a stale read decides whether the mark is on screen.
@@ -174,6 +178,7 @@ class BubbleService : Service() {
         hideBin()
         removeMark()
         abandon("teardown", queued = true)
+        Thread({ LocalSttEngine.close() }, "gots-bubble-stt-close").start()
         uploads.shutdown()
         super.onDestroy()
     }
@@ -531,7 +536,9 @@ class BubbleService : Service() {
     private fun start() {
         hideTip()
         ui.removeCallbacks(settle)
-        val chosen = BubbleConfig.bot(this) ?: return fail(BubbleText.NO_BOT)
+        val useLocal = BubbleConfig.localTranscription(this)
+        val chosen = BubbleConfig.bot(this)
+        if (!useLocal && chosen == null) return fail(BubbleText.NO_BOT)
         if (!GotsAccessibilityService.connected()) return fail(BubbleText.NO_TYPING)
         // Revoked between the switch and the tap: a foreground service of this type does not need it
         // to be running, and the recorder's own construction would throw.
@@ -540,18 +547,27 @@ class BubbleService : Service() {
         ) {
             return fail("Allow the microphone first.")
         }
-        val client = BubbleNet(chosen)
         val current = UUID.randomUUID().toString()
+        if (useLocal) {
+            LocalSttEngine.ready(this).onFailure { error ->
+                return fail(error.message ?: "Download the transcription model first.")
+            }
+        }
+        val client = chosen?.let { BubbleNet(it) }
+        local = useLocal
+        synchronized(localPieces) { localPieces.clear() }
         // A local model, loaded before the first Piece: on its own thread, because a slow loader must
         // not hold the Piece that is already on its way.
-        if (!chosen.cloud) Thread({ client.warm() }, "gots-bubble-warm").start()
+        if (!useLocal && client != null && chosen?.cloud == false) {
+            Thread({ client.warm() }, "gots-bubble-warm").start()
+        }
         net = client
         take = current
         failure = null
         holdUntil = 0
         pieces.set(0)
         val recorder = BubbleRecorder(
-            onPiece = { wav, ms -> cut(client, current, wav, ms) },
+            onPiece = { wav, ms -> cut(client, current, useLocal, wav, ms) },
             onLevel = { loudness -> ui.post { bubble?.level(loudness) } },
             onError = { message ->
                 // The recorder has stopped reading, so it has to be released like any other take's:
@@ -580,7 +596,15 @@ class BubbleService : Service() {
      * ever in hand: a host that takes half a minute per Piece would otherwise let a queue grow into
      * megabytes of audio nobody is waiting for.
      */
-    private fun cut(client: BubbleNet, take: String, wav: ByteArray, ms: Int) {
+    private fun cut(client: BubbleNet?, id: String, useLocal: Boolean, wav: ByteArray, ms: Int) {
+        if (useLocal) {
+            // A Piece flushed after a cancel or a new take belongs to no take: drop it.
+            if (this.take != id) return
+            synchronized(localPieces) { localPieces.add(wav to ms) }
+            pieces.incrementAndGet()
+            return
+        }
+        val sender = client ?: return
         if (!inFlight.tryAcquire()) {
             if (failure == null) failure = BubbleText.SLOW
             ui.post { if (phase == BubbleView.Face.Recording) stopTake() }
@@ -590,7 +614,7 @@ class BubbleService : Service() {
             try {
                 // Counted where it is accepted: a Piece the executor refused was never a Piece.
                 val index = pieces.getAndIncrement()
-                val problem = client.upload(take, index, ms, wav)
+                val problem = sender.upload(id, index, ms, wav)
                 if (problem != null && failure == null) failure = problem
             } finally {
                 inFlight.release()
@@ -606,20 +630,34 @@ class BubbleService : Service() {
     private fun stopTake() {
         val recorder = recorder ?: return
         val current = take ?: return
+        val takeLocal = local
         this.recorder = null
         phase = BubbleView.Face.Waiting
         render()
         Thread(
             {
                 runCatching { recorder.stop() }
-                enqueue { finish(current) }
+                enqueue { finish(current, takeLocal) }
             },
             "gots-bubble-stop",
         ).start()
     }
 
-    private fun finish(current: String) {
+    private fun finish(current: String, useLocal: Boolean) {
         ui.removeCallbacks(halt)
+        if (useLocal) {
+            val problem = when {
+                failure != null -> "Couldn't hear that: $failure"
+                pieces.get() <= 0 -> BubbleText.HEARD_NOTHING
+                else -> null
+            }
+            if (problem != null) {
+                give(current, problem, local = true)
+                return
+            }
+            finishLocal(current)
+            return
+        }
         val client = net
         val problem = when {
             client == null -> BubbleText.NO_BOT
@@ -645,6 +683,50 @@ class BubbleService : Service() {
         )
     }
 
+    /**
+     * A take heard on the phone: every Piece's audio runs through the local model in clean mode,
+     * and the words are typed as they are. Nothing goes to a host model for tidying.
+     */
+    private fun finishLocal(current: String) {
+        if (take != current) return
+        val audio = synchronized(localPieces) {
+            val copy = localPieces.toList()
+            localPieces.clear()
+            copy
+        }
+        val heard: String
+        val ms = audio.sumOf { it.second }
+        try {
+            val texts = ArrayList<String>()
+            for ((wav, _) in audio) {
+                if (take != current) return
+                val text = LocalSttEngine.transcribeWav(this, wav).text.trim()
+                if (text.isNotEmpty()) texts.add(text)
+            }
+            heard = texts.joinToString(" ")
+        } catch (error: Exception) {
+            if (take == current) give(current, "Local transcription failed: ${error.message ?: "unknown"}", local = true)
+            return
+        }
+        if (take != current) return
+        if (heard.isBlank()) {
+            give(current, BubbleText.HEARD_NOTHING, local = true)
+            return
+        }
+        val answer = BubbleNet.Answer(
+            text = heard,
+            heard = heard,
+            ms = ms,
+            level = null,
+            cleaned = false,
+            provider = null,
+            model = null,
+        )
+        val typed = land(answer)
+        forget()
+        if (typed) done()
+    }
+
     /** The coin's smile once the words are in the field, for a moment before the mark rests. */
     private fun done() {
         ui.post {
@@ -660,8 +742,8 @@ class BubbleService : Service() {
      * A take the Bubble gives back: dropped on the host so the bot is free for the next one, said on
      * the phone, and the mark reset. One epilogue, because the four ways a take fails all end here.
      */
-    private fun give(current: String, message: String) {
-        net?.cancel(current)
+    private fun give(current: String, message: String, local: Boolean = false) {
+        if (!local) net?.cancel(current)
         fail(message)
         forget()
     }
@@ -672,23 +754,26 @@ class BubbleService : Service() {
      *
      * The log is the app's record of what a bot heard, and a take heard from another app's field is
      * one of them. Nothing else can write that row: the app posts a row when a take lands in its own
-     * composer, which a Bubble take never touches.
+     * composer, which a Bubble take never touches. A botless local take types its words and leaves
+     * no log row.
      */
     private fun land(answer: BubbleNet.Answer): Boolean {
-        val client = net ?: return false
+        val client = net
         val id = UUID.randomUUID().toString()
         val landed = GotsAccessibilityService.live?.land(answer.text)
         if (landed?.landed == true) {
             // Nothing is said: the words are in the field, and the row is written behind them. On a
             // thread of its own, because a host slow to take the row must not hold the first Piece of
             // the next take — the upload queue is the take's, not the log's.
-            Thread(
-                { if (!client.record(id, answer)) keep(client.bot, id, answer) },
-                "gots-bubble-log",
-            ).start()
+            if (client != null) {
+                Thread(
+                    { if (!client.record(id, answer)) keep(client.bot, id, answer) },
+                    "gots-bubble-log",
+                ).start()
+            }
             return true
         }
-        keep(client.bot, id, answer)
+        if (client != null) keep(client.bot, id, answer)
         // The phone's own reason stays in the log; the toast says what the reader can act on.
         toast(BubbleText.NOT_TYPED)
         return false
@@ -731,18 +816,22 @@ class BubbleService : Service() {
         val dying = recorder
         val client = net
         val current = take
+        val wasLocal = local
         recorder = null
         take = null
+        local = false
+        synchronized(localPieces) { localPieces.clear() }
         if (dying == null && current == null) return
+        // A local take never reached the host, so there is nothing there to drop.
         if (queued) {
-            current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
+            if (!wasLocal) current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
             Thread({ dying?.stop() }, "gots-bubble-$label").start()
             return
         }
         Thread(
             {
                 runCatching { dying?.stop() }
-                current?.let { id -> client?.cancel(id) }
+                if (!wasLocal) current?.let { id -> client?.cancel(id) }
             },
             "gots-bubble-$label",
         ).start()
@@ -757,6 +846,8 @@ class BubbleService : Service() {
             val was = phase
             take = null
             failure = null
+            local = false
+            synchronized(localPieces) { localPieces.clear() }
             pieces.set(0)
             phase = BubbleView.Face.Idle
             if (was != BubbleView.Face.Idle) {

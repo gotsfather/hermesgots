@@ -224,7 +224,7 @@ export function DictationHistory() {
       {groups.length ? (
         groups.map((group) => (
           <section key={group.key} className="flex flex-col gap-1.5">
-            <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>
+            <h3 className="px-5 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>
             <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
               {group.rows.map(({ item }) => (
                 <button

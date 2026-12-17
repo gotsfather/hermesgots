@@ -40,10 +40,14 @@ export interface BubbleBotView {
 export interface BubbleCardProps {
   state: BubbleState
   bot?: BubbleBotView
+  /** The chosen local transcription model's title, shown on the Model row. */
+  modelName?: string
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
   onToggle: (on: boolean) => void
+  onLocalTranscription: (on: boolean) => void
+  onPickModel?: () => void
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
@@ -54,9 +58,12 @@ const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 export function BubbleCard({
   state,
   bot = FALLBACK_BOT,
+  modelName = "Fluid Speech Pro",
   asking = null,
   busy = false,
   onToggle,
+  onLocalTranscription,
+  onPickModel,
   onGrant,
   onNotNow,
   onPickBot,
@@ -105,6 +112,34 @@ export function BubbleCard({
           />
         </button>
       </div>
+
+      <div className="flex flex-col">
+        <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[15px]">Local Transcription</span>
+            <span className="text-[13px] leading-[1.4] text-muted-foreground">
+              Transcribe your recordings locally.
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.localTranscription}
+            aria-label="Local Transcription"
+            disabled={busy}
+            onClick={() => onLocalTranscription(!state.localTranscription)}
+            className={cn(
+              "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
+              state.localTranscription ? "bg-success-ink" : "bg-border",
+            )}
+          >
+            <span
+              aria-hidden
+              className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+              style={{ left: state.localTranscription ? 24 : 4 }}
+            />
+          </button>
+        </div>
 
       {!on && step && (
         <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
@@ -180,25 +215,44 @@ export function BubbleCard({
 
       {on && (
         <div className="flex flex-col border-t border-border">
-          <button
-            type="button"
-            aria-label={`Bot, ${bot.name}. Change bot`}
-            onClick={onPickBot}
-            className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
-          >
-            <BotCoin face={bot.face} label={bot.name} state="ready" size={32} still />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-[15px]">Bot</span>
-              <span className="text-[13px] text-muted-foreground">Hears your recordings</span>
-            </span>
-            <span className="text-[15px] text-muted-foreground">{bot.name}</span>
-            <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-          </button>
+          {state.localTranscription && (
+            <button
+              type="button"
+              aria-label={`Model, ${modelName}. Change model`}
+              onClick={onPickModel}
+              className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15px]">Model</span>
+                <span className="text-[13px] text-muted-foreground">
+                  Local model for transcription
+                </span>
+              </span>
+              <span className="text-[15px] text-muted-foreground">{modelName}</span>
+              <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+            </button>
+          )}
+          {!state.localTranscription && (
+            <button
+              type="button"
+              aria-label={`Bot, ${bot.name}. Change bot`}
+              onClick={onPickBot}
+              className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15px]">Bot</span>
+                <span className="text-[13px] text-muted-foreground">Hears your recordings</span>
+              </span>
+              <span className="text-[15px] text-muted-foreground">{bot.name}</span>
+              <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+            </button>
+          )}
           <span className="border-t border-border pt-2.5 text-[13px] leading-[1.45] text-muted-foreground">
             Works with Gots closed. To turn it off, drag it to the bottom or use the notification.
           </span>
         </div>
       )}
+      </div>
     </div>
   )
 }
