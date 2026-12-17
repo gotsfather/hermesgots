@@ -75,6 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Tabs: one 48 px pill with three labelled 15 px choices and a sliding white thumb.
 - Rows at least 60 px in 20 px cards, 36 px icon tiles, 16 px titles and 13 px purposes.
 - Scrolled down, the top bar shows the bot’s 32 px face and name between Back and ⋯.
+- A page under the profile puts its 26 px heading in the top bar beside Back.
 
 ### What moved where
 
