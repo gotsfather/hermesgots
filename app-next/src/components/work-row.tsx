@@ -96,6 +96,12 @@ export function WorkRow({
   }, [folding])
   const [earlier, setEarlier] = useState(false)
   const n = all.length
+  // While the panel folds, its steps stay as they were, so nothing joins or leaves the list mid-fold.
+  const hiddenNow = !done && !earlier && n > LATEST ? n - LATEST : 0
+  const [frozenHidden, setFrozenHidden] = useState(hiddenNow)
+  // A render that closes the panel has not frozen the value yet: keep the one the open row showed.
+  if (!folding && wasOpen === open && frozenHidden !== hiddenNow) setFrozenHidden(hiddenNow)
+  const hidden = folding ? frozenHidden : hiddenNow
   const latest = all.at(-1)
   // At work, name the call still running in the continuous; a later call in a batch may have ended
   // first, and its past-tense words must not stand in for the call at work.
@@ -105,7 +111,6 @@ export function WorkRow({
     : !done
       ? (atWork?.t ?? (latest?.kind === "thought" ? "Thinking…" : (latest?.t ?? "Starting")))
       : sub
-  const hidden = !done && !earlier && n > LATEST ? n - LATEST : 0
   return (
     <div className="flex flex-col">
       <button

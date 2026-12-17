@@ -249,3 +249,58 @@ test("reduced motion removes a folding work row's steps at once", async () => {
     else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
   }
 })
+
+const six: Step[] = Array.from({ length: 6 }, (_, i) => ({
+  kind: "thought",
+  t: `Thought number ${i + 1}.`,
+}))
+
+test("a long working row keeps its earlier steps hidden while it folds", async () => {
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<WorkRow title="Thinking…" steps={six} />))
+    await settle()
+    assert.match(container.textContent ?? "", /Show 2 earlier steps/)
+    assert.doesNotMatch(container.textContent ?? "", /Thought number 1\./)
+    await act(async () =>
+      root.render(<WorkRow title="Worked for 2s" sub="6 steps" steps={six} done />),
+    )
+    assert.match(
+      container.textContent ?? "",
+      /Show 2 earlier steps/,
+      "the hidden steps stay hidden while the panel folds",
+    )
+    assert.doesNotMatch(container.textContent ?? "", /Thought number 1\./)
+    await leave()
+    assert.doesNotMatch(container.textContent ?? "", /Thought number 5\./)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+test("a done row closing keeps all its steps until the fold ends", async () => {
+  await drawn(
+    <WorkRow title="Worked for 9s" sub="6 steps" steps={six} done defaultOpen />,
+    async (container) => {
+      const button = container.querySelector("button[aria-expanded]") as HTMLButtonElement
+      assert.match(container.textContent ?? "", /Thought number 1\./)
+      assert.doesNotMatch(container.textContent ?? "", /Show .* earlier steps/)
+      await click(button)
+      assert.match(
+        container.textContent ?? "",
+        /Thought number 1\./,
+        "the steps stay while the panel folds",
+      )
+      assert.doesNotMatch(
+        container.textContent ?? "",
+        /Show .* earlier steps/,
+        "no earlier-steps control joins the fold",
+      )
+      await leave()
+      assert.doesNotMatch(container.textContent ?? "", /Thought number 1\./)
+    },
+  )
+})
