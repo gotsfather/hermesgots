@@ -22,7 +22,7 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { Segmented } from "./segmented"
-import { CountBadge, StatusDot } from "./status-marks"
+import { CountBadge } from "./status-marks"
 import {
   DONE_SHOWN,
   KIND_ICON,
@@ -66,9 +66,6 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
           size={44}
           members={superAgent ? THREE : undefined}
         />
-        {!superAgent && (
-          <StatusDot presence={bot.presence} size={10} className="absolute right-0 bottom-0" />
-        )}
         <CountBadge count={others} className="absolute -top-1 -right-1.5" />
       </span>
       <span className="min-w-0 flex-1">

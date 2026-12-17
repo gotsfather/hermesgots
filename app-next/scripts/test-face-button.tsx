@@ -1,6 +1,7 @@
 /**
- * The header face: 1.25× the old 48 px coin in a 56 px button, with its hold ring and status dot
- * scaled to match. In the phone header the menu and search keep their place as the face grows.
+ * The header face: 1.25× the old 48 px coin in a 56 px button, with its hold ring scaled to match.
+ * No status dot sits over the coin; the coin's own boundary carries its state. In the phone header
+ * the menu and search keep their place as the face grows.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -13,7 +14,7 @@ import { mount } from "./component-kit"
 
 const hermes = BOTS[0]
 
-test("the header face is 1.25 times larger, with its ring and status dot", async () => {
+test("the header face is 1.25 times larger, with its ring and no overlay dot", async () => {
   await mount(<FaceButton bot={hermes} others={0} />, async () => {
     const button = document.querySelector('button[aria-haspopup="dialog"]')
     assert.ok(button?.classList.contains("size-[70px]"), "70 px button, 1.25 × 56")
@@ -26,12 +27,10 @@ test("the header face is 1.25 times larger, with its ring and status dot", async
     assert.equal(ring?.style.width, "75px")
     assert.equal(ring?.style.height, "75px")
     assert.ok(ring?.classList.contains("-inset-[2.5px]"), "2.5 px outside the larger button")
-    const dot = [...(button?.querySelectorAll("span") ?? [])].find(
-      (span) => span.style.width === "15px",
+    const dots = [...(button?.querySelectorAll("span") ?? [])].filter(
+      (span) => span.classList.contains("rounded-full") && span.style.width !== "",
     )
-    assert.ok(dot, "15 px status dot")
-    assert.ok(dot?.classList.contains("right-[2.5px]"), "on the larger face's rim")
-    assert.ok(dot?.classList.contains("bottom-[2.5px]"), "on the larger face's rim")
+    assert.equal(dots.length, 0, "no status dot over the coin")
   })
 })
 

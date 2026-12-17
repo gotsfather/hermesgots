@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
+import { faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { StatusDot } from "./status-marks"
 
@@ -99,7 +99,7 @@ export function ProfileTop({
       )}
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <StatusDot presence={bot.presence} size={8} className="ring-0" />
-        {bot.host} · {bot.presence === "offline" ? "Offline" : PRESENCE_WORDS[bot.presence]}
+        {bot.host}
       </p>
     </div>
   )

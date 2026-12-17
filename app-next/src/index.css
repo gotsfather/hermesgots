@@ -411,7 +411,8 @@
 .bc-needs .bc-body {
   animation: bc-nod 2.8s ease-in-out infinite;
 }
-.bc-needs .bc-ring {
+.bc-needs .bc-ring,
+.bc-failed .bc-ring {
   animation: bc-pulse 2.8s ease-in-out infinite;
 }
 .bc-done .bc-body {
