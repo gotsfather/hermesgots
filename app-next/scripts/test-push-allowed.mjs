@@ -318,3 +318,11 @@ test("the app's own list is saved only where the transport has no channels", () 
   assert.match(set, /syncNtfy\(\)/, "and ntfy's with its topic, since the sender is its only switch")
   assert.doesNotMatch(set, /syncCategories/, "and the phone's registration is never its business")
 })
+
+test("the new app clears the old app's notification character", () => {
+  const sync = body("syncMutes")
+  assert.ok(sync, "syncMutes is in push.ts")
+  assert.doesNotMatch(sync, /bot\.botId/, "it does not send the old app's character")
+  assert.match(sync, /setPushMuted\(bot, muted\)/)
+  assert.match(read("push-routes.ts"), /bot:\s*null/, "the mute write clears the stored character")
+})

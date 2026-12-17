@@ -42,9 +42,9 @@ export function unregisterPush(host: HostConnection, endpoint: string) {
   return write(host, "/push/remove", { endpoint })
 }
 
-/** Mutes the bot's pushes, and says which character it is so they show its picture. */
-export function setPushMuted(host: HostConnection, muted: boolean, bot?: string) {
-  return write(host, "/push/mute", { muted, bot })
+/** Mutes the bot's pushes, and clears the old app's character so they wear this app's Face mark. */
+export function setPushMuted(host: HostConnection, muted: boolean) {
+  return write(host, "/push/mute", { muted, bot: null })
 }
 
 /**
