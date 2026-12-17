@@ -14,6 +14,7 @@ PROMPT = (
     ROOT / "app-next" / "android" / "app" / "src" / "main" / "res" / "raw" / "smart_cleanup_prompt.txt"
 )
 FIXTURES = HERE / "fixtures.json"
+EVAL = HERE / "eval.json"
 MODEL_NAME = "Qwen3.5-0.8B_mixed48_h1024.litertlm"
 MODEL_URL = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" + MODEL_NAME
 DEFAULT_MODEL = Path.home() / ".cache" / "gots-smart-cleanup" / MODEL_NAME

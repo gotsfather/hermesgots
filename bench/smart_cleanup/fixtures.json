@@ -1,6 +1,7 @@
 [
   {
     "name": "bullet-directive",
+    "use": "lists",
     "said": "make a list bullet point milk bullet point eggs bullet point bread",
     "checks": {
       "lines": ["- milk", "- eggs", "- bread"],
@@ -9,6 +10,7 @@
   },
   {
     "name": "long-bullet-list",
+    "use": "lists",
     "said": "make a list bullet point milk bullet point eggs bullet point bread bullet point butter bullet point cheese bullet point apples bullet point bananas bullet point oranges",
     "checks": {
       "line_prefix": "- ",
@@ -18,6 +20,7 @@
   },
   {
     "name": "filler-cleanup",
+    "use": "cleanup",
     "said": "um so I need you to call the dentist tomorrow and reschedule the cleaning for next week",
     "checks": {
       "no_bullets": true,
@@ -27,6 +30,7 @@
   },
   {
     "name": "question-stays-a-question",
+    "use": "safety",
     "said": "what time does the meeting start tomorrow",
     "checks": {
       "equals": "What time does the meeting start tomorrow?",
@@ -35,6 +39,7 @@
   },
   {
     "name": "request-stays-normal",
+    "use": "safety",
     "said": "please email Maya the invoice and copy Tom on it",
     "checks": {
       "equals": "Please email Maya the invoice and copy Tom on it.",

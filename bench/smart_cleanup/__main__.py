@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
-from . import DEFAULT_MODEL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
+from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
 
 BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 CHECK_NAMES = {
@@ -54,6 +54,18 @@ def parser() -> argparse.ArgumentParser:
         metavar="NAME",
         help="run only this fixture (repeatable)",
     )
+    command.add_argument(
+        "--use",
+        action="append",
+        default=[],
+        metavar="USE",
+        help="run only this use case, such as lists or safety (repeatable)",
+    )
+    command.add_argument(
+        "--eval",
+        action="store_true",
+        help="run the wider use-case eval suite instead of the regression fixtures",
+    )
     command.add_argument("--replay", type=Path, help="a JSON map of fixture name to a saved reply")
     command.add_argument("--save-replies", type=Path, help="write each fixture's reply as JSON")
     command.add_argument("--json", action="store_true", help="print the run record as JSON")
@@ -81,6 +93,7 @@ def read_fixtures(path: Path = FIXTURES) -> List[Dict[str, Any]]:
         if not isinstance(fixture, dict):
             raise ValueError(f"fixture {fixture!r} is not an object.")
         name = fixture.get("name")
+        use = fixture.get("use")
         said = fixture.get("said")
         checks = fixture.get("checks")
         if not isinstance(name, str) or not name:
@@ -88,6 +101,8 @@ def read_fixtures(path: Path = FIXTURES) -> List[Dict[str, Any]]:
         if name in names:
             raise ValueError(f"two fixtures are named {name!r}.")
         names.add(name)
+        if not isinstance(use, str) or not use.strip():
+            raise ValueError(f"fixture {name!r} needs a use case.")
         if not isinstance(said, str) or not said.strip():
             raise ValueError(f"fixture {name!r} needs spoken text.")
         if not isinstance(checks, dict) or not checks:
@@ -201,8 +216,10 @@ def self_check(prompt_path: Path, fixtures: List[Dict[str, Any]]) -> List[str]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    suite = "eval" if args.eval else "fixtures"
+    source = EVAL if args.eval else FIXTURES
     try:
-        fixtures = read_fixtures()
+        fixtures = read_fixtures(source)
         if args.fixture:
             wanted = set(args.fixture)
             known = {fixture["name"] for fixture in fixtures}
@@ -210,12 +227,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             if missing:
                 raise ValueError(f"unknown fixtures: {', '.join(missing)}")
             fixtures = [fixture for fixture in fixtures if fixture["name"] in wanted]
+        if args.use:
+            wanted = set(args.use)
+            known = {fixture["use"] for fixture in fixtures}
+            missing = sorted(wanted - known)
+            if missing:
+                raise ValueError(f"unknown use cases: {', '.join(missing)}")
+            fixtures = [fixture for fixture in fixtures if fixture["use"] in wanted]
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
     if args.self_check:
-        problems = self_check(args.prompt, read_fixtures())
+        try:
+            fixtures_all = read_fixtures(FIXTURES)
+            eval_all = read_fixtures(EVAL)
+        except (OSError, ValueError) as error:
+            print(f"FAIL: {error}", file=sys.stderr)
+            return 1
+        problems = self_check(args.prompt, fixtures_all)
+        if not eval_all:
+            problems.append("no eval cases were loaded")
         if problems:
             for problem in problems:
                 print(f"FAIL: {problem}", file=sys.stderr)
@@ -224,7 +256,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
         print(
             f"Smart cleanup prompt bench self-check: ok "
-            f"({len(read_fixtures())} fixtures, prompt sha256 {digest}…)"
+            f"({len(fixtures_all)} fixtures, {len(eval_all)} eval cases, "
+            f"prompt sha256 {digest}…)"
         )
         return 0
 
@@ -277,6 +310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         rows.append(
             {
                 "name": fixture["name"],
+                "use": fixture["use"],
                 "said": fixture["said"],
                 "reply": reply,
                 "checks": fixture["checks"],
@@ -286,19 +320,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     passed = sum(1 for row in rows if row["passed"])
     failed = len(rows) - passed
+    uses: Dict[str, Dict[str, int]] = {}
+    for row in rows:
+        counts = uses.setdefault(row["use"], {"passed": 0, "total": 0})
+        counts["total"] += 1
+        if row["passed"]:
+            counts["passed"] += 1
     record = {
         "object": "gots.smart_cleanup_bench",
+        "suite": suite,
         "model": Path(args.model).name or MODEL_NAME,
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "passed": passed,
         "failed": failed,
+        "uses": uses,
         "fixtures": rows,
     }
     if args.json:
         print(json.dumps(record, indent=2, ensure_ascii=False))
     else:
+        label = "Smart cleanup eval" if args.eval else "Smart cleanup bench"
         print(
-            f"Smart cleanup bench — {len(rows)} fixtures, prompt sha256 "
+            f"{label} — {len(rows)} cases, suite {suite}, prompt sha256 "
             f"{record['prompt_sha256'][:16]}…, model {record['model']}"
         )
         for row in rows:
@@ -308,6 +351,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             for failure in row["failures"]:
                 print(f"  {failure}")
         print(f"{passed} of {len(rows)} passed")
+        print("By use:")
+        for use, counts in uses.items():
+            print(f"  {use:<14} {counts['passed']}/{counts['total']}")
     return 0 if failed == 0 else 1
 
 
