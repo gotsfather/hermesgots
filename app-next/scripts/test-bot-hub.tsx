@@ -877,7 +877,7 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
         )
         await click(find('button[aria-label="Project: Gots"]'))
         await settle()
-        const sheet = find('[role="dialog"][aria-label="Start a code session"]')
+        const sheet = find('[role="dialog"][aria-label="Select Project"]')
         assert.ok(sheet, "the project picker opens")
         const website = [...sheet!.querySelectorAll("button")].find(
           (b) => b.textContent?.trim() === "Website",
@@ -917,6 +917,16 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
           wrote.some((w) => w.url.endsWith("/workspace")),
           "and asks the plugin for its worktree",
         )
+        await click(find('button[aria-label="Back to threads"]'))
+        await settle()
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
+        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
+        assert.ok(
+          find('textarea[aria-label="Start a new thread with Hermes"]'),
+          "and the thread box is back",
+        )
+        assert.equal(targetHidden(), true, "with no project chip hanging off it")
       },
     )
   } finally {
@@ -924,6 +934,66 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
     await db.conversations.clear()
     await db.profiles.clear()
     localStorage.clear()
+  }
+})
+
+test("the Threads box opens on Thread again after leaving the list", async () => {
+  const realFetch = globalThis.fetch
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) return new Response(JSON.stringify({ ok: true }))
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-leave.invalid/v1" },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const radios = () => [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ]
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session is picked")
+        await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+        await settle()
+        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+        await settle()
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
+        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
   }
 })
 

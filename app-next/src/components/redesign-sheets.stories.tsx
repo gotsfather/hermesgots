@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ArchiveIcon, PinIcon, Trash2Icon } from "lucide-react"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 import { OptionsMenu } from "./options-menu"
 import { DeviceProvider } from "./responsive"
-import { MessageActions, PlusSheet, SheetRow } from "./sheets"
+import { MessageActions, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 
 const meta = {
   title: "Redesign/Molecules/Sheets",
@@ -53,6 +53,43 @@ function PlusBesideDemo() {
         </button>
       </div>
       <PlusSheet botName="Hermes" anchor={anchor} />
+    </DeviceProvider>
+  )
+}
+/** On a tablet or desktop the project picker drops from its button, rising above it near the foot. */
+export const ProjectPicker: Story = {
+  name: "Project picker, desktop",
+  render: () => <ProjectPickerDemo />,
+}
+function ProjectPickerDemo() {
+  const anchor = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(true)
+  return (
+    <DeviceProvider device="desktop">
+      <div className="flex h-full items-end p-4">
+        <button
+          ref={anchor}
+          type="button"
+          aria-label="Add a photo, file or skill"
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex size-11 items-center justify-center rounded-full bg-muted text-xl"
+        >
+          +
+        </button>
+      </div>
+      {open && (
+        <ProjectSheet
+          anchor={anchor}
+          projects={[
+            { id: "gots", name: "Gots" },
+            { id: "site", name: "Website" },
+            { id: "homelab", name: "Homelab" },
+          ]}
+          onPick={() => setOpen(false)}
+          onProjects={() => setOpen(false)}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </DeviceProvider>
   )
 }
