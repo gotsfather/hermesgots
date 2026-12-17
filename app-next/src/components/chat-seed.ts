@@ -44,6 +44,7 @@ export type ChatStart =
   | "approval"
   | "question"
   | "asked"
+  | "askedwork"
   | "busytype"
   | "plus"
   | "failed"
@@ -392,6 +393,53 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             ],
           },
           { k: "asked", model: receipt },
+          {
+            k: "bot",
+            t: "Done. It’s saved on the host now, so every device opens the drawer the same way.",
+          },
+        ],
+        made: "1 file",
+      }
+    case "askedwork":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Make the drawer remember if it was open when I come back." },
+          {
+            k: "work",
+            title: "Worked for 1m 40s",
+            sub: "3 steps · 1 file changed",
+            added: 12,
+            removed: 3,
+            done: true,
+            steps: [
+              { kind: "read", t: "Read drawer.tsx", input: "src/components/drawer.tsx" },
+              {
+                kind: "edit",
+                t: "Edited drawer.tsx",
+                input: "src/components/drawer.tsx",
+                added: 12,
+                removed: 3,
+              },
+              { kind: "other", t: "Used a tool", input: "clarify" },
+            ],
+          },
+          { k: "asked", model: receipt },
+          {
+            k: "work",
+            title: "Ran a command",
+            sub: "1 step",
+            done: true,
+            steps: [
+              {
+                kind: "command",
+                t: "Ran a command",
+                input: "pnpm test",
+                output: ["48 tests passed"],
+                exit: 0,
+              },
+            ],
+          },
           {
             k: "bot",
             t: "Done. It’s saved on the host now, so every device opens the drawer the same way.",

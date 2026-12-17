@@ -49,6 +49,8 @@ unlike its line here fails the tests.
   Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
 - **Answered question** · `asked` · New in the app
   A clarify call is answered: its card shows the question, every choice, the pick and any own words.
+- **Question between work rows** · `askedwork` · New in the app
+  The receipt card stands where its call was: the work before it stays above, and the work the answer set off draws below in its own block.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today

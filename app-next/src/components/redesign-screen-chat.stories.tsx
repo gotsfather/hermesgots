@@ -106,6 +106,16 @@ export const Asked: Story = {
   ),
 }
 
+export const AskedWork: Story = {
+  name: "Question between work rows",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="askedwork" />
+    </Screen>
+  ),
+}
+
 export const Busytype: Story = {
   name: "Talking while it works",
   tags: ["works-today"],
