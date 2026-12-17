@@ -60,6 +60,10 @@ class BubbleService : Service() {
     private var recorder: BubbleRecorder? = null
     private var net: BubbleNet? = null
 
+    /** Whether the current take is transcribed on the phone instead of uploaded. */
+    @Volatile private var local = false
+    private val localPieces = mutableListOf<Pair<ByteArray, Int>>()
+
     /**
      * What a take is doing, written from the upload thread as well as this one: the fields below are
      * the service's whole state, and a stale read decides whether the mark is on screen.
@@ -174,6 +178,7 @@ class BubbleService : Service() {
         hideBin()
         removeMark()
         abandon("teardown", queued = true)
+        LocalSttEngine.close()
         uploads.shutdown()
         super.onDestroy()
     }
@@ -542,9 +547,17 @@ class BubbleService : Service() {
         }
         val client = BubbleNet(chosen)
         val current = UUID.randomUUID().toString()
+        val useLocal = BubbleConfig.localTranscription(this)
+        if (useLocal) {
+            LocalSttEngine.ready(this).onFailure { error ->
+                return fail(error.message ?: "Download the transcription model first.")
+            }
+        }
+        local = useLocal
+        synchronized(localPieces) { localPieces.clear() }
         // A local model, loaded before the first Piece: on its own thread, because a slow loader must
         // not hold the Piece that is already on its way.
-        if (!chosen.cloud) Thread({ client.warm() }, "gots-bubble-warm").start()
+        if (!useLocal && !chosen.cloud) Thread({ client.warm() }, "gots-bubble-warm").start()
         net = client
         take = current
         failure = null
@@ -581,6 +594,11 @@ class BubbleService : Service() {
      * megabytes of audio nobody is waiting for.
      */
     private fun cut(client: BubbleNet, take: String, wav: ByteArray, ms: Int) {
+        if (local) {
+            synchronized(localPieces) { localPieces.add(wav to ms) }
+            pieces.incrementAndGet()
+            return
+        }
         if (!inFlight.tryAcquire()) {
             if (failure == null) failure = BubbleText.SLOW
             ui.post { if (phase == BubbleView.Face.Recording) stopTake() }
@@ -631,7 +649,49 @@ class BubbleService : Service() {
             give(current, problem ?: BubbleText.NO_BOT)
             return
         }
+        if (local) {
+            finishLocal(current, client)
+            return
+        }
         client.confirm(current, pieces.get()).fold(
+            { answer ->
+                if (answer.text.isBlank()) {
+                    give(current, BubbleText.HEARD_NOTHING)
+                } else {
+                    val typed = land(answer)
+                    forget()
+                    if (typed) done()
+                }
+            },
+            { give(current, it.message ?: "The host didn't answer.") },
+        )
+    }
+
+    /**
+     * A take heard on the phone: every Piece's audio runs through the local model, and only the
+     * words reach the bot's host, which cleans them up at its Cleanup level.
+     */
+    private fun finishLocal(current: String, client: BubbleNet) {
+        val audio = synchronized(localPieces) {
+            val copy = localPieces.toList()
+            localPieces.clear()
+            copy
+        }
+        val heard: String
+        val ms: Int
+        try {
+            val texts = audio.map { (wav, _) -> LocalSttEngine.transcribeWav(this, wav).text.trim() }
+            heard = texts.filter { it.isNotEmpty() }.joinToString(" ")
+            ms = audio.sumOf { it.second }
+        } catch (error: Exception) {
+            give(current, "Local transcription failed: ${error.message ?: "unknown"}")
+            return
+        }
+        if (heard.isBlank()) {
+            give(current, BubbleText.HEARD_NOTHING)
+            return
+        }
+        client.cleanup(heard, ms).fold(
             { answer ->
                 if (answer.text.isBlank()) {
                     give(current, BubbleText.HEARD_NOTHING)
@@ -733,6 +793,8 @@ class BubbleService : Service() {
         val current = take
         recorder = null
         take = null
+        local = false
+        synchronized(localPieces) { localPieces.clear() }
         if (dying == null && current == null) return
         if (queued) {
             current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
@@ -757,6 +819,8 @@ class BubbleService : Service() {
             val was = phase
             take = null
             failure = null
+            local = false
+            synchronized(localPieces) { localPieces.clear() }
             pieces.set(0)
             phase = BubbleView.Face.Idle
             if (was != BubbleView.Face.Idle) {
