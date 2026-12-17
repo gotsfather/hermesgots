@@ -673,11 +673,6 @@ export function WorkList({
       <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
         {prs.length > 0 && (
         <WorkGroup name={heading.name} note={heading.note}>
-          {prList.map((pr) => (
-            <li key={`${pr.repo}#${pr.number}`}>
-              <PrRow pr={pr} onOpen={onOpenPr} />
-            </li>
-          ))}
           {folded.length > 0 && (
             <li>
               <button
@@ -697,6 +692,11 @@ export function WorkList({
               </button>
             </li>
           )}
+          {prList.map((pr) => (
+            <li key={`${pr.repo}#${pr.number}`}>
+              <PrRow pr={pr} onOpen={onOpenPr} />
+            </li>
+          ))}
           {closedOpen &&
             folded.map((pr) => (
               <li key={`${pr.repo}#${pr.number}`}>

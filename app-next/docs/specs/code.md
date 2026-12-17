@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded when a live one sits beside them, steps with done ones folded, changed files by name with a format icon, sub-agents and Library.
+  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded, changed files by name with a format icon, sub-agents and Library.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone

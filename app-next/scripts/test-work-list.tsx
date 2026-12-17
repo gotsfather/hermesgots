@@ -104,6 +104,12 @@ test("the work list folds done steps, finished pull requests and lists changed f
         b.textContent?.includes("closed earlier"),
       )
       assert.equal(fold?.getAttribute("aria-expanded"), "false")
+      assert.equal(
+        document.querySelector('section[aria-label="Pull requests"] li')?.querySelector("button")
+          ?.textContent,
+        "2 closed earlier",
+        "the fold sits under the heading, above the live rows",
+      )
       await click(fold ?? null)
       assert.equal(fold?.getAttribute("aria-expanded"), "true")
       assert.match(text('section[aria-label="Pull requests"]'), /#209 Drawer spring/)
