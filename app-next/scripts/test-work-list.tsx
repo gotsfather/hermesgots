@@ -212,6 +212,10 @@ test("Library files cap at eight rows while the heading counts all of them", asy
 
 test("every step row shares the same horizontal padding so its icon lines up", async () => {
   await mount(<WorkList steps={STEPS} />, async () => {
+    assert.ok(
+      find('section[aria-label="Steps"] ul')?.classList.contains("gap-0.5"),
+      "rows stack 2px apart so a hovered row and the running step never meet",
+    )
     const rows = [
       ...document.querySelectorAll(
         'section[aria-label="Steps"] li > button, section[aria-label="Steps"] li > span',

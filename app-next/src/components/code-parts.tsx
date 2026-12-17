@@ -474,7 +474,8 @@ export function WorkGroup({
           </span>
         )}
       </h3>
-      <ul className="flex flex-col">{children}</ul>
+      {/* 2px apart so two shaded rows — a hovered row and the running step beside it — never meet. */}
+      <ul className="flex flex-col gap-0.5">{children}</ul>
     </section>
   )
 }
