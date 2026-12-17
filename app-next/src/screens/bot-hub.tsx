@@ -821,7 +821,7 @@ function BotHubFor({
           ) : codeSession.on ? (
             chat.dockWith({
               edge: codeSession.edge,
-              tools: codeSession.tools,
+              mode: codeSession.mode,
               slot: codeSession.slot,
               steps: false,
             })
@@ -928,7 +928,10 @@ function BotHubFor({
               />
             )}
           </Presence>
-          <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
+          <Presence>
+            {(page === "chat" || opens !== undefined) &&
+              chat.sheetWith({ mode: codeSession.mode })}
+          </Presence>
           {page === "threads" && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}

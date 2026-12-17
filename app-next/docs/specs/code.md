@@ -81,7 +81,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
-- The box: mode, the pull request pill, and Send, which turns into Stop while it works. The mode pill sits clear of + and the words; when the words outgrow the row they move to the line above, leaving the gap between the mode pill and Send empty.
+- The box: + with the session's mode badge, the pull request pill, and Send, which turns into Stop while it works. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, with room above and below it; when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
 - Beside it: Steps, Changes, Sub-agents, Pull request and Made. Until the session has any of them, nothing is drawn beside it: no stand-in while it loads.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.

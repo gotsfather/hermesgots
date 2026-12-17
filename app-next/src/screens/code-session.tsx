@@ -17,14 +17,7 @@ import {
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
-import {
-  ModePill,
-  PrPill,
-  SlotCard,
-  WorkAside,
-  WorkSection,
-  type WorkRow,
-} from "@/components/code-parts"
+import { PrPill, SlotCard, WorkAside, WorkSection, type WorkRow } from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -51,11 +44,11 @@ import {
 import {
   MODE_WORDS,
   changesOf,
-  nextMode,
   planApprovalMessage,
   prLine,
   sessionPr,
   shortPath,
+  type ModeControl,
   type SessionClose,
   type SessionMode,
 } from "@/lib/session-work"
@@ -66,9 +59,6 @@ import { cn } from "@/lib/utils"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
 import { usePreviewer } from "@/screens/use-previewer"
-
-/** The design's names for the plugin's modes. */
-const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const
 
 export interface CodeSessionOptions {
   /** The session's chat, once it has one. */
@@ -87,8 +77,8 @@ export interface CodeSessionPlace {
   /** The work beside the thread on a tablet or desktop. */
   aside: ReactNode
   edge: ReactNode
-  /** Inside the box beside +: the session's mode. */
-  tools: ReactNode
+  /** The session's mode, for + badge and + menu switch; absent once resolved. */
+  mode?: ModeControl
   slot: ReactNode
   over: ReactNode
 }
@@ -144,6 +134,8 @@ export function useCodeSession(
   const [sheet, setSheet] = useState<"" | "work" | "finish">("")
   const [file, setFile] = useState("")
   const [busy, setBusy] = useState(false)
+  /** While a mode change is on its way to the host, so the + menu can spin and refuse taps. */
+  const [savingMode, setSavingMode] = useState(false)
   /** The plan set aside with Keep planning, by its file, so a new plan asks again. */
   const [keptPlanning, setKeptPlanning] = useState<string>()
 
@@ -223,7 +215,7 @@ export function useCodeSession(
         </WorkAside>
       ),
       edge: null,
-      tools: null,
+      mode: undefined,
       slot: null,
       over: <Presence>{changeSheet}</Presence>,
     }
@@ -235,7 +227,7 @@ export function useCodeSession(
       strip: null,
       aside: null,
       edge: null,
-      tools: null,
+      mode: undefined,
       slot: null,
       over: null,
     }
@@ -273,7 +265,8 @@ export function useCodeSession(
     tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
 
   const changeMode = async (next: SessionMode) => {
-    if (!host || busy) return false
+    if (!host || busy || savingMode) return false
+    setSavingMode(true)
     setBusy(true)
     try {
       const workspace = has("sessions") ? await setWorkspaceMode(host, session, next) : null
@@ -285,6 +278,7 @@ export function useCodeSession(
       failure(error)
       return false
     } finally {
+      setSavingMode(false)
       setBusy(false)
     }
   }
@@ -442,17 +436,19 @@ export function useCodeSession(
     made.length > 0
   const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
 
-  // The mode sits in the box beside +; the pull request, on a wide screen, on the box's edge.
-  const tools = !resolved && (
-    <ModePill
-      inBox
-      mode={PILL_MODE[mode]}
-      onClick={() => {
-        const next = nextMode(mode)
-        void changeMode(next).then((took) => took && tell(`Mode: ${MODE_WORDS[next]}`))
-      }}
-    />
-  )
+  // The mode sits on the + button as its badge and moves in the + menu; the pull request, on a
+  // wide screen, rides the box's edge.
+  const modeForBox: ModeControl | undefined = !resolved
+    ? {
+        value: mode,
+        saving: savingMode,
+        onChange: async (next) => {
+          const took = await changeMode(next)
+          if (took) tell(`Mode: ${MODE_WORDS[next]}`)
+          return took
+        },
+      }
+    : undefined
   const edge = !resolved && pr && prLook && !phone && (
     <div className="flex items-center gap-2">
       <PrPill
@@ -545,7 +541,7 @@ export function useCodeSession(
     </>
   )
 
-  return { on: true, header, strip, aside, edge, tools, slot, over }
+  return { on: true, header, strip, aside, edge, mode: modeForBox, slot, over }
 }
 
 function FinishChoice({
