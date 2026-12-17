@@ -148,3 +148,27 @@ export const Desktop: Story = {
   name: "Every state · 340 px",
   render: () => <EveryState width={340} />,
 }
+
+function Session({ width }: { width: number }) {
+  return (
+    <div className="rounded-2xl bg-background text-foreground" style={{ width }}>
+      <WorkList
+        prs={[OPEN, RUNNING, FAILED, DRAFT, CLOSED, MERGED]}
+        steps={STEPS}
+        changes={CHANGES}
+        helpers={["Check the Android build", "Look for other drawers"]}
+        made={[{ name: "plan.md" }, { name: "drawer-before.png" }]}
+      />
+    </div>
+  )
+}
+
+export const SessionPhone: Story = {
+  name: "A session · 358 px",
+  render: () => <Session width={358} />,
+}
+
+export const SessionTablet: Story = {
+  name: "A session · 300 px",
+  render: () => <Session width={300} />,
+}
