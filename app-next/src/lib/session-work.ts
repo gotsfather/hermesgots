@@ -12,6 +12,15 @@ import { callOutcome } from "./tools.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
+/** A coding session's mode as the composer and its + menu hand it around. */
+export interface ModeControl {
+  value: SessionMode
+  /** Asks the host for the mode; resolves true when it took. */
+  onChange: (next: SessionMode) => Promise<boolean>
+  /** True while a change is on its way. */
+  saving: boolean
+}
+
 /** Auto until a session says otherwise, as today's app starts one. */
 export const DEFAULT_MODE: SessionMode = "auto"
 
@@ -19,6 +28,13 @@ export const MODE_WORDS: Record<SessionMode, string> = {
   plan: "Plan",
   accept_edits: "Accept edits",
   auto: "Auto",
+}
+
+/** The line under the Mode switch: what the picked mode does. */
+export const MODE_LINES: Record<SessionMode, string> = {
+  plan: "Plans first, then waits for your OK.",
+  accept_edits: "Makes changes, and asks before running commands.",
+  auto: "Makes changes and runs commands without asking.",
 }
 
 /** What a stored mode reads as: an older build's `theseus` is Auto, a name nothing knows is Accept edits. */

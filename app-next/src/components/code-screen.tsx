@@ -10,6 +10,7 @@ import {
   CodeXmlIcon,
   MapIcon,
   MessageCircleQuestionIcon,
+  PlusIcon,
   ShieldAlertIcon,
   SquareIcon,
   Trash2Icon,
@@ -44,12 +45,11 @@ import {
   isWaiting,
   makeSession,
   sumOf,
-  type Mode,
   type Session,
   type SessionState,
 } from "./code-data"
+import { ModeBadge } from "./mode-badge"
 import {
-  ModePill,
   NeedCard,
   PlanCard,
   PrPill,
@@ -101,8 +101,6 @@ const OPEN: Partial<Record<CodeStart, string>> = {
   file: "storybook",
   finish: "roster",
 }
-
-const MODES: Mode[] = ["plan", "edits", "auto"]
 
 interface Said {
   me?: boolean
@@ -471,14 +469,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           setText("")
         }}
         before={
-          <ModePill
-            mode={s.mode}
-            onClick={() => {
-              const m = MODES[(MODES.indexOf(s.mode) + 1) % 3]
-              set(s.id, s.state, { mode: m })
-              say(`Mode: ${m === "plan" ? "Plan" : m === "auto" ? "Auto" : "Accept edits"}`)
-            }}
-          />
+          <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+            <PlusIcon aria-hidden className="size-5" />
+            <ModeBadge mode={s.mode === "edits" ? "accept_edits" : s.mode} />
+          </span>
         }
         after={
           s.pr && !phone ? (

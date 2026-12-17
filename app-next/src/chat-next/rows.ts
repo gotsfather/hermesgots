@@ -13,7 +13,7 @@ import { readEnvelope } from "../lib/json-envelope.ts"
 import { oneLine } from "../lib/words.ts"
 
 import { cardsByPart, type Card } from "./agents.ts"
-import { drawsRequest, type SentFile, type Turn } from "./fold.ts"
+import { drawsRequest, type SentFile, type ToolCall, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
 
@@ -44,6 +44,8 @@ export type ChatRow =
     }
   /** A sub-agent's card; `agent` is its own session on the host, once the host has listed it. */
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
+  /** A clarify call that has a result: the Receipt card drawn after its work block. */
+  | { k: "asked"; id: string; call: ToolCall }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { k: "compaction"; id: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
@@ -87,6 +89,8 @@ export interface AnswerMark {
   text: string
   deny?: boolean
   said?: string
+  /** A clarify answer: its receipt card records it, so no answer line is drawn. */
+  clarify?: boolean
 }
 
 const DAY = 86_400_000
@@ -185,11 +189,16 @@ export function chatRows({
     // The stretch being gathered: thinking and calls until words, a helper card or a steer end it.
     const open: { block?: Block } = {}
     const gather = (blockId: string, entry: Entry) => {
-      open.block ??= { id: blockId, entries: [], stopped: false }
+      open.block ??= { id: blockId, entries: [], stopped: false, asked: [] }
       open.block.entries.push(entry)
     }
     const flush = (working = false) => {
-      if (open.block) rows.push(workRow(open.block, working))
+      if (open.block) {
+        rows.push(workRow(open.block, working))
+        for (const call of open.block.asked) {
+          if (call.result) rows.push({ k: "asked", id: `${open.block.id}-asked-${call.id}`, call })
+        }
+      }
       delete open.block
     }
     turn.parts.forEach((part, index) => {
@@ -227,6 +236,7 @@ export function chatRows({
             ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
+          if (call.name === "clarify" && open.block) open.block.asked.push(call)
         })
         if (halted && index === lastTools && open.block) open.block.stopped = true
         const helpers = turnCards[index] ?? []
@@ -247,7 +257,7 @@ export function chatRows({
     const claimed = turnCards.reduce((n, list) => n + list.length, 0)
     for (const [i, card] of own.slice(claimed).entries()) rows.push(helperRow(`${id}-o${i}`, card))
     answers
-      .filter((mark) => mark.turn === origin + at)
+      .filter((mark) => !mark.clarify && mark.turn === origin + at)
       .forEach((mark, n) => {
         if (mark.said) rows.push({ k: "me", id: `${id}-a${n}-said`, t: mark.said })
         rows.push({
@@ -279,7 +289,8 @@ export function chatRows({
  * nothing drawn above or below it is dropped; two in one gap keep the first.
  */
 function keepDividers(rows: ChatRow[]): ChatRow[] {
-  const side = (row: ChatRow) => row.k === "me" || row.k === "bot" || row.k === "work"
+  const side = (row: ChatRow) =>
+    row.k === "me" || row.k === "bot" || row.k === "work" || row.k === "asked"
   const before: number[] = []
   let last = -1
   rows.forEach((row, at) => {
@@ -346,6 +357,7 @@ interface Block {
   id: string
   entries: Entry[]
   stopped: boolean
+  asked: ToolCall[]
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
