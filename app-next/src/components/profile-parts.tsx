@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { swapTabsAcross } from "@/lib/motion"
 import { PROFILE_TABS, type ProfileTab } from "@/lib/profile-tabs"
 import { cn } from "@/lib/utils"
-import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
+import { faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { StatusDot } from "./status-marks"
 
@@ -38,7 +38,9 @@ export function ProfileTop({
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <span className="relative inline-flex size-[120px] items-center justify-center rounded-full bg-(--coin-pale)">
-        <CoinFace coin={bot} state={faceState(bot)} size={104} />
+        <span data-bot-face className="inline-flex">
+          <CoinFace coin={bot} state={faceState(bot)} size={104} />
+        </span>
         {!renaming && (
           <button
             type="button"
@@ -99,7 +101,7 @@ export function ProfileTop({
       )}
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <StatusDot presence={bot.presence} size={8} className="ring-0" />
-        {bot.host} · {bot.presence === "offline" ? "Offline" : PRESENCE_WORDS[bot.presence]}
+        {bot.host}
       </p>
     </div>
   )
@@ -180,7 +182,8 @@ export function SettingsSection({
     <section className="flex flex-col gap-2">
       {/* A page's own settings, ahead of its sections, carry no caption. */}
       {(title || aside) && (
-        <div className="flex items-baseline justify-between px-1">
+        /* Inset to where the card's 20 px corner ends, so the caption lines up with its flat edge. */
+        <div className="flex items-baseline justify-between px-5">
           <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
           {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
         </div>

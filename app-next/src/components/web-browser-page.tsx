@@ -12,12 +12,11 @@ import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
-import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
-import { useRead } from "@/lib/use-read"
 import {
   BROWSER_MODES,
   daemonLine,
@@ -26,7 +25,7 @@ import {
   type WebBridgeChange,
   type WebBridgeMode,
 } from "@/lib/webbridge"
-import { readWebBridge, writeWebBridge } from "@/lib/webbridge-host"
+import { useWebBridge, writeWebBridge } from "@/lib/webbridge-host"
 import { cn } from "@/lib/utils"
 
 const MODE_ICONS: Record<WebBridgeMode, typeof GlobeIcon> = {
@@ -35,18 +34,27 @@ const MODE_ICONS: Record<WebBridgeMode, typeof GlobeIcon> = {
   webbridge: GlobeIcon,
 }
 
-export function WebBrowserPage({ name, host }: { name: string; host: HostConnection }) {
-  const bridge = useRead(
-    (signal) => readWebBridge(host, signal),
-    `Couldn’t read ${name}’s browser.`,
-    `${host.baseUrl}\n${host.apiKey}`,
-  )
+export function WebBrowserPage({
+  id,
+  name,
+  host,
+}: {
+  /** The bot's profile id, which names its device copy of the settings. */
+  id: string
+  name: string
+  host: HostConnection
+}) {
+  const bridge = useWebBridge(host, id, name)
   const [sheet, setSheet] = useState<"mode" | "address">()
   const [asking, setAsking] = useState<WebBridgeMode>()
   const [saving, setSaving] = useState(false)
 
   if (bridge.read.state === "reading")
-    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser…`} />
+    return (
+      <div className="flex justify-center py-12">
+        <Spinner className="size-6 text-muted-foreground" aria-label={`Reading ${name}’s browser`} />
+      </div>
+    )
   if (bridge.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => bridge.again()} />}>{bridge.read.said}</Banner>
@@ -71,7 +79,7 @@ export function WebBrowserPage({ name, host }: { name: string; host: HostConnect
   }
   const ready = value.status.state === "ready"
   return (
-    <div className="m-loaded flex flex-col gap-5">
+    <>
       <SettingsSection title="">
         <SettingsRow
           icon={MODE_ICONS[value.mode]}
@@ -169,7 +177,7 @@ export function WebBrowserPage({ name, host }: { name: string; host: HostConnect
           />
         )}
       </Presence>
-    </div>
+    </>
   )
 }
 

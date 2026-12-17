@@ -23,9 +23,7 @@ unlike its line here fails the tests.
 - **A failing routine** · `failing` · New in the app · phone
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone
-  The run read back as it happened: what it was asked, what it did, what it said. Read only, as today.
-- **Reading a run** · `runreading` · Works today · phone
-  A routine’s run while its transcript is read from the host: skeleton rows, then the run fades in.
+  The run read back as a page of its own, like a thread: what it was asked, what it did, what it said. Read only, as today. A silent run reads “No response”.
 - **Set it up yourself** · `new` · Works today · phone
   Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.
 
@@ -73,7 +71,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Next up card: the time in 64 px type on a desktop and 56 px on a phone.
 - Fail cards: 24 px corners with a red edge. Buttons are 38 px pills.
 - Rows: a 76 px time column, then the title, schedule and the last 8 runs.
-- Run strip: the last 24 runs, green for done and red for failed. Tap one to open it.
+- Run strip: the runs that fill the width it stands in, green for done and red for failed, labelled
+  Last X runs for the X the strip draws. Tap one to open it.
+- What it said last time is capped at four lines on the next-up card and six on the routine’s page.
 - Errors, skills and cron expressions use JetBrains Mono.
 
 ### One routine, top to bottom
@@ -81,15 +81,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Header: back to Routines, the bot’s face, the name and schedule, Run now, and the … menu. Run now
   is its icon alone below a desktop, and turns while it runs.
 - If it’s failing: the error, Ask Hermes to fix it, and Run again.
-- Last time: what it said, and Open this run.
-- Runs: the 24 run strip, then the last six runs by day.
-- Beside it: Next run with Skip, then what it does, when, where it lands and skills.
+- Last time: what it said, and Open this run, which opens the run as its own page.
+- Runs: the width-filling run strip, then the last six runs by day.
+- Beside it: Next run with Skip, then what it does, when, where it lands and skills. The form’s What
+  it does field starts eight rows tall, with its scrollbar inside the rounded corners.
 
 ### What’s already in the app or plugin
 
 - Every enabled bot’s routines in one list, sorted as failing, up next and paused.
 - Run now, Pause, Resume, Edit and Delete. The five field form with today’s schedule choices.
-- The failure words, the host’s error, a 24 run history and each run’s transcript.
+- The failure words, the host’s error, a run history up to 80 runs and each run’s transcript.
 - A push when a routine fails or runs, and a dot in the sidebar while one is failing.
 - Hermes can make and change routines in a chat with its routine tool.
 
@@ -106,15 +107,6 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A routine is a task that repeats, so tasks from meetings could become routines later.
 - A failing routine could show up in a tasks place across chats, as something that needs you.
 - For now, Needs you is the routines part of that idea.
-
-### Motion
-
-- Opening a card is a container transform: the card grows into the routine’s header on `--dur-long2`
-  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
-  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
-  in.
-- Back from a routine uses the backward slide.
-- A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade.
 
 ### What this needs, honestly
 

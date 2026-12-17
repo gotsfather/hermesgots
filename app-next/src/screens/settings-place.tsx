@@ -19,6 +19,7 @@ import {
   LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
+  MicIcon,
   PaletteIcon,
   SendIcon,
   SlidersHorizontalIcon,
@@ -28,12 +29,14 @@ import {
 import { useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { DictationSection } from "@/components/bubble-settings"
 import { FloatButton } from "@/components/float-button"
-import { BackButton, HomeTitle } from "@/components/page-frame"
+import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { BottomSheet, SheetRow } from "@/components/sheets"
+import { bubbleAvailable } from "@/lib/bubble"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -57,6 +60,7 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
   appearance: "Appearance",
+  dictation: "Dictation",
   notifications: "Notifications",
 }
 
@@ -71,9 +75,12 @@ const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
 export function SettingsList({
   onOpen,
   plain,
+  bubble = bubbleAvailable(),
 }: {
   onOpen: (id: SettingsSectionId) => void
   plain?: boolean
+  /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
+  bubble?: boolean
 }) {
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
@@ -94,6 +101,16 @@ export function SettingsList({
       title: "Appearance",
       sub: themeLabel(theme),
     },
+    ...(bubble
+      ? [
+          {
+            id: "dictation" as const,
+            icon: MicIcon,
+            title: "Dictation",
+            sub: undefined,
+          },
+        ]
+      : []),
     ...(pushAvailable() && info
       ? [
           {
@@ -119,7 +136,9 @@ export function SettingsList({
               <r.icon className="size-5 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block">{r.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+                {r.sub && (
+                  <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+                )}
               </span>
             </button>
           ))}
@@ -176,8 +195,8 @@ export function SettingsPage({
 }) {
   const wide = useDevice() !== "phone"
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
-      <div className="flex items-center gap-2">
+    <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
+      <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
         ) : (
@@ -185,9 +204,15 @@ export function SettingsPage({
             <ArrowLeftIcon />
           </FloatButton>
         )}
+        <h1
+          className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
+        >
+          {section ? TITLES[section] : "Settings"}
+        </h1>
       </div>
-      <HomeTitle title={section ? TITLES[section] : "Settings"} />
-      {section === "notifications" ? (
+      {section === "dictation" ? (
+        <DictationSection />
+      ) : section === "notifications" ? (
         <NotificationsSettings />
       ) : section === "account" ? (
         <AccountSettings />

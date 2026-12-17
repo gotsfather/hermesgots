@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -28,8 +29,8 @@ import {
   type ReactNode,
 } from "react"
 
-import { swapTabs, swapTabsAcross, useClosing } from "@/lib/motion"
-import { Skeleton } from "@/components/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { useClosing } from "@/lib/motion"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -61,9 +62,6 @@ export type PictureTab = "details" | "others"
 /** A note's two tabs. Write shows only where the host can save the note. */
 export type NoteTab = "read" | "write"
 
-const PICTURE_TABS: readonly PictureTab[] = ["details", "others"]
-const NOTE_TABS: readonly NoteTab[] = ["read", "write"]
-
 const VIEW_ICON: Record<PreviewView, LucideIcon> = {
   image: ImageIcon,
   video: VideoIcon,
@@ -91,6 +89,8 @@ export interface PreviewerProps {
   onRemove?: () => Promise<void>
   /** Reads a file again that couldn't be read. */
   onRetry?: () => void
+  /** A picture has painted, so the screen can keep a copy of it on this device. */
+  onPainted?: (file: PreviewFile) => void
   /** Now, for the times the details print. */
   now?: number
   /** Where a moment opens: the tab, Write, its words typed, and Discard changes asked. */
@@ -107,7 +107,6 @@ export function Previewer(props: PreviewerProps) {
   const [draft, setDraft] = useState<string | undefined>(props.start?.draft)
   // What the host holds once a save is through, ahead of the caller reading it back.
   const [saved, setSaved] = useState<string>()
-  const content = useRef<HTMLDivElement>(null)
   const base = saved ?? file?.text ?? ""
   const words = draft ?? base
   const edited = draft !== undefined && draft !== base
@@ -128,15 +127,11 @@ export function Previewer(props: PreviewerProps) {
   }
 
   if (!file) return null
-  const goTo = (next: number, from: number) => {
-    const dir: 1 | -1 = next > from ? 1 : -1
-    swapTabs(() => props.onIndex(next), dir, content.current)
-  }
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
     if (edited) setLeaving(next)
-    else goTo(next, index)
+    else props.onIndex(next)
   }
 
   return (
@@ -148,7 +143,13 @@ export function Previewer(props: PreviewerProps) {
         if (e.key === "ArrowLeft") step(-1)
         if (e.key === "ArrowRight") step(1)
       }}
-      width={writing && device === "desktop" ? "w-[min(880px,72%)]" : undefined}
+      width={
+        writing && device === "desktop"
+          ? "w-[min(880px,72%)]"
+          : view === "image"
+            ? "w-[min(720px,56%)]"
+            : undefined
+      }
     >
       <PanelHead
         file={file}
@@ -159,96 +160,89 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={leave}
       />
-      <div ref={content} className="flex min-h-0 flex-1 flex-col">
-        <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
-          {file.loading ? (
-            <Middle>
-              <div className="w-full">
-                <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
-              </div>
-            </Middle>
-          ) : file.failed ? (
-            <Middle>
-              <p className="max-w-72 text-center text-[15px] text-muted-foreground">
-                {file.failed}
-              </p>
-              {props.onRetry && (
-                <button
-                  type="button"
-                  onClick={props.onRetry}
-                  className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-                >
-                  Try again
-                </button>
-              )}
-            </Middle>
-          ) : view === "image" ? (
-            <Picture
-              file={file}
-              files={files}
-              index={index}
-              others={props.others}
-              start={props.start?.tab}
-              now={props.now}
-              onIndex={(next) => goTo(next, index)}
-            />
-          ) : view === "note" ? (
-            <NoteBody
-              file={file}
-              tab={writing ? "write" : "read"}
-              onTab={props.onSave ? setNote : undefined}
-              words={words}
-              onWords={setDraft}
-              split={writing && device === "desktop"}
-            />
-          ) : view === "video" ? (
-            <Middle>
-              <video
-                controls
-                playsInline
-                src={file.src}
-                aria-label={file.name}
-                className="max-h-full max-w-full rounded-[18px] bg-muted"
-              />
-            </Middle>
-          ) : view === "audio" ? (
-            <Middle>
-              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-                <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
-              </span>
-              <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
-            </Middle>
-          ) : view === "page" ? (
-            <div className="min-h-0 flex-1 px-4 pb-3">
-              <iframe
-                title={file.name}
-                sandbox="allow-scripts"
-                srcDoc={previewerPage(file.text ?? "", file.folder)}
-                className="size-full rounded-[18px] bg-background ring-1 ring-border"
-              />
-            </div>
-          ) : (
-            <Middle>
-              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-                <FileIcon aria-hidden className="size-8 text-muted-foreground" />
-              </span>
-              <p className="text-center text-[15px] text-muted-foreground">
-                The app can’t show this kind of file.
-              </p>
-              {file.src && (
-                <button
-                  type="button"
-                  onClick={() => openLink(file.src!)}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-                >
-                  <DownloadIcon aria-hidden className="size-4" />
-                  Download
-                </button>
-              )}
-            </Middle>
+      {file.loading ? (
+        <Middle>
+          <Spinner className="size-6 text-muted-foreground" />
+        </Middle>
+      ) : file.failed ? (
+        <Middle>
+          <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
+          {props.onRetry && (
+            <button
+              type="button"
+              onClick={props.onRetry}
+              className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+            >
+              Try again
+            </button>
           )}
+        </Middle>
+      ) : view === "image" ? (
+        <Picture
+          file={file}
+          files={files}
+          index={index}
+          others={props.others}
+          start={props.start?.tab}
+          now={props.now}
+          onIndex={props.onIndex}
+          onPainted={props.onPainted}
+        />
+      ) : view === "note" ? (
+        <NoteBody
+          file={file}
+          tab={writing ? "write" : "read"}
+          onTab={props.onSave ? setNote : undefined}
+          words={words}
+          onWords={setDraft}
+          split={writing && device === "desktop"}
+        />
+      ) : view === "video" ? (
+        <Middle>
+          <video
+            controls
+            playsInline
+            src={file.src}
+            aria-label={file.name}
+            className="max-h-full max-w-full rounded-[18px] bg-muted"
+          />
+        </Middle>
+      ) : view === "audio" ? (
+        <Middle>
+          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+            <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
+          </span>
+          <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
+        </Middle>
+      ) : view === "page" ? (
+        <div className="min-h-0 flex-1 px-4 pb-3">
+          <iframe
+            title={file.name}
+            sandbox="allow-scripts"
+            srcDoc={previewerPage(file.text ?? "", file.folder)}
+            className="size-full rounded-[18px] bg-background ring-1 ring-border"
+          />
         </div>
-      </div>
+      ) : (
+        <Middle>
+          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+            <FileIcon aria-hidden className="size-8 text-muted-foreground" />
+          </span>
+          <p className="text-center text-[15px] text-muted-foreground">
+            The app can’t show this kind of file.
+          </p>
+          {file.src && (
+            <button
+              type="button"
+              onClick={() => openLink(file.src!)}
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+            >
+              <DownloadIcon aria-hidden className="size-4" />
+              Download
+            </button>
+          )}
+        </Middle>
+      )}
       {writing ? (
         <WriteFoot
           lines={edited ? changedLines(base, words) : 0}
@@ -282,7 +276,7 @@ export function Previewer(props: PreviewerProps) {
               setLeaving(undefined)
               setDraft(undefined)
               if (leaving === "close") onClose()
-              else goTo(leaving, index)
+              else props.onIndex(leaving)
             }}
             onNo={() => setLeaving(undefined)}
           />
@@ -494,7 +488,135 @@ function Tabs<T extends string>({
   )
 }
 
-/** A picture, whole, then its details or the files it came with. Double tap zooms to twice its fit. */
+const ZOOM_MAX = 6
+
+interface View {
+  scale: number
+  x: number
+  y: number
+}
+
+/**
+ * A picture drawn whole in a box that takes the room the details leave, never less than half the
+ * screen. A wheel or a trackpad pinch zooms at the pointer, two fingers pinch on a touch screen,
+ * a zoomed picture drags around, and a double tap or double click goes in or back to whole.
+ */
+function ZoomBox({
+  src,
+  name,
+  onShape,
+  onPainted,
+}: {
+  src: string
+  name: string
+  onShape: (w: number, h: number) => void
+  onPainted?: () => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
+  const now = useRef(view)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+
+  // Zooms by `by` with the point (x, y), from the box's centre, staying where it is.
+  const zoomAt = (by: number, x: number, y: number) => {
+    const el = box.current
+    const was = now.current
+    const scale = Math.min(ZOOM_MAX, Math.max(1, was.scale * by))
+    const k = scale / was.scale
+    set(el, { scale, x: x - (x - was.x) * k, y: y - (y - was.y) * k })
+  }
+  const set = (el: HTMLElement | null, next: View) => {
+    // A picture never leaves the box: at whole size it sits centred, zoomed it pans to its edges.
+    const w = el ? ((next.scale - 1) * el.clientWidth) / 2 : 0
+    const h = el ? ((next.scale - 1) * el.clientHeight) / 2 : 0
+    const view =
+      next.scale <= 1
+        ? { scale: 1, x: 0, y: 0 }
+        : {
+            scale: next.scale,
+            x: Math.min(w, Math.max(-w, next.x)),
+            y: Math.min(h, Math.max(-h, next.y)),
+          }
+    now.current = view
+    setView(view)
+  }
+  const fromCentre = (clientX: number, clientY: number) => {
+    const rect = box.current!.getBoundingClientRect()
+    return { x: clientX - rect.left - rect.width / 2, y: clientY - rect.top - rect.height / 2 }
+  }
+
+  // The wheel has to be held from the page, which React's own listener can't do.
+  const wheel = useEffectEvent((e: WheelEvent) => {
+    // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
+    const by = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
+    // Whole, a wheel down has nothing to zoom out of: let the details below scroll.
+    if (!e.ctrlKey && now.current.scale <= 1 && by <= 1) return
+    e.preventDefault()
+    const at = fromCentre(e.clientX, e.clientY)
+    zoomAt(by, at.x, at.y)
+  })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const listen = (e: WheelEvent) => wheel(e)
+    el.addEventListener("wheel", listen, { passive: false })
+    return () => el.removeEventListener("wheel", listen)
+  }, [])
+
+  const zoomed = view.scale > 1
+  return (
+    <div
+      ref={box}
+      className={cn(
+        "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
+        // Whole, a drag scrolls the details; zoomed, it moves the picture.
+        zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
+      )}
+      onDoubleClick={(e) => {
+        const at = fromCentre(e.clientX, e.clientY)
+        if (zoomed) set(box.current, { scale: 1, x: 0, y: 0 })
+        else zoomAt(2.5, at.x, at.y)
+      }}
+      onPointerDown={(e) => {
+        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const all = pointers.current
+        const last = all.get(e.pointerId)
+        if (!last) return
+        const before = [...all.values()]
+        all.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (all.size === 2) {
+          const after = [...all.values()]
+          const gap = (p: { x: number; y: number }[]) =>
+            Math.hypot(p[0]!.x - p[1]!.x, p[0]!.y - p[1]!.y)
+          const mid = fromCentre((after[0]!.x + after[1]!.x) / 2, (after[0]!.y + after[1]!.y) / 2)
+          if (gap(before) > 0) zoomAt(gap(after) / gap(before), mid.x, mid.y)
+        } else if (all.size === 1 && now.current.scale > 1) {
+          const was = now.current
+          set(box.current, { ...was, x: was.x + e.clientX - last.x, y: was.y + e.clientY - last.y })
+        }
+      }}
+      onPointerUp={(e) => pointers.current.delete(e.pointerId)}
+      onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
+    >
+      <img
+        src={src}
+        alt={name}
+        draggable={false}
+        onLoad={(e) => {
+          onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+          onPainted?.()
+        }}
+        className="absolute inset-0 size-full object-contain select-none"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+      />
+    </div>
+  )
+}
+
+/** A picture, whole, then its details or the files it came with. Double tap zooms in, or back to whole. */
 function Picture({
   file,
   files,
@@ -503,6 +625,7 @@ function Picture({
   start,
   now,
   onIndex,
+  onPainted,
 }: {
   file: PreviewFile
   files: PreviewFile[]
@@ -511,17 +634,10 @@ function Picture({
   start?: PictureTab
   now?: number
   onIndex: (index: number) => void
+  onPainted?: (file: PreviewFile) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "details")
-  const body = useRef<HTMLDivElement>(null)
-  const pickTab = (next: PictureTab) => {
-    if (next === tab) return
-    swapTabsAcross(PICTURE_TABS, tab, next, () => setTab(next), body.current)
-  }
-  const [zoomed, setZoomed] = useState<string>()
+  const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
-  // Zoom belongs to the picture it was set on: the next one opens whole.
-  const zoom = zoomed === file.key
   const around = files.length > 1
   const rows: [string, string][] = [
     ...(file.width && file.height
@@ -536,93 +652,81 @@ function Picture({
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
-      <div
-        className={cn(
-          "relative flex h-[clamp(200px,42dvh,520px)] shrink-0 rounded-[18px] bg-muted",
-          zoom ? "overflow-auto" : "items-center justify-center overflow-hidden",
-        )}
-        onDoubleClick={() => setZoomed(zoom ? undefined : file.key)}
-      >
-        {file.src ? (
-          <img
-            src={file.src}
-            alt={file.name}
-            draggable={false}
-            onLoad={(e) =>
-              setShape({
-                key: file.key,
-                w: e.currentTarget.naturalWidth,
-                h: e.currentTarget.naturalHeight,
-              })
-            }
-            className={cn(
-              "select-none",
-              zoom ? "max-w-none" : "max-h-full max-w-full object-contain",
-            )}
-            style={zoom ? { width: "200%" } : undefined}
-          />
-        ) : (
+      {file.src ? (
+        <ZoomBox
+          // Zoom belongs to the picture it was set on: the next one opens whole.
+          key={file.key}
+          src={file.src}
+          name={file.name}
+          onShape={(w, h) => setShape({ key: file.key, w, h })}
+          onPainted={onPainted ? () => onPainted(file) : undefined}
+        />
+      ) : (
+        <div className="flex min-h-[clamp(240px,50dvh,640px)] flex-1 items-center justify-center rounded-[18px] bg-muted">
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
-        )}
-      </div>
+        </div>
+      )}
       {around && (
         <Tabs
           label={file.name}
           value={tab}
-          onChange={pickTab}
+          onChange={setTab}
           tabs={[
-            { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
+            { id: "details", label: "Details" },
           ]}
         />
       )}
-      <div ref={body}>
-        {tab === "details" || !around ? (
-          rows.length > 0 && (
-            <dl className="flex flex-col">
-              {rows.map(([term, value]) => (
-                <div
-                  key={term}
-                  className="flex min-h-11 items-center justify-between gap-4 border-b border-border text-sm last:border-b-0"
+      {tab === "details" || !around ? (
+        rows.length > 0 && (
+          <dl className="flex flex-col">
+            {rows.map(([term, value]) => (
+              <div
+                key={term}
+                className="flex min-h-11 items-center justify-between gap-4 border-b border-border text-sm last:border-b-0"
+              >
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="truncate font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )
+      ) : (
+        <ul className="grid grid-cols-3 gap-2">
+          {files.map((one, at) => {
+            const view = previewView(one.type, one.name)
+            const Icon = VIEW_ICON[view]
+            return (
+              <li key={one.key}>
+                <button
+                  type="button"
+                  aria-label={one.name}
+                  aria-current={at === index || undefined}
+                  onClick={() => onIndex(at)}
+                  className={cn(
+                    "flex aspect-square w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
+                    at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
+                  )}
                 >
-                  <dt className="text-muted-foreground">{term}</dt>
-                  <dd className="truncate font-medium">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          )
-        ) : (
-          <ul className="grid grid-cols-3 gap-2">
-            {files.map((one, at) => {
-              const view = previewView(one.type, one.name)
-              const Icon = VIEW_ICON[view]
-              return (
-                <li key={one.key}>
-                  <button
-                    type="button"
-                    aria-label={one.name}
-                    aria-current={at === index || undefined}
-                    onClick={() => at !== index && onIndex(at)}
-                    className={cn(
-                      "flex aspect-square w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
-                      at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
-                    )}
-                  >
-                    {view === "image" && one.src ? (
-                      <img src={one.src} alt="" className="size-full rounded-xl object-cover" />
-                    ) : (
-                      <>
-                        <Icon aria-hidden className="size-5 text-muted-foreground" />
-                        <span className="w-full truncate text-center text-xs">{one.name}</span>
-                      </>
-                    )}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+                  {view === "image" && one.src ? (
+                    <img
+                      src={one.src}
+                      alt=""
+                      onLoad={() => onPainted?.(one)}
+                      className="size-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <>
+                      <Icon aria-hidden className="size-5 text-muted-foreground" />
+                      <span className="w-full truncate text-center text-xs">{one.name}</span>
+                    </>
+                  )}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
@@ -644,11 +748,6 @@ function NoteBody({
   split: boolean
 }) {
   const phone = useDevice() === "phone"
-  const body = useRef<HTMLDivElement>(null)
-  const pickTab = (next: NoteTab) => {
-    if (!onTab || next === tab) return
-    swapTabsAcross(NOTE_TABS, tab, next, () => onTab(next), body.current)
-  }
   const read =
     words.length > NOTE_DRAWN_MAX ? (
       <pre className="font-sans text-base whitespace-pre-wrap">{words}</pre>
@@ -663,30 +762,28 @@ function NoteBody({
         <Tabs
           label={file.name}
           value={tab}
-          onChange={pickTab}
+          onChange={onTab}
           tabs={[
             { id: "read", label: "Read" },
             { id: "write", label: "Write" },
           ]}
         />
       )}
-      <div ref={body} className="flex min-h-0 flex-1 flex-col gap-3">
-        {tab === "read" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
-        ) : (
-          <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
-            <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
-            {split && (
-              <div
-                aria-label="Preview"
-                className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
-              >
-                {read}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {tab === "read" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
+      ) : (
+        <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
+          <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
+          {split && (
+            <div
+              aria-label="Preview"
+              className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
+            >
+              {read}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

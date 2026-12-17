@@ -13,17 +13,24 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode, type RefObject } from "react"
+import { useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
-import { swapTabsAcross } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
-import { CountBadge, StatusDot } from "./status-marks"
-import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import { Segmented } from "./segmented"
+import { CountBadge } from "./status-marks"
+import {
+  DONE_SHOWN,
+  KIND_ICON,
+  todayGroups,
+  todayIsEmpty,
+  type LaterRow,
+  type Thread,
+} from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -59,9 +66,6 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
           size={44}
           members={superAgent ? THREE : undefined}
         />
-        {!superAgent && (
-          <StatusDot presence={bot.presence} size={10} className="absolute right-0 bottom-0" />
-        )}
         <CountBadge count={others} className="absolute -top-1 -right-1.5" />
       </span>
       <span className="min-w-0 flex-1">
@@ -170,44 +174,21 @@ export function PlaceList({
 export function ViewSwitch({
   view,
   onView,
-  body,
 }: {
   view: "today" | "all"
   onView?: (v: "today" | "all") => void
-  /** The thread body that swaps when the switch moves. */
-  body?: RefObject<HTMLElement | null>
 }) {
-  const pick = (next: "today" | "all") => {
-    if (next === view) return
-    swapTabsAcross(["today", "all"], view, next, () => onView?.(next), body?.current)
-  }
   return (
-    <div
-      role="tablist"
-      aria-label="Which threads"
-      className="relative grid h-11 shrink-0 grid-cols-2 rounded-full bg-muted p-1 text-sm"
-    >
-      <span
-        aria-hidden
-        className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-        style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
-      />
-      {(["today", "all"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          aria-selected={view === v}
-          onClick={() => pick(v)}
-          className={cn(
-            "relative rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
-            view === v ? "font-semibold" : "font-medium text-muted-foreground",
-          )}
-        >
-          {v === "today" ? "Today" : "All threads"}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Which threads"
+      options={[
+        { value: "today", label: "Today" },
+        { value: "all", label: "All threads" },
+      ]}
+      value={view}
+      onChange={onView}
+      className="shrink-0"
+    />
   )
 }
 
@@ -227,7 +208,8 @@ export function ThreadGroups({
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g) => {
-        const rows = g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
+        const rows =
+          g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
         return (
           <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
             <h3
@@ -298,7 +280,6 @@ export function ThreadSideList({
   rows,
   view,
   current,
-  recent,
   later = [],
   onOpen,
   onLater,
@@ -306,8 +287,6 @@ export function ThreadSideList({
   rows: Thread[]
   view: "today" | "all"
   current?: string
-  /** The phone's menu: pins, then the newest few, with no groups by state. */
-  recent?: boolean
   /** Today's routines still to run, listed under what is moving. */
   later?: LaterRow[]
   onOpen: (t: Thread) => void
@@ -322,37 +301,29 @@ export function ThreadSideList({
   }
   // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
-    recent
+    view === "today"
       ? [
+          { id: "need", name: "Needs you", urgent: true, rows: need },
           {
-            id: "recent",
-            name: "Pinned and recent",
-            rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
+            id: "working",
+            name: "Working",
+            note: `${working.length}`,
+            rows: working,
+          },
+          { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
+          {
+            id: "done",
+            name: "Done",
+            note: `${done.length}`,
+            rows: allDone ? done : done.slice(0, DONE_SHOWN),
           },
         ]
-      : view === "today"
-        ? [
-            { id: "need", name: "Needs you", urgent: true, rows: need },
-            {
-              id: "working",
-              name: "Working",
-              note: `${working.length}`,
-              rows: working,
-            },
-            { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
-            {
-              id: "done",
-              name: "Done",
-              note: `${done.length}`,
-              rows: allDone ? done : done.slice(0, DONE_SHOWN),
-            },
-          ]
-        : [
-            { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
-            { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
-          ]
+      : [
+          { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+          { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
+        ]
   const shown = groups.filter((g) => g.rows.length)
-  const laterShown = !recent && view === "today" ? later : []
+  const laterShown = view === "today" ? later : []
   if (!shown.length && !laterShown.length)
     return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
   return (
@@ -468,6 +439,42 @@ export function ThreadSideList({
 }
 
 /**
+ * Today or All threads with the list under it: one part for the docked sidebar and the phone
+ * drawer, so the switch, its empty-day rule and the rows stay in step.
+ */
+export function SidebarThreads({
+  rows,
+  later,
+  current,
+  onOpen,
+  onLater,
+}: {
+  rows: Thread[]
+  /** Today's routines still to run, listed under what is moving. */
+  later?: LaterRow[]
+  current?: string
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+}) {
+  const [view, setView] = useState<"today" | "all">("today")
+  // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
+  const todayEmpty = todayIsEmpty(rows, later ?? [])
+  return (
+    <>
+      {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
+      <ThreadSideList
+        rows={rows}
+        later={later}
+        view={todayEmpty ? "all" : view}
+        current={current}
+        onOpen={onOpen}
+        onLater={onLater}
+      />
+    </>
+  )
+}
+
+/**
  * The desktop's 320 px sidebar. Whatever a screen lists in it scrolls, top to bottom; Workshop stays
  * pinned under it, then you and the collapse button. The menu, every place and every Workshop screen
  * draw it the same way, and a Workshop screen marks its own tile.
@@ -530,7 +537,6 @@ export function DockedSidebar({
   view?: "today" | "all"
 }) {
   const [view, setView] = useState(firstView)
-  const body = useRef<HTMLDivElement>(null)
   // A bot that is away has only its last day to show, whichever list is picked.
   const away = bot.presence === "offline"
   const groups = away ? AWAY : view === "all" ? ALL : TODAY
@@ -540,10 +546,8 @@ export function DockedSidebar({
       {roster}
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
-      <ViewSwitch view={view} onView={setView} body={body} />
-      <div ref={body}>
-        <ThreadGroups groups={groups} superAgent={superAgent} />
-      </div>
+      <ViewSwitch view={view} onView={setView} />
+      <ThreadGroups groups={groups} superAgent={superAgent} />
     </SidebarFrame>
   )
 }

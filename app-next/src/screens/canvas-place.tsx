@@ -10,7 +10,7 @@
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { FrameIcon } from "lucide-react"
+import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
@@ -33,6 +33,7 @@ import { CanvasFrame } from "@/components/canvas-frame"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  CanvasStartSheet,
   GallerySheet,
   MakeSheet,
   NewWidgetSheet,
@@ -56,11 +57,12 @@ import {
   WidgetFace,
   WidgetTile,
 } from "@/components/canvas-parts"
-import { AskBox, PageSheet, PillButton } from "@/components/page-frame"
+import { PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { Skeleton } from "@/components/skeleton"
+import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
+import { WorkSpinner } from "@/components/work-marks"
 import {
   moveEarlier,
   sameTile,
@@ -173,6 +175,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [point, setPoint] = useState<CanvasPoint>()
   const [filter, setFilter] = useState<ListFilter>("all")
   const [ask, setAsk] = useState("")
+  const [startFiles, setStartFiles] = useState<File[]>([])
+  const [startPlus, setStartPlus] = useState(false)
+  const startFileInput = useRef<HTMLInputElement>(null)
+  const startChoices = [
+    { id: "page", label: "Page", icon: FrameIcon },
+    { id: "widget", label: "Widget", icon: LayoutGridIcon },
+  ]
+  const [startChoice, setStartChoice] = useStartChoice(bot.id, "canvas", startChoices)
   const [make, setMake] = useState("")
   const [change, setChange] = useState("")
   const [widgetAsk, setWidgetAsk] = useState("")
@@ -566,7 +576,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <Skeleton shape="cards" count={6} label="Reading your canvases…" />
+        <div className="flex justify-center py-16">
+          <WorkSpinner className="size-6" />
+        </div>
       )
     ) : undefined
 
@@ -612,10 +624,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       })}
       empty={!mine.length}
       onMake={() => setSheet("make")}
-      onStarter={(s) => {
-        setMake(s)
-        setSheet("make")
-      }}
       onGallery={has(F.gallery) ? openGallery : undefined}
     />
   )
@@ -684,11 +692,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 setChanges(true)
               }}
               onConsent={askConsent}
-              className="m-loaded flex-1"
+              className="flex-1"
             />
           ) : record.version && !page ? (
-            <div className="p-4">
-              <Skeleton shape="rows" count={4} label="Reading the canvas…" />
+            <div className="flex flex-1 items-center justify-center">
+              <WorkSpinner className="size-6" />
             </div>
           ) : (
             <NoPage build={current.build} />
@@ -916,7 +924,33 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             </div>
           </PageSheet>
         )}
+        {startPlus && (
+          <CanvasStartSheet
+            key="start"
+            ideas={STARTERS}
+            onFiles={() => {
+              setStartPlus(false)
+              startFileInput.current?.click()
+            }}
+            onIdea={(s) => {
+              setAsk(s)
+              setStartPlus(false)
+            }}
+            onClose={() => setStartPlus(false)}
+          />
+        )}
       </Presence>
+      <input
+        ref={startFileInput}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          const picked = [...(e.target.files ?? [])]
+          e.target.value = ""
+          if (picked.length) setStartFiles((all) => [...all, ...picked])
+        }}
+      />
       <input
         ref={importer}
         type="file"
@@ -931,18 +965,45 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     </>
   )
 
+  const startFromBox = () => {
+    const words = ask.trim()
+    if (!words) return
+    if (startChoice === "widget")
+      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`, `${bot.name} is planning it, with its widget`)
+    else makeIt(words)
+    setStartFiles([])
+  }
+
   const dock =
     !record && host && offered && read.list?.length ? (
-      <AskBox
-        className={phone ? "px-4 pt-0 pb-0" : "mx-auto w-full max-w-[560px] p-0"}
-        label="Make something…"
-        value={ask}
-        onChange={setAsk}
-        onSend={() => {
-          setMake(ask.trim())
-          setAsk("")
-          setSheet("make")
-        }}
+      <StartBox
+        choices={startChoices}
+        value={startChoice}
+        onChoice={setStartChoice}
+        text={ask}
+        onText={setAsk}
+        onSend={startFromBox}
+        placeholder={
+          startChoice === "widget" ? "What should the widget show?" : "Make something…"
+        }
+        label={startChoice === "widget" ? "Start a widget" : "Make something…"}
+        files={startFiles.map((f, i) => ({
+          name: f.name,
+          onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+        }))}
+        before={
+          <button
+            type="button"
+            aria-label="Add files"
+            aria-haspopup="dialog"
+            aria-expanded={startPlus || undefined}
+            onClick={() => setStartPlus(true)}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <PlusIcon className="size-5" />
+          </button>
+        }
+        after={(typed) => (typed ? <StartSend /> : null)}
       />
     ) : undefined
 

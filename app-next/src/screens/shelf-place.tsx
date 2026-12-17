@@ -10,8 +10,8 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { LibraryBigIcon, PaperclipIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
 import { HeadAction, INPUT, PageSheet, PillButton } from "@/components/page-frame"
@@ -28,7 +28,6 @@ import {
 import {
   AnswerActs,
   AnswerPage,
-  AskCard,
   ItemActs,
   ItemPage,
   JustSaved,
@@ -38,8 +37,8 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "@/components/shelf-parts"
-import { Skeleton } from "@/components/skeleton"
-import { EmptyState, LeadLine } from "@/components/work-marks"
+import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
@@ -97,16 +96,6 @@ const FILE_MOST = 10 * 1024 * 1024
 const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
-/** Starting questions for the ask, from the shelf's own tags. */
-function chipsFrom(items: ShelfItem[]): [string, string][] {
-  const count = new Map<string, number>()
-  for (const x of items) for (const t of x.tags) count.set(t, (count.get(t) ?? 0) + 1)
-  return [...count.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([t]) => [t, `What did I save on ${t}?`])
-}
-
 export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const { onScreen, open, onOpen, onChat, onThread, onResearch } = options
   const device = useDevice()
@@ -150,12 +139,11 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   useEffect(() => {
     if (src) return () => URL.revokeObjectURL(src)
   }, [src])
-  const [question, setQuestion] = useState("")
+  const [startText, setStartText] = useState("")
   const [why, setWhy] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<"" | "paste" | "summary" | "save" | "remove">("")
+  const [sheet, setSheet] = useState<"" | "paste" | "summary" | "remove">("")
   const [draft, setDraft] = useState("")
-  const [link, setLink] = useState("")
-  const [upload, setUpload] = useState<File | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [asking, setAsking] = useState<HostShelfAsk>()
   const [busy, setBusy] = useState(false)
   // What's drafted for one item stays with it: another item opens with none.
@@ -224,7 +212,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const ask = async (q: string) => {
     if (!host) return
     if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`)
-    setQuestion("")
+    setStartText("")
     if (open) onOpen(undefined)
     try {
       setAsking(await askShelf(host, q))
@@ -322,16 +310,49 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <Skeleton shape="cards" count={6} label="Reading your shelf…" />
+        <div className="flex justify-center py-16">
+          <WorkSpinner className="size-6" />
+        </div>
       )
     ) : undefined
 
-  const saveButton = (
-    <PillButton size={44} onClick={() => setSheet("save")} label="Save to Shelf">
-      <PlusIcon aria-hidden className="size-4" />
-      Save
-    </PillButton>
-  )
+  const startChoices = [
+    ...(has(F.ask)
+      ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }]
+      : []),
+    { id: "save" as const, label: "Save", icon: BookmarkIcon },
+    { id: "upload" as const, label: "Upload", icon: UploadIcon },
+  ]
+  const [choice, setChoice] = useStartChoice(bot.id, "shelf", startChoices)
+  const saveText = () => {
+    const words = startText.trim()
+    if (!host || !words || busy) return
+    void write(
+      () =>
+        saveToShelf(
+          host,
+          /^https?:\/\/\S+$/i.test(words)
+            ? { url: words, why: "", how: "app" }
+            : { text: words, why: "", how: "app" },
+        ),
+      `Saved. ${bot.name} is reading it.`,
+    ).then((ok) => {
+      if (ok) setStartText("")
+    })
+  }
+  const uploadFile = (picked: File | undefined) => {
+    if (!picked || !host) return
+    if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
+    void write(() => uploadToShelf(host, picked, picked.name), `Saved. ${bot.name} is reading it.`)
+  }
+  const startPlaceholder =
+    choice === "ask"
+      ? "Ask what you saved…"
+      : choice === "upload"
+        ? "A file, up to 10 MB"
+        : "Paste a link or some words"
+  const startLabel =
+    choice === "ask" ? "Ask your shelf" : choice === "upload" ? "Upload to Shelf" : "Save to Shelf"
 
   const home = missing ? (
     <div
@@ -358,7 +379,6 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
               { t: `${unread} unread`, tone: unread ? "info" : undefined },
             ]}
           />
-          {saveButton}
           {read.unavailable && (
             <p className="w-full text-sm text-warning-ink">{read.unavailable}</p>
           )}
@@ -387,16 +407,6 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             )
           }}
         />
-      }
-      ask={
-        has(F.ask) ? (
-          <AskCard
-            value={question}
-            onChange={setQuestion}
-            onAsk={(q) => void ask(q)}
-            chips={chipsFrom(ready)}
-          />
-        ) : null
       }
       just={<JustSaved items={just} onOpen={(id) => onOpen(id)} />}
       filters={
@@ -479,6 +489,55 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const body = itemPage || answerPage || home
 
+  const startBox =
+    host && offered && !missing ? (
+      <>
+        <StartBox
+          choices={startChoices}
+          value={choice}
+          onChoice={setChoice}
+          text={startText}
+          onText={setStartText}
+          onSend={
+            choice === "ask"
+              ? () => void ask(startText.trim())
+              : choice === "save"
+                ? saveText
+                : undefined
+          }
+          placeholder={startPlaceholder}
+          label={startLabel}
+          after={(typed) => {
+            if (choice === "upload")
+              return (
+                <StartButton tone="foreground" onClick={() => fileInput.current?.click()}>
+                  Choose
+                </StartButton>
+              )
+            if (choice === "ask")
+              return typed && has(F.ask) ? (
+                <StartButton type="submit">Ask</StartButton>
+              ) : null
+            return typed ? (
+              <StartButton type="submit" disabled={busy}>
+                {busy ? "Saving" : "Save"}
+              </StartButton>
+            ) : null
+          }}
+        />
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          onChange={(e) => {
+            const picked = e.target.files?.[0]
+            e.target.value = ""
+            uploadFile(picked)
+          }}
+        />
+      </>
+    ) : undefined
+
   const acts =
     current && host ? (
       <ItemActs
@@ -511,7 +570,12 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       />
     ) : undefined
 
-  const dock = acts && <div className={phone ? "px-4" : "mx-auto w-full max-w-[720px]"}>{acts}</div>
+  const dock =
+    body === home && startBox ? (
+      startBox
+    ) : acts ? (
+      <div className={phone ? "px-4" : "mx-auto w-full max-w-[720px]"}>{acts}</div>
+    ) : undefined
 
   const over = (
     <>
@@ -566,89 +630,6 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             }
           >
             Remove
-          </PillButton>
-        </PageSheet>
-      )}
-      {sheet === "save" && host && (
-        <PageSheet
-          title="Save to Shelf"
-          sub={`${bot.name} reads it and can answer from it`}
-          onClose={() => setSheet("")}
-        >
-          {upload ? (
-            <div className="flex h-11 items-center gap-2 rounded-2xl bg-muted pr-1 pl-4 text-sm">
-              <PaperclipIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{upload.name}</span>
-              <button
-                type="button"
-                aria-label={`Don’t save ${upload.name}`}
-                onClick={() => setUpload(null)}
-                className="grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <XIcon aria-hidden className="size-4" />
-              </button>
-            </div>
-          ) : (
-            <textarea
-              aria-label="A link or words"
-              className={cn(INPUT, "min-h-24 resize-none py-3")}
-              placeholder="A link, or words to keep"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
-          )}
-          <input
-            aria-label="Why save it?"
-            className={INPUT}
-            placeholder="Why save it? (optional)"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          {!upload && (
-            <label className="relative inline-flex h-11 cursor-pointer items-center gap-2 self-start rounded-full px-4 text-sm font-medium focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
-              <PaperclipIcon aria-hidden className="size-4" />
-              Add a file
-              <input
-                type="file"
-                className="sr-only"
-                onChange={(e) => {
-                  const picked = e.target.files?.[0]
-                  e.target.value = ""
-                  if (!picked) return
-                  if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
-                  setUpload(picked)
-                }}
-              />
-            </label>
-          )}
-          <PillButton
-            wide
-            dark
-            disabled={(!upload && !link.trim()) || busy}
-            onClick={() => {
-              const words = link.trim()
-              const why = draft.trim()
-              void write(
-                () =>
-                  upload
-                    ? uploadToShelf(host, upload, upload.name, why)
-                    : saveToShelf(
-                        host,
-                        /^https?:\/\/\S+$/i.test(words)
-                          ? { url: words, why, how: "app" }
-                          : { text: words, why, how: "app" },
-                      ),
-                `Saved. ${bot.name} is reading it.`,
-              ).then((ok) => {
-                if (!ok) return
-                setSheet("")
-                setLink("")
-                setDraft("")
-                setUpload(null)
-              })
-            }}
-          >
-            Save to Shelf
           </PillButton>
         </PageSheet>
       )}

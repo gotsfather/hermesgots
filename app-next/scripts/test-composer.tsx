@@ -1,6 +1,6 @@
 /**
  * The composer's own layout: words that outgrow the controls' row move above them and grow there,
- * and the controls keep the bottom row; the mode pill sits clear of + and the words.
+ * and the controls keep the bottom row; a coding session's mode sits on + as its badge.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -9,8 +9,6 @@ import { BotIcon, SparklesIcon } from "lucide-react"
 
 import { BOTS } from "@/components/bots"
 import { Composer } from "@/components/composer"
-import { ModePill } from "@/components/code-parts"
-import type { Mode } from "@/components/code-data"
 import { HubScope } from "@/components/hub-scope"
 import { PickMenu } from "@/components/pick-menu"
 import { pickMarks, pickToken } from "@/chat-next/pick-token"
@@ -134,29 +132,28 @@ function Box({ start = "" }: { start?: string }) {
   const [value, setValue] = useState(start)
   return (
     <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
-      <Composer
-        botName="Hermes"
-        value={value}
-        onChange={setValue}
-        tools={<ModePill inBox mode="auto" />}
-      />
+      <Composer botName="Hermes" value={value} onChange={setValue} mode="auto" />
     </HubScope>
   )
 }
 
-function ModeBox({ start, mode }: { start: string; mode: Mode }) {
+function ToolsBox({ start }: { start: string }) {
   const [value, setValue] = useState(start)
-  const [now, setNow] = useState(mode)
+  const [wide, setWide] = useState(true)
   return (
     <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
       <Composer
         botName="Hermes"
         value={value}
         onChange={setValue}
-        tools={<ModePill inBox mode={now} />}
+        tools={
+          <span className="inline-flex h-9 items-center px-2.5 text-xs">
+            {wide ? "Accept edits" : "Auto"}
+          </span>
+        }
       />
-      <button type="button" onClick={() => setNow(now === "edits" ? "auto" : "edits")}>
-        switch mode
+      <button type="button" onClick={() => setWide((was) => !was)}>
+        switch width
       </button>
     </HubScope>
   )
@@ -182,8 +179,8 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
       assert.ok(end.classList.contains("ml-auto"), "Send is pushed past the empty gap")
       assert.ok(end.querySelector('[aria-label="Send"]'), "Send stays below")
       assert.ok(
-        form().querySelector('[aria-label="Change mode: Auto"]'),
-        "the mode pill stays below",
+        form().querySelector('[aria-label="Add a photo, file or skill. Mode: Auto"]'),
+        "the + badge stays below",
       )
       await type("short")
       assert.ok(!line().classList.contains("order-first"), "short words return beside the controls")
@@ -232,20 +229,20 @@ test("a line break keeps the words above the controls", async () => {
 test("a control that changes width lets words that now fit return beside it", async () => {
   const back = withLayout(360)
   try {
-    await mount(<ModeBox start={"x".repeat(20)} mode="edits" />, async () => {
+    await mount(<ToolsBox start={"x".repeat(20)} />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
       const line = () => find('[data-slot="composer-field"]') as HTMLElement
       field.focus()
-      assert.ok(line().classList.contains("order-first"), "the wider mode pill leaves less room")
+      assert.ok(line().classList.contains("order-first"), "the wider control leaves less room")
       await click(
-        [...document.querySelectorAll("button")].find((b) => b.textContent === "switch mode") ??
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "switch width") ??
           null,
       )
       await act(async () => reportResize())
       await settle()
       assert.ok(
         !line().classList.contains("order-first"),
-        "the narrower pill gives the words their room back",
+        "the narrower control gives the words their room back",
       )
       assert.equal(document.activeElement, field)
     })
@@ -254,19 +251,37 @@ test("a control that changes width lets words that now fit return beside it", as
   }
 })
 
-test("the mode pill sits clear of + and the words", async () => {
-  const back = withLayout(360)
-  try {
-    await mount(<Box />, async () => {
-      const pill = find('[aria-label="Change mode: Auto"]')
-      const wrap = pill?.parentElement
-      assert.ok(wrap?.classList.contains("ml-1"), "space on the left of the pill")
-      assert.ok(wrap?.classList.contains("mr-2"), "space between the pill and the words")
-      assert.equal(find('[aria-label="Add a photo, file or skill"]')?.nextElementSibling, wrap)
-    })
-  } finally {
-    back()
+test("a coding session's box wears the mode on + and names it in the label", async () => {
+  for (const [mode, word, look] of [
+    ["auto", "Auto", "bg-info"],
+    ["plan", "Plan", "bg-merged"],
+    ["accept_edits", "Accept edits", "bg-background"],
+  ] as const) {
+    await mount(
+      <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+        <Composer botName="Hermes" value="" mode={mode} />
+      </HubScope>,
+      async () => {
+        const plus = find(`[aria-label="Add a photo, file or skill. Mode: ${word}"]`)
+        assert.ok(plus, `the + label names ${word}`)
+        const badge = plus?.querySelector("span")
+        assert.equal(badge?.getAttribute("aria-hidden"), "true", "the badge is not read twice")
+        assert.ok(badge?.classList.contains("size-[18px]"), "an 18px badge")
+        assert.ok(badge?.classList.contains(look), `the ${word} badge colour`)
+        assert.ok(badge?.querySelector("svg"), "with the mode's icon")
+      },
+    )
   }
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" />
+    </HubScope>,
+    async () => {
+      const plus = find('[aria-label="Add a photo, file or skill"]')
+      assert.ok(plus, "without a mode the label is plain")
+      assert.equal(plus?.querySelector("span"), null, "and no badge sits on +")
+    },
+  )
 })
 
 test("the move to the line above animates the box and controls, unless motion is reduced", async () => {
@@ -283,7 +298,7 @@ test("the move to the line above animates the box and controls, unless motion is
       const line = () => find('[data-slot="composer-field"]') as HTMLElement
       await type("x".repeat(30))
       assert.ok(line().classList.contains("order-first"))
-      assert.equal(anim.calls.length, 5, "the box, the field and its three controls animate")
+      assert.equal(anim.calls.length, 4, "the box, the field and its two controls animate")
       const formCall = anim.calls.find((one) => one.el === form)
       assert.equal(formCall?.frames[0].height, "44px", "the box starts at its old height")
       assert.equal(formCall?.frames[1].height, "88px", "and ends at its new one")
@@ -292,7 +307,7 @@ test("the move to the line above animates the box and controls, unless motion is
       assert.equal(fieldCall?.frames[1].width, "360px", "and grows across the box")
       assert.equal(fieldCall?.frames[0].transform, "translate(117px, 0px)", "and slides home")
       const plus = anim.calls.find(
-        (one) => one.el.getAttribute("aria-label") === "Add a photo, file or skill",
+        (one) => one.el.getAttribute("aria-label") === "Add a photo, file or skill. Mode: Auto",
       )
       assert.equal(plus?.frames[0].transform, "translate(0px, -48px)", "the controls step down")
       for (const one of anim.calls) {

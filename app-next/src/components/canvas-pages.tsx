@@ -25,7 +25,6 @@ import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
   REFRESH,
-  STARTERS,
   WIDGET_IDEAS,
   CANVAS_WIDGET_IDEAS,
   WIDGET_SIZES,
@@ -41,8 +40,7 @@ import { CanvasMark } from "./canvas-parts"
 import { OptionsMenu } from "./options-menu"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
-import { SheetRow } from "./sheets"
-import { Skeleton } from "./skeleton"
+import { BottomSheet, SheetRow } from "./sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
 
 /**
@@ -59,11 +57,9 @@ export function CanvasHome({
   cards,
   empty,
   onMake,
-  onStarter,
   onGallery,
   botName = "Hermes",
   inHub,
-  loading,
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
@@ -77,100 +73,79 @@ export function CanvasHome({
   /** Nothing made at all. */
   empty: boolean
   onMake: () => void
-  onStarter: (words: string) => void
   /** Opens the Gallery, where the host has one. */
   onGallery?: () => void
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
-  /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
-  loading?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
   return (
     <div
       className={cn(
-        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
-      {loading ? (
-        <>
-          <HomeTitle title={title} />
-          <Skeleton shape="cards" count={6} label="Reading your canvases…" />
-        </>
+      <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
+      {empty && board}
+      {empty ? (
+        <EmptyState
+          icon={<FrameIcon />}
+          className="pt-10"
+          action={
+            <PillButton size={44} dark onClick={onMake}>
+              Make a canvas
+            </PillButton>
+          }
+        >
+          <span className="block text-lg font-semibold text-foreground">
+            Ask for a page, get one
+          </span>
+          A tracker, a dashboard, a tool. {botName} keeps it current.
+        </EmptyState>
       ) : (
         <>
-          <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
-          {empty && board}
-          {empty ? (
-            <EmptyState
-              icon={<FrameIcon />}
-              className="pt-10"
-              action={
-                <div className="flex flex-col items-center gap-3">
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {STARTERS.slice(0, 3).map((s) => (
-                      <PillButton key={s} size={44} onClick={() => onStarter(s)}>
-                        {s}
-                      </PillButton>
-                    ))}
-                  </div>
-                  <PillButton size={44} dark onClick={onMake}>
-                    Make a canvas
-                  </PillButton>
-                </div>
-              }
-            >
-              <span className="block text-lg font-semibold text-foreground">
-                Ask for a page, get one
-              </span>
-              A tracker, a dashboard, a tool. {botName} keeps it current.
-            </EmptyState>
-          ) : (
-            <>
-              {board}
-              <section aria-label="Canvases" className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-                  {onGallery && (
-                    <PillButton size={44} onClick={onGallery}>
-                      <StoreIcon aria-hidden className="size-4" />
-                      Gallery
-                    </PillButton>
-                  )}
-                </div>
-                <FilterChips
-                  label="Which canvases"
-                  value={filter}
-                  onChange={onFilter}
-                  items={[
-                    { key: "all", name: "All" },
-                    ...(counts.building
-                      ? [{ key: "building" as const, name: "Building", count: counts.building }]
-                      : []),
-                    ...(counts.archived
-                      ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
-                      : []),
-                  ]}
-                />
-                {cards.length ? (
-                  <div
-                    className={cn(
-                      "grid gap-3",
-                      phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
-                    )}
-                  >
-                    {cards}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
+          {board}
+          <section aria-label="Canvases" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+              {onGallery && (
+                <PillButton size={44} onClick={onGallery}>
+                  <StoreIcon aria-hidden className="size-4" />
+                  Gallery
+                </PillButton>
+              )}
+            </div>
+            <FilterChips
+              label="Which canvases"
+              value={filter}
+              onChange={onFilter}
+              items={[
+                { key: "all", name: "All" },
+                ...(counts.building
+                  ? [{ key: "building" as const, name: "Building", count: counts.building }]
+                  : []),
+                ...(counts.archived
+                  ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
+                  : []),
+              ]}
+            />
+            {cards.length ? (
+              <div
+                className={cn(
+                  "grid gap-3",
+                  phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
                 )}
-              </section>
-            </>
-          )}
+              >
+                {cards}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
+            )}
+          </section>
         </>
       )}
     </div>
@@ -261,14 +236,50 @@ function AskField({
         onChange={(e) => onChange(e.target.value)}
         className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
       />
-      <div className="flex flex-wrap gap-2">
-        {ideas.map((s) => (
-          <PillButton key={s} size={44} onClick={() => onChange(s)}>
-            {s}
-          </PillButton>
-        ))}
+      <div className="flex flex-col gap-1.5">
+        {ideas.length > 0 && <span className="px-1 text-sm font-medium">Ideas</span>}
+        <div className="flex flex-col gap-1">
+          {ideas.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onChange(s)}
+              className="flex min-h-11 items-center rounded-2xl bg-muted px-3 text-left text-sm font-medium hover:bg-accent"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
+  )
+}
+
+/** The Canvas + sheet: add files, or pick an idea to put in the box. */
+export function CanvasStartSheet({
+  ideas,
+  onFiles,
+  onIdea,
+  onClose,
+}: {
+  ideas: string[]
+  onFiles: () => void
+  onIdea: (words: string) => void
+  onClose: () => void
+}) {
+  return (
+    <BottomSheet label="Add to your canvas" onClose={onClose}>
+      <SheetRow
+        icon={PaperclipIcon}
+        title="Add files"
+        sub="Photos, a PDF or a note"
+        onClick={onFiles}
+      />
+      <p className="px-2 pt-1 pb-1 text-sm font-semibold">Ideas</p>
+      {ideas.map((s) => (
+        <SheetRow key={s} icon={FrameIcon} title={s} onClick={() => onIdea(s)} />
+      ))}
+    </BottomSheet>
   )
 }
 

@@ -14,13 +14,16 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { cachedMedia, rememberMedia } from "@/lib/media-cache"
 import { drawnCell, fileNameOf, mediaKind, type MediaKind } from "@/lib/media-kind"
+import { loadMedia } from "@/lib/media-url"
 import type { HostConnection } from "@/lib/plugin-info"
-import { signMedia } from "@/lib/preview-host"
 import { cn } from "@/lib/utils"
 
 type SignState =
-  { status: "ready"; url: string; type?: string } | { status: "failed" } | { status: "gone" }
+  | { status: "ready"; url: string; type?: string; size?: number }
+  | { status: "failed" }
+  | { status: "gone" }
 
 const KIND_ICON: Record<MediaKind, LucideIcon> = {
   image: ImageIcon,
@@ -32,9 +35,10 @@ const KIND_ICON: Record<MediaKind, LucideIcon> = {
 }
 
 /**
- * One media part: the files' signed URLs are asked for when the host is there, and a file the host
- * has no copy of draws nothing. A read that failed still draws its row, so a tap can retry it in
- * the Previewer, which shows the host's own reason.
+ * One media part: a picture the device already holds draws from its copy first, and the rest ask
+ * the page's store for a signed URL when the host is there. A file the host has no copy of draws
+ * nothing. A read that failed still draws its row, so a tap can retry it in the Previewer, which
+ * shows the host's own reason.
  */
 export function MediaTag({
   paths,
@@ -52,8 +56,23 @@ export function MediaTag({
     if (!host || !key) return
     let stale = false
     for (const path of key.split("\u0000")) {
-      void signMedia(host, path).then(
-        (signed) => {
+      void (async () => {
+        const cached = await cachedMedia(host.baseUrl, path).catch(() => undefined)
+        if (stale) return
+        if (cached) {
+          setSigns((all) => ({
+            ...all,
+            [path]: {
+              status: "ready",
+              url: cached.url,
+              ...(cached.type ? { type: cached.type } : {}),
+              ...(cached.size !== undefined ? { size: cached.size } : {}),
+            },
+          }))
+          return
+        }
+        try {
+          const signed = await loadMedia(host, path)
           if (stale) return
           setSigns((all) => ({
             ...all,
@@ -61,10 +80,10 @@ export function MediaTag({
               status: "ready",
               url: signed.url,
               ...(signed.type ? { type: signed.type } : {}),
+              ...(signed.size !== undefined ? { size: signed.size } : {}),
             },
           }))
-        },
-        (error: unknown) => {
+        } catch (error) {
           if (stale) return
           const gone =
             typeof error === "object" &&
@@ -72,8 +91,8 @@ export function MediaTag({
             "status" in error &&
             (error as { status?: unknown }).status === 404
           setSigns((all) => ({ ...all, [path]: { status: gone ? "gone" : "failed" } }))
-        },
-      )
+        }
+      })()
     }
     return () => {
       stale = true
@@ -104,10 +123,24 @@ export function MediaTag({
       {items.map((item, at) => {
         const Icon = KIND_ICON[item.kind]
         const gallery = item.cell === "gallery"
+        const sign = signs[item.path]
         const label = item.kind === "audio" ? `Play ${item.name}` : `Open ${item.name}`
         const body = gallery ? (
           item.kind === "image" && item.src ? (
-            <img src={item.src} alt="" className="size-full object-cover" draggable={false} />
+            <img
+              src={item.src}
+              alt=""
+              className="size-full object-cover"
+              draggable={false}
+              onLoad={() => {
+                if (host && sign?.status === "ready")
+                  void rememberMedia(host.baseUrl, item.path, {
+                    url: sign.url,
+                    type: sign.type ?? "",
+                    size: sign.size,
+                  })
+              }}
+            />
           ) : (
             <span className="flex size-full flex-col items-center justify-center gap-1 p-2 text-muted-foreground">
               <Icon aria-hidden className="size-6" />

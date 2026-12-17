@@ -1,0 +1,274 @@
+/**
+ * The composer's local take: when Settings' Local Transcription switch sends the mic to the phone's
+ * model, and how a take's chunks become one base64 WAV piece per 20 s that the phone transcribes.
+ */
+import assert from "node:assert/strict"
+import test, { afterEach } from "node:test"
+
+import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
+import type { LocalModelsState } from "@/lib/local-model"
+import type { LocalModelBridge } from "@/lib/local-model-bridge"
+
+const READY: LocalModelsState = {
+  recommended: "full",
+  selected: "full",
+  models: [
+    { id: "full", phase: "ready" },
+    { id: "lite", phase: "missing" },
+  ],
+}
+
+const MISSING: LocalModelsState = {
+  recommended: "full",
+  selected: null,
+  models: [
+    { id: "full", phase: "missing" },
+    { id: "lite", phase: "missing" },
+  ],
+}
+
+function fakeBridge(state: LocalModelsState, available = true) {
+  const heard: string[] = []
+  const bridge: LocalModelBridge = {
+    available: () => available,
+    state: async () => (available ? state : undefined),
+    download: async () => undefined,
+    remove: async () => undefined,
+    select: async () => undefined,
+    transcribe: async (wav) => {
+      heard.push(wav)
+      return { text: `piece ${heard.length}` }
+    },
+  }
+  return { bridge, heard }
+}
+
+const realAudio = globalThis.AudioContext
+const realMedia = globalThis.navigator.mediaDevices
+
+afterEach(() => {
+  globalThis.AudioContext = realAudio
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: realMedia,
+    configurable: true,
+  })
+})
+
+test("the composer mic stays on the host when Local Transcription is off", async () => {
+  const { bridge } = fakeBridge(READY)
+  assert.deepEqual(
+    await localTakeSetup(bridge, async () => false),
+    { local: false },
+    "an off switch keeps the hosted take",
+  )
+})
+
+test("an on switch with no model chosen says so instead of falling back to the host", async () => {
+  const { bridge } = fakeBridge(MISSING)
+  assert.deepEqual(await localTakeSetup(bridge, async () => true), {
+    local: true,
+    problem: "Choose a transcription model first.",
+  })
+  const absent = fakeBridge(READY, false)
+  assert.deepEqual(await localTakeSetup(absent.bridge, async () => true), {
+    local: true,
+    problem: "Local transcription isn’t available here.",
+  })
+  const ready = fakeBridge(READY)
+  assert.deepEqual(await localTakeSetup(ready.bridge, async () => true), { local: true })
+})
+
+test("a local take sends each piece to the phone and answers the joined words", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  const stopped: string[] = []
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: () => stopped.push("track") }],
+      }),
+    },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+
+  const { bridge, heard } = fakeBridge(READY)
+  let texts: string[] = []
+  bridge.transcribe = async (wav) => {
+    heard.push(wav)
+    return { text: heard.length === 1 ? "hello" : "there" }
+  }
+  const take = new LocalTake(bridge, (levels) => (texts = levels.map(String)))
+  await take.start()
+  assert.ok(processor?.onaudioprocess, "the take listens to the mic's chunks")
+
+  // 20 s at 16 kHz, pushed as the page's own 4096-sample chunks, then a short tail.
+  const full = new Float32Array(20 * 16_000).fill(0.1)
+  for (let at = 0; at < full.length; at += 4096) {
+    const chunk = full.subarray(at, Math.min(full.length, at + 4096))
+    processor?.onaudioprocess?.({ inputBuffer: { getChannelData: () => chunk } })
+  }
+  assert.equal(texts.length, 32, "the bars follow the mic's level")
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(8192).fill(0.1) },
+  })
+
+  const words = await take.finish()
+  assert.equal(heard.length, 2, "one piece per 20 s of audio plus the tail")
+  const bytes = new Uint8Array(Buffer.from(heard[0], "base64"))
+  assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), "RIFF")
+  assert.equal(String.fromCharCode(...bytes.subarray(8, 12)), "WAVE")
+  assert.equal(heard[0].length > 1000, true, "the piece is the recorded audio, not a stub")
+  assert.equal(words, "hello there")
+  assert.deepEqual(stopped, ["track"], "finishing releases the microphone")
+})
+
+test("a chunk that crosses the 20 s mark is split so no piece is over one model window", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, heard } = fakeBridge(READY)
+  const take = new LocalTake(bridge)
+  await take.start()
+  const push = (length: number) =>
+    processor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(length).fill(0.1) },
+    })
+  // 19.94 s across the page's 4096-sample chunks, then one chunk that runs past 20 s.
+  for (let left = 20 * 16_000 - 1000; left > 0; left -= 4096) push(Math.min(4096, left))
+  push(4096)
+  const words = await take.finish()
+  assert.equal(heard.length, 2)
+  const samplesOf = (wav: string) => (new Uint8Array(Buffer.from(wav, "base64")).length - 44) / 2
+  assert.equal(samplesOf(heard[0]), 20 * 16_000, "the first piece is exactly one 20 s window")
+  assert.equal(samplesOf(heard[1]), 3096, "the crossing chunk's rest opens the next piece")
+  assert.equal(words, "piece 1 piece 2")
+})
+
+test("a start that fails leaves the microphone off", async () => {
+  const stopped: string[] = []
+  let closed = 0
+  class BrokenAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor(): never {
+      throw new TypeError("createScriptProcessor is not a function")
+    }
+    async close() {
+      closed += 1
+    }
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: () => stopped.push("track") }],
+      }),
+    },
+    configurable: true,
+  })
+  globalThis.AudioContext = BrokenAudioContext as unknown as typeof AudioContext
+  const { bridge } = fakeBridge(READY)
+  const take = new LocalTake(bridge)
+  await assert.rejects(() => take.start(), /createScriptProcessor/)
+  assert.deepEqual(stopped, ["track"], "the microphone's tracks are stopped")
+  assert.equal(closed, 1, "the audio context is closed")
+})
+
+test("a cancelled take asks the phone for no piece it already cut", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, heard } = fakeBridge(READY)
+  const take = new LocalTake(bridge)
+  await take.start()
+  for (let left = 21 * 16_000; left > 0; left -= 4096) {
+    processor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(Math.min(4096, left)).fill(0.1) },
+    })
+  }
+  await take.cancel()
+  await new Promise((done) => setTimeout(done, 10))
+  assert.equal(heard.length, 0, "the queued piece never reaches the phone's model")
+  assert.equal(await take.finish(), "")
+})
+
+test("a cancelled local take asks the phone for nothing", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: {
+      getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }),
+    },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, heard } = fakeBridge(READY)
+  const take = new LocalTake(bridge)
+  await take.start()
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+  })
+  await take.cancel()
+  assert.equal(await take.finish(), "", "a dropped take has nothing to say")
+  assert.equal(heard.length, 0, "nothing was sent to the phone's model")
+})

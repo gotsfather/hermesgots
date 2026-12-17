@@ -39,7 +39,7 @@ import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
 import {
   FormSheet,
   RoutinePage,
-  RunSheet,
+  RunPage,
   type FormValues,
   type Landing,
 } from "@/components/routine-pages"
@@ -71,7 +71,6 @@ import {
   patchOf,
   planOf,
   routinesOf,
-  runsLine,
   standingOf,
   streakOf,
   stripOf,
@@ -102,6 +101,8 @@ export interface RoutinesPlaceOptions {
   onScreen: boolean
   /** The routine whose page is open, by its id. */
   open?: string
+  /** The run open as its own page, from `/bot/:bot/routines/run/:run`. */
+  openRun?: string
   /** Opens a routine's page, or the home with none. */
   onOpen: (id: string | undefined) => void
   /** Opens one of the bot's chats. */
@@ -141,7 +142,7 @@ interface Asking {
 }
 
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, onOpen, onThread, onAsk, onMenu, onSearch } = options
+  const { onScreen, open, openRun, onOpen, onThread, onAsk, onMenu, onSearch } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -458,15 +459,12 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                     : words || `Its answer is in ${bot.name}’s chats.`
                   : `Its first run is ${dayLow(next!, now)} at ${clockOf(next!)}.`
               }
-              line={runsLine(runsOf(r))}
-              strip={stripOf(runsOf(r), 24)}
+              runs={done.map((run) => (run.status === "ok" ? "ok" : "fail"))}
               onPick={
                 done.length
                   ? (i) => {
-                      const k = done.length - 24 + i
-                      if (k < 0) return
                       onOpen(r.id)
-                      setRunIdx(k)
+                      setRunIdx(i)
                       setSheet("run")
                     }
                   : undefined
@@ -619,8 +617,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               ok: run.status === "ok",
               dur: durOf(run.dur),
             }))}
-            strip={stripOf(runsOf(r), 24)}
-            runsLine={runsLine(runsOf(r))}
             next={
               r.nextRunAt !== undefined && st !== "paused"
                 ? {
@@ -653,30 +649,61 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     </div>
   )
 
-  const body = current ? page : open && !routines ? null : home
-
-  const runFor = current && sheetFor === "run" ? pickRun(finished(current), runIdx) : undefined
+  const runOwner = openRun
+    ? (() => {
+        for (const routine of routines ?? []) {
+          const hit = (runs[routine.id] ?? []).find(
+            (run) => run.id === openRun || run.session === openRun,
+          )
+          if (hit) return { routine, run: hit }
+        }
+        return undefined
+      })()
+    : undefined
+  const runFor = openRun
+    ? runOwner?.run
+    : current && sheetFor === "run"
+      ? pickRun(finished(current), runIdx)
+      : undefined
   const runRead = useRunRead(connection, runFor?.session)
+  const runRoutine = openRun ? runOwner?.routine : current
+
+  const runPage =
+    runFor && runRoutine ? (
+      <div className={cn(phone ? "-mx-4" : "mx-auto w-full max-w-[1120px]")}>
+        <RunPage
+          key="run"
+          title={runRoutine.name}
+          sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
+          prompt={runRead.value?.prompt || runRoutine.prompt}
+          tools={runRead.value?.tools ?? []}
+          said={runRead.value?.said ? <Markdown text={runRead.value.said} /> : undefined}
+          error={runFor.error ?? (openRun ? undefined : current?.lastError)}
+          failed={runFor.status === "failed"}
+          bot={bot.name}
+          reading={
+            !runFor.session
+              ? undefined
+              : runRead.failed
+                ? `Couldn’t read this run from ${bot.host}`
+                : !runRead.value
+                  ? "Reading this run…"
+                  : undefined
+          }
+          onBack={openRun && runOwner ? () => onOpen(runOwner.routine.id) : () => setSheet("")}
+        />
+      </div>
+    ) : openRun && routines ? (
+      <div className={cn(phone ? "-mx-4 p-4" : "mx-auto w-full max-w-[1120px] px-7 py-5")}>
+        <p className="text-sm text-muted-foreground">This run is no longer on {bot.host}.</p>
+      </div>
+    ) : undefined
+
+  const body = runPage ?? (openRun ? null : current ? page : open && !routines ? null : home)
 
   const closeSheet = () => setSheet("")
   const over = (
     <Presence>
-      {current && sheetFor === "run" && runFor && (
-        <RunSheet
-          key="run"
-          title={current.name}
-          sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
-          prompt={runRead.value?.prompt ?? current.prompt}
-          tools={runRead.value?.tools ?? []}
-          said={runRead.value?.said ? <Markdown text={runRead.value.said} /> : undefined}
-          error={runFor.error ?? current.lastError}
-          failed={runFor.status === "failed"}
-          bot={bot.name}
-          loading={Boolean(runFor.session && !runRead.failed && !runRead.value)}
-          reading={runRead.failed ? `Couldn’t read this run from ${bot.host}` : undefined}
-          onClose={closeSheet}
-        />
-      )}
       {(sheetFor === "new" || (sheetFor === "edit" && current)) && (
         <FormSheet
           key={sheetFor}
@@ -766,7 +793,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   )
 
   const dock =
-    !current && host ? (
+    !current && !openRun && host ? (
       <AskBox
         className={phone ? "px-4 pt-0 pb-0" : "p-0"}
         label={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}

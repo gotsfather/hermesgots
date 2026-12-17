@@ -22,7 +22,7 @@ import {
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
-import { FormSheet, RoutinePage, RunSheet, type FormValues } from "./routine-pages"
+import { FormSheet, RoutinePage, RunPage, type FormValues } from "./routine-pages"
 import { FailCard, NextHero, RoutineRow } from "./routine-parts"
 import { OptionsMenu } from "./options-menu"
 import { SheetRow } from "./sheets"
@@ -42,7 +42,6 @@ import {
   nextOf,
   presetOf,
   presetWords,
-  runsLine,
   runsOf,
   scheduleOf,
   stripOf,
@@ -59,7 +58,6 @@ export type RoutinesStart =
   | "failing"
   | "running"
   | "run"
-  | "runreading"
   | "edit"
   | "new"
   | "delete"
@@ -72,7 +70,6 @@ const OPEN: Partial<Record<RoutinesStart, string>> = {
   failing: "backup",
   running: "papers",
   run: "fares",
-  runreading: "fares",
   edit: "fares",
   delete: "fares",
 }
@@ -164,15 +161,10 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         ],
   )
   const empty = routines.length === 0
-  const runLoading = start === "runreading"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>(
-    runLoading
-      ? "run"
-      : start === "run" || start === "edit" || start === "new" || start === "delete"
-        ? start
-        : "",
+    start === "run" || start === "edit" || start === "new" || start === "delete" ? start : "",
   )
   const [runIdx, setRunIdx] = useState(23)
   const [ran, setRan] = useState<string[]>([])
@@ -187,7 +179,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
     setRoutines((all) => all.map((r) => (r.id === id ? { ...r, ...more } : r)))
   const setState = (id: string, state: RoutineState, more?: Partial<Routine>) =>
     patch(id, { ...more, state })
-  const runs = (r: Routine) => runsOf(r, 24, ran.includes(r.id))
+  const runs = (r: Routine) => runsOf(r, 80, ran.includes(r.id))
   const nextFor = (r: Routine) => nextOf(r.schedule, NOW, skipped[r.id] ?? 0)
   const unskip = (id: string) =>
     setSkipped((all) => {
@@ -235,7 +227,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
     }
     for (const r of visible) groups[r.state].push(r)
     const runsBy: Record<string, ReturnType<typeof runsOf>> = {}
-    for (const r of visible) runsBy[r.id] = runsOf(r, 24, ran.includes(r.id))
+    for (const r of visible) runsBy[r.id] = runsOf(r, 80, ran.includes(r.id))
     return { visible, groups, runsBy }
   }, [routines, chip, ran])
   const upcoming = useMemo(
@@ -330,8 +322,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
               said={
                 last ? hero.r.said : `Its first run is ${dayLow(hero.n)} at ${clockOf(hero.n)}.`
               }
-              line={runsLine(rs)}
-              strip={stripOf(rs, 24)}
+              runs={rs.map((run) => (run.ok ? "ok" : "fail"))}
               onPick={(i) => {
                 setOpen(hero.r.id)
                 setRunIdx(i)
@@ -460,30 +451,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const r = open ? byId(open) : undefined
   const over = (
     <>
-      {r &&
-        sheet === "run" &&
-        (() => {
-          const rs = runs(r)
-          const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
-          return (
-            <RunSheet
-              title={r.name}
-              sub={
-                run
-                  ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
-                  : undefined
-              }
-              prompt={r.prompt}
-              tools={r.tools}
-              said={<p>{r.said}</p>}
-              loading={runLoading}
-              error={r.error}
-              failed={Boolean(run && !run.ok)}
-              bot={botName(r)}
-              onClose={() => setSheet("")}
-            />
-          )
-        })()}
       {(sheet === "new" || (sheet === "edit" && r)) && (
         <FormSheet
           key={sheet}
@@ -594,7 +561,29 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       }
       over={over}
     >
-      {r ? (
+      {r && sheet === "run"
+        ? (() => {
+            const rs = runs(r)
+            const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
+            return (
+              <RunPage
+                title={r.name}
+                sub={
+                  run
+                    ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
+                    : undefined
+                }
+                prompt={r.prompt}
+                tools={r.tools}
+                said={<p>{r.said}</p>}
+                error={r.error}
+                failed={Boolean(run && !run.ok)}
+                bot={botName(r)}
+                onBack={() => setSheet("")}
+              />
+            )
+          })()
+        : r ? (
         <RoutinePage
           name={r.name}
           sub={tag(r) + r.words}
@@ -610,8 +599,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             ok: run.ok,
             dur: `${run.dur}s`,
           }))}
-          strip={stripOf(runs(r), 24)}
-          runsLine={runsLine(runs(r))}
           next={(() => {
             const n = nextFor(r)
             return { clock: clockOf(n), day: dayOf(n), soon: inWords(n) }

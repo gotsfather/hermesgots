@@ -35,6 +35,8 @@ colors:
   info: "oklch(0.5586 0.2255 262.09)"
   info-ink: "oklch(0.48 0.21 262.09)"
   merged: "oklch(0.5547 0.2503 297.02)"
+  routine-ink: "oklch(0.48 0.22 297.02)"
+  routine-soft: "oklch(0.48 0.22 297.02 / 12%)"
   thought: "oklch(0.5547 0.2503 297.02)"
   band-hello: "oklch(0.945 0.03 140.44)"
   band-vault: "oklch(0.945 0.022 201.10)"
@@ -141,7 +143,7 @@ spacing:
   touch: 44px
   field: 48px
   float: 48px
-  face-button: 56px
+  face-button: 70px
   row: 56px
   header-fade: 92px
   rail: 80px
@@ -157,22 +159,19 @@ motion:
     timingFunction: linear
   roster-grow:
     duration: 200ms
-    timingFunction: cubic-bezier(0.05, 0.7, 0.1, 1)
+    timingFunction: ease-out
   roster-row-stagger:
     duration: 24ms
-    timingFunction: cubic-bezier(0.05, 0.7, 0.1, 1)
+    timingFunction: ease-out
   row-lift:
     duration: 140ms
     timingFunction: ease-out
-  layer-enter:
-    duration: 300ms
-    timingFunction: cubic-bezier(0.05, 0.7, 0.1, 1)
-  layer-exit:
-    duration: 200ms
-    timingFunction: cubic-bezier(0.3, 0, 0.8, 0.15)
-  reduced-fade:
-    duration: 100ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+  arrive:
+    duration: 250ms
+    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
+  leave:
+    duration: 160ms
+    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
   rail-peek:
     duration: 75ms
     delay: 350ms
@@ -537,6 +536,9 @@ either palette beside the one in use.
   a colour from the surface under it.
 - **Primary:** the app's green — Latte's Green in the light and Mocha's Green in the dark — spent
   on one action per screen and on a current value.
+- **Routine line:** a routine's answer in a chat wears `{colors.routine-ink}` on its name, icon and
+  focus ring — a darker violet than `{colors.chart-4}` so 13px text keeps contrast — and
+  `{colors.routine-soft}` while pressed.
 - **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
   (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
@@ -595,7 +597,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar starts docked open at 320px.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 80px down.
+  runs under them. A chat starts 94px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -603,6 +605,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
 - **The foot of the screen belongs to the phone.** The composer and a sheet's last row stand clear
   of `env(safe-area-inset-bottom)`.
+- **A page with its own bar puts its heading in the bar.** Settings and a bot’s subpages draw their
+  26px semibold title in the top row beside Back, truncating on one line, so it stays with the way
+  back instead of sitting under it.
 - **Nothing scrolls sideways**, and no gesture swipes sideways on the face, because that edge is the
   system back gesture on both phones.
 
@@ -652,116 +657,39 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 
 ## Motion & Micro-interaction
 
-Motion says something is happening, and only that. Screen and layer transitions use the Material 3
-legacy duration and easing tokens; Expressive springs are not used.
-
-### Motion tokens
-
-| Token | Value | Use |
-|---|---|---|
-| `--dur-short2` | `100ms` | the reduced-motion fade |
-| `--dur-short3` | `150ms` | a short fade, such as a top-level page fade |
-| `--dur-short4` | `200ms` | a layer or menu leaving; Roster growing |
-| `--dur-medium1` | `250ms` | a detail leaving a container transform |
-| `--dur-medium2` | `300ms` | a layer or page entering |
-| `--dur-long2` | `500ms` | a card growing into its detail |
-| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | the reduced-motion fade |
-| `--ease-standard-decelerate` | `cubic-bezier(0, 0, 0, 1)` | a gentle entering change |
-| `--ease-standard-accelerate` | `cubic-bezier(0.3, 0, 1, 1)` | a gentle leaving change |
-| `--ease-emphasized-decelerate` | `cubic-bezier(0.05, 0.7, 0.1, 1)` | a layer, page or card entering |
-| `--ease-emphasized-accelerate` | `cubic-bezier(0.3, 0, 0.8, 0.15)` | a layer, page or card leaving |
-
-Entering motion uses a decelerate curve and leaving motion an accelerate curve. A layer enters on
-`--dur-medium2` with `--ease-emphasized-decelerate` and leaves on `--dur-short4` with
-`--ease-emphasized-accelerate`.
-
-### The six M3 patterns
-
-- **Top level:** a destination from the sidebar, rail, drawer, places row, Workshop, search, Settings
-  or Profile fades through; it never slides, because a place is a sibling destination, not a child.
-  The old page fades out on an accelerate curve, then the new page fades in after it.
-- **Forward and backward:** a drill-down slides the new page 8px in from the side it sits on as the
-  old one fades out, and Back slides the other way. Threads, projects, code sessions, canvases,
-  research missions, meetings, routines, shelf items and settings sections use it. Chat to a thread
-  and the Code board to a session stay this pattern rather than a container transform.
-- **Lateral:** peers at one level slide in unison with no fade, by their order: Threads pills,
-  Profile tabs, Previewer picture and note tabs and arrows, and the bot switch, both the sidebar
-  list and the page.
-- **Container transform:** a shallow card opens into its detail for Canvas, Shelf, Projects,
-  Research, Meetings and Routines. The card grows into the detail header on `--dur-long2` with
-  `--ease-emphasized-decelerate`, and leaves it on `--dur-medium1` with
-  `--ease-emphasized-accelerate`.
-- **Enter and exit:** overlays keep their class-based motion under `Presence`. Sheets, scrims,
-  drawers, panels and Roster enter on `--dur-medium2` with `--ease-emphasized-decelerate` and leave
-  on `--dur-short4` with `--ease-emphasized-accelerate`; wide centred cards and anchored menus use
-  `--dur-short4` to enter and `--dur-short3` to leave (`EXIT_MS` matches `--dur-short4`). A layer
-  beyond the edge slides (sheets, the phone drawer, the Previewer panel). A layer within the edge
-  fades or expands from its anchor: a wide centred card fades in place, an anchored menu expands
-  from its edge with `clip-path`, and Roster expands from the face keeping 200ms with its rows 24ms
-  apart.
-- **Skeleton loaders:** a list or detail that waits on a host read draws pulsing skeleton rows or
-  cards, sweeping top left to bottom right on `--dur-long2` with `--ease-standard`, and fades the
-  content in when the read lands. The skeleton waits one frame so a quick answer never flashes it,
-  and under reduced motion the blocks keep still and the content appears without a fade. Inline
-  action spinners and the boot mark are state motion and stay.
-
-### Pattern map
-
-| Flow | M3 pattern | Verdict | Evidence |
-|---|---|---|---|
-| Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `go()` in `src/screens/bot-hub.tsx` calls `changePage(..., "top")` (and the phone drawer still path changes without motion). `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
-| Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item, Settings to a section | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
-| Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
-| Bot switch, sidebar list and page | Lateral | Have | `swapBot` sets `data-swap="bot"` and `--swap-dir`. `:root[data-swap="bot"]` names `hub-side` and `hub-page`; `m-lateral-out` (`--dur-short4`, accelerate) and `m-lateral-in` (`--dur-medium2`, decelerate) slide in unison with no fade. The direction comes from `rosterOrder` in `src/components/roster-groups.ts`, the order Roster and Alt+1 use. |
-| Threads pills and filters, including the sidebar's Today/All switch | Lateral | Have | `ViewSwitch` in `src/components/sidebar.tsx` and `pickPill` in `src/components/threads-screen.tsx` call `swapTabsAcross`, setting `data-swap="tabs"` and `--swap-dir`; `.m-tab` is named `hub-tab` and slides laterally with no fade. |
-| Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
-| Previewer picture tabs, note tabs and prev/next arrows | Lateral | Have | `Picture` and `NoteBody` in `src/components/previewer.tsx` call `swapTabsAcross`, and arrows call `swapTabs`; the named body slides laterally with no fade. |
-| Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Container transform | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "morph", 1)`. `morphOnClick` names the tapped card/tile/row on open, the detail headers carry `.m-morph`, and `:root[data-page="morph"]` grows `hub-morph` on `--dur-long2` with decelerate, leaves it on `--dur-medium1` with accelerate, and fades `hub-page` through on `--dur-short3`. |
-| Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
-| Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. |
-| Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
-| Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
-| Desktop `…` dropdown, `AnchorDialog` and the composer `/` and `@` menu | Enter and exit (expand from the anchor edge) | Have | All three use `.m-menu` with `data-side` up/down (`options-menu.tsx`, `sheets.tsx`, `composer.tsx`): `m-menu-down-in`/`m-menu-up-in` on `--dur-short4` decelerate and the matching out keyframes on `--dur-short3` accelerate expand with `clip-path` from the anchor edge. |
-| Phone drawer (menu) | Enter and exit (beyond: slide) | Have | `.m-drawer` runs `m-slide-in` on `--dur-medium2` decelerate and `m-slide-out` on `--dur-short4` accelerate from the left. |
-| Previewer panel | Enter and exit (beyond: slide from the right) | Have | `.m-panel` runs `m-panel-in` on `--dur-medium2` decelerate and `m-panel-out` on `--dur-short4` accelerate from the right; a phone uses `.m-sheet`. |
-| Lists and details that wait on a host read | Skeleton loaders | Have | `Skeleton` in `src/components/skeleton.tsx` draws rows or cards that pulse from top left to bottom right on the M3 tokens and stay still under reduced motion; content fades in when the read lands. Used in profile tabs and subpages, the model picker, meeting notes, a routine run, the sub-agent sheet, Shelf, Canvas, the Previewer and the project picker. |
-| Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
-| Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
-| Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
-| Places row pill, Roster row under the finger, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; coins use the `.bc-*` loops. These are not screen transitions. |
+Motion says something is happening, and only that.
 
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart. The row under a sliding finger
   lifts to 102% in 140ms.
 - **The rail peeks** in after 350ms and takes 75ms to appear.
-- **Layers enter and leave.** A sheet, scrim, drawer, panel and Roster enter on `--dur-medium2`
-  (300ms) with `--ease-emphasized-decelerate` and leave on `--dur-short4` (200ms) with
-  `--ease-emphasized-accelerate`; Roster grows from the face in 200ms and its rows follow 24ms
-  apart. A wide centred card and an anchored menu enter on `--dur-short4` (200ms) with
-  `--ease-emphasized-decelerate` and leave on `--dur-short3` (150ms) with
-  `--ease-emphasized-accelerate`: a wide screen's card fades in place, while the `/` and `@` menu
-  over the box and the `…` dropdown expand from their anchor edge with `clip-path`. A sheet rises
-  from the bottom edge over a scrim that fades in with it. The phone's menu slides in from the
-  left. Each goes the way it came. The motion is in `src/index.css` under `.m-*`, and `Presence`
-  (`src/components/presence.tsx`) keeps a layer drawn while it leaves (`EXIT_MS` in
-  `src/lib/motion.ts`).
-- **Pages fade through or slide.** Opening a top-level destination — a place, Workshop, search,
-  Settings or Profile, from the sidebar, rail, phone menu, row of places or Workshop — fades the
-  old page out on `--ease-emphasized-accelerate` and fades the new page in after it, each on
-  `--dur-short3` with no slide (`changePage` in `src/lib/motion.ts`). A drill-down — a thread, a
-  project, a code session, a canvas, a research mission, a meeting, a routine, a shelf item, a
-  settings section or a settings page under the profile — slides the new page 8px in from the side
-  it sits on as the old one fades out, and Back slides the other way; the header, the row of places
-  and the sidebar stay still. While the phone's menu is open or opening, the page underneath changes
-  without motion, since a transitioning page would be drawn over the menu (`turnPage` in
-  `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **Layers come in 250ms and leave in 160ms** (`arrive`, `leave`). A sheet rises from the bottom edge
+  over a scrim that fades in with it; a wide screen's card, and the `/` and `@` menu over the box,
+  scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
+  is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
+  drawn while it leaves.
+- **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
+  collapse into the header over `--leave` and unfold over `--arrive`, on `--ease-glide`, fading and
+  blurring as the panel's track closes. The header stays put while the chevron turns. The motion is
+  `.work-fold` in `src/index.css`; reduced motion snaps it.
+- **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
+  side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
+  row of places and the sidebar stay still. While the phone's menu is open or opening, the page
+  underneath changes without the slide, since the sliding page would be drawn over the menu
+  (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **The bot's face grows into its profile.** Opening the profile from the face is Material's
+  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
+  persists, growing from the header to its 104 px place over 300ms on Material's emphasized curve
+  (`cubic-bezier(0.2, 0, 0, 1)`), while the page it left fades out over 90ms and the profile fades
+  in over the last 210ms. Back runs it the other way. The rule is `data-morph="face"` in
+  `src/index.css`; the profile is the one page move that does not slide.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
-- **Reduced motion fades briefly.** Transitions keep a 100ms fade on `--ease-standard`; the named
-  group transforms stop. Coins, rings, carets and spinners keep still.
+- **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
+  change at once, a work row's steps vanish, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 
@@ -809,8 +737,9 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
 
 ### Header, face button and Roster
 
-The header is three floating buttons: the face (56px with a 48px coin) in the middle, the menu and
-search (48px) at the sides. Tap the face for the bot's profile. Hold it, or press the menu key, for
+The header is three floating buttons: the face (70px with a 60px coin) in the middle, the menu and
+search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
+grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
 the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See
@@ -827,8 +756,11 @@ Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
-holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
-the controls — a coding session's mode pill and the send button — they move to a line above across
+holds words or not; what the mic hears lands at the caret the take started from. A coding session's
+mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
+and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
+above and below it. When the words no longer fit beside
+the controls — the + button and the send button — they move to a line above across
 the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps
 with reduced motion. On a
@@ -851,7 +783,10 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 ### Rows, cards, sheets and fields
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
-open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
+open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. **A group caption sits where the card’s
+corner ends:** above a card with 20px corners, a group heading is inset 20px from the card’s left
+edge (and its aside 20px from the right), lining up with the card’s flat top rather than its outer
+edge (`SettingsSection` in `src/components/profile-parts.tsx`). Below 1024px a pop-up is a bottom
 sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
 its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
@@ -888,7 +823,7 @@ that isn't real yet, as Roster does for the super agent.
 - Do spend the accent (the bot's `--hub`, or `{colors.primary}`) on one action per screen.
 - Do keep every target 44px, every typed field 16px, and button words on one line.
 - Do give every icon button an accessible label, and every coin a name beside it in lists.
-- Do fade briefly under reduced motion, and keep decorative loops still.
+- Do stop all motion under reduced motion.
 - Do add a moment to its spec in `docs/specs/` and its story in Storybook together; the tests keep
   them in step.
 - Don't write a colour as a literal. It breaks in the dark.

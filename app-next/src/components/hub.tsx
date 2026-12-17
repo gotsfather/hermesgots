@@ -12,7 +12,7 @@
  *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useLayoutEffect, useState, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -22,7 +22,7 @@ import { HubScope } from "./hub-scope"
 import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
-import { todayIsEmpty, type LaterRow, type Thread } from "./threads-data"
+import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -31,8 +31,8 @@ import {
   Rail,
   SearchAnywhere,
   SidebarFrame,
+  SidebarThreads,
   ThreadGroups,
-  ThreadSideList,
   ViewSwitch,
 } from "./sidebar"
 
@@ -185,7 +185,7 @@ function PhoneHub({
       <main
         className={cn(
           "m-page min-h-0 flex-1 overflow-y-auto px-4",
-          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
+          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+94px)]",
         )}
         // The box and the row float over the page's end, as the header floats over its top: the page
         // scrolls under both, and its last line still clears them.
@@ -256,9 +256,6 @@ function WideHub({
   rail,
 }: FrameProps & { rail: boolean }) {
   const [view, setView] = useState<"today" | "all">("today")
-  const threadsBody = useRef<HTMLDivElement>(null)
-  // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
-  const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
   return (
@@ -286,28 +283,18 @@ function WideHub({
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
           {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
-          {!noThreads && (
-            <>
-              {!todayEmpty && <ViewSwitch view={view} onView={setView} body={threadsBody} />}
-              <div ref={threadsBody}>
-                {threads ? (
-                  <ThreadSideList
-                    rows={threads.rows}
-                    later={threads.later}
-                    view={todayEmpty ? "all" : view}
-                    current={threads.current}
-                    onOpen={threads.onOpen}
-                    onLater={threads.onLater}
-                  />
-                ) : (
-                  // A bot that is away has only its last day to show, whichever list is picked.
-                  <ThreadGroups
-                    groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-                  />
-                )}
-              </div>
-            </>
-          )}
+          {!noThreads &&
+            (threads ? (
+              <SidebarThreads {...threads} />
+            ) : (
+              <>
+                <ViewSwitch view={view} onView={setView} />
+                {/* A bot that is away has only its last day to show, whichever list is picked. */}
+                <ThreadGroups
+                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
+                />
+              </>
+            ))}
         </SidebarFrame>
       )}
       <WideColumn
@@ -377,7 +364,7 @@ export function WideColumn({
       {roster && (
         <div
           data-roster-at="face"
-          className="pointer-events-auto absolute top-[80px] left-1/2 z-30 -translate-x-1/2"
+          className="pointer-events-auto absolute top-[94px] left-1/2 z-30 -translate-x-1/2"
         >
           {roster}
         </div>

@@ -1,7 +1,65 @@
+import { CheckIcon, CopyIcon } from "lucide-react"
+import { isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
+import { Button } from "@/components/ui/button"
+import { copyText, useCopied } from "@/lib/copied"
 import { cn } from "@/lib/utils"
+
+/** The text inside a React node, so a copied fence carries its source exactly. */
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children)
+  return ""
+}
+
+function firstElement(
+  node: ReactNode,
+): ReactElement<{ className?: string; children?: ReactNode }> | undefined {
+  if (Array.isArray(node)) {
+    for (const one of node) {
+      const found = firstElement(one)
+      if (found) return found
+    }
+    return undefined
+  }
+  return isValidElement(node)
+    ? (node as ReactElement<{ className?: string; children?: ReactNode }>)
+    : undefined
+}
+
+/** A fenced code block with its language and its own Copy, so a code-only reply still offers copy. */
+function CodeBlock({ children }: { children: ReactNode }) {
+  const { copied, noteCopied } = useCopied()
+  const node = firstElement(children)
+  const language = /language-([^\s]+)/.exec(node?.props.className ?? "")?.[1]
+  const source = textOf(node ? node.props.children : children).replace(/\n$/, "")
+  return (
+    <div
+      data-slot="code-block"
+      className="overflow-hidden rounded-xl bg-neutral-900 text-neutral-400"
+    >
+      <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-3 text-xs">
+        <span>{language || "code"}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="relative text-neutral-400 after:absolute after:-inset-1.5 after:content-[''] hover:bg-white/10 hover:text-neutral-100"
+          aria-label={copied ? "Copied" : "Copy code"}
+          onClick={() => void copyText(source, noteCopied)}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      </div>
+      <pre className="overflow-x-auto px-3 pb-2.5 font-code text-[13px] leading-normal text-neutral-200 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
+        {children}
+      </pre>
+    </div>
+  )
+}
 
 /**
  * A bot's reply as it was written: Hermes answers in Markdown (GitHub's flavour, so tables, task
@@ -58,13 +116,11 @@ const PARTS: Components = {
     </blockquote>
   ),
   hr: () => <hr className="border-border" />,
-  pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-xl bg-neutral-900 px-3 py-2.5 font-code text-[13px] leading-normal text-neutral-200 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  code: ({ children, className }) => (
+    <code className={cn("rounded-md bg-muted px-1 py-0.5 font-code text-[0.875em]", className)}>
       {children}
-    </pre>
-  ),
-  code: ({ children }) => (
-    <code className="rounded-md bg-muted px-1 py-0.5 font-code text-[0.875em]">{children}</code>
+    </code>
   ),
   table: ({ children }) => (
     <div className="max-w-full overflow-x-auto">

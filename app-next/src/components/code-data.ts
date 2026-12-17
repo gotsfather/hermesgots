@@ -2,7 +2,7 @@
  * What the Code board draws: Hermes's coding sessions, as the host and the plugin know them. A
  * session has its own branch in a project, the ask that started it, its to-do list, the files it
  * changed, its helpers, its pull request and what it made. Its state is one of the waits the app
- * already shows (a command to allow, a plan to read, a question), working, ready to merge or resting.
+ * already shows (a command to allow, a plan to read, a question), working, checks passed or resting.
  */
 
 export type SessionState = "approval" | "plan" | "question" | "working" | "ready" | "resting"
@@ -230,7 +230,7 @@ export const SESSIONS: Session[] = [
     helpers: [],
     pr: { n: 212, passed: true },
     made: [["roster-open.png", "Today, 06:20"]],
-    said: "Done. #212 is open and all 7 checks passed. Merge it when you’re happy, and I’ll close this session.",
+    said: "Done. #212 is open and all 7 checks passed. I’ll close this session once it lands.",
     tools: [
       { verb: "Ran", what: "pnpm test", term: true },
       { verb: "Opened", what: "pull request #212" },
@@ -283,8 +283,6 @@ export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[
   { id: "r2", title: "Tidy the tag list", project: "Gots app" },
   { id: "r3", title: "Move the DNS records", project: "Homelab" },
 ]
-
-export const MODE_NAME: Record<Mode, string> = { plan: "Plan", edits: "Accept edits", auto: "Auto" }
 
 /** A new session's branch, made from its ask the way the plugin names one. */
 export const branchFor = (title: string) =>

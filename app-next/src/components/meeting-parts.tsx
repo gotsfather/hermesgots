@@ -1,14 +1,13 @@
 /**
- * The pieces of the Meetings board: the dark Record card, a meeting on its way with its steps, a
+ * The pieces of the Meetings board: a meeting on its way with its steps, a
  * to-do from a meeting, a meeting's card with its topic strip and tally, and the strip of how a
  * meeting went with each moment pinned where it was said.
  */
-import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, UploadIcon } from "lucide-react"
+import { CheckIcon, LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
-import { useDevice, type Device } from "./responsive"
 import { PillButton } from "./page-frame"
 import {
   KIND,
@@ -21,103 +20,6 @@ import {
   type Topic,
 } from "./meetings-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
-
-/** The size of the record button: largest where a thumb presses it, smallest under a mouse. */
-export const RECORD_SIZE: Record<Device, number> = { phone: 72, tablet: 64, desktop: 56 }
-
-/**
- * Record across the top of the page, on the inverse surface so it reads as the one thing to do here.
- * The bot and the project it files into sit beside it; Upload is the second way in.
- */
-export function RecordCard({
-  bot,
-  line,
-  project,
-  onRecord,
-  onUpload,
-  onBot,
-  onProject,
-  off,
-}: {
-  bot: string
-  line: string
-  project: string
-  /** The host can't transcribe: Record is shown off, and pressing it says why. */
-  off?: boolean
-  onRecord?: () => void
-  onUpload?: () => void
-  onBot?: () => void
-  onProject?: () => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  const size = RECORD_SIZE[device]
-  const chip =
-    "inline-flex h-11 items-center gap-1 rounded-full bg-background/12 px-3 text-sm font-medium hover:bg-background/20 whitespace-nowrap"
-  return (
-    <section
-      aria-label="Record a meeting"
-      className={cn(
-        "ink-card flex gap-4 rounded-[28px] bg-foreground text-background",
-        phone ? "flex-col p-5" : "items-center px-[22px] py-[18px]",
-      )}
-    >
-      <div className={cn("flex items-center gap-4", !phone && "min-w-0 flex-1")}>
-        <button
-          type="button"
-          aria-label="Start recording"
-          aria-disabled={off || undefined}
-          onClick={onRecord}
-          className={cn(
-            "relative inline-flex shrink-0 items-center justify-center rounded-full bg-destructive ring-4 ring-background/15 hover:bg-destructive/90",
-            off && "opacity-50 hover:bg-destructive",
-          )}
-          style={{ width: size, height: size }}
-        >
-          <span aria-hidden className="size-[38%] rounded-full bg-background" />
-        </button>
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className={cn("font-semibold", phone ? "text-2xl" : "text-[22px]")}>
-            Record a meeting
-          </h2>
-          <p className="text-sm text-pretty text-background/70">{line}</p>
-        </div>
-      </div>
-      <div className={cn("flex flex-wrap items-center gap-2", phone && "flex-col items-stretch")}>
-        <span className="flex gap-2">
-          {onBot && (
-            <button
-              type="button"
-              className={chip}
-              onClick={onBot}
-              aria-label={`Written up by ${bot}`}
-            >
-              {bot}
-              <ChevronDownIcon aria-hidden className="size-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            className={chip}
-            onClick={onProject}
-            aria-label={`Project: ${project}`}
-          >
-            {project}
-            <ChevronDownIcon aria-hidden className="size-4" />
-          </button>
-        </span>
-        <button
-          type="button"
-          onClick={onUpload}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground hover:bg-background/90"
-        >
-          <UploadIcon aria-hidden className="size-4" />
-          Upload
-        </button>
-      </div>
-    </section>
-  )
-}
 
 export interface Step {
   t: string

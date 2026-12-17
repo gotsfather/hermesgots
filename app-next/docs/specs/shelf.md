@@ -2,8 +2,9 @@
 
 Save a page, a video, a podcast, a file or a note once. Your bot reads it, writes a summary and
 splits it into parts, so you can read it later and your bots can answer from it. Shelf opens on
-one pick for the time you have, a box to ask the shelf, then everything saved. It lives in the
-sidebar, and in the phone's menu; the row under the box keeps its five places.
+one pick for the time you have, then everything saved, and a start box at the bottom offers Ask,
+Save and Upload. It lives in the sidebar, and in the phone's menu; the row under the box keeps its
+five places.
 
 - **Screen:** `ShelfScreen` in `src/components/shelf-screen.tsx`
 - **Stories:** `Redesign/Screens/Shelf` in `src/components/redesign-screen-shelf.stories.tsx`
@@ -21,7 +22,7 @@ named, tagged or started unlike its line here fails the tests.
 ### On a phone
 
 - **Shelf** · `home` · New in the app · phone
-  One pick for your time, Ask your shelf, just saved, then everything by kind.
+  One pick for your time, just saved, then everything by kind, with the bottom box offering Ask, Save and Upload.
 - **Save from any app** · `saving` · Needs plugin work · phone
   Android’s share sheet: Save to Shelf, with a line on why.
 - **Save and ask in chat** · `chat` · Needs plugin work · phone
@@ -58,7 +59,7 @@ named, tagged or started unlike its line here fails the tests.
 ### Where Shelf lives
 
 - A place, after Meetings. Its count is what you haven’t read.
-- Opens on the pick, Ask your shelf, then the list.
+- Opens on the pick, then the list, with the start box at the bottom offering Ask, Save and Upload.
 - An item opens full size. Its answer opens full size too.
 
 ### Saving

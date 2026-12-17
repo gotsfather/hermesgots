@@ -1,0 +1,107 @@
+/**
+ * Dictation: one story per moment, the screen started at that moment, filling the canvas and laid
+ * out for the width the Viewport toolbar sets. Each story is named and tagged as its moment in
+ * `docs/specs/dictation.md`, which holds what the moment shows; the tests hold the two together.
+ */
+import type { Meta, StoryObj } from "@storybook/react-vite"
+
+import { DictationScreen } from "./dictation-screen"
+import { SCREEN_PARAMETERS, Screen } from "./screen-story"
+
+const meta = {
+  title: "Redesign/Screens/Dictation",
+  parameters: SCREEN_PARAMETERS,
+} satisfies Meta
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Off: Story = {
+  name: "Off",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="off" />
+    </Screen>
+  ),
+}
+
+export const Setup: Story = {
+  name: "Turning it on",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="setup" />
+    </Screen>
+  ),
+}
+
+export const On: Story = {
+  name: "On",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="on" />
+    </Screen>
+  ),
+}
+
+export const Pick: Story = {
+  name: "Bot for the Bubble",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="pick" />
+    </Screen>
+  ),
+}
+
+export const Local: Story = {
+  name: "Local Transcription",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="local" />
+    </Screen>
+  ),
+}
+
+export const Empty: Story = {
+  name: "Not selected",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="empty" />
+    </Screen>
+  ),
+}
+
+export const Missing: Story = {
+  name: "Model, nothing downloaded",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="missing" />
+    </Screen>
+  ),
+}
+
+export const Models: Story = {
+  name: "Model",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="models" />
+    </Screen>
+  ),
+}
+
+export const Smart: Story = {
+  name: "Smart cleanup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="smart" />
+    </Screen>
+  ),
+}

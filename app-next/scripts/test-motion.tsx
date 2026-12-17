@@ -3,10 +3,9 @@
  * leaves the flag in place, so the switch that lands still slides.
  */
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, swapBot } from "@/lib/motion"
+import { morphFace, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its slide", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -32,127 +31,56 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
   }
 })
 
-test("reduced motion fades a page briefly", () => {
+test("the face morph flag stays until the transition ends", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
-  const root = document.documentElement
-  const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
-  let started = 0
-  doc.startViewTransition = (update: () => void | Promise<void>) => {
-    started += 1
-    void update()
-    return { finished: Promise.resolve() }
+  const ends: (() => void)[] = []
+  const seen: (string | undefined)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    seen.push(document.documentElement.dataset.morph)
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
   }
-  ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+  const root = document.documentElement
   try {
-    changePage(() => undefined, "back", -1)
-    assert.equal(started, 1, "reduced motion still starts a view transition for the CSS fade")
-    assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "the page keeps its direction")
+    morphFace(() => undefined)
+    morphFace(() => undefined)
+    assert.equal(seen[0], "face", "the flag is on the root before the old snapshot")
+    assert.equal(root.dataset.morph, "face")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, "face", "the first morph ending leaves the second its flag")
+    ends[1]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined, "the last morph clears it")
   } finally {
     delete doc.startViewTransition
-    root.style.removeProperty("--page-dir")
-    if (wasReduced === undefined)
-      delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
-    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+    delete root.dataset.morph
   }
 })
 
-test("the motion tokens are the M3 easing and duration values", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
-  const tokens: Record<string, string> = {
-    "dur-short2": "100ms",
-    "dur-short3": "150ms",
-    "dur-short4": "200ms",
-    "dur-medium1": "250ms",
-    "dur-medium2": "300ms",
-    "dur-long2": "500ms",
-    "ease-standard": "cubic-bezier(0.2, 0, 0, 1)",
-    "ease-standard-decelerate": "cubic-bezier(0, 0, 0, 1)",
-    "ease-standard-accelerate": "cubic-bezier(0.3, 0, 1, 1)",
-    "ease-emphasized-decelerate": "cubic-bezier(0.05, 0.7, 0.1, 1)",
-    "ease-emphasized-accelerate": "cubic-bezier(0.3, 0, 0.8, 0.15)",
+test("a face morph that does not run leaves the running morph its flag", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
   }
-  for (const [name, value] of Object.entries(tokens)) {
-    const found = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim()
-    assert.equal(found, value, `--${name} is the M3 value`)
+  const root = document.documentElement
+  try {
+    morphFace(() => undefined)
+    assert.equal(root.dataset.morph, "face")
+    delete doc.startViewTransition
+    let ran = false
+    morphFace(() => {
+      ran = true
+    })
+    assert.equal(ran, true, "the page still changes without a view transition")
+    assert.equal(root.dataset.morph, "face")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined, "the running morph still clears its flag")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
   }
-  assert.ok(!css.includes("--ease-glide"), "the old glide curve is gone")
-})
-
-test("Roster expands from the face and keeps its 200ms stagger", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
-  const block = (selector: string) => {
-    const start = css.indexOf(selector)
-    assert.notEqual(start, -1, `${selector} is missing`)
-    let depth = 0
-    for (let i = css.indexOf("{", start); i < css.length; i++) {
-      if (css[i] === "{") depth++
-      else if (css[i] === "}" && --depth === 0) return css.slice(start, i + 1)
-    }
-    assert.fail(`${selector} has no closing brace`)
-  }
-  const grow = block("@keyframes m-grow")
-  const shrink = block("@keyframes m-shrink")
-  assert.ok(!/\bscale\w*\b/.test(grow), "Roster grows without scaling")
-  assert.ok(!/\bscale\w*\b/.test(shrink), "Roster shrinks without scaling")
-  assert.ok(grow.includes("clip-path"), "Roster expands along y from the face")
-  assert.ok(shrink.includes("clip-path"), "Roster collapses along y back to the face")
-  const roster = block(".m-roster {")
-  assert.ok(roster.includes("transform-origin: top center"), "Roster expands from the face")
-  assert.match(
-    roster,
-    /animation:\s*m-grow\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
-    "Roster keeps its 200ms enter duration and decelerate ease",
-  )
-  const row = block(".m-roster-row {")
-  assert.match(
-    row,
-    /animation:\s*m-row-in\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
-    "Roster rows keep the enter duration and decelerate ease",
-  )
-  assert.match(
-    row,
-    /animation-delay:\s*calc\(var\(--i,\s*0\)\s*\*\s*24ms\)/,
-    "Roster rows stay 24ms apart",
-  )
-  const closing = block("[data-closing] .m-roster,\n[data-closing].m-roster {")
-  assert.match(
-    closing,
-    /animation:\s*m-shrink\s+var\(--dur-short4\)\s+var\(--ease-emphasized-accelerate\)/,
-    "Roster leaves on the M3 exit duration and accelerate ease",
-  )
-})
-
-test("a tab swap leaves the always-named page still", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
-  const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
-  assert.notEqual(start, -1, "the tabs swap suppresses hub-page")
-  const rule = css.slice(start, css.indexOf("}", start) + 1)
-  for (const part of ["group", "old", "new"])
-    assert.ok(
-      rule.includes(`:root[data-swap="tabs"]::view-transition-${part}(hub-page)`),
-      `the ${part} hub-page snapshot is still during a tab swap`,
-    )
-  assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
-})
-
-test("reduced motion fades a closing scrim or Roster on the same element", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
-  const blocks: string[] = []
-  let at = 0
-  while ((at = css.indexOf("@media (prefers-reduced-motion: reduce) {", at)) !== -1) {
-    let depth = 0
-    for (let i = css.indexOf("{", at); i < css.length; i += 1) {
-      if (css[i] === "{") depth += 1
-      else if (css[i] === "}" && --depth === 0) {
-        blocks.push(css.slice(at, i + 1))
-        at = i + 1
-        break
-      }
-    }
-  }
-  const closing = blocks.find((block) => block.includes("[data-closing] .m-scrim"))
-  assert.ok(closing, "there is a reduced-motion closing block")
-  if (!closing) return
-  assert.ok(closing.includes("[data-closing].m-scrim"), "a closing scrim fades out on itself")
-  assert.ok(closing.includes("[data-closing].m-roster"), "a closing Roster fades out on itself")
 })

@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### Hold to switch, with 3 bots
 
 - **At rest** · `rest` · New in the app · 3 bots
-  Three floating buttons and no words. The face is 56 px, the side buttons 48. The 1 says Scout is waiting on you.
+  Three floating buttons and no words. The face is 70 px, the side buttons 48. The 1 says Scout is waiting on you.
 - **Holding** · `holding` · New in the app · 3 bots
   A ring fills round the face in 450 ms. Let go before it closes and it was a tap: the profile opens.
 - **Roster opens** · `open` · New in the app · 3 bots
@@ -45,7 +45,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Header row sits 8 px below the safe area, 12 px from each side.
-- Face button 56 px with a 48 px face; menu and search 48 px. All white at 86% with a 12 px blur and a hairline.
+- Face button 70 px with a 60 px face; menu and search 48 px, 4 px below the face's top edge so they keep their place as it grows. All white at 86% with a 12 px blur and a hairline.
 - A 92 px white fade behind them, so content never runs under the buttons.
 - Roster: 342 px wide, 12 px under the face with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
 - Rows 56 px with 40 px faces; captions 12 px; search 44 px; footer buttons 44 px.
@@ -60,7 +60,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What the face tells you
 
-- The face is the current bot’s sticker, moving with its mood: ripple when working, wave and blue dot when it waits on you, red dot when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.
+- The face is the current bot’s sticker, moving with its mood: ripple when working, wave and a blue ring when it waits on you, a red ring when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.
 - The blue number counts the other bots that wait on you or need help. It disappears at zero.
 - In Roster those bots get their own group, Needs you, right after Recent.
 - Rows say the state first and the host second at 7 bots or fewer; above that the host is the group.

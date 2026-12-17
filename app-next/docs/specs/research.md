@@ -1,6 +1,6 @@
 # Research, rethought around the answer
 
-Your bot reads widely and writes back with a source on every sentence. The page opens on a big ask box with the kinds of research beside it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.
+Your bot reads widely and writes back with a source on every sentence. The page opens on the answer list, and a start box sits at the bottom with the five kinds of research as choices above it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.
 
 - **Screen:** `ResearchScreen` in `src/components/research-screen.tsx`
 - **Stories:** `Redesign/Screens/Research` in `src/components/redesign-screen-research.stories.tsx`
@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Research** · `home` · New in the app · phone
-  One big ask box with the kinds of research as chips, then what needs you, then what’s being read, then the library. Today’s list has the same groups; the ask box on top is new.
+  The bottom box with the five kind choices above it, then what needs you, then what’s being read, then the library. Today’s list has the same groups; the bottom start box is new.
 - **The brief** · `brief` · Works today · phone
   Title, goal, who it’s for, format and depth, then Confirm brief. Nothing is read until you confirm it. Today has the same brief and gate.
 - **A finished guide** · `guide` · New in the app · phone
@@ -74,7 +74,7 @@ unlike its line here fails the tests.
 ### Empty, and later
 
 - **Nothing yet** · `empty` · New in the app · desktop
-  The ask box stays on top, with one plain sentence on how it works.
+  The start box stays at the bottom, with one plain sentence on how it works.
 - **Everyone’s research** · `super` · New in the app · desktop
   Every bot’s missions in one list, each named with its bot. Merging the lists is new in the app.
 
@@ -84,8 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Ask card: a dark 28 px card with a 24 px question on a desktop and 20 px on a phone, and a 52 px start button.
-- Kind chips: 36 px. The three coming soon are outlined and say Soon.
+- Start box: the chat composer's 52 px box at the bottom, with five 36 px kind choices above it, each in its own colour, scrolling sideways on a phone.
 - Needs you cards: a blue ring, the brief or the outline inside, and 44 px buttons.
 - Claim numbers: 22 px chips in JetBrains Mono, right after the sentence they back.
 - Compare scores: out of 10 with a bar under each, the pick’s column in purple, the selected score ringed, totals out of 100 in the last row.
@@ -108,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- You start one from an ask box on the page itself, with the kinds as chips under it.
+- You start one from the box at the bottom, with the kinds as a row of choices above it.
 - A brief or an outline can be approved from its card in the list.
 - Working missions get a stepper and a live count. Reading shows the latest claims as they come in.
 - Library cards preview the answer: the verdict, the pick, the funnel or the sections.
