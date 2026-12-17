@@ -462,11 +462,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             <ModeBadge mode={s.mode === "edits" ? "accept_edits" : s.mode} />
           </span>
         }
-        after={
-          s.pr && !phone ? (
-            <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />
-          ) : undefined
-        }
         send={
           stop ? (
             <button

@@ -1,12 +1,12 @@
 /**
  * A session's work list: one list without boxes, pull requests ordered and folded, done steps
- * folded with the current step highlighted, changes grouped by folder and every section left out
- * when it has nothing to show.
+ * folded with the current step highlighted, changes by file name with a format icon and every
+ * section left out when it has nothing to show.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { WorkList } from "@/components/code-parts"
+import { WorkAside, WorkList } from "@/components/code-parts"
 import type { PullRequest } from "@/lib/project-board"
 import { absent, click, find, mount } from "./component-kit"
 
@@ -40,7 +40,7 @@ const CHANGES = [
 
 const text = (selector: string) => find(selector)?.textContent ?? ""
 
-test("the work list folds done steps, finished pull requests and groups changed files by folder", async () => {
+test("the work list folds done steps, finished pull requests and lists changed files by name", async () => {
   const prs = [
     pr(212, "open", { title: "Smoother drawer", checks: "success" }),
     pr(31, "open", {
@@ -129,17 +129,42 @@ test("the work list folds done steps, finished pull requests and groups changed 
       assert.ok(steps?.textContent?.includes("Read the failing test"), "the done steps open in place")
 
       assert.equal(find('section[aria-label="Changes"] h3 span:last-child')?.textContent, "+180 −37")
-      const changeText = [...document.querySelectorAll('section[aria-label="Changes"] li')].map(
-        (li) => li.textContent?.trim(),
-      )
-      assert.deepEqual(changeText.slice(0, 3), [
-        "android/app/src/main/",
+      const changeRows = [...document.querySelectorAll('section[aria-label="Changes"] li')]
+      const changeText = changeRows.map((li) => li.textContent?.trim())
+      assert.deepEqual(changeText, [
+        "CHANGELOG.md+6 −0",
+        "drawer.test.tsx+28 −4",
+        "drawer.tsx+96 −22",
         "MainActivity.kt+9 −11",
-        "app-next/src/components/",
+        "spring.ts+41 −0",
       ])
+      assert.ok(
+        changeRows.every((li) => !/\/$/.test(li.textContent?.trim() ?? "")),
+        "no folder rows stand in the list",
+      )
+      assert.equal(
+        changeRows.find((li) => li.textContent?.includes("spring.ts"))?.querySelector("button")?.getAttribute("title"),
+        "app-next/src/lib/spring.ts",
+        "hovering a row names its full path",
+      )
+      assert.ok(
+        changeRows
+          .find((li) => li.textContent?.includes("drawer.tsx"))
+          ?.querySelector('svg[class*="lucide-file-code"]'),
+        "a code file wears its format icon at the start",
+      )
+      assert.ok(
+        changeRows
+          .find((li) => li.textContent?.includes("CHANGELOG.md"))
+          ?.querySelector('svg[class*="lucide-file-text"]'),
+        "a text file wears the text icon",
+      )
+      assert.equal(
+        changeRows[0]?.querySelector(".h-1\\.5"),
+        null,
+        "the proportional diff bar before the numbers is gone",
+      )
       assert.ok(find('button[aria-label="Open the edits to lib/spring.ts"]'))
-      assert.ok(changeText.includes("/"), "root files stand under /")
-      assert.ok(changeText.includes("CHANGELOG.md+6 −0"))
 
       assert.match(text('section[aria-label="Sub-agents"]'), /2 working/)
       assert.match(text('section[aria-label="Library"]'), /plan\.md/)
@@ -200,5 +225,46 @@ test("every step row shares the same horizontal padding so its icon lines up", a
       assert.ok(row.classList.contains("-mx-2"), "row pulls out by the same amount")
       assert.ok(row.classList.contains("px-2"), "and pads in by the same amount")
     }
+  })
+})
+
+test("hoverable work rows wear the running step's inset rounded highlight", async () => {
+  await mount(
+    <WorkList
+      steps={STEPS}
+      changes={CHANGES}
+      made={[{ name: "plan.md" }]}
+      onOpenChange={() => undefined}
+      onOpenMade={() => undefined}
+    />,
+    async () => {
+      const fold = [...document.querySelectorAll('section[aria-label="Steps"] button')].find((b) =>
+        b.textContent?.includes("5 done"),
+      )
+      const change = document.querySelector('section[aria-label="Changes"] button')
+      const library = document.querySelector('section[aria-label="Library"] button')
+      for (const row of [fold, change, library]) {
+        assert.ok(row, "the row is drawn")
+        assert.ok(row.classList.contains("-mx-2"), "pulls out past the list gutter")
+        assert.ok(row.classList.contains("w-[calc(100%+1rem)]"), "and widens with it")
+        assert.ok(row.classList.contains("rounded-[10px]"), "with the running step's corners")
+        assert.ok(row.classList.contains("px-2"), "and the same inner padding")
+        assert.ok(row.classList.contains("hover:bg-accent"), "the hover fill")
+      }
+    },
+  )
+})
+
+test("the work aside caps at 560 px and slides in from the right", async () => {
+  await mount(<WorkAside device="desktop">The work</WorkAside>, async () => {
+    const aside = find('aside[aria-label="The work"]')
+    assert.ok(aside?.classList.contains("max-w-[560px]"))
+    assert.ok(aside?.classList.contains("min-w-[340px]"))
+    assert.ok(aside?.classList.contains("m-work-panel"))
+  })
+  await mount(<WorkAside device="tablet">The work</WorkAside>, async () => {
+    const aside = find('aside[aria-label="The work"]')
+    assert.ok(aside?.classList.contains("max-w-[560px]"))
+    assert.ok(aside?.classList.contains("min-w-[300px]"))
   })
 })

@@ -9,7 +9,16 @@ import {
   CircleIcon,
   CodeXmlIcon,
   ExternalLinkIcon,
+  FileArchiveIcon,
+  FileAudioIcon,
+  FileCodeIcon,
+  FileCogIcon,
+  FileIcon,
+  FileImageIcon,
+  FileJsonIcon,
+  FileSpreadsheetIcon,
   FileTextIcon,
+  FileVideoIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
@@ -25,7 +34,15 @@ import { useState, type ReactNode } from "react"
 
 import { openLink } from "@/lib/open-link"
 import type { PullRequest } from "@/lib/project-board"
-import { changeFolders, prHeading, prLine, prRows, shortPath } from "@/lib/session-work"
+import {
+  changesByFile,
+  fileKindOf,
+  prHeading,
+  prLine,
+  prRows,
+  shortPath,
+  type FileKind,
+} from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -40,7 +57,6 @@ import {
   type ToolRow,
 } from "./code-data"
 import {
-  GREEN_FILL,
   GREEN_SOFT,
   GREEN_TEXT,
   LineDiff,
@@ -401,7 +417,6 @@ export function PrPill({
   passed,
   words,
   tone,
-  more,
   onClick,
 }: {
   n: number
@@ -409,8 +424,6 @@ export function PrPill({
   /** What its checks say, where the host said more than passed or failed. */
   words?: string
   tone?: "green" | "danger" | "muted"
-  /** Other open or draft pull requests the session has beside this one. */
-  more?: number
   onClick?: () => void
 }) {
   const said = words ?? (passed ? "checks passed" : "1 check failed")
@@ -418,7 +431,7 @@ export function PrPill({
   return (
     <button
       type="button"
-      aria-label={`Pull request ${n}, ${said}${more ? `, ${more} more open` : ""}`}
+      aria-label={`Pull request ${n}, ${said}`}
       onClick={onClick}
       className={cn(
         "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
@@ -431,7 +444,6 @@ export function PrPill({
     >
       <GitPullRequestIcon aria-hidden className="size-4" />
       {`#${n} · ${said}`}
-      {more ? <span className="font-normal text-muted-foreground">+{more}</span> : null}
     </button>
   )
 }
@@ -481,8 +493,20 @@ export interface WorkListMade {
 const prWords = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
 const repoShort = (repo: string) => repo.split("/").filter(Boolean).pop() ?? repo
 const fileName = (path: string) => path.split("/").filter(Boolean).pop() ?? path
+const FILE_ICON: Record<FileKind, LucideIcon> = {
+  code: FileCodeIcon,
+  json: FileJsonIcon,
+  text: FileTextIcon,
+  image: FileImageIcon,
+  video: FileVideoIcon,
+  audio: FileAudioIcon,
+  archive: FileArchiveIcon,
+  sheet: FileSpreadsheetIcon,
+  config: FileCogIcon,
+  file: FileIcon,
+}
 const focusRow =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-accent"
+  "relative -mx-2 w-[calc(100%+1rem)] rounded-[10px] px-2 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] hover:bg-accent"
 
 function PrRow({
   pr,
@@ -570,24 +594,6 @@ function PrRow({
   )
 }
 
-function DiffBar({ add, rem, max }: { add: number; rem: number; max: number }) {
-  return (
-    <span
-      aria-hidden
-      className="flex h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-muted @min-[320px]:w-10"
-    >
-      <span
-        className={cn("h-full", GREEN_FILL)}
-        style={{ width: `${max ? (add / max) * 100 : 0}%` }}
-      />
-      <span
-        className="h-full bg-destructive"
-        style={{ width: `${max ? (rem / max) * 100 : 0}%` }}
-      />
-    </span>
-  )
-}
-
 function WorkListRow({
   children,
   onClick,
@@ -600,7 +606,9 @@ function WorkListRow({
   if (!onClick)
     return (
       <li>
-        <span className="flex min-h-9 items-center gap-2.5 text-sm">{children}</span>
+        <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-sm">
+          {children}
+        </span>
       </li>
     )
   return (
@@ -609,7 +617,7 @@ function WorkListRow({
         type="button"
         aria-label={label}
         onClick={onClick}
-        className={cn("flex h-9 w-full items-center gap-2 text-left", focusRow)}
+        className={cn("flex h-9 items-center gap-2.5 text-left", focusRow)}
       >
         {children}
       </button>
@@ -620,7 +628,7 @@ function WorkListRow({
 /**
  * A session's work beside the thread and in the phone's sheet: one list with a small heading per
  * section and no boxes. Pull requests come first, with finished ones folded where live ones stand
- * beside them, then Steps with done ones folded, Changes grouped by folder, Sub-agents and Library.
+ * beside them, then Steps with done ones folded, Changes by file name, Sub-agents and Library.
  */
 export function WorkList({
   prs = [],
@@ -657,8 +665,7 @@ export function WorkList({
   const { rows: prList, folded } = prRows(prs)
   const add = changes.reduce((n, c) => n + c.add, 0)
   const rem = changes.reduce((n, c) => n + c.rem, 0)
-  const maxChange = Math.max(1, ...changes.map((c) => c.add + c.rem))
-  const folders = changeFolders(changes)
+  const ordered = changesByFile(changes)
 
   return (
     <div className={cn("@container", className)}>
@@ -677,7 +684,7 @@ export function WorkList({
                 aria-expanded={closedOpen}
                 onClick={() => setClosedOpen(!closedOpen)}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2 text-left text-sm text-muted-foreground",
+                  "flex h-9 items-center gap-2.5 text-left text-sm text-muted-foreground",
                   focusRow,
                 )}
               >
@@ -712,7 +719,7 @@ export function WorkList({
                 aria-expanded={stepsOpen}
                 onClick={() => setStepsOpen(!stepsOpen)}
                 className={cn(
-                  "-mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-left text-sm text-muted-foreground",
+                  "flex h-9 items-center gap-2.5 text-left text-sm text-muted-foreground",
                   focusRow,
                 )}
               >
@@ -759,40 +766,40 @@ export function WorkList({
 
       {changes.length > 0 && (
         <WorkGroup name="Changes" note={<LineDiff add={add} rem={rem} />}>
-          {folders.flatMap(({ folder, files }) => [
-            <li
-              key={`folder:${folder}`}
-              className="font-mono text-[11px] leading-5 text-muted-foreground"
-            >
-              {folder === "/" ? "/" : `${folder}/`}
-            </li>,
-            ...files.map((change) => (
+          {ordered.map((change) => {
+            const Icon = FILE_ICON[fileKindOf(change.path)]
+            const row = (
+              <>
+                <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+                  {fileName(change.path)}
+                </span>
+                <LineDiff add={change.add} rem={change.rem} />
+              </>
+            )
+            return (
               <li key={change.path}>
                 {onOpenChange ? (
                   <button
                     type="button"
+                    title={change.path}
                     aria-label={`Open the edits to ${shortPath(change.path)}`}
                     onClick={() => onOpenChange(change.path)}
-                    className="relative flex h-8 w-full items-center gap-2 text-left after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] hover:bg-accent"
+                    className={cn("flex h-9 items-center gap-2.5 text-left", focusRow)}
                   >
-                    <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
-                      {fileName(change.path)}
-                    </span>
-                    <DiffBar add={change.add} rem={change.rem} max={maxChange} />
-                    <LineDiff add={change.add} rem={change.rem} />
+                    {row}
                   </button>
                 ) : (
-                  <span className="flex h-8 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
-                      {fileName(change.path)}
-                    </span>
-                    <DiffBar add={change.add} rem={change.rem} max={maxChange} />
-                    <LineDiff add={change.add} rem={change.rem} />
+                  <span
+                    title={change.path}
+                    className="-mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2"
+                  >
+                    {row}
                   </span>
                 )}
               </li>
-            )),
-          ])}
+            )
+          })}
         </WorkGroup>
       )}
 
@@ -830,16 +837,16 @@ export function WorkList({
 
 /**
  * The work beside a thread on a tablet or desktop: from 300 px on a tablet and 340 px on a desktop,
- * taking every pixel past the thread's 672 px column where there is room, up to the column's own
- * width. Where there isn't, the panel keeps its floor and the column narrows.
+ * taking every pixel past the thread's 672 px column where there is room, up to 560 px. Where there
+ * isn't, the panel keeps its floor and the column narrows. It slides in from the right edge.
  */
 export function WorkAside({ device, children }: { device: Device; children: ReactNode }) {
   return (
     <aside
       aria-label="The work"
       className={cn(
-        "flex-[999_1_0%] overflow-y-auto border-l border-border",
-        device === "tablet" ? "max-w-[672px] min-w-[300px]" : "max-w-[672px] min-w-[340px]",
+        "m-work-panel flex-[999_1_0%] overflow-y-auto border-l border-border",
+        device === "tablet" ? "max-w-[560px] min-w-[300px]" : "max-w-[560px] min-w-[340px]",
       )}
     >
       {children}

@@ -365,32 +365,124 @@ export function prHeading(prs: PullRequest[]): { name: string; note?: string } {
   }
 }
 
-/** How many more open or draft pull requests a session has besides the one its pill shows. */
-export function moreOpenPrs(prs: PullRequest[], lead: PullRequest | undefined): number {
-  const live = prs.filter(prLive).length
-  return Math.max(0, live - (lead && prLive(lead) ? 1 : 0))
+/** Changed files ordered by file name alphabetically, the full path breaking a tie. */
+export function changesByFile<T extends { path: string }>(changes: T[]): T[] {
+  const name = (path: string) => path.split("/").filter(Boolean).pop() ?? path
+  return [...changes].sort((a, b) => {
+    const byName = name(a.path).localeCompare(name(b.path), undefined, { sensitivity: "base" })
+    return byName !== 0 ? byName : a.path.localeCompare(b.path)
+  })
 }
 
-/** A changed file's folder, with files at the repository root under `/`. */
-export function changeFolder(path: string): string {
-  const parts = path.split("/").filter(Boolean)
-  return parts.length > 1 ? parts.slice(0, -1).join("/") : "/"
+/** The icon a changed file wears at the start of its row, from its extension. */
+export type FileKind =
+  | "code"
+  | "json"
+  | "text"
+  | "image"
+  | "video"
+  | "audio"
+  | "archive"
+  | "sheet"
+  | "config"
+  | "file"
+
+const FILE_KINDS: Record<string, FileKind> = {
+  ts: "code",
+  tsx: "code",
+  js: "code",
+  jsx: "code",
+  mjs: "code",
+  cjs: "code",
+  py: "code",
+  go: "code",
+  rs: "code",
+  rb: "code",
+  java: "code",
+  kt: "code",
+  kts: "code",
+  swift: "code",
+  c: "code",
+  h: "code",
+  cpp: "code",
+  hpp: "code",
+  cs: "code",
+  php: "code",
+  vue: "code",
+  svelte: "code",
+  astro: "code",
+  css: "code",
+  scss: "code",
+  sass: "code",
+  less: "code",
+  html: "code",
+  htm: "code",
+  sql: "code",
+  sh: "code",
+  bash: "code",
+  zsh: "code",
+  dart: "code",
+  lua: "code",
+  r: "code",
+  ex: "code",
+  exs: "code",
+  json: "json",
+  jsonc: "json",
+  md: "text",
+  mdx: "text",
+  txt: "text",
+  rst: "text",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  svg: "image",
+  bmp: "image",
+  ico: "image",
+  avif: "image",
+  heic: "image",
+  mp4: "video",
+  mov: "video",
+  webm: "video",
+  mkv: "video",
+  avi: "video",
+  m4v: "video",
+  mp3: "audio",
+  wav: "audio",
+  ogg: "audio",
+  m4a: "audio",
+  flac: "audio",
+  aac: "audio",
+  zip: "archive",
+  tar: "archive",
+  gz: "archive",
+  tgz: "archive",
+  bz2: "archive",
+  xz: "archive",
+  "7z": "archive",
+  rar: "archive",
+  csv: "sheet",
+  tsv: "sheet",
+  xls: "sheet",
+  xlsx: "sheet",
+  numbers: "sheet",
+  yml: "config",
+  yaml: "config",
+  toml: "config",
+  ini: "config",
+  conf: "config",
+  cfg: "config",
+  env: "config",
+  properties: "config",
+  lock: "config",
 }
 
-/** Changed files grouped by folder, folders alphabetical with the root last and files in their order. */
-export function changeFolders<T extends { path: string }>(
-  changes: T[],
-): { folder: string; files: T[] }[] {
-  const groups = new Map<string, T[]>()
-  for (const change of changes) {
-    const folder = changeFolder(change.path)
-    const held = groups.get(folder)
-    if (held) held.push(change)
-    else groups.set(folder, [change])
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a === "/" ? 1 : b === "/" ? -1 : a < b ? -1 : a > b ? 1 : 0))
-    .map(([folder, files]) => ({ folder, files }))
+export function fileKindOf(path: string): FileKind {
+  const name = path.split("/").filter(Boolean).pop() ?? path
+  const dot = name.lastIndexOf(".")
+  if (dot <= 0) return "file"
+  return FILE_KINDS[name.slice(dot + 1).toLowerCase()] ?? "file"
 }
 
 /** What a pull request's pill and section say of it, and in which colour. */
