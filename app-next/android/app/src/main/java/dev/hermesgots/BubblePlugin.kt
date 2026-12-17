@@ -1,9 +1,11 @@
 package dev.hermesgots
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
@@ -119,6 +121,26 @@ class BubblePlugin : Plugin() {
         call.resolve()
     }
 
+    /** Starts or refreshes the Bubble when Gots opens or resumes, if the phone has every grant. */
+    @PluginMethod
+    fun ensure(call: PluginCall) {
+        val enabled = BubbleConfig.enabled(context)
+        val overlay = Settings.canDrawOverlays(context)
+        val accessibility = GotsAccessibilityService.connected()
+        val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val running = BubbleService.watching()
+        val work = runCatching {
+            if (BubbleRules.reconciles(enabled, overlay, accessibility, microphone, running)) {
+                BubbleService.start(context)
+            } else if (enabled && overlay && accessibility && microphone) {
+                BubbleService.refresh(context)
+            }
+        }
+        if (work.isFailure) call.reject(work.exceptionOrNull()?.message ?: "The Bubble couldn't start.")
+        else call.resolve()
+    }
+
     @PluginMethod
     fun state(call: PluginCall) {
         val answer = JSObject()
@@ -128,7 +150,14 @@ class BubblePlugin : Plugin() {
                 PackageManager.PERMISSION_GRANTED)
             .put("overlay", Settings.canDrawOverlays(context))
             .put("accessibility", GotsAccessibilityService.connected())
+            .put("battery", ignoringBatteryOptimizations())
+            .put("running", BubbleService.watching())
         call.resolve(answer)
+    }
+
+    private fun ignoringBatteryOptimizations(): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return power.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     /** Whether a take is heard on the phone instead of its bot's host. */
@@ -204,6 +233,18 @@ class BubblePlugin : Plugin() {
     @PluginMethod
     fun openAccessibility(call: PluginCall) {
         screen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), call)
+    }
+
+    /** Android's own exemption request keeps battery management from stopping the Bubble. */
+    @PluginMethod
+    fun openBattery(call: PluginCall) {
+        screen(
+            Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}"),
+            ),
+            call,
+        )
     }
 
     /** Both grants live on a screen of the phone's, and neither can be asked for in place. */

@@ -64,6 +64,9 @@ class BubbleService : Service() {
     @Volatile private var local = false
     private val localPieces = mutableListOf<Pair<ByteArray, Int>>()
 
+    /** Whether this service instance holds the microphone foreground service type. */
+    @Volatile private var micReady = false
+
     /**
      * What a take is doing, written from the upload thread as well as this one: the fields below are
      * the service's whole state, and a stale read decides whether the mark is on screen.
@@ -144,32 +147,38 @@ class BubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val action = when (intent?.action) {
+            ACTION_STOP -> BubbleRules.Action.Stop
+            ACTION_REFRESH -> BubbleRules.Action.Refresh
+            ACTION_BOOT -> BubbleRules.Action.Boot
+            else -> BubbleRules.Action.Start
+        }
+        if (action == BubbleRules.Action.Stop) {
             // Turned off from the notification or the app: the switch has to follow the service.
             BubbleConfig.setEnabled(this, false)
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!open()) {
-            // The phone refused the window or the microphone: the row must not keep reading On.
-            BubbleConfig.setEnabled(this, false)
+        // A boot or recovery start runs only for a user who left the Bubble on.
+        if (action == BubbleRules.Action.Boot && !BubbleConfig.enabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_REFRESH) {
-            render()
-            announce()
-            return START_STICKY
+        val plan = BubbleRules.plan(action)
+        if (!open(plan.microphone)) {
+            // A refused start is not the user turning the Bubble off; the next grant or open retries.
+            stopSelf()
+            return START_NOT_STICKY
         }
-        announce()
-        ui.removeCallbacks(watch)
-        ui.postDelayed(watch, WATCH_MS)
-        // The mark appears for the keyboard, so the phone's own answer is read before it is drawn.
-        ui.post {
-            keyboardUp = GotsAccessibilityService.live?.keyboardUp() == true
-            apply()
+        if (plan.draw) render()
+        if (plan.announce) announce()
+        if (plan.watch) {
+            ui.removeCallbacks(watch)
+            ui.postDelayed(watch, WATCH_MS)
         }
-        return START_STICKY
+        // Every start reads the phone's keyboard itself: a refresh or rebind has no new event to wait for.
+        if (plan.syncKeyboard) ui.post { syncNow() }
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -185,22 +194,30 @@ class BubbleService : Service() {
     }
 
     /**
-     * The Bubble cannot draw without the draw-over grant or type without the accessibility service, so
-     * either one being taken away is the Bubble being taken away. It is watched rather than waited for:
-     * neither grant sends anything the app can hear, and a mark that stays on screen after the phone
-     * stopped it working is a control that can only fail.
+     * The Bubble cannot draw without the draw-over grant or type without the accessibility service.
+     * The mark follows the phone's current grants and keyboard; a transient refusal stops drawing it
+     * but never clears the user's saved On choice or stops the service on its own.
      */
     private val watch = object : Runnable {
         override fun run() {
-            if (!grants()) {
-                quit()
-                return
-            }
+            syncNow()
             ui.postDelayed(this, WATCH_MS)
         }
     }
 
-    private fun grants() = Settings.canDrawOverlays(this) && GotsAccessibilityService.connected()
+    /** Reads the grants and the keyboard now, adds the mark back if it is missing, and applies both. */
+    private fun syncNow() {
+        if (!Settings.canDrawOverlays(this)) {
+            removeMark()
+            return
+        }
+        if (bubble == null) {
+            add()
+            render()
+        }
+        keyboardUp = GotsAccessibilityService.live?.keyboardUp() == true
+        apply()
+    }
 
     /**
      * The mark is only there while the keyboard is up, which is the state a person dictates in: a take
@@ -327,13 +344,15 @@ class BubbleService : Service() {
         }
     }
 
-    /** Drops the mark and leaves the switch off, with nothing left saying it is running. */
-    private fun quit() {
+    /** The phone's accessibility service came or went: sync the mark without clearing the switch. */
+    private fun onAccessibility(connected: Boolean) {
         ui.post {
-            ui.removeCallbacks(watch)
-            BubbleConfig.setEnabled(this, false)
-            removeMark()
-            stopSelf()
+            if (connected) {
+                syncNow()
+            } else {
+                keyboardUp = false
+                apply()
+            }
         }
     }
 
@@ -341,21 +360,59 @@ class BubbleService : Service() {
      * The window and the foreground service: the draw-over grant is checked here, and the microphone
      * is the plugin's to check before it starts anything (`BubblePlugin.enable`), because a service
      * cannot ask for it.
+     *
+     * The idle Bubble starts as `specialUse`, the only type Android lets a background or boot start
+     * create. The microphone type is added only for a visible start or a bubble tap, because Android
+     * 14 and newer refuse a microphone foreground service created from the background.
      */
-    private fun open(): Boolean {
+    private fun open(useMic: Boolean): Boolean {
         if (!Settings.canDrawOverlays(this)) return false
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTICE, notice(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            } else {
-                startForeground(NOTICE, notice())
-            }
+            promote(useMic)
+            micReady = useMic
             if (bubble == null) add()
             true
         } catch (error: Exception) {
-            // Said, not swallowed: the switch flips back to Off on this path, and this is the only
-            // place that knows why.
+            if (useMic) {
+                // A phone that refuses the microphone from here still gets the window and the mark.
+                if (runCatching {
+                        promote(false)
+                        micReady = false
+                        if (bubble == null) add()
+                    }.isSuccess
+                ) return true
+            }
+            // Said, not swallowed: the notification says why the Bubble did not come up.
             toast("The Bubble couldn't start: ${error.message ?: "unknown"}.")
+            false
+        }
+    }
+
+    private fun promote(useMic: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val types = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                        (if (useMic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+                useMic -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                else -> 0
+            }
+            if (types != 0) startForeground(NOTICE, notice(), types) else startForeground(NOTICE, notice())
+        } else {
+            startForeground(NOTICE, notice())
+        }
+    }
+
+    /** Adds the microphone type while the user is tapping the Bubble; false when the phone refuses it. */
+    private fun addMicType(): Boolean {
+        if (micReady) return true
+        return try {
+            promote(true)
+            micReady = true
+            true
+        } catch (_: Exception) {
+            micReady = false
+            runCatching { promote(false) }
             false
         }
     }
@@ -520,8 +577,9 @@ class BubbleService : Service() {
     }
 
     private fun tap() {
-        // The grant can go while the mark is on screen; a tap is the last moment to notice.
-        if (!grants()) return quit()
+        // The grants can go while the mark is on screen; a tap is the last moment to notice.
+        if (!Settings.canDrawOverlays(this)) return
+        if (!GotsAccessibilityService.connected()) return fail(BubbleText.NO_TYPING)
         when (phase) {
             BubbleView.Face.Recording -> stopTake()
             // The wait is out of our hands and not out of the user's: the same tap gives the take back.
@@ -547,6 +605,11 @@ class BubbleService : Service() {
             PackageManager.PERMISSION_GRANTED
         ) {
             return fail("Allow the microphone first.")
+        }
+        // A service restored at boot starts as specialUse; the tap is the visible user action that adds
+        // the microphone type back on phones that refuse it from the background.
+        if (BubbleRules.takeNeedsMicrophone(micReady) && !addMicType()) {
+            return fail("Open Gots once to turn the microphone on.")
         }
         val current = UUID.randomUUID().toString()
         if (useLocal) {
@@ -1027,6 +1090,7 @@ class BubbleService : Service() {
         const val ACTION_START = "dev.hermesgots.bubble.START"
         const val ACTION_STOP = "dev.hermesgots.bubble.STOP"
         const val ACTION_REFRESH = "dev.hermesgots.bubble.REFRESH"
+        const val ACTION_BOOT = "dev.hermesgots.bubble.BOOT"
 
         private const val CHANNEL = "bubble"
         private const val NOTICE = 4211
@@ -1062,14 +1126,14 @@ class BubbleService : Service() {
         /** Whether a mark is on the phone at all: with none, the phone's windows are nobody's business. */
         fun watching() = running != null
 
-        /** Takes the mark away because a grant it needs has gone: the same end as turning it off. */
-        fun standDown() {
-            running?.quit()
-        }
-
         /** A keyboard opened or closed: the one thing that decides whether the mark is shown. */
         fun keyboard(up: Boolean) {
             running?.onKeyboard(up)
+        }
+
+        /** The accessibility service came or went: the mark follows it; the saved On choice does not. */
+        fun accessibility(connected: Boolean) {
+            running?.onAccessibility(connected)
         }
 
         fun start(context: Context) {
@@ -1079,12 +1143,23 @@ class BubbleService : Service() {
             )
         }
 
+        /** Starts the Bubble without the microphone type: boot and background recovery only. */
+        fun boot(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BubbleService::class.java).setAction(ACTION_BOOT),
+            )
+        }
+
         fun stop(context: Context) {
             context.startService(Intent(context, BubbleService::class.java).setAction(ACTION_STOP))
         }
 
         fun refresh(context: Context) {
-            context.startService(Intent(context, BubbleService::class.java).setAction(ACTION_REFRESH))
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BubbleService::class.java).setAction(ACTION_REFRESH),
+            )
         }
     }
 }

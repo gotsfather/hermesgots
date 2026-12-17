@@ -35,6 +35,7 @@ interface BubblePlugin {
   clear(): Promise<void>
   requestMicrophone(): Promise<{ granted: boolean }>
   enable(): Promise<{ started: boolean; reason?: string }>
+  ensure(): Promise<void>
   disable(): Promise<void>
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
@@ -42,6 +43,7 @@ interface BubblePlugin {
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
   openAccessibility(): Promise<void>
+  openBattery(): Promise<void>
 }
 
 const Bubble = registerPlugin<BubblePlugin>(PLUGIN)
@@ -51,17 +53,19 @@ export function bubbleAvailable() {
   return isNative() && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-/** What the phone says about the Bubble: whether it runs, and each of its three grants. */
+/** What the phone says about the Bubble: whether it runs, and each of its four grants. */
 export async function bubbleState(): Promise<BubbleState | undefined> {
   if (!bubbleAvailable()) return
   try {
     const raw = await Bubble.state()
     return {
       enabled: raw?.enabled === true,
+      running: raw?.running === true,
       localTranscription: raw?.localTranscription === true,
       microphone: raw?.microphone === true,
       overlay: raw?.overlay === true,
       accessibility: raw?.accessibility === true,
+      battery: raw?.battery === true,
     }
   } catch {
     return
@@ -147,6 +151,14 @@ export async function disableBubble() {
   )
 }
 
+/** Brings the Bubble back when Gots opens or resumes and the phone has every grant. */
+export async function ensureBubble() {
+  if (!bubbleAvailable()) return
+  await Bubble.ensure().catch((error: unknown) =>
+    console.debug("[gots] restoring the Bubble", error),
+  )
+}
+
 async function openScreen(what: string, open: () => Promise<void>): Promise<string | undefined> {
   try {
     await open()
@@ -166,6 +178,12 @@ export async function openBubbleOverlay(): Promise<string | undefined> {
 export async function openBubbleAccessibility(): Promise<string | undefined> {
   if (!bubbleAvailable()) return
   return openScreen("the accessibility settings", () => Bubble.openAccessibility())
+}
+
+/** Android's battery exemption, so battery management stops killing the Bubble. */
+export async function openBubbleBattery(): Promise<string | undefined> {
+  if (!bubbleAvailable()) return
+  return openScreen("the battery settings", () => Bubble.openBattery())
 }
 
 /** What a bot hears with, as the picker's line: its host's speech settings, else its `info`. */
@@ -254,6 +272,11 @@ export function useBubbleMirror() {
   useEffect(() => {
     void mirrorBubble()
   }, [mirror])
+  useEffect(() => {
+    if (!bubbleAvailable()) return
+    void ensureBubble()
+    return onAppReturn(() => void ensureBubble())
+  }, [])
 }
 
 /**

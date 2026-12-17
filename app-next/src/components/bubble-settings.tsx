@@ -1,6 +1,6 @@
 /**
  * Settings › Dictation's Bubble section: the Bubble card wired to the phone's grants and
- * the bot picker. The three-grant walk reads the phone on every return, skips what is already
+ * the bot picker. The four-grant walk reads the phone on every return, skips what is already
  * allowed, and asks one missing grant at a time before it starts the service.
  */
 import { useLiveQuery } from "dexie-react-hooks"
@@ -33,6 +33,7 @@ const REFUSED: Record<BubbleGrant, string> = {
   microphone: "Allow the microphone first.",
   overlay: "Without drawing over other apps there is no Bubble to tap.",
   accessibility: "Without the accessibility service the Bubble cannot type, so there is no Bubble.",
+  battery: "Allow the Bubble to run in the background.",
 }
 
 /** What each bot hears with, read from its host only when the picker opens. */
@@ -212,7 +213,11 @@ export function BubbleSettings({
     }
     setWaiting(asked)
     const trouble =
-      asked === "overlay" ? await bridge.openOverlay() : await bridge.openAccessibility()
+      asked === "overlay"
+        ? await bridge.openOverlay()
+        : asked === "accessibility"
+          ? await bridge.openAccessibility()
+          : await bridge.openBattery()
     if (trouble) {
       setWaiting(null)
       setBusy(false)
