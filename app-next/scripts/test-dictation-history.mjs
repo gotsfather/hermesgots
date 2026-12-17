@@ -10,6 +10,7 @@ import {
   spokenLabel,
   textsOf,
   tidiedLine,
+  transcriberOf,
   wordsLabel,
 } from "../src/lib/dictation-history.ts"
 
@@ -100,6 +101,16 @@ test("what tidied a take names the level and the provider/model under the cleane
   )
   assert.equal(tidiedLine({ level: "light" }), "Light")
   assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
+})
+
+test("who heard a take names the host or Local and the model used", () => {
+  assert.equal(transcriberOf({}), null)
+  assert.equal(transcriberOf({ provider: "Local", model: "Fluid Speech Pro" }), "Local/Fluid Speech Pro")
+  assert.equal(
+    transcriberOf({ provider: "groq", model: "whisper-large-v3" }),
+    "groq/whisper-large-v3",
+  )
+  assert.equal(transcriberOf({ provider: "local" }), "local")
 })
 
 test("the small words a row and its sheet use", () => {

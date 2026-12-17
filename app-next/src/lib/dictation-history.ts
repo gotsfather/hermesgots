@@ -88,6 +88,17 @@ const LEVEL_NAMES: Record<string, string> = {
 }
 
 /**
+ * Who heard a take and with which model: `Local/Fluid Speech Pro` for a take transcribed on the
+ * phone, `groq/whisper-large-v3` for a host's speech model.
+ */
+export function transcriberOf(
+  row: Pick<HostDictation, "provider" | "model">,
+): string | null {
+  const who = [row.provider, row.model].filter(Boolean).join("/")
+  return who || null
+}
+
+/**
  * What tidied a take, as the subtext under its cleaned-up words: the level it ran at and the
  * provider/model that heard and tidied it. The host keeps no per-take cleanup clock yet, so no
  * duration is drawn.
@@ -98,7 +109,7 @@ export function tidiedLine(
   const level = row.level && LEVEL_NAMES[row.level] ? row.level : undefined
   const parts: string[] = []
   if (level) parts.push(LEVEL_NAMES[level])
-  const who = [row.provider, row.model].filter(Boolean).join("/")
+  const who = transcriberOf(row)
   if (who) parts.push(who)
   return parts.length ? parts.join(" · ") : null
 }

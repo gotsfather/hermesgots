@@ -489,10 +489,14 @@ test("a history row opens its sheet with its words, Copy and Delete", async () =
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet.textContent ?? ""
     assert.ok(words.indexOf("Transcribed") >= 0)
-    assert.ok(words.indexOf("Transcribed") < words.indexOf("Hermes · 2 words · 4.2s spoken"))
     assert.ok(
-      words.indexOf("Hermes · 2 words · 4.2s spoken") < words.indexOf("hello, there"),
-      "the bot, words and spoken length are the subtext under the Transcribed title",
+      words.indexOf("Transcribed") <
+        words.indexOf("Hermes · 2 words · 4.2s spoken · groq/whisper-large-v3"),
+    )
+    assert.ok(
+      words.indexOf("Hermes · 2 words · 4.2s spoken · groq/whisper-large-v3") <
+        words.indexOf("hello, there"),
+      "the bot, words, spoken length and transcriber are the subtext under the Transcribed title",
     )
     assert.ok(
       words.indexOf("hello, there") < words.indexOf("Cleaned up"),
@@ -522,6 +526,45 @@ test("a history row opens its sheet with its words, Copy and Delete", async () =
     await click(yes)
     await until(() => !document.querySelector("[data-dictation='d1']"), "the row leaves")
     assert.match(deleted, /\/dictations\/d1$/)
+  })
+})
+
+test("a Local dictation's sheet names Local and the model that heard it", async () => {
+  const at = Date.now() - 3_600_000
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        dictations: [
+          {
+            id: "d-local",
+            text: "Add milk to the list.",
+            heard: "Add milk to the list.",
+            provider: "Local",
+            model: "Fluid Speech Pro",
+            words: 5,
+            ms: 2100,
+            at,
+            seenAt: at,
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<DictationHistory />, async () => {
+    await until(
+      () => Boolean(document.querySelector("[data-dictation='d-local']")),
+      "the local row lands",
+    )
+    await click(document.querySelector("[data-dictation='d-local']"))
+    const sheet = document.querySelector('[role="dialog"]')
+    assert.ok(sheet, "the entry sheet opens")
+    const words = sheet?.textContent ?? ""
+    assert.ok(
+      words.includes("Hermes · 5 words · 2.1s spoken · Local/Fluid Speech Pro"),
+      "the Transcribed subtext names Local as the host and the model used",
+    )
+    assert.equal(words.includes("Cleaned up"), false, "a local take draws no cleanup block")
   })
 })
 
