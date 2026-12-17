@@ -561,8 +561,8 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet?.textContent ?? ""
     assert.ok(
-      words.includes("Hermes · 5 words · 2.1s spoken · Local/Fluid Speech Pro"),
-      "the Transcribed subtext names Local as the host and the model used",
+      words.includes("Hermes · 5 words · 2.1s spoken · Fluid Speech Pro"),
+      "the Transcribed subtext names the model that heard the local take",
     )
     assert.equal(words.includes("Cleaned up"), false, "a local take draws no cleanup block")
   })

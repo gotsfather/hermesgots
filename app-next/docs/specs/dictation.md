@@ -58,8 +58,7 @@ unlike its line here fails the tests.
   and a chevron on the right; tapping the row opens the Model sheet. The picker has no explanatory
   line, and each row's line starts with its size and ends in one static line, the same on every
   phone: Pro says “Slower, more accurate transcription” and Lite says “Faster, good for everyday
-  use”; no row says Recommended or names older or newer phones. A missing model offers an icon-only Download button, a downloading one
-  shows its percent, a ready model shows an icon-only delete button (never a Downloaded text), and
+  use”; no row says Recommended or names older or newer phones. A missing model's whole row starts its download (a ghost download icon closes the row), a downloading row shows its percent and takes no press, a ready model shows an icon-only delete button (never a Downloaded text), and
   the chosen model wears a tick. No model is chosen automatically: the Model row reads “Not
   selected” until a downloaded model is chosen, and only a downloaded (ready) model can be chosen on
   the sheet — a missing or downloading row takes no press. Downloads continue in the background with
@@ -74,7 +73,7 @@ unlike its line here fails the tests.
   scrolls into view.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
   “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
-  “Local/Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
+  just its model, “Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
   title with “<level> · provider/model” as its subtext, then the words that landed when they differ;
   then Delete and Copy. Delete asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host

@@ -130,20 +130,22 @@ test("no model is chosen until one is downloaded and chosen", async () => {
       null,
       "an undownloaded model is not marked chosen",
     )
-    const choose = button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(choose, "the model row is on the sheet")
-    assert.equal(choose.disabled, true, "an undownloaded model cannot be chosen")
-    await click(choose)
     assert.equal(
-      models.calls.includes("select:full"),
-      false,
-      "pressing an undownloaded model does not select it",
+      button("Choose Fluid Speech Pro"),
+      undefined,
+      "an undownloaded model has no choose press",
     )
+    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
+    assert.ok(download, "the whole row is the Download control")
+    assert.match(download?.textContent ?? "", /Fluid Speech Pro/, "the row carries the model's name")
+    assert.ok(
+      download?.querySelector("svg.lucide-download"),
+      "the row's end carries the download icon",
+    )
+    assert.equal(download?.disabled, false, "a missing model can be downloaded")
+    await click(download ?? null)
+    assert.equal(models.calls.includes("select:full"), false, "pressing an undownloaded row does not choose it")
     assert.ok(find('[role="dialog"][aria-label="Model"]'), "the sheet stays open")
-    const download = button("Download Fluid Speech Pro")
-    assert.ok(download)
-    assert.equal(download.textContent?.trim(), "", "Download is an icon only")
-    await click(download)
     await until(
       () => models.calls.includes("download:full"),
       "Download asks the phone to fetch the model",
@@ -272,14 +274,15 @@ test("a downloading model shows its progress and offers no second download", asy
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     await until(() => Boolean(sheet.textContent?.includes("42%")), "progress lands")
+    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
+    assert.ok(download, "the fetching row stays the Download control")
+    assert.equal(download?.disabled, true, "no second Download while fetching")
+    assert.match(download?.textContent ?? "", /42%/, "the fetching row shows its percent")
     assert.equal(
-      button("Download Fluid Speech Pro"),
+      button("Choose Fluid Speech Pro"),
       undefined,
-      "no second Download while fetching",
+      "a downloading model has no choose press",
     )
-    const choose = button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(choose, "the downloading row is on the sheet")
-    assert.equal(choose!.disabled, true, "a downloading model cannot be chosen")
   })
 })
 

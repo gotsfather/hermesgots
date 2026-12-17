@@ -103,9 +103,10 @@ test("what tidied a take names the level and the provider/model under the cleane
   assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
 })
 
-test("who heard a take names the host or Local and the model used", () => {
+test("who heard a take names the host/model, or just the model for Local", () => {
   assert.equal(transcriberOf({}), null)
-  assert.equal(transcriberOf({ provider: "Local", model: "Fluid Speech Pro" }), "Local/Fluid Speech Pro")
+  assert.equal(transcriberOf({ provider: "Local", model: "Fluid Speech Pro" }), "Fluid Speech Pro")
+  assert.equal(transcriberOf({ provider: "Local" }), "Local")
   assert.equal(
     transcriberOf({ provider: "groq", model: "whisper-large-v3" }),
     "groq/whisper-large-v3",

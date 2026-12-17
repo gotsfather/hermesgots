@@ -88,12 +88,13 @@ const LEVEL_NAMES: Record<string, string> = {
 }
 
 /**
- * Who heard a take and with which model: `Local/Fluid Speech Pro` for a take transcribed on the
- * phone, `groq/whisper-large-v3` for a host's speech model.
+ * Who heard a take and with which model: `Fluid Speech Pro` for a take transcribed on the phone,
+ * `groq/whisper-large-v3` for a host's speech model.
  */
 export function transcriberOf(
   row: Pick<HostDictation, "provider" | "model">,
 ): string | null {
+  if (row.provider === "Local") return row.model || "Local"
   const who = [row.provider, row.model].filter(Boolean).join("/")
   return who || null
 }

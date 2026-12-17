@@ -17,7 +17,10 @@ The **Model** sheet drops the phone-dependent wording: no row says Recommended o
 newer phones. Each row's single line is its size and one static line — Fluid Speech Pro (Pro):
 “Slower, more accurate transcription”; Fluid Speech Pro Lite (Lite): “Faster, good for everyday
 use”. `recommendedModelId` stays on the phone (it still reports a recommendation) but no screen
-phrases it.
+phrases it. A model that isn't downloaded has no separate download button: its whole row is the
+Download control, closing in a ghost download icon, and a downloading row shows its percent in
+place of the icon and takes no press. A ready row chooses the model and carries the icon-only
+delete button.
 
 The **composer's mic follows the Settings switch**. With Local Transcription on and a ready model
 chosen, the page records 16 kHz mono PCM from the microphone, cuts it into 20 s pieces and sends
@@ -29,8 +32,9 @@ chosen, the press says “Choose a transcription model first.” rather than sil
 **History names the transcriber and the model.** A local Bubble take stores `provider = "Local"`
 and `model = <model title>` (“Fluid Speech Pro” or “Fluid Speech Pro Lite”) on its row (host log and
 the phone's kept takes alike), and the Transcribed subtext of a dictation's sheet ends with
-`provider/model` whenever the row carries them — a local take reads `Local/Fluid Speech Pro`, a
-hosted one names its speech model. A take with neither draws the subtext it drew before.
+`provider/model` whenever the row carries them — a local take reads `Fluid Speech Pro` (its row
+still stores `provider = "Local"`, which the sheet doesn't print), a hosted one names its speech
+model. A take with neither draws the subtext it drew before.
 
 - **Picker copy**: supersedes the recommendation wording in [ADR 0276](0276-local-transcription-hears-the-take-on-the-phone.md)
   (one static line per model, no Recommended / older / newer wording); 0276's model sets,
