@@ -79,6 +79,10 @@ test("a reply block copies and reads aloud its words, and one sound plays at a t
       await click(copies[0])
       assert.deepEqual(written, ["First **block**."], "copy trims only the space around the block")
       assert.equal(button("Copied")?.className.includes("text-muted-foreground"), true)
+      assert.ok(
+        find('[data-slot="reply-actions"]')?.className.includes("ml-3"),
+        "the row sits one icon gap inside the reply edge",
+      )
 
       const speaks = document.querySelectorAll('button[aria-label="Read it aloud"]')
       assert.equal(speaks.length, 2, "each prose block offers Read it aloud")

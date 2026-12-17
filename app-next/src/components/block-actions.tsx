@@ -36,7 +36,7 @@ export function BlockActions({ id, text }: { id: string; text: string }) {
   if (!carriesProse(text)) return null
   const target = "relative text-muted-foreground after:absolute after:-inset-1.5 after:content-['']"
   return (
-    <div data-slot="reply-actions" className="-ml-2 flex items-center gap-1 self-start">
+    <div data-slot="reply-actions" className="ml-3 flex items-center gap-1 self-start">
       <Button
         type="button"
         variant="ghost"
