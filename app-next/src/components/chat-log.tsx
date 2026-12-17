@@ -380,7 +380,11 @@ export function ChatLog({
           }
         />
       ) : (
-        working && <StatusLine look={look} word={word} />
+        working && (
+          <div data-slot="status-gap" className="mt-4">
+            <StatusLine look={look} word={word} />
+          </div>
+        )
       )}
       <div ref={end} aria-hidden />
     </div>

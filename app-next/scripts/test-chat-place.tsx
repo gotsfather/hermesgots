@@ -223,6 +223,10 @@ test("the status line's orb follows what the bot is doing", async () => {
     const line = () => find('[role="status"][data-look]')
     const shape = () => line()?.getAttribute("data-look")
     assert.equal(shape(), "working", "a fresh turn starts on the working orb")
+    assert.ok(
+      line()?.parentElement?.classList.contains("mt-4"),
+      "the status line sits a doubled gap below the chat",
+    )
     await fake.event({ event: "reasoning.available", seq: 0, text: "Weighing the log" })
     assert.equal(shape(), "reasoning", "thinking walks the reasoning orb")
     await fake.event({
