@@ -693,3 +693,78 @@ test("a clarify call with no result yet draws no asked row", () => {
     ["me", "work"],
   )
 })
+
+test("a routine turn's bot row carries its line, matched to the run that started before it", () => {
+  const runAt = new Date(2026, 11, 15, 7, 0).getTime()
+  const rows = chatRows({
+    turns: [
+      turn({
+        routine: true,
+        routineName: "Morning brief",
+        routineJobId: "job-a",
+        at: runAt + 30_000,
+        parts: [{ kind: "text", text: "Main is green." }],
+      }),
+    ],
+    now: NOW,
+    routine: {
+      runs: {
+        "job-a": [
+          { id: "exec-1", session: "run-session", at: runAt },
+          { id: "exec-2", session: "later", at: runAt + 3_600_000 },
+        ],
+      },
+    },
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.t, "Main is green.")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, "run-session", "the run before the note, not the one after")
+  assert.equal(bot?.routine?.at, runAt, "the line shows the run's time, not the note's")
+  assert.equal(
+    bot?.routine?.when,
+    new Date(runAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+  )
+  assert.equal(rows.some((row) => row.k === "me"), false, "a routine note draws no bubble of yours")
+})
+
+test("a marked routine row with no job finds its routine and run by time", () => {
+  const runAt = new Date(2026, 11, 15, 7, 0).getTime()
+  const rows = chatRows({
+    turns: [turn({ routine: true, at: runAt + 20_000, parts: [{ kind: "text", text: "Done." }] })],
+    now: NOW,
+    routine: {
+      all: [
+        {
+          id: "job-a",
+          name: "Morning brief",
+          runs: [{ id: "exec-1", session: "run-session", at: runAt }],
+        },
+      ],
+    },
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, "run-session")
+})
+
+test("a routine line keeps its name and job when the host's runs are not read yet", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        routine: true,
+        routineName: "Morning brief",
+        routineJobId: "job-a",
+        at: NOW - 60_000,
+        parts: [{ kind: "text", text: "Main is green." }],
+      }),
+    ],
+    now: NOW,
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, undefined)
+})

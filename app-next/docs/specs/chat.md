@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
+- **A routine's answer** · `routine` · New in the app
+  A routine's answer reads as the bot's own words under one line: the routine's icon and name, when it ran, and a tap that opens the run.
 - **A long command** · `command` · New in the app
   A command many lines long keeps to a set height: its first line, how many more it runs to, and the last 5 lines it printed. One tap opens it whole.
 - **The whole command** · `call` · New in the app · phone
@@ -99,6 +101,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Steps name calls as today (“Ran a command”, “Read app.log”), except a to-do call (`todo_list`, `todo`), which draws no step of its own: its list is in the work panel (and the phone’s to-do pill), not the chat. Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
 - A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.
+- A routine's answer reads as the bot's own words, not your bubble. Above the words sits its line: the calendar-clock icon, the routine's name, its when (7:00 today, Mon 7:00 this week, 3 Dec, 7:00 older) and an arrow. The line is a 32 px pill pulled 10 px left so the icon lines up with the text column, with a 44 px tap height and a 2 px gap to the words. The name cuts with an ellipsis; the time and arrow never cut. A tap or Enter opens that run; with no run id it opens the routine's own page, and with neither a run nor a routine the line has no arrow and takes no press. Its accessible name is “Morning brief, routine run at 7:00. Open run”. Copy and other message actions act on the words alone.
 
 ### Talking while it works
 

@@ -5,6 +5,7 @@
  * so this hands back both.
  */
 import { useLiveQuery } from "dexie-react-hooks"
+import { useNavigate } from "react-router"
 import {
   useEffect,
   useEffectEvent,
@@ -35,6 +36,7 @@ import { db, type Conversation } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
+import { routineRunPath } from "@/lib/legacy-paths"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { startable } from "@/lib/project-board"
 import { PROJECT_FEATURES } from "@/lib/projects-host"
@@ -169,6 +171,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     void driver.send(sendNow, { files: [], mentions: [] })
   }, [driver, opens, sendNow])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  const navigate = useNavigate()
+  /**
+   * A routine line's tap: its run where the ledger names one, else the routine's own page. The
+   * bot hint lets the run address open this bot's run screen without asking every bot first.
+   */
+  const openRoutine = (target: { runId?: string; jobId?: string }) => {
+    if (target.runId) {
+      navigate(routineRunPath(target.runId), { state: { botId: bot.id } })
+      return
+    }
+    if (target.jobId)
+      navigate(`/bot/${encodeURIComponent(bot.id)}/routines/${encodeURIComponent(target.jobId)}`)
+  }
   const online = useOnline()
   const [text, setText] = useState(start ?? "")
   // A new thread's first message made its chat: the address names it from then on.
@@ -722,6 +737,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               openAgent={agent?.session}
               onOpenFile={openFile}
               onOpenMedia={openMedia}
+              onOpenRoutine={openRoutine}
               host={host}
               onRemoveQueued={(id) =>
                 void driver.removeQueued(id).then((took) => {

@@ -9,7 +9,14 @@ import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
   | { k: "me"; t: string; st?: SendState }
-  | { k: "bot"; t: string; by?: string; caret?: boolean }
+  | {
+      k: "bot"
+      t: string
+      by?: string
+      caret?: boolean
+      /** The routine line above the words, in the prototype's own words. */
+      routine?: { name: string; when?: string; runId?: string; jobId?: string }
+    }
   | {
       k: "work"
       title: string
@@ -44,6 +51,7 @@ export type ChatStart =
   | "actions"
   | "media"
   | "compacted"
+  | "routine"
   | "super"
 
 export interface ChatSeed {
@@ -464,6 +472,19 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [...past, { k: "me", t: "Did the backup run?", st: "failed" }],
         offline: true,
+      }
+    case "routine":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Remind me to check the Android build after lunch." },
+          { k: "bot", t: "Okay. I’ll ping you at 13:30." },
+          {
+            k: "bot",
+            t: "3 pull requests wait on your review. Main is green. Build 1.9.2 went to testers at 6:40. Nothing failed overnight.",
+            routine: { name: "Morning brief", when: "7:00", runId: "run-brief-7" },
+          },
+        ],
       }
     case "super":
       return {
