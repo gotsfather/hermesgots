@@ -30,8 +30,8 @@ const REFUSED: Record<BubbleGrant, string> = {
   accessibility: "Without the accessibility service the Bubble cannot type, so there is no Bubble.",
 }
 
-/** What each bot hears with, read from its host once per address and key. */
-function useSpeechLines(bots: Profile[]) {
+/** What each bot hears with, read from its host only when the picker opens. */
+function useSpeechLines(bots: Profile[], on: boolean) {
   const [lines, setLines] = useState<Record<string, string>>({})
   const key = bots.map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}`).join("\u0000")
   const load = useEffectEvent(async () => {
@@ -41,8 +41,8 @@ function useSpeechLines(bots: Profile[]) {
     setLines(Object.fromEntries(found))
   })
   useEffect(() => {
-    if (key) void load()
-  }, [key])
+    if (on && key) void load()
+  }, [on, key])
   return lines
 }
 
@@ -78,7 +78,7 @@ export function BubbleSettings({
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
-  const lines = useSpeechLines(bots)
+  const lines = useSpeechLines(bots, picking)
   const available = bridge.available()
 
   const refresh = useCallback(async () => {
