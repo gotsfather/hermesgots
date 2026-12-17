@@ -632,7 +632,7 @@ test("a helper card ends the block, so the work after it is a block of its own",
   )
 })
 
-test("a clarify answer gives one asked row after its work block", () => {
+test("each answered clarify ends its work block and draws its receipt", () => {
   const asked = (id, question, choices, answer) =>
     call(
       id,
@@ -665,12 +665,16 @@ test("a clarify answer gives one asked row after its work block", () => {
   })
   assert.deepEqual(
     rows.map((row) => row.k),
-    ["me", "work", "asked", "asked", "bot"],
+    ["me", "work", "asked", "work", "asked", "bot"],
   )
   assert.deepEqual(
     rows.filter((row) => row.k === "asked").map((row) => row.call.id),
     ["c1", "c2"],
-    "both calls in one block draw their cards in order",
+    "both answers draw their cards where their calls stood",
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.k === "work").map((row) => row.steps.length),
+    [2, 1],
   )
 })
 
