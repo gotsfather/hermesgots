@@ -13,6 +13,7 @@ import {
   CompactionLine,
   DayLine,
   MyBubble,
+  RoutineMessage,
   StatusLine,
   ThreadCard,
   WaitLine,
@@ -32,6 +33,7 @@ import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
+import { useRoutineRuns } from "./use-routine-runs"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
 const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
@@ -56,6 +58,7 @@ export function ChatLog({
   openAgent,
   onOpenFile,
   onOpenMedia,
+  onOpenRoutine,
   host,
 }: {
   bot: Bot
@@ -80,10 +83,24 @@ export function ChatLog({
   onOpenFile?: (file: SentFile) => void
   /** Opens one of a reply's MEDIA files in the Previewer. */
   onOpenMedia?: (path: string) => void
+  /** Opens a routine's run, else the routine's own page. */
+  onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
+  const routineJobs = useMemo(
+    () =>
+      Array.from(
+        new Set(turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : []))),
+      ).sort(),
+    [turns],
+  )
+  const needRoutineAll = useMemo(
+    () => turns.some((turn) => turn.routine && !turn.routineName),
+    [turns],
+  )
+  const routineRuns = useRoutineRuns(host, routineJobs, needRoutineAll)
   const rows = useMemo(
     () =>
       chatRows({
@@ -96,6 +113,7 @@ export function ChatLog({
         queued: thread.queue?.items,
         origin,
         thinking: thread.thinking,
+        routine: routineRuns,
       }),
     [
       turns,
@@ -107,6 +125,7 @@ export function ChatLog({
       thread.queue,
       origin,
       thread.thinking,
+      routineRuns,
     ],
   )
   const waiting = thread.waiting
@@ -299,7 +318,28 @@ export function ChatLog({
               />
             )
           case "bot":
-            return (
+            return row.routine ? (
+              <RoutineMessage
+                key={row.id}
+                text={row.t}
+                caret={row.caret}
+                stopped={row.stopped}
+                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                host={host}
+                onOpenMedia={onOpenMedia}
+                routine={{
+                  ...row.routine,
+                  onOpen:
+                    row.routine.runId || row.routine.jobId
+                      ? () =>
+                          onOpenRoutine?.({
+                            runId: row.routine!.runId,
+                            jobId: row.routine!.jobId,
+                          })
+                      : undefined,
+                }}
+              />
+            ) : (
               <BotText
                 key={row.id}
                 text={row.t}

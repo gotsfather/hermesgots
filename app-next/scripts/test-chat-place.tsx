@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { refreshRuns } from "@/lib/live-runs"
@@ -101,6 +101,31 @@ function host({
       if (offset === holdOffset) await new Promise<void>((resolve) => (releaseHeld = resolve))
       return json({ data })
     }
+    if (url.includes("/cron/runs")) {
+      const jobId = new URL(url).searchParams.get("job_id")
+      if (jobId !== "job-a") return json({ error: { message: "No such job." } }, 404)
+      const started = new Date(Date.now() - 10 * 60_000).toISOString()
+      const finished = new Date(Date.now() - 9 * 60_000).toISOString()
+      return json({
+        object: "cron_runs",
+        jobs: {
+          "job-a": [
+            {
+              id: "exec-1",
+              job_id: "job-a",
+              source: "tick",
+              status: "completed",
+              claimed_at: started,
+              started_at: started,
+              finished_at: finished,
+              error: null,
+              delivery_outcome: "delivered",
+              session_id: "run-session",
+            },
+          ],
+        },
+      })
+    }
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
@@ -177,12 +202,107 @@ async function submit() {
 const screen = (
   <MemoryRouter initialEntries={["/bot/p1/chat"]}>
     <Routes>
+      <Route path="/bot/:botId/routines/:routine" element={<Where />} />
+      <Route path="/routines/run/:id" element={<Where />} />
       <Route path="/bot/:botId/*" element={<BotHubScreen />} />
     </Routes>
   </MemoryRouter>
 )
 
+/** Where a test's tap landed, with the navigation state it carried. */
+function Where() {
+  const here = useLocation()
+  return <p data-slot="where">{`${here.pathname}|${JSON.stringify(here.state)}`}</p>
+}
+
 const log = () => find('[role="log"]')?.textContent ?? ""
+
+const wrapped = (name: string, job: string, text: string) =>
+  `Cronjob Response: ${name}\n(job_id: ${job})\n-------------\n\n${text}\n\n` +
+  `To stop or manage this job, send me a new message (e.g. "stop reminder ${name}").`
+
+test("a wrapper note draws the routine line and opens its run", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-main",
+    profileId: "p1",
+    hermesSessionId: "s-main",
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host({
+    rows: [
+      {
+        id: 1,
+        role: "user",
+        display_kind: "internal_notification",
+        content: wrapped("Morning brief", "job-a", "Main is green."),
+        timestamp: (Date.now() - 9 * 60_000) / 1000,
+      },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    const line = () => find('[data-slot="routine-line"]') as HTMLElement | null
+    await until(() => line() !== null)
+    assert.equal(log().includes("Cronjob Response"), false, "the wrapper is stripped from the words")
+    assert.match(log(), /Morning brief/)
+    assert.match(log(), /Main is green\./)
+    assert.equal(document.querySelectorAll('[role="log"] .bg-muted').length, 0, "no bubble of yours is drawn")
+    const button = line() as HTMLElement
+    assert.equal(button.tagName, "BUTTON")
+    assert.match(button.getAttribute("aria-label") ?? "", /^Morning brief, routine run at .+\. Open run$/)
+    assert.ok(button.querySelector("svg.lucide-chevron-right"))
+    await until(() => (button.getAttribute("aria-label") ?? "").includes("Open run"))
+    await click(button)
+    await until(() => find('[data-slot="where"]') !== null)
+    assert.equal(
+      find('[data-slot="where"]')?.textContent,
+      '/routines/run/run-session|{"botId":"p1"}',
+      "the tap opens routineRunPath with the bot hint",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a routine line with no run opens the routine's page", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-main",
+    profileId: "p1",
+    hermesSessionId: "s-main",
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  host({
+    rows: [
+      {
+        id: 1,
+        role: "user",
+        display_kind: "internal_notification",
+        content: wrapped("Morning brief", "job-b", "Main is green."),
+        timestamp: (Date.now() - 6 * 60_000) / 1000,
+      },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    const line = () => find('[data-slot="routine-line"]') as HTMLElement | null
+    await until(() => line() !== null)
+    const button = line() as HTMLElement
+    await until(() => (button.getAttribute("aria-label") ?? "").endsWith(". Open routine"))
+    await click(button)
+    await until(() => find('[data-slot="where"]') !== null)
+    assert.equal(find('[data-slot="where"]')?.textContent, "/bot/p1/routines/job-b|null")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
 
 test("sends a message, streams the reply, and settles on the host's transcript", async () => {
   await db.profiles.put(profile)

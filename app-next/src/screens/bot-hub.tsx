@@ -161,9 +161,11 @@ function BotHub() {
   }
   const [head, sub, more] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
+  const runId = page === "routines" && sub === "run" && more ? more : undefined
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
-  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
@@ -178,8 +180,18 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
-  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
+  if (!page || (!runId && more !== undefined) || !under)
+    return <Navigate to={botPath(bot.id)} replace />
+  return (
+    <BotHubFor
+      bot={bot}
+      bots={bots}
+      recent={recent}
+      page={page}
+      thread={runId ? undefined : sub || undefined}
+      runId={runId}
+    />
+  )
 }
 
 function BotHubFor({
@@ -188,6 +200,7 @@ function BotHubFor({
   recent,
   page,
   thread,
+  runId,
 }: {
   bot: Bot
   bots: Bot[]
@@ -195,6 +208,8 @@ function BotHubFor({
   page: Page
   /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
   thread?: string
+  /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
+  runId?: string
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -345,6 +360,7 @@ function BotHubFor({
   const routinesPage = useRoutinesPlace(bot, {
     onScreen: page === "routines",
     open: page === "routines" ? thread : undefined,
+    openRun: page === "routines" ? runId : undefined,
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
