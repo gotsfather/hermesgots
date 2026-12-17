@@ -15,6 +15,7 @@ import {
   DayLine,
   HandoffCard,
   MyBubble,
+  RoutineMessage,
   StatusLine,
   ThreadCard,
   WaitLine,
@@ -81,7 +82,15 @@ export function ChatLog({
               />
             )
           case "bot":
-            return (
+            return x.routine ? (
+              <RoutineMessage
+                key={i}
+                text={x.t}
+                by={x.by ? botById(x.by) : undefined}
+                caret={x.caret}
+                routine={{ ...x.routine, onOpen: noop }}
+              />
+            ) : (
               <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
             )
           case "work":

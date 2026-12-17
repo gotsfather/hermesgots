@@ -4,16 +4,16 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
-  changeFolders,
+  changesByFile,
   changesOf,
   closeIn,
   codeBoardOf,
   codeLead,
+  fileKindOf,
   hiddenCount,
   MODE_LINES,
   MODE_WORDS,
   modeOf,
-  moreOpenPrs,
   needWords,
   nextMode,
   PLAN_HINT,
@@ -287,15 +287,7 @@ test("a session's pull request heading is singular for one and counts open or dr
   assert.deepEqual(prHeading([pr(3, "merged")]), { name: "Pull request" })
 })
 
-test("the edge pill counts the session's other open or draft pull requests", () => {
-  const failed = pr(7, "open", "failure")
-  const list = [failed, pr(2, "open", "success"), pr(4, "draft"), pr(5, "merged")]
-  assert.equal(moreOpenPrs(list, failed), 2)
-  assert.equal(moreOpenPrs([pr(5, "merged")], pr(5, "merged")), 0)
-  assert.equal(moreOpenPrs([], undefined), 0)
-})
-
-test("changed files group by folder alphabetically with root last and files stay most-changed first", () => {
+test("changed files sort by file name alphabetically, the path breaking a tie", () => {
   const changes = [
     { path: "app-next/src/components/drawer.tsx", add: 96, rem: 22 },
     { path: "app-next/src/lib/spring.ts", add: 41, rem: 0 },
@@ -303,17 +295,35 @@ test("changed files group by folder alphabetically with root last and files stay
     { path: "android/app/src/main/MainActivity.kt", add: 9, rem: 11 },
     { path: "app-next/src/index.css", add: 2, rem: 4 },
     { path: "CHANGELOG.md", add: 6, rem: 0 },
+    { path: "app-next/src/other/drawer.tsx", add: 1, rem: 0 },
   ]
   assert.deepEqual(
-    changeFolders(changes).map((g) => [g.folder, g.files.map((f) => f.path.split("/").pop())]),
+    changesByFile(changes).map((f) => f.path),
     [
-      ["android/app/src/main", ["MainActivity.kt"]],
-      ["app-next/src", ["index.css"]],
-      ["app-next/src/components", ["drawer.tsx", "drawer.test.tsx"]],
-      ["app-next/src/lib", ["spring.ts"]],
-      ["/", ["CHANGELOG.md"]],
+      "CHANGELOG.md",
+      "app-next/src/components/drawer.test.tsx",
+      "app-next/src/components/drawer.tsx",
+      "app-next/src/other/drawer.tsx",
+      "app-next/src/index.css",
+      "android/app/src/main/MainActivity.kt",
+      "app-next/src/lib/spring.ts",
     ],
   )
+})
+
+test("a changed file's icon kind comes from its extension, with a plain file elsewhere", () => {
+  assert.equal(fileKindOf("app-next/src/components/drawer.tsx"), "code")
+  assert.equal(fileKindOf("app-next/src/index.css"), "code")
+  assert.equal(fileKindOf("package.json"), "json")
+  assert.equal(fileKindOf("CHANGELOG.md"), "text")
+  assert.equal(fileKindOf("assets/logo.png"), "image")
+  assert.equal(fileKindOf("demo.mp4"), "video")
+  assert.equal(fileKindOf("voice.mp3"), "audio")
+  assert.equal(fileKindOf("bundle.zip"), "archive")
+  assert.equal(fileKindOf("data.csv"), "sheet")
+  assert.equal(fileKindOf("docker-compose.yml"), "config")
+  assert.equal(fileKindOf(".env"), "file")
+  assert.equal(fileKindOf("Makefile"), "file")
 })
 
 test("the plan hint is the plugin's own line, word for word", () => {

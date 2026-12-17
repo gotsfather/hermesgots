@@ -55,6 +55,9 @@
   --success: oklch(0.625 0.1772 140.44);
   --info: oklch(0.5586 0.2255 262.09);
   --merged: oklch(0.5547 0.2503 297.02);
+  /* A routine's line in a chat: a darker purple than --chart-4 so 13px text keeps contrast, and its pressed wash. */
+  --routine-ink: oklch(0.48 0.22 297.02);
+  --routine-soft: oklch(0.48 0.22 297.02 / 12%);
   /* A reply's thinking, in its work rail: violet, so a thought never reads as a call. */
   --thought: oklch(0.5547 0.2503 297.02);
   /* Green and blue as a line of text: setup's links, its ready rows and the art's chips. */
@@ -129,6 +132,8 @@
   --success: oklch(0.8577 0.1092 142.72);
   --info: oklch(0.7664 0.1113 259.88);
   --merged: oklch(0.7871 0.1187 304.77);
+  --routine-ink: oklch(0.7871 0.1187 304.77);
+  --routine-soft: oklch(0.7871 0.1187 304.77 / 16%);
   --thought: oklch(0.7871 0.1187 304.77);
   --success-ink: oklch(0.8577 0.1092 142.72);
   --info-ink: oklch(0.7664 0.1113 259.88);
@@ -306,6 +311,8 @@
   --color-terminal-muted: var(--terminal-muted);
   --color-terminal-prompt: var(--terminal-prompt);
   --color-merged: var(--merged);
+  --color-routine-ink: var(--routine-ink);
+  --color-routine-soft: var(--routine-soft);
   --color-thought: var(--thought);
   --color-usage-input: var(--usage-input);
   --color-usage-output: var(--usage-output);
@@ -728,6 +735,20 @@
 .m-panel {
   animation: m-panel-in var(--arrive) var(--ease-glide) both;
 }
+/* The work panel beside a chat slides in from the right: Material's shared-axis X enter (30px in
+ * from the right on the emphasized decelerate curve) with transitions.dev's panel-reveal fade and
+ * 2px cross-blur over its 400ms open duration. */
+@keyframes m-work-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+    filter: blur(2px);
+  }
+}
+.m-work-panel {
+  animation: m-work-panel-in 400ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+  will-change: transform, opacity, filter;
+}
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
@@ -918,6 +939,7 @@
   .m-card,
   .m-drawer,
   .m-panel,
+  .m-work-panel,
   .m-roster,
   .m-roster-row,
   [data-closing] .m-scrim,

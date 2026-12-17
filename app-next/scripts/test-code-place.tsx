@@ -934,7 +934,7 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
   }
 })
 
-test("a session's work panel lists every pull request, folds finished ones and the edge pill shows +N without Merge", async () => {
+test("a session's work panel lists every pull request, folds finished ones and draws no pull request pill over the box, without Merge", async () => {
   const realFetch = globalThis.fetch
   const json = (body: unknown) =>
     new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
@@ -1005,9 +1005,10 @@ test("a session's work panel lists every pull request, folds finished ones and t
           assert.ok(!work.includes("#209 Drawer spring"), "the finished pull request starts folded")
           assert.ok(aside?.querySelector('a[href*="/pull/212"]'), "a pull request row opens on GitHub")
           assert.ok(aside?.querySelector('a[href*="/pull/31"]'))
-          const pill = find('button[aria-label^="Pull request 212, checks passed"]')
-          assert.ok(pill, "the edge pill names the leading pull request")
-          assert.match(pill?.textContent ?? "", /\+1/, "and counts the other open one")
+          absent(
+            'button[aria-label^="Pull request "]',
+            "no work pill sits on top of the composer on a desktop",
+          )
           assert.doesNotMatch(document.body.textContent ?? "", /\bMerge\b/)
           assert.doesNotMatch(document.body.textContent ?? "", /ready to merge/i)
           const fold = [...(aside?.querySelectorAll("button") ?? [])].find((b) =>

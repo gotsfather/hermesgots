@@ -9,7 +9,9 @@ import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thin
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
 import { TODO_TOOLS } from "../lib/tool-preview.ts"
+import { parseArgs } from "../lib/tool-calls.ts"
 import { readEnvelope } from "../lib/json-envelope.ts"
+import { routineRunAddress, routineRunFor, routineWhen } from "../lib/routine-message.ts"
 import { oneLine } from "../lib/words.ts"
 
 import { cardsByPart, type Card } from "./agents.ts"
@@ -19,13 +21,36 @@ import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
 
 export type { DiffLine, Step, StepKind } from "./steps.ts"
 
+/** One run of a routine's job, as the line matches it to the note the bot wrote. */
+export interface RoutineRunChoice {
+  id: string
+  session?: string
+  /** When the run started, in ms. */
+  at: number
+}
+
+/** What the chat read of the host's runs: one job's, or every job's for an unnamed marked row. */
+export interface RoutineLookup {
+  runs?: Record<string, RoutineRunChoice[]>
+  all?: { id: string; name: string; runs: RoutineRunChoice[] }[]
+}
+
+/** The routine line a bot row draws above its words. */
+export interface RoutineRow {
+  name: string
+  when?: string
+  at?: number
+  jobId?: string
+  runId?: string
+}
+
 export type ChatRow =
   | { k: "day"; id: string; t: string }
   /** Your message, and the files it carried. */
   | { k: "me"; id: string; t: string; files?: SentFile[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
-  | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
+  | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean; routine?: RoutineRow }
   /**
    * One stretch of thinking and calls between the bot's words. Done, `title` says how long it worked
    * where every part of it was timed, `sub` how many steps it took and how many failed, and
@@ -78,6 +103,8 @@ export interface RowsInput {
    * 0038): a transcript carries the thought but not how long it took.
    */
   thinking?: Record<string, ReasoningRun[]>
+  /** The host's runs, for the routine line above a routine's words. */
+  routine?: RoutineLookup
 }
 
 /**
@@ -114,6 +141,24 @@ export function dayLabel(at: number, now: number): string {
 
 /** The kinds of call that work on a file, which a step names by the file. */
 const FILE_KINDS = new Set(["read", "created", "edited"])
+
+/** Whether a call is only to-do writes: todo_list/todo, or a tool_call bridge batch of them. */
+function onlyTodoCall(call: ToolCall): boolean {
+  if (TODO_TOOLS.has(call.name)) return true
+  if (call.name !== "tool_call") return false
+  const args = call.arguments === undefined ? undefined : parseArgs(call.arguments)
+  if (args && typeof args === "object" && !Array.isArray(args)) {
+    const record = args as Record<string, unknown>
+    const entries = (Array.isArray(record.calls) ? record.calls : [record]).filter(
+      (entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object",
+    )
+    return (
+      entries.length > 0 &&
+      entries.every((entry) => typeof entry.name === "string" && TODO_TOOLS.has(entry.name))
+    )
+  }
+  return Boolean(call.label?.includes('"todos"'))
+}
 
 /** What a call ran on, as a step names it: a file's name, a todo call's count, else nothing. */
 function targetOf(tool: ToolEvent, kind: Kind) {
@@ -158,6 +203,7 @@ export function chatRows({
   answers = [],
   queued = [],
   thinking,
+  routine,
 }: RowsInput): ChatRow[] {
   const rows: ChatRow[] = []
   let lastDay: string | undefined
@@ -182,6 +228,7 @@ export function chatRows({
       rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)
+    const routineForTurn = routineLineOf(turn, routine, now)
     const turnAt = turn.at ?? 0
     const spanOf = spans(turn.row !== undefined ? thinking?.[turn.row] : undefined)
     let after: string | undefined
@@ -217,6 +264,7 @@ export function chatRows({
             k: "bot",
             id: key,
             t: part.text,
+            ...(routineForTurn && index === 0 ? { routine: routineForTurn } : {}),
             ...(live && last ? { caret: true } : {}),
             ...(halted && index === lastText ? { stopped: true } : {}),
           })
@@ -230,6 +278,8 @@ export function chatRows({
             })
           after = call.id
           const tool = toolOf(call, text, turnAt, { running: live, tail })
+          // The to-do list is shown in the work panel (and the phone's pill), so its calls stay out.
+          if (onlyTodoCall(call)) return
           gather(key, {
             step: callStep(call, tool, wordsOf(tool)),
             tool,
@@ -282,6 +332,43 @@ export function chatRows({
       ...(item.pending ? { pending: true } : {}),
     })
   return keepDividers(rows)
+}
+
+/** The routine line of a routine turn, matched to its run where the host's runs name one. */
+function routineLineOf(
+  turn: Turn,
+  lookup: RoutineLookup | undefined,
+  now: number,
+): RoutineRow | undefined {
+  if (!turn.routine) return undefined
+  let name = turn.routineName
+  let jobId = turn.routineJobId
+  if (!name) {
+    // A marked row from the pre-0210 plugin names no routine: find its job and run by time.
+    if (turn.at === undefined) return undefined
+    let hit: { id: string; name: string; run: RoutineRunChoice } | undefined
+    for (const job of lookup?.all ?? []) {
+      const run = routineRunFor(job.runs, turn.at)
+      if (run && (!hit || run.at > hit.run.at)) hit = { id: job.id, name: job.name, run }
+    }
+    if (!hit?.name) return undefined
+    return {
+      name: hit.name,
+      jobId: hit.id,
+      runId: routineRunAddress(hit.run),
+      at: hit.run.at,
+      when: routineWhen(hit.run.at, now),
+    }
+  }
+  const runs = jobId ? (lookup?.runs?.[jobId] ?? lookup?.all?.find((job) => job.id === jobId)?.runs) : undefined
+  const run = runs && turn.at !== undefined ? routineRunFor(runs, turn.at) : undefined
+  const at = run?.at ?? turn.at
+  return {
+    name,
+    ...(jobId ? { jobId } : {}),
+    ...(run ? { runId: routineRunAddress(run) } : {}),
+    ...(at !== undefined ? { at, when: routineWhen(at, now) } : {}),
+  }
 }
 
 /**
