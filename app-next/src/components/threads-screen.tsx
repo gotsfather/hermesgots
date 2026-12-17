@@ -596,6 +596,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           ...rs,
         ]),
     },
+    onStartWith: () => {},
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
       setRows((rs) => [

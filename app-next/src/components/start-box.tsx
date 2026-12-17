@@ -225,7 +225,10 @@ function StartBoxBase({
             aria-label="What to start"
             aria-disabled={choicesOff || undefined}
             onKeyDown={key}
-            className={cn("flex gap-1.5 overflow-x-auto px-1", choicesOff && "opacity-50")}
+            className={cn(
+              "flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              choicesOff && "opacity-50",
+            )}
           >
             {choices.map((c, i) => {
               const on = c.id === value
