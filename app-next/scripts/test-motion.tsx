@@ -189,6 +189,25 @@ test("a tab swap leaves the always-named page still", () => {
   assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
 })
 
+test("a bot swap paints its surfaces and keeps snapshot geometry still", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  for (const name of ["hub-page", "hub-side"]) {
+    for (const part of ["old", "new"]) {
+      const at = css.indexOf(`:root[data-swap="bot"]::view-transition-${part}(${name})`)
+      assert.notEqual(at, -1, `the bot swap names ${name}`)
+      const rule = css.slice(at, css.indexOf("}", at) + 1)
+      assert.match(rule, /background:/, `the ${part} ${name} snapshot paints its surface`)
+    }
+    const group = css.indexOf(`:root[data-swap="bot"]::view-transition-group(${name})`)
+    assert.notEqual(group, -1, `the bot swap stills the ${name} group`)
+    assert.match(
+      css.slice(group, css.indexOf("}", group) + 1),
+      /animation:\s*none/,
+      `the ${name} group never stretches between boxes`,
+    )
+  }
+})
+
 test("reduced motion fades a closing scrim or Roster on the same element", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const blocks: string[] = []

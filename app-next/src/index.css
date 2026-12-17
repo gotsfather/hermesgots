@@ -954,9 +954,23 @@
   animation: none;
 }
 /* Switching bots on a wide screen: the sidebar's list and the page slide out and in in unison,
- * with no fade. The list is named only while a bot switch runs, so a page slide never captures it. */
+ * with no fade. The list is named only while a bot switch runs, so a page slide never captures it.
+ * Snapshots wear the surface behind them so old and new content never show through each other. */
 :root[data-swap="bot"] .m-side {
   view-transition-name: hub-side;
+}
+:root[data-swap="bot"]::view-transition-old(hub-page),
+:root[data-swap="bot"]::view-transition-new(hub-page) {
+  background: var(--background);
+}
+:root[data-swap="bot"]::view-transition-old(hub-side),
+:root[data-swap="bot"]::view-transition-new(hub-side) {
+  background: var(--sidebar);
+}
+:root[data-swap="bot"]::view-transition-group(hub-side),
+:root[data-swap="bot"]::view-transition-group(hub-page),
+:root[data-swap="bot"]::view-transition-group(root) {
+  animation: none;
 }
 :root[data-swap="bot"]::view-transition-old(hub-side),
 :root[data-swap="bot"]::view-transition-old(hub-page) {

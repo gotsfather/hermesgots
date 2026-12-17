@@ -227,6 +227,8 @@ function BotHubFor({
   useBubbleTakeaways()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
+  /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
+  const [rosterEpoch, setRosterEpoch] = useState(0)
   /** Where Roster opens: under the face that opened it, or beside the sidebar that did. */
   const [rosterAnchor, setRosterAnchor] = useState<"face" | "side">("face")
   const [query, setQuery] = useState("")
@@ -512,6 +514,7 @@ function BotHubFor({
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
+      setRosterEpoch((n) => n + 1)
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
       // The switch slides by Roster's visible order, which Alt+1 also uses.
@@ -531,6 +534,7 @@ function BotHubFor({
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
     closeRoster()
+    if (rosterOpen) setRosterEpoch((n) => n + 1)
     const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
     if (next === page) {
       // Another tab of the page on screen is a place on the same page, as its own tabs are.
@@ -890,7 +894,7 @@ function BotHubFor({
       onFaceHold={faceHold}
       onMenu={() => setDrawer(true)}
       roster={
-        <Presence>
+        <Presence key={rosterEpoch}>
           {rosterOpen && (
             <Roster
               bots={bots}

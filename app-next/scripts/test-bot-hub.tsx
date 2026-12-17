@@ -434,6 +434,11 @@ test("tabs and the bot switch slide in unison", async () => {
         await openRoster(find('[aria-label^="Hermes,"]'))
         await click(find('[data-bot-id="tb"]'))
         assert.equal(root.dataset.swap, "bot", "a bot switch slides the list and page laterally")
+        absent('[role="dialog"][aria-label="Switch bots"]', "Roster leaves the tap to the switch")
+        assert.ok(
+          !(find("main")?.innerHTML ?? "").includes("animate-in"),
+          "the new page does not run its own mount fade behind the switch",
+        )
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
           "1",
