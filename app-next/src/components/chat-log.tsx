@@ -119,15 +119,26 @@ export function ChatLog({
   // one row's text, so nothing arriving at the end slips by. An empty chat draws no log, so both
   // the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
-  /** How far the view's top sits from the log's end, kept for rows read in above. */
+  /** How far the log's end sits below the scroller's top, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
+  /**
+   * The log's own end in the scroller's frame, never the scroller's whole height: that carries the
+   * composer's padding, so it grows when the composer does and a row read in above would restore
+   * the reader by the composer's growth too. Measured off the log's box, typing leaves it alone.
+   */
+  const logEnd = () => {
+    const box = log.current
+    const scroller = end.current?.closest("main")
+    if (!box || !scroller) return undefined
+    return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
+  }
   const drawn = rows.length > 0
   useLayoutEffect(() => {
     const scroller = end.current?.closest("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
       pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
-      fromBottom.current = scroller.scrollHeight - scroller.scrollTop
+      fromBottom.current = logEnd() ?? fromBottom.current
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
@@ -157,11 +168,13 @@ export function ChatLog({
     const readAbove =
       before !== undefined && before !== firstRow && rows.some((r) => r.id === before)
     if (!scroller || !readAbove || fromBottom.current === undefined || pinned.current) return
-    scroller.scrollTop = scroller.scrollHeight - fromBottom.current
+    const now = logEnd()
+    if (now === undefined) return
+    scroller.scrollTop += now - fromBottom.current
   }, [firstRow, rows])
   useLayoutEffect(() => {
-    const scroller = end.current?.closest("main")
-    if (scroller) fromBottom.current = scroller.scrollHeight - scroller.scrollTop
+    const now = logEnd()
+    if (now !== undefined) fromBottom.current = now
   })
 
   // Asks for older rows again when the top of the log comes into view: the walk below reads what it

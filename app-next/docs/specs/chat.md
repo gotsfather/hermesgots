@@ -84,6 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
 - The host's compaction draws a Compaction divider between the messages either side of it.
 
