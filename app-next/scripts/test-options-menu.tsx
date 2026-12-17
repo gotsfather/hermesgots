@@ -10,7 +10,7 @@ import { PencilIcon, Trash2Icon } from "lucide-react"
 import { ModelChooser } from "@/components/model-picker"
 import { OptionsMenu } from "@/components/options-menu"
 import { DeviceProvider, type Device } from "@/components/responsive"
-import { SheetRow } from "@/components/sheets"
+import { SheetFrame, SheetRow } from "@/components/sheets"
 import { click, find, mount } from "./component-kit"
 
 function Board({ device, picked }: { device: Device; picked: string[] }) {
@@ -114,6 +114,27 @@ test("on a desktop the … menu drops from its button, and leaves on Escape or a
     await click(items()[1])
     assert.deepEqual(picked, ["delete"])
   })
+})
+
+test("a menu expands from its edge, a wide card fades", async () => {
+  await mount(<Board device="desktop" picked={[]} />, async () => {
+    const dropdown = menu()
+    assert.ok(dropdown?.classList.contains("m-menu"), "the dropdown is an anchored menu")
+    assert.ok(!dropdown?.classList.contains("m-card"), "not a centred card")
+    assert.equal(dropdown?.getAttribute("data-side"), "down", "it opens down from its button")
+  })
+  await mount(
+    <DeviceProvider device="desktop">
+      <SheetFrame label="Wide card">
+        <p>Card body</p>
+      </SheetFrame>
+    </DeviceProvider>,
+    async () => {
+      const card = find('[role="dialog"][aria-label="Wide card"]')
+      assert.ok(card?.classList.contains("m-card"), "a wide centred card fades")
+      assert.ok(!card?.classList.contains("m-menu"), "not an anchored menu")
+    },
+  )
 })
 
 const order = () =>

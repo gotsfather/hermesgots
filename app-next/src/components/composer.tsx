@@ -490,7 +490,9 @@ export function Composer({
       <Presence>
         {menu && (
           <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
-            <div className="m-card origin-bottom">{menu}</div>
+            <div className="m-menu" data-side="up">
+              {menu}
+            </div>
           </Layer>
         )}
       </Presence>

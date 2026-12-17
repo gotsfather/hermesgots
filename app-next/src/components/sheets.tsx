@@ -365,13 +365,14 @@ function AnchorDialog({
         role="dialog"
         aria-label={label}
         tabIndex={-1}
+        data-side={place?.up ? "up" : "down"}
         style={{
           top: place?.top,
           left: place?.left,
           maxHeight: place?.maxHeight,
           visibility: place ? undefined : "hidden",
         }}
-        className="m-card fixed z-40 flex w-[320px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
+        className="m-menu fixed z-40 flex w-[320px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
       >
         {children}
       </section>

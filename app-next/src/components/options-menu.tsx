@@ -9,7 +9,6 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject }
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { useClosing } from "@/lib/motion"
-import { cn } from "@/lib/utils"
 import { useDevice } from "./responsive"
 import { InMenu } from "./menu-context"
 import { BottomSheet } from "./sheets"
@@ -124,6 +123,7 @@ function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
         ref={menu}
         role="menu"
         aria-label={label}
+        data-side={place?.up ? "up" : "down"}
         onKeyDown={(e) => {
           if (e.key === "Tab") onClose()
           else moveFocus(e)
@@ -134,10 +134,7 @@ function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
           maxHeight: place?.maxHeight,
           visibility: place ? undefined : "hidden",
         }}
-        className={cn(
-          "m-card fixed z-40 flex w-60 flex-col overflow-y-auto overscroll-contain rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border",
-          place?.up ? "origin-bottom-right" : "origin-top-right",
-        )}
+        className="m-menu fixed z-40 flex w-60 flex-col overflow-y-auto overscroll-contain rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border"
       >
         <InMenu.Provider value>{children}</InMenu.Provider>
       </div>

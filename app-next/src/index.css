@@ -630,12 +630,13 @@
 }
 
 /*
- * Things that come and go: a sheet rises from the bottom edge (a wide screen's card scales up in
- * place), the phone's menu slides in from the left, Roster grows out of the face with its rows 24ms
- * apart, and a page slides in as the one before it slides out. Entering uses the M3 medium2 token
- * with the emphasized decelerate curve; leaving uses short4 with emphasized accelerate, and the
- * closing state is `data-closing` on the layer, held for `--dur-short4` (`EXIT_MS` in
- * `src/components/presence.tsx`) before it goes. Reduced motion keeps a short standard fade.
+ * Things that come and go: a sheet rises from the bottom edge (a wide screen's card fades in place,
+ * an anchored menu expands from its anchor edge), the phone's menu slides in from the left, Roster
+ * grows out of the face with its rows 24ms apart, and a page slides in as the one before it slides
+ * out. Entering uses the M3 medium2 token with the emphasized decelerate curve; leaving uses short4
+ * with emphasized accelerate, and the closing state is `data-closing` on the layer, held for
+ * `--dur-short4` (`EXIT_MS` in `src/components/presence.tsx`) before it goes. Reduced motion keeps
+ * a short standard fade.
  */
 :root {
   --dur-short2: 100ms;
@@ -668,18 +669,6 @@
 @keyframes m-sink {
   to {
     transform: translateY(100%);
-  }
-}
-@keyframes m-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes m-unpop {
-  to {
-    opacity: 0;
-    transform: scale(0.96);
   }
 }
 @keyframes m-slide-in {
@@ -720,6 +709,40 @@
     transform: translateY(-4px);
   }
 }
+/* An anchored menu expands along y from the anchor edge. Negative insets keep the shadow and ring
+ * outside the clip, so the clip never cuts them off. */
+@keyframes m-menu-down-in {
+  from {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-up-in {
+  from {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-down-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+}
+@keyframes m-menu-up-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+}
 .m-scrim,
 .m-fade {
   animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
@@ -728,7 +751,14 @@
   animation: m-rise var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-card {
-  animation: m-pop var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom. */
+.m-menu {
+  animation: m-menu-down-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+.m-menu[data-side="up"] {
+  animation-name: m-menu-up-in;
 }
 .m-drawer {
   animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
@@ -757,7 +787,13 @@
   animation: m-sink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-card {
-  animation: m-unpop var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu {
+  animation: m-menu-down-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu[data-side="up"] {
+  animation-name: m-menu-up-out;
 }
 [data-closing] .m-drawer {
   animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
@@ -899,6 +935,7 @@
   .m-fade,
   .m-sheet,
   .m-card,
+  .m-menu,
   .m-drawer,
   .m-panel,
   .m-roster {
@@ -911,6 +948,7 @@
   [data-closing] .m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
+  [data-closing] .m-menu,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,
   [data-closing].m-panel,
