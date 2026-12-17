@@ -661,8 +661,8 @@ function Picture({
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "details", label: "Details" },
             { id: "others", label: `${others} (${files.length})` },
+            { id: "details", label: "Details" },
           ]}
         />
       )}

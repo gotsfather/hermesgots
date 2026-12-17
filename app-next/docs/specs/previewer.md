@@ -28,7 +28,7 @@ named, tagged or started unlike its line here fails the tests.
   The same, in a wider panel beside the chat, which stays as it was. The wheel or a trackpad pinch
   zooms at the pointer.
 - **Details** · `details` · New in the app · phone
-  The picture's shape, when and where, one tab away from Same chat.
+  The picture's shape, when and where; the second tab, after Same chat.
 
 ### Notes
 

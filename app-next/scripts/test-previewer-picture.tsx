@@ -227,13 +227,13 @@ test("a picture opens on Same chat, with Details one tab away", async () => {
     async () => {
       const tabs = document.querySelectorAll('[role="tab"]')
       assert.equal(tabs.length, 2)
-      assert.equal(tabs[0]?.textContent, "Details")
-      assert.match(tabs[1]?.textContent ?? "", /^Same chat \(2\)$/)
-      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "Same chat opens selected")
+      assert.match(tabs[0]?.textContent ?? "", /^Same chat \(2\)$/, "Same chat is the first tab")
+      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Same chat opens selected")
+      assert.equal(tabs[1]?.textContent, "Details", "Details is the second tab")
       assert.ok(find('[aria-label="map.png"]'), "the chat's other picture is in the grid")
       assert.equal(find('[role="dialog"] dl'), null, "the details rows wait one tab away")
 
-      await click(tabs[0]!)
+      await click(tabs[1]!)
       assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
     },
   )
