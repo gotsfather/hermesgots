@@ -94,7 +94,7 @@ function withBox() {
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
     configurable: true,
     get(this: HTMLElement) {
-      return this.getAttribute("role") === "dialog" ? 320 : 0
+      return this.getAttribute("role") === "dialog" ? 380 : 0
     },
   })
   return () => {
@@ -284,6 +284,12 @@ test("on a phone the + menu rises from the bottom edge as a sheet", async () => 
       ),
       "with the skills row",
     )
+    assert.ok(
+      ![...(dialog()?.querySelectorAll("button") ?? [])].some((b) =>
+        b.textContent?.includes("Start a code session"),
+      ),
+      "and no Start a code session row",
+    )
   })
 })
 
@@ -296,6 +302,7 @@ for (const device of ["tablet", "desktop"] as const)
         const menu = dialog()
         assert.ok(menu?.classList.contains("fixed"), "a card standing beside its button, not a sheet")
         assert.ok(!menu?.classList.contains("m-sheet"))
+        assert.match(menu?.className ?? "", /\bw-\[380px\]/, "380 px wide for its one-line subtitles")
         assert.equal(
           menu?.getAttribute("style")?.includes("top: 454px"),
           true,

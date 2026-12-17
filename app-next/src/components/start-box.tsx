@@ -8,7 +8,8 @@ import { ArrowUpIcon, ChevronDownIcon, FileIcon, MicIcon, XIcon, type LucideIcon
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
-import { PromptForm } from "./composer"
+import { PromptForm, type FieldMark } from "./composer"
+import { Layer, Presence } from "./presence"
 
 /** How a picked choice looks: the bot's hub colour, the red of Record, or a kind's own pair. */
 export type StartTone = "hub" | "red" | { soft: string; text: string }
@@ -140,6 +141,10 @@ export interface StartBoxProps {
   children?: ReactNode
   /** Sendable with no words: files are staged. */
   ready?: boolean
+  /** The `/skill` and `@reference` ranges to accent in the words. */
+  marks?: FieldMark[]
+  /** The `/` or `@` menu, opened over the box rather than pushing the page up. */
+  menu?: ReactNode
   fieldRef?: RefObject<HTMLTextAreaElement | null>
   className?: string
 }
@@ -164,6 +169,8 @@ function StartBoxBase({
   onTalk,
   children,
   ready,
+  marks,
+  menu,
   fieldRef,
   className,
 }: StartBoxProps) {
@@ -258,6 +265,13 @@ function StartBoxBase({
   )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
+      <Presence>
+        {menu && (
+          <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
+            <div className="m-card origin-bottom">{menu}</div>
+          </Layer>
+        )}
+      </Presence>
       {shown && (
         <div className="relative -mx-1">
           <div
@@ -376,6 +390,7 @@ function StartBoxBase({
           onSend={onSend}
           onEscape={onEscape}
           ready={ready}
+          marks={marks}
           label={placeholder}
           ariaLabel={label}
           before={before}

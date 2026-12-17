@@ -43,6 +43,8 @@ import {
 } from "@/components/sidebar"
 import { todayCounts, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
+import type { Mention } from "@/lib/mention-marker"
+import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
 import {
   QUIET_WORKSHOP,
@@ -104,10 +106,16 @@ interface NewThread {
   send?: string
   /** The project a coding session started from Code works in. */
   projectId?: string
-  /** A share's files, staged beside its words. */
+  /** The coding session's mode picked in the + menu. */
+  mode?: SessionMode
+  /** The project's name for the new thread's header. */
+  projectName?: string
+  /** Files the first message carries, staged from the Threads box. */
   files?: File[]
-  /** The Threads box's + or mic: the new thread opens with the sheet up or the mic on. */
-  with?: "plus" | "talk"
+  /** The threads and bots its words name with @. */
+  mentions?: Mention[]
+  /** The Threads box's mic: the new thread opens with the mic on. */
+  with?: "talk"
 }
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
@@ -272,12 +280,18 @@ function BotHubFor({
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,
+    sendMentions: starting?.mentions,
+    sessionName: starting?.projectName,
     opensWith: starting?.with,
-    starts: starting?.projectId ? { projectId: starting.projectId } : undefined,
+    starts: starting?.projectId
+      ? {
+          projectId: starting.projectId,
+          ...(starting.mode ? { mode: starting.mode } : {}),
+        }
+      : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
-    onProjects: () => go("projects"),
   })
   const openThread = (id: string, state?: NewThread) => {
     setDrawer(false)
@@ -297,9 +311,17 @@ function BotHubFor({
     onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
     shown: page === "threads" && opens === undefined,
     onOpen: openRow,
-    onNew: (text) => openThread("new", { send: text }),
+    onNew: (text, extra) =>
+      openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
-    onStartCode: (text, projectId) => openThread("new", { send: text, projectId }),
+    onStartCode: (text, projectId, extra) =>
+      openThread("new", {
+        send: text,
+        projectId,
+        projectName: extra?.projectName,
+        files: extra?.files,
+        mentions: extra?.mentions,
+      }),
     onProjects: () => go("projects"),
     onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.

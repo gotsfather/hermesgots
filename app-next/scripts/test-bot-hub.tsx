@@ -8,7 +8,7 @@ import test from "node:test"
 import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigate, useNavigationType } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
@@ -808,7 +808,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   })
 })
 
-test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
+test("the Threads box's + opens its add sheet in place without starting a thread; Today leaves out empty groups", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -823,15 +823,186 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
       absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
       absent('section[aria-label="Working"]', "nor is anything working")
       assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
-      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      const plus = () => find('button[aria-label="Add a photo, file or skill"]')
+      await click(plus())
       await settle()
-      assert.match(find("h2")?.textContent ?? "", /New thread/, "a new thread opens")
-      assert.ok(find('[aria-label="Add to your message"]'), "with the add sheet up")
-      assert.ok(find("[data-thread-head] h2"), "under a bar that stays at the top")
+      assert.ok(find('[role="dialog"][aria-label="Add to your message"]'), "the add sheet is up")
+      assert.ok(
+        find('textarea[aria-label="Start a new thread with Hermes"]'),
+        "the Threads box is still there",
+      )
+      assert.equal(find("h2")?.textContent ?? "", "", "no new thread opened")
+      assert.equal(
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Start a code session",
+        ) ?? null,
+        null,
+        "+ has no code session row",
+      )
+      assert.equal((await db.conversations.toArray()).length, 1, "no chat was made")
+      assert.equal(plus()?.getAttribute("aria-expanded"), "true", "+ says the menu is open")
+      await click(plus())
+      await settle()
+      assert.equal(
+        find('[role="dialog"][aria-label="Add to your message"]'),
+        null,
+        "pressing + again closes it",
+      )
     },
   )
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the Threads box stages files and picks skills and mentions from + and / @ in place", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) {
+      wrote.push({
+        url,
+        body:
+          typeof init?.body === "string"
+            ? JSON.parse(init.body)
+            : init?.body instanceof File
+              ? init.body.name
+              : {},
+      })
+      return new Response(JSON.stringify({ ok: true, id: "run-1" }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/skills")
+      return new Response(
+        JSON.stringify({
+          data: [{ name: "plan", description: "Plans the work first", enabled: true }],
+        }),
+      )
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    {
+      ...profile("p1", "Hermes", 1),
+      baseUrl: "https://threads-compose.invalid/v1",
+      apiKey: "own",
+    },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const box = () =>
+          find('textarea[aria-label="Start a new thread with Hermes"]') as HTMLTextAreaElement | null
+        const type = async (next: string) => {
+          const field = box()
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+              field,
+              next,
+            )
+            field?.dispatchEvent(new Event("input", { bubbles: true }))
+          })
+          await settle()
+        }
+        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await settle()
+        const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+        assert.ok(sheet, "the add sheet opens over the Threads list")
+        const input = [...sheet!.querySelectorAll("label")]
+          .find((label) => label.textContent?.trim() === "Files")
+          ?.querySelector("input") as HTMLInputElement
+        const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+        Object.defineProperty(input, "files", { value: [file], configurable: true })
+        await act(async () => {
+          input.dispatchEvent(new Event("change", { bubbles: true }))
+        })
+        await settle()
+        assert.equal(
+          find('[role="dialog"][aria-label="Add to your message"]'),
+          null,
+          "picking a file closes +",
+        )
+        assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
+        assert.equal(box()?.value, "", "the typed words stay empty for the file alone")
+        await type("/")
+        await until(
+          () => Boolean(find('[role="listbox"][aria-label="Skills and commands"]')),
+          "/ opens the skills menu in place",
+        )
+        await until(
+          () => Boolean(find('[role="option"]')),
+          "the skill row arrives",
+        )
+        await click(find('[role="option"]'))
+        await settle()
+        assert.equal(box()?.value, "/plan ")
+        assert.equal(
+          find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+          "/plan",
+          "the picked skill is accented",
+        )
+        await type("ask @")
+        await until(
+          () =>
+            [...document.querySelectorAll('[role="option"]')].some((one) =>
+              one.textContent?.includes("Car insurance renewal"),
+            ),
+          "@ opens the mentions menu",
+        )
+        await click(
+          [...document.querySelectorAll('[role="option"]')].find((one) =>
+            one.textContent?.includes("Car insurance renewal"),
+          ) ?? null,
+        )
+        await settle()
+        assert.match(box()?.value ?? "", /ask @Car insurance renewal/)
+        assert.equal(
+          find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+          "@Car insurance renewal",
+          "the mention is accented",
+        )
+        await act(async () => {
+          find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        })
+        await settle()
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray()).find(
+          (c: Conversation) => c.id !== "car",
+        )
+        assert.ok(made, "the first message starts the thread only once Send is pressed")
+        assert.ok(
+          wrote.some((w) => w.url.includes("/attachments?name=notes.txt")),
+          "the staged file is saved with the message",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("the Threads box offers Thread and Code session, and starts in the picked project", async () => {
@@ -913,6 +1084,23 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
             ...document.querySelectorAll('button[aria-label^="Project:"]'),
           ].map((b) => b.getAttribute("aria-label"))}`,
         )
+        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await settle()
+        assert.ok(
+          find('[role="dialog"][aria-label="Add to your message"]'),
+          "the add sheet opens in place",
+        )
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session stays picked")
+        assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stays in the row")
+        assert.equal(
+          [...document.querySelectorAll("button")].find(
+            (b) => b.textContent?.trim() === "Start a code session",
+          ) ?? null,
+          null,
+          "no Start a code session row in +",
+        )
+        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await settle()
         await click(find('button[aria-label="Project: Gots"]'))
         await settle()
         const sheet = find('[role="dialog"][aria-label="Select Project"]')
@@ -948,7 +1136,9 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
         await click(submit)
         await settle()
         await settle()
-        const made = (await db.conversations.toArray()).find((c) => c.id !== "car")
+        const made = (await db.conversations.toArray()).find(
+          (c: Conversation) => c.id !== "car",
+        )
         assert.ok(made, "the first message makes the chat")
         assert.equal(made.projectId, "site", "in the picked project")
         assert.ok(
