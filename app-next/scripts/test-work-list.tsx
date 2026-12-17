@@ -65,7 +65,7 @@ test("the work list folds done steps, finished pull requests and groups changed 
     />,
     async () => {
       const sections = [...document.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"))
-      assert.deepEqual(sections, ["Pull requests", "Steps", "Changes", "Sub-agents", "Made"])
+      assert.deepEqual(sections, ["Pull requests", "Steps", "Changes", "Sub-agents", "Library"])
 
       assert.equal(find('section[aria-label="Pull requests"] h3')?.textContent, "Pull requests4 open")
 
@@ -142,7 +142,7 @@ test("the work list folds done steps, finished pull requests and groups changed 
       assert.ok(changeText.includes("CHANGELOG.md+6 −0"))
 
       assert.match(text('section[aria-label="Sub-agents"]'), /2 working/)
-      assert.match(text('section[aria-label="Made"]'), /plan\.md/)
+      assert.match(text('section[aria-label="Library"]'), /plan\.md/)
       assert.ok(find('button[aria-label="Open plan.md"]'))
     },
   )
@@ -177,10 +177,28 @@ test("finished pull requests show whole when none is live, and closed ones fold 
   })
 })
 
-test("made files cap at eight rows while the heading counts all of them", async () => {
+test("Library files cap at eight rows while the heading counts all of them", async () => {
   const made = Array.from({ length: 9 }, (_, i) => ({ name: `file-${i}.md` }))
   await mount(<WorkList made={made} />, async () => {
-    assert.equal(find('section[aria-label="Made"] h3')?.textContent, "Made9")
-    assert.equal(document.querySelectorAll('section[aria-label="Made"] li').length, 8)
+    assert.equal(find('section[aria-label="Library"] h3')?.textContent, "Library9")
+    assert.equal(document.querySelectorAll('section[aria-label="Library"] li').length, 8)
+  })
+})
+
+test("every step row shares the same horizontal padding so its icon lines up", async () => {
+  await mount(<WorkList steps={STEPS} />, async () => {
+    const rows = [
+      ...document.querySelectorAll(
+        'section[aria-label="Steps"] li > button, section[aria-label="Steps"] li > span',
+      ),
+    ]
+    const steps = rows.map((row) => row.textContent ?? "")
+    assert.ok(steps.some((t) => t.includes("5 done")))
+    assert.ok(steps.some((t) => t.includes("Update the changelog")))
+    assert.ok(steps.some((t) => t.includes("Record a demo GIF")))
+    for (const row of rows) {
+      assert.ok(row.classList.contains("-mx-2"), "row pulls out by the same amount")
+      assert.ok(row.classList.contains("px-2"), "and pads in by the same amount")
+    }
   })
 })

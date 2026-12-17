@@ -666,7 +666,7 @@ function WorkListRow({
 /**
  * A session's work beside the thread and in the phone's sheet: one list with a small heading per
  * section and no boxes. Pull requests come first, with finished ones folded where live ones stand
- * beside them, then Steps with done ones folded, Changes grouped by folder, Sub-agents and Made.
+ * beside them, then Steps with done ones folded, Changes grouped by folder, Sub-agents and Library.
  */
 export function WorkList({
   prs = [],
@@ -758,7 +758,7 @@ export function WorkList({
                 aria-expanded={stepsOpen}
                 onClick={() => setStepsOpen(!stepsOpen)}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 text-left text-sm text-muted-foreground",
+                  "-mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-left text-sm text-muted-foreground",
                   focusRow,
                 )}
               >
@@ -776,7 +776,7 @@ export function WorkList({
           {stepsOpen &&
             doneSteps.map((step) => (
               <li key={step.t}>
-                <span className="flex min-h-9 items-center gap-2.5 text-sm text-muted-foreground">
+                <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-sm text-muted-foreground">
                   <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
                   <span className="min-w-0 flex-1 truncate">{step.t}</span>
                 </span>
@@ -784,7 +784,7 @@ export function WorkList({
             ))}
           {!allDone && doingAt >= 0 && (
             <li key={steps[doingAt].t}>
-              <span className="flex min-h-9 items-center gap-2.5 rounded-[10px] bg-primary/12 px-2 text-sm">
+              <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[10px] bg-primary/12 px-2 text-sm">
                 <WorkSpinner className="size-4 shrink-0" />
                 <span className={cn("min-w-0 flex-1 truncate font-semibold", GREEN_TEXT)}>
                   {steps[doingAt].t}
@@ -794,7 +794,7 @@ export function WorkList({
           )}
           {!allDone && nextStep && (
             <li key={nextStep.t}>
-              <span className="flex min-h-9 items-center gap-2.5 text-sm">
+              <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-sm">
                 <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
                 <span className="min-w-0 flex-1 truncate">{nextStep.t}</span>
               </span>
@@ -856,7 +856,7 @@ export function WorkList({
       )}
 
       {made.length > 0 && (
-        <WorkGroup name="Made" note={String(made.length)}>
+        <WorkGroup name="Library" note={String(made.length)}>
           {made.slice(0, 8).map((file) => (
             <WorkListRow
               key={file.name}

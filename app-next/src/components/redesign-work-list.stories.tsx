@@ -106,7 +106,7 @@ const PANELS: { label: string; list: ReactNode }[] = [
     ),
   },
   {
-    label: "Changes, sub-agents and made",
+    label: "Changes, sub-agents and Library",
     list: (
       <WorkList
         changes={CHANGES}

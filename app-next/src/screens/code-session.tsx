@@ -222,7 +222,7 @@ export function useCodeSession(
   const madeFolders = library.value ?? []
   const made = madeFolders.flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
 
-  /** Opens a Made file in the Previewer, beside the other files in its library folder. */
+  /** Opens a Library file in the Previewer, beside the other files in its library folder. */
   const openMade = (path: string) => {
     const folder = madeFolders.find((one) => one.files.some((file) => file.path === path))
     if (!folder) return
