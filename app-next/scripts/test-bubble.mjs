@@ -21,9 +21,10 @@ import { countWords, dictationBody, readHostDictation } from "../src/lib/dictati
 import {
   LITE_UNDER_BYTES,
   LOCAL_MODELS,
+  cardDetail,
   localModel,
   modelBytes,
-  modelDetail,
+  pickerDetail,
   recommendedModelId,
 } from "../src/lib/local-model.ts"
 
@@ -54,8 +55,12 @@ test("each model carries its files, checksums and summed size", () => {
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
-  assert.equal(modelDetail(lite, true), "1.9 GB · Recommended for this phone")
-  assert.match(modelDetail(full, false), /GPU or NPU/)
+  assert.equal(cardDetail(lite), "1.9 GB · Lite model for older phones. Runs on the CPU.")
+  assert.match(cardDetail(full), /GPU or NPU/)
+  assert.equal(pickerDetail(full, true), "3.7 GB · Recommended")
+  assert.equal(pickerDetail(full, false), "3.7 GB · Pro model for newer phones")
+  assert.equal(pickerDetail(lite, false), "1.9 GB · Lite model for older phones")
+  assert.equal(pickerDetail(lite, true), "1.9 GB · Recommended")
 })
 
 test("the three grants are listed in the design's order, each Allowed or Not yet", () => {

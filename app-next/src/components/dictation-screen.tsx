@@ -82,7 +82,7 @@ const READY: LocalModelsState = {
 }
 
 const LITE: LocalModelsState = {
-  recommended: "full",
+  recommended: "lite",
   selected: "lite",
   models: [
     { id: "full", phase: "missing" },

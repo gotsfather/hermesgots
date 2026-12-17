@@ -108,32 +108,33 @@ export function BubbleCard({
         </button>
       </div>
 
-      <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px]">Local Transcription</span>
-          <span className="text-[13px] leading-[1.4] text-muted-foreground">
-            Transcribe your recordings locally.
+      <div className="flex flex-col">
+        <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[15px]">Local Transcription</span>
+            <span className="text-[13px] leading-[1.4] text-muted-foreground">
+              Transcribe your recordings locally.
+            </span>
           </span>
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={state.localTranscription}
-          aria-label="Local Transcription"
-          disabled={busy}
-          onClick={() => onLocalTranscription(!state.localTranscription)}
-          className={cn(
-            "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-            state.localTranscription ? "bg-success-ink" : "bg-border",
-          )}
-        >
-          <span
-            aria-hidden
-            className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-            style={{ left: state.localTranscription ? 24 : 4 }}
-          />
-        </button>
-      </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.localTranscription}
+            aria-label="Local Transcription"
+            disabled={busy}
+            onClick={() => onLocalTranscription(!state.localTranscription)}
+            className={cn(
+              "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
+              state.localTranscription ? "bg-success-ink" : "bg-border",
+            )}
+          >
+            <span
+              aria-hidden
+              className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+              style={{ left: state.localTranscription ? 24 : 4 }}
+            />
+          </button>
+        </div>
 
       {!on && step && (
         <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
@@ -229,6 +230,7 @@ export function BubbleCard({
           </span>
         </div>
       )}
+      </div>
     </div>
   )
 }

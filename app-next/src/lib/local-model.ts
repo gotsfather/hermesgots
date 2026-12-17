@@ -139,7 +139,20 @@ export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) 
   return state?.models.find((one) => one.id === id)
 }
 
-/** The one line under a model's name: its size and why this phone would pick it. */
-export function modelDetail(model: LocalModel, recommended: boolean): string {
-  return recommended ? `${model.sizeLabel} · Recommended for this phone` : `${model.sizeLabel} · ${model.detail}`
+/** The one line under a model's name on the card: its size and what the set runs on. */
+export function cardDetail(model: LocalModel): string {
+  return `${model.sizeLabel} · ${model.detail}`
+}
+
+/**
+ * The line under a model's name in the picker: its size, then “Recommended” for this phone's
+ * set or the other set's one-line reason. The recommendation flips on older phones.
+ */
+export function pickerDetail(model: LocalModel, recommended: boolean): string {
+  const line = recommended
+    ? "Recommended"
+    : model.id === "full"
+      ? "Pro model for newer phones"
+      : "Lite model for older phones"
+  return `${model.sizeLabel} · ${line}`
 }

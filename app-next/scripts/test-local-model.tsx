@@ -61,7 +61,11 @@ test("the model card shows the recommended model, downloads it and deletes it", 
     )
     assert.match(document.body.textContent ?? "", /Transcription model/)
     assert.match(document.body.textContent ?? "", /Not downloaded/)
-    assert.match(document.body.textContent ?? "", /Recommended/)
+    assert.equal(
+      document.body.textContent?.includes("Recommended"),
+      false,
+      "the card does not draw the recommendation chip",
+    )
     assert.match(document.body.textContent ?? "", /3\.7 GB/)
     await click(button("Download Fluid Speech Pro"))
     await until(
@@ -69,8 +73,13 @@ test("the model card shows the recommended model, downloads it and deletes it", 
       "Download asks the phone to fetch the model",
     )
     await until(
-      () => Boolean(document.body.textContent?.includes("Downloaded")),
-      "the card says it is downloaded once the phone reports it",
+      () => Boolean(button("Delete Fluid Speech Pro")),
+      "the card shows the delete icon once the phone reports it downloaded",
+    )
+    assert.equal(
+      document.body.textContent?.includes("Downloaded"),
+      false,
+      "the card has no redundant Downloaded label",
     )
     await click(button("Delete Fluid Speech Pro"))
     await until(() => fake.calls.includes("remove:full"), "Delete asks the phone to remove it")
@@ -96,7 +105,11 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(document.body.textContent?.includes("Fluid Speech Pro Lite")),
       "the phone's lite pick draws",
     )
-    assert.match(document.body.textContent ?? "", /Recommended/)
+    assert.equal(
+      document.body.textContent?.includes("Recommended"),
+      false,
+      "the card leaves the recommendation to the picker",
+    )
     await click(button("Choose model"))
     const sheet = find('[role="dialog"][aria-label="Transcription model"]')
     assert.ok(sheet, "the model sheet opens")
@@ -104,8 +117,14 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(sheet.textContent?.includes("Fluid Speech Pro Lite")),
       "the sheet lists both models",
     )
-    assert.match(sheet.textContent ?? "", /Recommended for this phone/)
-    assert.match(sheet.textContent ?? "", /This phone only\. Downloads happen over Wi-Fi\./)
+    assert.match(sheet.textContent ?? "", /1\.9 GB · Recommended/)
+    assert.match(sheet.textContent ?? "", /3\.7 GB · Pro model for newer phones/)
+    assert.equal(
+      sheet.textContent?.includes("This phone only"),
+      false,
+      "the sheet carries no extra explanatory line",
+    )
+    assert.equal(sheet.textContent?.includes("Recommended for this phone"), false)
     const full = [...sheet.querySelectorAll("button")].find((one) =>
       one.textContent?.includes("Fluid Speech Pro"),
     )
@@ -118,6 +137,21 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(document.body.textContent?.includes("Full model for newer phones")),
       "the card draws the model that was chosen",
     )
+  })
+})
+
+test("the model sheet marks the recommended model on a newer phone", async () => {
+  const fake = fakeBridge(MISSING)
+  await mount(<LocalModelSettings bridge={fake.bridge} />, async () => {
+    await until(() => Boolean(document.body.textContent?.includes("Not downloaded")), "card draws")
+    await click(button("Choose model"))
+    const sheet = find('[role="dialog"][aria-label="Transcription model"]')
+    assert.ok(sheet)
+    await until(
+      () => Boolean(sheet.textContent?.includes("3.7 GB · Recommended")),
+      "the newer phone's recommended Full model is marked",
+    )
+    assert.match(sheet.textContent ?? "", /1\.9 GB · Lite model for older phones/)
   })
 })
 
