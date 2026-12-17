@@ -762,6 +762,34 @@
   animation: m-shrink var(--leave) ease-out both;
 }
 
+/* A work row's steps fold away when the reply's words come, and unfold on a tap: the grid track
+ * collapses to nothing over `--leave` and opens back over `--arrive`, its clip fading and blurring
+ * with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
+.work-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--arrive) var(--ease-glide);
+}
+.work-fold-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--leave) var(--ease-glide),
+    filter var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] .work-fold-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--arrive) var(--ease-glide),
+    filter var(--arrive) var(--ease-glide);
+}
+
 /* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
  * 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
 .m-page {
@@ -832,6 +860,56 @@
     transform: translateX(calc(var(--page-dir, 1) * 8px));
   }
 }
+/* The bot's face grows into its profile and back: Material's container transform. The face is the
+ * one element that persists (`bot-face`); the page fades through behind it. */
+:root[data-morph="face"] [data-bot-face] {
+  view-transition-name: bot-face;
+}
+/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
+:root[data-morph="face"] .m-head,
+:root[data-morph="face"] .m-page,
+:root[data-morph="face"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="face"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="face"]::view-transition-old(root) {
+  animation: m-face-page-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(root) {
+  animation: m-face-page-in 210ms var(--ease-glide) 90ms both;
+}
+:root[data-morph="face"]::view-transition-group(bot-face) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-morph="face"]::view-transition-old(bot-face) {
+  animation: m-face-coin-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(bot-face) {
+  animation: m-face-coin-in 210ms var(--ease-glide) 90ms both;
+}
+@keyframes m-face-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-page-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-in {
+  from {
+    opacity: 0;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .m-scrim,
@@ -850,6 +928,10 @@
   [data-closing].m-panel,
   [data-closing] .m-roster {
     animation: none !important;
+  }
+  .work-fold,
+  .work-fold > .work-fold-inner {
+    transition: none !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),

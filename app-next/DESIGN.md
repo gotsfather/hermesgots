@@ -141,7 +141,7 @@ spacing:
   touch: 44px
   field: 48px
   float: 48px
-  face-button: 56px
+  face-button: 70px
   row: 56px
   header-fade: 92px
   rail: 80px
@@ -592,7 +592,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar starts docked open at 320px.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 80px down.
+  runs under them. A chat starts 94px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -661,17 +661,27 @@ Motion says something is happening, and only that.
   scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
   is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
   drawn while it leaves.
+- **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
+  collapse into the header over `--leave` and unfold over `--arrive`, on `--ease-glide`, fading and
+  blurring as the panel's track closes. The header stays put while the chevron turns. The motion is
+  `.work-fold` in `src/index.css`; reduced motion snaps it.
 - **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
   row of places and the sidebar stay still. While the phone's menu is open or opening, the page
   underneath changes without the slide, since the sliding page would be drawn over the menu
   (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
+- **The bot's face grows into its profile.** Opening the profile from the face is Material's
+  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
+  persists, growing from the header to its 104 px place over 300ms on Material's emphasized curve
+  (`cubic-bezier(0.2, 0, 0, 1)`), while the page it left fades out over 90ms and the profile fades
+  in over the last 210ms. Back runs it the other way. The rule is `data-morph="face"` in
+  `src/index.css`; the profile is the one page move that does not slide.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
 - **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
-  change at once, coins keep still.
+  change at once, a work row's steps vanish, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 
@@ -719,8 +729,9 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
 
 ### Header, face button and Roster
 
-The header is three floating buttons: the face (56px with a 48px coin) in the middle, the menu and
-search (48px) at the sides. Tap the face for the bot's profile. Hold it, or press the menu key, for
+The header is three floating buttons: the face (70px with a 60px coin) in the middle, the menu and
+search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
+grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
 the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See
@@ -737,8 +748,11 @@ Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
-holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
-the controls — a coding session's mode pill and the send button — they move to a line above across
+holds words or not; what the mic hears lands at the caret the take started from. A coding session's
+mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
+and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
+above and below it. When the words no longer fit beside
+the controls — the + button and the send button — they move to a line above across
 the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps
 with reduced motion. On a

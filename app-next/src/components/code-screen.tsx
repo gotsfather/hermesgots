@@ -2,25 +2,24 @@
  * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
  * needs you, what's working, what's ready to merge and what's resting, and the box at its foot starts
  * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
- * screen and behind a strip on a phone; when it waits on you, the wait takes the box's place.
+ * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
-  ListChecksIcon,
   MapIcon,
   MessageCircleQuestionIcon,
+  PlusIcon,
   ShieldAlertIcon,
   SquareIcon,
   Trash2Icon,
-  UsersIcon,
   ChevronDownIcon,
-  GitPullRequestIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import type { FileChange } from "@/lib/session-work"
+import { sessionProgress, type FileChange } from "@/lib/session-work"
+import type { PullRequest } from "@/lib/project-board"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -46,12 +45,11 @@ import {
   isWaiting,
   makeSession,
   sumOf,
-  type Mode,
   type Session,
   type SessionState,
 } from "./code-data"
+import { ModeBadge } from "./mode-badge"
 import {
-  ModePill,
   NeedCard,
   PlanCard,
   PrPill,
@@ -66,6 +64,7 @@ import {
 } from "./code-parts"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
+import { ProgressRing, progressLineClass } from "./thread-bar"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -102,8 +101,6 @@ const OPEN: Partial<Record<CodeStart, string>> = {
   file: "storybook",
   finish: "roster",
 }
-
-const MODES: Mode[] = ["plan", "edits", "auto"]
 
 interface Said {
   me?: boolean
@@ -472,14 +469,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           setText("")
         }}
         before={
-          <ModePill
-            mode={s.mode}
-            onClick={() => {
-              const m = MODES[(MODES.indexOf(s.mode) + 1) % 3]
-              set(s.id, s.state, { mode: m })
-              say(`Mode: ${m === "plan" ? "Plan" : m === "auto" ? "Auto" : "Accept edits"}`)
-            }}
-          />
+          <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+            <PlusIcon aria-hidden className="size-5" />
+            <ModeBadge mode={s.mode === "edits" ? "accept_edits" : s.mode} />
+          </span>
         }
         after={
           s.pr && !phone ? (
@@ -520,7 +513,12 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {s && sheet === "work" && (
-            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet
+              title="The work"
+              sub={`${s.project} · ${s.branch}`}
+              subMono
+              onClose={() => setSheet("")}
+            >
               <WorkPanel
                 session={s}
                 onMerge={() => merge(s.id)}
@@ -777,10 +775,51 @@ function SessionPage({
 }) {
   const device = useDevice()
   const phone = device === "phone"
-  const [add, rem] = sumOf(s)
-  const d = doneOf(s)
-  const n = s.todos.length
   const bot = superAgent ? (BOTS.find((b) => b.id === s.who) ?? BOTS[0]) : BOTS[0]
+  const items = s.todos.map(([content, kind]) => ({
+    content,
+    status: kind === "done" ? "completed" : kind === "doing" ? "in_progress" : "pending",
+  }))
+  const prs: PullRequest[] = s.pr
+    ? [
+        {
+          repo: "",
+          number: s.pr.n,
+          title: "",
+          state: "open",
+          checks: s.pr.passed ? "success" : "failure",
+          url: null,
+        },
+      ]
+    : []
+  const head = sessionProgress({
+    busy: s.state === "working",
+    items,
+    waiting: isWaiting(s.state),
+    prs,
+    work: hasWork(s),
+  })
+  const coin = head ? (
+    <ProgressRing progress={head} bot={bot} />
+  ) : (
+    <CoinFace coin={bot} size={phone ? 32 : 36} />
+  )
+  const titleBlock = (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-semibold">{s.title}</span>
+      {phone && head ? (
+        <span
+          className={cn("block truncate text-xs leading-tight", progressLineClass(head.tone))}
+        >
+          {head.line}
+        </span>
+      ) : (
+        <span className="block truncate font-mono text-xs text-muted-foreground">
+          {s.project} · {s.branch}
+        </span>
+      )}
+    </span>
+  )
   return (
     <div className="flex h-full flex-col">
       <header
@@ -790,60 +829,26 @@ function SessionPage({
         )}
       >
         <BackButton to="Code" onClick={onBack} />
-        <CoinFace coin={bot} size={phone ? 32 : 36} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{s.title}</span>
-          <span className="block truncate font-mono text-xs text-muted-foreground">
-            {s.project} · {s.branch}
-          </span>
-        </span>
+        {phone && head ? (
+          <button
+            type="button"
+            aria-label="Open the work"
+            onClick={onWork}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            {coin}
+            {titleBlock}
+          </button>
+        ) : (
+          <>
+            {coin}
+            {titleBlock}
+          </>
+        )}
         <HeadAction icon={CheckCheckIcon} label="Finish session" onClick={onFinish}>
           Finish
         </HeadAction>
       </header>
-      {phone && hasWork(s) && (
-        <button
-          type="button"
-          aria-label="Open the work"
-          onClick={onWork}
-          className="flex h-11 items-center gap-3 border-b border-border px-4 text-sm"
-        >
-          {s.state === "plan" && s.plan && (
-            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
-              <MapIcon aria-hidden className="size-4" />
-              Plan · {s.plan.length} steps
-            </span>
-          )}
-          {n > 0 && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-                GREEN_TEXT,
-              )}
-            >
-              <ListChecksIcon aria-hidden className="size-4" />
-              {d} of {n}
-            </span>
-          )}
-          {add + rem > 0 && <LineDiff add={add} rem={rem} />}
-          {s.helpers.length > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
-              <UsersIcon aria-hidden className="size-4" />
-              {s.helpers.length} sub-agents
-            </span>
-          )}
-          {s.pr && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
-                s.pr.passed ? GREEN_TEXT : "text-destructive-ink",
-              )}
-            >
-              <GitPullRequestIcon aria-hidden className="size-4" />#{s.pr.n}
-            </span>
-          )}
-        </button>
-      )}
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(

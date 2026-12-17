@@ -38,7 +38,7 @@ import {
   PlaceList,
   SearchAnywhere,
   SidebarFoot,
-  ThreadSideList,
+  SidebarThreads,
   YouRow,
 } from "@/components/sidebar"
 import { todayCounts, type Thread } from "@/components/threads-data"
@@ -53,7 +53,7 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { slidePage, swapBot, useClosing } from "@/lib/motion"
+import { morphFace, slidePage, swapBot, useClosing } from "@/lib/motion"
 import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -472,6 +472,10 @@ function BotHubFor({
     },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
+    onRoutine: (id) => {
+      boardPushed.current = true
+      slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
+    },
     onLeave: (next) =>
       new Promise<void>((resolve) => {
         open(next)
@@ -501,7 +505,10 @@ function BotHubFor({
     [bot.id, navigate],
   )
 
-  /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
+  /**
+   * Opens a page of this bot's hub, sliding it in from the side it sits on, except the profile,
+   * which the bot's face morphs into.
+   */
   /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
@@ -523,12 +530,16 @@ function BotHubFor({
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
     if (next === "chat" && overChat.current) {
       overChat.current = false
-      turnPage(goBack, dir, still)
+      if (page === "profile" && !still) morphFace(goBack)
+      else turnPage(goBack, dir, still)
       return
     }
     const push = page === "chat"
     if (push) overChat.current = true
-    turnPage(() => void navigate(to, { replace: !push }), dir, still)
+    const change = () => void navigate(to, { replace: !push })
+    // The bot's face grows into its profile and back: Material's container transform.
+    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
+    else turnPage(change, dir, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -721,6 +732,7 @@ function BotHubFor({
         lineTone={session ? "mono" : "info"}
         backTo={fromBoard ?? "threads"}
         onBack={leaveThread}
+        progress={codeSession.on ? codeSession.progress : null}
         onMenu={
           openChat &&
           ((button) =>
@@ -730,9 +742,7 @@ function BotHubFor({
               button,
             ))
         }
-      >
-        {codeSession.on && codeSession.strip}
-      </ThreadBar>
+      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <FaceButton
@@ -810,7 +820,7 @@ function BotHubFor({
           ) : codeSession.on ? (
             chat.dockWith({
               edge: codeSession.edge,
-              tools: codeSession.tools,
+              mode: codeSession.mode,
               slot: codeSession.slot,
               steps: false,
             })
@@ -884,12 +894,12 @@ function BotHubFor({
                 others={others}
                 settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
                 threads={
-                  <ThreadSideList
+                  <SidebarThreads
                     rows={threads.rows}
-                    view="all"
-                    recent
+                    later={threads.later}
                     current={opens ?? undefined}
                     onOpen={openRow}
+                    onLater={openLater}
                   />
                 }
                 you={you}
@@ -917,7 +927,10 @@ function BotHubFor({
               />
             )}
           </Presence>
-          <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
+          <Presence>
+            {(page === "chat" || opens !== undefined) &&
+              chat.sheetWith({ mode: codeSession.mode })}
+          </Presence>
           {page === "threads" && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}
@@ -994,9 +1007,9 @@ function readFolded(): Partial<Record<Device, boolean>> {
 
 /**
  * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
- * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
- * foot above you. Pinned and
- * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ * for Roster), search for this bot, the places only the sidebar holds, then Today or All threads
+ * with this bot's threads, and Workshop pinned at the foot above you. It slides in from the left over
+ * a dimmed screen, and out again.
  */
 function Drawer({
   bot,
@@ -1016,7 +1029,7 @@ function Drawer({
   places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
-  /** Pinned and recent threads, under search. */
+  /** Today or All threads with this bot's threads, under search. */
   threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps

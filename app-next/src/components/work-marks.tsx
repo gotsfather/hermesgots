@@ -5,7 +5,7 @@
  * parts, so the three screens read the same way.
  */
 import { CheckIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
@@ -210,6 +210,74 @@ export function RunStrip({
         />
       ))}
     </span>
+  )
+}
+
+/** One run's bar width and the gap between bars, so the strip can fill the width it stands in. */
+const BAR_W = 8
+const BAR_GAP = 3
+
+/** The line under a run strip: how many runs it draws and how many of them failed. */
+function runLineOf(runs: Run[]) {
+  const bad = runs.filter((r) => r === "fail").length
+  return runs.length
+    ? `Last ${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${bad ? `${bad} failed` : runs.length === 1 ? "it succeeded" : "all succeeded"}`
+    : "No runs yet"
+}
+
+/**
+ * A routine's run history as wide as the space it stands in: the newest runs fill the strip, and
+ * the rest of the width is grey where the host has fewer runs than fit. The line above names how
+ * many bars the strip draws, so `Last 52 runs` is the strip the reader is looking at.
+ */
+export function RunHistory({
+  runs,
+  height = 20,
+  onPick,
+  className,
+}: {
+  /** Finished runs oldest first, as bars; grey is drawn before them where fewer exist than fit. */
+  runs: Run[]
+  height?: number
+  /** Opens the run at its place in `runs`. */
+  onPick?: (i: number) => void
+  className?: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setWidth(el.getBoundingClientRect().width)
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  const fit = width > 0 ? Math.max(1, Math.floor((width + BAR_GAP) / (BAR_W + BAR_GAP))) : 0
+  const count = fit > 0 ? Math.min(runs.length, fit) : runs.length
+  const shown = runs.slice(runs.length - count)
+  const pad = fit > 0 ? Math.max(0, fit - count) : 0
+  const bars: Run[] = [...Array.from({ length: pad }, () => null), ...shown]
+  const line = runLineOf(shown)
+  return (
+    <div ref={ref} className={cn("flex w-full flex-col gap-2", className)}>
+      <span className="text-xs text-muted-foreground">{line}</span>
+      <RunStrip
+        runs={bars}
+        label={line}
+        height={height}
+        onPick={
+          onPick
+            ? (i) => {
+                const at = i - pad
+                if (at >= 0) onPick(runs.length - count + at)
+              }
+            : undefined
+        }
+      />
+    </div>
   )
 }
 

@@ -358,6 +358,115 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
   await db.profiles.clear()
 })
 
+test("the phone menu draws the Today and All threads switch and groups like the web sidebar", async () => {
+  const now = Date.now()
+  const today = now - 60_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const archived = Array.from({ length: 6 }, (_, i) =>
+    chat(`done${i + 1}`, {
+      title: `Done row ${i + 1}`,
+      archived: true,
+      archivedAt: today + i,
+      createdAt: now - 120_000,
+      updatedAt: now - 240_000,
+    }),
+  )
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal", updatedAt: today }),
+    ...archived,
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      const pill = menu()?.querySelector('[role="tablist"][aria-label="Which threads"]')
+      assert.ok(pill, "the drawer draws the shared Today / All threads switch")
+      const tabs = [...(pill?.querySelectorAll('button[role="tab"]') ?? [])]
+      assert.deepEqual(
+        tabs.map((b) => b.textContent),
+        ["Today", "All threads"],
+      )
+      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Today opens first")
+      assert.doesNotMatch(menu()?.textContent ?? "", /Pinned and recent/, "the flat list is gone")
+      await until(
+        () =>
+          /Car insurance renewal/.test(
+            menu()?.querySelector('section[aria-label="Idle"]')?.textContent ?? "",
+          ),
+        "today's live thread is in Idle",
+      )
+      const done = () => menu()?.querySelector('section[aria-label="Done"]')?.textContent ?? ""
+      assert.equal(
+        menu()?.querySelector('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
+        "Done6",
+        "the Done heading counts every closed row",
+      )
+      assert.doesNotMatch(done(), /Done row 1/, "the sixth closed row waits behind Show more")
+      const show = [...(menu()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Show more",
+      )
+      await click(show ?? null)
+      assert.match(done(), /Done row 1/, "Show more reveals the oldest closed row")
+      await click(tabs[1] ?? null)
+      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "All threads is selected")
+      const recent = () => menu()?.querySelector('section[aria-label="Recent"]')?.textContent ?? ""
+      assert.match(recent(), /Car insurance renewal/, "All lists this bot's recent threads")
+      assert.doesNotMatch(recent(), /Done row 1/, "closed threads stay out of All")
+
+      const row = [...(menu()?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("Car insurance renewal"),
+      )
+      await click(row ?? null)
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "a drawer row opens it")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the phone menu opens on All with no switch when nothing is for today", async () => {
+  const lastWeek = Date.now() - 6 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("trip", {
+      title: "Trip to Lisbon",
+      createdAt: lastWeek - 60_000,
+      updatedAt: lastWeek,
+    }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      assert.equal(
+        menu()?.querySelector('[role="tablist"][aria-label="Which threads"]'),
+        null,
+        "no Today and All switch",
+      )
+      assert.ok(menu()?.querySelector('section[aria-label="Recent"]'), "All is showing")
+      assert.equal(menu()?.querySelector('section[aria-label="Idle"]'), null, "not Today")
+      assert.match(menu()?.textContent ?? "", /Trip to Lisbon/, "with the bot's thread")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
   const now = Date.now()
   const today = now - 60_000
@@ -751,7 +860,9 @@ test("a tap on the face opens its profile: files and models as the host offers, 
     const url = String(input)
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(
-        JSON.stringify({ features: ["profile_files", "host_model", "fallbacks"] }),
+        JSON.stringify({
+          features: ["profile_files", "host_model", "fallbacks", "skills", "mcps", "webbridge"],
+        }),
       )
     if (url.endsWith("/api/plugins/gots/profile-files"))
       return new Response(
@@ -775,8 +886,10 @@ test("a tap on the face opens its profile: files and models as the host offers, 
         await settle()
         const main = () => find("main")?.textContent ?? ""
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens on its tabs")
-        assert.match(main(), /Its files/)
+        assert.doesNotMatch(main(), /Its files/, "the file tiles carry no caption")
         assert.match(main(), /Edited today/, "the soul file says when it changed")
+        assert.doesNotMatch(main(), /From its MCP servers/, "Tools has no subtext")
+        assert.doesNotMatch(main(), /It may open web pages/, "Browser has no subtext")
         assert.match(main(), /Not written yet/, "a file the host hasn't written says so")
         assert.match(main(), /Fallback model/)
         const remove = [...document.querySelectorAll("main button")].find((b) =>
@@ -797,6 +910,111 @@ test("a tap on the face opens its profile: files and models as the host offers, 
     )
   } finally {
     globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the face morphs into the profile and back to chat", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the chat header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the move is a face morph")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(faces(), 1, "the chat header's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+    await db.profiles.clear()
+  }
+})
+
+test("the face morphs into the profile from Threads too", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the Threads header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile from Threads runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the Threads face morphs into the profile too")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
     await db.profiles.clear()
   }
 })
@@ -1126,7 +1344,7 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
       assert.match(main(), /AnthropicKey sk-a\.\.\.4f2a/, "a key it holds shows as its mask")
       assert.doesNotMatch(main(), /OpenAI/, "a provider with no key waits on the page")
       const every = [...document.querySelectorAll("main button")].find((b) =>
-        b.textContent?.startsWith("Every provider"),
+        b.textContent?.startsWith("Add new provider"),
       )
       await click(every ?? null)
       await settle()
@@ -1537,6 +1755,7 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
         const at = find('[data-roster-at="face"]')
         assert.ok(at, "Roster opens under the Chat face")
+        assert.ok(at?.classList.contains("top-[94px]"), "12 px under the 70 px face")
         assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
         assert.ok(find("[data-roster-notch]"), "with the top notch")
       },
@@ -1584,4 +1803,326 @@ test("with nothing for today, Threads opens on All with no switch; the header's 
   )
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the profile lists speech-to-text keys under Providers, and its page writes a speech key", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://speech.invalid/v1", apiKey: "own" },
+  ])
+  let speechMask: string | null = "gsk-...7c11"
+  const stt = () => ({
+    providers: [
+      { name: "groq", masked: speechMask, key_set: Boolean(speechMask), env: "GROQ_API_KEY" },
+      { name: "openai", masked: null, key_set: false, env: "OPENAI_API_KEY", base_url: "" },
+    ],
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["llm_providers", "stt_keys"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers"))
+      return new Response(
+        JSON.stringify({
+          llm: {
+            providers: [
+              { slug: "groq", label: "Groq", env: "GROQ_API_KEY", masked: speechMask },
+              { slug: "openai", label: "OpenAI", env: "OPENAI_API_KEY", masked: null },
+            ],
+            endpoints: [],
+          },
+        }),
+      )
+    if (url.endsWith("/api/plugins/gots/speech"))
+      return new Response(JSON.stringify({ speech: { stt: stt() } }))
+    if (url.endsWith("/api/plugins/gots/stt/key")) {
+      const body = JSON.parse(String(init?.body))
+      wrote.push(body)
+      speechMask = "gsk-...9b1c"
+      return new Response(JSON.stringify({ object: "gots.stt", stt: stt() }))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.7c11/, "a speech key shows under Providers")
+      assert.ok(
+        [...document.querySelectorAll("main button")].some((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ),
+        "the adding row is named Add new provider",
+      )
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ) ?? null,
+      )
+      await settle()
+      await settle()
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.7c11/)
+      assert.match(main(), /OpenAI \(speech-to-text\)Not set/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Groq (speech-to-text)"),
+        ) ?? null,
+      )
+      await settle()
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "gsk-new",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ provider: "groq", key: "gsk-new" }])
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.9b1c/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("an upcoming routine on the profile opens its routine page", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://upcoming.invalid/v1", apiKey: "own" },
+  ])
+  const job = {
+    id: "brief",
+    name: "Morning brief",
+    prompt: "Sum up my unread mail",
+    skills: [],
+    deliver: "gots",
+    schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
+    enabled: true,
+    state: "scheduled",
+    next_run_at: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["cron_runs"] }))
+    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
+    if (url.includes("/api/plugins/gots/cron/runs"))
+      return new Response(JSON.stringify({ jobs: { brief: [] } }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+  <MemoryRouter initialEntries={["/bot/p1/profile/upcoming"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>,
+  async () => {
+    await settle()
+    await until(() => /Morning brief/.test(find("main")?.textContent ?? ""), "Upcoming lists the routine")
+    await click(
+      [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Morning brief"),
+      ) ?? null,
+    )
+    await settle()
+    await settle()
+    assert.ok(find('section[aria-label="What it does"]'), "the routine's page opens")
+    assert.match(find('section[aria-label="What it does"]')?.textContent ?? "", /Sum up my unread mail/)
+    await click(find('button[aria-label="Back to Routines"]'))
+    await settle()
+    await settle()
+    await until(
+      () => Boolean(find('[aria-label="Profile sections"]')),
+      "Back returns to the profile's Upcoming tab",
+    )
+    assert.match(find("main")?.textContent ?? "", /Morning brief/, "the Upcoming list is back")
+  },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Browser settings show a spinner while loading, then open from the cache next time", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://browsercache.invalid/v1", apiKey: "own" },
+  ])
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let reads = 0
+  const record = {
+    mode: "builtin",
+    url: "http://127.0.0.1:10086",
+    scripts: false,
+    default_url: "http://127.0.0.1:10086",
+    status: { state: "unknown", version: null, update: false },
+  }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      reads += 1
+      await gate
+      return new Response(JSON.stringify(record))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const screen = () => (
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  try {
+    await mount(screen(), async () => {
+      await settle()
+      assert.ok(find('[data-slot="spinner"]'), "a spinner while its settings load")
+      assert.doesNotMatch(find("main")?.textContent ?? "", /Browses with/, "nothing drawn before the answer")
+      release()
+      await until(() => /Browses with/.test(find("main")?.textContent ?? ""), "browser settings draw")
+      assert.equal(reads, 1)
+    })
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/api/plugins/gots/info"))
+        return new Response(JSON.stringify({ features: ["webbridge"] }))
+      if (url.endsWith("/api/plugins/gots/webbridge")) {
+        reads += 1
+        return new Promise(() => undefined)
+      }
+      return new Promise(() => undefined)
+    }) as typeof fetch
+    await mount(screen(), async () => {
+      await settle()
+      assert.match(find("main")?.textContent ?? "", /Browses withBuilt-in/, "cached settings draw at once")
+      absent('[data-slot="spinner"]', "no spinner over cached settings")
+      assert.equal(reads, 1, "no second read inside the window")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a host with speech keys but no model-provider feature still opens Providers", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://stt-only.invalid/v1", apiKey: "own" },
+  ])
+  let llmCalls = 0
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["stt_keys"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers")) {
+      llmCalls += 1
+      return new Promise(() => undefined)
+    }
+    if (url.endsWith("/api/plugins/gots/speech"))
+      return new Response(
+        JSON.stringify({
+          speech: {
+            stt: {
+              providers: [
+                { name: "groq", masked: "gsk-...7c11", key_set: true, env: "GROQ_API_KEY" },
+                { name: "openai", masked: null, key_set: false, env: "OPENAI_API_KEY" },
+              ],
+            },
+          },
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /GroqKey gsk-\.\.\.7c11/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ) ?? null,
+      )
+      await settle()
+      await settle()
+      assert.equal(llmCalls, 0, "no model-provider read on a host without that feature")
+      assert.match(main(), /OpenAINot set/, "the Providers page opens with speech rows")
+      assert.ok(find('h1, header'), "the Providers page frame draws")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("an expired browser answer never hides a failed read", async () => {
+  const held = {
+    ...profile("stale", "Hermes", 1),
+    baseUrl: "https://stale.invalid/v1",
+    apiKey: "own",
+  }
+  await db.profiles.bulkPut([held])
+  localStorage.setItem(
+    "gots-next:webbridge:stale",
+    JSON.stringify({
+      baseUrl: held.baseUrl,
+      at: 0,
+      record: {
+        mode: "builtin",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "unknown", version: null, update: false },
+      },
+    }),
+  )
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) throw new TypeError("Failed to fetch")
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/stale/profile/web-browser"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const main = () => find("main")?.textContent ?? ""
+        assert.match(main(), /Failed to fetch/, "the failed read is said, not hidden by the stale copy")
+        assert.ok(find('button[aria-label="Try again"]'), "a retry is offered")
+        assert.doesNotMatch(main(), /Browses with/, "the stale settings are not shown as current")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    localStorage.removeItem("gots-next:webbridge:stale")
+    await db.profiles.clear()
+  }
 })

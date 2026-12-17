@@ -127,6 +127,10 @@ test("Routines draws the host's jobs as a day plan, failing first", async () => 
       assert.match(needs, /read-only/)
       assert.match(main(), /1 needs you\. Next up: Morning brief at/)
       assert.ok(find('section[aria-label="Next up: Morning brief"]'), "the next run, large")
+      assert.ok(
+        find('section[aria-label="Next up: Morning brief"] p.line-clamp-4'),
+        "what it said last is capped to a few lines",
+      )
       assert.match(find('section[aria-label="Paused"]')?.textContent ?? "", /Watch fares/)
       assert.equal(button("Skip this run"), null, "no host can skip one run yet")
     })
@@ -148,6 +152,12 @@ test("a routine's page shows its runs, and pausing it tells the host", async () 
       await settle()
       assert.match(main(), /Morning brief/)
       assert.match(find('section[aria-label="Runs"]')?.textContent ?? "", /Succeeded.*26s/)
+      const runRow = find('section[aria-label="Runs"] div > button')
+      assert.match(runRow?.className ?? "", /px-3/, "run rows keep their inset on hover")
+      const dayLabel = [
+        ...document.querySelectorAll('section[aria-label="Runs"] div > span'),
+      ].find((one) => one.className.includes("font-semibold"))
+      assert.match(dayLabel?.className ?? "", /px-3/, "the day label lines up with its rows")
       assert.equal(button("Skip the next run"), null)
       absent('section[aria-label="What it does"] button', "no Edit where the host can't edit")
       await click(find('button[aria-label="Routine options"]'))
@@ -176,6 +186,13 @@ test("with the host's edit, the form saves only what changed", async () => {
       await settle()
       const field = find('input[value="08:00"]') as HTMLInputElement
       assert.ok(field, "the time it runs at")
+      const prompt = find("textarea") as HTMLTextAreaElement
+      assert.equal(prompt.rows, 8, "What it does starts taller")
+      assert.match(
+        prompt.parentElement?.className ?? "",
+        /overflow-hidden/,
+        "its scrollbar stays inside the corners",
+      )
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
       set.call(field, "09:30")
       await act(async () => {
@@ -185,6 +202,48 @@ test("with the host's edit, the form saves only what changed", async () => {
       await click(button("Save"))
       await settle()
       assert.deepEqual(wrote.at(-1), { url: "/cron/jobs/brief", body: { schedule: "30 9 * * *" } })
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a silent run says No response, and Open this run opens a full page rather than a sheet", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["cron_runs"] }))
+    if (path === "/api/jobs") return new Response(JSON.stringify({ jobs: JOBS }))
+    if (path.startsWith("/cron/runs")) return new Response(JSON.stringify(RUNS))
+    if (url.includes("/api/sessions/s-brief/messages"))
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: 1, role: "user", content: "Sum up my unread mail", timestamp: 1 },
+            { id: 2, role: "assistant", content: "[SILENT]", finish_reason: "stop", timestamp: 2 },
+          ],
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("silent")])
+    await on("/bot/p1/routines/brief", async () => {
+      await settle()
+      await settle()
+      await settle()
+      assert.match(main(), /No response/, "a silent run reads friendly, not [SILENT]")
+      assert.doesNotMatch(main(), /\[SILENT\]/)
+      await click(button("Open this run"))
+      await settle()
+      await settle()
+      absent('[role="dialog"]', "the run is not a small sheet")
+      assert.match(main(), /Sum up my unread mail/, "the run reads as its own page")
+      assert.match(main(), /No response/)
+      assert.match(main(), /A run can’t be continued/)
     })
   } finally {
     globalThis.fetch = realFetch

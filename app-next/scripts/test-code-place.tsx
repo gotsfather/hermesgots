@@ -1,6 +1,6 @@
 /**
  * Code with a real bot: the project sessions in their four bands, a waiting command answered from
- * its card, and a session opened with its own header, mode pill and Finish.
+ * its card, and a session opened with its own header, mode badge on + and Finish.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, mount, settle } from "./component-kit"
+import { absent, click, find, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
 const profile = (base: string): Profile => ({
@@ -437,6 +437,164 @@ test("on a wide screen a side thread's steps sit beside it, and the box drops it
   }
 })
 
+test("a code session's mode sits on + and a resolved session passes none", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], [])
+  try {
+    await db.profiles.bulkPut([profile("badge")])
+    await db.conversations.bulkPut([
+      session("drawer", "Smoother drawer"),
+      session("done", "Fix the sync test", { resolvedAt: T - 86_400_000 }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/drawer"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const plus = find('button[aria-label="Add a photo, file or skill. Mode: Auto"]')
+        assert.ok(plus, "the + label names the session's mode")
+        assert.equal(
+          plus?.querySelector("span")?.getAttribute("aria-hidden"),
+          "true",
+          "the badge is hidden from screen readers",
+        )
+        absent('button[aria-label^="Change mode"]', "the old mode pill left the box")
+      },
+    )
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/done"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        assert.match(document.body.textContent ?? "", /This session is resolved/)
+        absent('button[aria-label^="Add a photo"]', "no box on a resolved session")
+        absent('button[aria-label^="Change mode"]', "no mode pill there either")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a code session's mode sits on + and the + menu changes it", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const base = host(FEATURES, PROJECTS, wrote, [])
+  let refuse = false
+  let release: (() => void) | undefined
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/mode")) {
+      await new Promise<void>((ok) => {
+        release = ok
+      })
+      if (refuse)
+        return new Response(JSON.stringify({ error: { message: "The host said no" } }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        })
+    }
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("switch")])
+    await db.conversations.bulkPut([session("drawer", "Smoother drawer")])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/drawer"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const plus = () => find('button[aria-label^="Add a photo, file or skill"]')
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Auto",
+          "the badge starts on Auto",
+        )
+        await click(plus())
+        const sheet = () => find('[role="dialog"][aria-label="Add to your message"]')
+        assert.ok(sheet(), "the + menu opens")
+        const tabs = () =>
+          [
+            ...(sheet()?.querySelectorAll('[role="tablist"][aria-label="Mode"] [role="tab"]') ?? []),
+          ] as HTMLElement[]
+        assert.deepEqual(
+          tabs().map((tab) => tab.textContent),
+          ["Plan", "Accept edits", "Auto"],
+        )
+        assert.equal(tabs()[2].getAttribute("aria-selected"), "true", "the switch shows Auto")
+        assert.match(
+          sheet()?.textContent ?? "",
+          /Makes changes and runs commands without asking\./,
+          "with the line saying what Auto does",
+        )
+        await click(tabs()[0])
+        assert.equal(tabs()[0].getAttribute("aria-selected"), "true", "Plan moves at once")
+        assert.ok(tabs()[0].querySelector('[data-slot="spinner"]'), "with a spinner while saving")
+        assert.ok(tabs()[1].hasAttribute("disabled"), "and the other parts disabled at 50%")
+        await until(() => release !== undefined, "the host is asked for the mode")
+        await act(async () => release?.())
+        await until(
+          () => plus()?.getAttribute("aria-label")?.endsWith("Mode: Plan") === true,
+          "the badge takes Plan when the host answers",
+        )
+        assert.deepEqual(wrote.at(-1), {
+          url: "/sessions/s-drawer/mode",
+          body: { mode: "plan" },
+        })
+        assert.ok(sheet(), "the menu stays open after a change")
+        assert.match(
+          sheet()?.textContent ?? "",
+          /Plans first, then waits for your OK\./,
+          "and the line under the switch says what Plan does",
+        )
+        assert.equal(
+          tabs()[0].querySelector('[data-slot="spinner"]'),
+          null,
+          "the spinner stops once saved",
+        )
+        refuse = true
+        release = undefined
+        await click(tabs()[1])
+        assert.equal(tabs()[1].getAttribute("aria-selected"), "true", "the pick moves at once")
+        await until(() => release !== undefined, "the host is asked for the refused mode")
+        await act(async () => release?.())
+        await until(
+          () => tabs()[0].getAttribute("aria-selected") === "true",
+          "the switch slides back to the old mode when the host refuses",
+        )
+        assert.equal(
+          (await db.conversations.get("drawer"))?.mode,
+          "plan",
+          "the row keeps the mode the host holds",
+        )
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "and the badge keeps it too",
+        )
+        assert.ok(sheet(), "the menu is still open after a refusal")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 /** A new thread opened from the Threads box's +, with the add sheet up. */
 async function newThreadWithPlus(base: string, features: string[], projects: unknown[]) {
   const wrote: { url: string; body: unknown }[] = []
@@ -670,6 +828,163 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
           "the pill stays on the box",
         )
       },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+const progressRows = (() => {
+  const todos = [
+    { id: "1", content: "Read the plan", status: "completed" },
+    { id: "2", content: "Open the drawer", status: "completed" },
+    { id: "3", content: "Measure the open", status: "completed" },
+    { id: "4", content: "Keep the list still", status: "completed" },
+    { id: "5", content: "Update the changelog", status: "completed" },
+    { id: "6", content: "Compare the cover", status: "in_progress" },
+    { id: "7", content: "Write the notes", status: "pending" },
+  ]
+  return [
+    {
+      id: 1,
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos }) },
+        },
+      ],
+    },
+    {
+      id: 2,
+      role: "tool",
+      content: JSON.stringify({ revision: 1, todos }),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+    },
+  ]
+})()
+
+test("a phone code session's pill carries the ring and line, opens the work sheet, and draws no strip", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("ring")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", {
+        worktree: { branch: "feat/smoother-drawer", repos: [] },
+      }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const head = find("[data-thread-head]")!
+        assert.match(head.textContent ?? "", /5 of 7 · Compare the cover/)
+        assert.doesNotMatch(head.textContent ?? "", /Gots · feat\/smoother-drawer/)
+        assert.equal(button("Open the work"), null, "the grey strip under the header is gone")
+        const pill = head.querySelector<HTMLButtonElement>(
+          'button[aria-label^="Smoother drawer. 5 of 7 steps done."]',
+        )
+        assert.ok(pill, "the pill is a button named for the session and its step")
+        assert.equal(
+          pill.getAttribute("aria-label"),
+          "Smoother drawer. 5 of 7 steps done. Now: Compare the cover. Open the work.",
+        )
+        assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring wraps the coin")
+        await click(pill)
+        const sheet = find('[role="dialog"][aria-label="The work"]')
+        assert.ok(sheet, "a tap anywhere on the pill opens the work sheet")
+        assert.equal(sheet.querySelector("h2")?.textContent, "The work")
+        const sub = sheet.querySelector("header p")
+        assert.equal(sub?.textContent, "Gots · feat/smoother-drawer")
+        assert.match(sub?.getAttribute("class") ?? "", /font-mono/, "project and branch in mono")
+        assert.match(sheet.textContent ?? "", /Steps.*5 of 7/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a waiting code session says Waiting for you on the phone pill", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("waits")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", { planPending: true }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const head = find("[data-thread-head]")!
+        assert.match(head.textContent ?? "", /Waiting for you/)
+        const line = [...head.querySelectorAll("p")].find((p) =>
+          /Waiting for you/.test(p.textContent ?? ""),
+        )
+        assert.match(line?.getAttribute("class") ?? "", /text-info-ink/)
+        assert.ok(
+          head.querySelector('button[aria-label*="Waiting for you"]'),
+          "the label says it too, not colour alone",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("on a desktop the code session's pill keeps project and branch and is not a button", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
+  try {
+    await db.profiles.bulkPut([profile("wide-ring")])
+    await db.conversations.bulkPut([
+      session("run", "Smoother drawer", {
+        worktree: { branch: "feat/smoother-drawer", repos: [] },
+      }),
+    ])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          const head = find("[data-thread-head]")!
+          assert.match(head.textContent ?? "", /Gots · feat\/smoother-drawer/)
+          assert.doesNotMatch(head.textContent ?? "", /5 of 7 · Compare the cover/)
+          assert.equal(
+            head.querySelector('button[aria-label^="Smoother drawer."]'),
+            null,
+            "the work is already beside the chat, so the pill is not a button",
+          )
+          assert.ok(head.querySelector('svg[viewBox="0 0 36 36"]'), "the ring still shows")
+        },
+      ),
     )
   } finally {
     globalThis.fetch = realFetch
