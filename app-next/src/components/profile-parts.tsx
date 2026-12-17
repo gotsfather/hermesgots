@@ -7,8 +7,8 @@ import { PencilIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode, RefObject } from "react"
 
 import { Switch } from "@/components/ui/switch"
-import { swapTabs } from "@/lib/motion"
-import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
+import { swapTabsAcross } from "@/lib/motion"
+import { PROFILE_TABS, type ProfileTab } from "@/lib/profile-tabs"
 import { cn } from "@/lib/utils"
 import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -105,7 +105,12 @@ export function ProfileTop({
   )
 }
 
-export type ProfileTab = "profile" | "upcoming" | "browser"
+export type { ProfileTab }
+const TAB_LABELS: Record<ProfileTab, string> = {
+  profile: "Profile",
+  upcoming: "Upcoming",
+  browser: "Browser",
+}
 
 /** One pill with three labelled choices and a sliding thumb, in place of today's five icons. */
 export function ProfileTabs({
@@ -120,16 +125,11 @@ export function ProfileTabs({
   /** The tab body that swaps when the pill moves. */
   body?: RefObject<HTMLElement | null>
 }) {
-  const tabs: [ProfileTab, string][] = [
-    ["profile", "Profile"],
-    ["upcoming", "Upcoming"],
-    ["browser", "Browser"],
-  ]
+  const tabs = PROFILE_TABS.map((k) => [k, TAB_LABELS[k]] as const)
   const at = tabs.findIndex(([k]) => k === tab)
   const pick = (next: ProfileTab) => {
     if (next === tab) return
-    const dir = PROFILE_TAB_ORDER.indexOf(next) > PROFILE_TAB_ORDER.indexOf(tab) ? 1 : -1
-    swapTabs(() => onTab?.(next), dir, body?.current)
+    swapTabsAcross(PROFILE_TABS, tab, next, () => onTab?.(next), body?.current)
   }
   return (
     <div

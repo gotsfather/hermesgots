@@ -21,7 +21,7 @@ import {
 import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
-import { swapTabs } from "@/lib/motion"
+import { swapTabsAcross } from "@/lib/motion"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
@@ -123,8 +123,7 @@ export function useThreadsList({
   const tabBody = useRef<HTMLDivElement>(null)
   const pickPill = (next: Pill) => {
     if (next === pill) return
-    const dir = PILLS.indexOf(next) > PILLS.indexOf(pill) ? 1 : -1
-    swapTabs(() => setPill(next), dir, tabBody.current)
+    swapTabsAcross(PILLS, pill, next, () => setPill(next), tabBody.current)
   }
   // Search opens from the header's magnifier, over the list, as the Threads board draws it.
   const [searching, setSearching] = useState(start === "search")

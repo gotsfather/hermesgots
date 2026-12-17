@@ -254,12 +254,7 @@ export function PromptForm({
               }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") onEscape?.(typed)
-                if (
-                  e.key !== "Enter" ||
-                  e.shiftKey ||
-                  e.nativeEvent.isComposing ||
-                  !enterSends()
-                )
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
                   return
                 e.preventDefault()
                 if (typed) onSend?.()
@@ -278,7 +273,7 @@ export function PromptForm({
                 aria-hidden="true"
                 data-slot="composer-marks"
                 className={cn(
-                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 whitespace-pre-wrap break-words",
+                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 break-words whitespace-pre-wrap",
                   inputClassName,
                 )}
               >
@@ -376,9 +371,10 @@ function animateWrap(
   const controlsTo = controls.map((one) => one.getBoundingClientRect())
   const fieldStyle = getComputedStyle(field)
   const rootStyle = getComputedStyle(document.documentElement)
-  const duration = parseFloat(rootStyle.getPropertyValue("--arrive")) || 250
+  const duration = parseFloat(rootStyle.getPropertyValue("--dur-medium2")) || 300
   const easing =
-    rootStyle.getPropertyValue("--ease-glide").trim() || "cubic-bezier(0.22, 1, 0.36, 1)"
+    rootStyle.getPropertyValue("--ease-emphasized-decelerate").trim() ||
+    "cubic-bezier(0.05, 0.7, 0.1, 1)"
   const timing: KeyframeAnimationOptions = { duration, easing }
   const wasOverflow = scroller.style.overflowY
   scroller.style.overflowY = "hidden"

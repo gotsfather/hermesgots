@@ -41,6 +41,7 @@ import {
   ThreadSideList,
   YouRow,
 } from "@/components/sidebar"
+import { rosterOrder } from "@/components/roster-groups"
 import { todayCounts, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import { quoteText } from "@/lib/words"
@@ -85,9 +86,8 @@ const PAGES: Page[] = [
   "profile",
 ]
 /** The profile's tabs past its first, each at an address of its own (`profile/upcoming`). */
-const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
 const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
-  PROFILE_TABS.some((t) => t === sub)
+  sub === "upcoming" || sub === "browser"
 const isPlace = (page: Page): page is Place => PLACES.some((p) => p.id === page)
 const isWorkshop = (page: Page): page is WorkshopId => WORKSHOP.some((w) => w.id === page)
 
@@ -307,19 +307,20 @@ function BotHubFor({
   })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
   const boardPushed = useRef(false)
+  const boardOpener = (path: string) => (id?: string) => {
+    if (id) {
+      boardPushed.current = true
+      changePage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "morph", 1)
+    } else if (boardPushed.current) {
+      boardPushed.current = false
+      changePage(goBack, "back", -1)
+    } else changePage(() => void navigate(path, { replace: true }), "back", -1)
+  }
   const projectsPath = botPath(bot.id, "projects")
   const projectsPage = useProjectsPlace(bot, bots, {
     onScreen: page === "projects",
     open: page === "projects" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(projectsPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(projectsPath),
     onThread: (id) => {
       setFromBoard("Projects")
       openThread(id)
@@ -345,15 +346,7 @@ function BotHubFor({
   const routinesPage = useRoutinesPlace(bot, {
     onScreen: page === "routines",
     open: page === "routines" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(routinesPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(routinesPath),
     onThread: (id) => {
       setFromBoard("Routines")
       openThread(id)
@@ -369,15 +362,7 @@ function BotHubFor({
   const meetingsPage = useMeetingsPlace(bot, {
     onScreen: page === "meetings",
     open: page === "meetings" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${meetingsPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(meetingsPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(meetingsPath),
     onStart: (projectId, words) => {
       setFromBoard("Meetings")
       openThread("new", { quote: words, projectId })
@@ -387,15 +372,7 @@ function BotHubFor({
   const researchPage = useResearchPlace(bot, {
     onScreen: page === "research",
     open: page === "research" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${researchPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(researchPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(researchPath),
     onProfile: () => go("profile"),
     fill: researchFill,
   })
@@ -403,15 +380,7 @@ function BotHubFor({
   const canvasPage = useCanvasPlace(bot, {
     onScreen: page === "canvas",
     open: page === "canvas" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${canvasPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(canvasPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(canvasPath),
     onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
     bots,
   })
@@ -419,15 +388,7 @@ function BotHubFor({
   const shelfPage = useShelfPlace(bot, {
     onScreen: page === "shelf",
     open: page === "shelf" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        changePage(() => void navigate(`${shelfPath}/${encodeURIComponent(id)}`), "morph", 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        changePage(goBack, "back", -1)
-      } else changePage(() => void navigate(shelfPath, { replace: true }), "back", -1)
-    },
+    onOpen: boardOpener(shelfPath),
     onChat: (words) => {
       setFromBoard("Shelf")
       openThread("new", { quote: words })
@@ -503,9 +464,10 @@ function BotHubFor({
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
-      // The switch slides by the bot list's order, the one Roster and Alt+1 use.
+      // The switch slides by Roster's visible order, which Alt+1 also uses.
+      const order = rosterOrder(bots, bot.id, recent)
       const dir: 1 | -1 =
-        bots.findIndex((b) => b.id === next.id) > bots.findIndex((b) => b.id === bot.id) ? 1 : -1
+        order.findIndex((b) => b.id === next.id) > order.findIndex((b) => b.id === bot.id) ? 1 : -1
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
       if (overChat.current) {
@@ -513,7 +475,7 @@ function BotHubFor({
         void goBack().then(() => swapBot(() => void navigate(to, { replace: true }), dir))
       } else swapBot(() => void navigate(to, { replace: true }), dir)
     },
-    [bot.id, bots, navigate],
+    [bot.id, bots, navigate, recent],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */
@@ -611,7 +573,7 @@ function BotHubFor({
     }
     if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
-    const next = n ? bots[Number(n) - 1] : undefined
+    const next = n ? rosterOrder(bots, bot.id, recent)[Number(n) - 1] : undefined
     if (!next) return
     e.preventDefault()
     open(next)

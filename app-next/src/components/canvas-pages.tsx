@@ -42,6 +42,7 @@ import { OptionsMenu } from "./options-menu"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { SheetRow } from "./sheets"
+import { Skeleton } from "./skeleton"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
 
 /**
@@ -62,6 +63,7 @@ export function CanvasHome({
   onGallery,
   botName = "Hermes",
   inHub,
+  loading,
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
@@ -81,6 +83,8 @@ export function CanvasHome({
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
+  /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
+  loading?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
@@ -92,72 +96,81 @@ export function CanvasHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
-      <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
-      {empty && board}
-      {empty ? (
-        <EmptyState
-          icon={<FrameIcon />}
-          className="pt-10"
-          action={
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex flex-wrap justify-center gap-2">
-                {STARTERS.slice(0, 3).map((s) => (
-                  <PillButton key={s} size={44} onClick={() => onStarter(s)}>
-                    {s}
-                  </PillButton>
-                ))}
-              </div>
-              <PillButton size={44} dark onClick={onMake}>
-                Make a canvas
-              </PillButton>
-            </div>
-          }
-        >
-          <span className="block text-lg font-semibold text-foreground">
-            Ask for a page, get one
-          </span>
-          A tracker, a dashboard, a tool. {botName} keeps it current.
-        </EmptyState>
+      {loading ? (
+        <>
+          <HomeTitle title={title} />
+          <Skeleton shape="cards" count={6} label="Reading your canvases…" />
+        </>
       ) : (
         <>
-          {board}
-          <section aria-label="Canvases" className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-              {onGallery && (
-                <PillButton size={44} onClick={onGallery}>
-                  <StoreIcon aria-hidden className="size-4" />
-                  Gallery
-                </PillButton>
-              )}
-            </div>
-            <FilterChips
-              label="Which canvases"
-              value={filter}
-              onChange={onFilter}
-              items={[
-                { key: "all", name: "All" },
-                ...(counts.building
-                  ? [{ key: "building" as const, name: "Building", count: counts.building }]
-                  : []),
-                ...(counts.archived
-                  ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
-                  : []),
-              ]}
-            />
-            {cards.length ? (
-              <div
-                className={cn(
-                  "grid gap-3",
-                  phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+          <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
+          {empty && board}
+          {empty ? (
+            <EmptyState
+              icon={<FrameIcon />}
+              className="pt-10"
+              action={
+                <div className="flex flex-col items-center gap-3">
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {STARTERS.slice(0, 3).map((s) => (
+                      <PillButton key={s} size={44} onClick={() => onStarter(s)}>
+                        {s}
+                      </PillButton>
+                    ))}
+                  </div>
+                  <PillButton size={44} dark onClick={onMake}>
+                    Make a canvas
+                  </PillButton>
+                </div>
+              }
+            >
+              <span className="block text-lg font-semibold text-foreground">
+                Ask for a page, get one
+              </span>
+              A tracker, a dashboard, a tool. {botName} keeps it current.
+            </EmptyState>
+          ) : (
+            <>
+              {board}
+              <section aria-label="Canvases" className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+                  {onGallery && (
+                    <PillButton size={44} onClick={onGallery}>
+                      <StoreIcon aria-hidden className="size-4" />
+                      Gallery
+                    </PillButton>
+                  )}
+                </div>
+                <FilterChips
+                  label="Which canvases"
+                  value={filter}
+                  onChange={onFilter}
+                  items={[
+                    { key: "all", name: "All" },
+                    ...(counts.building
+                      ? [{ key: "building" as const, name: "Building", count: counts.building }]
+                      : []),
+                    ...(counts.archived
+                      ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
+                      : []),
+                  ]}
+                />
+                {cards.length ? (
+                  <div
+                    className={cn(
+                      "grid gap-3",
+                      phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+                    )}
+                  >
+                    {cards}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}
-              >
-                {cards}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
-            )}
-          </section>
+              </section>
+            </>
+          )}
         </>
       )}
     </div>

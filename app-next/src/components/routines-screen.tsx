@@ -164,10 +164,11 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         ],
   )
   const empty = routines.length === 0
+  const runLoading = start === "runreading"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>(
-    start === "runreading"
+    runLoading
       ? "run"
       : start === "run" || start === "edit" || start === "new" || start === "delete"
         ? start
@@ -473,9 +474,9 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                   : undefined
               }
               prompt={r.prompt}
-              tools={start === "runreading" ? [] : r.tools}
-              said={start === "runreading" ? undefined : <p>{r.said}</p>}
-              loading={start === "runreading"}
+              tools={r.tools}
+              said={<p>{r.said}</p>}
+              loading={runLoading}
               error={r.error}
               failed={Boolean(run && !run.ok)}
               bot={botName(r)}

@@ -28,7 +28,7 @@ import {
   type ReactNode,
 } from "react"
 
-import { swapTabs, useClosing } from "@/lib/motion"
+import { swapTabs, swapTabsAcross, useClosing } from "@/lib/motion"
 import { Skeleton } from "@/components/skeleton"
 import { openLink } from "@/lib/open-link"
 import {
@@ -60,6 +60,9 @@ export type { PreviewFile } from "@/lib/preview-file"
 export type PictureTab = "details" | "others"
 /** A note's two tabs. Write shows only where the host can save the note. */
 export type NoteTab = "read" | "write"
+
+const PICTURE_TABS: readonly PictureTab[] = ["details", "others"]
+const NOTE_TABS: readonly NoteTab[] = ["read", "write"]
 
 const VIEW_ICON: Record<PreviewView, LucideIcon> = {
   image: ImageIcon,
@@ -156,94 +159,95 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={leave}
       />
-      <div
-        ref={content}
-        className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}
-      >
-        {file.loading ? (
-          <Middle>
-            <div className="w-full">
-              <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+        <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
+          {file.loading ? (
+            <Middle>
+              <div className="w-full">
+                <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
+              </div>
+            </Middle>
+          ) : file.failed ? (
+            <Middle>
+              <p className="max-w-72 text-center text-[15px] text-muted-foreground">
+                {file.failed}
+              </p>
+              {props.onRetry && (
+                <button
+                  type="button"
+                  onClick={props.onRetry}
+                  className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+                >
+                  Try again
+                </button>
+              )}
+            </Middle>
+          ) : view === "image" ? (
+            <Picture
+              file={file}
+              files={files}
+              index={index}
+              others={props.others}
+              start={props.start?.tab}
+              now={props.now}
+              onIndex={(next) => goTo(next, index)}
+            />
+          ) : view === "note" ? (
+            <NoteBody
+              file={file}
+              tab={writing ? "write" : "read"}
+              onTab={props.onSave ? setNote : undefined}
+              words={words}
+              onWords={setDraft}
+              split={writing && device === "desktop"}
+            />
+          ) : view === "video" ? (
+            <Middle>
+              <video
+                controls
+                playsInline
+                src={file.src}
+                aria-label={file.name}
+                className="max-h-full max-w-full rounded-[18px] bg-muted"
+              />
+            </Middle>
+          ) : view === "audio" ? (
+            <Middle>
+              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+                <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
+              </span>
+              <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
+            </Middle>
+          ) : view === "page" ? (
+            <div className="min-h-0 flex-1 px-4 pb-3">
+              <iframe
+                title={file.name}
+                sandbox="allow-scripts"
+                srcDoc={previewerPage(file.text ?? "", file.folder)}
+                className="size-full rounded-[18px] bg-background ring-1 ring-border"
+              />
             </div>
-          </Middle>
-        ) : file.failed ? (
-          <Middle>
-            <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
-            {props.onRetry && (
-              <button
-                type="button"
-                onClick={props.onRetry}
-                className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-              >
-                Try again
-              </button>
-            )}
-          </Middle>
-        ) : view === "image" ? (
-          <Picture
-            file={file}
-            files={files}
-            index={index}
-            others={props.others}
-            start={props.start?.tab}
-            now={props.now}
-            onIndex={(next) => goTo(next, index)}
-          />
-        ) : view === "note" ? (
-          <NoteBody
-            file={file}
-            tab={writing ? "write" : "read"}
-            onTab={props.onSave ? setNote : undefined}
-            words={words}
-            onWords={setDraft}
-            split={writing && device === "desktop"}
-          />
-        ) : view === "video" ? (
-          <Middle>
-            <video
-              controls
-              playsInline
-              src={file.src}
-              aria-label={file.name}
-              className="max-h-full max-w-full rounded-[18px] bg-muted"
-            />
-          </Middle>
-        ) : view === "audio" ? (
-          <Middle>
-            <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-              <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
-            </span>
-            <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
-          </Middle>
-        ) : view === "page" ? (
-          <div className="min-h-0 flex-1 px-4 pb-3">
-            <iframe
-              title={file.name}
-              sandbox="allow-scripts"
-              srcDoc={previewerPage(file.text ?? "", file.folder)}
-              className="size-full rounded-[18px] bg-background ring-1 ring-border"
-            />
-          </div>
-        ) : (
-          <Middle>
-            <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-              <FileIcon aria-hidden className="size-8 text-muted-foreground" />
-            </span>
-            <p className="text-center text-[15px] text-muted-foreground">
-              The app can’t show this kind of file.
-            </p>
-            {file.src && (
-              <button
-                type="button"
-                onClick={() => openLink(file.src!)}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-              >
-                <DownloadIcon aria-hidden className="size-4" />
-                Download
-              </button>
-            )}
-          </Middle>
-        )}
+          ) : (
+            <Middle>
+              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+                <FileIcon aria-hidden className="size-8 text-muted-foreground" />
+              </span>
+              <p className="text-center text-[15px] text-muted-foreground">
+                The app can’t show this kind of file.
+              </p>
+              {file.src && (
+                <button
+                  type="button"
+                  onClick={() => openLink(file.src!)}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+                >
+                  <DownloadIcon aria-hidden className="size-4" />
+                  Download
+                </button>
+              )}
+            </Middle>
+          )}
+        </div>
       </div>
       {writing ? (
         <WriteFoot
@@ -512,8 +516,7 @@ function Picture({
   const body = useRef<HTMLDivElement>(null)
   const pickTab = (next: PictureTab) => {
     if (next === tab) return
-    const dir: 1 | -1 = next === "others" ? 1 : -1
-    swapTabs(() => setTab(next), dir, body.current)
+    swapTabsAcross(PICTURE_TABS, tab, next, () => setTab(next), body.current)
   }
   const [zoomed, setZoomed] = useState<string>()
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
@@ -644,7 +647,7 @@ function NoteBody({
   const body = useRef<HTMLDivElement>(null)
   const pickTab = (next: NoteTab) => {
     if (!onTab || next === tab) return
-    swapTabs(() => onTab(next), next === "write" ? 1 : -1, body.current)
+    swapTabsAcross(NOTE_TABS, tab, next, () => onTab(next), body.current)
   }
   const read =
     words.length > NOTE_DRAWN_MAX ? (

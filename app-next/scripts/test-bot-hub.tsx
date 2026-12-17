@@ -9,7 +9,7 @@ import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
-import { hubBot } from "@/lib/hub-bots"
+import { hubBot, visitBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
 import { DeviceProvider } from "@/components/responsive"
@@ -19,7 +19,16 @@ import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, leave, mount, settle, until } from "./component-kit"
+import {
+  absent,
+  click,
+  find,
+  installViewTransitions,
+  leave,
+  mount,
+  settle,
+  until,
+} from "./component-kit"
 
 /** Opens Roster the way a keyboard does: the menu key on the face, which a long press matches. */
 async function openRoster(face: Element | null) {
@@ -265,22 +274,8 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
 test("a nav destination fades through and a drill-down keeps its slide", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
-  const doc = document as unknown as {
-    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
-  }
   const root = document.documentElement
-  const wasStart = doc.startViewTransition
-  const ends: (() => void)[] = []
-  let started = 0
-  doc.startViewTransition = (update) => {
-    started += 1
-    void update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const endAll = async () => {
-    for (const end of ends.splice(0)) end()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
+  const vt = installViewTransitions()
   try {
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/threads"]}>
@@ -297,9 +292,9 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
       },
     )
-    await endAll()
+    await vt.endAll()
     delete root.dataset.page
-    const before = started
+    const before = vt.started
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/chat"]}>
         <Routes>
@@ -316,12 +311,11 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         ]
         await click(tiles[0])
         assert.equal(root.dataset.page, undefined, "the drawer path leaves the flag alone")
-        assert.equal(started, before, "the drawer path starts no transition")
+        assert.equal(vt.started, before, "the drawer path starts no transition")
       },
     )
   } finally {
-    if (wasStart === undefined) delete doc.startViewTransition
-    else doc.startViewTransition = wasStart
+    vt.restore()
     delete root.dataset.page
     root.style.removeProperty("--page-dir")
     await db.conversations.clear()
@@ -330,24 +324,12 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
 })
 
 test("tabs and the bot switch slide in unison", async () => {
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
-  const doc = document as unknown as {
-    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
-  }
+  await db.profiles.bulkPut([profile("ta", "Hermes", 1), profile("tb", "Scout", 2)])
   const root = document.documentElement
-  const wasStart = doc.startViewTransition
-  const ends: (() => void)[] = []
-  doc.startViewTransition = (update) => {
-    void update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const endAll = async () => {
-    for (const end of ends.splice(0)) end()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
+  const vt = installViewTransitions()
   try {
     await mount(
-      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <MemoryRouter initialEntries={["/bot/ta/profile"]}>
         <Routes>
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         </Routes>
@@ -362,13 +344,22 @@ test("tabs and the bot switch slide in unison", async () => {
         await click(upcoming ?? null)
         assert.equal(root.dataset.swap, "tabs", "a profile tab slides the body laterally")
         assert.equal(root.style.getPropertyValue("--swap-dir"), "1", "in the tab order's direction")
-        await endAll()
+        const named = document.querySelector(".m-tab")
+        assert.ok(named, "the tab body carries the swap name")
+        if (!named) return
+        assert.ok(
+          named.closest("main") && named.classList.contains("flex-col"),
+          "the named element is the profile tab body inside the page",
+        )
+        assert.ok(!named.closest('[role="tablist"]'), "not the tab pill itself")
+        await vt.endAll()
         assert.equal(root.dataset.swap, undefined, "the swap flag resets when the transition ends")
+        assert.equal(document.querySelector(".m-tab"), null, "and the body name is removed")
       },
     )
 
     await mount(
-      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <MemoryRouter initialEntries={["/bot/ta/chat"]}>
         <Routes>
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         </Routes>
@@ -376,31 +367,131 @@ test("tabs and the bot switch slide in unison", async () => {
       async () => {
         await settle()
         await openRoster(find('[aria-label^="Hermes,"]'))
-        await click(find('[data-bot-id="p2"]'))
+        await click(find('[data-bot-id="tb"]'))
         assert.equal(root.dataset.swap, "bot", "a bot switch slides the list and page laterally")
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
           "1",
           "from the bot's position in the list",
         )
-        await endAll()
+        await vt.endAll()
         assert.equal(root.dataset.swap, undefined, "the bot swap flag resets when it ends")
         await settle()
         await openRoster(find('[aria-label^="Scout,"]'))
-        await click(find('[data-bot-id="p1"]'))
+        await click(find('[data-bot-id="ta"]'))
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
           "-1",
           "back up the list slides the other way",
         )
-        await endAll()
+        await vt.endAll()
       },
     )
   } finally {
-    if (wasStart === undefined) delete doc.startViewTransition
-    else doc.startViewTransition = wasStart
+    vt.restore()
     delete root.dataset.swap
     root.style.removeProperty("--swap-dir")
+    await db.profiles.clear()
+  }
+})
+
+test("bot direction and Alt+1 follow Roster's order, not created-at or name order", async () => {
+  await db.profiles.bulkPut([
+    profile("a", "Ant", 1),
+    profile("c", "Cat", 2),
+    profile("b", "Bee", 3),
+    profile("d", "Dog", 4),
+  ])
+  visitBot("d")
+  visitBot("b")
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/b/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await openRoster(find('[aria-label^="Bee,"]'))
+        const rows = [...document.querySelectorAll("[data-bot-id]")].map((el) =>
+          el.getAttribute("data-bot-id"),
+        )
+        assert.deepEqual(
+          rows,
+          ["d", "a", "c"],
+          "Roster lists the recent bot first, then the rest by name",
+        )
+        await click(find('[data-bot-id="d"]'))
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "-1",
+          "the switch follows Roster's order rather than created-at or name order",
+        )
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
+    await db.profiles.clear()
+  }
+})
+
+test("Alt+1 opens the first bot in Roster's order", async () => {
+  await db.profiles.bulkPut([
+    profile("a", "Ant", 1),
+    profile("c", "Cat", 2),
+    profile("b", "Bee", 3),
+    profile("d", "Dog", 4),
+  ])
+  visitBot("d")
+  visitBot("b")
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({
+      width: 1400,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1400,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/b/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await act(async () => {
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "1",
+              code: "Digit1",
+              altKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          )
+        })
+        await settle()
+        assert.ok(
+          find('textarea[aria-label="Message Dog"]'),
+          "Alt+1 opens Dog, first in Roster's recent-first order",
+        )
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
     await db.profiles.clear()
   }
 })
@@ -442,20 +533,8 @@ test("a canvas card morphs into the canvas", async () => {
       )
     return new Promise(() => undefined)
   }) as typeof fetch
-  const doc = document as unknown as {
-    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
-  }
   const root = document.documentElement
-  const wasStart = doc.startViewTransition
-  const ends: (() => void)[] = []
-  doc.startViewTransition = (update) => {
-    void update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const endAll = async () => {
-    for (const end of ends.splice(0)) end()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
+  const vt = installViewTransitions()
   try {
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/canvas"]}>
@@ -483,14 +562,13 @@ test("a canvas card morphs into the canvas", async () => {
           detail?.classList.contains("m-morph"),
           "the detail header carries the shared class",
         )
-        await endAll()
+        await vt.endAll()
         await click(find('button[aria-label="Back to Canvas"]'))
         assert.equal(root.dataset.page, "back", "Back keeps the backward slide")
       },
     )
   } finally {
-    if (wasStart === undefined) delete doc.startViewTransition
-    else doc.startViewTransition = wasStart
+    vt.restore()
     delete root.dataset.page
     root.style.removeProperty("--page-dir")
     globalThis.fetch = realFetch

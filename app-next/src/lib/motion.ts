@@ -5,7 +5,7 @@
  * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
  * "Things that come and go".
  */
-import { createContext, useContext } from "react"
+import { createContext, useContext, type MouseEvent } from "react"
 import { flushSync } from "react-dom"
 
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
@@ -47,8 +47,8 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
   })
 }
 
-/** The M3 pattern a page change runs: top fades through, forward and back slide. */
-export type PagePattern = "top" | "forward" | "back" | "lateral" | "morph"
+/** The M3 pattern a page change runs: top fades through, forward and back slide, morph grows a card. */
+export type PagePattern = "top" | "forward" | "back" | "morph"
 
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
 let paging = 0
@@ -74,14 +74,6 @@ export function changePage(
 }
 
 /**
- * Changes the page with the slide: forwards (1) or back (-1). Where the browser can't, the page
- * just changes.
- */
-export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
-  changePage(change, dir < 0 ? "back" : "forward", dir)
-}
-
-/**
  * Leaves the shared card name on the tapped card only, so a list's other cards don't cancel the
  * morph. Called as a card opens, before the view transition takes its snapshots.
  */
@@ -90,6 +82,14 @@ export function markMorphCard(el: Element) {
   for (const one of scope.querySelectorAll(".m-morph"))
     if (one !== el) one.classList.remove("m-morph")
   el.classList.add("m-morph")
+}
+
+/** A card's click: names its morph root and opens it. */
+export function morphOnClick(onOpen?: () => void) {
+  return (event: MouseEvent<HTMLElement>) => {
+    markMorphCard(event.currentTarget.closest(".m-morph") ?? event.currentTarget)
+    onOpen?.()
+  }
 }
 
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
@@ -131,6 +131,18 @@ export function swapTabs(
   body?: HTMLElement | null,
 ) {
   swap(change, "tabs", dir, body)
+}
+
+/** Switches tabs laterally in the direction from one tab to another in their shared order. */
+export function swapTabsAcross<T extends string>(
+  order: readonly T[],
+  from: T,
+  to: T,
+  change: () => void | Promise<void>,
+  body?: HTMLElement | null,
+) {
+  const dir: 1 | -1 = order.indexOf(to) > order.indexOf(from) ? 1 : -1
+  swapTabs(change, dir, body)
 }
 
 /**

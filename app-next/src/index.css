@@ -630,13 +630,14 @@
 }
 
 /*
- * Things that come and go: a sheet rises from the bottom edge (a wide screen's card fades in place,
- * an anchored menu expands from its anchor edge), the phone's menu slides in from the left, Roster
- * grows out of the face with its rows 24ms apart, and a page slides in as the one before it slides
- * out. Entering uses the M3 medium2 token with the emphasized decelerate curve; leaving uses short4
- * with emphasized accelerate, and the closing state is `data-closing` on the layer, held for
- * `--dur-short4` (`EXIT_MS` in `src/components/presence.tsx`) before it goes. Reduced motion keeps
- * a short standard fade.
+ * Things that come and go: a sheet rises from the bottom edge, the phone's menu slides in from the
+ * left, Roster grows out of the face with its rows 24ms apart, and a page slides in as the one
+ * before it slides out. Sheets, scrims, drawers, panels and the Roster enter on `--dur-medium2`
+ * with the emphasized decelerate curve and leave on `--dur-short4` with emphasized accelerate; a
+ * wide card enters on `--dur-short4` and leaves on `--dur-short3`, and an anchored menu expands
+ * from its anchor edge on those same short tokens. The closing state is `data-closing` on the
+ * layer, held for `--dur-short4` (`EXIT_MS` in `src/lib/motion.ts`) before it goes. Reduced motion
+ * keeps a short standard fade.
  */
 :root {
   --dur-short2: 100ms;
@@ -839,10 +840,12 @@
     opacity: 0;
   }
 }
-:root[data-page="top"]::view-transition-old(hub-page) {
+:root[data-page="top"]::view-transition-old(hub-page),
+:root[data-page="morph"]::view-transition-old(hub-page) {
   animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
-:root[data-page="top"]::view-transition-new(hub-page) {
+:root[data-page="top"]::view-transition-new(hub-page),
+:root[data-page="morph"]::view-transition-new(hub-page) {
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
     both;
 }
@@ -851,13 +854,6 @@
  * it, and the rest of the page fades out quickly before the new page fades in. */
 :root[data-page="morph"] .m-morph {
   view-transition-name: hub-morph;
-}
-:root[data-page="morph"]::view-transition-old(hub-page) {
-  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
-}
-:root[data-page="morph"]::view-transition-new(hub-page) {
-  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
-    both;
 }
 :root[data-page="morph"]::view-transition-group(hub-morph) {
   animation-duration: var(--dur-long2);
@@ -899,6 +895,13 @@
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
   animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
+ * stale page direction. */
+:root[data-swap="tabs"]::view-transition-group(hub-page),
+:root[data-swap="tabs"]::view-transition-old(hub-page),
+:root[data-swap="tabs"]::view-transition-new(hub-page) {
+  animation: none;
 }
 /* Switching bots on a wide screen: the sidebar's list and the page slide out and in in unison,
  * with no fade. The list is named only while a bot switch runs, so a page slide never captures it. */
@@ -956,13 +959,15 @@
     animation-delay: 0ms !important;
   }
   [data-closing] .m-scrim,
+  [data-closing].m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
   [data-closing] .m-menu,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,
   [data-closing].m-panel,
-  [data-closing] .m-roster {
+  [data-closing] .m-roster,
+  [data-closing].m-roster {
     animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
   }
   ::view-transition-group(*) {

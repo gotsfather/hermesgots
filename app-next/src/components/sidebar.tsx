@@ -16,7 +16,7 @@ import {
 import { useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
-import { swapTabs } from "@/lib/motion"
+import { swapTabsAcross } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -179,7 +179,7 @@ export function ViewSwitch({
 }) {
   const pick = (next: "today" | "all") => {
     if (next === view) return
-    swapTabs(() => onView?.(next), next === "all" ? 1 : -1, body?.current)
+    swapTabsAcross(["today", "all"], view, next, () => onView?.(next), body?.current)
   }
   return (
     <div

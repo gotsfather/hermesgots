@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { slidePage, swapBot } from "@/lib/motion"
+import { changePage, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its slide", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -44,7 +44,7 @@ test("reduced motion fades a page briefly", () => {
   }
   ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
   try {
-    slidePage(() => undefined, -1)
+    changePage(() => undefined, "back", -1)
     assert.equal(started, 1, "reduced motion still starts a view transition for the CSS fade")
     assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "the page keeps its direction")
   } finally {
@@ -120,4 +120,39 @@ test("Roster expands from the face and keeps its 200ms stagger", () => {
     /animation:\s*m-shrink\s+var\(--dur-short4\)\s+var\(--ease-emphasized-accelerate\)/,
     "Roster leaves on the M3 exit duration and accelerate ease",
   )
+})
+
+test("a tab swap leaves the always-named page still", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
+  assert.notEqual(start, -1, "the tabs swap suppresses hub-page")
+  const rule = css.slice(start, css.indexOf("}", start) + 1)
+  for (const part of ["group", "old", "new"])
+    assert.ok(
+      rule.includes(`:root[data-swap="tabs"]::view-transition-${part}(hub-page)`),
+      `the ${part} hub-page snapshot is still during a tab swap`,
+    )
+  assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
+})
+
+test("reduced motion fades a closing scrim or Roster on the same element", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const blocks: string[] = []
+  let at = 0
+  while ((at = css.indexOf("@media (prefers-reduced-motion: reduce) {", at)) !== -1) {
+    let depth = 0
+    for (let i = css.indexOf("{", at); i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1
+      else if (css[i] === "}" && --depth === 0) {
+        blocks.push(css.slice(at, i + 1))
+        at = i + 1
+        break
+      }
+    }
+  }
+  const closing = blocks.find((block) => block.includes("[data-closing] .m-scrim"))
+  assert.ok(closing, "there is a reduced-motion closing block")
+  if (!closing) return
+  assert.ok(closing.includes("[data-closing].m-scrim"), "a closing scrim fades out on itself")
+  assert.ok(closing.includes("[data-closing].m-roster"), "a closing Roster fades out on itself")
 })

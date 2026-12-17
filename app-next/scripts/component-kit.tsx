@@ -54,6 +54,35 @@ export async function until(ok: () => boolean, words: string) {
   assert.ok(ok(), words)
 }
 
+/** Records view transitions and lets a test settle or fail them, restoring the browser's own. */
+export function installViewTransitions() {
+  const doc = document as unknown as {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  const was = doc.startViewTransition
+  const ends: (() => void)[] = []
+  let started = 0
+  doc.startViewTransition = (update) => {
+    started += 1
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  return {
+    get started() {
+      return started
+    },
+    /** Ends every transition still running, as the browser would when its animation finishes. */
+    async endAll() {
+      for (const end of ends.splice(0)) end()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    },
+    restore() {
+      if (was === undefined) delete doc.startViewTransition
+      else doc.startViewTransition = was
+    },
+  }
+}
+
 /** A finger going down on a control, as a touch device sends it: what a held press starts from. */
 export async function pressDown(element: Element | null | undefined) {
   assert.ok(element, "the control is on screen")
