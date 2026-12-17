@@ -275,6 +275,9 @@ export function DictationEntrySheet({
 }) {
   const { heard, tidied } = textsOf(item.row)
   const cleanup = tidiedLine(item.row)
+  const meta = [item.bot.name, wordsLabel(item.row.words), spokenLabel(item.row.ms)]
+    .filter(Boolean)
+    .join(" · ")
   const time = clockOf(item.row.at)
   const [copied, setCopied] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -309,32 +312,46 @@ export function DictationEntrySheet({
         <p className="px-1 text-lg font-semibold">{time}</p>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
           {heard && (
-            <p className="text-base whitespace-pre-wrap" data-dictation-heard>
-              <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
-                Transcribed
-              </span>
-              {heard}
-            </p>
+            <>
+              <p className="text-base whitespace-pre-wrap" data-dictation-heard>
+                <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
+                  Transcribed
+                </span>
+                {heard}
+              </p>
+              <p className="text-sm text-muted-foreground" data-dictation-meta>
+                {meta}
+              </p>
+            </>
           )}
           {tidied && (
-            <p className="text-base whitespace-pre-wrap" data-dictation-text>
-              {heard && (
-                <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
-                  Cleaned up
-                </span>
+            <>
+              <p className="text-base whitespace-pre-wrap" data-dictation-text>
+                {heard && (
+                  <span className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
+                    Cleaned up
+                  </span>
+                )}
+                {tidied}
+              </p>
+              {cleanup && (
+                <p className="text-sm text-muted-foreground" data-dictation-tidied>
+                  {cleanup}
+                </p>
               )}
-              {tidied}
-            </p>
+            </>
           )}
-          <p className="text-sm text-muted-foreground">
-            {[item.bot.name, wordsLabel(item.row.words), spokenLabel(item.row.ms)]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {cleanup && (
-            <p className="text-sm text-muted-foreground" data-dictation-tidied>
-              {cleanup}
-            </p>
+          {!heard && (
+            <>
+              <p className="text-sm text-muted-foreground" data-dictation-meta>
+                {meta}
+              </p>
+              {cleanup && (
+                <p className="text-sm text-muted-foreground" data-dictation-tidied>
+                  {cleanup}
+                </p>
+              )}
+            </>
           )}
           <div className="flex gap-2 pt-1">
             <Button

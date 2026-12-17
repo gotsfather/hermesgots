@@ -5,7 +5,7 @@
  * wrapper over the real card, sheet and history entry sheet, with a seeded phone's answers.
  */
 import { ArrowLeftIcon } from "lucide-react"
-import { useRef, useState } from "react"
+import { useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
 import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
@@ -156,7 +156,6 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const [picking, setPicking] = useState(start === "pick")
   const [bot, setBot] = useState(seed.bot)
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
-  const historyRef = useRef<HTMLDivElement>(null)
   const groups = byDay(
     HISTORY.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
     NOW,
@@ -192,11 +191,8 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             }}
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
-            onOpenHistory={() =>
-              historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-            }
           />
-          <div ref={historyRef} className="mt-5 flex scroll-mt-4 flex-col gap-5">
+          <div className="mt-5 flex flex-col gap-5">
             {groups.map((group) => (
               <section key={group.key} className="flex flex-col gap-1.5">
                 <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">

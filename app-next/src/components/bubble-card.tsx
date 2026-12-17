@@ -1,14 +1,13 @@
 /**
  * Settings › Dictation's Bubble card, as the Bubble board draws it: the bot's coin over its name
  * and switch, the three Android grants while it is off, one step of the setup at a time while it is
- * being turned on, and the Bot and History rows once it runs. Presentational: the screen wires the
- * phone and this draws what it says.
+ * being turned on, and the Bot row once it runs. Presentational: the screen wires the phone and
+ * this draws what it says.
  */
 import {
   AppWindowIcon,
   CheckIcon,
   ChevronRightIcon,
-  HistoryIcon,
   KeyboardIcon,
   MicIcon,
   type LucideIcon,
@@ -48,7 +47,6 @@ export interface BubbleCardProps {
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
-  onOpenHistory: () => void
 }
 
 const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
@@ -62,7 +60,6 @@ export function BubbleCard({
   onGrant,
   onNotNow,
   onPickBot,
-  onOpenHistory,
 }: BubbleCardProps) {
   const on = state.enabled
   const lit = on || asking !== null
@@ -195,25 +192,6 @@ export function BubbleCard({
               <span className="text-[13px] text-muted-foreground">Hears your recordings</span>
             </span>
             <span className="text-[15px] text-muted-foreground">{bot.name}</span>
-            <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            className="flex min-h-[60px] items-center gap-3 border-0 border-t border-border bg-transparent p-0 text-left"
-          >
-            <span
-              aria-hidden
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"
-            >
-              <HistoryIcon className="size-[18px]" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-[15px]">History</span>
-              <span className="text-[13px] text-muted-foreground">
-                Recordings from Gots and other apps
-              </span>
-            </span>
             <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
           </button>
           <span className="border-t border-border pt-2.5 text-[13px] leading-[1.45] text-muted-foreground">

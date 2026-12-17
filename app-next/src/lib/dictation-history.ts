@@ -88,20 +88,16 @@ const LEVEL_NAMES: Record<string, string> = {
 }
 
 /**
- * What tidied a take, in the app's words: the level, whether the cleanup changed anything, and who
- * heard it. A None take reads as not tidied rather than as tidied and found nothing to change.
+ * What tidied a take, under its cleaned-up words: the level it ran at and the provider/model that
+ * heard and tidied it. The host keeps no per-take cleanup clock yet, so no duration is drawn.
  */
 export function tidiedLine(
-  row: Pick<HostDictation, "level" | "cleaned" | "provider" | "model">,
+  row: Pick<HostDictation, "level" | "provider" | "model">,
 ): string | null {
   const level = row.level && LEVEL_NAMES[row.level] ? row.level : undefined
   const parts: string[] = []
-  if (level === "none") parts.push("Not tidied")
-  else if (level) {
-    parts.push(`Cleaned up at ${LEVEL_NAMES[level]}`)
-    parts.push(row.cleaned ? "changed the words" : "found nothing to change")
-  }
-  const who = [row.provider, row.model].filter(Boolean).join(" · ")
+  if (level) parts.push(`${LEVEL_NAMES[level]} cleanup`)
+  const who = [row.provider, row.model].filter(Boolean).join("/")
   if (who) parts.push(who)
   return parts.length ? parts.join(" · ") : null
 }

@@ -27,7 +27,7 @@ unlike its line here fails the tests.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 3 of 3”, what the grant is for, and Open beside Not now.
 - **On** · `on` · Works today
-  The ready coin, the Bot row (“Hears your recordings”), the History row and the line that it works with Gots closed.
+  The ready coin, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 
@@ -39,17 +39,16 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open). Not now leaves the Bubble off.
-- On shows the Bot row (a 32 px coin, “Bot”, “Hears your recordings”, the bot's name), the History
-  row (“Recordings from Gots and other apps”) and the line: “Works with Gots closed. To turn it off,
-  drag it to the bottom or use the notification.”
-- History is not a page of its own: it sits below the Bubble card on the Dictation page, the History
-  row scrolling to it. Rows are grouped under Today, Yesterday, then the day and month (“Dec 15”),
-  each row the first two lines of the words over “<bot> · <N> words”. 25 rows load at a time; the
-  next 25 load when the bottom scrolls into view.
-- A row opens its sheet: the time as its title, **Transcribed** for the words as heard and
-  **Cleaned up** for the words that landed when they differ, the bot, word count and spoken length,
-  the cleanup line (“Cleaned up at Medium · changed the words · provider · model”), then Delete and
-  Copy. Delete asks “Delete this dictation?” first.
+- On shows the Bot row (a 32 px coin, “Bot”, “Hears your recordings”, the bot's name) and the line:
+  “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
+- History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
+  grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
+  the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
+  scrolls into view.
+- A row opens its sheet: the time as its title; **Transcribed** for the words as heard with the bot,
+  word count and spoken length underneath; **Cleaned up** for the words that landed when they differ,
+  with the cleanup line (“Medium cleanup · provider/model”) underneath; then Delete and Copy.
+  Delete asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.

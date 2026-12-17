@@ -91,17 +91,15 @@ test("a take draws the words heard, the words tidied, or both when they differ",
   assert.deepEqual(textsOf({ text: "Hello there" }), { tidied: "Hello there" })
 })
 
-test("what tidied a take names the level, whether it changed anything, and who heard it", () => {
+test("what tidied a take names the level and the provider/model under the cleaned-up words", () => {
   assert.equal(tidiedLine({}), null)
-  assert.equal(tidiedLine({ level: "none", provider: "groq" }), "Not tidied · groq")
+  assert.equal(tidiedLine({ level: "none", provider: "groq" }), "None cleanup · groq")
   assert.equal(
-    tidiedLine({ level: "medium", cleaned: true, provider: "groq", model: "whisper-large-v3" }),
-    "Cleaned up at Medium · changed the words · groq · whisper-large-v3",
+    tidiedLine({ level: "medium", provider: "groq", model: "whisper-large-v3" }),
+    "Medium cleanup · groq/whisper-large-v3",
   )
-  assert.equal(
-    tidiedLine({ level: "light", cleaned: false }),
-    "Cleaned up at Light · found nothing to change",
-  )
+  assert.equal(tidiedLine({ level: "light" }), "Light cleanup")
+  assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
 })
 
 test("the small words a row and its sheet use", () => {

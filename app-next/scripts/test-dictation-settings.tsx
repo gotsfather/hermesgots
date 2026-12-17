@@ -142,7 +142,12 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
       () => Boolean(document.body.textContent?.includes("Hears your recordings")),
       "the card draws its on rows",
     )
-    assert.match(document.body.textContent ?? "", /Recordings from Gots and other apps/)
+    assert.match(document.body.textContent ?? "", /Hears your recordings/)
+    assert.equal(
+      document.body.textContent?.includes("Recordings from Gots and other apps"),
+      false,
+      "History lives below the card, not in it",
+    )
     assert.match(
       document.body.textContent ?? "",
       /Works with Gots closed\. To turn it off, drag it to the bottom or use the notification\./,
@@ -225,38 +230,35 @@ test("Not now leaves the Bubble off and the grants list back", async () => {
   })
 })
 
-test("turning off keeps each grant Allowed, and its row opens History", async () => {
+test("turning off keeps each grant Allowed, and the card has no History row", async () => {
   const fake = fakeBridge({
     enabled: true,
     microphone: true,
     overlay: true,
     accessibility: true,
   })
-  let histories = 0
   await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
-  await mount(
-    <BubbleSettings bridge={fake.bridge} onOpenHistory={() => (histories += 1)} />,
-    async () => {
-      await until(
-        () => Boolean(document.body.textContent?.includes("Hears your recordings")),
-        "the on card draws",
-      )
-      await click(
-        [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("History")),
-      )
-      assert.equal(histories, 1)
-      await click(switchOf())
-      await until(
-        () => document.body.textContent?.includes("Android needs 3 permissions") === true,
-        "the off card draws",
-      )
-      assert.deepEqual(fake.calls, ["disable"])
-      const allowed = [...document.querySelectorAll(".min-h-12")].map((row) =>
-        row.textContent?.includes("Allowed"),
-      )
-      assert.deepEqual(allowed, [true, true, true], "grants stay Allowed after turning off")
-    },
-  )
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(
+      () => Boolean(document.body.textContent?.includes("Hears your recordings")),
+      "the on card draws",
+    )
+    assert.equal(
+      document.body.textContent?.includes("Recordings from Gots and other apps"),
+      false,
+      "History lives below the card, not in it",
+    )
+    await click(switchOf())
+    await until(
+      () => document.body.textContent?.includes("Android needs 3 permissions") === true,
+      "the off card draws",
+    )
+    assert.deepEqual(fake.calls, ["disable"])
+    const allowed = [...document.querySelectorAll(".min-h-12")].map((row) =>
+      row.textContent?.includes("Allowed"),
+    )
+    assert.deepEqual(allowed, [true, true, true], "grants stay Allowed after turning off")
+  })
 })
 
 test("the bot sheet groups by host, shows each bot's speech line, and picks this phone's bot", async () => {
@@ -474,15 +476,20 @@ test("a history row opens its sheet with its words, Copy and Delete", async () =
     await click(document.querySelector("[data-dictation='d1']"))
     const sheet = document.querySelector('[role="dialog"]')
     assert.ok(sheet, "the entry sheet opens")
-    assert.match(sheet.textContent ?? "", /Transcribed/)
-    assert.match(sheet.textContent ?? "", /Cleaned up/)
-    assert.match(sheet.textContent ?? "", /hello, there/)
-    assert.match(sheet.textContent ?? "", /Hello there\./)
-    assert.match(
-      sheet.textContent ?? "",
-      /Cleaned up at Medium · changed the words · groq · whisper-large-v3/,
+    const words = sheet.textContent ?? ""
+    assert.ok(words.indexOf("Transcribed") >= 0)
+    assert.ok(
+      words.indexOf("Transcribed") < words.indexOf("Hermes · 2 words · 4.2s spoken"),
+      "the bot, words and spoken length sit under Transcribed",
     )
-    assert.match(sheet.textContent ?? "", /Hermes · 2 words · 4\.2s spoken/)
+    assert.ok(
+      words.indexOf("Hermes · 2 words · 4.2s spoken") < words.indexOf("Cleaned up"),
+      "Cleaned up follows them",
+    )
+    assert.ok(words.indexOf("Cleaned up") < words.indexOf("Medium cleanup · groq/whisper-large-v3"))
+    assert.match(words, /hello, there/)
+    assert.match(words, /Hello there\./)
+    assert.equal(words.includes("changed the words"), false)
     const copy = [...sheet.querySelectorAll("button")].find((one) =>
       one.textContent?.includes("Copy"),
     )

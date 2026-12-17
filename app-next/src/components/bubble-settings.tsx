@@ -65,30 +65,16 @@ function pickHosts(bots: Profile[], lines: Record<string, string>): BubblePickHo
 }
 
 export function DictationSection({ bridge = liveBubbleBridge }: { bridge?: BubbleBridge } = {}) {
-  const history = useRef<HTMLDivElement>(null)
   if (!bridge.available()) return null
   return (
     <div className="flex flex-col gap-5">
-      <BubbleSettings
-        bridge={bridge}
-        onOpenHistory={() =>
-          history.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-        }
-      />
-      <div ref={history} className="scroll-mt-4">
-        <DictationHistory />
-      </div>
+      <BubbleSettings bridge={bridge} />
+      <DictationHistory />
     </div>
   )
 }
 
-export function BubbleSettings({
-  bridge = liveBubbleBridge,
-  onOpenHistory,
-}: {
-  bridge?: BubbleBridge
-  onOpenHistory?: () => void
-}) {
+export function BubbleSettings({ bridge = liveBubbleBridge }: { bridge?: BubbleBridge }) {
   const [state, setState] = useState<BubbleState>()
   const [asking, setAsking] = useState<BubbleGrant | null>(null)
   const [waiting, setWaiting] = useState<BubbleGrant | null>(null)
@@ -242,7 +228,6 @@ export function BubbleSettings({
           tell("Bubble stays off")
         }}
         onPickBot={() => setPicking(true)}
-        onOpenHistory={() => onOpenHistory?.()}
       />
       <Presence>
         {picking && (
