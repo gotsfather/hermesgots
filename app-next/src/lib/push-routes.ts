@@ -4,6 +4,7 @@
  * bot's ntfy target. Every call goes over the bot's own key.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import type { Face } from "@/lib/face"
 import { siteUrl } from "@/lib/native"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 import type { NtfyState } from "@/lib/push-transport"
@@ -43,10 +44,13 @@ export function unregisterPush(host: HostConnection, endpoint: string) {
   return write(host, "/push/remove", { endpoint })
 }
 
-/** Mutes the bot's pushes, clears the old app's character, and names this app's site for its Face mark. */
-export function setPushMuted(host: HostConnection, muted: boolean) {
+/**
+ * Mutes the bot's pushes, clears the old app's character, and names this app's site and the bot's
+ * coin face so notifications wear that face.
+ */
+export function setPushMuted(host: HostConnection, muted: boolean, face: Face) {
   const site = siteUrl()
-  return write(host, "/push/mute", { muted, bot: null, ...(site ? { site } : {}) })
+  return write(host, "/push/mute", { muted, bot: null, ...(site ? { site } : {}), face })
 }
 
 /**

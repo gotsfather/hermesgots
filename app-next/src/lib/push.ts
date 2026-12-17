@@ -8,6 +8,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { callFunction, failure, functionUrl } from "@/lib/account"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
+import { faceOf } from "@/lib/face"
 import { onAppLink } from "@/lib/native"
 import { keyMoves } from "@/lib/notice-keys"
 import { noteArrivals, readTrayPresses } from "@/lib/notice-news"
@@ -1235,7 +1236,7 @@ export function useNtfyTargets() {
 /**
  * Muting a bot or a chat is for every device, so the plugin that sends the pushes holds it: a chat's
  * `muted` travels with its chat list, and a bot's is told to its plugin here. The write also clears
- * any bot character an older build stored, since this app's notifications wear its Face mark.
+ * any bot character an older build stored and sends the bot's coin face, so notifications wear it.
  */
 
 /** What each server was last told, by its address and key. */
@@ -1246,10 +1247,11 @@ async function syncMutes() {
     if (!bot.apiKey || !bot.baseUrl.trim()) continue
     const id = connectionKey(bot)
     const muted = Boolean(bot.muted)
-    const told = `${muted}`
+    const face = faceOf(bot.face, bot.id)
+    const told = `${muted}:${JSON.stringify(face)}`
     if (toldMuted.get(id) === told) continue
     try {
-      await setPushMuted(bot, muted)
+      await setPushMuted(bot, muted, face)
       toldMuted.set(id, told)
     } catch {
       // No plugin, or the server is away: asked again on the next change.
@@ -1264,7 +1266,9 @@ function startMutes() {
     timer = window.setTimeout(() => void syncMutes(), 1000)
   }
   liveQuery(async () =>
-    (await listProfiles()).map((bot) => `${bot.id}:${bot.muted}`).join(),
+    (await listProfiles())
+      .map((bot) => `${bot.id}:${bot.muted}:${JSON.stringify(faceOf(bot.face, bot.id))}`)
+      .join(),
   ).subscribe(soon)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") soon()
