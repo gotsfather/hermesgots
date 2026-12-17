@@ -273,8 +273,8 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <>
           {calls.wrap(<ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />)}
           {busy && seed.word && (
-            <div className="mx-auto mt-4 max-w-[672px]">
-              <StatusLine bot={bot} word={seed.word} />
+            <div className="mx-auto mt-8 max-w-[672px]">
+              <StatusLine look={seed.look ?? { state: "working" }} word={seed.word} />
             </div>
           )}
         </>
