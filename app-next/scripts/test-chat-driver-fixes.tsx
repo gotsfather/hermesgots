@@ -5,6 +5,7 @@ import test from "node:test"
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
+import { events as recordedEvents, recorded } from "./chat-next-fixtures.ts"
 
 const HOST = "https://h.invalid"
 
@@ -377,6 +378,61 @@ test("a stream that drops mid-run is followed again while the host still names t
   await db.profiles.clear()
 })
 
+test("a dropped stream resumes after the last event instead of replaying the turn", async () => {
+  await seedOpenChat()
+  const rows = recorded("multi-reader.transcript.json").data.slice(0, 9)
+  const evs = recordedEvents<any>("multi-reader.events.sse").slice(0, 11)
+  const seen: string[] = []
+  let streams = 0
+  let fail: (() => void) | undefined
+  const frame = (one: object) => new TextEncoder().encode(`data: ${JSON.stringify(one)}\n\n`)
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/runs/live"))
+      return json({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.includes("/v1/runs/r1/events")) {
+      seen.push(url)
+      streams += 1
+      const since = Number(new URL(url).searchParams.get("last_seq") ?? -1)
+      const replay = evs.filter((one: any) => one.seq > since)
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const one of streams === 1 ? replay.slice(0, 4) : replay)
+              controller.enqueue(frame(one))
+            if (streams === 1) fail = () => controller.error(new TypeError("network error"))
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    }
+    if (url.includes("/v1/runs/r1")) return json({ status: "running" })
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" }, "c1")
+  await driver.open()
+  for (let i = 0; i < 60 && streams === 0; i++) await wait()
+  await wait()
+  fail?.()
+  for (let i = 0; i < 60 && streams < 2; i++) await wait()
+  await wait()
+  assert.equal(streams, 2, "the dropped stream is reopened")
+  assert.match(seen[1]!, /[?&]last_seq=3(?:&|$)/, "the reopened stream resumes after seq 3")
+  const turns = driver.get().turns
+  assert.equal(turns.length, 1, "the turn is drawn once")
+  const tools = turns[0]!.parts.filter((part: any) => part.kind === "tools") as any[]
+  assert.equal(
+    tools.reduce((total, part) => total + part.calls.length, 0),
+    4,
+    "the four calls are not drawn twice",
+  )
+  assert.ok(JSON.stringify(turns).includes("All four commands ran successfully"))
+  driver.close()
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a stream that drops while the host names no run ends the follow", async () => {
   await seedOpenChat()
   let streams = 0
@@ -421,6 +477,7 @@ test("a stream that drops while the host names no run ends the follow", async ()
 
 test("waking the app reopens the stream the chat was following", async () => {
   await seedOpenChat()
+  const seen: string[] = []
   let streams = 0
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -428,11 +485,22 @@ test("waking the app reopens the stream the chat was following", async () => {
       return json({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
     if (url.includes("/messages?"))
       return json({ data: [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }] })
-    if (url.endsWith("/v1/runs/r1/events")) {
+    if (url.includes("/v1/runs/r1/events")) {
+      seen.push(url)
       streams += 1
-      return new Response(new ReadableStream({ start() {} }), {
-        headers: { "Content-Type": "text/event-stream" },
-      })
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            if (streams === 1)
+              controller.enqueue(
+                new TextEncoder().encode(
+                  `data: ${JSON.stringify({ event: "message.delta", seq: 5, delta: "One" })}\n\n`,
+                ),
+              )
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
     }
     if (url.endsWith("/v1/runs/r1")) return json({ status: "running" })
     return json({}, 404)
@@ -457,6 +525,7 @@ test("waking the app reopens the stream the chat was following", async () => {
     visibility("visible")
     for (let i = 0; i < 60 && streams < 2; i++) await wait()
     assert.equal(streams, 2, "the stream is reopened after the wake")
+    assert.match(seen[1]!, /[?&]last_seq=5(?:&|$)/, "the stream resumes after the last event")
     assert.equal(driver.get().working, true)
   } finally {
     driver.close()

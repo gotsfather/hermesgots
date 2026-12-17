@@ -803,6 +803,8 @@ export class ChatDriver {
     if (!session) return
     const { signal } = this.alive
     let followed = run
+    /** The newest event number received in this follow, so a reopened stream resumes after it. */
+    let lastSeq: number | undefined
     this.following = followed
     this.set({})
     let reconnects = 0
@@ -818,6 +820,7 @@ export class ChatDriver {
           this.connection,
           followed,
           (event) => {
+            if (typeof event.seq === "number") lastSeq = event.seq
             if (ENDINGS.includes(event.event)) ended = true
             this.apply({ type: "run", event, at: Date.now() })
             if (event.event === "tool.completed" && writesTodos(event)) this.readTodosSoon()
@@ -829,6 +832,8 @@ export class ChatDriver {
               this.readAgentsSoon(AGENTS_SOON)
           },
           AbortSignal.any([signal, woken.signal]),
+          undefined,
+          lastSeq,
         )
         // A stream that closes with no ending event says nothing about the run: the host's run list
         // does, and a phone that slept or a tunnel that dropped holds a dead connection like this.
@@ -850,14 +855,18 @@ export class ChatDriver {
           // The host could not say: the shared poll joins the run again when it can.
           this.joined.delete(followed)
         } else if (still !== null) {
-          // The host still works a run: join it again on what is already drawn, replay its events
-          // from the start, and keep following it.
-          if (still !== followed) {
+          // The host still works a run: keep following it. The same run resumes after the last event
+          // this page saw when the host numbers them, so the work already drawn stays as it is and
+          // a long run does not replay its whole history again; a host that numbers nothing, or a
+          // run that took over, is attached again so its replay starts on the right turn.
+          const same = still === followed
+          if (!same) {
             followed = still
             this.following = followed
             this.joined.add(followed)
+            lastSeq = undefined
           }
-          this.apply({ type: "attach", run: followed })
+          if (!same || lastSeq === undefined) this.apply({ type: "attach", run: followed })
           void this.readWaiting(followed)
           if (reconnects++ < REJOIN_LIMIT) continue
           // A host whose streams keep ending at once hands the run back to the shared poll.
