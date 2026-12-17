@@ -1,5 +1,8 @@
 package dev.hermesgots
 
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -10,8 +13,9 @@ import org.json.JSONObject
 
 /**
  * The page's side of on-device transcription: which model this phone recommends and picked,
- * whether each is downloaded, and the writes that download, delete or choose one. A download runs
- * in a foreground service with an ongoing notification, progress and Cancel.
+ * whether each is downloaded, the writes that download, delete or choose one, and the one call the
+ * composer's mic makes to turn its recorded WAV into words. A download runs in a foreground service
+ * with an ongoing notification, progress and Cancel.
  */
 @CapacitorPlugin(name = "LocalStt")
 class LocalSttPlugin : Plugin() {
@@ -63,6 +67,37 @@ class LocalSttPlugin : Plugin() {
             return
         }
         call.resolve()
+    }
+
+    /**
+     * Turns one recorded piece into words on the phone: `wav` is base64 of a 16 kHz mono 16-bit WAV.
+     * The model runs off Capacitor's plugin thread, and the answer comes back on the main thread.
+     */
+    @PluginMethod
+    fun transcribe(call: PluginCall) {
+        val wav = call.getString("wav").orEmpty()
+        if (wav.isBlank()) {
+            call.reject("No audio to transcribe.")
+            return
+        }
+        LocalSttEngine.ready(context).onFailure { error ->
+            call.reject(error.message ?: "Download the transcription model first.")
+            return
+        }
+        Thread(
+            {
+                try {
+                    val bytes = Base64.decode(wav, Base64.DEFAULT)
+                    val text = LocalSttEngine.transcribeWav(context, bytes).text
+                    Handler(Looper.getMainLooper()).post { call.resolve(JSObject().put("text", text)) }
+                } catch (error: Exception) {
+                    Handler(Looper.getMainLooper()).post {
+                        call.reject(error.message ?: "Local transcription failed.", error)
+                    }
+                }
+            },
+            "gots-local-stt",
+        ).start()
     }
 
     private fun stateObject(): JSObject {

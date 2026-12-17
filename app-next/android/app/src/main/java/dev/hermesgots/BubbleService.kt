@@ -713,14 +713,15 @@ class BubbleService : Service() {
             give(current, BubbleText.HEARD_NOTHING, local = true)
             return
         }
+        // Who heard the take for its History row: the phone, with the model that ran it.
         val answer = BubbleNet.Answer(
             text = heard,
             heard = heard,
             ms = ms,
             level = null,
             cleaned = false,
-            provider = null,
-            model = null,
+            provider = "Local",
+            model = LocalSttModels.model(LocalModelStore.selected(this))?.title,
         )
         val typed = land(answer)
         forget()
