@@ -877,7 +877,7 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
         )
         await click(find('button[aria-label="Project: Gots"]'))
         await settle()
-        const sheet = find('[role="dialog"][aria-label="Start a code session"]')
+        const sheet = find('[role="dialog"][aria-label="Select Project"]')
         assert.ok(sheet, "the project picker opens")
         const website = [...sheet!.querySelectorAll("button")].find(
           (b) => b.textContent?.trim() === "Website",

@@ -323,7 +323,7 @@ export function PlusSheet({
 }
 
 /**
- * Start a code session's pick: the bot's projects that are ready, one row each. A pick makes the new
+ * The project picker: the bot's projects that are ready, one row each. A pick makes the new
  * thread a session in that project, and its first message starts it. A wider screen drops a menu
  * from the button that opened it; a phone raises its bottom sheet.
  */
@@ -350,7 +350,7 @@ export function ProjectSheet({
     return (
       <ProjectMenu anchor={anchor} onClose={onClose}>
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Start a code session</DropdownMenuLabel>
+          <DropdownMenuLabel>Select Project</DropdownMenuLabel>
           {projects?.length ? (
             projects.map((p) => (
               <DropdownMenuItem key={p.id} onClick={() => onPick(p)}>
@@ -388,7 +388,7 @@ export function ProjectSheet({
     )
   const content = (
     <>
-      <p className="px-2 pb-1 font-semibold">Start a code session</p>
+      <p className="px-2 pb-1 font-semibold">Select Project</p>
       {projects?.length ? (
         projects.map((p) => (
           <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
@@ -410,7 +410,7 @@ export function ProjectSheet({
     </>
   )
   return (
-    <BottomSheet label="Start a code session" onClose={onClose}>
+    <BottomSheet label="Select Project" onClose={onClose}>
       {content}
     </BottomSheet>
   )
@@ -443,7 +443,7 @@ function ProjectMenu({
     >
       <DropdownMenuContent
         anchor={anchor}
-        aria-label="Start a code session"
+        aria-label="Select Project"
         align="start"
         className="w-60"
       >
