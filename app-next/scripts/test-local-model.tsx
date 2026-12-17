@@ -79,6 +79,7 @@ function fakeBridge(initial: LocalModelsState, available = true) {
       state = { ...state, selected: id }
     },
     transcribe: async () => ({ text: "" }),
+    clean: async (text: string) => ({ text }),
     setCleanup: async (mode) => {
       calls.push(`cleanup:${mode}`)
       state = { ...state, cleanup: mode }
@@ -319,6 +320,7 @@ test("a download whose first state answer still says missing keeps showing progr
     remove: async () => undefined,
     select: async () => undefined,
     transcribe: async () => ({ text: "" }),
+    clean: async (text: string) => ({ text }),
     setCleanup: async () => undefined,
   }
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={bridge} />, async () => {

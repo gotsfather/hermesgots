@@ -79,13 +79,15 @@ unlike its line here fails the tests.
   Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
   words); Smart runs the local cleanup model over the finished words from
   `res/raw/smart_cleanup_prompt.txt`, greedy and thinking off, including spoken formatting directives
-  (punctuation names, new line, bullet point, quantities and named emojis). A spoken list keeps one
-  `- ` item per line, and the reply filter keeps those line breaks while counting words without the
-  list markers. `SmartText.prepare` expands spoken directives, self-corrections and number words
+  (punctuation names, new line, bullet point, quantities and named emojis). The same Smart step runs
+  on the composer's local takes and on the Bubble's, once over the joined words. A spoken list keeps
+  one `- ` item per line, and the reply filter keeps those line breaks while counting words without
+  the list markers. `SmartText.prepare` expands spoken directives, self-corrections and number words
   before the model runs, and `SmartText.settle` restores list shapes, request prefixes and safe
-  fallbacks after it. It falls back to the words as heard when the reply fails or falls outside the
-  take's bounds. Before release, `python3 -m bench.smart_cleanup` runs the same prompt, layer and
-  model over the fixtures and `--eval` suite in `bench/smart_cleanup/`.
+  fallbacks after it. Both accept the transcription model's punctuation and capitals, so “No, wait”
+  and “Milk, eggs, bread.” still correct and list. It falls back to the words as heard when the reply
+  fails or falls outside the take's bounds. Before release, `python3 -m bench.smart_cleanup` runs the
+  same prompt, layer and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
@@ -129,7 +131,7 @@ unlike its line here fails the tests.
 - The grey disc with a wave becomes the bot's coin; with Local Transcription on it stays a neutral
   waveform, the pill drops the coin and the local wait is the app's working orb.
 - The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
-  model transcribes the take; off, the host does.
+  model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the four Android grants and asks for one at a time.
 - The battery exemption keeps Android from stopping the Bubble in the background.

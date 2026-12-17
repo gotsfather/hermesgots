@@ -68,6 +68,24 @@ class SmartTextTest {
     }
 
     @Test
+    fun preparesPunctuatedCorrectionsAndLists() {
+        assertEquals(
+            "send it to Tom",
+            SmartText.prepare("Send it to Maya. No, wait, send it to Tom.").text,
+        )
+        assertEquals(
+            "Send it to Tom.",
+            SmartText.settle(
+                "Send it to Maya. No, wait, send it to Tom.",
+                SmartText.prepare("Send it to Maya. No, wait, send it to Tom."),
+                "Send it to Maya. No, wait, send it to Tom.",
+            ),
+        )
+        assertEquals("- milk\n- eggs\n- bread", SmartText.prepare("Milk, eggs, bread.").text)
+        assertEquals("- milk\n- eggs\n- bread", SmartText.prepare("milk, eggs, and bread").text)
+    }
+
+    @Test
     fun settlesGuardsAndFallsBackToPreparedText() {
         val punctuation = SmartText.prepare("hello comma world period")
         assertEquals("Hello, world.", SmartText.settle("hello comma world period", punctuation, "hello, world."))

@@ -37,7 +37,7 @@ const pressed = (name: string) => button(name).getAttribute("aria-pressed")
 test("Settings lists Appearance with its theme, and the page draws the mode and theme cards", async () => {
   localStorage.clear()
   const opened: string[] = []
-  await mount(<SettingsList plain onOpen={(id) => opened.push(id)} />, async () => {
+  await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
     await settle()
     const row = buttons().find((one) => one.textContent?.includes("Appearance"))
     assert.ok(row, "the Appearance row is in Settings")

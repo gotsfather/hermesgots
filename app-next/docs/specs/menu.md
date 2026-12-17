@@ -25,7 +25,7 @@ unlike its line here fails the tests.
 - **The menu on All threads** · `open-all` · New in the app · phone
   The same drawer on All threads: Pinned and Recent with this bot’s threads, still above the pinned four.
 - **Settings** · `settings` · Works today · phone
-  The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.
+  The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
 ### On a desktop
 
@@ -117,7 +117,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Settings, notifications and shares in this build
 
-- The gear turns the phone's menu into Settings; on a wider screen it opens Settings as a page.
+- The gear opens Settings as a screen of its own on every width; a section's Back returns to its list, and the list's Back returns to the hub.
 - Settings has Account (sign out), Appearance, Notifications, and Dictation on Android, where the Bubble floats over apps. Hosts come with the bot's profile and settings. Its foot carries this build's version and build time, as today's app does.
 - Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy. Each bot's ntfy target is set on its profile's ntfy page; with ntfy on, Bots on ntfy says where each one stands.
 - A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.

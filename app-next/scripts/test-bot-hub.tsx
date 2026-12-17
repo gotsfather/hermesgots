@@ -879,6 +879,46 @@ test("the phone menu opens on All with no switch when nothing is for today", asy
   await db.profiles.clear()
 })
 
+test("the phone gear opens Settings as a screen of its own", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+      await settle()
+      assert.equal(find("h1")?.textContent, "Settings", "Settings draws as its own screen")
+      await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+      const page = () => find("main")?.textContent ?? ""
+      assert.match(page(), /Hosts/, "the Settings list is on screen")
+      assert.match(page(), /Appearance/)
+      await click(find('button[aria-label="Back"]'))
+      await settle()
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back returns to Chat")
+
+      await click(find('button[aria-label="Menu"]'))
+      await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+      await settle()
+      await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+      const appearance = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("Appearance"),
+      )
+      await click(appearance ?? null)
+      await until(() => find("h1")?.textContent === "Appearance", "a section opens")
+      await click(find('button[aria-label="Back"]'))
+      await until(() => find("h1")?.textContent === "Settings", "Back returns to the Settings list")
+      assert.equal(find('aside[aria-label="Menu"]'), null, "and not the menu")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
   const now = Date.now()
   const today = now - 60_000

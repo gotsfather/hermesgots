@@ -73,7 +73,7 @@ import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
 import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
-import { SettingsList, SettingsPage } from "./settings-place"
+import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
@@ -247,8 +247,6 @@ function BotHubFor({
     dir: 1 | -1 = 1,
     still = drawer,
   ) => (still ? change() : changePage(change, pattern, dir))
-  /** The phone's menu turned into Settings by the gear at its foot, as the menu board draws it. */
-  const [drawerSettings, setDrawerSettings] = useState(false)
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
@@ -695,7 +693,6 @@ function BotHubFor({
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
   const openSettings = (id: SettingsSectionId) => {
-    setDrawer(false)
     const push = page !== "settings"
     turnPage(
       () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
@@ -703,24 +700,19 @@ function BotHubFor({
       1,
     )
   }
-  /** Back from Settings: on a phone to the menu it opened from, on a wider screen to its list. */
+  /** Back from a settings page: to its list, or from the list to the hub. */
   const leaveSettings = () => {
-    if (section && device !== "phone") {
+    if (section) {
       changePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), "back", -1)
       return
     }
-    // Back to the menu's Settings: the menu slides in over Chat, which is already there.
-    go("chat", undefined, Boolean(section))
-    if (section) {
-      setDrawerSettings(true)
-      setDrawer(true)
-    }
+    go("chat")
   }
   const you = (
     <You
       collapse={device !== "phone"}
       onCollapse={() => fold(true)}
-      onSettings={() => (device === "phone" ? setDrawerSettings(true) : go("settings"))}
+      onSettings={() => go("settings")}
     />
   )
 
@@ -933,7 +925,6 @@ function BotHubFor({
               <Drawer
                 bot={bot}
                 others={others}
-                settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
                 threads={
                   <SidebarThreads
                     rows={threads.rows}
@@ -961,10 +952,7 @@ function BotHubFor({
                     />
                   )
                 }
-                onClose={() => {
-                  setDrawer(false)
-                  setDrawerSettings(false)
-                }}
+                onClose={() => setDrawer(false)}
               />
             )}
           </Presence>
@@ -1054,7 +1042,6 @@ function readFolded(): Partial<Record<Device, boolean>> {
 function Drawer({
   bot,
   others,
-  settings,
   threads,
   you,
   workshop,
@@ -1067,8 +1054,6 @@ function Drawer({
   others: number
   /** The places only the sidebar holds, such as Shelf. */
   places?: ReactNode
-  /** Settings in place of the menu, once the gear at its foot was tapped. */
-  settings?: ReactNode
   /** Today or All threads with this bot's threads, under search. */
   threads: ReactNode
   you: ReactNode
@@ -1090,22 +1075,13 @@ function Drawer({
         aria-label="Menu"
         className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
       >
-        {settings ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
-            <h2 className="px-2 pb-2 text-lg font-semibold">Settings</h2>
-            {settings}
-          </div>
-        ) : (
-          <>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-              <BotCard bot={bot} others={others} onClick={onBot} />
-              <SearchAnywhere bot={bot} phone onClick={onSearch} />
-              {places}
-              {threads}
-            </div>
-            <SidebarFoot workshop={workshop} you={you} />
-          </>
-        )}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+          <BotCard bot={bot} others={others} onClick={onBot} />
+          <SearchAnywhere bot={bot} phone onClick={onSearch} />
+          {places}
+          {threads}
+        </div>
+        <SidebarFoot workshop={workshop} you={you} />
       </aside>
     </div>
   )
