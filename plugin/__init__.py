@@ -3704,9 +3704,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             and not (isinstance(character, str) and push.BOT_ID.match(character))
         ):
             return _error(web, "Not a bot", 400)
+        site = body.get("site") if body else None
+        if site is not None and not (isinstance(site, str) and push.WEB.match(site.strip())):
+            return _error(web, "Not a site", 400)
         await asyncio.to_thread(push.set_bot_muted, store_path(), muted)
         if has_character:
             await asyncio.to_thread(push.set_bot, store_path(), character)
+        if site:
+            await asyncio.to_thread(push.set_web, store_path(), site)
         # Another route the native app really calls, and it says where it reached this bot as it
         # does so: a phone that never subscribes still has an address its buttons post back to.
         dialled = push.base_url(request, "/push/mute")

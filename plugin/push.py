@@ -351,8 +351,10 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # own file, at the origin its subscription named, never the host's address, which may be a
     # tunnel. It is the bot's plain face rather than the badge the browser's tray and ntfy wear:
     # Android badges a conversation's picture with the app's icon itself. A profile with no
-    # character (the new app) wears its Face mark instead.
-    picture = face(web(path), fields.get("bot"))
+    # character, or one the new app told to wear its Face mark, wears the Face mark instead.
+    picture = face(
+        web(path), None if wears_face_mark(path) else fields.get("bot")
+    )
     answer = _post_relay(
         state,
         "push",
@@ -408,6 +410,15 @@ def face(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
     if not bot:
         return f"{origin}{FACE_MARK}"
     return f"{origin}/bots/{bot}/happy.png"
+
+
+def wears_face_mark(path: Path) -> bool:
+    """Whether this profile has told the plugin its app wears the Face mark (the new app).
+
+    The pref outlives a character the old app writes back, so a mixed host keeps the new app's
+    Face mark on the shared pictures (Android relay and ntfy) once the new app has cleared it.
+    """
+    return _pref(path, "face") == "1"
 
 
 def reachable(path: Path) -> bool:
@@ -764,6 +775,7 @@ def set_bot(path: Path, bot: Optional[str]) -> None:
     """
     if bot is None:
         _set_pref(path, "bot", None)
+        _set_pref(path, "face", "1")
         return
     if not BOT_ID.match(bot):
         raise PushError("Not a bot.")

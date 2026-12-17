@@ -436,17 +436,19 @@ def deliver(
     held = target(path)
     if not held or not wants(held, category):
         return None
-    from .push import bot as bot_of, web as web_of
+    from .push import bot as bot_of, wears_face_mark, web as web_of
 
     chosen = [d for d in held.get("devices") or [] if isinstance(d, str)]
     if chosen and all(device in (on_screen or []) for device in chosen):
         return None
+    # The notice already carries the bot whose picture it wears; the store answers for a caller
+    # that handed one without it. Once the new app has set its Face mark preference, the mark wins
+    # over a character the old app writes back.
+    picture_bot = None if wears_face_mark(path) else carried(notice).get("bot") or bot_of(path)
     status = publish(
         held,
         message(held, kind, category, session_id, notice),
-        # The notice already carries the bot whose picture it wears; the store answers for a caller
-        # that handed one without it.
-        headers(web_of(path), carried(notice).get("bot") or bot_of(path), notice),
+        headers(web_of(path), picture_bot, notice),
     )
     if status is None or status >= 300:
         # 401 and 403 are the token; the app's own switch is where it is put right.

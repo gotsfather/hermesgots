@@ -234,6 +234,13 @@ class OnThePhone(Env):
         headers = self.sent(Notice(title="Fix the build"))
         self.assertEqual(headers["x-icon"], f"{APP}/pwa-192x192.png")
 
+    def test_the_face_mark_wins_over_a_character_the_old_app_wrote_back(self):
+        push.set_web(self.path, APP)
+        push.set_bot(self.path, None)
+        push.set_bot(self.path, "nova")
+        headers = self.sent(Notice(title="Fix the build", bot="nova"))
+        self.assertEqual(headers["x-icon"], f"{APP}/pwa-192x192.png")
+
     def test_buttons_ride_even_where_the_picture_cannot(self):
         """A phone that chose ntfy never posts `push`, so nothing names the app's origin.
 

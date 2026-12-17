@@ -490,6 +490,7 @@ class Messages(unittest.TestCase):
         push.set_bot(self.path, "penny")
         push.set_bot(self.path, None)
         self.assertIsNone(push.bot(self.path))
+        self.assertTrue(push.wears_face_mark(self.path))
 
 
 class Turns(unittest.TestCase):
@@ -794,6 +795,30 @@ class OnScreen(unittest.TestCase):
                 "https://hermesgots.dev/pwa-192x192.png",
                 "the new app has no character picture, so it wears its Face mark",
             )
+
+    def test_the_face_mark_wins_after_the_old_app_writes_a_character_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "gots.db"
+            bodies = []
+            state = {"token": "token", "site": "https://app.example"}
+
+            def call(site, method, route, **kwargs):
+                bodies.append(kwargs.get("body"))
+                return {}
+
+            push.set_web(path, "https://hermesgots.dev")
+            push.set_bot(path, None)
+            push.set_bot(path, "nova")
+            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+                push.link, "call", call
+            ):
+                push._relay(path, "approval", "chat_input", "gots-1", push.Notice(bot="nova"))
+            self.assertEqual(
+                bodies[0]["icon"],
+                "https://hermesgots.dev/pwa-192x192.png",
+                "the new app's Face mark stays once it has cleared the old character",
+            )
+            self.assertEqual(bodies[0]["bot"], "nova", "the old app's web push still names its character")
 
 
 class TheCharm(unittest.TestCase):
