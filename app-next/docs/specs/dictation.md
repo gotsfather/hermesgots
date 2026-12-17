@@ -23,13 +23,17 @@ matter (no device means a phone). The note under it is what the moment shows.
 unlike its line here fails the tests.
 
 - **Off** · `off` · New in the app
-  The Bubble card with the bot's offline coin, its name and switch, and the three Android grants: Microphone Allowed, Float over apps and Type into apps Not yet.
+  The Bubble card with the bot's offline coin, its name and switch, the Local Transcription switch, and the three Android grants: Microphone Allowed, Float over apps and Type into apps Not yet.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 3 of 3”, what the grant is for, and Open beside Not now.
 - **On** · `on` · Works today
-  The ready coin, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
+  The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
+- **Local Transcription** · `local` · New in the app
+  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) above the line that works with Gots closed; the Bot row is removed.
+- **Model** · `models` · New in the app
+  The Model sheet on an older phone: Fluid Speech Pro Lite marked Recommended, chosen and showing its delete icon, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
 
 ## Rules
 
@@ -39,8 +43,22 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open). Not now leaves the Bubble off.
-- On shows the Bot row (a 32 px coin, “Bot”, “Hears your recordings”, the bot's name) and the line:
-  “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
+- The Local Transcription switch sits under the Bubble header in every state, above the Bot row
+  once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
+  When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
+  coin is in the card's header), and changing the bot shows no toast. The line below the rows
+  reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
+- When the Bubble is on and Local Transcription is on, a Model section replaces the Bot row above
+  the footer line: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
+  and a chevron on the right; tapping the row opens the Model sheet. The picker has no explanatory
+  line, and each row's line starts with its size: on newer phones Pro says “Recommended” and Lite
+  says “Lite model for older phones”; on older phones Lite says “Recommended” and Pro says “Pro
+  model for newer phones”. A missing model offers an icon-only Download button, a downloading one
+  shows its percent, a ready model shows an icon-only delete button (never a Downloaded text), and
+  the chosen model wears a tick. Downloads continue in the background with an ongoing notification
+  showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
+  3.7 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) under 8 GB. Local
+  transcription runs Fluid Speech Pro's clean mode on the phone; no cleanup model is called.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

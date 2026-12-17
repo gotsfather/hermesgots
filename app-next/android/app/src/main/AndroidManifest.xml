@@ -88,6 +88,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Keeps a transcription model download running in the background with a Cancel action. -->
+        <service
+            android:name=".LocalModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Where the words land: the field the app in front has focused, and nothing else. -->
         <service
             android:name=".GotsAccessibilityService"
@@ -172,5 +178,6 @@
     <!-- The Bubble draws over the app in front, and holds the microphone while it does. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 </manifest>

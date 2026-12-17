@@ -37,6 +37,7 @@ interface BubblePlugin {
   enable(): Promise<{ started: boolean; reason?: string }>
   disable(): Promise<void>
   state(): Promise<Partial<BubbleState>>
+  setLocalTranscription(options: { on: boolean }): Promise<void>
   takeaways(): Promise<{ kept?: KeptTake[] }>
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
@@ -57,6 +58,7 @@ export async function bubbleState(): Promise<BubbleState | undefined> {
     const raw = await Bubble.state()
     return {
       enabled: raw?.enabled === true,
+      localTranscription: raw?.localTranscription === true,
       microphone: raw?.microphone === true,
       overlay: raw?.overlay === true,
       accessibility: raw?.accessibility === true,
@@ -109,6 +111,14 @@ async function forgetBubble() {
       if (attempt === 2) console.debug("[gots] withdrawing the Bubble's bot", error)
     }
   }
+}
+
+/** Turns transcription into text on the phone instead of on the bot's host. */
+export async function setBubbleLocalTranscription(on: boolean) {
+  if (!bubbleAvailable()) return
+  await Bubble.setLocalTranscription({ on }).catch((error: unknown) =>
+    console.debug("[gots] setting local transcription", error),
+  )
 }
 
 /** The microphone, a runtime grant the phone asks in place and a service cannot start without. */

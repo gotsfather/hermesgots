@@ -123,11 +123,20 @@ class BubblePlugin : Plugin() {
     fun state(call: PluginCall) {
         val answer = JSObject()
             .put("enabled", BubbleConfig.enabled(context))
+            .put("localTranscription", BubbleConfig.localTranscription(context))
             .put("microphone", ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED)
             .put("overlay", Settings.canDrawOverlays(context))
             .put("accessibility", GotsAccessibilityService.connected())
         call.resolve(answer)
+    }
+
+    /** Whether a take is heard on the phone instead of its bot's host. */
+    @PluginMethod
+    fun setLocalTranscription(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        BubbleConfig.setLocalTranscription(context, on)
+        call.resolve()
     }
 
     /** The bot's coin as the page sent it; a phone written before faces draws the Pine default. */

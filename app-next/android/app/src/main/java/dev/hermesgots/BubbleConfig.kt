@@ -21,6 +21,8 @@ object BubbleConfig {
     private const val WORDS = "vocabulary"
     private const val WAIT = "waitMs"
     private const val CLOUD = "cloud"
+    private const val LOCAL = "localTranscription"
+    private const val LOCAL_MODEL = "localModel"
     private const val ENABLED = "enabled"
     private const val KEPT = "kept"
     private const val DOCK_RIGHT = "dockRight"
@@ -235,6 +237,21 @@ object BubbleConfig {
 
     fun saveDock(context: Context, dock: Dock) {
         prefs(context).edit().putBoolean(DOCK_RIGHT, dock.right).putFloat(DOCK_SHARE, dock.share).apply()
+    }
+
+    /** Whether a take is heard on the phone instead of on the bot's host. */
+    fun localTranscription(context: Context) = prefs(context).getBoolean(LOCAL, false)
+
+    fun setLocalTranscription(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(LOCAL, on).apply()
+    }
+
+    /** The transcription model this phone picked; unset means the recommended one. */
+    fun localModel(context: Context): String? =
+        prefs(context).getString(LOCAL_MODEL, null)?.takeIf { it.isNotBlank() }
+
+    fun setLocalModel(context: Context, id: String) {
+        prefs(context).edit().putString(LOCAL_MODEL, id).apply()
     }
 
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
