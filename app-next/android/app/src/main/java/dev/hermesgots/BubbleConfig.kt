@@ -23,6 +23,7 @@ object BubbleConfig {
     private const val CLOUD = "cloud"
     private const val LOCAL = "localTranscription"
     private const val LOCAL_MODEL = "localModel"
+    private const val LOCAL_CLEANUP = "localCleanup"
     private const val ENABLED = "enabled"
     private const val KEPT = "kept"
     private const val DOCK_RIGHT = "dockRight"
@@ -256,6 +257,14 @@ object BubbleConfig {
 
     fun clearLocalModel(context: Context) {
         prefs(context).edit().remove(LOCAL_MODEL).apply()
+    }
+
+    /** How a local take's words are tidied: "smart" or "normal". */
+    fun localCleanup(context: Context): String =
+        prefs(context).getString(LOCAL_CLEANUP, "normal")?.takeIf { it == "smart" } ?: "normal"
+
+    fun setLocalCleanup(context: Context, mode: String) {
+        prefs(context).edit().putString(LOCAL_CLEANUP, if (mode == "smart") "smart" else "normal").apply()
     }
 
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)

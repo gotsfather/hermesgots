@@ -244,6 +244,7 @@ const SAYS = new Map<string, Record<string, string>>([
       empty: "Not selected",
       missing: "Recommended",
       models: "Recommended",
+      smart: "Cleans up filler words and punctuation.",
     },
   ],
 ])

@@ -58,8 +58,26 @@ class LocalSttPlugin : Plugin() {
             call.reject("Unknown transcription model.")
             return
         }
+        if (model.kind != "speech") {
+            call.reject("${model.title} is a cleanup model, not a transcription model.")
+            return
+        }
         if (!LocalModelStore.setSelected(context, id)) {
             call.reject("Download ${model.title} first.")
+            return
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setCleanup(call: PluginCall) {
+        val mode = call.getString("mode").orEmpty()
+        if (mode != "normal" && mode != "smart") {
+            call.reject("Unknown cleanup mode.")
+            return
+        }
+        if (!LocalModelStore.setCleanup(context, mode)) {
+            call.reject("Download Smart first.")
             return
         }
         call.resolve()
@@ -78,5 +96,6 @@ class LocalSttPlugin : Plugin() {
             .put("recommended", state.recommended)
             .put("selected", state.selected ?: JSONObject.NULL)
             .put("models", models)
+            .put("cleanup", state.cleanup)
     }
 }

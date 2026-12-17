@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from "react"
 
-import type { LocalModelId, LocalModelsState } from "@/lib/local-model"
+import type { CleanupMode, LocalModelId, LocalModelsState } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { tell } from "@/lib/tell"
 
@@ -102,5 +102,32 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     [bridge, refresh],
   )
 
-  return { available, state, picking, setPicking, busy, download, remove, choose }
+  /** Turns Smart cleanup on or off; choosing Smart needs its downloaded model. */
+  const chooseCleanup = useCallback(
+    async (mode: CleanupMode) => {
+      try {
+        await bridge.setCleanup(mode)
+      } catch {
+        tell.error(
+          mode === "smart"
+            ? "Download Smart first."
+            : "Couldn’t change how your words are cleaned up.",
+        )
+      }
+      await refresh()
+    },
+    [bridge, refresh],
+  )
+
+  return {
+    available,
+    state,
+    picking,
+    setPicking,
+    busy,
+    download,
+    remove,
+    choose,
+    chooseCleanup,
+  }
 }
