@@ -75,6 +75,7 @@ function fakeBridge(initial: LocalModelsState, available = true) {
       calls.push(`select:${id}`)
       state = { ...state, selected: id }
     },
+    transcribe: async () => ({ text: "" }),
   }
   return { bridge, calls, state: () => state }
 }
@@ -302,6 +303,7 @@ test("a download whose first state answer still says missing keeps showing progr
     download: async () => undefined,
     remove: async () => undefined,
     select: async () => undefined,
+    transcribe: async () => ({ text: "" }),
   }
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={bridge} />, async () => {
     await until(() => Boolean(row()), "the Model row draws")

@@ -14,6 +14,7 @@ interface LocalSttPlugin {
   download(options: { model: LocalModelId }): Promise<void>
   remove(options: { model: LocalModelId }): Promise<void>
   select(options: { model: LocalModelId }): Promise<void>
+  transcribe(options: { wav: string }): Promise<{ text: string }>
 }
 
 const LocalStt = registerPlugin<LocalSttPlugin>(PLUGIN)
@@ -24,6 +25,8 @@ export interface LocalModelBridge {
   download: (model: LocalModelId) => Promise<void>
   remove: (model: LocalModelId) => Promise<void>
   select: (model: LocalModelId) => Promise<void>
+  /** Turns one base64 16 kHz mono WAV piece into words on the phone. */
+  transcribe: (wav: string) => Promise<{ text: string }>
 }
 
 export function localModelAvailable() {
@@ -44,4 +47,5 @@ export const liveLocalModelBridge: LocalModelBridge = {
   download: (model) => LocalStt.download({ model }),
   remove: (model) => LocalStt.remove({ model }),
   select: (model) => LocalStt.select({ model }),
+  transcribe: (wav) => LocalStt.transcribe({ wav }),
 }

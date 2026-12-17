@@ -28,6 +28,8 @@ import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
+import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
+import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { speakBlock, stopSpeaking, type Speaker } from "@/lib/host-speak"
@@ -235,7 +237,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [levels, setLevels] = useState<number[]>()
   const [startedAt, setStartedAt] = useState<number>()
   const [failure, setFailure] = useState<string>()
-  const take = useRef<Take>(undefined)
+  const take = useRef<Take | LocalTake>(undefined)
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
   // A take and a reading belong to the bot they were for: leaving it, or the chat, drops both.
@@ -436,12 +438,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   )
 
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
+  // With Local Transcription on in Settings, the phone's own model hears the take instead.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
   useEffect(() => {
     if (server === undefined || key === undefined) return
     let live = true
     readDictation({ server, key }).then(
-      (answer) => live && setHears(answer),
+      async (answer) => {
+        const setup = await localTakeSetup()
+        if (!live) return
+        if (!setup.local) return setHears(answer)
+        setHears(setup.problem ? { ready: false, reason: setup.problem } : { ready: true })
+      },
       () => live && setHears(undefined),
     )
     return () => {
@@ -481,14 +489,24 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const startTake = async () => {
     if (!connection || take.current) return
     dictationAt.current = fieldRef.current?.selectionStart ?? null
-    const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
-    if (can) setHears(can)
-    if (!can?.ready) {
-      tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
-      return
+    const setup = await localTakeSetup()
+    let next: Take | LocalTake
+    if (setup.local) {
+      // Settings' Local Transcription switch is on: the phone's model hears the take, and the
+      // sentence says what is missing rather than the mic quietly going to the host.
+      if (setup.problem) return void tell(setup.problem)
+      if (!canRecord()) return void tell("This device can’t record sound.")
+      next = new LocalTake(liveLocalModelBridge, setLevels)
+    } else {
+      const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
+      if (can) setHears(can)
+      if (!can?.ready) {
+        tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+        return
+      }
+      if (!canRecord()) return void tell("This device can’t record sound.")
+      next = new Take(connection, can.waitMs, setLevels)
     }
-    if (!canRecord()) return void tell("This device can’t record sound.")
-    const next = new Take(connection, can.waitMs, setLevels)
     take.current = next
     setFailure(undefined)
     setLevels(undefined)
@@ -540,7 +558,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setText(landed)
     } catch (error) {
       if (take.current !== current) return
-      setFailure(error instanceof HostSaid ? error.message : `${bot.name} couldn’t hear that.`)
+      const said =
+        error instanceof HostSaid
+          ? error.message
+          : error instanceof Error && error.message
+            ? error.message
+            : `${bot.name} couldn’t hear that.`
+      setFailure(said)
       setMic("failed")
     }
   }
