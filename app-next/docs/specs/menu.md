@@ -66,7 +66,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
+- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
 - Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The Today or All threads switch is 44 px, the same sliding pill the Threads screen draws.
 - Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.

@@ -79,7 +79,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The row under a sliding finger scales to 102% in 140 ms.
 - A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
 - After a switch the screen cross-fades. The face in the header already shows the new bot, so no note.
-- Reduced motion: no ring sweep or grow, Roster just appears, faces stay still.
+- Reduced motion: a brief 100 ms fade in place of the ring sweep and grow; faces stay still.
 
 ### Edge cases
 

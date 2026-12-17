@@ -632,14 +632,23 @@
 /*
  * Things that come and go: a sheet rises from the bottom edge (a wide screen's card scales up in
  * place), the phone's menu slides in from the left, Roster grows out of the face with its rows 24ms
- * apart, and a page slides in as the one before it slides out. Each leaves faster than it came, and
- * the closing state is `data-closing` on the layer, held for `--leave` (`EXIT_MS` in
- * `src/components/presence.tsx`) before it goes. Reduced motion stops all of it.
+ * apart, and a page slides in as the one before it slides out. Entering uses the M3 medium2 token
+ * with the emphasized decelerate curve; leaving uses short4 with emphasized accelerate, and the
+ * closing state is `data-closing` on the layer, held for `--dur-short4` (`EXIT_MS` in
+ * `src/components/presence.tsx`) before it goes. Reduced motion keeps a short standard fade.
  */
 :root {
-  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
-  --arrive: 250ms;
-  --leave: 160ms;
+  --dur-short2: 100ms;
+  --dur-short3: 150ms;
+  --dur-short4: 200ms;
+  --dur-medium1: 250ms;
+  --dur-medium2: 300ms;
+  --dur-long2: 500ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --ease-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
 }
 @keyframes m-fade-in {
   from {
@@ -713,28 +722,28 @@
 }
 .m-scrim,
 .m-fade {
-  animation: m-fade-in var(--arrive) var(--ease-glide) both;
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-sheet {
-  animation: m-rise var(--arrive) var(--ease-glide) both;
+  animation: m-rise var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-card {
-  animation: m-pop var(--arrive) var(--ease-glide) both;
+  animation: m-pop var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-drawer {
-  animation: m-slide-in var(--arrive) var(--ease-glide) both;
+  animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 /* The Previewer's panel, in from the right edge beside the screen it opened over. */
 .m-panel {
-  animation: m-panel-in var(--arrive) var(--ease-glide) both;
+  animation: m-panel-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
-  animation: m-grow 200ms ease-out both;
+  animation: m-grow var(--dur-short4) var(--ease-emphasized-decelerate) both;
 }
 .m-roster-row {
-  animation: m-row-in 200ms ease-out both;
+  animation: m-row-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
   animation-delay: calc(var(--i, 0) * 24ms);
 }
 [data-closing] {
@@ -742,24 +751,24 @@
 }
 [data-closing] .m-scrim,
 [data-closing].m-scrim {
-  animation: m-fade-out var(--leave) var(--ease-glide) both;
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-sheet {
-  animation: m-sink var(--leave) var(--ease-glide) both;
+  animation: m-sink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-card {
-  animation: m-unpop var(--leave) var(--ease-glide) both;
+  animation: m-unpop var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-drawer {
-  animation: m-slide-out var(--leave) var(--ease-glide) both;
+  animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-panel,
 [data-closing].m-panel {
-  animation: m-panel-out var(--leave) var(--ease-glide) both;
+  animation: m-panel-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-roster,
 [data-closing].m-roster {
-  animation: m-shrink var(--leave) ease-out both;
+  animation: m-shrink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 
 /* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
@@ -768,10 +777,10 @@
   view-transition-name: hub-page;
 }
 ::view-transition-old(hub-page) {
-  animation: m-page-out var(--leave) var(--ease-glide) both;
+  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 ::view-transition-new(hub-page) {
-  animation: m-page-in var(--arrive) var(--ease-glide) both;
+  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */
@@ -799,10 +808,10 @@
   view-transition-name: hub-side;
 }
 :root[data-swap="bot"]::view-transition-old(hub-side) {
-  animation: m-side-out var(--leave) var(--ease-glide) both;
+  animation: m-side-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 :root[data-swap="bot"]::view-transition-new(hub-side) {
-  animation: m-side-in var(--arrive) var(--ease-glide) both;
+  animation: m-side-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 @keyframes m-side-out {
   to {
@@ -840,8 +849,13 @@
   .m-card,
   .m-drawer,
   .m-panel,
-  .m-roster,
-  .m-roster-row,
+  .m-roster {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+  .m-roster-row {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+    animation-delay: 0ms !important;
+  }
   [data-closing] .m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
@@ -849,11 +863,15 @@
   [data-closing] .m-panel,
   [data-closing].m-panel,
   [data-closing] .m-roster {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
+  ::view-transition-group(*) {
     animation: none !important;
   }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
+  ::view-transition-old(*) {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
   ::view-transition-new(*) {
-    animation: none !important;
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }
 }
