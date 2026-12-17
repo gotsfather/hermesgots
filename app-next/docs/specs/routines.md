@@ -24,6 +24,8 @@ unlike its line here fails the tests.
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone
   The run read back as it happened: what it was asked, what it did, what it said. Read only, as today.
+- **Reading a run** · `runreading` · Works today · phone
+  A routine’s run while its transcript is read from the host: skeleton rows, then the run fades in.
 - **Set it up yourself** · `new` · Works today · phone
   Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.
 
@@ -112,6 +114,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
   in.
 - Back from a routine uses the backward slide.
+- A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade.
 
 ### What this needs, honestly
 

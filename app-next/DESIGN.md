@@ -697,9 +697,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   (sheets, the phone drawer, the Previewer panel). A layer within the edge fades or expands from
   its anchor: a wide centred card fades, an anchored menu expands from its edge, and Roster expands
   from the face keeping 200ms with its rows 24ms apart.
-- **Skeleton loaders:** a list or detail that waits on a host read draws pulsing skeleton rows and
-  fades the content in when the read lands. Inline action spinners and the boot mark are state
-  motion and stay.
+- **Skeleton loaders:** a list or detail that waits on a host read draws pulsing skeleton rows or
+  cards, sweeping top left to bottom right on `--dur-long2` with `--ease-standard`, and fades the
+  content in when the read lands. The skeleton waits one frame so a quick answer never flashes it,
+  and under reduced motion the blocks keep still and the content appears without a fade. Inline
+  action spinners and the boot mark are state motion and stay.
 
 ### Pattern map
 
@@ -720,7 +722,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Desktop `…` dropdown, `AnchorDialog` and the composer `/` and `@` menu | Enter and exit (expand from the anchor edge) | Have but wrong | All three use `.m-card`: `m-pop` scale 0.96 with a fade. The dropdown and composer menu set an origin at the anchor; `AnchorDialog` places its panel with `useAnchorPlace` and sets no origin. |
 | Phone drawer (menu) | Enter and exit (beyond: slide) | Have | `.m-drawer` runs `m-slide-in` and `m-slide-out` from the left on the M3 tokens. |
 | Previewer panel | Enter and exit (beyond: slide from the right) | Have | `.m-panel` runs `m-panel-in` and `m-panel-out` on the M3 tokens. |
-| Lists and details that wait on a host read | Skeleton loaders | Missing | The wait is text alone in many places, including meeting notes, a routine run, the sub-agent sheet, the profile tabs and subpages, "Reading projects…" and the model picker. Shelf and Canvas show a `WorkSpinner` while reading, and the Previewer shows a `Spinner` for a loading file. |
+| Lists and details that wait on a host read | Skeleton loaders | Have | `Skeleton` in `src/components/skeleton.tsx` draws rows or cards that pulse from top left to bottom right on the M3 tokens and stay still under reduced motion; content fades in when the read lands. Used in profile tabs and subpages, the model picker, meeting notes, a routine run, the sub-agent sheet, Shelf, Canvas, the Previewer and the project picker. |
 | Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
 | Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions, and stops the group transforms. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |

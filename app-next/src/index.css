@@ -975,3 +975,42 @@
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }
 }
+
+/*
+ * Skeleton loaders: a list or detail waiting on a host read draws pulsing blocks in the shape of
+ * its rows or cards, sweeping from top left to bottom right on the M3 standard curve, and the
+ * content fades in on short3 when the read lands. Under reduced motion the blocks keep still and
+ * the content appears at once.
+ */
+@keyframes m-skeleton-pulse {
+  from {
+    background-position: 0% 0%;
+    opacity: 0.65;
+  }
+  to {
+    background-position: 100% 100%;
+    opacity: 1;
+  }
+}
+.m-skeleton-block {
+  background: linear-gradient(
+    135deg,
+    var(--muted) 20%,
+    color-mix(in oklch, var(--muted) 55%, var(--foreground)) 50%,
+    var(--muted) 80%
+  );
+  background-size: 200% 200%;
+  animation: m-skeleton-pulse var(--dur-long2) var(--ease-standard) infinite alternate;
+}
+.m-loaded {
+  animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton-block {
+    animation: none !important;
+    background-position: 50% 50%;
+  }
+  .m-loaded {
+    animation: none !important;
+  }
+}

@@ -21,6 +21,7 @@ export type PreviewerStart =
   | "discard"
   | "page"
   | "file"
+  | "loading"
   | "failed"
 
 const HERMES = BOTS[0]
@@ -138,6 +139,18 @@ const OPENS: Record<
   },
   page: { files: CHAT, index: 2 },
   file: { files: CHAT, index: 4 },
+  loading: {
+    files: [
+      {
+        key: "harbor",
+        name: "harbor-sunset.png",
+        type: "image/png",
+        from: "Hermes",
+        loading: true,
+      },
+    ],
+    index: 0,
+  },
   failed: {
     files: [
       {

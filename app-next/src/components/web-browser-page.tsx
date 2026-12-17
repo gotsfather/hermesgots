@@ -12,6 +12,7 @@ import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -45,7 +46,7 @@ export function WebBrowserPage({ name, host }: { name: string; host: HostConnect
   const [saving, setSaving] = useState(false)
 
   if (bridge.read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s browser…</p>
+    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser…`} />
   if (bridge.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => bridge.again()} />}>{bridge.read.said}</Banner>
@@ -70,7 +71,7 @@ export function WebBrowserPage({ name, host }: { name: string; host: HostConnect
   }
   const ready = value.status.state === "ready"
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       <SettingsSection title="">
         <SettingsRow
           icon={MODE_ICONS[value.mode]}
@@ -168,7 +169,7 @@ export function WebBrowserPage({ name, host }: { name: string; host: HostConnect
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

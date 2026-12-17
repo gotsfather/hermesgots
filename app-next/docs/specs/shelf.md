@@ -39,6 +39,8 @@ named, tagged or started unlike its line here fails the tests.
   An answer from what you saved, with its sources and parts.
 - **Still reading** · `reading` · Needs plugin work · desktop
   Saved, reading, summarising. It shows up when it’s ready.
+- **Reading the shelf** · `loading` · Needs plugin work · desktop
+  The shelf waits on its host read: skeleton cards in place of the pick and the list, then the content fades in.
 - **Couldn’t read it** · `failed` · Needs plugin work · desktop
   Paste the text, ask your bot to use your Chrome, or keep the link.
 - **Nothing saved yet** · `empty` · New in the app · desktop
@@ -89,6 +91,7 @@ named, tagged or started unlike its line here fails the tests.
   `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
   in.
 - Back from an item uses the backward slide.
+- The shelf while its host read is pending draws skeleton cards, and an answer being searched draws skeleton rows; the content fades in when it lands. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
 

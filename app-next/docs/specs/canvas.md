@@ -59,6 +59,8 @@ named, tagged or started unlike its line here fails the tests.
   Board, then canvases. Make something floats at the foot.
 - **Change it** · `changes` · Works today · desktop
   Page beside its changes: the box, the build, versions to go back to.
+- **Reading the canvases** · `loading` · Works today · desktop
+  Canvas waits on its host read: skeleton cards in place of the board and canvases, then the content fades in.
 
 ### On a tablet
 
@@ -123,6 +125,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
   in.
 - Back from a canvas uses the backward slide.
+- Canvas while its host read is pending draws skeleton cards, and a canvas waiting on its page draws skeleton rows; the content fades in when it lands. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
 

@@ -672,15 +672,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           error={runFor.error ?? current.lastError}
           failed={runFor.status === "failed"}
           bot={bot.name}
-          reading={
-            !runFor.session
-              ? undefined
-              : runRead.failed
-                ? `Couldn’t read this run from ${bot.host}`
-                : !runRead.value
-                  ? "Reading this run…"
-                  : undefined
-          }
+          loading={Boolean(runFor.session && !runRead.failed && !runRead.value)}
+          reading={runRead.failed ? `Couldn’t read this run from ${bot.host}` : undefined}
           onClose={closeSheet}
         />
       )}

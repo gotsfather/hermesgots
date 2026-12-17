@@ -40,6 +40,8 @@ import {
   ShelfFilters,
 } from "./shelf-parts"
 import { LeadLine } from "./work-marks"
+import { Skeleton } from "./skeleton"
+import { cn } from "@/lib/utils"
 
 export type ShelfStart =
   | "home"
@@ -50,6 +52,7 @@ export type ShelfStart =
   | "shared"
   | "ask"
   | "reading"
+  | "loading"
   | "failed"
   | "empty"
   | "super"
@@ -180,54 +183,65 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
     after(() => setWaiting(false), 900)
   }
 
-  const home = (
-    <ShelfHome
-      title={everyone ? "Everyone’s shelf" : "Shelf"}
-      botName={bot.name}
-      empty={!shown.length}
-      lead={
-        <LeadLine
-          parts={[
-            { t: `${ready.length} saved · ` },
-            { t: `${unread} unread`, tone: unread ? "info" : undefined },
-          ]}
-        />
-      }
-      pick={
-        <PickCard
-          time={time}
-          onTime={(t) => {
-            setTime(t)
-            setTurn(0)
-          }}
-          item={picked}
-          onStart={() => picked && setOpen(picked.id)}
-          onAnother={() =>
-            fit.length > 1 ? setTurn((n) => n + 1) : say("Only one fits. Try longer.")
-          }
-          onNotNow={() => {
-            if (!picked) return
-            setLater((l) => [...l, picked.id])
-            say("Back next week")
-          }}
-        />
-      }
-      ask={<AskCard value={question} onChange={setQuestion} onAsk={ask} chips={ASK_CHIPS} />}
-      just={<JustSaved items={just} onOpen={setOpen} />}
-      filters={
-        <ShelfFilters
-          items={shown}
-          phone={phone}
-          filter={filter}
-          onFilter={setFilter}
-          who={who}
-          onWho={setWho}
-          nameOf={(id) => botById(id).name}
-        />
-      }
-      cards={cards}
-    />
-  )
+  const home =
+    start === "loading" ? (
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+          phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+        )}
+      >
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Shelf</h1>
+        <Skeleton shape="cards" count={6} label="Reading your shelf…" />
+      </div>
+    ) : (
+      <ShelfHome
+        title={everyone ? "Everyone’s shelf" : "Shelf"}
+        botName={bot.name}
+        empty={!shown.length}
+        lead={
+          <LeadLine
+            parts={[
+              { t: `${ready.length} saved · ` },
+              { t: `${unread} unread`, tone: unread ? "info" : undefined },
+            ]}
+          />
+        }
+        pick={
+          <PickCard
+            time={time}
+            onTime={(t) => {
+              setTime(t)
+              setTurn(0)
+            }}
+            item={picked}
+            onStart={() => picked && setOpen(picked.id)}
+            onAnother={() =>
+              fit.length > 1 ? setTurn((n) => n + 1) : say("Only one fits. Try longer.")
+            }
+            onNotNow={() => {
+              if (!picked) return
+              setLater((l) => [...l, picked.id])
+              say("Back next week")
+            }}
+          />
+        }
+        ask={<AskCard value={question} onChange={setQuestion} onAsk={ask} chips={ASK_CHIPS} />}
+        just={<JustSaved items={just} onOpen={setOpen} />}
+        filters={
+          <ShelfFilters
+            items={shown}
+            phone={phone}
+            filter={filter}
+            onFilter={setFilter}
+            who={who}
+            onWho={setWho}
+            nameOf={(id) => botById(id).name}
+          />
+        }
+        cards={cards}
+      />
+    )
 
   const itemPage = current && (
     <>

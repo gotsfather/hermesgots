@@ -42,6 +42,7 @@ import {
   type ShelfKind,
 } from "./shelf-data"
 import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
+import { Skeleton } from "./skeleton"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -671,11 +672,9 @@ export function AnswerPage({
         )}
       </div>
       {waiting ? (
-        <p className="flex items-center gap-2 text-muted-foreground">
-          <WorkSpinner /> Searching your shelf…
-        </p>
+        <Skeleton shape="rows" count={3} label="Searching your shelf…" />
       ) : (
-        <>
+        <div className="m-loaded flex flex-col gap-5">
           <p className="text-lg text-pretty">{answer.text}</p>
           {answer.used.length > 0 && (
             <section aria-label="Sources" className="flex flex-col gap-2">
@@ -704,7 +703,7 @@ export function AnswerPage({
               </ol>
             </section>
           )}
-        </>
+        </div>
       )}
     </article>
   )
@@ -757,7 +756,7 @@ export function ShelfHome({
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >

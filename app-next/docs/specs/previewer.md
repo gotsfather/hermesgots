@@ -52,6 +52,8 @@ named, tagged or started unlike its line here fails the tests.
   A file the app can’t draw says so and offers Download.
 - **Couldn’t open it** · `failed` · Works today · phone
   The host's own sentence, and Try again.
+- **While it opens** · `loading` · Works today · phone
+  A file while the host read is pending: skeleton rows in place of the picture or words, then the file fades in.
 
 ## Rules
 
@@ -69,6 +71,7 @@ The board's own measures and rules for this screen.
 ### Motion
 
 - A picture's Details and Same chat tabs, a note's Read and Write tabs, and the Previous file and Next file arrows slide the body laterally by their direction, the old body out and the new body in on one direction with no fade. Under reduced motion the slide becomes the brief 100 ms fade.
+- A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens
 

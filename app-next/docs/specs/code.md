@@ -24,6 +24,8 @@ unlike its line here fails the tests.
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
   The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+- **A sub-agent reading** · `agent` · New in the app · phone
+  A sub-agent’s own transcript while its host read is pending: skeleton rows in its sheet, then the transcript fades in.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -109,6 +111,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - It shows on the tile as a ring and the step it’s on, and in full in the work panel.
 - Tasks from meeting recordings live in each project’s To do lane, as in the Projects design.
 - A tasks place across every project and chat stays for later, as you said.
+
+### Motion
+
+- A sub-agent sheet whose transcript is still being read draws skeleton rows, then fades the transcript in. The new-thread project picker’s “Reading projects…” wait draws skeleton rows too. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
 

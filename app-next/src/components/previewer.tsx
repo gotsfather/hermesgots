@@ -28,8 +28,8 @@ import {
   type ReactNode,
 } from "react"
 
-import { Spinner } from "@/components/ui/spinner"
 import { swapTabs, useClosing } from "@/lib/motion"
+import { Skeleton } from "@/components/skeleton"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -156,10 +156,15 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={leave}
       />
-      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={content}
+        className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}
+      >
         {file.loading ? (
           <Middle>
-            <Spinner className="size-6 text-muted-foreground" />
+            <div className="w-full">
+              <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
+            </div>
           </Middle>
         ) : file.failed ? (
           <Middle>

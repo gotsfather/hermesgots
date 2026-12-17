@@ -14,6 +14,7 @@ import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import {
   customTarget,
@@ -52,7 +53,7 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
   }, [read, query])
 
   if (read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s providers…</p>
+    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s providers…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => providers.again()} />}>{read.said}</Banner>
 
@@ -61,7 +62,7 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
   const endpoint = block.endpoints.find((e) => customTarget(e.id) === open)
   const row = [...providerRows(block), ...endpointRows(block)].find((r) => r.target === open)
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {block.providers.length + block.endpoints.length >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
@@ -126,7 +127,7 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

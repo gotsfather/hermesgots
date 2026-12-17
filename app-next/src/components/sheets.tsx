@@ -21,7 +21,7 @@ import {
 import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
-import { Spinner } from "@/components/ui/spinner"
+import { Skeleton } from "@/components/skeleton"
 import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
@@ -300,22 +300,22 @@ export function ProjectSheet({
     <>
       <p className="px-2 pb-1 font-semibold">Start a code session</p>
       {projects?.length ? (
-        projects.map((p) => (
-          <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
-        ))
+        <div className="m-loaded flex flex-col">
+          {projects.map((p) => (
+            <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
+          ))}
+        </div>
       ) : projects || failed ? (
-        <>
+        <div className="m-loaded flex flex-col">
           <p className="px-2 py-3 text-sm text-muted-foreground">
             {failed && !projects
               ? "Couldn’t read this bot’s projects."
               : "Projects show here once one is ready."}
           </p>
           {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
-        </>
+        </div>
       ) : (
-        <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Reading projects…
-        </p>
+        <Skeleton shape="rows" count={3} label="Reading projects…" />
       )}
     </>
   )

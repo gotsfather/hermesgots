@@ -75,11 +75,13 @@ import {
 import { Toast } from "./hub"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, SheetRow } from "./sheets"
+import { Skeleton } from "./skeleton"
 import { FilterChips, LeadLine } from "./work-marks"
 
 export type MeetingsStart =
   | "home"
   | "meeting"
+  | "reading"
   | "topic"
   | "ask"
   | "transcript"
@@ -93,6 +95,7 @@ export type MeetingsStart =
 
 const PAGE: Partial<Record<MeetingsStart, string>> = {
   meeting: "m1",
+  reading: "m1",
   topic: "m1",
   ask: "m1",
   transcript: "m1",
@@ -596,112 +599,128 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         onCopy={() => say("Notes copied as Markdown")}
         onMenu={openMenu}
       />
-      <div
-        className={cn(
-          "grid gap-5",
-          phone ? "grid-cols-1 p-4" : "px-7 py-6",
-          device === "tablet"
-            ? "grid-cols-[1fr_300px]"
-            : device === "desktop"
-              ? "grid-cols-[1fr_340px]"
-              : "",
-        )}
-      >
-        <div className="flex min-w-0 flex-col gap-6">
-          <section
-            aria-label="Summary"
-            className="flex flex-col gap-3 rounded-3xl bg-card p-5 ring-1 ring-border"
-          >
-            <span className="text-sm text-muted-foreground">
-              {botName(x.who)} wrote this up · {SRC[x.src]}
-            </span>
-            <p className={cn("leading-relaxed", phone ? "text-lg" : "text-[21px]")}>{x.summary}</p>
-            <Tally moments={tallyOf(x)} />
-          </section>
-          <section aria-label="How it went" className="flex flex-col gap-3">
-            <span className="flex items-baseline gap-2">
-              <h2 className="font-semibold">How it went</h2>
-              <span className="text-[13px] text-muted-foreground">
-                {lenWords(x.len)}, {x.topics.length} {x.topics.length === 1 ? "topic" : "topics"}
+      {start === "reading" ? (
+        <Skeleton
+          shape="rows"
+          count={4}
+          label="Reading the notes…"
+          className={cn(phone ? "p-4" : "px-7 py-6")}
+        />
+      ) : (
+        <div
+          className={cn(
+            "grid gap-5",
+            phone ? "grid-cols-1 p-4" : "px-7 py-6",
+            device === "tablet"
+              ? "grid-cols-[1fr_300px]"
+              : device === "desktop"
+                ? "grid-cols-[1fr_340px]"
+                : "",
+          )}
+        >
+          <div className="flex min-w-0 flex-col gap-6">
+            <section
+              aria-label="Summary"
+              className="flex flex-col gap-3 rounded-3xl bg-card p-5 ring-1 ring-border"
+            >
+              <span className="text-sm text-muted-foreground">
+                {botName(x.who)} wrote this up · {SRC[x.src]}
               </span>
-            </span>
-            <HowItWent
-              len={x.len}
-              topics={x.topics}
-              moments={x.mom}
-              wide={wide}
-              onTopic={(i) => {
-                setTopic(i)
-                setFocus(x.topics[i].s)
-                setSheet("topic")
-              }}
-              onMoment={(m) => goStamp(x.id, m.at)}
-            />
-          </section>
-          {KIND_ORDER.map((k) => (
-            <MomentSection
-              key={k}
-              kind={k}
-              items={x.mom
-                .map((m, i) => ({ m, i }))
-                .filter(({ m, i }) => m.k === k && !(k === "todo" && done.includes(`${x.id}:${i}`)))
-                .map(({ m }) => ({
-                  m,
-                  onOpen: () => goStamp(x.id, m.at),
-                  extra:
-                    k === "todo" && x.proj ? (
-                      <PillButton
-                        label={`Start a Code session: ${m.t}`}
-                        onClick={() => startSession(x, m)}
-                      >
-                        <SquareTerminalIcon aria-hidden className="size-4" />
-                        Start
-                      </PillButton>
-                    ) : undefined,
-                }))}
-            />
-          ))}
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">
-          <section aria-label="Topics" className="flex flex-col gap-1">
-            <h2 className="pb-1 font-semibold">Topics</h2>
-            {x.topics.map((tp, i) => (
-              <button
-                key={tp.t}
-                type="button"
-                onClick={() => {
+              <p className={cn("leading-relaxed", phone ? "text-lg" : "text-[21px]")}>
+                {x.summary}
+              </p>
+              <Tally moments={tallyOf(x)} />
+            </section>
+            <section aria-label="How it went" className="flex flex-col gap-3">
+              <span className="flex items-baseline gap-2">
+                <h2 className="font-semibold">How it went</h2>
+                <span className="text-[13px] text-muted-foreground">
+                  {lenWords(x.len)}, {x.topics.length} {x.topics.length === 1 ? "topic" : "topics"}
+                </span>
+              </span>
+              <HowItWent
+                len={x.len}
+                topics={x.topics}
+                moments={x.mom}
+                wide={wide}
+                onTopic={(i) => {
                   setTopic(i)
-                  setFocus(tp.s)
+                  setFocus(x.topics[i].s)
                   setSheet("topic")
                 }}
-                className="flex gap-3 rounded-2xl p-2 text-left hover:bg-accent"
-              >
-                <span aria-hidden className={cn("w-1.5 shrink-0 rounded-full", topicTint(i))} />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {stamp(tp.s)} – {stamp(tp.e)}
-                  </span>
-                  <span className="font-medium">{tp.t}</span>
-                  <span className="text-sm text-muted-foreground">{tp.summary}</span>
-                </span>
-              </button>
+                onMoment={(m) => goStamp(x.id, m.at)}
+              />
+            </section>
+            {KIND_ORDER.map((k) => (
+              <MomentSection
+                key={k}
+                kind={k}
+                items={x.mom
+                  .map((m, i) => ({ m, i }))
+                  .filter(
+                    ({ m, i }) => m.k === k && !(k === "todo" && done.includes(`${x.id}:${i}`)),
+                  )
+                  .map(({ m }) => ({
+                    m,
+                    onOpen: () => goStamp(x.id, m.at),
+                    extra:
+                      k === "todo" && x.proj ? (
+                        <PillButton
+                          label={`Start a Code session: ${m.t}`}
+                          onClick={() => startSession(x, m)}
+                        >
+                          <SquareTerminalIcon aria-hidden className="size-4" />
+                          Start
+                        </PillButton>
+                      ) : undefined,
+                  }))}
+              />
             ))}
-          </section>
-          <section aria-label="Transcript" className="flex flex-col gap-2 rounded-3xl bg-muted p-4">
-            <h2 className="font-semibold">Transcript</h2>
-            <p className="text-sm text-foreground/70">
-              Every line with its time. It doesn’t say who spoke.
-            </p>
-            <PillButton
-              size={38}
-              className="self-start bg-background"
-              onClick={() => setSheet("transcript")}
+          </div>
+          <div className="flex min-w-0 flex-col gap-5">
+            <section aria-label="Topics" className="flex flex-col gap-1">
+              <h2 className="pb-1 font-semibold">Topics</h2>
+              {x.topics.map((tp, i) => (
+                <button
+                  key={tp.t}
+                  type="button"
+                  onClick={() => {
+                    setTopic(i)
+                    setFocus(tp.s)
+                    setSheet("topic")
+                  }}
+                  className="flex gap-3 rounded-2xl p-2 text-left hover:bg-accent"
+                >
+                  <span aria-hidden className={cn("w-1.5 shrink-0 rounded-full", topicTint(i))} />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {stamp(tp.s)} – {stamp(tp.e)}
+                    </span>
+                    <span className="font-medium">{tp.t}</span>
+                    <span className="text-sm text-muted-foreground">{tp.summary}</span>
+                  </span>
+                </button>
+              ))}
+            </section>
+            <section
+              aria-label="Transcript"
+              className="flex flex-col gap-2 rounded-3xl bg-muted p-4"
             >
-              Read the transcript
-            </PillButton>
-          </section>
+              <h2 className="font-semibold">Transcript</h2>
+              <p className="text-sm text-foreground/70">
+                Every line with its time. It doesn’t say who spoke.
+              </p>
+              <PillButton
+                size={38}
+                className="self-start bg-background"
+                onClick={() => setSheet("transcript")}
+              >
+                Read the transcript
+              </PillButton>
+            </section>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   ) : null
 

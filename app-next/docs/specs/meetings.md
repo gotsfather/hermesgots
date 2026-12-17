@@ -22,6 +22,8 @@ unlike its line here fails the tests.
   One big Record button, then what’s being written up, then every to-do from every meeting, then the meetings by week. Today the list is one list with a New meeting popup.
 - **One meeting** · `meeting` · New in the app · phone
   The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.
+- **Reading the notes** · `reading` · Works today · phone
+  One meeting while its host read is pending: skeleton rows where the summary and moments will draw, then the notes fade in.
 - **Recording** · `recording` · Works today · phone
   Full screen, the bot’s face breathing while it listens, a big clock, Pause and End meeting. Today records full screen the same way, up to 3 hours.
 - **Ask about it** · `ask` · Works today · phone
@@ -112,6 +114,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
   in.
 - Back from a meeting uses the backward slide.
+- A meeting whose notes are still being read draws skeleton rows where the summary and moments will draw, then fades the notes in. Under reduced motion the rows do not pulse and the notes appear without a fade.
 
 ### What this needs, honestly
 

@@ -47,7 +47,7 @@ unlike its line here fails the tests.
 - **Typing a value** · `settingsedit` · Works today
   A number or text opens a field with the host’s default as its placeholder, and Use default where the file holds a value. A wrong number says so under the field.
 - **Reading it** · `settingsreading` · Works today
-  One line while the host answers.
+  Skeleton rows while the host answers, then the rows fade in.
 - **When it can’t be read** · `settingsfailed` · Works today
   The host’s own reason in a banner, with Retry.
 - **A page the host doesn’t keep** · `settingsnone` · Works today
@@ -57,6 +57,8 @@ unlike its line here fails the tests.
 
 - **Upcoming** · `upcoming` · New in the app
   Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab.
+- **Upcoming, reading** · `upcomingreading` · New in the app
+  Skeleton rows while the host’s routines are read, then the rows fade in.
 - **Browser** · `browser` · New in the app
   One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
 - **No browser on this host** · `nobrowser` · Works today
@@ -79,6 +81,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Motion
 
 - Moving between Profile, Upcoming and Browser slides the tab body laterally by the tabs' order, the old body out and the new body in on one direction with no fade. Under reduced motion the slide becomes the brief 100 ms fade.
+- A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. Under reduced motion the rows do not pulse and content appears without a fade.
 
 ### What moved where
 

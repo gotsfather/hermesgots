@@ -15,6 +15,7 @@ import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
 import { AskBox, PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
+import { Skeleton } from "./skeleton"
 import {
   GALLERY,
   SEED,
@@ -76,6 +77,7 @@ export type CanvasStart =
   | "picker"
   | "changes"
   | "building"
+  | "loading"
   | "foreign"
   | "everyone"
 
@@ -383,41 +385,52 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       )}
     </section>
   )
-  const home = (
-    <CanvasHome
-      title={everyone ? "Every bot’s canvases" : "Canvas"}
-      lead={lead}
-      board={boardView}
-      filter={filter}
-      onFilter={setFilter}
-      counts={{
-        building: mine.filter((c) => c.build && !c.archived).length,
-        archived: archived.length,
-      }}
-      cards={shown.map((c) => (
-        <CanvasCard
-          key={c.id}
-          canvas={c}
-          face={everyone}
-          art={
-            <PageBars
-              bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
-              hue={c.hue}
-              className="h-14"
-            />
-          }
-          onOpen={() => go(c.id)}
-        />
-      ))}
-      empty={!mine.length}
-      onMake={() => setSheet("make")}
-      onStarter={(s) => {
-        setMake(s)
-        setSheet("make")
-      }}
-      onGallery={() => setSheet("gallery")}
-    />
-  )
+  const home =
+    start === "loading" ? (
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+          phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+        )}
+      >
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Canvas</h1>
+        <Skeleton shape="cards" count={6} label="Reading your canvases…" />
+      </div>
+    ) : (
+      <CanvasHome
+        title={everyone ? "Every bot’s canvases" : "Canvas"}
+        lead={lead}
+        board={boardView}
+        filter={filter}
+        onFilter={setFilter}
+        counts={{
+          building: mine.filter((c) => c.build && !c.archived).length,
+          archived: archived.length,
+        }}
+        cards={shown.map((c) => (
+          <CanvasCard
+            key={c.id}
+            canvas={c}
+            face={everyone}
+            art={
+              <PageBars
+                bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
+                hue={c.hue}
+                className="h-14"
+              />
+            }
+            onOpen={() => go(c.id)}
+          />
+        ))}
+        empty={!mine.length}
+        onMake={() => setSheet("make")}
+        onStarter={(s) => {
+          setMake(s)
+          setSheet("make")
+        }}
+        onGallery={() => setSheet("gallery")}
+      />
+    )
 
   // a canvas
   const page = current && (

@@ -64,6 +64,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -652,13 +653,16 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           onMenu={openMenu}
         />
         {!x.notes ? (
-          <p className={cn("text-muted-foreground", phone ? "p-4" : "px-7 py-6")}>
-            Reading the notes…
-          </p>
+          <Skeleton
+            shape="rows"
+            count={4}
+            label="Reading the notes…"
+            className={cn(phone ? "p-4" : "px-7 py-6")}
+          />
         ) : (
           <div
             className={cn(
-              "grid gap-5",
+              "m-loaded grid gap-5",
               phone ? "grid-cols-1 p-4" : "px-7 py-6",
               device === "tablet"
                 ? "grid-cols-[1fr_300px]"

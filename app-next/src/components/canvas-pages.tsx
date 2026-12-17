@@ -87,7 +87,7 @@ export function CanvasHome({
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >

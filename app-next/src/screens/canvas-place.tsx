@@ -59,8 +59,8 @@ import {
 import { AskBox, PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
+import { Skeleton } from "@/components/skeleton"
 import { EmptyState } from "@/components/work-marks"
-import { WorkSpinner } from "@/components/work-marks"
 import {
   moveEarlier,
   sameTile,
@@ -566,9 +566,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <div className="flex justify-center py-16">
-          <WorkSpinner className="size-6" />
-        </div>
+        <Skeleton shape="cards" count={6} label="Reading your canvases…" />
       )
     ) : undefined
 
@@ -686,11 +684,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 setChanges(true)
               }}
               onConsent={askConsent}
-              className="flex-1"
+              className="m-loaded flex-1"
             />
           ) : record.version && !page ? (
-            <div className="flex flex-1 items-center justify-center">
-              <WorkSpinner className="size-6" />
+            <div className="p-4">
+              <Skeleton shape="rows" count={4} label="Reading the canvas…" />
             </div>
           ) : (
             <NoPage build={current.build} />

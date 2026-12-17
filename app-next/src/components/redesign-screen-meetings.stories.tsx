@@ -36,6 +36,16 @@ export const Meeting: Story = {
   ),
 }
 
+export const Reading: Story = {
+  name: "Reading the notes",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <MeetingsScreen start="reading" />
+    </Screen>
+  ),
+}
+
 export const Recording: Story = {
   name: "Recording",
   tags: ["works-today"],

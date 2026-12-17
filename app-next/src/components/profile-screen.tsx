@@ -27,7 +27,7 @@ import { useState } from "react"
 
 import { Banner } from "@/components/banner"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
-import { ProfileFrame } from "@/components/profile-pages"
+import { ProfileFrame, Upcoming } from "@/components/profile-pages"
 import type { GeneralSettings } from "@/lib/general-settings"
 import { CONFIG_TAB_IDS, CONFIG_TABS } from "@/lib/host-config"
 import { BOTS, type Bot } from "./bots"
@@ -58,6 +58,7 @@ export type ProfileStart =
   | "advanced"
   | "delete"
   | "upcoming"
+  | "upcomingreading"
   | "browser"
   | "nobrowser"
   | "file"
@@ -153,7 +154,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
 
 function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   const [tab, setTab] = useState<ProfileTab>(
-    start === "upcoming"
+    start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
       : start === "browser" || start === "nobrowser"
         ? "browser"
@@ -301,17 +302,20 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
               )}
             </>
           )}
-          {tab === "upcoming" && (
-            <div className="flex flex-col gap-4">
-              {Object.entries(ROUTINES).map(([group, items]) => (
-                <SettingsSection key={group} title={group}>
-                  {items.map((r) => (
-                    <SettingsRow key={r.name} icon={CalendarIcon} title={r.name} value={r.when} />
-                  ))}
-                </SettingsSection>
-              ))}
-            </div>
-          )}
+          {tab === "upcoming" &&
+            (start === "upcomingreading" ? (
+              <Upcoming name={name} jobs={undefined} />
+            ) : (
+              <div className="flex flex-col gap-4">
+                {Object.entries(ROUTINES).map(([group, items]) => (
+                  <SettingsSection key={group} title={group}>
+                    {items.map((r) => (
+                      <SettingsRow key={r.name} icon={CalendarIcon} title={r.name} value={r.when} />
+                    ))}
+                  </SettingsSection>
+                ))}
+              </div>
+            ))}
           {tab === "browser" &&
             (start === "nobrowser" ? (
               <p className="py-12 text-center text-muted-foreground">
