@@ -324,5 +324,7 @@ test("the new app clears the old app's notification character", () => {
   assert.ok(sync, "syncMutes is in push.ts")
   assert.doesNotMatch(sync, /bot\.botId/, "it does not send the old app's character")
   assert.match(sync, /setPushMuted\(bot, muted\)/)
-  assert.match(read("push-routes.ts"), /bot:\s*null/, "the mute write clears the stored character")
+  const routes = read("push-routes.ts")
+  assert.match(routes, /bot:\s*null/, "the mute write clears the stored character")
+  assert.match(routes, /siteUrl/, "and names the app's site for native installs")
 })
