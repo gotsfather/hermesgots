@@ -166,6 +166,16 @@ export const Media: Story = {
   ),
 }
 
+export const CopyAloud: Story = {
+  name: "Copy and read aloud",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="copy" />
+    </Screen>
+  ),
+}
+
 export const Compacted: Story = {
   name: "Compacted chat",
   tags: ["works-today"],

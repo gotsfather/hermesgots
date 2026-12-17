@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
+- **Copy and read aloud** · `copy` · Works today
+  A finished reply ends on Copy and Read it aloud, as today. A fenced code block carries its own Copy code.
 - **A routine's answer** · `routine` · New in the app
   A routine's answer reads as the bot's own words under one line: the routine's icon and name, when it ran, and a tap that opens the run.
 - **A long command** · `command` · New in the app
@@ -98,6 +100,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Open, each step shows what it did, with its own mark on the rail. A thought is a brain and violet italics, three lines then More. A command is a dark terminal mark and a dark card: “$” and its first line, the end of its output and, when it failed, its exit code. An edit is a green pen mark and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Every Hermes file edit draws this way: a patch (a V4A one shows each file it touched), a written file, and a skill’s edits, one at a time or in a batch, worked out from what the call was given since the skill tool returns no diff. Reads and searches have round muted marks, and in a row they fold into one step that lists them. Any other call is one line: what it did in bold, then what it did it on. A skill the bot read is one line too, the skill's name a link that opens its text. Every mark sits in the middle of its step. The step at work pulses, and its mark is the only sign it is still running: its card draws no second loader, no spinner beside the command or edit.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
+- Every finished prose block of a reply ends on Copy and Read it aloud, muted under the words with a 44 px tap area: Copy writes the block’s markdown and shows a check for a moment; Read it aloud shows a spinner while the host speaks, then a square that stops it, and reading another block stops the first. A block of only code offers neither because the code block carries its own Copy code. A streaming reply offers none.
+- A fenced code block is the dark block with its language above the source and Copy code beside it; the label says code when the fence names none.
 - Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
 - A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.

@@ -50,6 +50,7 @@ export type ChatStart =
   | "offline"
   | "actions"
   | "media"
+  | "copy"
   | "compacted"
   | "routine"
   | "super"
@@ -332,6 +333,25 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           },
         ],
         made: "2 files",
+      }
+    case "copy":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check backup.sh and tell me the upload cap" },
+          {
+            k: "bot",
+            t: [
+              "The script caps uploads at 2 MB/s.",
+              "",
+              "```sh",
+              "restic backup ~/Pictures --limit-upload 2048",
+              "```",
+              "",
+              "Lifting the cap should make it about five times faster.",
+            ].join("\n"),
+          },
+        ],
       }
     case "compacted":
       return {

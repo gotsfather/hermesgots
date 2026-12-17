@@ -110,6 +110,12 @@ test("every screen spec belongs to a screen these tests draw", () => {
 /** The words a few frames exist to show, as the boards write them, by board and start. */
 const SAYS = new Map<string, Record<string, string>>([
   [
+    "chat",
+    {
+      copy: "restic backup ~/Pictures --limit-upload 2048",
+    },
+  ],
+  [
     "threads",
     {
       empty: "No threads with Hermes yet",
