@@ -5,14 +5,21 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -20,55 +27,113 @@ import kotlin.math.roundToInt
 /**
  * What the Bubble looks like, one face at a time.
  *
- * Idle it is a mark and nothing else. A take shows a level meter rather than words: the host answers
- * a take once, at its end, so there is nothing true to draw while the user talks. A take being heard
- * turns the pill into a spinner, because the only thing happening then is waiting on a host. Nothing
- * is said on the mark itself — what went wrong is a toast, where the phone already says things.
+ * Idle it is the Bubble bot's coin on a dark disc; done is the same disc with the coin's smile for a
+ * moment after words land. A take is a pill with cancel, the listening coin, the room's level, a
+ * clock and Done. A take being heard turns the disc into a ring spinning round the thinking coin,
+ * because the only thing happening then is waiting on a host. Nothing is said on the mark itself —
+ * what went wrong is a toast, where the phone already says things.
  */
 class BubbleView(context: Context) : FrameLayout(context) {
 
-    /** The three states a take puts the mark in, and the only thing that decides what is drawn. */
-    enum class Face { Idle, Recording, Waiting }
+    /** The states a take puts the mark in, and the only thing that decides what is drawn. */
+    enum class Face { Idle, Recording, Waiting, Done }
 
     var onCancel: (() -> Unit)? = null
     var onDone: (() -> Unit)? = null
 
+    private val ui = Handler(Looper.getMainLooper())
+    private val disc = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = context.px(MARK_DP / 2).toFloat()
+    }
     private val circle: FrameLayout
+    private val ring: SpinRing
+    private val restCoin: BubbleCoinView
+    private val waitCoin: BubbleCoinView
     private val pill: LinearLayout
     private val cancel: ImageView
+    private val listenCoin: BubbleCoinView
     private val meter: LevelMeter
+    private val clock: TextView
     private val done: ImageView
-    private val loading: Loading
+    private var face = Face.Idle
+    private var startedAt = 0L
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (face != Face.Recording) return
+            clock.text = BubbleText.clock(SystemClock.elapsedRealtime() - startedAt)
+            ui.postDelayed(this, CLOCK_MS)
+        }
+    }
 
     init {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = context.px(MARK_DP / 2).toFloat()
-            // A mark over someone else's app is read past, not looked at: three parts solid, two clear.
-            setColor(0xB31C1C1E.toInt())
-        }
+        background = disc
 
+        restCoin = BubbleCoinView(context)
+        waitCoin = BubbleCoinView(context)
+        ring = SpinRing(context)
         circle = FrameLayout(context).apply {
-            addView(WaveMark(context), LayoutParams(context.px(22), context.px(21), Gravity.CENTER))
+            addView(ring, LayoutParams(context.px(MARK_DP), context.px(MARK_DP), Gravity.CENTER))
+            addView(restCoin, LayoutParams(context.px(40), context.px(40), Gravity.CENTER))
+            addView(waitCoin, LayoutParams(context.px(38), context.px(38), Gravity.CENTER))
         }
         addView(circle, LayoutParams(context.px(MARK_DP), context.px(MARK_DP)))
 
-        cancel = context.glyph(R.drawable.ic_bubble_close, "Cancel", 10)
-        done = context.glyph(R.drawable.ic_bubble_check, "Done", 10)
+        cancel = context.glyph(R.drawable.ic_bubble_close, "Cancel recording", 0).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x1FFFFFFF)
+            }
+            setPadding(context.px(11), context.px(11), context.px(11), context.px(11))
+        }
+        done = context.glyph(R.drawable.ic_bubble_check, "Stop and type", 0).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF20A04E.toInt())
+            }
+            setPadding(context.px(10), context.px(10), context.px(10), context.px(10))
+        }
+        listenCoin = BubbleCoinView(context)
         meter = LevelMeter(context)
-        loading = Loading(context)
+        clock = TextView(context).apply {
+            text = BubbleText.clock(0)
+            setTextColor(0xFFD7D7D7.toInt())
+            textSize = 14f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            setSingleLine()
+        }
 
         pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            // Centred as much as it is vertical: a face with one child would otherwise be laid out at
-            // the start of a wider window, and the gap that leaves reads as a mistake.
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(context.px(6), 0, context.px(6), 0)
         }
-        pill.addView(cancel, LinearLayout.LayoutParams(context.px(42), context.px(42)))
-        pill.addView(meter, LinearLayout.LayoutParams(0, context.px(MARK_DP), 1f))
-        pill.addView(done, LinearLayout.LayoutParams(context.px(42), context.px(42)))
-        pill.addView(loading, LinearLayout.LayoutParams(context.px(34), context.px(34)))
+        pill.addView(cancel, LinearLayout.LayoutParams(context.px(40), context.px(40)))
+        pill.addView(
+            listenCoin,
+            LinearLayout.LayoutParams(context.px(32), context.px(32)).apply {
+                marginStart = context.px(6)
+            },
+        )
+        pill.addView(
+            meter,
+            LinearLayout.LayoutParams(0, context.px(28), 1f).apply {
+                marginStart = context.px(6)
+                marginEnd = context.px(6)
+                gravity = Gravity.CENTER_VERTICAL
+            },
+        )
+        pill.addView(clock, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        pill.addView(
+            done,
+            LinearLayout.LayoutParams(context.px(40), context.px(40)).apply {
+                marginStart = context.px(6)
+            },
+        )
         addView(pill, LayoutParams(LayoutParams.MATCH_PARENT, context.px(MARK_DP)))
 
         cancel.setOnClickListener { onCancel?.invoke() }
@@ -77,32 +142,59 @@ class BubbleView(context: Context) : FrameLayout(context) {
     }
 
     fun show(face: Face) {
-        val idle = face == Face.Idle
+        this.face = face
         val recording = face == Face.Recording
-        circle.visibility = if (idle) VISIBLE else GONE
-        pill.visibility = if (idle) GONE else VISIBLE
-        // The wait is the loader and nothing else: a cross beside a spinner read as two things to do
-        // at once. A tap still gives the take back, which is the way out of a host that never answers.
-        cancel.visibility = if (recording) VISIBLE else GONE
-        meter.visibility = if (recording) VISIBLE else GONE
-        done.visibility = if (recording) VISIBLE else GONE
-        loading.visibility = if (face == Face.Waiting) VISIBLE else GONE
-        if (recording) meter.restart()
-        loading.spin(face == Face.Waiting)
+        val waiting = face == Face.Waiting
+        val rest = face == Face.Idle || face == Face.Done
+        // The disc is darker over someone else's app at rest, and a touch more solid as a pill.
+        disc.setColor(if (recording || waiting) 0xDB161616.toInt() else 0xC6161616.toInt())
+        circle.visibility = if (recording) GONE else VISIBLE
+        pill.visibility = if (recording) VISIBLE else GONE
+        ring.visibility = if (waiting) VISIBLE else GONE
+        restCoin.visibility = if (rest) VISIBLE else GONE
+        waitCoin.visibility = if (waiting) VISIBLE else GONE
+        ring.spin(waiting)
+        val bot = BubbleConfig.bot(context)
+        val coinFace = bot?.face ?: BubbleConfig.Face()
+        val name = bot?.name?.takeIf { it.isNotBlank() } ?: "Bubble"
+        when (face) {
+            Face.Idle -> restCoin.show(coinFace, "ready", name)
+            Face.Done -> restCoin.show(coinFace, "done", name)
+            Face.Waiting -> waitCoin.show(coinFace, "thinking", name)
+            Face.Recording -> listenCoin.show(coinFace, "listening", name)
+        }
+        ui.removeCallbacks(ticker)
+        if (recording) {
+            meter.restart()
+            startedAt = SystemClock.elapsedRealtime()
+            clock.text = BubbleText.clock(0)
+            ui.post(ticker)
+        }
     }
+
+    /** The bot's face or name changed under a drawing mark: the same face, redrawn. */
+    fun refresh() = show(face)
 
     /** The newest loudness of the take, in the room's own units. */
     fun level(loudness: Float) {
         meter.push(loudness)
     }
 
+    override fun onDetachedFromWindow() {
+        ui.removeCallbacks(ticker)
+        ring.stop()
+        super.onDetachedFromWindow()
+    }
+
     companion object {
         /**
          * The mark's diameter: a control that floats over another app's text is read past, so it is
-         * drawn at the size a person's thumb still finds and a line of text still reads under — the
-         * size the marks that do this job on Android use.
+         * drawn at the size a person's thumb still finds and a line of text still reads under.
          */
-        const val MARK_DP = 48
+        const val MARK_DP = 52
+
+        /** The listening pill's width: cancel, the coin, the level, the clock and Done. */
+        const val PILL_DP = 252
 
         /**
          * The gap between the mark and the screen's edge it is docked to. A mark flush against the
@@ -111,14 +203,16 @@ class BubbleView(context: Context) : FrameLayout(context) {
          */
         const val EDGE_DP = 20
 
+        /** How often a take's clock is redrawn: often enough that a second never shows late. */
+        private const val CLOCK_MS = 200L
+
         /**
          * The window a face asks for, in the view's own arithmetic: the mark is a circle, and a pill
          * is its children and its padding, so a child that changes size moves its window with it.
          */
         fun widthOf(context: Context, face: Face) = when (face) {
-            Face.Idle -> context.px(MARK_DP)
-            Face.Recording -> context.px(196)
-            Face.Waiting -> context.px(MARK_DP)
+            Face.Idle, Face.Waiting, Face.Done -> context.px(MARK_DP)
+            Face.Recording -> context.px(PILL_DP)
         }
     }
 }
@@ -136,8 +230,6 @@ class Bin(context: Context) : FrameLayout(context) {
 
     init {
         background = circle
-        // The pill's own cross, a little larger: a third more than the one in the recorder, which is
-        // the size of the tick beside it.
         addView(
             context.glyph(R.drawable.ic_bubble_close, "Turn the Bubble off", 0),
             LayoutParams(context.px(36), context.px(36), Gravity.CENTER),
@@ -150,10 +242,38 @@ class Bin(context: Context) : FrameLayout(context) {
 
     private companion object {
         /** The mark's own shade: over someone else's app, the bin is another mark, not a warning. */
-        val COLD = 0xB31C1C1E.toInt()
+        val COLD = 0xC6161616.toInt()
         /** The drop that will land, and nothing else. */
-        val HOT = 0xB3C2362B.toInt()
+        val HOT = 0xE6C9302D.toInt()
     }
+}
+
+/**
+ * The one-time tip beside the mark, before the Bubble has ever been tapped: what the mark does and
+ * how to turn it off. Shown once, then never again.
+ */
+class BubbleTipView(context: Context) : LinearLayout(context) {
+    init {
+        orientation = VERTICAL
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = context.px(14).toFloat()
+            setColor(0xE6161616.toInt())
+        }
+        setPadding(context.px(14), context.px(10), context.px(14), context.px(10))
+        addView(label(context, "Tap to talk", 0xFFFFFFFF.toInt(), true))
+        addView(label(context, "Drag to the bottom to turn off", 0xFFC4C4C4.toInt(), false))
+    }
+
+    private fun label(context: Context, words: String, colour: Int, bold: Boolean) =
+        TextView(context).apply {
+            text = words
+            setTextColor(colour)
+            textSize = 14f
+            typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            includeFontPadding = false
+            setSingleLine()
+        }
 }
 
 internal fun Context.px(value: Int) = (value * resources.displayMetrics.density).roundToInt()
@@ -170,47 +290,23 @@ private fun Context.glyph(drawable: Int, label: String, pad: Int) = ImageView(th
 }
 
 /**
- * The mark's own face: a voice, drawn rather than shipped.
- *
- * A stroke-only vector tinted through an ImageView's colour filter came out blank on a phone, so the
- * five bars are drawn here, where there is nothing to inflate and nothing to tint.
- */
-private class WaveMark(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = context.px(2.2f)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val heights = floatArrayOf(0.4f, 0.7f, 1f, 0.7f, 0.4f)
-        val gap = width.toFloat() / (heights.size + 1)
-        val middle = height / 2f
-        heights.forEachIndexed { index, share ->
-            val bar = share * (height * 0.85f)
-            val x = gap * (index + 1)
-            canvas.drawLine(x, middle - bar / 2f, x, middle + bar / 2f, paint)
-        }
-    }
-}
-
-/**
  * The take's own pulse: how loud the room is, which is the only thing that is true while it runs.
  *
- * It is its full width from the first frame — a fixed ring of bars every sample pushes through, so
- * the meter never begins as a stub at one end and fills up — and every slot is drawn as a bar, at the
- * height its loudness earns. A level is read against the room rather than against full scale: the
- * floor follows the quietest thing heard and a bar is the distance above it, so a quiet speaker in a
- * quiet room moves the meter as far as a loud one in a noisy room, and no microphone's gain has to be
- * guessed at. Silence is the floor, and the floor draws as a dot.
+ * Twelve green bars, the width of the pill's middle, every sample pushed through: the floor follows
+ * the quietest thing heard and a bar is the distance above it, so a quiet speaker in a quiet room
+ * moves the meter as far as a loud one in a noisy room. Silence is the floor and draws the shortest
+ * bar rather than a gap.
  */
 private class LevelMeter(context: Context) : View(context) {
     private val bars = FloatArray(BARS) { 0f }
-    private val dot = context.px(STROKE_DP)
+    private val barWidth = context.px(3f)
+    private val gap = context.px(3f)
+    private val minBar = context.px(6f)
+    private val maxBar = context.px(26f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = 0xFF7CDD93.toInt()
         strokeCap = Paint.Cap.ROUND
-        strokeWidth = dot
+        strokeWidth = barWidth
     }
 
     /** The quietest the room has been heard: what every later level is a distance above. */
@@ -235,14 +331,13 @@ private class LevelMeter(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
-        val step = width.toFloat() / BARS
+        val total = BARS * barWidth + (BARS - 1) * gap
+        val left = (width - total) / 2f
         val middle = height / 2f
-        val tallest = height * TALLEST
+        val tallest = min(maxBar, height.toFloat())
         for (index in 0 until BARS) {
-            val x = step * index + step / 2f
-            // Silence is a dot rather than a gap: the row of them is the meter at rest, which is what
-            // a take looks like between two words.
-            val bar = dot + share(bars[index]) * (tallest - dot)
+            val x = left + index * (barWidth + gap) + barWidth / 2f
+            val bar = minBar + share(bars[index]) * (tallest - minBar).coerceAtLeast(0f)
             canvas.drawLine(x, middle - bar / 2f, x, middle + bar / 2f, paint)
         }
     }
@@ -258,11 +353,7 @@ private class LevelMeter(context: Context) : View(context) {
     }
 
     private companion object {
-        const val BARS = 22
-        /** A bar's own width: thin enough that a row of them reads as a wave rather than a fence. */
-        const val STROKE_DP = 1.8f
-        /** The tallest a bar is drawn, as a share of the pill's height: a band, not the whole face. */
-        const val TALLEST = 0.30f
+        const val BARS = 12
         /** The distance above the room that earns a full bar: ordinary speech at arm's length. */
         const val SPEECH_RATIO = 24f
         /** No bar is read against a floor quieter than this, so a silent room still has one. */
@@ -272,12 +363,14 @@ private class LevelMeter(context: Context) : View(context) {
     }
 }
 
-/** The wait, drawn: an arc going round while the host hears the take. */
-private class Loading(context: Context) : View(context) {
+/** The wait, drawn: a green arc going round the thinking coin while the host hears the take. */
+private class SpinRing(context: Context) : View(context) {
     private var angle = 0f
     private var wanted = false
+    private val stroke = context.px(3f)
+    private val radius = context.px(23.5f)
     private val spin = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 900
+        duration = SPIN_MS
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
@@ -287,11 +380,13 @@ private class Loading(context: Context) : View(context) {
     }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.WHITE
+        color = 0xFF7CDD93.toInt()
         strokeCap = Paint.Cap.ROUND
-        strokeWidth = context.px(2f)
+        strokeWidth = stroke
     }
     private val box = RectF()
+    private val ringPath = Path()
+    private val measure = PathMeasure()
 
     /**
      * Runs only while it is the wait. An infinite animator left running behind a hidden child is a
@@ -301,6 +396,11 @@ private class Loading(context: Context) : View(context) {
         wanted = on
         if (on && !spin.isStarted) spin.start()
         if (!on && spin.isStarted) spin.cancel()
+    }
+
+    fun stop() {
+        wanted = false
+        if (spin.isStarted) spin.cancel()
     }
 
     override fun onAttachedToWindow() {
@@ -314,13 +414,28 @@ private class Loading(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val radius = min(width, height) * 0.3f
+        if (width <= 0 || height <= 0) return
         val x = width / 2f
         val y = height / 2f
         box.set(x - radius, y - radius, x + radius, y + radius)
+        ringPath.reset()
+        ringPath.addArc(box, 0f, 359.9f)
+        measure.setPath(ringPath, false)
+        val length = measure.length
+        if (length <= 0f) return
+        paint.pathEffect = android.graphics.DashPathEffect(
+            floatArrayOf(length * ON_SHARE, length * (1f - ON_SHARE)),
+            0f,
+        )
         canvas.save()
         canvas.rotate(angle, x, y)
-        canvas.drawArc(box, -90f, 280f, false, paint)
+        canvas.drawArc(box, 0f, 359.9f, false, paint)
         canvas.restore()
+    }
+
+    private companion object {
+        const val SPIN_MS = 1100L
+        /** The design's dash `36 148` on the ring's own circumference: about a quarter lit. */
+        const val ON_SHARE = 36f / 148f
     }
 }
