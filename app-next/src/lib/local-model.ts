@@ -31,57 +31,21 @@ const DECODER: LocalModelFile = {
   bytes: 17_866_768,
   sha256: "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
 }
-const MEL: LocalModelFile[] = [
-  {
-    name: "fluid_speech_pro_mel_10s.tflite",
-    bytes: 1_608_068,
-    sha256: "89cdd51d80f1fb829584b6d8d24e188a8f0c880b1aefae070245b71dc8977ccd",
-  },
-  {
-    name: "fluid_speech_pro_mel_20s.tflite",
-    bytes: 2_252_068,
-    sha256: "7684c1444fd4d1dfd6bf51c33d9548312fd2322ead7bcfd269ee3218f45ba28a",
-  },
-  {
-    name: "fluid_speech_pro_mel_30s.tflite",
-    bytes: 2_896_076,
-    sha256: "7deaca292363096375bcf1a64904dd1891ca9409ddba2e067a88e121803f10cc",
-  },
-]
-const ENCODERS_I8: LocalModelFile[] = [
-  {
-    name: "fluid_speech_pro_encoder_10s_i8.tflite",
-    bytes: 616_306_528,
-    sha256: "1769f48f6f5d8523faf56529aa460a45984b78d1380ecbb681aa9153e4e04a74",
-  },
-  {
-    name: "fluid_speech_pro_encoder_20s_i8.tflite",
-    bytes: 640_882_528,
-    sha256: "4706e10d44c457ad0135e3ac42f73371cea72aeb9fa4122da36ca664f299adcd",
-  },
-  {
-    name: "fluid_speech_pro_encoder_30s_i8.tflite",
-    bytes: 665_458_528,
-    sha256: "35dbae8e711bd24fcbfd9c648bebe4b05d01030047c5921a49df5738bc41c1f4",
-  },
-]
-const ENCODERS_F16: LocalModelFile[] = [
-  {
-    name: "fluid_speech_pro_encoder_10s_f16.tflite",
-    bytes: 1_194_680_704,
-    sha256: "21048424b2b5758d1226a27282881687b87dfc074c8a043b78d1e1ca4246edac",
-  },
-  {
-    name: "fluid_speech_pro_encoder_20s_f16.tflite",
-    bytes: 1_219_256_704,
-    sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
-  },
-  {
-    name: "fluid_speech_pro_encoder_30s_f16.tflite",
-    bytes: 1_243_832_704,
-    sha256: "ec8367ef3a4ed3786c7126cd46176df5af7134e928054b7c57145d330d0c08b3",
-  },
-]
+export const MEL_20S: LocalModelFile = {
+  name: "fluid_speech_pro_mel_20s.tflite",
+  bytes: 2_252_068,
+  sha256: "7684c1444fd4d1dfd6bf51c33d9548312fd2322ead7bcfd269ee3218f45ba28a",
+}
+export const ENCODER_I8_20S: LocalModelFile = {
+  name: "fluid_speech_pro_encoder_20s_i8.tflite",
+  bytes: 640_882_528,
+  sha256: "4706e10d44c457ad0135e3ac42f73371cea72aeb9fa4122da36ca664f299adcd",
+}
+export const ENCODER_F16_20S: LocalModelFile = {
+  name: "fluid_speech_pro_encoder_20s_f16.tflite",
+  bytes: 1_219_256_704,
+  sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
+}
 
 /** The two model sets the Fluid Speech Pro repository ships, full for GPU/NPU and lite for CPU. */
 export const LOCAL_MODELS: LocalModel[] = [
@@ -89,15 +53,15 @@ export const LOCAL_MODELS: LocalModel[] = [
     id: "full",
     title: "Fluid Speech Pro",
     detail: "Full model for newer phones. Runs on the GPU or NPU.",
-    sizeLabel: "3.7 GB",
-    files: [...MEL, ...ENCODERS_F16, DECODER, TOKENIZER],
+    sizeLabel: "1.2 GB",
+    files: [MEL_20S, ENCODER_F16_20S, DECODER, TOKENIZER],
   },
   {
     id: "lite",
     title: "Fluid Speech Pro Lite",
     detail: "Lite model for older phones. Runs on the CPU.",
-    sizeLabel: "1.9 GB",
-    files: [...MEL, ...ENCODERS_I8, DECODER, TOKENIZER],
+    sizeLabel: "0.7 GB",
+    files: [MEL_20S, ENCODER_I8_20S, DECODER, TOKENIZER],
   },
 ]
 
@@ -131,12 +95,25 @@ export interface LocalModelStatus {
 /** What the phone reports to the model card: this phone's pick, its recommendation and each state. */
 export interface LocalModelsState {
   recommended: LocalModelId
-  selected: LocalModelId
+  /** The model this phone has chosen, or null where none is chosen or its files are gone. */
+  selected: LocalModelId | null
   models: LocalModelStatus[]
 }
 
 export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) {
   return state?.models.find((one) => one.id === id)
+}
+
+/** The model the phone has chosen and that is downloaded; null until one is. */
+export function chosenModelId(state?: LocalModelsState): LocalModelId | null {
+  const id = state?.selected
+  if (!id) return null
+  return statusOf(state, id)?.phase === "ready" ? id : null
+}
+
+/** Whether a model can be chosen: only one already downloaded can be selected. */
+export function selectableModel(state: LocalModelsState | undefined, id: LocalModelId): boolean {
+  return statusOf(state, id)?.phase === "ready"
 }
 
 /** The one line under a model's name on the card: its size and what the set runs on. */

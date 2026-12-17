@@ -4,17 +4,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * The audio side of local transcription: 16 kHz mono 16-bit PCM in, 30 s windows out, each sent to
- * the smallest mel/encoder bucket that holds it. Pure arithmetic, so the unit tests can pin the
- * cuts without a phone.
+ * The audio side of local transcription: 16 kHz mono 16-bit PCM in, 20 s windows out, each sent to
+ * the 20 s mel/encoder graph. Pure arithmetic, so the unit tests can pin the cuts without a phone.
  */
 object LocalSttAudio {
     const val RATE = 16_000
-    /** 30 seconds: the full window the model's largest graph holds. */
-    const val WINDOW = 479_840
+    /** 20 seconds (less one 10 ms hop): the full window the model's 20 s graph holds. */
+    const val WINDOW = 319_840
     /** Two mel frames; a shorter tail has no text. */
     const val MIN_SAMPLES = 320
-    val BUCKETS = intArrayOf(10, 20, 30)
+    val BUCKETS = intArrayOf(20)
 
     /** The smallest bucket (in seconds) whose graph holds `samples` samples. */
     fun bucketFor(samples: Int): Int {

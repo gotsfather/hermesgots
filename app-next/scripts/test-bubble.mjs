@@ -22,10 +22,12 @@ import {
   LITE_UNDER_BYTES,
   LOCAL_MODELS,
   cardDetail,
+  chosenModelId,
   localModel,
   modelBytes,
   pickerDetail,
   recommendedModelId,
+  selectableModel,
 } from "../src/lib/local-model.ts"
 
 test("older phones recommend the Lite model and newer ones the Full model", () => {
@@ -35,14 +37,14 @@ test("older phones recommend the Lite model and newer ones the Full model", () =
   assert.equal(recommendedModelId(12 * 1024 ** 3), "full")
   assert.equal(localModel("lite")?.title, "Fluid Speech Pro Lite")
   assert.equal(localModel("nope"), undefined)
-  assert.equal(localModel("full")?.sizeLabel, "3.7 GB")
-  assert.equal(localModel("lite")?.sizeLabel, "1.9 GB")
+  assert.equal(localModel("full")?.sizeLabel, "1.2 GB")
+  assert.equal(localModel("lite")?.sizeLabel, "0.7 GB")
 })
 
 test("each model carries its files, checksums and summed size", () => {
   for (const model of LOCAL_MODELS) {
-    assert.equal(model.files.length, 8, `${model.id} has mel x3, encoder x3, decoder and tokenizer`)
-    assert.equal(new Set(model.files.map((file) => file.name)).size, 8)
+    assert.equal(model.files.length, 4, `${model.id} has mel, encoder, decoder and tokenizer`)
+    assert.equal(new Set(model.files.map((file) => file.name)).size, 4)
     for (const file of model.files) {
       assert.match(file.sha256, /^[0-9a-f]{64}$/)
       assert.ok(file.bytes > 0)
@@ -55,12 +57,37 @@ test("each model carries its files, checksums and summed size", () => {
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
-  assert.equal(cardDetail(lite), "1.9 GB · Lite model for older phones. Runs on the CPU.")
+  assert.equal(cardDetail(lite), "0.7 GB · Lite model for older phones. Runs on the CPU.")
   assert.match(cardDetail(full), /GPU or NPU/)
-  assert.equal(pickerDetail(full, true), "3.7 GB · Recommended")
-  assert.equal(pickerDetail(full, false), "3.7 GB · Pro model for newer phones")
-  assert.equal(pickerDetail(lite, false), "1.9 GB · Lite model for older phones")
-  assert.equal(pickerDetail(lite, true), "1.9 GB · Recommended")
+  assert.equal(pickerDetail(full, true), "1.2 GB · Recommended")
+  assert.equal(pickerDetail(full, false), "1.2 GB · Pro model for newer phones")
+  assert.equal(pickerDetail(lite, false), "0.7 GB · Lite model for older phones")
+  assert.equal(pickerDetail(lite, true), "0.7 GB · Recommended")
+})
+
+test("only a downloaded model is shown as chosen and can be chosen", () => {
+  const missing = {
+    recommended: "full",
+    selected: null,
+    models: [
+      { id: "full", phase: "missing" },
+      { id: "lite", phase: "missing" },
+    ],
+  }
+  assert.equal(chosenModelId(missing), null)
+  assert.equal(selectableModel(missing, "full"), false)
+  const ready = {
+    recommended: "lite",
+    selected: "lite",
+    models: [
+      { id: "full", phase: "missing" },
+      { id: "lite", phase: "ready" },
+    ],
+  }
+  assert.equal(chosenModelId(ready), "lite")
+  assert.equal(selectableModel(ready, "lite"), true)
+  assert.equal(selectableModel(ready, "full"), false)
+  assert.equal(chosenModelId({ ...ready, selected: "full" }), null)
 })
 
 test("the three grants are listed in the design's order, each Allowed or Not yet", () => {

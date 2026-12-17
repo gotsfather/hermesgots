@@ -34,6 +34,7 @@ object LocalSttEngine {
     /** Whether a model is ready on the phone; false says what is missing. */
     fun ready(context: Context): Result<Unit> {
         val id = LocalModelStore.selected(context)
+            ?: return Result.failure(IllegalStateException("Choose a transcription model first."))
         val model = LocalSttModels.model(id)
             ?: return Result.failure(IllegalStateException("Choose a transcription model first."))
         if (model.files.isEmpty() || !LocalModelStore.isReady(context, id)) {
@@ -52,6 +53,7 @@ object LocalSttEngine {
     @Synchronized
     fun transcribe(context: Context, samples: FloatArray): SttResult {
         val id = LocalModelStore.selected(context)
+            ?: throw IllegalStateException("Choose a transcription model first.")
         val active = ensureLoaded(context, id)
         val started = System.nanoTime()
         val texts = ArrayList<String>()

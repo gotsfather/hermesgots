@@ -32,6 +32,10 @@ unlike its line here fails the tests.
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
   Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) above the line that works with Gots closed; the Bot row is removed.
+- **Not selected** · `empty` · New in the app
+  Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the sheet is closed, and the Bot row stays removed.
+- **Model, nothing downloaded** · `missing` · New in the app
+  The Model sheet with neither model downloaded: Fluid Speech Pro marked Recommended with its Download button, Fluid Speech Pro Lite with its Download button, and no model ticked or selectable.
 - **Model** · `models` · New in the app
   The Model sheet on an older phone: Fluid Speech Pro Lite marked Recommended, chosen and showing its delete icon, Fluid Speech Pro saying it is the Pro model for newer phones, each line starting with its size.
 
@@ -55,10 +59,14 @@ unlike its line here fails the tests.
   says “Lite model for older phones”; on older phones Lite says “Recommended” and Pro says “Pro
   model for newer phones”. A missing model offers an icon-only Download button, a downloading one
   shows its percent, a ready model shows an icon-only delete button (never a Downloaded text), and
-  the chosen model wears a tick. Downloads continue in the background with an ongoing notification
-  showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
-  3.7 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (1.9 GB) under 8 GB. Local
-  transcription runs Fluid Speech Pro's clean mode on the phone; no cleanup model is called.
+  the chosen model wears a tick. No model is chosen automatically: the Model row reads “Not
+  selected” until a downloaded model is chosen, and only a downloaded (ready) model can be chosen on
+  the sheet — a missing or downloading row takes no press. Downloads continue in the background with
+  an ongoing notification showing progress and Cancel, and resume after a dropped connection. Fluid
+  Speech Pro (Full, 1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under
+  8 GB. Only the 20 s encoder and mel files are downloaded for each set; audio over 20 s is cut
+  into consecutive 20 s windows and the texts joined. Local transcription runs Fluid Speech Pro's
+  clean mode on the phone; no cleanup model is called.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

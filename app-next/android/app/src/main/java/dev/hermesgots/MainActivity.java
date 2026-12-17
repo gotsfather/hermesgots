@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ToastPlugin.class);
         registerPlugin(ClipboardPlugin.class);
         registerPlugin(BubblePlugin.class);
+        registerPlugin(LocalSttPlugin.class);
         registerPlugin(TrayPlugin.class);
         registerPlugin(HomeShortcutPlugin.class);
         registerPlugin(CanvasWidgetPlugin.class);

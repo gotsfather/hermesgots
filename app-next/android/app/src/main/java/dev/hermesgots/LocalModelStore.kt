@@ -44,13 +44,18 @@ object LocalModelStore {
 
     fun recommended(context: Context): String = LocalSttModels.recommendedId(totalMemoryBytes(context))
 
-    fun selected(context: Context): String {
-        val saved = BubbleConfig.localModel(context)
-        return LocalSttModels.model(saved)?.id ?: recommended(context)
+    /** The model this phone has chosen and that is on disk; null until one is. */
+    fun selected(context: Context): String? {
+        val saved = BubbleConfig.localModel(context) ?: return null
+        val model = LocalSttModels.model(saved) ?: return null
+        return if (isReady(context, model.id)) model.id else null
     }
 
-    fun setSelected(context: Context, id: String) {
-        if (LocalSttModels.model(id) != null) BubbleConfig.setLocalModel(context, id)
+    /** Chooses a model only once it is downloaded; false leaves the choice unchanged. */
+    fun setSelected(context: Context, id: String): Boolean {
+        if (LocalSttModels.model(id) == null || !isReady(context, id)) return false
+        BubbleConfig.setLocalModel(context, id)
+        return true
     }
 
     fun dir(context: Context, id: String): File =
@@ -96,6 +101,7 @@ object LocalModelStore {
             progress.remove(id)
             failures.remove(id)
             dir(context, id).deleteRecursively()
+            if (BubbleConfig.localModel(context) == id) BubbleConfig.clearLocalModel(context)
         }
     }
 

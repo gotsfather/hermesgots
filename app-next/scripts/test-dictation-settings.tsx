@@ -562,18 +562,19 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
     assert.match(words, /Transcribe your recordings locally\./)
     const botRow = document.querySelector('button[aria-label^="Bot, "]')
     assert.ok(botRow)
-    assert.equal(botRow.querySelectorAll("svg").length, 1, "the Bot row carries only its chevron, no coin")
-    assert.equal(botRow.querySelector(".bc, .bc-body"), null, "no coin on the Bot row")
-    const localSwitch = document.querySelector(
-      '[role="switch"][aria-label="Local Transcription"]',
+    assert.equal(
+      botRow.querySelectorAll("svg").length,
+      1,
+      "the Bot row carries only its chevron, no coin",
     )
+    assert.equal(botRow.querySelector(".bc, .bc-body"), null, "no coin on the Bot row")
+    const localSwitch = document.querySelector('[role="switch"][aria-label="Local Transcription"]')
     assert.equal(localSwitch?.getAttribute("aria-checked"), "false")
     await click(localSwitch)
     await until(() => Boolean(fake.calls.includes("local:true")), "the switch writes the phone")
     await until(
-      () => Boolean(
-        document.querySelector('button[aria-label="Model, Fluid Speech Pro. Change model"]'),
-      ),
+      () =>
+        Boolean(document.querySelector('button[aria-label="Model, Not selected. Change model"]')),
       "the Model row draws above the footer once local transcription is on",
     )
     assert.equal(
@@ -588,13 +589,13 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
     )
     assert.equal(document.querySelector('button[aria-label^="Bot, "]'), null, "the Bot row is gone")
     assert.equal(
-      document.querySelector('[role="switch"][aria-label="Local Transcription"]')?.getAttribute(
-        "aria-checked",
-      ),
+      document
+        .querySelector('[role="switch"][aria-label="Local Transcription"]')
+        ?.getAttribute("aria-checked"),
       "true",
     )
     const modelRow = document.querySelector(
-      'button[aria-label="Model, Fluid Speech Pro. Change model"]',
+      'button[aria-label="Model, Not selected. Change model"]',
     )
     assert.ok(modelRow)
     const withRow = document.body.textContent ?? ""
@@ -603,11 +604,7 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       "the Model row sits under the Local Transcription row",
     )
     assert.match(withRow, /Local model for transcription/)
-    assert.equal(
-      modelRow?.querySelectorAll("svg").length,
-      1,
-      "the model row carries its chevron",
-    )
+    assert.equal(modelRow?.querySelectorAll("svg").length, 1, "the model row carries its chevron")
   })
 })
 
@@ -656,4 +653,3 @@ test("changing the bot picks it without a toast", async () => {
     )
   })
 })
-

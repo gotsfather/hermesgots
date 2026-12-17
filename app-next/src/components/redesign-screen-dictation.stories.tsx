@@ -66,6 +66,26 @@ export const Local: Story = {
   ),
 }
 
+export const Empty: Story = {
+  name: "Not selected",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="empty" />
+    </Screen>
+  ),
+}
+
+export const Missing: Story = {
+  name: "Model, nothing downloaded",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="missing" />
+    </Screen>
+  ),
+}
+
 export const Models: Story = {
   name: "Model",
   tags: ["new-in-the-app"],
