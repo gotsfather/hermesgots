@@ -129,6 +129,10 @@ test("with a mode the + menu shows the Mode part, and without one it doesn't", a
     )
     assert.equal(modeTabs()[2].getAttribute("aria-selected"), "true", "Auto is selected")
     assert.match(menu?.textContent ?? "", /Makes changes and runs commands without asking\./)
+    const line = [...(menu?.querySelectorAll("p") ?? [])].find((p) =>
+      p.textContent?.includes("Makes changes and runs commands without asking."),
+    )
+    assert.ok(line?.classList.contains("px-2"), "the line has a little padding on both sides")
     assert.match(menu?.textContent ?? "", /Photos\s+Camera\s+Files/, "the tiles stay above")
     const tiles = [...(menu?.querySelectorAll("label") ?? [])]
     const switcher = menu?.querySelector('[role="tablist"][aria-label="Mode"]')
