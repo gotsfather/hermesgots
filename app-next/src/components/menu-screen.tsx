@@ -5,7 +5,7 @@
  * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
  * width it is given (`responsive.tsx`), as `DRAWN` below says.
  */
-import { BellIcon, CircleUserRoundIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
+import { ArrowLeftIcon, BellIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
 import { useState } from "react"
 
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
@@ -13,10 +13,12 @@ import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
+import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY, type SideGroup } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
 import { sidebarOnly, type Place } from "./places"
+import { SettingsRow, SettingsSection } from "./profile-parts"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import {
@@ -112,6 +114,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   const device = useDevice()
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
+    if (moment === "settings") return <PhoneSettings />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
   // A tablet is always on the rail. A desktop docks the sidebar, or shows the rail's own moments
@@ -143,25 +146,14 @@ function PhoneMenu({ start }: { start: MenuStart }) {
               aria-label="Menu"
               className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
             >
-              {start === "settings" ? (
-                <div className="min-h-0 flex-1 overflow-y-auto p-3">
-                  <SettingsList />
-                </div>
-              ) : (
-                <>
-                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-                    <BotCard bot={hermes} others={1} superAgent={superAgent} />
-                    <SearchAnywhere bot={hermes} phone />
-                    <PlaceList lines={PLACE_LINES} places={sidebarOnly().map((p) => p.id)} />
-                    <ViewSwitch view={view} onView={setView} />
-                    <ThreadGroups
-                      groups={view === "all" ? PHONE_ALL : TODAY}
-                      superAgent={superAgent}
-                    />
-                  </div>
-                  <SidebarFoot />
-                </>
-              )}
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+                <BotCard bot={hermes} others={1} superAgent={superAgent} />
+                <SearchAnywhere bot={hermes} phone />
+                <PlaceList lines={PLACE_LINES} places={sidebarOnly().map((p) => p.id)} />
+                <ViewSwitch view={view} onView={setView} />
+                <ThreadGroups groups={view === "all" ? PHONE_ALL : TODAY} superAgent={superAgent} />
+              </div>
+              <SidebarFoot />
             </aside>
           </div>
         )
@@ -172,31 +164,38 @@ function PhoneMenu({ start }: { start: MenuStart }) {
   )
 }
 
-function SettingsList() {
+/** Settings as its own screen on a phone: a bare hub page with a back header and the device's card. */
+function PhoneSettings() {
   const rows = [
-    { icon: CircleUserRoundIcon, title: "Account" },
-    { icon: ServerIcon, title: "Hosts", sub: "2 hosts, 3 bots" },
-    { icon: PaletteIcon, title: "Appearance" },
+    { icon: ServerIcon, title: "Hosts", sub: "2 hosts · 3 bots" },
+    { icon: PaletteIcon, title: "Appearance", sub: "AMOLED" },
     { icon: MicIcon, title: "Dictation" },
-    { icon: BellIcon, title: "Notifications" },
+    { icon: BellIcon, title: "Notifications", sub: "On" },
   ]
   return (
-    <section aria-label="Settings" className="flex flex-col">
-      <h2 className="px-2 pb-2 text-lg font-semibold">Settings</h2>
-      {rows.map((r) => (
-        <button
-          key={r.title}
-          type="button"
-          className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
-        >
-          <r.icon className="size-5 text-muted-foreground" aria-hidden />
-          <span className="flex-1">
-            <span className="block">{r.title}</span>
-            {r.sub && <span className="block text-xs text-muted-foreground">{r.sub}</span>}
-          </span>
-        </button>
-      ))}
-    </section>
+    <Hub bot={hermes} bare noRow>
+      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
+        <div className="flex min-h-14 items-center gap-2">
+          <FloatButton aria-label="Back">
+            <ArrowLeftIcon />
+          </FloatButton>
+          <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+            Settings
+          </h1>
+        </div>
+        <SettingsSection title="This device">
+          {rows.map((r) => (
+            <SettingsRow
+              key={r.title}
+              icon={r.icon}
+              title={r.title}
+              sub={r.sub}
+              onClick={() => undefined}
+            />
+          ))}
+        </SettingsSection>
+      </div>
+    </Hub>
   )
 }
 

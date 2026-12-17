@@ -612,7 +612,7 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
 
 test("Settings lists Dictation next to Appearance, where the Bubble exists", async () => {
   const opened: string[] = []
-  await mount(<SettingsList plain bubble onOpen={(id) => opened.push(id)} />, async () => {
+  await mount(<SettingsList bubble onOpen={(id) => opened.push(id)} />, async () => {
     await settle()
     const rows = [...document.querySelectorAll('section[aria-label="Settings"] button')]
     const titles = rows.map((row) =>
