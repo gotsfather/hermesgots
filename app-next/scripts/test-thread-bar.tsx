@@ -95,6 +95,19 @@ test("without progress the phone pill is unchanged: plain coin, project and bran
   })
 })
 
+test("a wide pill's own line takes the state tone it is given", async () => {
+  await mount(
+    bar({ phone: false, progress: null, line: "#212 checks failed", lineTone: "danger" }),
+    async () => {
+      const line = [...document.querySelectorAll("[data-thread-head] p")].find((p) =>
+        /#212 checks failed/.test(p.textContent ?? ""),
+      )
+      assert.match(line?.getAttribute("class") ?? "", /text-destructive-ink/)
+      assert.match(line?.getAttribute("class") ?? "", /font-semibold/)
+    },
+  )
+})
+
 test("the ring's dot and the turning arc say how checks stand and that it is starting", async () => {
   await mount(bar({ progress: progress({ dot: "green", frac: 1, line: "#212 checks passed" }) }), async () => {
     const dot = document.querySelector("[data-progress-dot]")

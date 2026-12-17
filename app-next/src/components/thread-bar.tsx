@@ -110,7 +110,7 @@ export function ThreadBar({
   /** A short line under the title: what it waits on, or a session's project and branch. */
   line?: string
   /** `info` for what the thread waits on, `mono` for a project and branch. */
-  lineTone?: "muted" | "info" | "mono"
+  lineTone?: "muted" | "info" | "mono" | "green" | "danger"
   /** A code session's ring, line and dot; on a phone it turns the pill into a button. */
   progress?: ThreadProgress | null
   /** Where back goes, as its label names it. */
@@ -154,8 +154,11 @@ export function ThreadBar({
             <p
               className={cn(
                 "truncate text-xs leading-tight",
-                lineTone === "info" ? "text-info-ink" : "text-muted-foreground",
-                lineTone === "mono" && "font-mono",
+                lineTone === "mono"
+                  ? "text-muted-foreground font-mono"
+                  : lineTone === "muted"
+                    ? "text-muted-foreground"
+                    : LINE_TONE[lineTone],
               )}
             >
               {line}

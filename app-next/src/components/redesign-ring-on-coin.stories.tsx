@@ -31,15 +31,15 @@ const progress = (over: Partial<ThreadProgress>): ThreadProgress => ({
   ...over,
 })
 
-/** Both widths of one state, the phone pill above the tablet pill. */
+/** Both widths of one state: each shows that state's own line, the phone pill above the tablet pill. */
 function EveryWidth({ value }: { value: ThreadProgress | null }) {
   const bar = (phone: boolean) => (
     <div className={phone ? "w-[390px]" : "w-[600px]"}>
       <ThreadBar
         bot={bot}
         title="Smoother drawer"
-        line="Gots · feat/smoother-drawer"
-        lineTone="mono"
+        line={value ? value.line : "Gots · feat/smoother-drawer"}
+        lineTone={value ? value.lineTone : "mono"}
         progress={value}
         backTo="Code"
         onBack={noop}
