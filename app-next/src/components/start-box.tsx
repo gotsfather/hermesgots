@@ -47,7 +47,7 @@ export function StartTarget({
       type="button"
       aria-label={label ?? name}
       onClick={onClick}
-      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border hover:bg-accent"
+      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border ring-inset hover:bg-accent"
     >
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate">{name}</span>
@@ -296,7 +296,7 @@ function StartBoxBase({
                     <span
                       className={cn(
                         "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? tone.text : "ring-1 ring-border text-muted-foreground",
+                        on ? tone.text : "ring-1 ring-border ring-inset text-muted-foreground",
                         c.off && "opacity-50",
                       )}
                     >

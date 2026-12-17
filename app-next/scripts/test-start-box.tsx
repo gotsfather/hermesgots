@@ -188,6 +188,27 @@ test("files and a target chip sit in the row, and the file's remove presses", as
   )
 })
 
+test("the target chip and an unpicked chip draw their border inside the clipped row", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <StartBox
+        choices={TARGETED}
+        value="compare"
+        targetAlways
+        text=""
+        placeholder="Say"
+        target={<StartBox.Target icon={FolderIcon} name="Gots" label="Project: Gots" />}
+      />
+    </HubScope>,
+    async () => {
+      const target = find('button[aria-label="Project: Gots"]') as HTMLElement
+      assert.ok(target.classList.contains("ring-inset"), "the project chip keeps its whole border")
+      const other = radios()[0].firstElementChild as HTMLElement
+      assert.ok(other.classList.contains("ring-inset"), "the unpicked chip keeps its whole border")
+    },
+  )
+})
+
 test("a choice with a target drills the row in, and picking it again backs out", async () => {
   let picked = ""
   const Demo = () => {
