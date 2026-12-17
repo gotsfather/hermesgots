@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
 from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
+from .pipeline import prepare, settle
 
 BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 CHECK_NAMES = {
@@ -65,6 +66,11 @@ def parser() -> argparse.ArgumentParser:
         "--eval",
         action="store_true",
         help="run the wider use-case eval suite instead of the regression fixtures",
+    )
+    command.add_argument(
+        "--raw",
+        action="store_true",
+        help="check the raw model reply without the deterministic Smart cleanup layer",
     )
     command.add_argument("--replay", type=Path, help="a JSON map of fixture name to a saved reply")
     command.add_argument("--save-replies", type=Path, help="write each fixture's reply as JSON")
@@ -168,7 +174,12 @@ def _extract_text(reply: Any) -> str:
 
 
 def run_model(
-    model_path: Path, cache_dir: Path, prompt: str, fixtures: Sequence[Dict[str, Any]]
+    model_path: Path,
+    cache_dir: Path,
+    prompt: str,
+    fixtures: Sequence[Dict[str, Any]],
+    *,
+    raw: bool = False,
 ) -> Dict[str, str]:
     try:
         import litert_lm
@@ -184,7 +195,7 @@ def run_model(
         str(model_path), backend=litert_lm.Backend.CPU(), cache_dir=str(cache_dir)
     ) as engine:
         for fixture in fixtures:
-            said = fixture["said"]
+            said = fixture["said"] if raw else prepare(fixture["said"]).text
             tokens = max(64, min(1024, len(said.split()) * 2 + 64))
             with engine.create_conversation(
                 system_message=prompt,
@@ -204,6 +215,13 @@ def self_check(prompt_path: Path, fixtures: List[Dict[str, Any]]) -> List[str]:
             problems.append("the prompt does not look like the Smart cleanup prompt")
     except (OSError, ValueError) as error:
         problems.append(str(error))
+    prepared = prepare("make a list bullet point milk bullet point eggs bullet point bread")
+    if prepared.text != "- milk\n- eggs\n- bread":
+        problems.append("the bullet directive did not prepare a list")
+    if settle("hello comma world period", prepare("hello comma world period"), "hello, world.") != "Hello, world.":
+        problems.append("the punctuation directive did not settle")
+    if settle("send it to Maya no wait send it to Tom", prepare("send it to Maya no wait send it to Tom"), "nonsense") != "Send it to Tom.":
+        problems.append("the correction did not settle")
     sample_pass = {"lines": ["- milk", "- eggs"], "not_contains": ["bullet point"]}
     if check_reply("- milk\n- eggs", sample_pass):
         problems.append("a passing reply failed its checks")
@@ -290,7 +308,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         cache = args.cache_dir or model.resolve().parent / ".litertlm-cache"
         try:
-            replies = run_model(model, cache, prompt, fixtures)
+            replies = run_model(model, cache, prompt, fixtures, raw=args.raw)
         except LookupError as error:
             print(f"skipped: {error}")
             return 0
@@ -305,7 +323,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     rows: List[Dict[str, Any]] = []
     for fixture in fixtures:
-        reply = replies[fixture["name"]]
+        raw_reply = replies[fixture["name"]]
+        reply = (
+            raw_reply
+            if args.raw
+            else settle(fixture["said"], prepare(fixture["said"]), raw_reply)
+        )
         failures = check_reply(reply, fixture["checks"])
         rows.append(
             {

@@ -54,4 +54,34 @@ class SmartTextTest {
         val reply = "- milk\n- eggs\n- bread\n- butter\n- cheese\n- apples\n- bananas\n- oranges"
         assertEquals(reply, SmartText.tidy(said, reply))
     }
+
+    @Test
+    fun preparesSpokenDirectivesAndCorrections() {
+        assertEquals(
+            "- milk\n- eggs\n- bread",
+            SmartText.prepare("make a list bullet point milk bullet point eggs bullet point bread").text,
+        )
+        assertEquals("hello, world.", SmartText.prepare("hello comma world period").text)
+        assertEquals("call mom\nbook the flight", SmartText.prepare("call mom new line book the flight").text)
+        assertEquals("add 25 dollars to the budget", SmartText.prepare("add twenty five dollars to the budget").text)
+        assertEquals("send it to Tom", SmartText.prepare("send it to Maya no wait send it to Tom").text)
+    }
+
+    @Test
+    fun settlesGuardsAndFallsBackToPreparedText() {
+        val punctuation = SmartText.prepare("hello comma world period")
+        assertEquals("Hello, world.", SmartText.settle("hello comma world period", punctuation, "hello, world."))
+        val correction = SmartText.prepare("send it to Maya no wait send it to Tom")
+        assertEquals("Send it to Tom.", SmartText.settle("send it to Maya no wait send it to Tom", correction, "nonsense"))
+        val summarize = SmartText.prepare("summarize this: the meeting moved to Friday")
+        assertEquals(
+            "Summarize this: the meeting moved to Friday.",
+            SmartText.settle("summarize this: the meeting moved to Friday", summarize, "The meeting moved to Friday."),
+        )
+        val tell = SmartText.prepare("please tell Haseeb the invoice is ready")
+        assertEquals(
+            "Please tell Haseeb, the invoice is ready.",
+            SmartText.settle("please tell Haseeb the invoice is ready", tell, "Haseeb, the invoice is ready."),
+        )
+    }
 }
