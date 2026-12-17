@@ -1,7 +1,8 @@
 # Canvas, a board of widgets over the pages a bot makes
 
 Ask for a page and your bot builds it, checks it and keeps it current. Any canvas can have a widget.
-Canvas opens on a board of your widgets from every bot, then every canvas. A canvas opens full
+Canvas opens on a board of your widgets from every bot, then every canvas, with a start box at the
+bottom offering Page and Widget. A canvas opens full
 size, with its changes beside it on a wide screen and over it on a phone. The same widgets sit on
 the Android home screen.
 
@@ -21,7 +22,7 @@ named, tagged or started unlike its line here fails the tests.
 ### On a phone
 
 - **Canvas** · `home` · New in the app · phone
-  Your board of live widgets, then every canvas. Tap a widget to open its canvas.
+  Your board of live widgets, then every canvas, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Its widget** · `widget` · Works today · phone
@@ -32,7 +33,7 @@ named, tagged or started unlike its line here fails the tests.
 ### Make and change
 
 - **New canvas** · `make` · Works today · phone
-  Say what you want. Starters to tap. Files if it needs them.
+  Say what you want. Ideas to tap. Files if it needs them.
 - **The plan waits** · `plan` · Works today · phone
   Approve or Stop. Typing changes the plan.
 - **Point at a part** · `point` · Works today · phone
@@ -56,7 +57,7 @@ named, tagged or started unlike its line here fails the tests.
 ### On a desktop
 
 - **Canvas** · `home` · New in the app · desktop
-  Board, then canvases. Make something floats at the foot.
+  Board, then canvases. The start box sits at the foot with Page and Widget, and the + sheet holds ideas and files.
 - **Change it** · `changes` · Works today · desktop
   Page beside its changes: the box, the build, versions to go back to.
 

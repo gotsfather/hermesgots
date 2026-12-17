@@ -2,7 +2,21 @@
  * The bot profile's own pieces with a real bot: its bar, and the Upcoming and Browser tabs. One of its
  * files opens in the Previewer. The page that puts them together is `screens/profile-place.tsx`.
  */
-import { ArrowLeftIcon, CalendarIcon, EllipsisIcon, GlobeIcon, XIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  AudioLinesIcon,
+  BellRingIcon,
+  CalendarIcon,
+  EllipsisIcon,
+  GlobeIcon,
+  LockIcon,
+  NetworkIcon,
+  SlidersHorizontalIcon,
+  TerminalIcon,
+  Volume2Icon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { FloatButton } from "@/components/float-button"
@@ -11,7 +25,9 @@ import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-part
 import { useDevice } from "@/components/responsive"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { BROWSER_SESSIONS_MS } from "@/lib/freshness"
+import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
 import type { HostConnection } from "@/lib/plugin-info"
+import type { ProfileSubpage } from "@/lib/profile-subpages"
 import { closeBrowserSession, readBrowserSessions, type BrowserSession } from "@/lib/profile-host"
 import { whenText, words } from "@/lib/profile-words"
 import { routineGroups } from "@/lib/routine-groups"
@@ -74,8 +90,68 @@ export function ProfileFrame({
   )
 }
 
+/** The Advanced settings page's rows: the Gots ntfy page while offered, then the host's settings pages. */
+const ADVANCED_ICONS: Record<ConfigTab, LucideIcon> = {
+  general: SlidersHorizontalIcon,
+  terminal: TerminalIcon,
+  delegation: NetworkIcon,
+  browser: GlobeIcon,
+  tts: Volume2Icon,
+  stt: AudioLinesIcon,
+  vault: LockIcon,
+}
+
+export function AdvancedSettingsList({
+  ntfy,
+  pages = CONFIG_TAB_IDS,
+  onOpen,
+}: {
+  /** Whether the host offers its ntfy page. */
+  ntfy: boolean
+  /** The host's settings pages it offers. */
+  pages?: readonly ConfigTab[]
+  onOpen?: (page: ProfileSubpage) => void
+}) {
+  return (
+    <>
+      {ntfy && (
+        <SettingsSection title="Gots">
+          <SettingsRow
+            icon={BellRingIcon}
+            title="ntfy"
+            sub="Where it publishes for phones on ntfy"
+            onClick={onOpen && (() => onOpen("ntfy"))}
+          />
+        </SettingsSection>
+      )}
+      {pages.length > 0 && (
+        <SettingsSection title="Hermes">
+          {pages.map((one) => (
+            <SettingsRow
+              key={one}
+              icon={ADVANCED_ICONS[one]}
+              title={CONFIG_TABS[one].title}
+              sub={CONFIG_TABS[one].sub}
+              onClick={onOpen && (() => onOpen(one))}
+            />
+          ))}
+        </SettingsSection>
+      )}
+    </>
+  )
+}
+
 /** The enabled routines under Daily, Weekly, Monthly and Custom, each with when it runs. */
-export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undefined }) {
+export function Upcoming({
+  name,
+  jobs,
+  onOpen,
+}: {
+  name: string
+  jobs: unknown[] | undefined
+  /** Opens that routine's page. */
+  onOpen?: (id: string) => void
+}) {
   const groups = useMemo(
     () => routineGroups(cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled)),
     [jobs],
@@ -98,6 +174,7 @@ export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undef
                   typeof job.nextRunAt === "string" ? job.nextRunAt : null,
                 ) || NOT_SET
               }
+              onClick={onOpen ? () => onOpen(job.id) : undefined}
             />
           ))}
         </SettingsSection>

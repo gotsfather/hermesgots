@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react"
 import { CheckCheckIcon } from "lucide-react"
-import { Navigate, useLocation, useNavigate, useParams } from "react-router"
+import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
@@ -38,7 +38,7 @@ import {
   PlaceList,
   SearchAnywhere,
   SidebarFoot,
-  ThreadSideList,
+  SidebarThreads,
   YouRow,
 } from "@/components/sidebar"
 import { todayCounts, type Thread } from "@/components/threads-data"
@@ -51,9 +51,10 @@ import {
   type WorkshopProps,
 } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
+import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { slidePage, swapBot, useClosing } from "@/lib/motion"
+import { morphFace, slidePage, swapBot, useClosing } from "@/lib/motion"
 import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -69,7 +70,7 @@ import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
-import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
+import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
@@ -160,9 +161,11 @@ function BotHub() {
   }
   const [head, sub, more] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
+  const runId = page === "routines" && sub === "run" && more ? more : undefined
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
-  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
@@ -177,8 +180,18 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
-  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
+  if (!page || (!runId && more !== undefined) || !under)
+    return <Navigate to={botPath(bot.id)} replace />
+  return (
+    <BotHubFor
+      bot={bot}
+      bots={bots}
+      recent={recent}
+      page={page}
+      thread={runId ? undefined : sub || undefined}
+      runId={runId}
+    />
+  )
 }
 
 function BotHubFor({
@@ -187,6 +200,7 @@ function BotHubFor({
   recent,
   page,
   thread,
+  runId,
 }: {
   bot: Bot
   bots: Bot[]
@@ -194,9 +208,14 @@ function BotHubFor({
   page: Page
   /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
   thread?: string
+  /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
+  runId?: string
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
+  useBubbleMirror()
+  useBubbleTakeaways()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Where Roster opens: under the face that opened it, or beside the sidebar that did. */
@@ -219,16 +238,15 @@ function BotHubFor({
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
-  /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
-  const overChat = useRef(false)
-  /** Whether the settings page on screen was stepped onto from the profile, so leaving it steps back. */
-  const settingsPushed = useRef(false)
+  /** The history keys of the entries pushed above the Chat entry, oldest first. */
+  const overChat = useRef<string[]>([])
+  const navType = useNavigationType()
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
-  const goBack = () =>
+  const goBack = (steps = 1) =>
     new Promise<void>((resolve) => {
       landed.current = resolve
-      void navigate(-1)
+      void navigate(-steps)
       // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
       setTimeout(resolve, 600)
     })
@@ -266,7 +284,6 @@ function BotHubFor({
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
     // From Chat a thread is pushed over it, as any page is; from the list, it is a step in.
-    if (page === "chat") overChat.current = true
     turnPage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
@@ -278,9 +295,12 @@ function BotHubFor({
     // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
     onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
+    shown: page === "threads" && opens === undefined,
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
+    onStartCode: (text, projectId) => openThread("new", { send: text, projectId }),
+    onProjects: () => go("projects"),
     onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
@@ -339,6 +359,7 @@ function BotHubFor({
   const routinesPage = useRoutinesPlace(bot, {
     onScreen: page === "routines",
     open: page === "routines" ? thread : undefined,
+    openRun: page === "routines" ? runId : undefined,
     onOpen: (id) => {
       if (id) {
         boardPushed.current = true
@@ -437,11 +458,6 @@ function BotHubFor({
     },
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
-  // Off a settings page by any way, the phone's back included, nothing is left to step back from.
-  const onSettingsPage = page === "profile" && subpageAt(thread) !== undefined
-  useEffect(() => {
-    if (!onSettingsPage) settingsPushed.current = false
-  }, [onSettingsPage])
   const profilePage = useProfilePlace(bot, bots, {
     onScreen: page === "profile",
     tab: profileTab,
@@ -453,25 +469,32 @@ function BotHubFor({
         next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
         { replace: true },
       ),
-    // A settings page is a page under the profile, and Back from it is the profile: opening one
-    // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
+    // A settings page is a page under the profile, and its Back names the page it steps to: the
+    // profile or Advanced settings. The entry keeps whether the app pushed it, so a deep link steps
+    // to the parent in place of leaving the app, and the browser's own back leaves no stale step.
     settings: page === "profile" ? subpageAt(thread) : undefined,
     onSettings: (next) => {
+      const current = page === "profile" ? subpageAt(thread) : undefined
       if (next) {
-        const over = page === "profile" && !subpageAt(thread)
-        settingsPushed.current = over || settingsPushed.current
         void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
-          replace: !over,
+          state: { profileStep: true },
         })
         return
       }
-      if (settingsPushed.current) {
-        settingsPushed.current = false
-        void navigate(-1)
-      } else void navigate(botPath(bot.id, "profile"), { replace: true })
+      const parent = current ? subpageBack(current) : undefined
+      const to = parent
+        ? `${botPath(bot.id, "profile")}/${subpageSegment(parent)}`
+        : botPath(bot.id, "profile")
+      const stepped = Boolean((location.state as { profileStep?: boolean } | null)?.profileStep)
+      if (stepped) void navigate(-1)
+      else void navigate(to, { replace: true })
     },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
+    onRoutine: (id) => {
+      boardPushed.current = true
+      slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
+    },
     onLeave: (next) =>
       new Promise<void>((resolve) => {
         open(next)
@@ -493,15 +516,19 @@ function BotHubFor({
       if (next.id === bot.id) return
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
-      if (overChat.current) {
-        overChat.current = false
-        void goBack().then(() => swapBot(() => void navigate(to, { replace: true })))
+      if (overChat.current.length) {
+        const steps = overChat.current.length
+        overChat.current = []
+        void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
       } else swapBot(() => void navigate(to, { replace: true }))
     },
     [bot.id, navigate],
   )
 
-  /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
+  /**
+   * Opens a page of this bot's hub, sliding it in from the side it sits on, except the profile,
+   * which the bot's face morphs into.
+   */
   /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
@@ -514,21 +541,25 @@ function BotHubFor({
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)
         turnPage(
-          () => void navigate(botPath(bot.id, next), { replace: overChat.current }),
+          () => void navigate(botPath(bot.id, next), { replace: overChat.current.length > 0 }),
           -1,
           still,
         )
       return
     }
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
-    if (next === "chat" && overChat.current) {
-      overChat.current = false
-      turnPage(goBack, dir, still)
+    if (next === "chat" && overChat.current.length) {
+      const steps = overChat.current.length
+      overChat.current = []
+      if (page === "profile" && !still) morphFace(() => goBack(steps))
+      else turnPage(() => goBack(steps), dir, still)
       return
     }
     const push = page === "chat"
-    if (push) overChat.current = true
-    turnPage(() => void navigate(to, { replace: !push }), dir, still)
+    const change = () => void navigate(to, { replace: !push })
+    // The bot's face grows into its profile and back: Material's container transform.
+    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
+    else turnPage(change, dir, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -612,9 +643,24 @@ function BotHubFor({
     writeLocal("rail", JSON.stringify(next))
   }
 
+  // The entries above Chat, by the router's key for each: a push adds one, a replace renames the
+  // top, a pop to an earlier one drops those after it, and Chat itself empties them.
+  useEffect(() => {
+    const above = overChat.current
+    if (page === "chat") {
+      above.length = 0
+      return
+    }
+    if (navType === "PUSH") above.push(location.key)
+    else if (navType === "REPLACE") {
+      if (above.length) above[above.length - 1] = location.key
+    } else {
+      const at = above.lastIndexOf(location.key)
+      above.length = at >= 0 ? at + 1 : 0
+    }
+  }, [location.key, navType, page])
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
-    if (page === "chat") overChat.current = false
     if (
       page !== "threads" &&
       page !== "projects" &&
@@ -646,7 +692,6 @@ function BotHubFor({
   const openSettings = (id: SettingsSectionId) => {
     setDrawer(false)
     const push = page !== "settings"
-    if (page === "chat") overChat.current = true
     turnPage(
       () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
       1,
@@ -721,6 +766,7 @@ function BotHubFor({
         lineTone={session ? "mono" : "info"}
         backTo={fromBoard ?? "threads"}
         onBack={leaveThread}
+        progress={codeSession.on ? codeSession.progress : null}
         onMenu={
           openChat &&
           ((button) =>
@@ -730,9 +776,7 @@ function BotHubFor({
               button,
             ))
         }
-      >
-        {codeSession.on && codeSession.strip}
-      </ThreadBar>
+      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <FaceButton
@@ -809,8 +853,7 @@ function BotHubFor({
             <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
           ) : codeSession.on ? (
             chat.dockWith({
-              edge: codeSession.edge,
-              tools: codeSession.tools,
+              mode: codeSession.mode,
               slot: codeSession.slot,
               steps: false,
             })
@@ -830,6 +873,8 @@ function BotHubFor({
           routinesPage.dock
         ) : page === "meetings" ? (
           meetingsPage.dock
+        ) : page === "research" ? (
+          researchPage.dock
         ) : page === "canvas" ? (
           canvasPage.dock
         ) : page === "shelf" ? (
@@ -884,12 +929,12 @@ function BotHubFor({
                 others={others}
                 settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
                 threads={
-                  <ThreadSideList
+                  <SidebarThreads
                     rows={threads.rows}
-                    view="all"
-                    recent
+                    later={threads.later}
                     current={opens ?? undefined}
                     onOpen={openRow}
+                    onLater={openLater}
                   />
                 }
                 you={you}
@@ -917,7 +962,9 @@ function BotHubFor({
               />
             )}
           </Presence>
-          <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
+          <Presence>
+            {(page === "chat" || opens !== undefined) && chat.sheetWith({ mode: codeSession.mode })}
+          </Presence>
           {page === "threads" && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}
@@ -994,9 +1041,9 @@ function readFolded(): Partial<Record<Device, boolean>> {
 
 /**
  * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
- * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
- * foot above you. Pinned and
- * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ * for Roster), search for this bot, the places only the sidebar holds, then Today or All threads
+ * with this bot's threads, and Workshop pinned at the foot above you. It slides in from the left over
+ * a dimmed screen, and out again.
  */
 function Drawer({
   bot,
@@ -1016,7 +1063,7 @@ function Drawer({
   places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
-  /** Pinned and recent threads, under search. */
+  /** Today or All threads with this bot's threads, under search. */
   threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps

@@ -168,6 +168,7 @@ async function withHost(base: string, features: string[], run: (wrote: Wrote) =>
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+    localStorage.clear()
   }
 }
 
@@ -187,8 +188,14 @@ test("Shelf draws the pick for your time, what was just saved and everything rea
         find('section[aria-label="Everything saved"]')?.textContent ?? "",
         /Local-first software/,
       )
-      // No shelf_ask: no box to ask in.
-      assert.equal(find('section[aria-label="Ask your shelf"]'), null)
+      // No shelf_ask: the row offers Save and Upload, with no Ask.
+      const startChoices = [
+        ...document.querySelectorAll(
+          '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+        ),
+      ].map((b) => b.textContent?.trim())
+      assert.deepEqual(startChoices, ["Save", "Upload"])
+      assert.ok(find('textarea[aria-label="Save to Shelf"]'))
       await click(button("30 min"))
       assert.match(
         find('section[aria-label="Got some time?"]')?.textContent ?? "",
@@ -254,14 +261,11 @@ test("a host that answers from the shelf names what it used", async () => {
   await withHost("ask", ["shelf", "shelf_ask"], async (wrote) => {
     await on("/bot/p1/shelf", async () => {
       await settled()
-      const box = find('section[aria-label="Ask your shelf"] input')
-      assert.ok(box instanceof HTMLInputElement)
-      await act(async () => {
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-        set?.call(box, "What did I save on sync?")
-        box.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-      await click(button("Ask") ?? find('button[aria-label="Ask"]'))
+      const box = find('textarea[aria-label="Ask your shelf"]')
+      if (!(box instanceof HTMLTextAreaElement)) assert.fail("the box is on screen")
+      assert.equal(box.placeholder, "Ask what you saved…")
+      await typeInto(box, "What did I save on sync?")
+      await click(find('form button[type="submit"]'))
       await settled()
       assert.deepEqual(wrote.at(-1), {
         url: "/shelf/ask",
@@ -405,14 +409,18 @@ test("Save on the home keeps a link, words or a file", async () => {
   await withHost("save", ["shelf"], async (wrote) => {
     await on("/bot/p1/shelf", async () => {
       await settled()
-      const sheet = async () => {
-        await click(find('button[aria-label="Save to Shelf"]'))
-        await settled()
-      }
-      const save = () => click(button("Save to Shelf"))
+      const startRadio = (name: string) =>
+        [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ].find((b) => b.textContent?.trim() === name) ?? null
+      const save = () => click(find('form button[type="submit"]'))
+      const box = () => find('textarea[aria-label="Save to Shelf"]') as HTMLTextAreaElement | null
 
-      await sheet()
-      await typeInto(find('textarea[aria-label="A link or words"]'), "https://example.com/a")
+      assert.ok(box())
+      assert.equal(box()?.placeholder, "Paste a link or some words")
+      await typeInto(box(), "https://example.com/a")
       await save()
       await settled()
       assert.deepEqual(wrote.at(-1), {
@@ -420,17 +428,19 @@ test("Save on the home keeps a link, words or a file", async () => {
         body: { url: "https://example.com/a", why: "", how: "app" },
       })
 
-      await sheet()
-      await typeInto(find('textarea[aria-label="A link or words"]'), "Ask Dana about the sync bug")
-      await typeInto(find('input[aria-label="Why save it?"]'), "For Monday")
+      await typeInto(box(), "Ask Dana about the sync bug")
       await save()
       await settled()
       assert.deepEqual(wrote.at(-1), {
         url: "/shelf",
-        body: { text: "Ask Dana about the sync bug", why: "For Monday", how: "app" },
+        body: { text: "Ask Dana about the sync bug", why: "", how: "app" },
       })
 
-      await sheet()
+      await click(startRadio("Upload"))
+      await settled()
+      const upload = find('textarea[aria-label="Upload to Shelf"]')
+      assert.equal(upload?.getAttribute("placeholder"), "A file, up to 10 MB")
+      assert.ok(button("Choose"))
       const picker = find('input[type="file"]')
       assert.ok(picker instanceof HTMLInputElement)
       await act(async () => {
@@ -440,13 +450,34 @@ test("Save on the home keeps a link, words or a file", async () => {
         })
         picker.dispatchEvent(new Event("change", { bubbles: true }))
       })
-      assert.match(document.body.textContent ?? "", /plan\.txt/)
-      await save()
       await settled()
       assert.deepEqual(wrote.at(-1), {
         url: "/shelf/upload?name=plan.txt",
         body: { bytes: "plan", type: "text/plain" },
       })
+    })
+  })
+})
+
+test("Shelf keeps the typed words when the choice switches", async () => {
+  await withHost("switch", ["shelf", "shelf_ask"], async () => {
+    await on("/bot/p1/shelf", async () => {
+      await settled()
+      const radios = [
+        ...document.querySelectorAll(
+          '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+        ),
+      ]
+      assert.deepEqual(
+        radios.map((b) => b.textContent?.trim()),
+        ["Ask", "Save", "Upload"],
+      )
+      await typeInto(find('textarea[aria-label="Ask your shelf"]'), "https://example.com/x")
+      await click(radios[1])
+      await settle()
+      const saved = find('textarea[aria-label="Save to Shelf"]')
+      if (!(saved instanceof HTMLTextAreaElement)) assert.fail("the save box is on screen")
+      assert.equal(saved.value, "https://example.com/x")
     })
   })
 })

@@ -55,6 +55,9 @@
   --success: oklch(0.625 0.1772 140.44);
   --info: oklch(0.5586 0.2255 262.09);
   --merged: oklch(0.5547 0.2503 297.02);
+  /* A routine's line in a chat: a darker purple than --chart-4 so 13px text keeps contrast, and its pressed wash. */
+  --routine-ink: oklch(0.48 0.22 297.02);
+  --routine-soft: oklch(0.48 0.22 297.02 / 12%);
   /* A reply's thinking, in its work rail: violet, so a thought never reads as a call. */
   --thought: oklch(0.5547 0.2503 297.02);
   /* Green and blue as a line of text: setup's links, its ready rows and the art's chips. */
@@ -129,6 +132,8 @@
   --success: oklch(0.8577 0.1092 142.72);
   --info: oklch(0.7664 0.1113 259.88);
   --merged: oklch(0.7871 0.1187 304.77);
+  --routine-ink: oklch(0.7871 0.1187 304.77);
+  --routine-soft: oklch(0.7871 0.1187 304.77 / 16%);
   --thought: oklch(0.7871 0.1187 304.77);
   --success-ink: oklch(0.8577 0.1092 142.72);
   --info-ink: oklch(0.7664 0.1113 259.88);
@@ -306,6 +311,8 @@
   --color-terminal-muted: var(--terminal-muted);
   --color-terminal-prompt: var(--terminal-prompt);
   --color-merged: var(--merged);
+  --color-routine-ink: var(--routine-ink);
+  --color-routine-soft: var(--routine-soft);
   --color-thought: var(--thought);
   --color-usage-input: var(--usage-input);
   --color-usage-output: var(--usage-output);
@@ -728,6 +735,20 @@
 .m-panel {
   animation: m-panel-in var(--arrive) var(--ease-glide) both;
 }
+/* The work panel beside a chat slides in from the right: Material's shared-axis X enter (30px in
+ * from the right on the emphasized decelerate curve) with transitions.dev's panel-reveal fade and
+ * 2px cross-blur over its 400ms open duration. */
+@keyframes m-work-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+    filter: blur(2px);
+  }
+}
+.m-work-panel {
+  animation: m-work-panel-in 400ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+  will-change: transform, opacity, filter;
+}
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
@@ -760,6 +781,34 @@
 [data-closing] .m-roster,
 [data-closing].m-roster {
   animation: m-shrink var(--leave) ease-out both;
+}
+
+/* A work row's steps fold away when the reply's words come, and unfold on a tap: the grid track
+ * collapses to nothing over `--leave` and opens back over `--arrive`, its clip fading and blurring
+ * with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
+.work-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--arrive) var(--ease-glide);
+}
+.work-fold-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--leave) var(--ease-glide),
+    filter var(--leave) var(--ease-glide);
+}
+.work-fold[data-open="true"] .work-fold-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--arrive) var(--ease-glide),
+    filter var(--arrive) var(--ease-glide);
 }
 
 /* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
@@ -832,6 +881,56 @@
     transform: translateX(calc(var(--page-dir, 1) * 8px));
   }
 }
+/* The bot's face grows into its profile and back: Material's container transform. The face is the
+ * one element that persists (`bot-face`); the page fades through behind it. */
+:root[data-morph="face"] [data-bot-face] {
+  view-transition-name: bot-face;
+}
+/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
+:root[data-morph="face"] .m-head,
+:root[data-morph="face"] .m-page,
+:root[data-morph="face"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="face"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="face"]::view-transition-old(root) {
+  animation: m-face-page-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(root) {
+  animation: m-face-page-in 210ms var(--ease-glide) 90ms both;
+}
+:root[data-morph="face"]::view-transition-group(bot-face) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-morph="face"]::view-transition-old(bot-face) {
+  animation: m-face-coin-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(bot-face) {
+  animation: m-face-coin-in 210ms var(--ease-glide) 90ms both;
+}
+@keyframes m-face-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-page-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-in {
+  from {
+    opacity: 0;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .m-scrim,
@@ -840,6 +939,7 @@
   .m-card,
   .m-drawer,
   .m-panel,
+  .m-work-panel,
   .m-roster,
   .m-roster-row,
   [data-closing] .m-scrim,
@@ -850,6 +950,10 @@
   [data-closing].m-panel,
   [data-closing] .m-roster {
     animation: none !important;
+  }
+  .work-fold,
+  .work-fold > .work-fold-inner {
+    transition: none !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),

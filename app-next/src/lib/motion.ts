@@ -51,6 +51,27 @@ export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
   transition(change, () => document.documentElement.style.setProperty("--page-dir", String(dir)))
 }
 
+/** The face morph under way; an earlier one that ends late leaves the flag to the newer one. */
+let morphing = 0
+
+/**
+ * Opens or leaves the bot's profile with Material's container transform: the face grows between the
+ * chat header and its place on the profile while the rest of the page fades through behind it
+ * (`data-morph="face"` in `src/index.css`). Where the browser can't, or reduced motion is on, the
+ * page just changes.
+ */
+export function morphFace(change: () => void | Promise<void>) {
+  const root = document.documentElement
+  let mine: number | undefined
+  const t = transition(change, () => {
+    mine = ++morphing
+    root.dataset.morph = "face"
+  })
+  void t?.finished.finally(() => {
+    if (mine !== undefined && morphing === mine) delete root.dataset.morph
+  })
+}
+
 /** The bot switch under way; an earlier one that ends late leaves the flag to the newer one. */
 let swapping = 0
 

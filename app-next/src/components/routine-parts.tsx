@@ -10,7 +10,7 @@ import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
-import { GREEN_TEXT, RunStrip, WorkSpinner, type Run } from "./work-marks"
+import { GREEN_TEXT, RunHistory, RunStrip, WorkSpinner, type Run } from "./work-marks"
 
 /** A routine that keeps failing: why, the server's own words, its last runs, and the ways out. */
 export function FailCard({
@@ -59,8 +59,7 @@ export function NextHero({
   sched,
   saidWhen,
   said,
-  line,
-  strip,
+  runs,
   onPick,
   acts,
   onOpen,
@@ -72,8 +71,8 @@ export function NextHero({
   sched: string
   saidWhen: string
   said: string
-  line: string
-  strip: Run[]
+  /** Its finished runs oldest first, as bars that fill the strip's width. */
+  runs: Run[]
   onPick?: (i: number) => void
   acts: Act[]
   onOpen?: () => void
@@ -107,10 +106,9 @@ export function NextHero({
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <span className="text-xs font-medium text-muted-foreground">{saidWhen}</span>
-        <p className="text-[17px] leading-relaxed">{said}</p>
+        <p className="line-clamp-4 text-[17px] leading-relaxed">{said}</p>
         <span className="mt-auto flex flex-col gap-2">
-          <span className="text-xs text-muted-foreground">{line}</span>
-          <RunStrip runs={strip} label={line} height={22} onPick={onPick} />
+          <RunHistory runs={runs} height={22} onPick={onPick} />
         </span>
         <Acts acts={acts} size={38} />
       </div>

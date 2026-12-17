@@ -46,16 +46,6 @@ export const New: Story = {
   ),
 }
 
-export const Merged: Story = {
-  name: "Merge from the board",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <ProjectsScreen start="merged" />
-    </Screen>
-  ),
-}
-
 export const Started: Story = {
   name: "Start from To do",
   tags: ["new-in-the-app"],

@@ -76,7 +76,7 @@ export const ROUTINES: Routine[] = [
     kind: "daily",
     prompt:
       "Every weekday morning, tell me what needs me today: routines that failed, code that’s ready, and the weather after work.",
-    said: "Three things today. The router backup failed again, the Storybook pull request is ready to merge, and it rains after 15:00.",
+    said: "Three things today. The router backup failed again, the Storybook pull request passed its checks, and it rains after 15:00.",
     skills: ["web-search", "memory"],
     fails: [],
     tools: [

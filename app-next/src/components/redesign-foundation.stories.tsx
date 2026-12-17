@@ -90,7 +90,7 @@ export const Measures: Story = {
       <tbody className="[&_td]:py-1.5 [&_td]:pr-6 [&_td:first-child]:font-medium">
         {[
           ["Touch target", "44 px or more"],
-          ["Header face", "56 px, side buttons 48 px"],
+          ["Header face", "70 px, side buttons 48 px"],
           ["Hold to open Roster", "450 ms"],
           ["Roster on a phone", "342 px wide"],
           ["Phone drawer", "320 px, at most 85% of the screen"],
