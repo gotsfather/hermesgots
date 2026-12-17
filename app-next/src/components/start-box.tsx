@@ -1,0 +1,432 @@
+/**
+ * The box every place starts from: the chat composer's own look and size, with a row of choices
+ * above it for what you are starting. A place with one way in draws no row. The picked choice and
+ * the typed words belong to the place; the row's keyboard, the saved choice per bot and place, the
+ * files chip, and the target chip above the box live here.
+ */
+import { ArrowUpIcon, ChevronDownIcon, FileIcon, MicIcon, XIcon, type LucideIcon } from "lucide-react"
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
+
+import { cn } from "@/lib/utils"
+import { PromptForm } from "./composer"
+
+/** How a picked choice looks: the bot's hub colour, the red of Record, or a kind's own pair. */
+export type StartTone = "hub" | "red" | { soft: string; text: string }
+
+export interface StartChoice {
+  id: string
+  label: string
+  icon: LucideIcon
+  tone?: StartTone
+  /** Shown faded, and pressing it says why: a host that can't transcribe audio. */
+  off?: boolean
+  /** This choice has a second step: its target chip joins the row once it is picked. */
+  target?: boolean
+}
+
+export interface StartFile {
+  name: string
+  onRemove: () => void
+}
+
+/** A chip on top of the box: the project a code session works in, or the meeting to ask about. */
+export function StartTarget({
+  icon: Icon,
+  name,
+  label,
+  onClick,
+}: {
+  icon: LucideIcon
+  name: string
+  /** The accessible name, such as `Project: Gots`. */
+  label?: string
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label ?? name}
+      onClick={onClick}
+      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border hover:bg-accent"
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{name}</span>
+      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+/** Remember the last choice for one place and bot: `gots:start:<bot>:<place>`. */
+export function useStartChoice(
+  botId: string,
+  place: string,
+  choices: StartChoice[],
+  fallback?: string,
+): [string, (id: string) => void] {
+  const key = `gots:start:${botId}:${place}`
+  const read = (): string | undefined => {
+    try {
+      return globalThis.localStorage?.getItem(key) ?? undefined
+    } catch {
+      return undefined
+    }
+  }
+  const first =
+    (fallback && choices.some((c) => c.id === fallback) ? fallback : choices[0]?.id) ?? ""
+  // What the device kept. Null until the reader picks here, so a choice that appears once the
+  // host answers (Ask, Code session) becomes the default ahead of the ones already drawn.
+  const [kept, setKept] = useState<string | null>(() => read() ?? null)
+  useEffect(() => {
+    setKept(read() ?? null)
+    // Reading the kept choice again only when the bot or place changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const active = kept && choices.some((c) => c.id === kept) ? kept : first
+  const pick = (next: string) => {
+    setKept(next)
+    try {
+      globalThis.localStorage?.setItem(key, next)
+    } catch {
+      // The choice simply isn't kept on this device.
+    }
+  }
+  return [active, pick]
+}
+
+function toneClass(tone?: StartTone) {
+  if (!tone || tone === "hub") return "bg-(--hub-soft) text-(--hub-fg)"
+  if (tone === "red") return "bg-destructive/12 text-destructive-ink"
+  return `${tone.soft} ${tone.text}`
+}
+
+export interface StartBoxProps {
+  /** What can be started here. The row draws only when there are two or more. */
+  choices?: StartChoice[]
+  /** The picked choice's id. */
+  value: string
+  onChoice?: (id: string) => void
+  /** Fades the row and takes no presses, such as a host that can't research yet. */
+  choicesOff?: boolean
+  /** A line under the row, such as why a place can't start. */
+  note?: ReactNode
+  /** Files staged between the row and the box, each with a remove control. */
+  files?: StartFile[]
+  /** The chip in the row beside the picked choice, drawn with `StartBox.Target`. */
+  target?: ReactNode
+  /**
+   * Shows the picked choice's target while the row still shows every choice, as Meetings does
+   * with its default Record and No project. Other places reveal the target only on the second step.
+   */
+  targetAlways?: boolean
+  /** The words in the box. */
+  text: string
+  onText?: (value: string) => void
+  onSend?: () => void
+  onEscape?: (typed: boolean) => void
+  /** The visible placeholder. */
+  placeholder: string
+  /** The input's accessible name; defaults to the placeholder. */
+  label?: string
+  before?: ReactNode
+  /** The mic, where this place can hear you: starts a new thread with the mic on. */
+  onTalk?: () => void
+  /** The end button, told whether there are words. */
+  after?: (typed: boolean) => ReactNode
+  /** Replaces the box itself while recording. */
+  children?: ReactNode
+  /** Sendable with no words: files are staged. */
+  ready?: boolean
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
+  className?: string
+}
+
+function StartBoxBase({
+  choices = [],
+  value,
+  onChoice,
+  choicesOff,
+  note,
+  files,
+  target,
+  targetAlways,
+  text,
+  onText,
+  onSend,
+  onEscape,
+  placeholder,
+  label,
+  before,
+  after,
+  onTalk,
+  children,
+  ready,
+  fieldRef,
+  className,
+}: StartBoxProps) {
+  const row = useRef<HTMLDivElement>(null)
+  const chips = useRef<(HTMLButtonElement | null)[]>([])
+  const [more, setMore] = useState(false)
+  const [drilled, setDrilled] = useState(false)
+  const shown = choices.length >= 2
+  const at = choices.findIndex((c) => c.id === value)
+  const active = choices.find((c) => c.id === value)
+  const hasTargets = choices.some((c) => c.target)
+  const open = drilled && Boolean(active?.target)
+  const targetShown = Boolean(target) && (open || (Boolean(targetAlways) && Boolean(active?.target)))
+  const measure = () => {
+    const el = row.current
+    if (!el) return
+    setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 1)
+  }
+  useEffect(() => {
+    measure()
+    const el = row.current
+    if (!el) return
+    el.addEventListener("scroll", measure, { passive: true })
+    const watch = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure)
+    watch?.observe(el)
+    return () => {
+      el.removeEventListener("scroll", measure)
+      watch?.disconnect()
+    }
+  }, [choices.length, drilled, active?.target, targetShown])
+  const pick = (next: number) => {
+    const choice = choices[next]
+    if (!choice || choicesOff) return
+    control(choice)
+    chips.current[next]?.focus()
+  }
+  /** One step or two: a choice with a target drills the row in, and picking it again backs out. */
+  const control = (choice: StartChoice) => {
+    if (choicesOff) return
+    if (!hasTargets) {
+      onChoice?.(choice.id)
+      return
+    }
+    if (open) {
+      if (choice.id !== value) return
+      onChoice?.(choices[0]?.id ?? choice.id)
+      setDrilled(false)
+      return
+    }
+    if (choice.id === value) {
+      if (choice.target) setDrilled(true)
+      return
+    }
+    onChoice?.(choice.id)
+    if (choice.target) setDrilled(true)
+  }
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!shown || choicesOff || open) return
+    const from = at < 0 ? 0 : at
+    const to =
+      e.key === "ArrowRight"
+        ? (from + 1) % choices.length
+        : e.key === "ArrowLeft"
+          ? (from - 1 + choices.length) % choices.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? choices.length - 1
+              : -1
+    if (to < 0) return
+    e.preventDefault()
+    pick(to)
+  }
+  const controls = (typed: boolean) => (
+    <>
+      {onTalk && (
+        <button
+          type="button"
+          aria-label="Talk"
+          onClick={onTalk}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <MicIcon className="size-5" />
+        </button>
+      )}
+      {after?.(typed)}
+    </>
+  )
+  return (
+    <div className={cn("relative flex flex-col gap-2 px-4", className)}>
+      {shown && (
+        <div className="relative -mx-1">
+          <div
+            ref={row}
+            role="radiogroup"
+            aria-label="What to start"
+            aria-disabled={choicesOff || undefined}
+            onKeyDown={key}
+            className={cn(
+              "flex items-center overflow-x-auto px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              choicesOff && "opacity-50",
+            )}
+          >
+            {choices.map((c, i) => {
+              const on = c.id === value
+              const Icon = c.icon
+              const hidden = open && !on
+              return (
+                <span
+                  key={c.id}
+                  className={cn(
+                    "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                    hidden
+                      ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
+                      : "max-w-[220px] translate-x-0 pr-1 opacity-100",
+                  )}
+                >
+                  <button
+                    ref={(el) => {
+                      chips.current[i] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-hidden={hidden || undefined}
+                    aria-disabled={choicesOff || c.off || undefined}
+                    tabIndex={hidden ? -1 : on ? 0 : -1}
+                    onClick={() => {
+                      if (!hidden) control(c)
+                    }}
+                    className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <span
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                        on ? toneClass(c.tone) : "bg-background ring-1 ring-border text-muted-foreground",
+                        c.off && "opacity-50",
+                      )}
+                    >
+                      <Icon aria-hidden className="size-[15px]" />
+                      {c.label}
+                    </span>
+                  </button>
+                </span>
+              )
+            })}
+            {target && (
+              <span
+                aria-hidden={!targetShown || undefined}
+                className={cn(
+                  "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                  targetShown
+                    ? "max-w-[180px] translate-x-0 pr-1 opacity-100"
+                    : "pointer-events-none invisible max-w-0 -translate-x-2 pr-0 opacity-0",
+                )}
+              >
+                {target}
+              </span>
+            )}
+          </div>
+          {more && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-background to-transparent"
+            />
+          )}
+        </div>
+      )}
+      {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
+      {files && files.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-1">
+          {files.map((f, i) => (
+            <span
+              key={`${f.name}-${i}`}
+              className="inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-[13px] font-medium ring-1 ring-border"
+            >
+              <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">{f.name}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${f.name}`}
+                onClick={f.onRemove}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <XIcon aria-hidden className="size-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {children ?? (
+        <PromptForm
+          multiline
+          fieldRef={fieldRef}
+          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
+          fieldClassName={before ? undefined : "pl-4"}
+          value={text}
+          onChange={onText}
+          onSend={onSend}
+          onEscape={onEscape}
+          ready={ready}
+          label={placeholder}
+          ariaLabel={label}
+          before={before}
+          after={controls}
+        />
+      )}
+    </div>
+  )
+}
+
+export const StartBox = Object.assign(StartBoxBase, { Target: StartTarget })
+
+/** The round send arrow of a box that starts from words alone. */
+export function StartSend({ label = "Send" }: { label?: string }) {
+  return (
+    <button
+      type="submit"
+      aria-label={label}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+    >
+      <ArrowUpIcon className="size-5" />
+    </button>
+  )
+}
+
+/** The send button's colours for a worded end control: Start, Ask, Save. */
+export function StartButton({
+  children,
+  tone = "hub",
+  disabled,
+  off,
+  round,
+  onClick,
+  type = "button",
+  label,
+}: {
+  children: ReactNode
+  tone?: "hub" | "foreground" | "destructive"
+  disabled?: boolean
+  /** Shown faded and presses still tell why, as a recording a host can't transcribe does. */
+  off?: boolean
+  /** A 44 px circle, for an action drawn as an icon alone. */
+  round?: boolean
+  onClick?: () => void
+  type?: "button" | "submit"
+  label?: string
+}) {
+  return (
+    <button
+      type={type}
+      aria-label={label}
+      aria-disabled={off || undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center text-sm font-semibold whitespace-nowrap disabled:opacity-50",
+        round ? "size-11 rounded-full" : "h-11 gap-1.5 rounded-full px-4",
+        off && "opacity-50",
+        tone === "hub"
+          ? "bg-(--hub) text-primary-foreground"
+          : tone === "destructive"
+            ? "bg-destructive text-background"
+            : "bg-foreground text-background",
+      )}
+    >
+      {children}
+    </button>
+  )
+}

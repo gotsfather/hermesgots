@@ -1,6 +1,6 @@
 /**
- * The pieces of the Meetings board: the Record card on each device, a meeting on its way, a to-do from
- * a meeting, a meeting's card, the strip of how it went and one of its lists of moments.
+ * The pieces of the Meetings board: a meeting on its way, a to-do from a meeting, a meeting's
+ * card, the strip of how it went and one of its lists of moments.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
@@ -8,13 +8,11 @@ import {
   HowItWent,
   MeetingCard,
   MomentSection,
-  RecordCard,
   Tally,
   TodoRow,
   WorkCard,
 } from "./meeting-parts"
 import { MEETINGS_SEED, lenWords } from "./meetings-data"
-import { DeviceProvider } from "./responsive"
 
 const meta = {
   title: "Redesign/Molecules/Meeting parts",
@@ -25,30 +23,6 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const m1 = MEETINGS_SEED[0]
-const LINE = "Hermes listens, then writes up decisions, to-dos and open questions"
-
-export const Record: Story = {
-  name: "Record card",
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="w-[920px]">
-        <DeviceProvider device="desktop">
-          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
-        </DeviceProvider>
-      </div>
-      <div className="w-[700px]">
-        <DeviceProvider device="tablet">
-          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
-        </DeviceProvider>
-      </div>
-      <div className="w-[358px]">
-        <DeviceProvider device="phone">
-          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
-        </DeviceProvider>
-      </div>
-    </div>
-  ),
-}
 
 export const OnItsWay: Story = {
   name: "Being written up",

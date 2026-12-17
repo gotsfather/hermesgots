@@ -14,9 +14,11 @@ import { act } from "react"
 import { click, find, mount, settle } from "./component-kit"
 
 async function typeInto(input: Element | null, text: string) {
-  assert.ok(input instanceof HTMLInputElement)
+  assert.ok(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
   await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    const proto =
+      input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    const set = Object.getOwnPropertyDescriptor(proto, "value")?.set
     set?.call(input, text)
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
@@ -106,7 +108,7 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
 
-type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean }
+type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean; ready?: boolean; reason?: string }
 
 function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -120,7 +122,14 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
     }
     if (path === "/info")
       return new Response(
-        JSON.stringify({ features, research: { ready: true, writers: { model: true } } }),
+        JSON.stringify({
+          features,
+          research: {
+            ready: more.ready ?? true,
+            reason: more.reason,
+            writers: { model: true },
+          },
+        }),
       )
     if (path === "/research" && more.broken) return new Response("{}", { status: 500 })
     if (path === "/research")
@@ -162,6 +171,7 @@ async function withHost(
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+    localStorage.clear()
   }
 }
 
@@ -215,12 +225,22 @@ test("a kind the host doesn't run says so and starts nothing", async () => {
   await withHost("kinds", ["research"], async (wrote) => {
     await on("/bot/p1/research", async () => {
       await settled()
-      await click(labelled("Compare & decide"))
-      await typeInto(find('section[aria-label="New research"] input'), "Rust or Go?")
+      const startRadio = (name: string) =>
+        [...document.querySelectorAll('[role="radiogroup"][aria-label="What to start"] [role="radio"]')]
+          .find((b) => b.textContent?.trim() === name) ?? null
+      await click(startRadio("Compare"))
+      const box = find('textarea[aria-label="Start research: Compare"]')
+      if (!(box instanceof HTMLTextAreaElement)) assert.fail("the box is on screen")
+      assert.equal(box.placeholder, "Postgres or Cosmos DB?")
+      await typeInto(box, "Rust or Go?")
       await click(labelled("Start research"))
       await settled()
       assert.deepEqual(wrote, [])
-      await click(labelled("Learn & understand"))
+      await click(startRadio("Learn"))
+      const learn = find('textarea[aria-label="Start research: Learn"]')
+      if (!(learn instanceof HTMLTextAreaElement)) assert.fail("the learn box is on screen")
+      assert.equal(learn.value, "Rust or Go?", "the words stay on a switch")
+      assert.equal(learn.placeholder, "Explain how transformers work, starting from the basics")
       await click(labelled("Start research"))
       await settled()
       assert.deepEqual(wrote.at(-1), {
@@ -229,6 +249,23 @@ test("a kind the host doesn't run says so and starts nothing", async () => {
       })
     })
   })
+})
+
+test("a host that can't research fades the row and says why", async () => {
+  await withHost(
+    "cant",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research", async () => {
+        await settled()
+        const row = find('[role="radiogroup"][aria-label="What to start"]')
+        assert.equal(row?.getAttribute("aria-disabled"), "true", row?.outerHTML ?? "no row")
+        assert.match(body(), /Hermes can’t research yet: no key/)
+        assert.ok(find('textarea[aria-label="Start research: Learn"]'))
+      })
+    },
+    { ready: false, reason: "no key" },
+  )
 })
 
 test("a mission's page leads with its answer, each sentence carrying its claim", async () => {
