@@ -891,6 +891,20 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
             ...document.querySelectorAll('button[aria-label^="Project:"]'),
           ].map((b) => b.getAttribute("aria-label"))}`,
         )
+        const targetHidden = () =>
+          find('button[aria-label="Project: Website"]')?.parentElement?.getAttribute("aria-hidden") ===
+          "true"
+        assert.equal(targetHidden(), false, "the picked project is in the row")
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Code session backs out")
+        assert.equal(radios()[1].getAttribute("aria-hidden"), null)
+        assert.equal(targetHidden(), true, "the project leaves with it")
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true")
+        assert.equal(radios()[0].getAttribute("aria-hidden"), "true")
+        assert.equal(targetHidden(), false, "the project returns with the second step")
         const submit = find('form button[type="submit"]')
         assert.ok(submit, "the send button shows once there are words")
         await click(submit)

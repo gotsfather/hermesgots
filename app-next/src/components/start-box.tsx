@@ -20,6 +20,8 @@ export interface StartChoice {
   tone?: StartTone
   /** Shown faded, and pressing it says why: a host that can't transcribe audio. */
   off?: boolean
+  /** This choice has a second step: its target chip joins the row once it is picked. */
+  target?: boolean
 }
 
 export interface StartFile {
@@ -45,7 +47,7 @@ export function StartTarget({
       type="button"
       aria-label={label ?? name}
       onClick={onClick}
-      className="inline-flex h-8 max-w-[150px] shrink-0 items-center gap-1.5 rounded-full bg-background px-3 text-[13px] font-medium whitespace-nowrap ring-1 ring-border hover:bg-accent"
+      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border hover:bg-accent"
     >
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate">{name}</span>
@@ -109,8 +111,13 @@ export interface StartBoxProps {
   note?: ReactNode
   /** Files staged between the row and the box, each with a remove control. */
   files?: StartFile[]
-  /** The chip on top of the box, drawn with `StartBox.Target`. */
+  /** The chip in the row beside the picked choice, drawn with `StartBox.Target`. */
   target?: ReactNode
+  /**
+   * Shows the picked choice's target while the row still shows every choice, as Meetings does
+   * with its default Record and No project. Other places reveal the target only on the second step.
+   */
+  targetAlways?: boolean
   /** The words in the box. */
   text: string
   onText?: (value: string) => void
@@ -141,6 +148,7 @@ function StartBoxBase({
   note,
   files,
   target,
+  targetAlways,
   text,
   onText,
   onSend,
@@ -158,8 +166,13 @@ function StartBoxBase({
   const row = useRef<HTMLDivElement>(null)
   const chips = useRef<(HTMLButtonElement | null)[]>([])
   const [more, setMore] = useState(false)
+  const [drilled, setDrilled] = useState(false)
   const shown = choices.length >= 2
   const at = choices.findIndex((c) => c.id === value)
+  const active = choices.find((c) => c.id === value)
+  const hasTargets = choices.some((c) => c.target)
+  const open = drilled && Boolean(active?.target)
+  const targetShown = Boolean(target) && (open || (Boolean(targetAlways) && Boolean(active?.target)))
   const measure = () => {
     const el = row.current
     if (!el) return
@@ -176,15 +189,35 @@ function StartBoxBase({
       el.removeEventListener("scroll", measure)
       watch?.disconnect()
     }
-  }, [choices.length])
+  }, [choices.length, drilled, active?.target, targetShown])
   const pick = (next: number) => {
     const choice = choices[next]
     if (!choice || choicesOff) return
-    onChoice?.(choice.id)
+    control(choice)
     chips.current[next]?.focus()
   }
+  /** One step or two: a choice with a target drills the row in, and picking it again backs out. */
+  const control = (choice: StartChoice) => {
+    if (choicesOff) return
+    if (!hasTargets) {
+      onChoice?.(choice.id)
+      return
+    }
+    if (open) {
+      if (choice.id !== value) return
+      onChoice?.(choices[0]?.id ?? choice.id)
+      setDrilled(false)
+      return
+    }
+    if (choice.id === value) {
+      if (choice.target) setDrilled(true)
+      return
+    }
+    onChoice?.(choice.id)
+    if (choice.target) setDrilled(true)
+  }
   const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!shown || choicesOff) return
+    if (!shown || choicesOff || open) return
     const from = at < 0 ? 0 : at
     const to =
       e.key === "ArrowRight"
@@ -226,42 +259,66 @@ function StartBoxBase({
             aria-disabled={choicesOff || undefined}
             onKeyDown={key}
             className={cn(
-              "flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              "flex items-center overflow-x-auto px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
               choicesOff && "opacity-50",
             )}
           >
             {choices.map((c, i) => {
               const on = c.id === value
               const Icon = c.icon
+              const hidden = open && !on
               return (
-                <button
+                <span
                   key={c.id}
-                  ref={(el) => {
-                    chips.current[i] = el
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-disabled={choicesOff || c.off || undefined}
-                  tabIndex={on ? 0 : -1}
-                  onClick={() => {
-                    if (!choicesOff) onChoice?.(c.id)
-                  }}
-                  className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className={cn(
+                    "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                    hidden
+                      ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
+                      : "max-w-[220px] translate-x-0 pr-1 opacity-100",
+                  )}
                 >
-                  <span
-                    className={cn(
-                      "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap",
-                      on ? toneClass(c.tone) : "bg-background ring-1 ring-border text-muted-foreground",
-                      c.off && "opacity-50",
-                    )}
+                  <button
+                    ref={(el) => {
+                      chips.current[i] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-hidden={hidden || undefined}
+                    aria-disabled={choicesOff || c.off || undefined}
+                    tabIndex={hidden ? -1 : on ? 0 : -1}
+                    onClick={() => {
+                      if (!hidden) control(c)
+                    }}
+                    className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
-                    <Icon aria-hidden className="size-[15px]" />
-                    {c.label}
-                  </span>
-                </button>
+                    <span
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                        on ? toneClass(c.tone) : "bg-background ring-1 ring-border text-muted-foreground",
+                        c.off && "opacity-50",
+                      )}
+                    >
+                      <Icon aria-hidden className="size-[15px]" />
+                      {c.label}
+                    </span>
+                  </button>
+                </span>
               )
             })}
+            {target && (
+              <span
+                aria-hidden={!targetShown || undefined}
+                className={cn(
+                  "inline-flex shrink-0 items-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none",
+                  targetShown
+                    ? "max-w-[180px] translate-x-0 pr-1 opacity-100"
+                    : "pointer-events-none invisible max-w-0 -translate-x-2 pr-0 opacity-0",
+                )}
+              >
+                {target}
+              </span>
+            )}
           </div>
           {more && (
             <span
@@ -293,41 +350,22 @@ function StartBoxBase({
           ))}
         </div>
       )}
-      {children ??
-        (target ? (
-          <div className="flex flex-col rounded-[26px] bg-muted py-1 pr-1.5 pl-1">
-            <div className="px-1 pt-1.5 pb-0.5">{target}</div>
-            <PromptForm
-              multiline
-              fieldRef={fieldRef}
-              className="flex min-h-[52px] items-end gap-1 py-1"
-              value={text}
-              onChange={onText}
-              onSend={onSend}
-              onEscape={onEscape}
-              ready={ready}
-              label={placeholder}
-              ariaLabel={label}
-              before={before}
-              after={controls}
-            />
-          </div>
-        ) : (
-          <PromptForm
-            multiline
-            fieldRef={fieldRef}
-            className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
-            value={text}
-            onChange={onText}
-            onSend={onSend}
-            onEscape={onEscape}
-            ready={ready}
-            label={placeholder}
-            ariaLabel={label}
-            before={before}
-            after={controls}
-          />
-        ))}
+      {children ?? (
+        <PromptForm
+          multiline
+          fieldRef={fieldRef}
+          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
+          value={text}
+          onChange={onText}
+          onSend={onSend}
+          onEscape={onEscape}
+          ready={ready}
+          label={placeholder}
+          ariaLabel={label}
+          before={before}
+          after={controls}
+        />
+      )}
     </div>
   )
 }
@@ -353,6 +391,7 @@ export function StartButton({
   tone = "hub",
   disabled,
   off,
+  round,
   onClick,
   type = "button",
   label,
@@ -362,6 +401,8 @@ export function StartButton({
   disabled?: boolean
   /** Shown faded and presses still tell why, as a recording a host can't transcribe does. */
   off?: boolean
+  /** A 44 px circle, for an action drawn as an icon alone. */
+  round?: boolean
   onClick?: () => void
   type?: "button" | "submit"
   label?: string
@@ -374,7 +415,8 @@ export function StartButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center text-sm font-semibold whitespace-nowrap disabled:opacity-50",
+        round ? "size-11 rounded-full" : "h-11 gap-1.5 rounded-full px-4",
         off && "opacity-50",
         tone === "hub"
           ? "bg-(--hub) text-primary-foreground"

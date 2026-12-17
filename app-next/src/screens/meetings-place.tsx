@@ -210,9 +210,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const [askMeet, setAskMeet] = useState("")
   const [recProj, setRecProj] = useState("")
   const startChoices = [
-    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const },
-    { id: "upload", label: "Upload", icon: UploadIcon },
-    { id: "ask", label: "Ask", icon: MessageCircleIcon },
+    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const, target: true },
+    { id: "upload", label: "Upload", icon: UploadIcon, target: true },
+    { id: "ask", label: "Ask", icon: MessageCircleIcon, target: true },
   ]
   const [startChoice, setStartChoice] = useStartChoice(bot.id, "meetings", startChoices)
   const [chip, setChip] = useState("all")
@@ -823,6 +823,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         choices={startChoices.map((c) =>
           c.id === "record" ? { ...c, off: !canHear } : c,
         )}
+        targetAlways
         value={startChoice}
         onChoice={(id) => {
           if (recorder.state !== "idle") return
@@ -877,12 +878,12 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             return (
               <StartButton
                 tone="destructive"
+                round
                 label="Start recording"
                 off={!canHear}
                 onClick={startRec}
               >
                 <span aria-hidden className="size-2.5 rounded-full bg-background" />
-                Record
               </StartButton>
             )
           if (startChoice === "upload")

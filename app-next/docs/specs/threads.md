@@ -49,7 +49,7 @@ unlike its line here fails the tests.
 - **Start one from the list** · `sending` · New in the app
   Write and send: today’s app-made chat runs, then Hermes’s own auto-title names it. Starting from the list is new layout.
 - **Start a code session** · `code` · New in the app
-  The box offers Thread and Code session. Code session puts the project chip on top, asks “What should it do?” and picks from the host’s ready projects; the first message starts that session in its worktree, as Code’s box does.
+  The box offers Thread and Code session. Picking Code session slides Thread away and brings the project chip in beside it, asks “What should it do?” and picks from the host’s ready projects; the first message starts that session in its worktree, as Code’s box does. Picking Code session again slides the project away and brings Thread back.
 - **Work beside it** · `work` · New in the app · desktop
   A thread outside a project, at work: its steps and sub-agents stand beside it in a coding session’s work panel, and the chat keeps its column. A phone draws no panel and keeps the to-do pill on the box.
 
@@ -64,7 +64,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
 - A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working, Idle, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
-- Start box: the chat composer’s 52 px box with a choice row above it, 8 px above the places row, hidden while you select. Thread shows the + and ask for “Start a new thread with Hermes”; Code session adds the project chip on top and asks “What should it do?”. With only Thread offered there is no row.
+- Start box: the chat composer’s 52 px box with a choice row above it, 8 px above the places row, hidden while you select. Thread shows the + and ask for “Start a new thread with Hermes”; Code session is the second step: picking it slides Thread away, brings the project chip in beside it and asks “What should it do?”, and picking it again slides the project away and brings Thread back. Remembered choices open collapsed so both choices show. With only Thread offered there is no row.
 - The box's + and mic start a new thread too: it opens with the add sheet up or the mic on, and whatever you typed carries over.
 
 ### What Today shows
@@ -79,7 +79,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Starting a code session
 
 - A new thread's + sheet ends with Start a code session while nothing is sent, where the host's plugin offers `sessions` and `projects`. It lists the projects whose folders are ready, newest work first; with none it says so and offers Projects.
-- On the Threads list the same condition adds the Code session choice to the box, with the picked project’s chip on top; picking again changes it. With sessions or the project list missing, only Thread is offered and no row is drawn.
+- On the Threads list the same condition adds the Code session choice to the box, with the picked project’s chip beside it on the second step; picking again changes it. With sessions or the project list missing, only Thread is offered and no row is drawn. The parent choice never fades; if no project is ready, its chip says so and shows the host’s message when tapped.
 - A pick keeps what you typed and staged. The bar reads New session over the project's name, the row under the + names it, and picking again changes it.
 - The first message makes the chat in that project, so the plugin's workspace route gives it its worktree and the thread opens as a session, with its work beside it.
 - Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.

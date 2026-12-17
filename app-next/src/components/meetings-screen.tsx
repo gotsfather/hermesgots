@@ -244,7 +244,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const [rec, setRec] = useState<{ sec: number; paused: boolean } | null>(
     start === "recording" || start === "ending" ? { sec: 754, paused: start === "ending" } : null,
   )
-  const [recProj, setRecProj] = useState<Project>("gots")
+  const [recProj, setRecProj] = useState<Project>("")
   const [recWho, setRecWho] = useState("hermes")
   const [done, setDone] = useState<string[]>([])
   const [talk, setTalk] = useState((): Record<string, Said[]> => {
@@ -255,9 +255,9 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const [startText, setStartText] = useState("")
   const [askPick, setAskPick] = useState(MEETINGS_SEED[0]?.id ?? "")
   const startChoices = [
-    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const },
-    { id: "upload", label: "Upload", icon: UploadIcon },
-    { id: "ask", label: "Ask", icon: MessageCircleIcon },
+    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const, target: true },
+    { id: "upload", label: "Upload", icon: UploadIcon, target: true },
+    { id: "ask", label: "Ask", icon: MessageCircleIcon, target: true },
   ]
   const [startChoice, setStartChoice] = useStartChoice("hermes", "meetings", startChoices)
   const [chip, setChip] = useState<Chip>("all")
@@ -742,6 +742,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         choices={startChoices.map((c) =>
           c.id === "record" ? { ...c, off: !canHear } : c,
         )}
+        targetAlways
         value={startChoice}
         onChoice={(id) => {
           if (rec) return
@@ -803,12 +804,12 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             return (
               <StartButton
                 tone="destructive"
+                round
                 label="Start recording"
                 off={!canHear}
                 onClick={startRec}
               >
                 <span aria-hidden className="size-2.5 rounded-full bg-background" />
-                Record
               </StartButton>
             )
           if (startChoice === "upload")

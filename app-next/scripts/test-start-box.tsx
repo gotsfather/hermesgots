@@ -17,6 +17,11 @@ const CHOICES: StartChoice[] = [
   { id: "compare", label: "Compare", icon: ScaleIcon, tone: "red" },
 ]
 
+const TARGETED: StartChoice[] = [
+  { id: "learn", label: "Learn", icon: BookOpenTextIcon },
+  { id: "compare", label: "Compare", icon: ScaleIcon, target: true },
+]
+
 const ONE: StartChoice[] = [{ id: "learn", label: "Learn", icon: BookOpenTextIcon }]
 
 function Demo({
@@ -142,13 +147,14 @@ test("a faded row takes no press, and the note stays in words", async () => {
   )
 })
 
-test("files and a target chip sit above the box, and the file's remove presses", async () => {
+test("files and a target chip sit in the row, and the file's remove presses", async () => {
   let removed = 0
   await mount(
     <HubScope bot={BOTS[0]}>
       <StartBox
-        choices={CHOICES}
-        value="learn"
+        choices={TARGETED}
+        value="compare"
+        targetAlways
         text="Make a list"
         placeholder="Say"
         files={[{ name: "notes.txt", onRemove: () => removed++ }]}
@@ -157,11 +163,52 @@ test("files and a target chip sit above the box, and the file's remove presses",
     </HubScope>,
     async () => {
       assert.match(document.body.textContent ?? "", /notes\.txt/)
-      assert.ok(find('button[aria-label="Project: Gots"]'))
+      const target = find('button[aria-label="Project: Gots"]')
+      if (!target) assert.fail("the target chip is in the row")
+      assert.equal(target.parentElement?.getAttribute("aria-hidden"), null, "the target shows")
       await click(find('button[aria-label="Remove notes.txt"]'))
       assert.equal(removed, 1)
     },
   )
+})
+
+test("a choice with a target drills the row in, and picking it again backs out", async () => {
+  let picked = ""
+  const Demo = () => {
+    const [choice, setChoice] = useState("learn")
+    return (
+      <HubScope bot={BOTS[0]}>
+        <StartBox
+          choices={TARGETED}
+          value={choice}
+          onChoice={(id: string) => {
+            picked = id
+            setChoice(id)
+          }}
+          text=""
+          placeholder="Say"
+          target={<StartBox.Target icon={FolderIcon} name="Gots" label="Project: Gots" />}
+        />
+      </HubScope>
+    )
+  }
+  await mount(<Demo />, async () => {
+    const target = () => find('button[aria-label="Project: Gots"]')
+    const hidden = (el: Element | null) =>
+      el?.parentElement?.getAttribute("aria-hidden") === "true"
+    assert.equal(hidden(target()), true, "the target waits for the second step")
+
+    await click(radios()[1])
+    assert.equal(radios()[1].getAttribute("aria-checked"), "true")
+    assert.equal(radios()[0].getAttribute("aria-hidden"), "true", "the other choice leaves")
+    assert.equal(hidden(target()), false, "the target joins the row")
+
+    await click(radios()[1])
+    assert.equal(picked, "learn", "picking it again backs out to the first choice")
+    assert.equal(radios()[0].getAttribute("aria-checked"), "true")
+    assert.equal(radios()[0].getAttribute("aria-hidden"), null, "the other choice returns")
+    assert.equal(hidden(target()), true, "the target leaves")
+  })
 })
 
 test("the end button appears only once there are words", async () => {

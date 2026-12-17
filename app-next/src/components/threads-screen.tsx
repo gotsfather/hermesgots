@@ -137,7 +137,9 @@ export function useThreadsList({
   const [pickingCode, setPickingCode] = useState(false)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
-    ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon }] : []),
+    ...(code
+      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
+      : []),
   ]
   const [choice, setChoice] = useStartChoice(botId, "threads", threadChoices, initialChoice)
   const codeOn = choice === "code" && Boolean(code)
@@ -259,11 +261,11 @@ export function useThreadsList({
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
       label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
       target={
-        codeOn ? (
+        code ? (
           <StartBox.Target
             icon={FolderIcon}
-            name={code?.project?.name ?? "Choose a project"}
-            label={`Project: ${code?.project?.name ?? "Choose a project"}`}
+            name={code.project?.name ?? "Choose a project"}
+            label={`Project: ${code.project?.name ?? "Choose a project"}`}
             onClick={() => setPickingCode(true)}
           />
         ) : undefined

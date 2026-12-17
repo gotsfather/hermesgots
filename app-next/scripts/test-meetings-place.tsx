@@ -195,23 +195,43 @@ test("Meetings starts Record, Upload and Ask from the bottom box", async () => {
       )
       const box = () =>
         [...document.querySelectorAll("textarea")].at(-1) as HTMLTextAreaElement | undefined
+      const hidden = (el: Element | null) =>
+        el?.parentElement?.getAttribute("aria-hidden") === "true"
       assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
       assert.equal(box()?.placeholder, "Hermes writes it up")
       assert.ok(labelled("Project: No project"))
+      assert.equal(hidden(labelled("Project: No project")), false, "Record's target shows by default")
       assert.ok(labelled("Start recording"))
+      assert.equal(labelled("Start recording")?.textContent?.trim(), "", "the record button is the dot alone")
 
       await click(radios[1])
       await settle()
+      assert.equal(radios[0].getAttribute("aria-hidden"), "true")
+      assert.equal(radios[2].getAttribute("aria-hidden"), "true")
       assert.equal(box()?.getAttribute("aria-label"), "Upload a meeting")
       assert.equal(box()?.placeholder, "A recording or a transcript")
       assert.ok(button("Choose"))
+      assert.equal(hidden(labelled("Project: No project")), false)
+
+      await click(radios[1])
+      await settle()
+      assert.equal(radios[0].getAttribute("aria-checked"), "true")
+      assert.equal(radios[0].getAttribute("aria-hidden"), null)
+      assert.equal(radios[2].getAttribute("aria-hidden"), null)
+      assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
 
       await click(radios[2])
       await settle()
       assert.equal(box()?.getAttribute("aria-label"), "Ask about this meeting")
       assert.equal(box()?.placeholder, "Ask about this meeting")
       assert.ok(labelled("Meeting: Pricing review"))
+      assert.equal(hidden(labelled("Meeting: Pricing review")), false)
       assert.equal(find('form button[type="submit"]'), null)
+
+      await click(radios[2])
+      await settle()
+      assert.equal(radios[0].getAttribute("aria-checked"), "true", "Ask backs out to Record")
+      assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
     })
   })
 })

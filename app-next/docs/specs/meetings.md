@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Meetings** · `home` · New in the app · phone
-  What’s being written up, every to-do from every meeting, the meetings by week, and a start box at the bottom offering Record, Upload and Ask. Today the list is one list with a New meeting popup.
+  What’s being written up, every to-do from every meeting, the meetings by week, and a start box at the bottom offering Record, Upload and Ask with No project at the end; picking one slides the others away to leave it and its target. Today the list is one list with a New meeting popup.
 - **One meeting** · `meeting` · New in the app · phone
   The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.
 - **Recording** · `recording` · Works today · phone
@@ -30,7 +30,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **Meetings** · `home` · New in the app · desktop
-  In-progress cards side by side, one to-do list across meetings, meeting cards with their topic strip and tally, and the start box at the foot offering Record, Upload and Ask.
+  In-progress cards side by side, one to-do list across meetings, meeting cards with their topic strip and tally, and the start box at the foot offering Record, Upload and Ask with No project.
 - **One meeting** · `meeting` · New in the app · desktop
   Moments sit on the strip where they were said. Topics and the transcript sit beside it. Start on a to-do opens a Code session in the meeting’s project, as today.
 
@@ -58,7 +58,7 @@ unlike its line here fails the tests.
 ### Empty, and later
 
 - **No meetings yet** · `empty` · New in the app · desktop
-  One plain sentence on what you get back, with the start box at the bottom offering Record, Upload and Ask.
+  One plain sentence on what you get back, with the start box at the bottom offering Record, Upload and Ask with No project.
 - **Everyone’s meetings** · `super` · Works today · desktop
   Every bot’s meetings in one list, each named with its bot. Today’s list already merges every enabled bot. A bot that can’t transcribe audio can still take transcripts.
 
@@ -68,7 +68,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Start box: 52 px min height, 26 px corners, a 44 px end button; the target chip sits on top inside the box.
+- Start box: 52 px min height, 26 px corners, a 44 px end button; the target chip sits in the choice row beside the chosen choice, and Record starts with the row showing Record, Upload, Ask and No project.
+- Record is a 44 px red circle with the white dot alone, no word beside it.
+- Picking Record, Upload or Ask slides the other two choices away and leaves the picked choice with its target; picking it again slides the target away and brings the row back to Record as the default. The parent choice never fades; an unavailable target shows its message when tapped.
 - To-do rows: a 44 px tick target, the to-do, its owner and a chip with the meeting and the time.
 - Meeting cards: 24 px corners, a 6 px topic strip and tally chips for decisions, to-dos and left open.
 - How it went: 40 px topic blocks with 26 px moment pins above them, placed by the time they were said.
@@ -93,7 +95,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- The New meeting popup becomes a start box at the bottom with Record, Upload and Ask, with the project or meeting chip on top.
+- The New meeting popup becomes a start box at the bottom with Record, Upload and Ask and the project or meeting chip in the row beside the chosen choice.
 - In-progress meetings become cards with a stepper, not rows with a status word.
 - Every open to-do from every meeting shows in one list at the top.
 - Meeting cards show the topic strip and the tally, so you see what came out without opening them.
