@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { LaterRow, Thread } from "@/components/threads-data"
-import { useThreadsList } from "@/components/threads-screen"
+import { useThreadsList, type ThreadsSend } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
@@ -52,10 +52,10 @@ export function useThreadsPlace(
     /** Whether the Threads list is the page open now: opening it again starts on Thread. */
     shown?: boolean
     onOpen: (t: Thread) => void
-    onNew: (text: string) => void
-    onStartWith?: (how: "plus" | "talk", text: string) => void
+    onNew: (text: string, extra?: ThreadsSend) => void
+    onStartWith?: (how: "talk", text: string) => void
     /** Starts a new thread as a code session in the project. */
-    onStartCode?: (text: string, projectId: string) => void
+    onStartCode?: (text: string, projectId: string, extra?: ThreadsSend) => void
     /** Opens Projects where there is none ready. */
     onProjects?: () => void
     onLater: (r: LaterRow) => void
@@ -156,6 +156,8 @@ export function useThreadsPlace(
   }
   const list = useThreadsList({
     botName: bot.name,
+    botId: bot.id,
+    connection: host && { server: host.baseUrl, key: host.apiKey },
     rows,
     later,
     today,
@@ -172,12 +174,12 @@ export function useThreadsPlace(
           project,
           onProject: (picked) => setProjectId(picked.id),
           onProjects,
-          onStart: (text) => {
+          onStart: (text, extra) => {
             if (!project) {
               tell("Choose a project first")
               return
             }
-            onStartCode?.(text, project.id)
+            onStartCode?.(text, project.id, extra)
           },
         }
       : undefined,

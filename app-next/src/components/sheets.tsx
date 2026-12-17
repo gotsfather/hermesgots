@@ -8,7 +8,6 @@
 import {
   AtSignIcon,
   CameraIcon,
-  CodeXmlIcon,
   CopyIcon,
   FileIcon,
   FolderIcon,
@@ -208,8 +207,7 @@ const MODE_OPTIONS = (["plan", "accept_edits", "auto"] as const).map((value) => 
 }))
 
 /**
- * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
- * in a new thread whose host runs sessions, starting a code session in one of its projects.
+ * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@).
  */
 export function PlusSheet({
   botName,
@@ -217,8 +215,6 @@ export function PlusSheet({
   onFiles,
   onKey,
   anchor,
-  onCode,
-  project,
   mode,
 }: {
   botName: string
@@ -229,10 +225,6 @@ export function PlusSheet({
   onKey?: (key: "/" | "@") => void
   /** The + button it opened from: wider screens open the menu beside it. */
   anchor?: RefObject<HTMLElement | null>
-  /** Start a code session: absent where this chat can't become one. */
-  onCode?: () => void
-  /** The project already picked for it. */
-  project?: string
   /** A coding session's mode: a Mode part at the top of the menu switches it. */
   mode?: ModeControl
 }) {
@@ -304,9 +296,6 @@ export function PlusSheet({
         end={<Key k="@" />}
         onClick={() => onKey?.("@")}
       />
-      {onCode && (
-        <SheetRow icon={CodeXmlIcon} title="Start a code session" sub={project} onClick={onCode} />
-      )}
     </>
   )
   if (device !== "phone" && anchor)
@@ -335,7 +324,7 @@ export function ProjectSheet({
   onProjects,
   onClose,
 }: {
-  /** The + button or project chip the pick came from: wider screens anchor the menu to it. */
+  /** The project chip the pick came from: wider screens anchor the menu to it. */
   anchor?: RefObject<HTMLElement | null>
   /** Undefined while they are read. */
   projects?: { id: string; name: string }[]
@@ -492,7 +481,7 @@ function AnchorDialog({
           maxHeight: place?.maxHeight,
           visibility: place ? undefined : "hidden",
         }}
-        className="m-card fixed z-40 flex w-[320px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
+        className="m-card fixed z-40 flex w-[380px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
       >
         {children}
       </section>

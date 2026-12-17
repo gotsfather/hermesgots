@@ -25,8 +25,13 @@ import {
 import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
+import type { Connection } from "@/chat-next/api"
+import { stage, type Staged } from "@/chat-next/attach"
+import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
+import type { Mention } from "@/lib/mention-marker"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
+import { usePicks } from "@/screens/use-picks"
 import { BOTS } from "./bots"
 import { AskedCard } from "./asked-card"
 import { askedReceipt } from "./chat-seed"
@@ -36,8 +41,9 @@ import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
+import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
-import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
+import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import { ViewSwitch } from "./sidebar"
 import { StartBox, StartSend } from "./start-box"
@@ -86,6 +92,10 @@ export interface ThreadMarks {
 
 export interface ThreadsListProps {
   botName: string
+  /** The bot whose skills and threads the composer's `/` and `@` menus read. */
+  botId?: string
+  /** The host connection the composer's skill list is read from. */
+  connection?: Connection
   rows: Thread[]
   later: LaterRow[]
   /** Today's date, as the Today view heads it. */
@@ -94,9 +104,9 @@ export interface ThreadsListProps {
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
   /** The box under the list: its first message starts a thread. */
-  onNew: (text: string) => void
-  /** The box's + or mic: a new thread opens with what was typed, the sheet up or the mic on. */
-  onStartWith?: (how: "plus" | "talk", text: string) => void
+  onNew: (text: string, extra?: ThreadsSend) => void
+  /** The box's mic: a new thread opens with the mic on. */
+  onStartWith?: (how: "talk", text: string) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
@@ -108,7 +118,7 @@ export interface ThreadsListProps {
     project?: { id: string; name: string }
     onProject: (project: { id: string; name: string }) => void
     onProjects?: () => void
-    onStart: (text: string) => void
+    onStart: (text: string, extra?: ThreadsSend) => void
   }
   /** The choice a story opens on. */
   initialChoice?: string
@@ -118,9 +128,19 @@ export interface ThreadsListProps {
   start?: ThreadsStart
 }
 
+/** Files and mentions sent with the box's first message. */
+export interface ThreadsSend {
+  files?: File[]
+  mentions?: Mention[]
+  /** The project a code session starts in, for the new thread's header. */
+  projectName?: string
+}
+
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
 export function useThreadsList({
   botName,
+  botId,
+  connection,
   rows,
   later,
   today,
@@ -138,6 +158,10 @@ export function useThreadsList({
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
+  const [plus, setPlus] = useState(false)
+  const [staged, setStaged] = useState<Staged[]>([])
+  const [mentions, setMentions] = useState<Mention[]>([])
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
     ...(code
@@ -151,7 +175,10 @@ export function useThreadsList({
   const [seenShown, setSeenShown] = useState(shown)
   if (seenShown !== shown) {
     setSeenShown(shown)
-    if (shown) setChoice("thread")
+    if (shown) {
+      setChoice("thread")
+      setPlus(false)
+    }
   }
   const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
@@ -183,6 +210,37 @@ export function useThreadsList({
     if (say) say(said)
     else setToast(said)
   }
+  const token = pickToken(text)
+  const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
+  const fieldMarks = pickMarks(
+    text,
+    skillNames,
+    mentions.map((one) => one.name),
+  )
+  const addFiles = (picked: File[]) => {
+    setPlus(false)
+    const next = stage(staged, picked)
+    setStaged(next.staged)
+    for (const refusal of next.refusals) tell(refusal)
+  }
+  const addKey = (sign: "/" | "@") => {
+    setPlus(false)
+    setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+  }
+  const pickMenu =
+    picks && token ? (
+      <PickMenu
+        label={picks.label}
+        items={picks.items}
+        note={picks.note}
+        onPick={(item) => {
+          setText(withPick(text, token, item.name))
+          const mention = item.mention
+          if (mention)
+            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
+        }}
+      />
+    ) : null
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
   // With nothing for today, the list opens on All and there's nothing to switch to.
@@ -263,13 +321,33 @@ export function useThreadsList({
       onChoice={setChoice}
       text={text}
       onText={setText}
+      files={
+        staged.length
+          ? staged.map(({ id, file }) => ({
+              name: file.name,
+              onRemove: () => setStaged((now) => now.filter((one) => one.id !== id)),
+            }))
+          : undefined
+      }
+      ready={staged.length > 0}
+      marks={fieldMarks}
+      menu={pickMenu}
       onSend={() => {
-        if (!text.trim()) return
+        const words = text.trim()
+        const files = staged.map((one) => one.file)
+        if (!words && !files.length) return
+        const named = mentions.filter((one) => words.includes(`@${one.name}`))
+        const extra: ThreadsSend = {
+          ...(files.length ? { files } : {}),
+          ...(named.length ? { mentions: named } : {}),
+        }
         if (codeOn) {
-          code?.onStart(text.trim())
+          code?.onStart(words, { ...extra, projectName: code?.project?.name })
           setChoice("thread")
-        } else onNew(text.trim())
+        } else onNew(words, extra)
         setText("")
+        setStaged([])
+        setMentions([])
       }}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
       label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
@@ -285,20 +363,17 @@ export function useThreadsList({
         ) : undefined
       }
       before={
-        onStartWith ? (
-          <button
-            type="button"
-            aria-label="Add a photo, file or skill"
-            aria-haspopup="dialog"
-            onClick={() => {
-              onStartWith("plus", text)
-              setText("")
-            }}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-          </button>
-        ) : undefined
+        <button
+          ref={plusAnchor}
+          type="button"
+          aria-label="Add a photo, file or skill"
+          aria-haspopup="dialog"
+          aria-expanded={plus}
+          onClick={() => setPlus((open) => !open)}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PlusIcon className="size-5" />
+        </button>
       }
       onTalk={
         onStartWith
@@ -332,6 +407,15 @@ export function useThreadsList({
   const askingRow = rows.find((r) => r.id === asking)
   const over = (
     <>
+      {plus && (
+        <PlusSheet
+          botName={botName}
+          anchor={plusAnchor}
+          onClose={() => setPlus(false)}
+          onFiles={addFiles}
+          onKey={addKey}
+        />
+      )}
       {pickingCode && code && (
         <ProjectSheet
           anchor={projectChip}

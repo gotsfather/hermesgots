@@ -78,10 +78,10 @@ export const ResolvedSession: Story = {
   name: "Resolved session",
   render: () => <Box open />,
 }
-/** Plain chat or thread: no badge and no Mode part; Start a code session stays as today. */
+/** Plain chat or thread: no badge and no Mode part. */
 export const PlainChat: Story = {
   name: "Plain chat or thread",
-  render: () => <Box open onCode={() => {}} project="hermesgots" />,
+  render: () => <Box open />,
 }
 
 /** One composer with its + menu, as a coding session or a plain chat draws it. */
@@ -91,8 +91,6 @@ function Box({
   value = "",
   busy = false,
   open = false,
-  onCode,
-  project,
   toast,
 }: {
   mode?: SessionMode
@@ -100,8 +98,6 @@ function Box({
   value?: string
   busy?: boolean
   open?: boolean
-  onCode?: () => void
-  project?: string
   toast?: string
 }) {
   const [text, setText] = useState(value)
@@ -127,8 +123,6 @@ function Box({
           botName="Hermes"
           anchor={plus}
           onClose={() => setShown(false)}
-          onCode={onCode}
-          project={project}
           mode={
             mode
               ? {

@@ -30,11 +30,6 @@ type Story = StoryObj<typeof meta>
 
 /** Camera, photos and files, then skills and pointing at a session or a bot. */
 export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
-/** In a new thread whose host runs sessions: Start a code session, under it the project picked. */
-export const PlusInANewThread: Story = {
-  name: "Plus, in a new thread",
-  render: () => <PlusSheet botName="Hermes" onCode={() => {}} project="hermesgots" />,
-}
 /** Each provider row wears its own logo in the leading tile, with a neutral glyph for an endpoint. */
 export const ModelPicker: Story = {
   name: "Model picker",
