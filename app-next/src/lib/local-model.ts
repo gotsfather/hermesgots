@@ -24,7 +24,7 @@ export interface LocalModel {
   id: LocalModelId
   kind: LocalModelKind
   title: string
-  /** What the phone runs it on, or what it does, in the reader's words. */
+  /** What the phone runs it on, or what it does, in the reader's words; the picker prints it as the model's one static line. */
   detail: string
   sizeLabel: string
   /** The Hugging Face repository the files download from. */
@@ -74,7 +74,7 @@ export const LOCAL_MODELS: LocalModel[] = [
     id: "full",
     kind: "speech",
     title: "Fluid Speech Pro",
-    detail: "Full model for newer phones. Runs on the GPU or NPU.",
+    detail: "Slower, more accurate transcription",
     sizeLabel: "1.2 GB",
     repo: SPEECH_REPO,
     files: [MEL_20S, ENCODER_F16_20S, DECODER, TOKENIZER],
@@ -83,7 +83,7 @@ export const LOCAL_MODELS: LocalModel[] = [
     id: "lite",
     kind: "speech",
     title: "Fluid Speech Pro Lite",
-    detail: "Lite model for older phones. Runs on the CPU.",
+    detail: "Faster, good for everyday use",
     sizeLabel: "0.7 GB",
     repo: SPEECH_REPO,
     files: [MEL_20S, ENCODER_I8_20S, DECODER, TOKENIZER],
@@ -172,22 +172,10 @@ export function cleanupName(state?: LocalModelsState): string {
   return chosenCleanup(state) === "smart" ? "Smart" : "Normal"
 }
 
-/** The one line under a model's name on the card: its size and what the set runs on. */
-export function cardDetail(model: LocalModel): string {
-  return `${model.sizeLabel} · ${model.detail}`
-}
-
 /**
- * The line under a model's name in the picker: its size, then “Recommended” for this phone's
- * set or the other set's one-line reason. The recommendation flips on older phones. The Smart
- * model says what it cleans instead.
+ * The line under a model's name in the picker: its size, then its one static line — the same on
+ * every phone. The recommendation still exists on the phone, but no screen phrases it.
  */
-export function pickerDetail(model: LocalModel, recommended: boolean): string {
-  if (model.kind === "cleanup") return `${model.sizeLabel} · ${model.detail}`
-  const line = recommended
-    ? "Recommended"
-    : model.id === "full"
-      ? "Pro model for newer phones"
-      : "Lite model for older phones"
-  return `${model.sizeLabel} · ${line}`
+export function pickerDetail(model: LocalModel): string {
+  return `${model.sizeLabel} · ${model.detail}`
 }

@@ -6,6 +6,7 @@
  */
 import {
   AppWindowIcon,
+  AudioWaveformIcon,
   CheckIcon,
   ChevronRightIcon,
   KeyboardIcon,
@@ -83,14 +84,18 @@ export function BubbleCard({
           aria-hidden
           className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-black/80"
         >
-          <BotCoin
-            face={bot.face}
-            label={bot.name}
-            state={on ? "ready" : "offline"}
-            size={42}
-            still
-            dark
-          />
+          {state.localTranscription ? (
+            <AudioWaveformIcon className="size-6 text-white" />
+          ) : (
+            <BotCoin
+              face={bot.face}
+              label={bot.name}
+              state={on ? "ready" : "offline"}
+              size={42}
+              still
+              dark
+            />
+          )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-lg font-semibold">Bubble</span>

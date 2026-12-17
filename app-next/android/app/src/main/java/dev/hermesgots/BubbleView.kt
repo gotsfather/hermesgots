@@ -27,11 +27,12 @@ import kotlin.math.roundToInt
 /**
  * What the Bubble looks like, one face at a time.
  *
- * Idle it is the Bubble bot's coin on a dark disc; done is the same disc with the coin's smile for a
- * moment after words land. A take is a pill with cancel, the listening coin, the room's level, a
- * clock and Done. A take being heard turns the disc into a ring spinning round the thinking coin,
- * because the only thing happening then is waiting on a host. Nothing is said on the mark itself —
- * what went wrong is a toast, where the phone already says things.
+ * Idle it is the Bubble bot's coin on a dark disc — or, while Local Transcription is on, a neutral
+ * waveform; done is the same disc with the coin's smile for a moment after words land. A take is a
+ * pill with cancel, the room's level, a clock and Done: no bot image, and a neutral meter. A take
+ * being heard turns the disc into a ring spinning for a host's wait, or the app's working orb while
+ * the local model transcribes. Nothing is said on the mark itself — what went wrong is a toast,
+ * where the phone already says things.
  */
 class BubbleView(context: Context) : FrameLayout(context) {
 
@@ -49,10 +50,10 @@ class BubbleView(context: Context) : FrameLayout(context) {
     private val circle: FrameLayout
     private val ring: SpinRing
     private val restCoin: BubbleCoinView
-    private val waitCoin: BubbleCoinView
+    private val restWave: ImageView
+    private val orb: WorkingOrbView
     private val pill: LinearLayout
     private val cancel: ImageView
-    private val listenCoin: BubbleCoinView
     private val meter: LevelMeter
     private val clock: TextView
     private val done: ImageView
@@ -71,12 +72,14 @@ class BubbleView(context: Context) : FrameLayout(context) {
         background = disc
 
         restCoin = BubbleCoinView(context)
-        waitCoin = BubbleCoinView(context)
+        restWave = context.glyph(R.drawable.ic_bubble_waveform, "Bubble", 0)
+        orb = WorkingOrbView(context)
         ring = SpinRing(context)
         circle = FrameLayout(context).apply {
             addView(ring, LayoutParams(context.px(MARK_DP), context.px(MARK_DP), Gravity.CENTER))
             addView(restCoin, LayoutParams(context.px(40), context.px(40), Gravity.CENTER))
-            addView(waitCoin, LayoutParams(context.px(38), context.px(38), Gravity.CENTER))
+            addView(orb, LayoutParams(context.px(38), context.px(38), Gravity.CENTER))
+            addView(restWave, LayoutParams(context.px(34), context.px(34), Gravity.CENTER))
         }
         addView(circle, LayoutParams(context.px(MARK_DP), context.px(MARK_DP)))
 
@@ -94,7 +97,6 @@ class BubbleView(context: Context) : FrameLayout(context) {
             }
             setPadding(context.px(10), context.px(10), context.px(10), context.px(10))
         }
-        listenCoin = BubbleCoinView(context)
         meter = LevelMeter(context)
         clock = TextView(context).apply {
             text = BubbleText.clock(0)
@@ -114,15 +116,9 @@ class BubbleView(context: Context) : FrameLayout(context) {
         }
         pill.addView(cancel, LinearLayout.LayoutParams(context.px(40), context.px(40)))
         pill.addView(
-            listenCoin,
-            LinearLayout.LayoutParams(context.px(32), context.px(32)).apply {
-                marginStart = context.px(6)
-            },
-        )
-        pill.addView(
             meter,
             LinearLayout.LayoutParams(0, context.px(28), 1f).apply {
-                marginStart = context.px(6)
+                marginStart = context.px(10)
                 marginEnd = context.px(6)
                 gravity = Gravity.CENTER_VERTICAL
             },
@@ -146,22 +142,26 @@ class BubbleView(context: Context) : FrameLayout(context) {
         val recording = face == Face.Recording
         val waiting = face == Face.Waiting
         val rest = face == Face.Idle || face == Face.Done
+        val local = BubbleConfig.localTranscription(context)
         // The disc is darker over someone else's app at rest, and a touch more solid as a pill.
         disc.setColor(if (recording || waiting) 0xDB161616.toInt() else 0xC6161616.toInt())
         circle.visibility = if (recording) GONE else VISIBLE
         pill.visibility = if (recording) VISIBLE else GONE
-        ring.visibility = if (waiting) VISIBLE else GONE
-        restCoin.visibility = if (rest) VISIBLE else GONE
-        waitCoin.visibility = if (waiting) VISIBLE else GONE
-        ring.spin(waiting)
+        // A local wait is the working orb; a host's wait is only the outside ring, with no coin in
+        // the middle wearing a ring of its own.
+        ring.visibility = if (waiting && !local) VISIBLE else GONE
+        ring.spin(waiting && !local)
+        orb.visibility = if (waiting && local) VISIBLE else GONE
+        orb.spin(waiting && local)
+        restCoin.visibility = if (rest && !local) VISIBLE else GONE
+        restWave.visibility = if (rest && local) VISIBLE else GONE
         val bot = BubbleConfig.bot(context)
         val coinFace = bot?.face ?: BubbleConfig.Face()
         val name = bot?.name?.takeIf { it.isNotBlank() } ?: "Bubble"
         when (face) {
-            Face.Idle -> restCoin.show(coinFace, "ready", name)
-            Face.Done -> restCoin.show(coinFace, "done", name)
-            Face.Waiting -> waitCoin.show(coinFace, "thinking", name)
-            Face.Recording -> listenCoin.show(coinFace, "listening", name)
+            Face.Idle -> if (!local) restCoin.show(coinFace, "ready", name)
+            Face.Done -> if (!local) restCoin.show(coinFace, "done", name)
+            Face.Waiting, Face.Recording -> Unit
         }
         ui.removeCallbacks(ticker)
         if (recording) {
@@ -193,7 +193,7 @@ class BubbleView(context: Context) : FrameLayout(context) {
          */
         const val MARK_DP = 52
 
-        /** The listening pill's width: cancel, the coin, the level, the clock and Done. */
+        /** The listening pill's width: cancel, the level, the clock and Done. */
         const val PILL_DP = 252
 
         /**
@@ -292,10 +292,10 @@ private fun Context.glyph(drawable: Int, label: String, pad: Int) = ImageView(th
 /**
  * The take's own pulse: how loud the room is, which is the only thing that is true while it runs.
  *
- * Twelve green bars, the width of the pill's middle, every sample pushed through: the floor follows
- * the quietest thing heard and a bar is the distance above it, so a quiet speaker in a quiet room
- * moves the meter as far as a loud one in a noisy room. Silence is the floor and draws the shortest
- * bar rather than a gap.
+ * Twelve neutral bars, the width of the pill's middle, every sample pushed through: the floor
+ * follows the quietest thing heard and a bar is the distance above it, so a quiet speaker in a quiet
+ * room moves the meter as far as a loud one in a noisy room. Silence is the floor and draws the
+ * shortest bar rather than a gap.
  */
 private class LevelMeter(context: Context) : View(context) {
     private val bars = FloatArray(BARS) { 0f }
@@ -304,7 +304,7 @@ private class LevelMeter(context: Context) : View(context) {
     private val minBar = context.px(6f)
     private val maxBar = context.px(26f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF7CDD93.toInt()
+        color = 0xFFD7D7D7.toInt()
         strokeCap = Paint.Cap.ROUND
         strokeWidth = barWidth
     }
@@ -363,7 +363,7 @@ private class LevelMeter(context: Context) : View(context) {
     }
 }
 
-/** The wait, drawn: a green arc going round the thinking coin while the host hears the take. */
+/** The wait, drawn: a green arc going round the empty disc while the host hears the take. */
 private class SpinRing(context: Context) : View(context) {
     private var angle = 0f
     private var wanted = false

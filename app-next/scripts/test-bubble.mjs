@@ -20,9 +20,9 @@ import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
 import {
   LITE_UNDER_BYTES,
+  LOCAL_MODELS,
   SMART_MODEL_ID,
   SPEECH_MODELS,
-  cardDetail,
   chosenCleanup,
   chosenModelId,
   cleanupName,
@@ -69,18 +69,14 @@ test("each model carries its files, checksums and summed size", () => {
   assert.equal(smart.repo, "litert-community/Qwen3.5-0.8B")
   assert.equal(modelBytes(smart), 486_539_264)
   assert.equal(
-    pickerDetail(smart, false),
+    pickerDetail(smart),
     "0.5 GB · Cleans up filler words and punctuation.",
   )
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
-  assert.equal(cardDetail(lite), "0.7 GB · Lite model for older phones. Runs on the CPU.")
-  assert.match(cardDetail(full), /GPU or NPU/)
-  assert.equal(pickerDetail(full, true), "1.2 GB · Recommended")
-  assert.equal(pickerDetail(full, false), "1.2 GB · Pro model for newer phones")
-  assert.equal(pickerDetail(lite, false), "0.7 GB · Lite model for older phones")
-  assert.equal(pickerDetail(lite, true), "0.7 GB · Recommended")
+  assert.equal(pickerDetail(full), "1.2 GB · Slower, more accurate transcription")
+  assert.equal(pickerDetail(lite), "0.7 GB · Faster, good for everyday use")
 })
 
 test("Smart cleanup is chosen only when its model is downloaded", () => {
@@ -284,6 +280,18 @@ test("a host's dictation row reads forgivingly", () => {
   const row = readHostDictation({ id: "d1", text: "Hi", words: 1, ms: 10, at: 5, seenAt: 6 })
   assert.equal(row?.seenAt, 6)
   assert.equal(row?.at, 5)
+  const tidy = readHostDictation({
+    id: "d2",
+    text: "Hi there.",
+    heard: "hi there",
+    level: "smart",
+    provider: "Local",
+    model: "Fluid Speech Pro",
+  })
+  assert.equal(tidy?.level, "smart", "the Smart cleanup level reads through")
+  assert.equal(tidy?.provider, "Local")
+  assert.equal(tidy?.model, "Fluid Speech Pro")
+  assert.equal(readHostDictation({ id: "d3", text: "x", level: "bogus" })?.level, undefined)
 })
 
 function take() {

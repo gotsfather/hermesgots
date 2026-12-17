@@ -85,6 +85,19 @@ const LEVEL_NAMES: Record<string, string> = {
   light: "Light",
   medium: "Medium",
   high: "High",
+  smart: "Smart",
+}
+
+/**
+ * Who heard a take and with which model: `Fluid Speech Pro` for a take transcribed on the phone,
+ * `groq/whisper-large-v3` for a host's speech model.
+ */
+export function transcriberOf(
+  row: Pick<HostDictation, "provider" | "model">,
+): string | null {
+  if (row.provider === "Local") return row.model || "Local"
+  const who = [row.provider, row.model].filter(Boolean).join("/")
+  return who || null
 }
 
 /**
@@ -98,7 +111,7 @@ export function tidiedLine(
   const level = row.level && LEVEL_NAMES[row.level] ? row.level : undefined
   const parts: string[] = []
   if (level) parts.push(LEVEL_NAMES[level])
-  const who = [row.provider, row.model].filter(Boolean).join("/")
+  const who = transcriberOf(row)
   if (who) parts.push(who)
   return parts.length ? parts.join(" · ") : null
 }

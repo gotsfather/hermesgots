@@ -75,6 +75,7 @@ function fakeBridge(initial: LocalModelsState, available = true) {
       calls.push(`select:${id}`)
       state = { ...state, selected: id }
     },
+    transcribe: async () => ({ text: "" }),
     setCleanup: async (mode) => {
       calls.push(`cleanup:${mode}`)
       state = { ...state, cleanup: mode }
@@ -130,26 +131,26 @@ test("no model is chosen until one is downloaded and chosen", async () => {
     await click(row())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "tapping the row opens the model picker")
-    assert.equal(
-      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
-      null,
-      "an undownloaded model is not marked chosen",
+    assert.ok(
+      button("Choose Normal")?.querySelector('[aria-label="Chosen"]'),
+      "Normal cleanup is chosen by default",
     )
-    assert.ok(button("Choose Normal")?.querySelector('[aria-label="Chosen"]'), "Normal cleanup is chosen by default")
-    const choose = button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(choose, "the model row is on the sheet")
-    assert.equal(choose.disabled, true, "an undownloaded model cannot be chosen")
-    await click(choose)
     assert.equal(
-      models.calls.includes("select:full"),
-      false,
-      "pressing an undownloaded model does not select it",
+      button("Choose Fluid Speech Pro"),
+      undefined,
+      "an undownloaded model has no choose press",
     )
+    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
+    assert.ok(download, "the whole row is the Download control")
+    assert.match(download?.textContent ?? "", /Fluid Speech Pro/, "the row carries the model's name")
+    assert.ok(
+      download?.querySelector("svg.lucide-download"),
+      "the row's end carries the download icon",
+    )
+    assert.equal(download?.disabled, false, "a missing model can be downloaded")
+    await click(download ?? null)
+    assert.equal(models.calls.includes("select:full"), false, "pressing an undownloaded row does not choose it")
     assert.ok(find('[role="dialog"][aria-label="Model"]'), "the sheet stays open")
-    const download = button("Download Fluid Speech Pro")
-    assert.ok(download)
-    assert.equal(download.textContent?.trim(), "", "Download is an icon only")
-    await click(download)
     await until(
       () => models.calls.includes("download:full"),
       "Download asks the phone to fetch the model",
@@ -195,7 +196,7 @@ test("no model is chosen until one is downloaded and chosen", async () => {
   })
 })
 
-test("the model sheet lists both models and chooses the non-recommended one", async () => {
+test("the model sheet lists both models with a static line each and chooses the other one", async () => {
   const models = fakeBridge({
     recommended: "lite",
     selected: "lite",
@@ -223,8 +224,8 @@ test("the model sheet lists both models and chooses the non-recommended one", as
       () => Boolean(sheet.textContent?.includes("Fluid Speech Pro Lite")),
       "the sheet lists both models",
     )
-    assert.match(sheet.textContent ?? "", /0\.7 GB · Recommended/)
-    assert.match(sheet.textContent ?? "", /1\.2 GB · Pro model for newer phones/)
+    assert.match(sheet?.textContent ?? "", /0\.7 GB · Faster, good for everyday use/)
+    assert.match(sheet?.textContent ?? "", /1\.2 GB · Slower, more accurate transcription/)
     assert.equal(
       sheet.textContent?.includes("This phone only"),
       false,
@@ -246,7 +247,7 @@ test("the model sheet lists both models and chooses the non-recommended one", as
   })
 })
 
-test("the model sheet marks the recommended model on a newer phone", async () => {
+test("the model sheet shows the same two lines whichever model this phone recommends", async () => {
   const models = fakeBridge(MISSING)
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the row draws")
@@ -254,10 +255,13 @@ test("the model sheet marks the recommended model on a newer phone", async () =>
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet)
     await until(
-      () => Boolean(sheet.textContent?.includes("1.2 GB · Recommended")),
-      "the newer phone's recommended Full model is marked",
+      () => Boolean(sheet?.textContent?.includes("1.2 GB · Slower, more accurate transcription")),
+      "the Full model carries its static line",
     )
-    assert.match(sheet.textContent ?? "", /0\.7 GB · Lite model for older phones/)
+    assert.match(sheet?.textContent ?? "", /0\.7 GB · Faster, good for everyday use/)
+    assert.equal(sheet?.textContent?.includes("Recommended"), false)
+    assert.equal(sheet?.textContent?.includes("newer phones"), false)
+    assert.equal(sheet?.textContent?.includes("older phones"), false)
   })
 })
 
@@ -279,14 +283,15 @@ test("a downloading model shows its progress and offers no second download", asy
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     await until(() => Boolean(sheet.textContent?.includes("42%")), "progress lands")
+    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
+    assert.ok(download, "the fetching row stays the Download control")
+    assert.equal(download?.disabled, true, "no second Download while fetching")
+    assert.match(download?.textContent ?? "", /42%/, "the fetching row shows its percent")
     assert.equal(
-      button("Download Fluid Speech Pro"),
+      button("Choose Fluid Speech Pro"),
       undefined,
-      "no second Download while fetching",
+      "a downloading model has no choose press",
     )
-    const choose = button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(choose, "the downloading row is on the sheet")
-    assert.equal(choose!.disabled, true, "a downloading model cannot be chosen")
   })
 })
 
@@ -310,6 +315,7 @@ test("a download whose first state answer still says missing keeps showing progr
     download: async () => undefined,
     remove: async () => undefined,
     select: async () => undefined,
+    transcribe: async () => ({ text: "" }),
     setCleanup: async () => undefined,
   }
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={bridge} />, async () => {
@@ -338,10 +344,11 @@ test("a phone that cannot answer the model plugin shows no chosen model and no d
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     assert.equal(
-      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
-      null,
+      button("Choose Fluid Speech Pro"),
+      undefined,
       "nothing is shown as chosen",
     )
+    assert.equal(button("Choose Smart"), undefined, "Smart offers no choose control while missing")
     const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
     assert.ok(download, "the missing model offers Download")
     assert.equal(
@@ -370,8 +377,8 @@ test("a chosen model that is no longer downloaded is not shown as chosen", async
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     assert.equal(
-      button("Choose Fluid Speech Pro")?.querySelector('[aria-label="Chosen"]'),
-      null,
+      button("Choose Fluid Speech Pro"),
+      undefined,
       "no tick on an undownloaded row",
     )
     assert.ok(button("Download Fluid Speech Pro"), "the undownloaded model offers Download")
@@ -388,13 +395,17 @@ test("Cleanup offers Normal and Smart, and Smart needs its model downloaded firs
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the sheet opens")
     await until(() => Boolean(sheet.textContent?.includes("Cleanup")), "the Cleanup section is drawn")
-    const smart = button("Choose Smart") as HTMLButtonElement | undefined
-    assert.ok(smart, "Smart is listed")
-    assert.equal(smart!.disabled, true, "Smart cannot be chosen before its model is downloaded")
-    await click(button("Download Smart"))
+    const smartDownload = button("Download Smart") as HTMLButtonElement | undefined
+    assert.ok(smartDownload, "Smart is listed with its download row")
+    assert.equal(
+      button("Choose Smart"),
+      undefined,
+      "Smart cannot be chosen before its model is downloaded",
+    )
+    await click(smartDownload ?? null)
     await until(() => models.calls.includes("download:smart"), "Download fetches the Smart model")
     await until(
-      () => (button("Choose Smart") as HTMLButtonElement | undefined)?.disabled === false,
+      () => Boolean(button("Choose Smart")),
       "the downloaded Smart model can be chosen",
     )
     await click(button("Choose Smart"))

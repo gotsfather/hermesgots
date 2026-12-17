@@ -21,6 +21,7 @@ import {
   spokenLabel,
   textsOf,
   tidiedLine,
+  transcriberOf,
   wordsLabel,
 } from "@/lib/dictation-history"
 import type { HostDictation } from "@/lib/dictation-take"
@@ -261,10 +262,10 @@ export function DictationHistory() {
 }
 
 /**
- * One dictation, whole: **Transcribed** with the bot, word count and spoken length as its subtext
- * over the words as heard, **Cleaned up** with the level and provider/model as its subtext over the
- * words that landed when they differ, then Copy and Delete. Delete asks first because it goes from
- * the host too.
+ * One dictation, whole: **Transcribed** with the bot, word count, spoken length and transcriber
+ * (host or Local and its model) as its subtext over the words as heard, **Cleaned up** with the
+ * level and provider/model as its subtext over the words that landed when they differ, then Copy
+ * and Delete. Delete asks first because it goes from the host too.
  */
 export function DictationEntrySheet({
   item,
@@ -277,7 +278,12 @@ export function DictationEntrySheet({
 }) {
   const { heard, tidied } = textsOf(item.row)
   const cleanup = tidiedLine(item.row)
-  const meta = [item.bot.name, wordsLabel(item.row.words), spokenLabel(item.row.ms)]
+  const meta = [
+    item.bot.name,
+    wordsLabel(item.row.words),
+    spokenLabel(item.row.ms),
+    transcriberOf(item.row),
+  ]
     .filter(Boolean)
     .join(" · ")
   const time = clockOf(item.row.at)

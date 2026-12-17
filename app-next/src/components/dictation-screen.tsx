@@ -282,6 +282,11 @@ const HISTORY: DictationSheetItem[] = [
     "Scout",
     "Send Maya the invoice for the November work and copy the accountant.",
     2 * HOUR,
+    {
+      heard: "Send Maya the invoice for the November work and copy the accountant.",
+      provider: "Local",
+      model: "Fluid Speech Pro",
+    },
   ),
   history("h3", "Hermes", "Add oat milk and coffee beans to the shopping list.", DAY + HOUR),
   history(
