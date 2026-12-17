@@ -25,7 +25,6 @@ import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
   REFRESH,
-  STARTERS,
   WIDGET_IDEAS,
   CANVAS_WIDGET_IDEAS,
   WIDGET_SIZES,
@@ -41,7 +40,7 @@ import { CanvasMark } from "./canvas-parts"
 import { OptionsMenu } from "./options-menu"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
-import { SheetRow } from "./sheets"
+import { BottomSheet, SheetRow } from "./sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
 
 /**
@@ -58,7 +57,6 @@ export function CanvasHome({
   cards,
   empty,
   onMake,
-  onStarter,
   onGallery,
   botName = "Hermes",
   inHub,
@@ -75,7 +73,6 @@ export function CanvasHome({
   /** Nothing made at all. */
   empty: boolean
   onMake: () => void
-  onStarter: (words: string) => void
   /** Opens the Gallery, where the host has one. */
   onGallery?: () => void
   botName?: string
@@ -99,18 +96,9 @@ export function CanvasHome({
           icon={<FrameIcon />}
           className="pt-10"
           action={
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex flex-wrap justify-center gap-2">
-                {STARTERS.slice(0, 3).map((s) => (
-                  <PillButton key={s} size={44} onClick={() => onStarter(s)}>
-                    {s}
-                  </PillButton>
-                ))}
-              </div>
-              <PillButton size={44} dark onClick={onMake}>
-                Make a canvas
-              </PillButton>
-            </div>
+            <PillButton size={44} dark onClick={onMake}>
+              Make a canvas
+            </PillButton>
           }
         >
           <span className="block text-lg font-semibold text-foreground">
@@ -248,14 +236,50 @@ function AskField({
         onChange={(e) => onChange(e.target.value)}
         className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
       />
-      <div className="flex flex-wrap gap-2">
-        {ideas.map((s) => (
-          <PillButton key={s} size={44} onClick={() => onChange(s)}>
-            {s}
-          </PillButton>
-        ))}
+      <div className="flex flex-col gap-1.5">
+        {ideas.length > 0 && <span className="px-1 text-sm font-medium">Ideas</span>}
+        <div className="flex flex-col gap-1">
+          {ideas.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onChange(s)}
+              className="flex min-h-11 items-center rounded-2xl bg-muted px-3 text-left text-sm font-medium hover:bg-accent"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
+  )
+}
+
+/** The Canvas + sheet: add files, or pick an idea to put in the box. */
+export function CanvasStartSheet({
+  ideas,
+  onFiles,
+  onIdea,
+  onClose,
+}: {
+  ideas: string[]
+  onFiles: () => void
+  onIdea: (words: string) => void
+  onClose: () => void
+}) {
+  return (
+    <BottomSheet label="Add to your canvas" onClose={onClose}>
+      <SheetRow
+        icon={PaperclipIcon}
+        title="Add files"
+        sub="Photos, a PDF or a note"
+        onClick={onFiles}
+      />
+      <p className="px-2 pt-1 pb-1 text-sm font-semibold">Ideas</p>
+      {ideas.map((s) => (
+        <SheetRow key={s} icon={FrameIcon} title={s} onClick={() => onIdea(s)} />
+      ))}
+    </BottomSheet>
   )
 }
 

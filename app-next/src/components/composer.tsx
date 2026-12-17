@@ -84,11 +84,13 @@ export function PromptForm({
   onSend,
   onEscape,
   label,
+  ariaLabel,
   before,
   after,
   ready,
   className,
   inputClassName,
+  fieldClassName,
   multiline,
   fieldRef,
   marks,
@@ -101,11 +103,15 @@ export function PromptForm({
   /** Escape in the box, told whether anything is typed. */
   onEscape?: (typed: boolean) => void
   label: string
+  /** The accessible name, where it differs from the placeholder. */
+  ariaLabel?: string
   before?: ReactNode
   /** What follows the words, told whether anything is typed: the send, stop or talk button. */
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
+  /** Inset on the words' own field, for a box with no leading control. */
+  fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
   /**
@@ -245,6 +251,7 @@ export function PromptForm({
           className={cn(
             "relative min-w-0 flex-1",
             stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
+            fieldClassName,
           )}
         >
           <div className="relative">
@@ -269,7 +276,7 @@ export function PromptForm({
                 if (typed) onSend?.()
               }}
               placeholder={label}
-              aria-label={label}
+              aria-label={ariaLabel ?? label}
               className={cn(
                 "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
                 marked && "text-transparent caret-foreground",
@@ -320,7 +327,7 @@ export function PromptForm({
           if (e.key === "Escape") onEscape?.(typed)
         }}
         placeholder={label}
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         className={cn(
           "min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground",
           inputClassName,

@@ -6,13 +6,13 @@
  * stories also draw Android's share sheet with Save to Shelf, and a chat that saves and answers.
  */
 import { useEffect, useRef, useState } from "react"
+import { BookmarkIcon, MessageCircleIcon, UploadIcon } from "lucide-react"
 
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
 import { FootSlot, INPUT, PageFrame, PageSheet, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import {
-  ASK_CHIPS,
   LOCAL_FIRST,
   OTHER_HOST,
   SEED,
@@ -29,7 +29,6 @@ import { ChatMock, ShareMock } from "./shelf-mocks"
 import {
   AnswerActs,
   AnswerPage,
-  AskCard,
   ItemActs,
   ItemPage,
   JustSaved,
@@ -39,6 +38,7 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "./shelf-parts"
+import { StartBox, StartButton, useStartChoice } from "./start-box"
 import { LeadLine } from "./work-marks"
 
 export type ShelfStart =
@@ -103,7 +103,13 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
   const [later, setLater] = useState<string[]>([])
   const [filter, setFilter] = useState<ShelfFilter>("all")
   const [who, setWho] = useState(start === "shared" ? "scribe" : "all")
-  const [question, setQuestion] = useState("")
+  const [startText, setStartText] = useState("")
+  const startChoices = [
+    { id: "ask", label: "Ask", icon: MessageCircleIcon },
+    { id: "save", label: "Save", icon: BookmarkIcon },
+    { id: "upload", label: "Upload", icon: UploadIcon },
+  ]
+  const [choice, setChoice] = useStartChoice("hermes", "shelf", startChoices)
   const [why, setWhy] = useState<string | null>(null)
   const [sheet, setSheet] = useState<"" | "paste" | "summary">("")
   const [draft, setDraft] = useState("")
@@ -173,7 +179,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
     />
   ))
   const ask = (q: string) => {
-    setQuestion("")
+    setStartText("")
     setOpen(null)
     setAnswer(answerFrom(shown, q))
     setWaiting(true)
@@ -212,7 +218,6 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
           }}
         />
       }
-      ask={<AskCard value={question} onChange={setQuestion} onAsk={ask} chips={ASK_CHIPS} />}
       just={<JustSaved items={just} onOpen={setOpen} />}
       filters={
         <ShelfFilters
@@ -296,6 +301,51 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
       <AnswerActs
         onChat={() => say("Opens a chat with the answer and its sources")}
         onResearch={() => say("Starts research from this question")}
+      />
+    </FootSlot>
+  ) : !current && !answer ? (
+    <FootSlot>
+      <StartBox
+        className="px-0"
+        choices={startChoices}
+        value={choice}
+        onChoice={setChoice}
+        text={startText}
+        onText={setStartText}
+        onSend={
+          choice === "ask"
+            ? () => startText.trim() && ask(startText.trim())
+            : choice === "save"
+              ? () => {
+                  if (!startText.trim()) return
+                  setStartText("")
+                  say("Saved. Hermes is reading it.")
+                }
+              : undefined
+        }
+        placeholder={
+          choice === "ask"
+            ? "Ask what you saved…"
+            : choice === "upload"
+              ? "A file, up to 10 MB"
+              : "Paste a link or some words"
+        }
+        label={
+          choice === "ask" ? "Ask your shelf" : choice === "upload" ? "Upload to Shelf" : "Save to Shelf"
+        }
+        after={(typed) =>
+          choice === "upload" ? (
+            <StartButton tone="foreground" onClick={() => say("Choose a file")}>
+              Choose
+            </StartButton>
+          ) : choice === "save" ? (
+            typed ? (
+              <StartButton type="submit">Save</StartButton>
+            ) : null
+          ) : typed ? (
+            <StartButton type="submit">Ask</StartButton>
+          ) : null
+        }
       />
     </FootSlot>
   ) : undefined

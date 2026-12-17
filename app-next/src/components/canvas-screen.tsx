@@ -6,6 +6,7 @@
  * where the stories draw the Android home screen and its picker.
  */
 import { useEffect, useRef, useState } from "react"
+import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
 import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
@@ -13,8 +14,9 @@ import { moveEarlier } from "@/lib/canvas-board"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
-import { AskBox, PageFrame } from "./page-frame"
+import { PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
+import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
   GALLERY,
   SEED,
@@ -49,6 +51,7 @@ import {
 } from "./canvas-parts"
 import {
   CanvasHome,
+  CanvasStartSheet,
   GallerySheet,
   HomeScreenMock,
   MakeSheet,
@@ -172,6 +175,13 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const [pointAt, setPointAt] = useState("")
   const [filter, setFilter] = useState<ListFilter>("all")
   const [ask, setAsk] = useState("")
+  const [startFiles, setStartFiles] = useState<string[]>([])
+  const [startPlus, setStartPlus] = useState(false)
+  const startChoices = [
+    { id: "page", label: "Page", icon: FrameIcon },
+    { id: "widget", label: "Widget", icon: LayoutGridIcon },
+  ]
+  const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
   const [make, setMake] = useState(
     start === "make" ? "A tracker for my plants, when to water each" : "",
   )
@@ -411,10 +421,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       ))}
       empty={!mine.length}
       onMake={() => setSheet("make")}
-      onStarter={(s) => {
-        setMake(s)
-        setSheet("make")
-      }}
       onGallery={() => setSheet("gallery")}
     />
   )
@@ -512,6 +518,20 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const widgetSize = size ?? sheetC?.widget?.size ?? WIDGET_DEFAULT_SIZE
   const over = (
     <>
+      {startPlus && (
+        <CanvasStartSheet
+          ideas={STARTERS}
+          onFiles={() => {
+            setStartPlus(false)
+            setStartFiles((all) => [...all, `photo-${all.length + 1}.jpg`])
+          }}
+          onIdea={(s) => {
+            setAsk(s)
+            setStartPlus(false)
+          }}
+          onClose={() => setStartPlus(false)}
+        />
+      )}
       {sheet === "make" && (
         <MakeSheet
           value={make}
@@ -722,16 +742,38 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       }}
       foot={
         !current && mine.length ? (
-          <AskBox
-            label="Make something…"
-            value={ask}
-            onChange={setAsk}
+          <StartBox
+            choices={startChoices}
+            value={startChoice}
+            onChoice={setStartChoice}
+            text={ask}
+            onText={setAsk}
             onSend={() => {
               setMake(ask.trim())
               setAsk("")
               setSheet("make")
             }}
-            className={cn(!phone && "mx-auto w-full max-w-[560px]")}
+            placeholder={
+              startChoice === "widget" ? "What should the widget show?" : "Make something…"
+            }
+            label={startChoice === "widget" ? "Start a widget" : "Make something…"}
+            files={startFiles.map((name, i) => ({
+              name,
+              onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+            }))}
+            before={
+              <button
+                type="button"
+                aria-label="Add files"
+                aria-haspopup="dialog"
+                aria-expanded={startPlus || undefined}
+                onClick={() => setStartPlus(true)}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              >
+                <PlusIcon className="size-5" />
+              </button>
+            }
+            after={(typed) => (typed ? <StartSend /> : null)}
           />
         ) : undefined
       }

@@ -26,12 +26,12 @@ export const Image: Story = {
   ),
 }
 
-export const Others: Story = {
-  name: "Same chat",
+export const Details: Story = {
+  name: "Details",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PreviewerScreen start="others" />
+      <PreviewerScreen start="details" />
     </Screen>
   ),
 }
