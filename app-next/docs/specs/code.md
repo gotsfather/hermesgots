@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded when a live one sits beside them, steps with done ones folded, files changed grouped by folder, sub-agents and Library.
+  The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded, changed files by name with a format icon, sub-agents and Library.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -74,16 +74,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: at least 340 px on a desktop and 300 px on a tablet. Where the pane has room it takes every pixel past the chat's 672 px column, up to the column's own width; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. A sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A sheet on a phone.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
 
 - Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Finish session. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
-- The box: + with the session's mode badge, the pull request pill, and Send, which turns into Stop while it works. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, with room above and below it; when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
+- The box: + with the session's mode badge and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, with room above and below it; when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place, finished pull requests fold when a live one sits beside them, every step row shares the same horizontal padding so its icon stays lined up, the step in progress is highlighted, and changed files group by folder with a +/− bar.
+- Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place, finished pull requests fold when a live one sits beside them, every step row shares the same horizontal padding so its icon stays lined up, rows stack 2px apart so a hovered row and the step in progress never meet, the step in progress is highlighted, and changed files show a format icon, their file name and the line counts, sorted by name, with the full path as the hover tooltip.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin

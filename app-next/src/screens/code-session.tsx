@@ -2,8 +2,7 @@
  * A coding session, as its thread shows it: the header names its project and branch, and its ring
  * carries the session's progress; its menu holds Finish; the work beside the thread on a wide screen,
  * behind the header pill on a phone (its steps, the files its edits changed, its sub-agents, its pull
- * request and what it made); its mode and pull request above the box; and a plan waiting for a go in
- * the box's place. A session is any of the bot's threads in a project, so this adds to the thread
+ * request and what it made); its mode on the box; and a plan waiting for a go in the box's place. A session is any of the bot's threads in a project, so this adds to the thread
  * rather than replacing it.
  */
 import { useLiveQuery } from "dexie-react-hooks"
@@ -15,7 +14,7 @@ import {
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
-import { PrPill, SlotCard, WorkAside, WorkList } from "@/components/code-parts"
+import { SlotCard, WorkAside, WorkList } from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -25,7 +24,6 @@ import { GREEN_SOFT, GREEN_TEXT } from "@/components/work-marks"
 import { ChangeSheet } from "@/components/change-sheet"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
-import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { prsIn } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
@@ -43,7 +41,6 @@ import {
 import {
   MODE_WORDS,
   changesOf,
-  moreOpenPrs,
   planApprovalMessage,
   prLine,
   sessionPr,
@@ -76,7 +73,6 @@ export interface CodeSessionPlace {
   progress: ThreadProgress | null
   /** The work beside the thread on a tablet or desktop. */
   aside: ReactNode
-  edge: ReactNode
   /** The session's mode, for + badge and + menu switch; absent once resolved. */
   mode?: ModeControl
   slot: ReactNode
@@ -183,7 +179,6 @@ export function useCodeSession(
           {threadWork}
         </WorkAside>
       ),
-      edge: null,
       mode: undefined,
       slot: null,
       over: <Presence>{changeSheet}</Presence>,
@@ -195,7 +190,6 @@ export function useCodeSession(
       header: null,
       progress: null,
       aside: null,
-      edge: null,
       mode: undefined,
       slot: null,
       over: null,
@@ -323,8 +317,7 @@ export function useCodeSession(
     made.length > 0
   const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
 
-  // The mode sits on the + button as its badge and moves in the + menu; the pull request, on a
-  // wide screen, rides the box's edge.
+  // The mode sits on the + button as its badge and moves in the + menu.
   const modeForBox: ModeControl | undefined = !resolved
     ? {
         value: mode,
@@ -336,19 +329,6 @@ export function useCodeSession(
         },
       }
     : undefined
-  const edge = !resolved && pr && prLook && !phone && (
-    <div className="flex items-center gap-2">
-      <PrPill
-        n={pr.number}
-        passed={prLook.tone === "green"}
-        words={prLook.words}
-        tone={prLook.tone}
-        more={moreOpenPrs(prs, pr)}
-        onClick={pr.url ? () => openLink(pr.url!) : undefined}
-      />
-    </div>
-  )
-
   const planFile = typeof row.planFile === "string" ? row.planFile : ""
   const planWaits =
     !resolved && row.planPending === true && !snap?.busy && keptPlanning !== (planFile || "plan")
@@ -473,7 +453,7 @@ export function useCodeSession(
     </>
   )
 
-  return { on: true, header, progress, aside, edge, mode: modeForBox, slot, over }
+  return { on: true, header, progress, aside, mode: modeForBox, slot, over }
 }
 
 function FinishChoice({

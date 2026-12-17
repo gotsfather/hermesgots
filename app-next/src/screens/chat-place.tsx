@@ -73,12 +73,11 @@ export interface ChatPlace {
   /** Sends a message as the box would, such as a plan's go-ahead. */
   say: (words: string) => Promise<void>
   /**
-   * The dock with a page's own parts: above the box, before the chat's notes (a coding session's
-   * mode and pull request), and in the box's place while nothing waits on an answer (a plan to start).
-   * `steps: false` leaves out the to-do pill, for a page that shows the steps itself.
+   * The dock with a page's own parts: above the box, before the chat's notes, and in the box's
+   * place while nothing waits on an answer (a plan to start). `steps: false` leaves out the to-do
+   * pill, for a page that shows the steps itself.
    */
   dockWith: (extra: {
-    edge?: ReactNode
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
@@ -602,10 +601,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const edgeWith = (extraEdge?: ReactNode, steps = true) =>
-    extraEdge || files || note || (steps && todos) ? (
+  const edgeWith = (steps = true) =>
+    files || note || (steps && todos) ? (
       <>
-        {extraEdge}
         {files}
         {note}
         {steps && todos}
@@ -613,13 +611,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     ) : null
 
   const dockWith = ({
-    edge: extraEdge,
     slot,
     tools,
     steps,
     mode,
   }: {
-    edge?: ReactNode
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
@@ -666,7 +662,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           )
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        edge={edgeWith(extraEdge, steps)}
+        edge={edgeWith(steps)}
         tools={tools}
         mode={mode?.value}
         menu={menu}

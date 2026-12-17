@@ -825,7 +825,6 @@ function BotHubFor({
             <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
           ) : codeSession.on ? (
             chat.dockWith({
-              edge: codeSession.edge,
               mode: codeSession.mode,
               slot: codeSession.slot,
               steps: false,
