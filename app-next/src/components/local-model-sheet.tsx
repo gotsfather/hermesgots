@@ -125,96 +125,96 @@ export function LocalModelSheet({
           <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
             Cleanup
           </p>
-      <div
-        className={cn(
-          "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
-          cleanup === "normal" ? "bg-success/10" : "hover:bg-accent",
-        )}
-      >
-        <button
-          type="button"
-          aria-pressed={cleanup === "normal"}
-          aria-label="Choose Normal"
-          onClick={() => onCleanup("normal")}
-          className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px] font-medium">Normal</span>
-            <span className="text-[13px] text-muted-foreground">
-              Transcribe your recordings as spoken
-            </span>
-          </span>
-          {cleanup === "normal" && (
-            <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
-          )}
-        </button>
-      </div>
-      {smart && (
-        <div
-          className={cn(
-            "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
-            smartChosen ? "bg-success/10" : "hover:bg-accent",
-          )}
-        >
-          {selectableModel(state, SMART_MODEL_ID) ? (
-            <>
-              <button
-                type="button"
-                aria-pressed={smartChosen}
-                aria-label="Choose Smart"
-                onClick={() => onCleanup("smart")}
-                className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px] font-medium">{smart.title}</span>
-                  <span className="text-[13px] text-muted-foreground">
-                    {pickerDetail(smart)}
-                  </span>
-                </span>
-                {smartChosen && (
-                  <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete ${smart.title}`}
-                disabled={busy}
-                onClick={() => onDelete(SMART_MODEL_ID)}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
-              >
-                <Trash2Icon aria-hidden className="size-4" />
-              </button>
-            </>
-          ) : (
+          <div
+            className={cn(
+              "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
+              cleanup === "normal" ? "bg-success/10" : "hover:bg-accent",
+            )}
+          >
             <button
               type="button"
-              aria-label={`Download ${smart.title}`}
-              disabled={
-                busy || smartStatus?.phase === "downloading" || anyDownloading || !state
-              }
-              onClick={() => onDownload(SMART_MODEL_ID)}
-              className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
+              aria-pressed={cleanup === "normal"}
+              aria-label="Choose Normal"
+              onClick={() => onCleanup("normal")}
+              className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px] font-medium">{smart.title}</span>
-                <span className="text-[13px] text-muted-foreground">{pickerDetail(smart)}</span>
+                <span className="text-[15px] font-medium">Normal</span>
+                <span className="text-[13px] text-muted-foreground">
+                  Transcribe your recordings as spoken
+                </span>
               </span>
-              {smartStatus?.phase === "downloading" ? (
-                <span className="shrink-0 pr-2 text-[12px] whitespace-nowrap text-muted-foreground">
-                  {smartStatus.progress ?? 0}%
-                </span>
-              ) : (
-                <span
-                  aria-hidden
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground group-hover:bg-muted group-hover:text-foreground dark:group-hover:bg-muted/50"
-                >
-                  <DownloadIcon className="size-4" />
-                </span>
+              {cleanup === "normal" && (
+                <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
               )}
             </button>
+          </div>
+          {smart && (
+            <div
+              className={cn(
+                "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
+                smartChosen ? "bg-success/10" : "hover:bg-accent",
+              )}
+            >
+              {selectableModel(state, SMART_MODEL_ID) ? (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={smartChosen}
+                    aria-label="Choose Smart"
+                    onClick={() => onCleanup("smart")}
+                    className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-[15px] font-medium">{smart.title}</span>
+                      <span className="text-[13px] text-muted-foreground">
+                        {pickerDetail(smart)}
+                      </span>
+                    </span>
+                    {smartChosen && (
+                      <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${smart.title}`}
+                    disabled={busy}
+                    onClick={() => onDelete(SMART_MODEL_ID)}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                  >
+                    <Trash2Icon aria-hidden className="size-4" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Download ${smart.title}`}
+                  disabled={
+                    busy || smartStatus?.phase === "downloading" || anyDownloading || !state
+                  }
+                  onClick={() => onDownload(SMART_MODEL_ID)}
+                  className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[15px] font-medium">{smart.title}</span>
+                    <span className="text-[13px] text-muted-foreground">{pickerDetail(smart)}</span>
+                  </span>
+                  {smartStatus?.phase === "downloading" ? (
+                    <span className="shrink-0 pr-2 text-[12px] whitespace-nowrap text-muted-foreground">
+                      {smartStatus.progress ?? 0}%
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground group-hover:bg-muted group-hover:text-foreground dark:group-hover:bg-muted/50"
+                    >
+                      <DownloadIcon className="size-4" />
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
           )}
-        </div>
-      )}
         </>
       )}
     </BottomSheet>

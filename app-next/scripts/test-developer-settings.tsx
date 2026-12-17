@@ -12,9 +12,7 @@ afterEach(async () => {
 })
 
 const versionButton = () =>
-  [...document.querySelectorAll("button")].find((one) =>
-    one.textContent?.includes("Gots v"),
-  )
+  [...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Gots v"))
 
 const buttonNamed = (name: string) =>
   [...document.querySelectorAll("button")].find(
@@ -46,7 +44,7 @@ test("Developer is its own group at the end of Settings, inside the list's foot"
     const list = find('section[aria-label="Settings"]')
     assert.ok(list, "the settings card is drawn")
     assert.equal(list.querySelector("button[aria-label='Developer']"), null)
-    const developer = [...list.parentElement?.querySelectorAll("section") ?? []].find((one) =>
+    const developer = [...(list.parentElement?.querySelectorAll("section") ?? [])].find((one) =>
       one.textContent?.includes("Developer"),
     )
     assert.ok(developer, "Developer stands in its own section")
@@ -66,7 +64,9 @@ test("the Developer page has its Dictation group and the switch writes the key a
     async () => {
       await until(() => document.querySelector("h1")?.textContent === "Developer", "the page opens")
       await until(() => Boolean(smartSwitch()), "the Smart Cleanup switch draws")
-      const group = [...document.querySelectorAll("h3")].find((one) => one.textContent === "Dictation")
+      const group = [...document.querySelectorAll("h3")].find(
+        (one) => one.textContent === "Dictation",
+      )
       assert.ok(group, "the first group is called Dictation")
       assert.equal(smartSwitch()?.getAttribute("aria-checked"), "false", "Smart Cleanup starts off")
       await click(smartSwitch())

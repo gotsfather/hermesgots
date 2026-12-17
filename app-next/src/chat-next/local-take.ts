@@ -186,7 +186,13 @@ export class LocalTake {
       .filter(Boolean)
       .join(" ")
     if (!heard) return ""
-    if (!smartCleanupShown(await getSettings())) return heard
+    let smart = false
+    try {
+      smart = smartCleanupShown(await getSettings())
+    } catch {
+      // A settings read that fails turns Smart cleanup off rather than losing the take's words.
+    }
+    if (!smart) return heard
     try {
       const answer = await this.bridge.clean(heard)
       const cleaned = typeof answer?.text === "string" ? answer.text.trim() : ""

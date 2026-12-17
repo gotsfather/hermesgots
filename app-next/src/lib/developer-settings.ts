@@ -11,9 +11,7 @@ export const DEVELOPER_TAPS = 5
 export const DEVELOPER_TAP_WINDOW_MS = 2_000
 
 /** Whether this device has revealed Developer settings. */
-export function developerShown(
-  settings: { developer?: boolean } | null | undefined,
-): boolean {
+export function developerShown(settings: { developer?: boolean } | null | undefined): boolean {
   return settings?.developer === true
 }
 

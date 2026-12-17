@@ -286,6 +286,45 @@ test("Smart Cleanup off leaves a local take's heard words un-cleaned", async () 
   assert.equal(words, "piece 1", "the heard words land unchanged")
 })
 
+test("a settings read that fails leaves the heard words rather than losing the take", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, cleaned } = fakeBridge(READY)
+  const realGet = db.settings.get
+  db.settings.get = (async () => {
+    throw new Error("settings read failed")
+  }) as unknown as typeof db.settings.get
+  try {
+    const take = new LocalTake(bridge)
+    await take.start()
+    processor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+    })
+    const words = await take.finish()
+    assert.equal(words, "piece 1", "a failed settings read costs the take no words")
+    assert.deepEqual(cleaned, [], "no Smart step is asked for when the switch cannot be read")
+  } finally {
+    db.settings.get = realGet
+  }
+})
+
 test("a start that fails leaves the microphone off", async () => {
   const stopped: string[] = []
   let closed = 0

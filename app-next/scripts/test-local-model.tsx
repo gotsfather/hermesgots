@@ -8,6 +8,7 @@ import test, { afterEach } from "node:test"
 
 import { BubbleSettings } from "@/components/bubble-settings"
 import { saveSettings } from "@/lib/device-settings"
+import { Toaster } from "sonner"
 import type { BubbleBridge } from "@/lib/bubble-bridge"
 import type { BubbleState } from "@/lib/bubble-setup"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
@@ -430,6 +431,41 @@ test("Cleanup offers Normal and Smart, and Smart needs its model downloaded firs
     await click(button("Delete Smart"))
     await until(() => models.calls.includes("remove:smart"), "Delete removes the Smart model")
   })
+})
+
+test("a refused Smart choice shows the phone's own reason", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
+  const models = fakeBridge({
+    recommended: "full",
+    selected: "full",
+    models: [
+      { id: "full", phase: "ready" },
+      { id: "lite", phase: "missing" },
+      { id: "smart", phase: "ready" },
+    ],
+    cleanup: "normal",
+  })
+  models.bridge.setCleanup = async () => {
+    throw new Error("Smart cleanup is off.")
+  }
+  await mount(
+    <>
+      <Toaster />
+      <BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />
+    </>,
+    async () => {
+      await until(() => Boolean(row()), "the Model row draws")
+      await click(row())
+      const sheet = find('[role="dialog"][aria-label="Model"]')
+      assert.ok(sheet, "the model sheet opens")
+      await until(() => Boolean(button("Choose Smart")), "Smart can be chosen")
+      await click(button("Choose Smart") ?? null)
+      await until(
+        () => Boolean(document.body.textContent?.includes("Smart cleanup is off.")),
+        "the refusal's own words are shown",
+      )
+    },
+  )
 })
 
 test("Smart Cleanup off hides the Cleanup row and the Smart row", async () => {

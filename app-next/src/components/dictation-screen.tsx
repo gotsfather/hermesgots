@@ -25,16 +25,7 @@ import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
 export type DictationStart =
-  | "off"
-  | "setup"
-  | "on"
-  | "pick"
-  | "local"
-  | "empty"
-  | "missing"
-  | "models"
-  | "smart"
-  | "nosmart"
+  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models" | "smart" | "nosmart"
 
 const HERMES: Face = {
   hue: 150,

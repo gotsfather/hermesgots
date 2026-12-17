@@ -203,11 +203,7 @@ export function SettingsList({
       </section>
       {developer && (
         <SettingsSection title="">
-          <SettingsRow
-            icon={TerminalIcon}
-            title="Developer"
-            onClick={() => onOpen("developer")}
-          />
+          <SettingsRow icon={TerminalIcon} title="Developer" onClick={() => onOpen("developer")} />
         </SettingsSection>
       )}
       <VersionLabel unlocked={developer} />

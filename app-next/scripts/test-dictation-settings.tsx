@@ -637,7 +637,10 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
     )) as typeof fetch
   await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
   await mount(<DictationHistory />, async () => {
-    await until(() => Boolean(document.querySelector("[data-dictation='d-smart']")), "the row lands")
+    await until(
+      () => Boolean(document.querySelector("[data-dictation='d-smart']")),
+      "the row lands",
+    )
     await click(document.querySelector("[data-dictation='d-smart']"))
     const sheet = document.querySelector('[role="dialog"]')
     assert.ok(sheet, "the entry sheet opens")

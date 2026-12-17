@@ -104,7 +104,11 @@ test("Smart cleanup is chosen only when its model is downloaded", () => {
   assert.equal(chosenCleanup(ready), "smart")
   assert.equal(cleanupName(ready), "Smart")
   assert.equal(chosenCleanup({ ...ready, cleanup: "normal" }), "normal")
-  assert.equal(chosenCleanup(ready, false), "normal", "Smart Cleanup off disables the chosen Smart mode")
+  assert.equal(
+    chosenCleanup(ready, false),
+    "normal",
+    "Smart Cleanup off disables the chosen Smart mode",
+  )
   assert.equal(cleanupName(ready, false), "Normal", "Smart Cleanup off reads Normal")
   assert.equal(chosenCleanup(ready, true), "smart", "Smart Cleanup on keeps the chosen Smart mode")
 })

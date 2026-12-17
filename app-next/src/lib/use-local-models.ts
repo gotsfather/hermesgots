@@ -102,16 +102,18 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     [bridge, refresh],
   )
 
-  /** Turns Smart cleanup on or off; choosing Smart needs its downloaded model. */
+  /** Turns Smart cleanup on or off; choosing Smart needs its flag on and its downloaded model. */
   const chooseCleanup = useCallback(
     async (mode: CleanupMode) => {
       try {
         await bridge.setCleanup(mode)
-      } catch {
+      } catch (error) {
+        const words = error instanceof Error ? error.message.trim() : ""
         tell.error(
-          mode === "smart"
-            ? "Download Smart first."
-            : "Couldn’t change how your words are cleaned up.",
+          words ||
+            (mode === "smart"
+              ? "Download Smart first."
+              : "Couldn’t change how your words are cleaned up."),
         )
       }
       await refresh()
