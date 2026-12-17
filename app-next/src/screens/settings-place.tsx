@@ -24,14 +24,16 @@ import {
   SendIcon,
   ServerIcon,
   SlidersHorizontalIcon,
+  TerminalIcon,
   Trash2Icon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { DictationSection } from "@/components/bubble-settings"
+import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
@@ -42,6 +44,8 @@ import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { hostLabel } from "@/lib/bots"
 import { bubbleAvailable } from "@/lib/bubble"
 import { db } from "@/lib/db"
+import { getSettings, saveSettings } from "@/lib/device-settings"
+import { tapUnlock } from "@/lib/developer-settings"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -63,10 +67,12 @@ import type { SettingsSectionId } from "@/lib/settings-sections"
 import { forgetDevice, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
+import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 
 const TITLES: Record<SettingsSectionId, string> = {
   appearance: "Appearance",
+  developer: "Developer",
   dictation: "Dictation",
   hosts: "Hosts",
   notifications: "Notifications",
@@ -103,6 +109,7 @@ export function SettingsList({
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
+  const developer = useDeveloperShown() === true
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
@@ -161,7 +168,22 @@ export function SettingsList({
             </button>
           ))}
         </section>
-        <VersionLabel />
+        {developer && (
+          <section aria-label="Developer" className="flex flex-col">
+            <button
+              type="button"
+              aria-label="Developer"
+              onClick={() => onOpen("developer")}
+              className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
+            >
+              <TerminalIcon className="size-5 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block">Developer</span>
+              </span>
+            </button>
+          </section>
+        )}
+        <VersionLabel unlocked={developer} />
       </div>
     )
   return (
@@ -179,19 +201,39 @@ export function SettingsList({
           ))}
         </SettingsSection>
       </section>
-      <VersionLabel />
+      {developer && (
+        <SettingsSection title="">
+          <SettingsRow
+            icon={TerminalIcon}
+            title="Developer"
+            onClick={() => onOpen("developer")}
+          />
+        </SettingsSection>
+      )}
+      <VersionLabel unlocked={developer} />
     </div>
   )
 }
 
-/** The build this device runs, as today's app puts it at the foot of Settings. */
-function VersionLabel() {
+/** The build this device runs, at the foot of Settings; five quick taps reveal Developer settings. */
+function VersionLabel({ unlocked }: { unlocked: boolean }) {
+  const taps = useRef<number[]>([])
+  const tap = () => {
+    if (unlocked) return
+    const next = tapUnlock(taps.current, Date.now())
+    taps.current = next.taps
+    if (next.unlock) void saveSettings({ developer: true })
+  }
   return (
-    <p className="text-center text-xs text-muted-foreground select-none">
+    <button
+      type="button"
+      onClick={tap}
+      className="min-h-11 text-center text-xs text-muted-foreground select-none"
+    >
       Gots v{__APP_VERSION__}
       <br />
       Built {new Date(__BUILD_TIME__).toLocaleString()}
-    </p>
+    </button>
   )
 }
 
@@ -206,11 +248,16 @@ export function SettingsPage({
   onBack: () => void
 }) {
   const wide = useDevice() !== "phone"
+  const developer = useDeveloperShown()
+  // A visit to Developer while the switch is off, or before the settings row has answered, is
+  // the Settings list; nothing behind it is drawn or asked for.
+  if (section === "developer" && developer === undefined) return null
+  const current = section === "developer" ? (developer ? section : undefined) : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
         {wide ? (
-          <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
+          <BackButton to={current ? "Settings" : undefined} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
@@ -219,21 +266,34 @@ export function SettingsPage({
         <h1
           className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
         >
-          {section ? TITLES[section] : "Settings"}
+          {current ? TITLES[current] : "Settings"}
         </h1>
       </div>
-      {section === "dictation" ? (
+      {current === "dictation" ? (
         <DictationSection />
-      ) : section === "notifications" ? (
+      ) : current === "notifications" ? (
         <NotificationsSettings />
-      ) : section === "hosts" ? (
+      ) : current === "hosts" ? (
         <HostsSettings />
-      ) : section === "appearance" ? (
+      ) : current === "appearance" ? (
         <AppearanceSettings />
+      ) : current === "developer" ? (
+        <DeveloperPage />
       ) : (
         <SettingsList onOpen={onOpen} />
       )}
     </div>
+  )
+}
+
+/** The Developer page's stored settings, drawn by the presentational panel. */
+function DeveloperPage() {
+  const settings = useLiveQuery(getSettings, [])
+  return (
+    <DeveloperPanel
+      settings={settings}
+      onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
+    />
   )
 }
 

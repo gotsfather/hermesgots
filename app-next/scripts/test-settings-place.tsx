@@ -17,7 +17,7 @@ test("the settings list carries the build at its foot, plain and as a card", asy
       const list = find('section[aria-label="Settings"]')
       assert.ok(list, "the settings list is drawn")
       const foot = list.nextElementSibling
-      assert.equal(foot?.tagName, "P", "the version sits at the foot of the list")
+      assert.equal(foot?.tagName, "BUTTON", "the version sits at the foot of the list as a button")
       assert.ok(foot.textContent?.includes(VERSION), "naming this build")
       assert.match(foot.textContent ?? "", /Built /, "with the build time under it")
     })
