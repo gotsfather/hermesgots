@@ -116,11 +116,6 @@ export function selectableModel(state: LocalModelsState | undefined, id: LocalMo
   return statusOf(state, id)?.phase === "ready"
 }
 
-/** The one line under a model's name on the card: its size and what the set runs on. */
-export function cardDetail(model: LocalModel): string {
-  return `${model.sizeLabel} · ${model.detail}`
-}
-
 /**
  * The line under a model's name in the picker: its size, then its one static line — the same on
  * every phone. The recommendation still exists on the phone, but no screen phrases it.

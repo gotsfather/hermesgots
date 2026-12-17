@@ -18,6 +18,7 @@ class WorkingOrbTest {
             assertEquals(1f, length, 0.0001f)
         }
         assertTrue("the spiral runs north to south", points.first()[1] > points.last()[1])
+        assertTrue("the spiral is built once and reused", points === WorkingOrb.points(40))
         assertEquals(152, WorkingOrb.dotCount(38f))
         assertEquals(8, WorkingOrb.dotCount(1f))
     }

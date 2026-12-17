@@ -35,12 +35,17 @@ object WorkingOrb {
     }
 
     /** The points on the unit sphere: a Fibonacci spiral, as thinking-orbs lays its dots out. */
-    fun points(count: Int): List<FloatArray> = List(count) { i ->
-        val y = 1f - (2f * (i + 0.5f)) / count
-        val r = sqrt(max(0f, 1f - y * y))
-        val th = i * GOLDEN
-        floatArrayOf(r * cos(th), y, r * sin(th))
+    fun points(count: Int): List<FloatArray> = cached.getOrPut(count) {
+        List(count) { i ->
+            val y = 1f - (2f * (i + 0.5f)) / count
+            val r = sqrt(max(0f, 1f - y * y))
+            val th = i * GOLDEN
+            floatArrayOf(r * cos(th), y, r * sin(th))
+        }
     }
+
+    /** The spiral does not depend on time, so a wait redrawing every frame reuses one list. */
+    private val cached = HashMap<Int, List<FloatArray>>()
 
     /** How many dots an orb of this size draws (four per pixel, never under eight). */
     fun dotCount(size: Float): Int = max(8, (size * 4).toInt())

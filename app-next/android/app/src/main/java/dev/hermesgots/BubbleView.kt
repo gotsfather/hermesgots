@@ -363,7 +363,7 @@ private class LevelMeter(context: Context) : View(context) {
     }
 }
 
-/** The wait, drawn: a green arc going round the thinking coin while the host hears the take. */
+/** The wait, drawn: a green arc going round the empty disc while the host hears the take. */
 private class SpinRing(context: Context) : View(context) {
     private var angle = 0f
     private var wanted = false

@@ -21,7 +21,6 @@ import { countWords, dictationBody, readHostDictation } from "../src/lib/dictati
 import {
   LITE_UNDER_BYTES,
   LOCAL_MODELS,
-  cardDetail,
   chosenModelId,
   localModel,
   modelBytes,
@@ -57,8 +56,6 @@ test("each model carries its files, checksums and summed size", () => {
   const lite = localModel("lite")
   const full = localModel("full")
   assert.ok(lite && full)
-  assert.equal(cardDetail(lite), "0.7 GB · Faster, good for everyday use")
-  assert.equal(cardDetail(full), "1.2 GB · Slower, more accurate transcription")
   assert.equal(pickerDetail(full), "1.2 GB · Slower, more accurate transcription")
   assert.equal(pickerDetail(lite), "0.7 GB · Faster, good for everyday use")
 })

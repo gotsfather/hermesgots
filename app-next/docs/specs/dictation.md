@@ -93,7 +93,8 @@ unlike its line here fails the tests.
   a `m:ss` clock and the green Done. Tap Done or the pill to stop; a take stops at 10 minutes.
 - Turning into text: a spinning ring around the empty disc while the host hears the take, or the
   app's working thinking orb while the local model transcribes; tap cancels it.
-- Typed: the coin in `done` for a moment while the words land in the focused field, once.
+- Typed: the coin in `done` — or the neutral waveform while Local Transcription is on — for a
+  moment while the words land in the focused field, once.
 - Turning off: dragging onto the 56 px bottom-centre circle turns it red; the toast says “Bubble
   turned off”. The notification says “<bot> is ready for dictation” and keeps its Turn off action.
 - Toasts: “Didn’t hear anything” and “Couldn’t type here. Saved to History.”

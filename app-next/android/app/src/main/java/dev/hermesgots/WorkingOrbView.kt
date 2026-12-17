@@ -61,12 +61,15 @@ internal class WorkingOrbView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val size = min(width, height).toFloat()
+        // The orb is laid out in dp, as the web orb is in CSS px: a device-pixel box would draw
+        // four times as many dots for the same 38 dp and read as a finer, denser sphere.
+        val density = resources.displayMetrics.density
+        val size = min(width, height).toFloat() / density
         if (size <= 0f) return
         val elapsed = SystemClock.elapsedRealtime() - started
         for (dot in WorkingOrb.dots(size, elapsed)) {
             paint.alpha = (dot.a * 255f).toInt().coerceIn(0, 255)
-            canvas.drawCircle(dot.x, dot.y, dot.r, paint)
+            canvas.drawCircle(dot.x * density, dot.y * density, dot.r * density, paint)
         }
     }
 
