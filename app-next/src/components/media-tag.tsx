@@ -15,8 +15,8 @@ import {
 import { useEffect, useState } from "react"
 
 import { drawnCell, fileNameOf, mediaKind, type MediaKind } from "@/lib/media-kind"
+import { loadMedia } from "@/lib/media-url"
 import type { HostConnection } from "@/lib/plugin-info"
-import { signMedia } from "@/lib/preview-host"
 import { cn } from "@/lib/utils"
 
 type SignState =
@@ -52,7 +52,7 @@ export function MediaTag({
     if (!host || !key) return
     let stale = false
     for (const path of key.split("\u0000")) {
-      void signMedia(host, path).then(
+      void loadMedia(host, path).then(
         (signed) => {
           if (stale) return
           setSigns((all) => ({

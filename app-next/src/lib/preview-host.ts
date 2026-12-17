@@ -13,6 +13,8 @@ export interface SignedFile {
   size?: number
   /** A page's own folder, signed, so the files it names load beside it. */
   folder?: string
+  /** When the signature runs out, in epoch seconds; an older plugin names none. */
+  expires?: number
 }
 
 /** A URL the host signs for one of its files, good for ten minutes, with what the host says it is. */
@@ -25,6 +27,7 @@ export async function signMedia(host: HostConnection, path: string): Promise<Sig
     ...(typeof body.type === "string" && body.type ? { type: body.type } : {}),
     ...(typeof body.size === "number" ? { size: body.size } : {}),
     ...(typeof body.folder === "string" && body.folder ? { folder: body.folder } : {}),
+    ...(typeof body.expires === "number" ? { expires: body.expires } : {}),
   }
 }
 
