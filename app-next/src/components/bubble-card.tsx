@@ -49,6 +49,8 @@ export interface BubbleCardProps {
   modelName?: string
   /** What tidies a local take's words: "Normal" or "Smart", shown on the Cleanup row. */
   cleanupName?: string
+  /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
+  smartCleanup?: boolean
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
@@ -68,6 +70,7 @@ export function BubbleCard({
   bot = FALLBACK_BOT,
   modelName = "Fluid Speech Pro",
   cleanupName = "Normal",
+  smartCleanup = false,
   asking = null,
   busy = false,
   onToggle,
@@ -248,21 +251,23 @@ export function BubbleCard({
                 <span className="text-[15px] text-muted-foreground">{modelName}</span>
                 <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
               </button>
-              <button
-                type="button"
-                aria-label={`Cleanup, ${cleanupName}. Change cleanup`}
-                onClick={onPickCleanup}
-                className="flex min-h-[60px] items-center gap-3 border-t border-border bg-transparent p-0 text-left"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px]">Cleanup</span>
-                  <span className="text-[13px] text-muted-foreground">
-                    How your recordings are cleaned up
+              {smartCleanup && (
+                <button
+                  type="button"
+                  aria-label={`Cleanup, ${cleanupName}. Change cleanup`}
+                  onClick={onPickCleanup}
+                  className="flex min-h-[60px] items-center gap-3 border-t border-border bg-transparent p-0 text-left"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[15px]">Cleanup</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      How your recordings are cleaned up
+                    </span>
                   </span>
-                </span>
-                <span className="text-[15px] text-muted-foreground">{cleanupName}</span>
-                <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-              </button>
+                  <span className="text-[15px] text-muted-foreground">{cleanupName}</span>
+                  <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+                </button>
+              )}
             </>
           )}
           {!state.localTranscription && (

@@ -20,6 +20,7 @@ import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
+import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
@@ -99,6 +100,7 @@ export function BubbleSettings({
   const checking = useRef(false)
   const [picking, setPicking] = useState(false)
   const models = useLocalModels(modelBridge)
+  const smartOn = useSmartCleanupShown() === true
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
@@ -242,7 +244,7 @@ export function BubbleSettings({
     : undefined
   const selectedModel = chosenModelId(models.state)
   const modelName = (selectedModel && localModel(selectedModel)?.title) || "Not selected"
-  const chosenCleanupName = cleanupName(models.state)
+  const chosenCleanupName = cleanupName(models.state, smartOn)
   return (
     <>
       <BubbleCard
@@ -250,6 +252,7 @@ export function BubbleSettings({
         bot={bot}
         modelName={modelName}
         cleanupName={chosenCleanupName}
+        smartCleanup={smartOn}
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -277,6 +280,7 @@ export function BubbleSettings({
         {models.picking && (
           <LocalModelSheet
             state={models.state}
+            smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}
             onCleanup={(mode) => void models.chooseCleanup(mode)}

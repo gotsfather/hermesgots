@@ -2,10 +2,12 @@
  * Dictation into the composer on the phone: when Local Transcription is on in Settings and a model
  * is ready, the mic records 16 kHz mono PCM, cuts it into 20 s pieces and has the phone's LocalStt
  * plugin transcribe each piece. The joined words then go through the phone's Smart cleanup once,
- * when it is chosen. The words reach the box the same way a hosted take's do, and a failed piece
- * is asked for again on Retry.
+ * when it is chosen and Developer's Smart Cleanup switch is on. The words reach the box the same
+ * way a hosted take's do, and a failed piece is asked for again on Retry.
  */
 import { bubbleState } from "@/lib/bubble"
+import { getSettings } from "@/lib/device-settings"
+import { smartCleanupShown } from "@/lib/developer-settings"
 import { chosenModelId } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 
@@ -184,6 +186,7 @@ export class LocalTake {
       .filter(Boolean)
       .join(" ")
     if (!heard) return ""
+    if (!smartCleanupShown(await getSettings())) return heard
     try {
       const answer = await this.bridge.clean(heard)
       const cleaned = typeof answer?.text === "string" ? answer.text.trim() : ""

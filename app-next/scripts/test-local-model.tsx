@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 
 import { BubbleSettings } from "@/components/bubble-settings"
+import { saveSettings } from "@/lib/device-settings"
 import type { BubbleBridge } from "@/lib/bubble-bridge"
 import type { BubbleState } from "@/lib/bubble-setup"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
@@ -107,6 +108,7 @@ const button = (label: string) =>
 const row = () => document.querySelector('button[aria-label^="Model,"]')
 
 test("no model is chosen until one is downloaded and chosen", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
   const models = fakeBridge(MISSING)
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the Model row draws once the phone answers")
@@ -390,6 +392,7 @@ test("a chosen model that is no longer downloaded is not shown as chosen", async
   })
 })
 test("Cleanup offers Normal and Smart, and Smart needs its model downloaded first", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
   const models = fakeBridge(MISSING)
   await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
     await until(() => Boolean(row()), "the row draws")
@@ -426,5 +429,41 @@ test("Cleanup offers Normal and Smart, and Smart needs its model downloaded firs
     await until(() => models.calls.includes("cleanup:normal"), "choosing Normal turns cleanup off")
     await click(button("Delete Smart"))
     await until(() => models.calls.includes("remove:smart"), "Delete removes the Smart model")
+  })
+})
+
+test("Smart Cleanup off hides the Cleanup row and the Smart row", async () => {
+  await saveSettings({ developer: true, smartCleanup: false })
+  const models = fakeBridge({
+    recommended: "full",
+    selected: "full",
+    models: [
+      { id: "full", phase: "ready" },
+      { id: "lite", phase: "missing" },
+      { id: "smart", phase: "ready" },
+    ],
+    cleanup: "smart",
+  })
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={models.bridge} />, async () => {
+    await until(() => Boolean(row()), "the Model row draws")
+    await settle()
+    assert.equal(
+      document.querySelector('button[aria-label^="Cleanup,"]'),
+      null,
+      "the Cleanup row is hidden while Smart Cleanup is off",
+    )
+    await click(row())
+    const sheet = find('[role="dialog"][aria-label="Model"]')
+    assert.ok(sheet, "the model sheet opens")
+    await until(
+      () => Boolean(sheet.textContent?.includes("Fluid Speech Pro")),
+      "the transcription models still list",
+    )
+    const words = sheet.textContent ?? ""
+    assert.equal(words.includes("Cleanup"), false, "the Cleanup section is hidden")
+    assert.equal(button("Choose Normal"), undefined, "Normal has no cleanup choice to offer alone")
+    assert.equal(button("Choose Smart"), undefined, "the Smart row is hidden")
+    assert.equal(button("Download Smart"), undefined, "the Smart row is hidden")
+    assert.equal(button("Delete Smart"), undefined, "the Smart row is hidden")
   })
 })

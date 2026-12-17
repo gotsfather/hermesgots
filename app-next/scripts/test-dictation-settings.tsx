@@ -12,6 +12,7 @@ import { DictationHistory } from "@/components/dictation-history"
 import type { BubbleBridge } from "@/lib/bubble-bridge"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { SettingsList } from "@/screens/settings-place"
 import { click, find, leave, mount, settle, until } from "./component-kit"
 
@@ -607,6 +608,45 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
       "the Transcribed subtext names the model that heard the local take",
     )
     assert.equal(words.includes("Cleaned up"), false, "a local take draws no cleanup block")
+  })
+})
+
+test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is off", async () => {
+  await saveSettings({ developer: true, smartCleanup: false })
+  const at = Date.now() - 3_600_000
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        dictations: [
+          {
+            id: "d-smart",
+            text: "- milk\n- eggs",
+            heard: "milk eggs",
+            level: "smart",
+            cleaned: true,
+            provider: "Local",
+            model: "Fluid Speech Pro",
+            words: 2,
+            ms: 3600,
+            at,
+            seenAt: at,
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<DictationHistory />, async () => {
+    await until(() => Boolean(document.querySelector("[data-dictation='d-smart']")), "the row lands")
+    await click(document.querySelector("[data-dictation='d-smart']"))
+    const sheet = document.querySelector('[role="dialog"]')
+    assert.ok(sheet, "the entry sheet opens")
+    const words = sheet?.textContent ?? ""
+    assert.ok(words.includes("Transcribed"), "the Transcribed block still draws")
+    assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Fluid Speech Pro"))
+    assert.ok(words.includes("Cleaned up"), "the Cleaned up block still draws")
+    assert.ok(words.includes("Smart · Fluid Speech Pro"), "the Smart level still names itself")
+    assert.match(words, /- milk\n- eggs/, "the cleaned words still show")
   })
 })
 

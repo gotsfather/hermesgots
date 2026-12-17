@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils"
 
 export function LocalModelSheet({
   state,
+  smartCleanup = false,
   busy = false,
   onPick,
   onCleanup,
@@ -31,6 +32,8 @@ export function LocalModelSheet({
   onClose,
 }: {
   state?: LocalModelsState
+  /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup section. */
+  smartCleanup?: boolean
   busy?: boolean
   onPick: (id: LocalModelId) => void
   onCleanup: (mode: CleanupMode) => void
@@ -39,7 +42,7 @@ export function LocalModelSheet({
   onClose: () => void
 }) {
   const selectedId = chosenModelId(state)
-  const cleanup = chosenCleanup(state)
+  const cleanup = chosenCleanup(state, smartCleanup)
   const smart = localModel(SMART_MODEL_ID)
   const smartStatus = statusOf(state, SMART_MODEL_ID)
   const smartChosen = cleanup === "smart"
@@ -117,9 +120,11 @@ export function LocalModelSheet({
           </div>
         )
       })}
-      <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
-        Cleanup
-      </p>
+      {smartCleanup && (
+        <>
+          <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
+            Cleanup
+          </p>
       <div
         className={cn(
           "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
@@ -209,6 +214,8 @@ export function LocalModelSheet({
             </button>
           )}
         </div>
+      )}
+        </>
       )}
     </BottomSheet>
   )
