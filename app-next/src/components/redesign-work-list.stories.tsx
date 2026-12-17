@@ -49,6 +49,8 @@ const STEPS = [
   { t: "Write a case", kind: "done" as const },
   { t: "Update the changelog", kind: "doing" as const },
   { t: "Record a demo GIF", kind: "todo" as const },
+  { t: "Capture the tablet shot", kind: "todo" as const },
+  { t: "Write the release note", kind: "todo" as const },
 ]
 
 const CHANGES = [
