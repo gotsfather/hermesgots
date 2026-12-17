@@ -127,8 +127,8 @@ object SmartText {
         clean fix help need want know think feel take give find keep let show follow plan schedule
         reschedule summarize translate rewrite speak
     """.trimIndent().split(Regex("\\s+")).toSet()
-    private val NO_WAIT = Regex("\\bno wait\\b", RegexOption.IGNORE_CASE)
-    private val BULLET_DIRECTIVE = Regex("\\bbullet point\\b", RegexOption.IGNORE_CASE)
+    private val NO_WAIT = Regex("\\bno[\\s,.;:!?\\-–—]*wait\\b", RegexOption.IGNORE_CASE)
+    private val BULLET_DIRECTIVE = Regex("\\bbullet points?\\b", RegexOption.IGNORE_CASE)
     private val NEW_LINE = Regex("\\s*\\bnew line\\b\\s*", RegexOption.IGNORE_CASE)
     private val REQUEST_VERB = Regex(
         "^\\s*please\\s+(tell|remind|ask|email|message|text|call|send|book|buy|order)\\s+",
@@ -154,7 +154,7 @@ object SmartText {
         var text = original
         val corrections = NO_WAIT.findAll(text).toList()
         if (corrections.isNotEmpty()) {
-            text = text.substring(corrections.last().range.last + 1).trim(' ', ',', '.')
+            text = text.substring(corrections.last().range.last + 1).trim(' ', ',', '.', ';', ':')
         }
         if (BULLET_DIRECTIVE.containsMatchIn(text)) {
             val parts = BULLET_DIRECTIVE.split(text)
@@ -307,9 +307,19 @@ object SmartText {
     }
 
     private fun bareList(text: String): String? {
-        if (!Regex("^[a-z]+(?: [a-z]+)+$").matches(text)) return null
-        val words = text.split(" ")
-        if (words.size < 2 || words.any { it in NON_LIST }) return null
-        return words.joinToString("\n") { "- $it" }
+        if (text.contains('\n')) return null
+        val clean = text.trim().trimEnd('.', '!', '?').trim()
+        if (clean.isEmpty()) return null
+        val comma = clean.contains(',')
+        val raw = clean.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        val items = raw.filterIndexed { index, word ->
+            !(comma && index > 0 && word.equals("and", ignoreCase = true))
+        }
+        if (items.size < 2) return null
+        if (items.any { !Regex("[A-Za-z]+").matches(it) }) return null
+        if (items.any { it.lowercase() in NON_LIST }) return null
+        val lowerFirst = items.drop(1).all { it[0].isLowerCase() }
+        val shown = if (lowerFirst) items.map { it.lowercase() } else items
+        return shown.joinToString("\n") { "- $it" }
     }
 }

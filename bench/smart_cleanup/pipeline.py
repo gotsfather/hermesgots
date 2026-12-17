@@ -48,8 +48,8 @@ REQUEST_VERB = re.compile(
 REQUEST_COMMAND = re.compile(
     r"^\s*(summarize|translate|rewrite|explain|proofread|fix)\s+this\s*:?\s*", re.I
 )
-BULLET_DIRECTIVE = re.compile(r"\bbullet point\b", re.I)
-NO_WAIT = re.compile(r"\bno wait\b", re.I)
+BULLET_DIRECTIVE = re.compile(r"\bbullet points?\b", re.I)
+NO_WAIT = re.compile(r"\bno[\s,.;:!?\-–—]*wait\b", re.I)
 NEW_LINE = re.compile(r"\s*\bnew line\b\s*", re.I)
 
 
@@ -89,12 +89,25 @@ def _number_words(text: str) -> str:
 
 
 def _bare_list(text: str) -> str | None:
-    if not re.fullmatch(r"[a-z]+(?: [a-z]+)+", text):
+    if "\n" in text:
         return None
-    words = text.split()
-    if len(words) < 2 or any(word in NON_LIST for word in words):
+    clean = text.strip().rstrip(".!?").strip()
+    if not clean:
         return None
-    return "\n".join("- " + word for word in words)
+    comma = "," in clean
+    raw = [word for word in re.split(r"[\s,]+", clean) if word]
+    items = [
+        word
+        for index, word in enumerate(raw)
+        if not (comma and index > 0 and word.lower() == "and")
+    ]
+    if len(items) < 2 or any(not re.fullmatch(r"[A-Za-z]+", word) for word in items):
+        return None
+    if any(word.lower() in NON_LIST for word in items):
+        return None
+    lower_first = all(word[0].islower() for word in items[1:])
+    shown = [word.lower() for word in items] if lower_first else items
+    return "\n".join("- " + word for word in shown)
 
 
 def prepare(said: str) -> Prepared:
@@ -102,7 +115,7 @@ def prepare(said: str) -> Prepared:
     text = original
     corrections = list(NO_WAIT.finditer(text))
     if corrections:
-        text = text[corrections[-1].end():].strip(" ,.")
+        text = text[corrections[-1].end():].strip(" ,.;:")
     if BULLET_DIRECTIVE.search(text):
         parts = BULLET_DIRECTIVE.split(text)
         prefix = parts[0].strip(" :,.")

@@ -1,8 +1,9 @@
 /**
  * Dictation into the composer on the phone: when Local Transcription is on in Settings and a model
  * is ready, the mic records 16 kHz mono PCM, cuts it into 20 s pieces and has the phone's LocalStt
- * plugin transcribe each piece. The words reach the box the same way a hosted take's do, and a
- * failed piece is asked for again on Retry.
+ * plugin transcribe each piece. The joined words then go through the phone's Smart cleanup once,
+ * when it is chosen. The words reach the box the same way a hosted take's do, and a failed piece
+ * is asked for again on Retry.
  */
 import { bubbleState } from "@/lib/bubble"
 import { chosenModelId } from "@/lib/local-model"
@@ -178,10 +179,18 @@ export class LocalTake {
       if (piece.text !== undefined) continue
       await this.ask(piece)
     }
-    return this.pieces
+    const heard = this.pieces
       .map((piece) => (piece.text ?? "").trim())
       .filter(Boolean)
       .join(" ")
+    if (!heard) return ""
+    try {
+      const answer = await this.bridge.clean(heard)
+      const cleaned = typeof answer?.text === "string" ? answer.text.trim() : ""
+      return cleaned || heard
+    } catch {
+      return heard
+    }
   }
 
   /** Stops and drops the take: no piece already queued reaches the phone's model. */
