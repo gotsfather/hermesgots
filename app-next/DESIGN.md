@@ -605,6 +605,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
 - **The foot of the screen belongs to the phone.** The composer and a sheet's last row stand clear
   of `env(safe-area-inset-bottom)`.
+- **A page with its own bar puts its heading in the bar.** Settings and a bot’s subpages draw their
+  26px semibold title in the top row beside Back, truncating on one line, so it stays with the way
+  back instead of sitting under it.
 - **Nothing scrolls sideways**, and no gesture swipes sideways on the face, because that edge is the
   system back gesture on both phones.
 
@@ -780,7 +783,10 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 ### Rows, cards, sheets and fields
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
-open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
+open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. **A group caption sits where the card’s
+corner ends:** above a card with 20px corners, a group heading is inset 20px from the card’s left
+edge (and its aside 20px from the right), lining up with the card’s flat top rather than its outer
+edge (`SettingsSection` in `src/components/profile-parts.tsx`). Below 1024px a pop-up is a bottom
 sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
 its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
