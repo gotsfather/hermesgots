@@ -114,7 +114,7 @@ export const THREADS: Thread[] = [
     id: "cal",
     kind: "session",
     title: "Calendar sync",
-    line: "The pull request is green and ready for you to merge.",
+    line: "The pull request is green and its checks passed.",
     when: "11:12",
     day: 0,
     state: "ready",

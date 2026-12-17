@@ -15,7 +15,6 @@ import { HUB_CLASS, hubStyle } from "./coin"
 import { CoinFace } from "./coin-face"
 import { FactTag } from "./fact-tag"
 import { FLAT_MOST, rosterGroups } from "./roster-groups"
-import { StatusDot } from "./status-marks"
 
 interface RosterProps {
   bots: Bot[]
@@ -223,9 +222,8 @@ export function RosterRow({
         lit && "scale-[1.02] bg-accent",
       )}
     >
-      <span className={cn("relative", away && "opacity-60")}>
+      <span className={cn(away && "opacity-60")}>
         <CoinFace coin={bot} state={faceState(bot)} size={40} />
-        <StatusDot presence={bot.presence} size={10} className="absolute right-0 bottom-0" />
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate font-semibold", away && "text-muted-foreground")}>

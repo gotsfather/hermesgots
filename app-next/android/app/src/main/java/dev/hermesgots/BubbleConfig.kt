@@ -21,10 +21,19 @@ object BubbleConfig {
     private const val WORDS = "vocabulary"
     private const val WAIT = "waitMs"
     private const val CLOUD = "cloud"
+    private const val LOCAL = "localTranscription"
+    private const val LOCAL_MODEL = "localModel"
     private const val ENABLED = "enabled"
     private const val KEPT = "kept"
     private const val DOCK_RIGHT = "dockRight"
     private const val DOCK_SHARE = "dockShare"
+    private const val FACE_HUE = "faceHue"
+    private const val FACE_TONE = "faceTone"
+    private const val FACE_LOBES = "faceLobes"
+    private const val FACE_TURN = "faceTurn"
+    private const val FACE_EYES = "faceEyes"
+    private const val FACE_FINISH = "faceFinish"
+    private const val TIP_SEEN = "tipSeen"
 
     /** How long the host said its Confirm can take. A bot never asked answers nothing, so it keeps the floor. */
     const val DEFAULT_WAIT_MS = 45_000
@@ -45,6 +54,20 @@ object BubbleConfig {
     private const val PROVIDER = "provider"
     private const val MODEL = "model"
 
+    /**
+     * The Bubble bot's coin, as the page's BotCoin draws it: its colour, tone, lobes, turn, eyes and
+     * finish. The defaults are the Pine face the Bubble has always worn, so a phone written before
+     * faces still draws a coin rather than a blank disc.
+     */
+    data class Face(
+        val hue: Int = 150,
+        val tone: String = "solid",
+        val lobes: Int = 7,
+        val turn: Float = 0.1f,
+        val eyes: String = "pill",
+        val finish: String = "matte",
+    )
+
     data class Bot(
         val profileId: String,
         val root: String,
@@ -55,6 +78,8 @@ object BubbleConfig {
         val waitMs: Int,
         /** Whether a take leaves the host: a local model is warmed first, a cloud one is not. */
         val cloud: Boolean,
+        /** The coin the mark draws over other apps. */
+        val face: Face = Face(),
     )
 
     /** A take's words that landed nowhere, in the shape the log writes one. */
@@ -81,6 +106,15 @@ object BubbleConfig {
             ?.let { runCatching { JSONArray(it) }.getOrNull() }
             ?.let { array -> (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) } }
             .orEmpty()
+        val home = Face()
+        val face = Face(
+            hue = prefs.getInt(FACE_HUE, home.hue).coerceIn(0, 359),
+            tone = if (prefs.getString(FACE_TONE, home.tone) == "light") "light" else "solid",
+            lobes = prefs.getInt(FACE_LOBES, home.lobes),
+            turn = prefs.getFloat(FACE_TURN, home.turn).coerceIn(0f, 1f),
+            eyes = prefs.getString(FACE_EYES, home.eyes).orEmpty().ifBlank { home.eyes },
+            finish = prefs.getString(FACE_FINISH, home.finish).orEmpty().ifBlank { home.finish },
+        )
         return Bot(
             profileId = prefs.getString(PROFILE, "").orEmpty(),
             root = root,
@@ -89,6 +123,7 @@ object BubbleConfig {
             vocabulary = words,
             waitMs = prefs.getInt(WAIT, UNASKED),
             cloud = prefs.getBoolean(CLOUD, false),
+            face = face,
         )
     }
 
@@ -102,6 +137,12 @@ object BubbleConfig {
             .putString(WORDS, words.toString())
             .putInt(WAIT, bot.waitMs)
             .putBoolean(CLOUD, bot.cloud)
+            .putInt(FACE_HUE, bot.face.hue.coerceIn(0, 359))
+            .putString(FACE_TONE, if (bot.face.tone == "light") "light" else "solid")
+            .putInt(FACE_LOBES, bot.face.lobes)
+            .putFloat(FACE_TURN, bot.face.turn.coerceIn(0f, 1f))
+            .putString(FACE_EYES, bot.face.eyes.ifBlank { Face().eyes })
+            .putString(FACE_FINISH, bot.face.finish.ifBlank { Face().finish })
             .apply()
     }
 
@@ -115,6 +156,12 @@ object BubbleConfig {
             .remove(WORDS)
             .remove(WAIT)
             .remove(CLOUD)
+            .remove(FACE_HUE)
+            .remove(FACE_TONE)
+            .remove(FACE_LOBES)
+            .remove(FACE_TURN)
+            .remove(FACE_EYES)
+            .remove(FACE_FINISH)
             .apply()
     }
 
@@ -192,9 +239,35 @@ object BubbleConfig {
         prefs(context).edit().putBoolean(DOCK_RIGHT, dock.right).putFloat(DOCK_SHARE, dock.share).apply()
     }
 
+    /** Whether a take is heard on the phone instead of on the bot's host. */
+    fun localTranscription(context: Context) = prefs(context).getBoolean(LOCAL, false)
+
+    fun setLocalTranscription(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(LOCAL, on).apply()
+    }
+
+    /** The transcription model this phone picked; unset means none is chosen. */
+    fun localModel(context: Context): String? =
+        prefs(context).getString(LOCAL_MODEL, null)?.takeIf { it.isNotBlank() }
+
+    fun setLocalModel(context: Context, id: String) {
+        prefs(context).edit().putString(LOCAL_MODEL, id).apply()
+    }
+
+    fun clearLocalModel(context: Context) {
+        prefs(context).edit().remove(LOCAL_MODEL).apply()
+    }
+
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(ENABLED, on).apply()
+    }
+
+    /** Whether the one-time tip has been shown: a tip shown once never returns. */
+    fun tipSeen(context: Context) = prefs(context).getBoolean(TIP_SEEN, false)
+
+    fun setTipSeen(context: Context) {
+        prefs(context).edit().putBoolean(TIP_SEEN, true).apply()
     }
 }

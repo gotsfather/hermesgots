@@ -90,12 +90,14 @@ export const Measures: Story = {
       <tbody className="[&_td]:py-1.5 [&_td]:pr-6 [&_td:first-child]:font-medium">
         {[
           ["Touch target", "44 px or more"],
-          ["Header face", "56 px, side buttons 48 px"],
+          ["Header face", "70 px, side buttons 48 px"],
           ["Hold to open Roster", "450 ms"],
           ["Roster on a phone", "342 px wide"],
           ["Phone drawer", "320 px, at most 85% of the screen"],
           ["Sidebar", "320 px docked, 80 px rail"],
           ["Content column", "672 px at most"],
+          ["Page heading in its bar", "26 px semibold, beside Back"],
+          ["Group caption above a card", "20 px inset, where the card’s corner ends"],
           ["Frames", "Phone 390 × 844, tablet 1024 × 768, desktop 1280 × 800"],
         ].map(([k, v]) => (
           <tr key={k}>

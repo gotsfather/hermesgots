@@ -45,12 +45,12 @@ import {
   type Sheet,
 } from "@/components/research-pages"
 import {
-  AskCard,
   LibraryCard,
   NeedCard,
   WorkCard,
   type ResearchAct,
 } from "@/components/research-parts"
+import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db } from "@/lib/db"
@@ -212,7 +212,14 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const [claimId, setClaimId] = useState("")
   const [tab, setTab] = useState("")
   const [picked, setPicked] = useState<Record<string, number>>({})
-  const [kind, setKind] = useState<Kind>("learn")
+  const kindChoices = KIND_ORDER.map((k) => ({
+    id: k,
+    label: KINDS[k].short,
+    icon: KINDS[k].icon,
+    tone: { soft: KINDS[k].soft, text: KINDS[k].text },
+  }))
+  const [kindId, setKind] = useStartChoice(bot.id, "research", kindChoices)
+  const kind: Kind = KIND_ORDER.includes(kindId as Kind) ? (kindId as Kind) : "learn"
   const [ask, setAsk] = useState("")
   // Words handed over from another place go in the box once, as they arrive.
   const [filled, setFilled] = useState(fill?.at)
@@ -519,17 +526,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       </HomeTitle>
       {missing ?? (
         <>
-          <AskCard
-            value={ask}
-            kind={kind}
-            note={
-              ready ? undefined : `${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`
-            }
-            onChange={setAsk}
-            onKind={setKind}
-            onStart={begin}
-            onSoon={(t) => tell(`${t} is coming soon`)}
-          />
           {needs.length > 0 && (
             <section aria-label="Needs you" className="flex flex-col gap-2.5">
               <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />
@@ -871,10 +867,35 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     </>
   )
 
+  const startBox =
+    host && offered && !missing ? (
+      <StartBox
+        choices={kindChoices}
+        value={kind}
+        onChoice={setKind}
+        choicesOff={!ready}
+        note={
+          ready ? undefined : `${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`
+        }
+        text={ask}
+        onText={setAsk}
+        onSend={begin}
+        placeholder={KINDS[kind].ex}
+        label={`Start research: ${KINDS[kind].short}`}
+        after={(typed) =>
+          typed ? (
+            <StartButton type="submit" label="Start research">
+              Start
+            </StartButton>
+          ) : null
+        }
+      />
+    ) : undefined
+
   return {
     body,
     over,
-    dock: undefined,
+    dock: body === home ? startBox : undefined,
     wide: "scroll" as const,
     /** Missions that wait on the person, for the sidebar's line. */
     needs: needs.length,

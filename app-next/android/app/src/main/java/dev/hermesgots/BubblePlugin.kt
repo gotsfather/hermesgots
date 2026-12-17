@@ -51,6 +51,7 @@ class BubblePlugin : Plugin() {
                 vocabulary = words,
                 waitMs = call.getInt("waitMs") ?: BubbleConfig.UNASKED,
                 cloud = call.getBoolean("cloud") ?: false,
+                face = readFace(call.getObject("face")),
             ),
         )
         if (BubbleConfig.enabled(context)) BubbleService.refresh(context)
@@ -122,9 +123,36 @@ class BubblePlugin : Plugin() {
     fun state(call: PluginCall) {
         val answer = JSObject()
             .put("enabled", BubbleConfig.enabled(context))
+            .put("localTranscription", BubbleConfig.localTranscription(context))
+            .put("microphone", ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED)
             .put("overlay", Settings.canDrawOverlays(context))
             .put("accessibility", GotsAccessibilityService.connected())
         call.resolve(answer)
+    }
+
+    /** Whether a take is heard on the phone instead of its bot's host. */
+    @PluginMethod
+    fun setLocalTranscription(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        BubbleConfig.setLocalTranscription(context, on)
+        call.resolve()
+    }
+
+    /** The bot's coin as the page sent it; a phone written before faces draws the Pine default. */
+    private fun readFace(raw: JSObject?): BubbleConfig.Face {
+        val home = BubbleConfig.Face()
+        if (raw == null) return home
+        val eyes = raw.optString("eyes", home.eyes).takeIf { it.isNotBlank() } ?: home.eyes
+        val finish = raw.optString("finish", home.finish).takeIf { it.isNotBlank() } ?: home.finish
+        return BubbleConfig.Face(
+            hue = raw.optInt("hue", home.hue).coerceIn(0, 359),
+            tone = if (raw.optString("tone", home.tone) == "light") "light" else "solid",
+            lobes = raw.optInt("lobes", home.lobes),
+            turn = raw.optDouble("turn", home.turn.toDouble()).toFloat().coerceIn(0f, 1f),
+            eyes = eyes,
+            finish = finish,
+        )
     }
 
     /**

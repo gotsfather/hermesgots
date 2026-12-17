@@ -1,7 +1,8 @@
 /**
  * A bot's face: its Coin, and round it the one cue the host's live runs give. A turning arc while it
- * works, a slow ring while it waits on the reader, a round grey disc when its host is away, still when
- * it is ready. The cues sit outside the disc so a face at 20 px still shows its sign.
+ * works, a slow ring while it waits on the reader, a red ring when its last run failed, a round grey
+ * disc when its host is away, still when it is ready. The cues sit outside the disc so a face at
+ * 20 px still shows its sign.
  *
  * A super agent (Future: no host speaks for several bots yet) is one Coin cut into its members'
  * colours, with a sign of three joined dots.
@@ -41,6 +42,7 @@ const STATE: Record<FaceState, CoinState> = {
   idle: "ready",
   busy: "working",
   waiting: "needs",
+  failed: "failed",
   offline: "offline",
 }
 
@@ -159,6 +161,17 @@ export function GlyphCoin({
             r={22.6}
             fill="none"
             stroke="var(--hub)"
+            strokeWidth={1.8}
+            className="motion-safe:animate-pulse"
+          />
+        )}
+        {state === "failed" && (
+          <circle
+            cx={24}
+            cy={24}
+            r={22.6}
+            fill="none"
+            stroke="var(--destructive)"
             strokeWidth={1.8}
             className="motion-safe:animate-pulse"
           />

@@ -1,12 +1,13 @@
 /**
- * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools, Browser) its Providers and ntfy, and the
- * host's own Hermes settings pages from Advanced settings. Each has a segment in the address
+ * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools, Browser) its Providers and ntfy,
+ * Advanced settings listing them and the host's own Hermes settings pages. Each has a segment in the address
  * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
  */
-import { CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
+import { CONFIG_TAB_IDS, CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
+import { STT_KEYS } from "@/lib/stt-providers"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 
 /** The plugin feature a bot's ntfy page is offered on (`plugin/ntfy.py`). */
@@ -20,21 +21,42 @@ const OWN_PAGES = {
   ntfy: { segment: "ntfy", title: "ntfy", feature: NTFY_FEATURE },
 } as const
 
+const ADVANCED_PAGE = { segment: "advanced", title: "Advanced settings" } as const
+
 export type OwnPage = keyof typeof OWN_PAGES
-export type ProfileSubpage = ConfigTab | OwnPage
+export type ProfileSubpage = ConfigTab | OwnPage | "advanced"
 
 const OWN_IDS = Object.keys(OWN_PAGES) as OwnPage[]
 
 export const isOwnPage = (page: ProfileSubpage): page is OwnPage => page in OWN_PAGES
 
-const about = (page: ProfileSubpage) => (isOwnPage(page) ? OWN_PAGES[page] : CONFIG_TABS[page])
+const about = (page: ProfileSubpage) =>
+  page === "advanced" ? ADVANCED_PAGE : isOwnPage(page) ? OWN_PAGES[page] : CONFIG_TABS[page]
 
 export const subpageSegment = (page: ProfileSubpage) => about(page).segment
 export const subpageTitle = (page: ProfileSubpage) => about(page).title
-export const subpageFeature = (page: ProfileSubpage) => about(page).feature
+
+/**
+ * The page a subpage steps back to, or undefined for the profile itself. Advanced settings is the
+ * profile's own page; the pages it lists step back to it, and the capability pages to the profile.
+ */
+export function subpageBack(page: ProfileSubpage): ProfileSubpage | undefined {
+  if (page === "advanced") return undefined
+  if (isOwnPage(page)) return page === "ntfy" ? "advanced" : undefined
+  return "advanced"
+}
+
+/** Whether the host offers this page: Providers opens for either kind of provider key it can write, Advanced while any page it lists does. */
+export function subpageOffered(page: ProfileSubpage, has: (feature: string) => boolean) {
+  if (page === "advanced")
+    return has(NTFY_FEATURE) || CONFIG_TAB_IDS.some((one) => has(CONFIG_TABS[one].feature))
+  if (page === "providers") return has(LLM_PROVIDERS) || has(STT_KEYS)
+  return has(isOwnPage(page) ? OWN_PAGES[page].feature : CONFIG_TABS[page].feature)
+}
 
 /** The page a segment of the address names, if any. */
 export function subpageAt(segment: string | undefined): ProfileSubpage | undefined {
   if (!segment) return undefined
+  if (segment === ADVANCED_PAGE.segment) return "advanced"
   return OWN_IDS.find((page) => OWN_PAGES[page].segment === segment) ?? configTabAt(segment)
 }

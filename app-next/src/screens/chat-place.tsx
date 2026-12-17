@@ -5,6 +5,7 @@
  * so this hands back both.
  */
 import { useLiveQuery } from "dexie-react-hooks"
+import { useNavigate } from "react-router"
 import {
   useEffect,
   useEffectEvent,
@@ -19,15 +20,17 @@ import { useDismissChatPushes } from "@/lib/push"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
+import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
-import { MessageActions, PlusSheet, ProjectSheet } from "@/components/sheets"
+import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
+import { speakBlock, stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
@@ -35,10 +38,9 @@ import { db, type Conversation } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { startable } from "@/lib/project-board"
-import { PROJECT_FEATURES } from "@/lib/projects-host"
-import { useProjectList } from "@/screens/host-reads"
+import { routineRunPath } from "@/lib/legacy-paths"
+import { type HostConnection } from "@/lib/plugin-info"
+import type { ModeControl } from "@/lib/session-work"
 import { randomId } from "@/lib/utils"
 import type { SentFile, Turn } from "@/chat-next/fold"
 import { useCallPanel } from "@/components/call-panel"
@@ -60,25 +62,27 @@ export interface ChatPlace {
   dock: ReactNode
   /** A sheet over the whole screen: the + button's, or a held message's. */
   sheet: ReactNode
+  /** The sheets with a page's own parts: a coding session's mode switches in the + menu. */
+  sheetWith: (extra: { mode?: ModeControl }) => ReactNode
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
   /**
    * A new thread that starts a coding session, with the project's name where it is known: from the
-   * + sheet's Start a code session, or a page that opened it in a project.
+   * Threads box's Code session choice, or a page that opened it in a project.
    */
   session?: { name?: string }
   /** Sends a message as the box would, such as a plan's go-ahead. */
   say: (words: string) => Promise<void>
   /**
-   * The dock with a page's own parts: above the box, before the chat's notes (a coding session's
-   * mode and pull request), and in the box's place while nothing waits on an answer (a plan to start).
-   * `steps: false` leaves out the to-do pill, for a page that shows the steps itself.
+   * The dock with a page's own parts: above the box, before the chat's notes, and in the box's
+   * place while nothing waits on an answer (a plan to start). `steps: false` leaves out the to-do
+   * pill, for a page that shows the steps itself.
    */
   dockWith: (extra: {
-    edge?: ReactNode
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
+    mode?: ModeControl
   }) => ReactNode
 }
 
@@ -91,8 +95,10 @@ export interface ChatPlaceOptions {
   startFiles?: File[]
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
-  /** A new thread opens with the add sheet up or the mic on: the Threads box's + or mic. */
-  opensWith?: "plus" | "talk"
+  /** The threads and bots that first message names with @. */
+  sendMentions?: Mention[]
+  /** A new thread opens with the mic on: the Threads box's mic. */
+  opensWith?: "talk"
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
   onScreen?: boolean
   /** Make it a thread, from a held reply. */
@@ -101,8 +107,8 @@ export interface ChatPlaceOptions {
   onStarted?: (chatId: string) => void
   /** What a new thread's chat starts with, such as the project a coding session works in. */
   starts?: Partial<Conversation>
-  /** Opens Projects, where a project is made: Start a code session's way out when none is ready. */
-  onProjects?: () => void
+  /** The name the new thread's header shows before its project list is read. */
+  sessionName?: string
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
@@ -112,11 +118,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     start,
     startFiles,
     sendNow,
+    sendMentions,
+    sessionName,
     opensWith,
     onScreen = true,
     onThread,
     onStarted,
-    onProjects,
   } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
@@ -132,10 +139,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const handed = handover !== undefined && handover === `${bot.id}:${opens}`
   if (handover !== undefined && opens !== null && !handed) setHandover(undefined)
   const driverFor = handed ? null : opens
-  /** The project the + sheet's Start a code session picked for this new thread. */
-  const [project, setProject] = useState<{ id: string; name: string }>()
   // A handed-over thread keeps the project it was started in, though the address no longer says it.
-  const startsKey = driverFor === null ? inProject(newStarts, project?.id) : ""
+  const startsKey = driverFor === null ? newStarts : ""
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
@@ -158,14 +163,20 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     driver?.see(live)
   }, [driver, live])
-  // The Threads box's message starts its thread here, once per thread.
-  const sentNow = useRef<ChatDriver>(undefined)
-  useEffect(() => {
-    if (!driver || opens !== null || !sendNow?.trim() || sentNow.current === driver) return
-    sentNow.current = driver
-    void driver.send(sendNow, { files: [], mentions: [] })
-  }, [driver, opens, sendNow])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  const navigate = useNavigate()
+  /**
+   * A routine line's tap: its run where the ledger names one, else the routine's own page. The
+   * bot hint lets the run address open this bot's run screen without asking every bot first.
+   */
+  const openRoutine = (target: { runId?: string; jobId?: string }) => {
+    if (target.runId) {
+      navigate(routineRunPath(target.runId), { state: { botId: bot.id } })
+      return
+    }
+    if (target.jobId)
+      navigate(`/bot/${encodeURIComponent(bot.id)}/routines/${encodeURIComponent(target.jobId)}`)
+  }
   const online = useOnline()
   const [text, setText] = useState(start ?? "")
   // A new thread's first message made its chat: the address names it from then on.
@@ -192,8 +203,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
-  /** Start a code session's list of projects, up over the box. */
-  const [picking, setPicking] = useState(false)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   // What a share brought that the box can't take is said once, never dropped without a word.
@@ -204,9 +213,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     for (const refusal of stage([], startFiles).refusals) tell(refusal)
   }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
-  const [mentions, setMentions] = useState<Mention[]>([])
+  const [mentions, setMentions] = useState<Mention[]>(() => sendMentions ?? [])
+  // The Threads box's message starts its thread here, once per thread, with its files and mentions.
+  const sentNow = useRef<ChatDriver>(undefined)
+  useEffect(() => {
+    if (!driver || opens !== null || sendNow === undefined || sentNow.current === driver) return
+    if (!sendNow.trim() && !staged.length) return
+    sentNow.current = driver
+    const files = staged
+    const named = mentions.filter((one) => sendNow.includes(`@${one.name}`))
+    setStaged([])
+    setMentions([])
+    void driver.send(sendNow, { files, mentions: named })
+  }, [driver, opens, sendNow, staged, mentions])
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
+  /** Each Read it aloud from the held-message sheet is a press of its own, never a stop of the last. */
+  const heldReads = useRef(0)
   /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
   const [mic, setMic] = useState<VoiceState>()
   const [levels, setLevels] = useState<number[]>()
@@ -215,13 +238,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const take = useRef<Take>(undefined)
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
-  const voice = useRef<HTMLAudioElement>(undefined)
   // A take and a reading belong to the bot they were for: leaving it, or the chat, drops both.
   useEffect(
     () => () => {
       void take.current?.cancel()
       take.current = undefined
-      voice.current?.pause()
+      stopSpeaking()
     },
     [bot.id],
   )
@@ -248,12 +270,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setSteer(false)
     setPlus(false)
     setStaged(stagedFrom(startFiles))
-    setMentions([])
+    setMentions(sendMentions ?? [])
     setHeld(undefined)
     setMic(undefined)
     setFailure(undefined)
-    setProject(undefined)
-    setPicking(false)
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -293,16 +313,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       return true
     },
   })
-  // A new thread can still become a coding session while nothing is sent, where the host runs them.
-  // The Threads box's message sends on arrival, so that thread is never offered a project.
-  const unsent = opens === null && !started && !newStarts && !sendNow?.trim()
-  const info = usePluginInfo(unsent ? host : undefined)
-  const canCode = Boolean(
-    unsent && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
-  )
-  const projectList = useProjectList(host, canCode && picking, `start:${bot.id}`)
-  const ready =
-    projectList.projects && startable(projectList.projects).map((p) => ({ id: p.id, name: p.name }))
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
@@ -417,8 +427,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     ) : null
 
   const connection = server !== undefined && key !== undefined ? { server, key } : undefined
-  const sayFailure = (error: unknown, fallback: string) =>
-    tell(error instanceof HostSaid ? error.message : fallback)
+  const speaker = useMemo<Speaker | undefined>(
+    () =>
+      server !== undefined && key !== undefined
+        ? { speak: (text) => speak({ server, key }, text) }
+        : undefined,
+    [server, key],
+  )
 
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
@@ -451,19 +466,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     el.setSelectionRange(caret, caret)
   }, [mic, text])
 
-  // The Threads box's + or mic carries on here, once per new thread: the sheet opens, or the mic
-  // starts once the host can be asked whether it hears.
+  // The Threads box's mic carries on here, once per new thread: it starts once the host can be
+  // asked whether it hears.
   const openedWith = useRef<ChatDriver>(undefined)
   const talkNow = useEffectEvent(() => void startTake())
-  // A project picked for it is the same new thread on a fresh driver, already past its + or mic.
-  const picked = Boolean(project)
   useEffect(() => {
-    if (!driver || opens !== null || !opensWith || openedWith.current === driver || picked) return
-    if (opensWith === "talk" && !connection) return
+    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (!connection) return
     openedWith.current = driver
-    if (opensWith === "plus") setPlus(true)
-    else talkNow()
-  }, [driver, opens, opensWith, connection, picked])
+    talkNow()
+  }, [driver, opens, opensWith, connection])
 
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
@@ -543,7 +555,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // Another page drops the take and the reading too: the mic never stays on behind a page.
   const leaveChat = useEffectEvent(() => {
     if (take.current || mic) cancelTake()
-    voice.current?.pause()
+    stopSpeaking()
   })
   useEffect(() => {
     if (!onScreen) leaveChat()
@@ -575,19 +587,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     startedRef.current = startedAt
   }, [startedAt])
 
-  const readAloud = async (words: string) => {
-    if (!connection) return
+  const readAloud = (words: string) => {
+    if (!speaker) return
     tell("Reading it aloud")
-    try {
-      const sound = await speak(connection, words)
-      voice.current?.pause()
-      const audio = new Audio(URL.createObjectURL(sound))
-      audio.onended = () => URL.revokeObjectURL(audio.src)
-      voice.current = audio
-      await audio.play()
-    } catch (error) {
-      sayFailure(error, `${bot.name} couldn’t read that aloud.`)
-    }
+    heldReads.current += 1
+    void speakBlock(`held-message-${heldReads.current}`, speaker, words)
   }
 
   const note = !online ? (
@@ -598,10 +602,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const edgeWith = (extraEdge?: ReactNode, steps = true) =>
-    extraEdge || files || note || (steps && todos) ? (
+  const edgeWith = (steps = true) =>
+    files || note || (steps && todos) ? (
       <>
-        {extraEdge}
         {files}
         {note}
         {steps && todos}
@@ -609,15 +612,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     ) : null
 
   const dockWith = ({
-    edge: extraEdge,
     slot,
     tools,
     steps,
+    mode,
   }: {
-    edge?: ReactNode
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
+    mode?: ModeControl
   }) =>
     slot && !waiting ? (
       slot
@@ -660,8 +663,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           )
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        edge={edgeWith(extraEdge, steps)}
+        edge={edgeWith(steps)}
         tools={tools}
+        mode={mode?.value}
         menu={menu}
         marks={marks}
         ready={staged.length > 0}
@@ -674,70 +678,76 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       !driver || !snap || snap.thread.status === "loading"
         ? null
         : calls.wrap(
-            <ChatLog
-              key={bot.id}
-              bot={shown}
-              snap={snap}
-              onStart={send}
-              onOlder={() => void driver.readOlder()}
-              onEarlier={() => void driver.loadEarlier()}
-              onRetry={(request) => void driver.retry(request)}
-              onResend={(row) =>
-                void driver.send(row.row.text, {
-                  resend: row.row,
-                  files: row.row.attachments.flatMap((one) =>
-                    one.blob
-                      ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                      : [],
-                  ),
-                  // A file already on the host, as one the Previewer asks about, goes by its path.
-                  held: row.row.attachments.filter((one) => !one.blob && one.path),
-                })
-              }
-              onRemove={(id) => driver.remove(id)}
-              onSteerQueued={(id) =>
-                void driver.steerNow(id).then((took) => {
-                  tell(
-                    took
-                      ? `${bot.name} heard you and carries on`
-                      : "Couldn’t send that now. It stays next.",
+            <VoiceProvider host={speaker}>
+              <ChatLog
+                key={bot.id}
+                bot={shown}
+                snap={snap}
+                onStart={send}
+                onOlder={() => void driver.readOlder()}
+                onEarlier={() => void driver.loadEarlier()}
+                onRetry={(request) => void driver.retry(request)}
+                onResend={(row) =>
+                  void driver.send(row.row.text, {
+                    resend: row.row,
+                    files: row.row.attachments.flatMap((one) =>
+                      one.blob
+                        ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                        : [],
+                    ),
+                    // A file already on the host, as one the Previewer asks about, goes by its path.
+                    held: row.row.attachments.filter((one) => !one.blob && one.path),
+                  })
+                }
+                onRemove={(id) => driver.remove(id)}
+                onSteerQueued={(id) =>
+                  void driver.steerNow(id).then((took) => {
+                    tell(
+                      took
+                        ? `${bot.name} heard you and carries on`
+                        : "Couldn’t send that now. It stays next.",
+                    )
+                  })
+                }
+                onHoldReply={setHeld}
+                onAgent={(next) =>
+                  setAgent((was) =>
+                    was &&
+                    was.session === next.session &&
+                    was.title === next.title &&
+                    was.sub === next.sub &&
+                    was.working === next.working
+                      ? was
+                      : next,
                   )
-                })
-              }
-              onHoldReply={setHeld}
-              onAgent={(next) =>
-                setAgent((was) =>
-                  was &&
-                  was.session === next.session &&
-                  was.title === next.title &&
-                  was.sub === next.sub &&
-                  was.working === next.working
-                    ? was
-                    : next,
-                )
-              }
-              openAgent={agent?.session}
-              onOpenFile={openFile}
-              onOpenMedia={openMedia}
-              host={host}
-              onRemoveQueued={(id) =>
-                void driver.removeQueued(id).then((took) => {
-                  if (!took) tell("Couldn’t remove that message. Try again.")
-                })
-              }
-            />,
+                }
+                openAgent={agent?.session}
+                onOpenFile={openFile}
+                onOpenMedia={openMedia}
+                onOpenRoutine={openRoutine}
+                host={host}
+                onRemoveQueued={(id) =>
+                  void driver.removeQueued(id).then((took) => {
+                    if (!took) tell("Couldn’t remove that message. Try again.")
+                  })
+                }
+              />
+            </VoiceProvider>,
           ),
     snap,
     session:
-      opens === null && (project || newStarts.includes('"projectId"'))
-        ? { name: project?.name }
-        : undefined,
+      opens === null && newStarts.includes('"projectId"') ? { name: sessionName } : undefined,
     say: async (words) => {
       if (driver) await driver.send(words, { files: [], mentions: [] })
     },
     dock: dockWith({}),
     dockWith,
-    sheet: (
+    sheet: sheetWith({}),
+    sheetWith,
+  }
+
+  function sheetWith({ mode }: { mode?: ModeControl }) {
+    return (
       <>
         {preview.node}
         {calls.node}
@@ -774,24 +784,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               })
             }
           />
-        ) : picking && canCode ? (
-          <ProjectSheet
-            anchor={plusAnchor}
-            projects={ready}
-            failed={projectList.failed}
-            onClose={() => setPicking(false)}
-            onPick={(chosen) => {
-              setPicking(false)
-              setProject(chosen)
-            }}
-            onProjects={
-              onProjects &&
-              (() => {
-                setPicking(false)
-                onProjects()
-              })
-            }
-          />
         ) : plus ? (
           <PlusSheet
             botName={bot.name}
@@ -802,19 +794,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               setPlus(false)
               setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
             }}
-            onCode={
-              canCode
-                ? () => {
-                    setPlus(false)
-                    setPicking(true)
-                  }
-                : undefined
-            }
-            project={project?.name}
+            mode={mode}
           />
         ) : null}
       </>
-    ),
+    )
   }
 }
 
@@ -856,12 +840,6 @@ function chatFiles(turns: Turn[], botName: string): HostFile[] {
     }
   }
   return files
-}
-
-/** A new thread's starting fields, with the project Start a code session picked for it. */
-function inProject(starts: string, projectId: string | undefined) {
-  if (!projectId) return starts
-  return JSON.stringify({ ...(starts ? JSON.parse(starts) : {}), projectId })
 }
 
 const noSubscribe = () => () => {}

@@ -176,7 +176,7 @@ test("a stretch with nothing to name is still a title", () => {
   assert.equal(wordsOf({ ...skill, status: "completed" }), "Read a skill")
 })
 
-test("a prompt's answer sits under the turn that asked, with your own words above it", () => {
+test("an approval answer keeps its line under the turn that asked, and clarify marks draw none", () => {
   const rows = chatRows({
     turns: [
       turn({ user: "Fix it", at: NOW - 60_000, parts: [{ kind: "text", text: "On it." }] }),
@@ -184,7 +184,8 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
     ],
     answers: [
       { turn: 0, text: "You didn’t allow it", deny: true },
-      { turn: 1, text: "You answered in your own words", said: "Make it a draft" },
+      { turn: 1, text: "You answered in your own words", said: "Make it a draft", clarify: true },
+      { turn: 1, text: "You allowed it once" },
     ],
     now: NOW,
   })
@@ -196,8 +197,7 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
       ["answer", "You didn’t allow it", true],
       ["me", "Open a PR", false],
       ["bot", "Opened.", false],
-      ["me", "Make it a draft", false],
-      ["answer", "You answered in your own words", false],
+      ["answer", "You allowed it once", false],
     ],
   )
 })
@@ -388,6 +388,80 @@ const call = (id, name, args, result) => ({
     : { result: typeof result === "string" ? result : JSON.stringify(result) }),
 })
 
+test("todo calls draw no step of their own; the list lives in the work panel", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Plan the move",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "todo_list",
+                { todos: [{ id: "1", content: "Pack", status: "in_progress" }] },
+                { revision: 1, todos: [{ id: "1", content: "Pack", status: "in_progress" }] },
+              ),
+              call("2", "terminal", { command: "ls" }, { output: "ok", exit_code: 0 }),
+              call(
+                "3",
+                "tool_call",
+                { calls: [{ name: "todo_list", arguments: "{}" }] },
+                { revision: 2, todos: [] },
+              ),
+              call(
+                "4",
+                "tool_call",
+                { calls: [{ name: "todo_list", arguments: "{}" }, { name: "todo", arguments: "{}" }] },
+                { revision: 3, todos: [] },
+              ),
+            ],
+          },
+          { kind: "text", text: "On it." },
+        ],
+      }),
+    ],
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.deepEqual(
+    work?.steps.map((step) => step.kind),
+    ["command"],
+    "only the command draws",
+  )
+  assert.equal(work?.title, "Ran a command")
+  assert.equal(work?.sub, "1 step")
+})
+
+test("a stretch of only todo calls leaves no work block", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Plan it",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "todo_list",
+                { todos: [] },
+                { revision: 1, todos: [] },
+              ),
+            ],
+          },
+          { kind: "text", text: "Planned." },
+        ],
+      }),
+    ],
+  })
+  assert.equal(
+    rows.some((row) => row.k === "work"),
+    false,
+  )
+  assert.equal(rows.at(-1)?.t, "Planned.")
+})
+
 test("thinking and calls between the bot's words are one block; words end it", () => {
   const rows = chatRows({
     turns: [
@@ -556,4 +630,141 @@ test("a helper card ends the block, so the work after it is a block of its own",
     rows.map((row) => row.k),
     ["me", "work", "helper", "work"],
   )
+})
+
+test("a clarify answer gives one asked row after its work block", () => {
+  const asked = (id, question, choices, answer) =>
+    call(
+      id,
+      "clarify",
+      { questions: [{ question, choices }] },
+      {
+        responses: [{ question, choices_offered: choices, status: "answered", user_response: answer }],
+        outcome: "submitted",
+      },
+    )
+  const first = asked("c1", "Open it as a draft?", ["Yes", "No"], "Yes")
+  const second = asked("c2", "Run the checks?", ["Lint", "Tests"], "Tests")
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Open a PR",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("t1", "terminal", { command: "git status" }, { output: "", exit_code: 0 }),
+              first,
+              second,
+            ],
+          },
+          { kind: "text", text: "Done." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work", "asked", "asked", "bot"],
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.k === "asked").map((row) => row.call.id),
+    ["c1", "c2"],
+    "both calls in one block draw their cards in order",
+  )
+})
+
+test("a clarify call with no result yet draws no asked row", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Ask me",
+        parts: [
+          {
+            kind: "tools",
+            calls: [call("c1", "clarify", { questions: [{ question: "Ready?" }] })],
+          },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work"],
+  )
+})
+
+test("a routine turn's bot row carries its line, matched to the run that started before it", () => {
+  const runAt = new Date(2026, 11, 15, 7, 0).getTime()
+  const rows = chatRows({
+    turns: [
+      turn({
+        routine: true,
+        routineName: "Morning brief",
+        routineJobId: "job-a",
+        at: runAt + 30_000,
+        parts: [{ kind: "text", text: "Main is green." }],
+      }),
+    ],
+    now: NOW,
+    routine: {
+      runs: {
+        "job-a": [
+          { id: "exec-1", session: "run-session", at: runAt },
+          { id: "exec-2", session: "later", at: runAt + 3_600_000 },
+        ],
+      },
+    },
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.t, "Main is green.")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, "run-session", "the run before the note, not the one after")
+  assert.equal(bot?.routine?.at, runAt, "the line shows the run's time, not the note's")
+  assert.equal(
+    bot?.routine?.when,
+    new Date(runAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+  )
+  assert.equal(rows.some((row) => row.k === "me"), false, "a routine note draws no bubble of yours")
+})
+
+test("a marked routine row with no job finds its routine and run by time", () => {
+  const runAt = new Date(2026, 11, 15, 7, 0).getTime()
+  const rows = chatRows({
+    turns: [turn({ routine: true, at: runAt + 20_000, parts: [{ kind: "text", text: "Done." }] })],
+    now: NOW,
+    routine: {
+      all: [
+        {
+          id: "job-a",
+          name: "Morning brief",
+          runs: [{ id: "exec-1", session: "run-session", at: runAt }],
+        },
+      ],
+    },
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, "run-session")
+})
+
+test("a routine line keeps its name and job when the host's runs are not read yet", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        routine: true,
+        routineName: "Morning brief",
+        routineJobId: "job-a",
+        at: NOW - 60_000,
+        parts: [{ kind: "text", text: "Main is green." }],
+      }),
+    ],
+    now: NOW,
+  })
+  const bot = rows.find((row) => row.k === "bot")
+  assert.equal(bot?.routine?.name, "Morning brief")
+  assert.equal(bot?.routine?.jobId, "job-a")
+  assert.equal(bot?.routine?.runId, undefined)
 })

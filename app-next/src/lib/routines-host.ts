@@ -17,6 +17,7 @@ import {
   routineOf,
   routinesOf,
   runsByJob,
+  saidWords,
   type HostRoutine,
   type HostRun,
   type RoutineBody,
@@ -30,8 +31,11 @@ export const ROUTINE_FEATURES = {
   edit: "routine_edit",
 } as const
 
-/** How many runs of each routine the home and its page show. */
-export const RUNS_KEPT = 24
+/**
+ * How many runs of each routine the host is asked for: enough to fill a full-width run strip at
+ * the widest layout, so the bar is as wide as the card it stands in rather than a fixed 24.
+ */
+export const RUNS_KEPT = 80
 
 const jobs = (host: HostConnection, route = "") => `${serverRoot(host.baseUrl)}/api/jobs${route}`
 const job = (host: HostConnection, id: string, route = "") =>
@@ -146,7 +150,7 @@ export async function readRunTranscript(
       })
     }
   }
-  return { prompt: turns[0]?.user ?? "", tools, said }
+  return { prompt: turns[0]?.user ?? "", tools, said: saidWords(said) }
 }
 
 /** What a run said last, read off the newest page of its session. */
@@ -161,7 +165,7 @@ export async function readLastSaid(
     const parts = turns[t].parts
     for (let i = parts.length - 1; i >= 0; i--) {
       const part = parts[i]
-      if (part.kind === "text" && part.text.trim()) return part.text.trim()
+      if (part.kind === "text" && part.text.trim()) return saidWords(part.text)
     }
   }
   return ""

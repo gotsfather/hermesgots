@@ -24,6 +24,7 @@ import type { ReactNode } from "react"
 import { ChatScreen } from "@/components/chat-screen"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
+import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
@@ -43,6 +44,7 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
+import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
@@ -94,6 +96,7 @@ const BOARDS: Board[] = [
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
+  board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -106,6 +109,12 @@ test("every screen spec belongs to a screen these tests draw", () => {
 
 /** The words a few frames exist to show, as the boards write them, by board and start. */
 const SAYS = new Map<string, Record<string, string>>([
+  [
+    "chat",
+    {
+      copy: "restic backup ~/Pictures --limit-upload 2048",
+    },
+  ],
   [
     "threads",
     {
@@ -137,7 +146,6 @@ const SAYS = new Map<string, Record<string, string>>([
     {
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
-      merged: "Merged #212 just now",
     },
   ],
   [
@@ -201,7 +209,8 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "previewer",
     {
-      others: "Same chat (5)",
+      image: "Same chat (5)",
+      details: "2048 × 1365",
       write: "2 lines changed",
       discard: "Discard changes?",
       file: "The app can’t show this kind of file.",
@@ -222,6 +231,19 @@ const SAYS = new Map<string, Record<string, string>>([
       failed: "Use your Chrome",
       empty: "Save it once. Your bots read it and can answer from it.",
       super: "Everyone’s shelf",
+    },
+  ],
+  [
+    "dictation",
+    {
+      off: "Android needs 3 permissions",
+      setup: "Step 3 of 3",
+      on: "Hears your recordings",
+      pick: "Bot for the Bubble",
+      local: "Local model for transcription",
+      empty: "Not selected",
+      missing: "Recommended",
+      models: "Recommended",
     },
   ],
 ])
@@ -471,4 +493,19 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await click(button("Discard"))
     absent("textarea", "Discard left the file open")
   })
+})
+
+test("answering a prototype question draws a receipt card, not the old answer line", async () => {
+  for (const screen of ["chat", "threads"] as const) {
+    await mount(
+      screen === "chat" ? <ChatScreen start="question" /> : <ThreadsScreen start="waiting" />,
+      async () => {
+        await click(button("Next"))
+        await click(button("Yes, as a draft"))
+        const text = document.body.textContent ?? ""
+        assert.ok(document.querySelector("[data-asked-card]"), `${screen} draws a receipt card`)
+        assert.doesNotMatch(text, /You picked/)
+      },
+    )
+  }
 })

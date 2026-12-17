@@ -232,15 +232,21 @@ export function FootSlot({ className, children }: { className?: string; children
 export function PageSheet({
   title,
   sub,
+  subMono,
   onClose,
   foot,
+  flush,
   children,
 }: {
   title: string
   sub?: string
+  /** Draw the subtitle in the code face, as a project and branch are. */
+  subMono?: boolean
   onClose?: () => void
   /** Buttons that stay under the content while it scrolls. */
   foot?: ReactNode
+  /** Let the content carry its own side padding, as the work list does. */
+  flush?: boolean
   children: ReactNode
 }) {
   return (
@@ -248,7 +254,9 @@ export function PageSheet({
       <header className="flex items-start gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold">{title}</h2>
-          {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
+          {sub && (
+            <p className={cn("text-sm text-muted-foreground", subMono && "font-mono")}>{sub}</p>
+          )}
         </div>
         <button
           type="button"
@@ -261,7 +269,8 @@ export function PageSheet({
       </header>
       <div
         className={cn(
-          "flex min-h-0 flex-col gap-4 overflow-y-auto px-5",
+          "flex min-h-0 flex-col gap-4 overflow-y-auto",
+          !flush && "px-5",
           foot ? "pb-3" : "pb-[max(1.5rem,var(--safe-bottom))]",
         )}
       >
