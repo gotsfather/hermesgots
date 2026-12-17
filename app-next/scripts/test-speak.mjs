@@ -8,7 +8,10 @@ import test from "node:test"
 import { blockWords, carriesProse, REFUSED, refusalOf } from "../src/lib/speak.ts"
 
 test("a block's words lose only the space around them", () => {
-  assert.equal(blockWords("  **Bold** and a list\n- one\n- two  "), "**Bold** and a list\n- one\n- two")
+  assert.equal(
+    blockWords("  **Bold** and a list\n- one\n- two  "),
+    "**Bold** and a list\n- one\n- two",
+  )
   assert.equal(blockWords("   "), "")
 })
 
