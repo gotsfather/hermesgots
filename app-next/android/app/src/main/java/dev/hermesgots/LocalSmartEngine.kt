@@ -100,6 +100,8 @@ object SmartText {
     private const val LONGER = 1.7
     private const val SHORTER = 0.55
     private const val SLACK = 1
+    private val SPACES = Regex("[ \\t]+")
+    private val LIST_MARKER = Regex("^(?:[-*•]|\\d+[.)])\\s+")
 
     fun tidy(said: String, reply: String): String? {
         var text = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim()
@@ -109,10 +111,16 @@ object SmartText {
         ) {
             text = text.substring(1, text.length - 1).trim()
         }
-        text = text.replace(Regex("\\s+"), " ").trim()
+        text = text.replace("\r\n", "\n").replace('\r', '\n')
+            .split('\n')
+            .map { it.trim().replace(SPACES, " ") }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
         if (text.isEmpty()) return null
         val spoken = said.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
-        val written = text.split(" ").count { it.isNotEmpty() }
+        val written = text.lines().sumOf { line ->
+            line.replace(LIST_MARKER, "").trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+        }
         if (spoken == 0) return null
         val low = maxOf(1, kotlin.math.ceil(spoken * SHORTER).toInt() - SLACK)
         val high = (spoken * LONGER).toInt() + 2

@@ -40,4 +40,18 @@ class SmartTextTest {
         val cleaned = "So I think we should call the dentist tomorrow and reschedule the cleaning for next week."
         assertEquals(cleaned, SmartText.tidy(said, cleaned))
     }
+
+    @Test
+    fun keepsABulletListOnSeparateLines() {
+        val said = "milk eggs bread"
+        val reply = "- milk\n- eggs\n- bread"
+        assertEquals(reply, SmartText.tidy(said, reply))
+    }
+
+    @Test
+    fun acceptsALongListOfShortItems() {
+        val said = "milk eggs bread butter cheese apples bananas oranges"
+        val reply = "- milk\n- eggs\n- bread\n- butter\n- cheese\n- apples\n- bananas\n- oranges"
+        assertEquals(reply, SmartText.tidy(said, reply))
+    }
 }
