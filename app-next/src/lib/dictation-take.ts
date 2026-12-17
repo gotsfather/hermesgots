@@ -39,7 +39,7 @@ export function countWords(text: string): number {
 }
 
 /** The levels a take may be cleaned at, weakest first — the host's own names. */
-const LEVELS = new Set(["none", "light", "medium", "high"])
+const LEVELS = new Set(["none", "light", "medium", "high", "smart"])
 
 /** A cleanup field only when the phone named a value this app knows. */
 function named(value: unknown, bound = 60): string | undefined {
