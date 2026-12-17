@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { LegacyLink } from "@/screens/legacy-links"
 import { absent, click, find, mount, settle } from "./component-kit"
 
 const T = Date.now()
@@ -98,6 +99,8 @@ function host(features: string[], wrote: { url: string; body: unknown }[], away 
     if (path === "/info") return new Response(JSON.stringify({ features }))
     if (path === "/api/jobs") return new Response(JSON.stringify({ jobs: JOBS }))
     if (path.startsWith("/cron/runs")) return new Response(JSON.stringify(RUNS))
+    if (path.startsWith("/api/sessions/") && path.includes("/messages"))
+      return new Response(JSON.stringify({ data: [] }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -106,6 +109,7 @@ async function on(address: string, body: () => Promise<void>) {
   await mount(
     <MemoryRouter initialEntries={[address]}>
       <Routes>
+        <Route path="/routines/*" element={<LegacyLink />} />
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
     </MemoryRouter>,
@@ -243,6 +247,45 @@ test("a silent run says No response, and Open this run opens a full page rather 
       absent('[role="dialog"]', "the run is not a small sheet")
       assert.match(main(), /Sum up my unread mail/, "the run reads as its own page")
       assert.match(main(), /No response/)
+      assert.match(main(), /A run can’t be continued/)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a bot's run route opens the run as a page and its back returns to the routine", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs"], [])
+  try {
+    await db.profiles.bulkPut([profile("run")])
+    await on("/bot/p1/routines/run/s-brief", async () => {
+      for (let i = 0; i < 6; i++) await settle()
+      assert.match(main(), /Morning brief/, "the run page names its routine")
+      assert.match(main(), /Sum up my unread mail/, "and its request")
+      assert.match(main(), /A run can’t be continued/)
+      const back = find('button[aria-label="Back to Morning brief"]')
+      await click(back)
+      for (let i = 0; i < 3; i++) await settle()
+      assert.match(main(), /What it does|Next run|Last time/, "back lands on the routine's page")
+      assert.ok(find('button[aria-label="Run Morning brief now"]'), "the routine's own page offers Run now")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a cold /routines/run address finds the bot that holds the run and opens it", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs"], [])
+  try {
+    await db.profiles.bulkPut([profile("link")])
+    await on("/routines/run/s-brief", async () => {
+      for (let i = 0; i < 8; i++) await settle()
+      assert.match(main(), /Morning brief/, "the address resolves to the run's own screen")
+      assert.match(main(), /Sum up my unread mail/)
       assert.match(main(), /A run can’t be continued/)
     })
   } finally {

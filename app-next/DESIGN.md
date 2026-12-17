@@ -35,6 +35,8 @@ colors:
   info: "oklch(0.5586 0.2255 262.09)"
   info-ink: "oklch(0.48 0.21 262.09)"
   merged: "oklch(0.5547 0.2503 297.02)"
+  routine-ink: "oklch(0.48 0.22 297.02)"
+  routine-soft: "oklch(0.48 0.22 297.02 / 12%)"
   thought: "oklch(0.5547 0.2503 297.02)"
   band-hello: "oklch(0.945 0.03 140.44)"
   band-vault: "oklch(0.945 0.022 201.10)"
@@ -534,6 +536,9 @@ either palette beside the one in use.
   a colour from the surface under it.
 - **Primary:** the app's green — Latte's Green in the light and Mocha's Green in the dark — spent
   on one action per screen and on a current value.
+- **Routine line:** a routine's answer in a chat wears `{colors.routine-ink}` on its name, icon and
+  focus ring — a darker violet than `{colors.chart-4}` so 13px text keeps contrast — and
+  `{colors.routine-soft}` while pressed.
 - **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
   (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page

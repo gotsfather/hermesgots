@@ -176,6 +176,16 @@ export const Compacted: Story = {
   ),
 }
 
+export const Routine: Story = {
+  name: "A routine's answer",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="routine" />
+    </Screen>
+  ),
+}
+
 export const Super: Story = {
   name: "The super agent",
   tags: ["future"],
