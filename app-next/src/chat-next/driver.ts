@@ -121,6 +121,10 @@ const AGENTS_AGAIN = 4000
  * shared poll takes over. A host that closes a stream it says is running should not spin the page.
  */
 const REJOIN_LIMIT = 3
+/** How often a followed run's status is asked for a prompt the stream never carried. */
+const STATUS_CHECK_MS = 2_000
+/** A followed run this quiet, with no prompt on screen, may be waiting on one it never heard. */
+const QUIET_RUN_MS = 1_500
 
 /** Whether the host holds archived rows above the live transcript: a seam or a compaction record. */
 const compacted = (turns: Turn[], compactions?: SessionCompaction[]) =>
@@ -149,6 +153,12 @@ export class ChatDriver {
   private chatId?: string
   private todoTimers: number[] = []
   private agentsTimer?: number
+  /** When the followed run last said anything, so a quiet one has its status read. */
+  private lastEvent = 0
+  /** One status read at a time while the followed run is quiet. */
+  private quietReading = false
+  /** The quiet-run status timer, live for one follow call. */
+  private statusTimer?: number
   /** Stop was pressed while the send was still on its way: settled once the run's id is known. */
   private stopWanted?: (stopped: boolean) => void
 
@@ -285,6 +295,36 @@ export class ChatDriver {
     void this.follow(run)
   }
 
+  /**
+   * Reads the prompt a quiet followed run waits on. A host sends a prompt's request only to the
+   * subscribers it has at the time, so a call's next question, raised as the previous one is
+   * answered, lives only on the run's status until the chat is opened again. Reads only with no
+   * prompt on screen and the run quiet past `QUIET_RUN_MS`.
+   */
+  private async readQuietPrompt() {
+    const run = this.following
+    if (!run || this.snap.thread.waiting || this.quietReading) return
+    if (Date.now() - this.lastEvent < QUIET_RUN_MS) return
+    this.quietReading = true
+    try {
+      const waiting = await readRun(this.connection, run, this.alive.signal)
+      if (waiting && !this.alive.signal.aborted && this.following === run)
+        this.apply({ type: "waiting", waiting })
+    } finally {
+      this.quietReading = false
+    }
+  }
+
+  private startQuietCheck() {
+    this.stopQuietCheck()
+    this.statusTimer = window.setInterval(() => void this.readQuietPrompt(), STATUS_CHECK_MS)
+  }
+
+  private stopQuietCheck() {
+    if (this.statusTimer !== undefined) window.clearInterval(this.statusTimer)
+    this.statusTimer = undefined
+  }
+
   private set(patch: Partial<ChatSnapshot>) {
     this.snap = this.snapshotOf(this.snap.thread, patch)
     for (const listener of this.listeners) listener()
@@ -357,6 +397,7 @@ export class ChatDriver {
   /** Lets go of the host: a page that leaves follows nothing. */
   close() {
     this.alive.abort()
+    this.stopQuietCheck()
     if (this.earlier === "reading") this.earlier = "idle"
     for (const timer of this.todoTimers) window.clearTimeout(timer)
     this.todoTimers = []
@@ -806,6 +847,8 @@ export class ChatDriver {
     /** The newest event number received in this follow, so a reopened stream resumes after it. */
     let lastSeq: number | undefined
     this.following = followed
+    this.lastEvent = Date.now()
+    this.startQuietCheck()
     this.set({})
     let reconnects = 0
     for (;;) {
@@ -820,6 +863,7 @@ export class ChatDriver {
           this.connection,
           followed,
           (event) => {
+            this.lastEvent = Date.now()
             if (typeof event.seq === "number") lastSeq = event.seq
             if (ENDINGS.includes(event.event)) ended = true
             this.apply({ type: "run", event, at: Date.now() })
@@ -867,6 +911,7 @@ export class ChatDriver {
             lastSeq = undefined
           }
           if (!same || lastSeq === undefined) this.apply({ type: "attach", run: followed })
+          this.lastEvent = Date.now()
           void this.readWaiting(followed)
           if (reconnects++ < REJOIN_LIMIT) continue
           // A host whose streams keep ending at once hands the run back to the shared poll.
@@ -875,6 +920,7 @@ export class ChatDriver {
       }
       break
     }
+    this.stopQuietCheck()
     if (signal.aborted) return
     this.apply({ type: "ended" })
     // Whatever the stream said, the host's transcript is what the turn was. The chat stays busy until
