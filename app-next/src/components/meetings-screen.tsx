@@ -7,13 +7,19 @@
  */
 import {
   AudioLinesIcon,
+  CalendarDaysIcon,
   CopyIcon,
   DiamondIcon,
   FileTextIcon,
   FlagIcon,
+  FolderIcon,
   MailIcon,
+  MessageCircleIcon,
+  MicIcon,
+  SquareIcon,
   SquareTerminalIcon,
   Trash2Icon,
+  UploadIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -27,7 +33,6 @@ import {
   ChoiceRow,
   PageHead,
   PickList,
-  Recording,
   Thinking,
   TopicBody,
   TranscriptBody,
@@ -35,6 +40,7 @@ import {
 } from "./meeting-pages"
 import {
   AskBox,
+  FootSlot,
   PageSheet,
   PageFrame,
   HomeTitle,
@@ -47,12 +53,12 @@ import {
   HowItWent,
   MeetingCard,
   MomentSection,
-  RecordCard,
   Tally,
   TodoRow,
   WorkCard,
   type Step,
 } from "./meeting-parts"
+import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   AUDIO,
   KIND_ORDER,
@@ -106,6 +112,8 @@ type Sheet =
   | "ask"
   | "transcript"
   | "upload"
+  | "project"
+  | "meeting"
   | "end"
   | "delete"
   | "discard"
@@ -244,6 +252,14 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     return start === "ask" ? { m1: asked } : {}
   })
   const [askText, setAskText] = useState("")
+  const [startText, setStartText] = useState("")
+  const [askPick, setAskPick] = useState(MEETINGS_SEED[0]?.id ?? "")
+  const startChoices = [
+    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const },
+    { id: "upload", label: "Upload", icon: UploadIcon },
+    { id: "ask", label: "Ask", icon: MessageCircleIcon },
+  ]
+  const [startChoice, setStartChoice] = useStartChoice("hermes", "meetings", startChoices)
   const [chip, setChip] = useState<Chip>("all")
   const [discard, setDiscard] = useState<string | null>(null)
   const [toast, setToast] = useState("")
@@ -394,19 +410,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       <HomeTitle title={superAgent ? "Everyone’s meetings" : "Meetings"}>
         <LeadLine parts={lead} />
       </HomeTitle>
-      <RecordCard
-        bot={recBot.name}
-        project={PROJ[recProj]}
-        line={
-          canHear
-            ? `${recBot.name} listens, then writes up decisions, to-dos and open questions`
-            : `${recBot.name} can’t transcribe audio. Upload a transcript instead.`
-        }
-        onRecord={startRec}
-        onUpload={() => setSheet("upload")}
-        onBot={() => setSheet("bots")}
-        onProject={() => setSheet("project")}
-      />
       {workShown.length > 0 && (
         <section aria-label="In progress" className="flex flex-col gap-3">
           <SectionHead
@@ -705,6 +708,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     </div>
   ) : null
 
+  const askTarget = meetings.find((m) => m.id === askPick) ?? meetings[0]
   const foot = x ? (
     <div className={cn("flex flex-col gap-2 pt-2", phone ? "px-3 pb-6" : "px-7 pb-[18px]")}>
       {!said.length && (
@@ -731,21 +735,124 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         }
       />
     </div>
-  ) : undefined
+  ) : (
+    <FootSlot>
+      <StartBox
+        className="px-0"
+        choices={startChoices.map((c) =>
+          c.id === "record" ? { ...c, off: !canHear } : c,
+        )}
+        value={startChoice}
+        onChoice={(id) => {
+          if (rec) return
+          setStartChoice(id)
+          if (id === "record" && !canHear)
+            say(`${recBot.name} can’t transcribe audio. Upload a transcript instead.`)
+        }}
+        note={
+          startChoice === "record" && !canHear
+            ? `${recBot.name} can’t transcribe audio. Upload a transcript instead.`
+            : undefined
+        }
+        text={startText}
+        onText={setStartText}
+        onSend={
+          startChoice === "ask"
+            ? () => {
+                if (!startText.trim() || !askTarget) return
+                setStartText("")
+                setOpen(askTarget.id)
+                setSheet("ask")
+              }
+            : undefined
+        }
+        placeholder={
+          startChoice === "record"
+            ? `${recBot.name} writes it up`
+            : startChoice === "upload"
+              ? "A recording or a transcript"
+              : "Ask about this meeting"
+        }
+        label={
+          startChoice === "record"
+            ? "Record a meeting"
+            : startChoice === "upload"
+              ? "Upload a meeting"
+              : "Ask about this meeting"
+        }
+        target={
+          startChoice === "ask" ? (
+            <StartBox.Target
+              icon={CalendarDaysIcon}
+              name={askTarget?.t ?? "No meeting"}
+              label={`Meeting: ${askTarget?.t ?? "No meeting"}`}
+              onClick={() => setSheet("meeting")}
+            />
+          ) : (
+            <StartBox.Target
+              icon={FolderIcon}
+              name={PROJ[recProj]}
+              label={`Project: ${PROJ[recProj]}`}
+              onClick={() => setSheet("project")}
+            />
+          )
+        }
+        after={(typed) => {
+          if (rec) return null
+          if (startChoice === "record")
+            return (
+              <StartButton
+                tone="destructive"
+                label="Start recording"
+                off={!canHear}
+                onClick={startRec}
+              >
+                <span aria-hidden className="size-2.5 rounded-full bg-background" />
+                Record
+              </StartButton>
+            )
+          if (startChoice === "upload")
+            return (
+              <StartButton tone="foreground" onClick={() => setSheet("upload")}>
+                Choose
+              </StartButton>
+            )
+          return typed ? <StartButton type="submit">Ask</StartButton> : null
+        }}
+      >
+        {rec ? (
+          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-3">
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                rec.paused ? "bg-muted-foreground" : "bg-destructive motion-safe:animate-pulse",
+              )}
+            />
+            <span
+              className="min-w-0 flex-1 text-sm font-medium tabular-nums"
+              aria-live="off"
+            >
+              {rec.paused ? "Paused" : "Recording"} {stamp(rec.sec)}
+            </span>
+            <button
+              type="button"
+              aria-label="Stop recording"
+              onClick={() => setSheet("end")}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              <SquareIcon aria-hidden className="size-3.5 fill-current" />
+              Stop
+            </button>
+          </div>
+        ) : undefined}
+      </StartBox>
+    </FootSlot>
+  )
 
   const tp = x ? x.topics[Math.min(topic, x.topics.length - 1)] : undefined
   const over = (
     <>
-      {rec && (
-        <Recording
-          coin={recBot}
-          project={PROJ[recProj]}
-          sec={rec.sec}
-          paused={rec.paused}
-          onPause={() => setRec({ ...rec, paused: !rec.paused })}
-          onEnd={() => setSheet("end")}
-        />
-      )}
       {sheet === "topic" && x && tp && (
         <PageSheet
           title={tp.t}
@@ -892,6 +999,28 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
               },
             }))}
           />
+        </PageSheet>
+      )}
+      {sheet === "meeting" && (
+        <PageSheet title="Which meeting?" onClose={() => setSheet("")}>
+          {meetings.length ? (
+            <PickList
+              label="Meeting"
+              options={meetings.map((m) => ({
+                k: m.id,
+                t: m.t,
+                on: askTarget?.id === m.id,
+                go: () => {
+                  setAskPick(m.id)
+                  setSheet("")
+                },
+              }))}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Meetings show here once they’re written up.
+            </p>
+          )}
         </PageSheet>
       )}
       {sheet === "menu" && (w ?? x) && (

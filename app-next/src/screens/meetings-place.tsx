@@ -13,15 +13,21 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   AudioLinesIcon,
+  CalendarDaysIcon,
   CopyIcon,
   DiamondIcon,
   FileTextIcon,
   FlagIcon,
+  FolderIcon,
   MailIcon,
+  MessageCircleIcon,
+  MicIcon,
   PauseIcon,
   PlayIcon,
+  SquareIcon,
   SquareTerminalIcon,
   Trash2Icon,
+  UploadIcon,
   type LucideIcon,
 } from "lucide-react"
 import {
@@ -39,7 +45,6 @@ import {
   HowItWent,
   MeetingCard,
   MomentSection,
-  RecordCard,
   Tally,
   TodoRow,
   WorkCard,
@@ -52,7 +57,6 @@ import {
   ChoiceRow,
   PageHead,
   PickList,
-  Recording,
   Thinking,
   TopicBody,
   TranscriptBody,
@@ -64,6 +68,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
+import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -122,7 +127,17 @@ export interface MeetingsPlaceOptions {
 }
 
 type Sheet =
-  "" | "topic" | "ask" | "transcript" | "upload" | "project" | "menu" | "delete" | "end" | "discard"
+  | ""
+  | "topic"
+  | "ask"
+  | "transcript"
+  | "upload"
+  | "project"
+  | "meeting"
+  | "menu"
+  | "delete"
+  | "end"
+  | "discard"
 
 const ASKS: { t: string; icon: LucideIcon }[] = [
   { t: "Write the follow-up", icon: MailIcon },
@@ -191,7 +206,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const [topic, setTopic] = useState(0)
   const [focus, setFocus] = useState(0)
   const [askText, setAskText] = useState("")
+  const [startText, setStartText] = useState("")
+  const [askMeet, setAskMeet] = useState("")
   const [recProj, setRecProj] = useState("")
+  const startChoices = [
+    { id: "record", label: "Record", icon: MicIcon, tone: "red" as const },
+    { id: "upload", label: "Upload", icon: UploadIcon },
+    { id: "ask", label: "Ask", icon: MessageCircleIcon },
+  ]
+  const [startChoice, setStartChoice] = useStartChoice(bot.id, "meetings", startChoices)
   const [chip, setChip] = useState("all")
   const [discard, setDiscard] = useState<string>()
   // To-dos ticked here that the host hasn't confirmed yet, as `meeting:item`.
@@ -204,6 +227,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const shown = (listed ?? []).filter((m) => !mine.has(m.id))
   const full = (m: HostMeeting) => read.details[m.id] ?? m
   const done = shown.filter(isReady).map(full)
+  const askTarget = done.find((m) => m.id === askMeet) ?? done[0]
   const going = shown.filter((m) => !isReady(m))
   const current = open ? (listed ?? []).map(full).find((m) => m.id === open) : undefined
   // A page whose meeting is gone, deleted here or elsewhere, goes back to the home.
@@ -355,6 +379,19 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     setSheet("ask")
     void write(() => askMeeting(host, m.id, t)).then((ok) => {
       if (!ok) setAskText((now) => now || t)
+    })
+  }
+  const startAsk = (m: HostMeeting | undefined, text: string) => {
+    const t = text.trim()
+    if (!host) return
+    if (!t) return tell("Ask something about this meeting")
+    if (!m) return tell("Choose a meeting to ask about")
+    if (isAsking(m)) return tell(`${bot.name} is still answering`)
+    setStartText("")
+    if (open !== m.id) onOpen(m.id)
+    setSheet("ask")
+    void write(() => askMeeting(host, m.id, t)).then((ok) => {
+      if (!ok) setStartText((now) => now || t)
     })
   }
   const copy = (m: HostMeeting) =>
@@ -525,19 +562,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       </HomeTitle>
       {missing ?? (
         <>
-          <RecordCard
-            bot={bot.name}
-            project={projectName(recProj)}
-            line={
-              canHear
-                ? `${bot.name} listens, then writes up decisions, to-dos and open questions`
-                : `${bot.name} can’t transcribe audio. Upload a transcript instead.`
-            }
-            off={!canHear}
-            onRecord={startRec}
-            onUpload={() => setSheet("upload")}
-            onProject={() => setSheet("project")}
-          />
           {workCards.length > 0 && (
             <section aria-label="In progress" className="flex flex-col gap-3">
               <SectionHead
@@ -793,8 +817,119 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     ) : null
 
   const chat = x?.chat ?? []
+  const startBox =
+    host && offered && !missing ? (
+      <StartBox
+        choices={startChoices.map((c) =>
+          c.id === "record" ? { ...c, off: !canHear } : c,
+        )}
+        value={startChoice}
+        onChoice={(id) => {
+          if (recorder.state !== "idle") return
+          setStartChoice(id)
+          if (id === "record" && !canHear)
+            tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`)
+        }}
+        note={
+          startChoice === "record" && !canHear
+            ? `${bot.name} can’t transcribe audio. Upload a transcript instead.`
+            : undefined
+        }
+        text={startText}
+        onText={setStartText}
+        onSend={
+          startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined
+        }
+        placeholder={
+          startChoice === "record"
+            ? `${bot.name} writes it up`
+            : startChoice === "upload"
+              ? "A recording or a transcript"
+              : "Ask about this meeting"
+        }
+        label={
+          startChoice === "record"
+            ? "Record a meeting"
+            : startChoice === "upload"
+              ? "Upload a meeting"
+              : "Ask about this meeting"
+        }
+        target={
+          startChoice === "ask" ? (
+            <StartBox.Target
+              icon={CalendarDaysIcon}
+              name={askTarget?.title ?? "No meeting"}
+              label={`Meeting: ${askTarget?.title ?? "No meeting"}`}
+              onClick={() => setSheet("meeting")}
+            />
+          ) : (
+            <StartBox.Target
+              icon={FolderIcon}
+              name={projectName(recProj)}
+              label={`Project: ${projectName(recProj)}`}
+              onClick={() => setSheet("project")}
+            />
+          )
+        }
+        after={(typed) => {
+          if (recorder.state !== "idle") return null
+          if (startChoice === "record")
+            return (
+              <StartButton
+                tone="destructive"
+                label="Start recording"
+                off={!canHear}
+                onClick={startRec}
+              >
+                <span aria-hidden className="size-2.5 rounded-full bg-background" />
+                Record
+              </StartButton>
+            )
+          if (startChoice === "upload")
+            return (
+              <StartButton tone="foreground" onClick={() => setSheet("upload")}>
+                Choose
+              </StartButton>
+            )
+          return typed ? <StartButton type="submit">Ask</StartButton> : null
+        }}
+      >
+        {recorder.state !== "idle" ? (
+          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-3">
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                recorder.state === "paused"
+                  ? "bg-muted-foreground"
+                  : "bg-destructive motion-safe:animate-pulse",
+              )}
+            />
+            <span
+              className="min-w-0 flex-1 text-sm font-medium tabular-nums"
+              aria-live="off"
+            >
+              {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
+              {stamp(Math.floor(recorder.elapsed / 1000))}
+            </span>
+            <button
+              type="button"
+              aria-label="Stop recording"
+              onClick={() => setSheet("end")}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              <SquareIcon aria-hidden className="size-3.5 fill-current" />
+              Stop
+            </button>
+          </div>
+        ) : undefined}
+      </StartBox>
+    ) : undefined
+
   const dock =
-    x && isReady(x) && x.notes && has(F.ask) ? (
+    !open && startBox ? (
+      startBox
+    ) : x && isReady(x) && x.notes && has(F.ask) ? (
       <div className={cn("flex flex-col gap-2", phone ? "px-4" : "")}>
         {!chat.length && (
           <span className="mx-auto flex max-w-[720px] flex-wrap justify-center gap-2">
@@ -848,16 +983,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const target = discard ? (listed ?? []).find((m) => m.id === discard) : x
   const over = (
     <>
-      {recorder.state !== "idle" && (
-        <Recording
-          coin={bot}
-          project={projectName(recProj)}
-          sec={Math.floor(recorder.elapsed / 1000)}
-          paused={recorder.state === "paused"}
-          onPause={() => (recorder.state === "paused" ? recorder.resume() : recorder.pause())}
-          onEnd={() => setSheet("end")}
-        />
-      )}
       <input
         ref={recordInput}
         type="file"
@@ -1009,6 +1134,29 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 },
               }))}
             />
+          </PageSheet>
+        )}
+        {sheet === "meeting" && (
+          <PageSheet key="meeting" title="Which meeting?" onClose={closeSheet}>
+            {done.length ? (
+              <PickList
+                label="Meeting"
+                options={done.map((m) => ({
+                  k: m.id,
+                  t: m.title,
+                  sub: m.createdAt ? dayWords(m.createdAt, now) : "",
+                  on: askTarget?.id === m.id,
+                  go: () => {
+                    setAskMeet(m.id)
+                    setSheet("")
+                  },
+                }))}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Meetings show here once they’re written up.
+              </p>
+            )}
           </PageSheet>
         )}
         {sheet === "menu" && x && (

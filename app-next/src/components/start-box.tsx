@@ -329,6 +329,7 @@ export function StartButton({
   children,
   tone = "hub",
   disabled,
+  off,
   onClick,
   type = "button",
   label,
@@ -336,6 +337,8 @@ export function StartButton({
   children: ReactNode
   tone?: "hub" | "foreground" | "destructive"
   disabled?: boolean
+  /** Shown faded and presses still tell why, as a recording a host can't transcribe does. */
+  off?: boolean
   onClick?: () => void
   type?: "button" | "submit"
   label?: string
@@ -344,10 +347,12 @@ export function StartButton({
     <button
       type={type}
       aria-label={label}
+      aria-disabled={off || undefined}
       disabled={disabled}
       onClick={onClick}
       className={cn(
         "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap disabled:opacity-50",
+        off && "opacity-50",
         tone === "hub"
           ? "bg-(--hub) text-primary-foreground"
           : tone === "destructive"
