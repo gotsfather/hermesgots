@@ -112,6 +112,12 @@ test("the work list folds done steps, finished pull requests and lists changed f
       )
       await click(fold ?? null)
       assert.equal(fold?.getAttribute("aria-expanded"), "true")
+      const opened = [...document.querySelectorAll('section[aria-label="Pull requests"] li')].map(
+        (li) => li.textContent?.trim() ?? "",
+      )
+      assert.match(opened[1] ?? "", /^#209 Drawer spring/, "the finished rows open under the fold")
+      assert.match(opened[2] ?? "", /^#205 Old merged/)
+      assert.match(opened[3] ?? "", /^#211 Failed checks/, "above the live rows")
       assert.match(text('section[aria-label="Pull requests"]'), /#209 Drawer spring/)
       assert.match(text('section[aria-label="Pull requests"]'), /Closed/)
       assert.match(text('section[aria-label="Pull requests"]'), /Merged/)

@@ -692,17 +692,17 @@ export function WorkList({
               </button>
             </li>
           )}
-          {prList.map((pr) => (
-            <li key={`${pr.repo}#${pr.number}`}>
-              <PrRow pr={pr} onOpen={onOpenPr} />
-            </li>
-          ))}
           {closedOpen &&
             folded.map((pr) => (
               <li key={`${pr.repo}#${pr.number}`}>
                 <PrRow pr={pr} onOpen={onOpenPr} />
               </li>
             ))}
+          {prList.map((pr) => (
+            <li key={`${pr.repo}#${pr.number}`}>
+              <PrRow pr={pr} onOpen={onOpenPr} />
+            </li>
+          ))}
         </WorkGroup>
       )}
 
