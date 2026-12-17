@@ -115,6 +115,11 @@ test("off shows the Bubble card and the four grants, each Allowed or Not yet", a
     assert.equal(switchOf()?.getAttribute("aria-checked"), "false")
     const words = document.body.textContent ?? ""
     assert.match(words, /Android needs 4 permissions/)
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
+      null,
+      "Local Transcription stays hidden until every permission is allowed",
+    )
     const rows = [...document.querySelectorAll(".min-h-12")].map((row) => row.textContent?.trim())
     assert.deepEqual(rows, [
       "MicrophoneAllowed",
@@ -298,6 +303,10 @@ test("turning off keeps each grant Allowed, and the card has no History row", as
       "the off card draws",
     )
     assert.deepEqual(fake.calls, ["disable"])
+    assert.ok(
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
+      "Local Transcription shows while every grant stays Allowed",
+    )
     const allowed = [...document.querySelectorAll(".min-h-12")].map((row) =>
       row.textContent?.includes("Allowed"),
     )

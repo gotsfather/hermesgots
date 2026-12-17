@@ -23,7 +23,7 @@ matter (no device means a phone). The note under it is what the moment shows.
 unlike its line here fails the tests.
 
 - **Off** · `off` · New in the app
-  The Bubble card with the bot's offline coin, its name and switch, the Local Transcription switch, and the four Android grants: Microphone Allowed, Float over apps, Type into apps and Keep running Not yet.
+  The Bubble card with the bot's offline coin, its name and switch, and the four Android grants: Microphone Allowed, Float over apps, Type into apps and Keep running Not yet. Local Transcription stays hidden until every permission is Allowed.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
@@ -50,8 +50,8 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
-- The Local Transcription switch sits under the Bubble header in every state, above the Bot row
-  once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
+- The Local Transcription switch sits under the Bubble header only once every permission is
+  Allowed, above the Bot row once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
   When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
   coin is in the card's header), and changing the bot shows no toast. The line below the rows
   reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”

@@ -77,6 +77,11 @@ export function firstMissing(state: Pick<BubbleState, BubbleGrant>): BubbleGrant
   return BUBBLE_GRANTS.find((grant) => !state[grant]) ?? null
 }
 
+/** Whether every grant is already given; the Local Transcription row shows only then. */
+export function allGranted(state: Pick<BubbleState, BubbleGrant>): boolean {
+  return BUBBLE_GRANTS.every((grant) => state[grant])
+}
+
 /** The one panel the setup shows for `grant`: its step number out of four and its words. */
 export function bubbleStep(grant: BubbleGrant): BubbleStep {
   return {

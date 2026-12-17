@@ -4,6 +4,7 @@ import test from "node:test"
 
 import {
   BUBBLE_GRANTS,
+  allGranted,
   bubbleChecks,
   bubbleStep,
   firstMissing,
@@ -174,6 +175,8 @@ test("turning on skips the grants already allowed and asks the first missing one
     firstMissing({ microphone: true, overlay: true, accessibility: true, battery: true }),
     null,
   )
+  assert.equal(allGranted({ microphone: true, overlay: true, accessibility: true, battery: false }), false)
+  assert.equal(allGranted({ microphone: true, overlay: true, accessibility: true, battery: true }), true)
   const third = bubbleStep("accessibility")
   assert.equal(third.number, 3)
   assert.equal(third.action, "Open")
