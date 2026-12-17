@@ -93,16 +93,10 @@ export function useStartChoice(
   return [active, pick]
 }
 
-function toneWash(tone?: StartTone) {
-  if (!tone || tone === "hub") return "bg-(--hub-soft)"
-  if (tone === "red") return "bg-destructive/12"
-  return tone.soft
-}
-
-function toneText(tone?: StartTone) {
-  if (!tone || tone === "hub") return "text-(--hub-fg)"
-  if (tone === "red") return "text-destructive-ink"
-  return tone.text
+function toneClasses(tone?: StartTone) {
+  if (!tone || tone === "hub") return { wash: "bg-(--hub-soft)", text: "text-(--hub-fg)" }
+  if (tone === "red") return { wash: "bg-destructive/12", text: "text-destructive-ink" }
+  return { wash: tone.soft, text: tone.text }
 }
 
 export interface StartBoxProps {
@@ -273,6 +267,7 @@ function StartBoxBase({
               const on = c.id === value
               const Icon = c.icon
               const hidden = open && !on
+              const tone = toneClasses(c.tone)
               return (
                 <span
                   key={c.id}
@@ -301,14 +296,14 @@ function StartBoxBase({
                     <span
                       className={cn(
                         "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? toneText(c.tone) : "ring-1 ring-border text-muted-foreground",
+                        on ? tone.text : "ring-1 ring-border text-muted-foreground",
                         c.off && "opacity-50",
                       )}
                     >
                       {on && (
                         <span
                           aria-hidden
-                          className={cn("absolute inset-0 rounded-full", toneWash(c.tone))}
+                          className={cn("absolute inset-0 rounded-full", tone.wash)}
                         />
                       )}
                       <Icon aria-hidden className="relative size-[15px]" />
