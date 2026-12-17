@@ -4,28 +4,24 @@
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
  * What it can use opens its Gots pages (Skills, Tools, Browser and Providers), and Advanced settings
- * opens the Gots ntfy page and the host's own Hermes settings pages; each opens over the profile at
- * its own address. The Delegation page leads with
+ * opens its own page listing the Gots ntfy page and the host's own Hermes settings pages; each opens
+ * over the profile at its own address. The Delegation page leads with
  * the model its subagents run on.
  */
 import {
   AudioLinesIcon,
-  BellRingIcon,
   BellOffIcon,
   BrainIcon,
   CpuIcon,
   GlobeIcon,
   HeartIcon,
   LifeBuoyIcon,
-  LockIcon,
   NetworkIcon,
   PencilIcon,
   PlusIcon,
   SlidersHorizontalIcon,
-  TerminalIcon,
   Trash2Icon,
   UserIcon,
-  Volume2Icon,
   type LucideIcon,
   KeyRoundIcon,
   SparklesIcon,
@@ -47,7 +43,12 @@ import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
-import { BrowserTab, ProfileFrame, Upcoming } from "@/components/profile-pages"
+import {
+  AdvancedSettingsList,
+  BrowserTab,
+  ProfileFrame,
+  Upcoming,
+} from "@/components/profile-pages"
 import {
   FileTiles,
   NOT_SET,
@@ -64,15 +65,10 @@ import { renameBot } from "@/lib/bots"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
-import {
-  CONFIG_TAB_IDS,
-  CONFIG_TABS,
-  readConfig,
-  writeConfig,
-  type ConfigTab,
-} from "@/lib/host-config"
+import { CONFIG_TAB_IDS, CONFIG_TABS, readConfig, writeConfig } from "@/lib/host-config"
 import {
   NTFY_FEATURE,
+  subpageBack,
   subpageOffered,
   subpageTitle,
   type ProfileSubpage,
@@ -118,17 +114,6 @@ const CHOOSER_TITLES = {
   subagent: "Subagent model",
 } as const
 
-/** Each Hermes settings page's icon in Advanced settings. */
-const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
-  general: SlidersHorizontalIcon,
-  terminal: TerminalIcon,
-  delegation: NetworkIcon,
-  browser: GlobeIcon,
-  tts: Volume2Icon,
-  stt: AudioLinesIcon,
-  vault: LockIcon,
-}
-
 /** The three files, as the profile names them and in its order. */
 const FILES: { id: ProfileFileId; title: string; icon: LucideIcon }[] = [
   { id: "soul", title: "Soul", icon: HeartIcon },
@@ -144,7 +129,6 @@ type Sheet =
   | { kind: "fallback" }
   | { kind: "subagent" }
   | { kind: "delete" }
-  | { kind: "advanced" }
 
 export interface ProfilePlaceOptions {
   /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
@@ -155,7 +139,7 @@ export interface ProfilePlaceOptions {
   /** The host's cron jobs as Threads last read them; undefined until the first answer. */
   jobs: unknown[] | undefined
   onTab: (tab: ProfileTab) => void
-  /** The page open over the profile: Skills, or a Hermes settings page from Advanced settings. */
+  /** The page open over the profile: Advanced settings, Skills, or a Hermes settings page from it. */
   settings?: ProfileSubpage
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
@@ -359,10 +343,11 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
   const page = settings && host && subpageOffered(settings, has) ? settings : undefined
+  const parent = page ? subpageBack(page) : undefined
   const body = page ? (
     <ProfileFrame
       name={name}
-      back="Profile"
+      back={parent ? subpageTitle(parent) : "Profile"}
       title={subpageTitle(page)}
       onBack={() => onSettings(undefined)}
     >
@@ -382,6 +367,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         />
       ) : page === "ntfy" ? (
         profile && <NtfyPage key={bot.id} name={name} profile={profile} />
+      ) : page === "advanced" ? (
+        <AdvancedSettingsList ntfy={ntfy} pages={pages} onOpen={onSettings} />
       ) : (
         <HostSettings
           key={`${bot.id}:${page}`}
@@ -554,7 +541,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <SettingsRow
                   icon={SlidersHorizontalIcon}
                   title="Advanced settings"
-                  onClick={() => setSheet({ kind: "advanced" })}
+                  onClick={() => onSettings("advanced")}
                 />
               )}
               {deleting && (
@@ -697,40 +684,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onRefresh={models.refresh}
               onClose={close}
             />
-          </BottomSheet>
-        )}
-      </Presence>
-      <Presence>
-        {sheet?.kind === "advanced" && (
-          <BottomSheet label="Advanced settings" onClose={close}>
-            <p className="px-2 pb-1 font-semibold">Advanced settings</p>
-            {ntfy && (
-              <>
-                <p className="px-2 text-sm text-muted-foreground">Gots</p>
-                <SheetRow
-                  icon={BellRingIcon}
-                  title="ntfy"
-                  sub="Where it publishes for phones on ntfy"
-                  onClick={() => {
-                    close()
-                    onSettings("ntfy")
-                  }}
-                />
-              </>
-            )}
-            {pages.length > 0 && <p className="px-2 text-sm text-muted-foreground">Hermes</p>}
-            {pages.map((one) => (
-              <SheetRow
-                key={one}
-                icon={PAGE_ICONS[one]}
-                title={CONFIG_TABS[one].title}
-                sub={CONFIG_TABS[one].sub}
-                onClick={() => {
-                  close()
-                  onSettings(one)
-                }}
-              />
-            ))}
           </BottomSheet>
         )}
       </Presence>

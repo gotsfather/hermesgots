@@ -70,7 +70,7 @@ import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
-import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
+import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
@@ -240,8 +240,6 @@ function BotHubFor({
   const pointerDown = useRef(false)
   /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
   const overChat = useRef(false)
-  /** Whether the settings page on screen was stepped onto from the profile, so leaving it steps back. */
-  const settingsPushed = useRef(false)
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
   const goBack = () =>
@@ -460,11 +458,6 @@ function BotHubFor({
     },
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
-  // Off a settings page by any way, the phone's back included, nothing is left to step back from.
-  const onSettingsPage = page === "profile" && subpageAt(thread) !== undefined
-  useEffect(() => {
-    if (!onSettingsPage) settingsPushed.current = false
-  }, [onSettingsPage])
   const profilePage = useProfilePlace(bot, bots, {
     onScreen: page === "profile",
     tab: profileTab,
@@ -476,22 +469,25 @@ function BotHubFor({
         next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
         { replace: true },
       ),
-    // A settings page is a page under the profile, and Back from it is the profile: opening one
-    // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
+    // A settings page is a page under the profile, and its Back names the page it steps to: the
+    // profile or Advanced settings. The entry keeps whether the app pushed it, so a deep link steps
+    // to the parent in place of leaving the app, and the browser's own back leaves no stale step.
     settings: page === "profile" ? subpageAt(thread) : undefined,
     onSettings: (next) => {
+      const current = page === "profile" ? subpageAt(thread) : undefined
       if (next) {
-        const over = page === "profile" && !subpageAt(thread)
-        settingsPushed.current = over || settingsPushed.current
         void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
-          replace: !over,
+          state: { profileStep: true },
         })
         return
       }
-      if (settingsPushed.current) {
-        settingsPushed.current = false
-        void navigate(-1)
-      } else void navigate(botPath(bot.id, "profile"), { replace: true })
+      const parent = current ? subpageBack(current) : undefined
+      const to = parent
+        ? `${botPath(bot.id, "profile")}/${subpageSegment(parent)}`
+        : botPath(bot.id, "profile")
+      const stepped = Boolean((location.state as { profileStep?: boolean } | null)?.profileStep)
+      if (stepped) void navigate(-1)
+      else void navigate(to, { replace: true })
     },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
