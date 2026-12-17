@@ -47,7 +47,7 @@ export function StartTarget({
       type="button"
       aria-label={label ?? name}
       onClick={onClick}
-      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border hover:bg-accent"
+      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border ring-inset hover:bg-accent"
     >
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate">{name}</span>
@@ -93,10 +93,10 @@ export function useStartChoice(
   return [active, pick]
 }
 
-function toneClass(tone?: StartTone) {
-  if (!tone || tone === "hub") return "bg-(--hub-soft) text-(--hub-fg)"
-  if (tone === "red") return "bg-destructive/12 text-destructive-ink"
-  return `${tone.soft} ${tone.text}`
+function toneClasses(tone?: StartTone) {
+  if (!tone || tone === "hub") return { wash: "bg-(--hub-soft)", text: "text-(--hub-fg)" }
+  if (tone === "red") return { wash: "bg-destructive/12", text: "text-destructive-ink" }
+  return { wash: tone.soft, text: tone.text }
 }
 
 export interface StartBoxProps {
@@ -267,6 +267,7 @@ function StartBoxBase({
               const on = c.id === value
               const Icon = c.icon
               const hidden = open && !on
+              const tone = toneClasses(c.tone)
               return (
                 <span
                   key={c.id}
@@ -294,13 +295,19 @@ function StartBoxBase({
                   >
                     <span
                       className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? toneClass(c.tone) : "bg-background ring-1 ring-border text-muted-foreground",
+                        "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                        on ? tone.text : "ring-1 ring-border ring-inset text-muted-foreground",
                         c.off && "opacity-50",
                       )}
                     >
-                      <Icon aria-hidden className="size-[15px]" />
-                      {c.label}
+                      {on && (
+                        <span
+                          aria-hidden
+                          className={cn("absolute inset-0 rounded-full", tone.wash)}
+                        />
+                      )}
+                      <Icon aria-hidden className="relative size-[15px]" />
+                      <span className="relative">{c.label}</span>
                     </span>
                   </button>
                 </span>

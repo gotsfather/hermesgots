@@ -76,6 +76,22 @@ test("one choice draws no row, two choices draw the row", async () => {
   })
 })
 
+test("both chips keep an opaque surface under a picked tint", async () => {
+  await mount(<Demo />, async () => {
+    const chip = (i: number) => radios()[i].firstElementChild as HTMLElement
+    const tint = (i: number) => chip(i).querySelector("span[aria-hidden]")
+    assert.ok(chip(0).classList.contains("bg-background"), "the picked chip has an opaque surface")
+    assert.match(tint(0)?.className ?? "", /bg-\(--hub-soft\)/, "the hub tint sits over that surface")
+    assert.ok(chip(1).classList.contains("bg-background"), "the other chip has an opaque surface")
+
+    await click(radios()[1])
+    assert.ok(chip(1).classList.contains("bg-background"), "the picked chip has an opaque surface")
+    assert.match(tint(1)?.className ?? "", /bg-destructive\/12/, "the red tint sits over that surface")
+    assert.ok(chip(0).classList.contains("bg-background"), "the other chip has an opaque surface")
+    assert.equal(tint(0), null, "the unpicked chip carries no tint layer")
+  })
+})
+
 test("a press picks a choice and arrow keys move and pick", async () => {
   await mount(<Demo />, async () => {
     await click(radios()[1])
@@ -168,6 +184,27 @@ test("files and a target chip sit in the row, and the file's remove presses", as
       assert.equal(target.parentElement?.getAttribute("aria-hidden"), null, "the target shows")
       await click(find('button[aria-label="Remove notes.txt"]'))
       assert.equal(removed, 1)
+    },
+  )
+})
+
+test("the target chip and an unpicked chip draw their border inside the clipped row", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]}>
+      <StartBox
+        choices={TARGETED}
+        value="compare"
+        targetAlways
+        text=""
+        placeholder="Say"
+        target={<StartBox.Target icon={FolderIcon} name="Gots" label="Project: Gots" />}
+      />
+    </HubScope>,
+    async () => {
+      const target = find('button[aria-label="Project: Gots"]') as HTMLElement
+      assert.ok(target.classList.contains("ring-inset"), "the project chip keeps its whole border")
+      const other = radios()[0].firstElementChild as HTMLElement
+      assert.ok(other.classList.contains("ring-inset"), "the unpicked chip keeps its whole border")
     },
   )
 })
