@@ -78,10 +78,10 @@ export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
   return response.json().catch(() => ({}))
 }
 
-/** The Hermes profile a bot is: the registry's name for it, else the one its address carries. */
+/** The Hermes profile a bot is: the one its record names, else the one its address carries. */
 export function profileSlugOf(bot: { baseUrl: string; hermesProfile?: string }): string {
-  const fromRegistry = typeof bot.hermesProfile === "string" ? bot.hermesProfile.trim() : ""
-  if (fromRegistry) return fromRegistry
+  const held = typeof bot.hermesProfile === "string" ? bot.hermesProfile.trim() : ""
+  if (held) return held
   return multiplexedProfile(bot.baseUrl) ?? "default"
 }
 
@@ -123,7 +123,7 @@ export async function renameHostProfile(
 
 export interface HostProfileCreated {
   name: string
-  /** The host is linked, so the new bot is already in the registry. */
+  /** Whether the host linked the new profile for Gots. */
   linked?: boolean
   base_url?: string | null
   api_key?: string | null

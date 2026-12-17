@@ -1,4 +1,3 @@
-/** Setup's coins, board switch, link codes and sheets, as the PR 215 review found them. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"
@@ -7,7 +6,6 @@ import { BotCoin } from "@/components/bot-coin"
 import { BottomSheet } from "@/components/sheets"
 import { boardNeedsSend, useCommunity } from "@/lib/community"
 import { READY_FACES } from "@/lib/face"
-import { linkCodes } from "@/lib/link-codes"
 import { click, find, mount, settle } from "./component-kit"
 
 test("a still coin carries bc-still as a class of its own", async () => {
@@ -46,20 +44,6 @@ test("with nothing cached the standing starts unread, and nothing is asked until
   } finally {
     globalThis.fetch = realFetch
   }
-})
-
-test("a link code is never handed to another account", async () => {
-  let made = 0
-  const codes = linkCodes(async () => ({
-    code: `mk_${++made}`,
-    expiresAt: Date.now() + 30 * 60_000,
-  }))
-  const ada = await codes.mint("ada")
-  assert.equal(codes.held("ada")?.code, ada.code)
-  assert.equal(codes.held("bob"), undefined)
-  const bob = await codes.mint("bob")
-  assert.notEqual(bob.code, ada.code)
-  assert.equal(made, 2)
 })
 
 test("an open sheet makes the screen behind it inert and gives focus back when it closes", async () => {

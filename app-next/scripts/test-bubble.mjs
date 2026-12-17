@@ -4,6 +4,7 @@ import test from "node:test"
 
 import {
   BUBBLE_GRANTS,
+  allGranted,
   bubbleChecks,
   bubbleStep,
   firstMissing,
@@ -134,41 +135,67 @@ test("only a downloaded model is shown as chosen and can be chosen", () => {
   assert.equal(chosenModelId({ ...ready, selected: "full" }), null)
 })
 
-test("the three grants are listed in the design's order, each Allowed or Not yet", () => {
-  assert.deepEqual([...BUBBLE_GRANTS], ["microphone", "overlay", "accessibility"])
-  const checks = bubbleChecks({ microphone: true, overlay: false, accessibility: false })
+test("the four grants are listed in the design's order, each Allowed or Not yet", () => {
+  assert.deepEqual([...BUBBLE_GRANTS], ["microphone", "overlay", "accessibility", "battery"])
+  const checks = bubbleChecks({
+    microphone: true,
+    overlay: false,
+    accessibility: false,
+    battery: false,
+  })
   assert.deepEqual(
     checks.map((one) => [one.title, one.state]),
     [
       ["Microphone", "Allowed"],
       ["Float over apps", "Not yet"],
       ["Type into apps", "Not yet"],
+      ["Keep running", "Not yet"],
     ],
   )
 })
 
 test("turning on skips the grants already allowed and asks the first missing one", () => {
   assert.equal(
-    firstMissing({ microphone: false, overlay: false, accessibility: false }),
+    firstMissing({ microphone: false, overlay: false, accessibility: false, battery: false }),
     "microphone",
   )
-  assert.equal(firstMissing({ microphone: true, overlay: false, accessibility: false }), "overlay")
   assert.equal(
-    firstMissing({ microphone: true, overlay: true, accessibility: false }),
+    firstMissing({ microphone: true, overlay: false, accessibility: false, battery: false }),
+    "overlay",
+  )
+  assert.equal(
+    firstMissing({ microphone: true, overlay: true, accessibility: false, battery: false }),
     "accessibility",
   )
-  assert.equal(firstMissing({ microphone: true, overlay: true, accessibility: true }), null)
+  assert.equal(
+    firstMissing({ microphone: true, overlay: true, accessibility: true, battery: false }),
+    "battery",
+  )
+  assert.equal(
+    firstMissing({ microphone: true, overlay: true, accessibility: true, battery: true }),
+    null,
+  )
+  assert.equal(allGranted({ microphone: true, overlay: true, accessibility: true, battery: false }), false)
+  assert.equal(allGranted({ microphone: true, overlay: true, accessibility: true, battery: true }), true)
   const third = bubbleStep("accessibility")
   assert.equal(third.number, 3)
   assert.equal(third.action, "Open")
   assert.match(third.why, /Accessibility/)
+  const fourth = bubbleStep("battery")
+  assert.equal(fourth.number, 4)
+  assert.equal(fourth.action, "Allow")
+  assert.equal(fourth.title, "Keep the Bubble running")
   assert.deepEqual(
     stepDots("accessibility").map((d) => d.filled),
-    [true, true, true],
+    [true, true, true, false],
+  )
+  assert.deepEqual(
+    stepDots("battery").map((d) => d.filled),
+    [true, true, true, true],
   )
   assert.deepEqual(
     stepDots("overlay").map((d) => d.filled),
-    [true, true, false],
+    [true, true, false, false],
   )
 })
 

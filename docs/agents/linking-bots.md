@@ -5,18 +5,98 @@ How a bot is installed, linked and brought online.
 Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
 `AGENTS.md` is where a run starts; this file is read when its map names it.
 
-Bots register themselves instead of being typed in (design: https://claude.ai/code/artifact/2ecc0ba3-e01e-4604-a8d5-bdacd8285650). The app shows a link code; on the host, `hermes gots link <code> --site <app>` (or the Hermes dashboard's Gots tab) claims it and publishes the profile's sealed record; every device turns the record into a bot.
+A host links itself instead of a code being typed in. On the host's default profile,
+`hermes gots link` configures the profile's `.env`, saves the host's address and prints a
+`gots://link?url=…&key=…` deep link and terminal QR code; the phone camera opens the app and links
+that host. The first host a device links becomes its sync server, and every later host joins the
+same sync group as a bot host. The old `<code> --site <url>` link and registry remain only for the
+deprecated `app/`.
 
-**Where it starts:** setup's last step on a device that holds no bot, and after that Settings' hosts group → *Link a host* or the Chat list's `…` → *Link a host*, which open the same sheet (ADR 0246, ADR 0248). The sheet shows the commands and one row a host this device is linked to — its name, how many of its bots stand here, and whether it answers through them (ADR 0251). Settings lists every host with its bots: a host's page switches each bot on or off and opens its profile, its `…` asks the host for its check-in pass at once where it is linked (`POST link/sync`) and holds **Delete host** under it, which unlinks the host and takes its bots off this device while their profiles and chats stay on the server (ADR 0258).
+**Where it starts:** setup's link step on a device that holds nothing yet
+(`app-next/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
+`setupDone`), the Hosts page's **Link a host** row
+(`app-next/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
+no linked host or through its **Link another host** button
+(`app-next/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival. The link step shows
+`hermes gots link` and the inline **Host address** and **API key** fields (`LinkHostForm` in
+`app-next/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
+sheet stands in front of them. A `gots://link` arrival is handled in `app-next/src/App.tsx` beside
+the canvas link, and Android's manifest declares the `gots`/`link` intent filter. Settings has a
+**Hosts** page listing every linked host and its bots, marking the host that matches the stored sync
+server with a **Sync server** badge, and holding **Forget this device**.
 
-**A link is the host's, not a profile's (ADR 0246).** The profile that claims the code publishes itself, then every profile home Hermes says the host serves gets the same host token, its own address (the host's own for `default`, `/p/<name>` for a named one), an `API_SERVER_KEY` of its own where it has none, and its own sealed record — so one press grows one bot per profile. A profile already holding a token is left alone, since it is linked somewhere by the user's own hand; one the user unlinked stays unlinked, and one the account removed is linked again only into that account. A profile added to the host later is adopted by the gateway's check-in loop, which visits every home `served_homes` names, with no second `hermes gots link`; `hermes gots unlink` clears every home holding that host's token. Nothing is spread from a profile reached at an address of its own, and a sibling never reads the launch profile's environment for its key. Keys written into another profile's `.env` are read when a gateway starts, so a link says *restart the gateway*.
+**The host command.** `hermes gots link` runs `_cmd_link_host` in `plugin/link.py` and refuses a
+named profile with `Only the default profile links to Gots.` (exit 2), leaving it untouched.
 
-- **The inbox.** The vault carries `inbox: { keyId, publicKey, privateKey }` (`vault.ts`): a P-256 key whose private half is sealed with the data key for `gots:<userId>:inbox`. `setUpSync` makes it, and `ensureInbox` (every sync) adds one to an older vault and keeps this device's non-extractable copy in `db.vault` (`id: "inbox"`). `keyId` is the hex of the first 8 bytes of the public key's SHA-256. **The plugin never gets the recovery code or the data key.**
-- **Link codes** are minted by the app: `mk_<codeId>-<secret>-<fingerprint>`, Crockford base32 of 5, 10 and 8 random/derived bytes (8, 16 and 13 characters); the fingerprint is the same 8 bytes as `keyId`. The app posts only `codeId` and the secret's SHA-256 hex (`POST ?route=codes`), so the registry can't forge a code or swap the key: the plugin checks the public key it's handed against the fingerprint. A code lasts 30 minutes and 20 claims; 10 wrong secrets burn it.
-- **The registry** (`/.netlify/functions/registry?route=…`, Blobs store `gots-registry`) reads the inbox from the account's `vault` document in `gots-sync`. Hosts send `Authorization: Bearer mh_…` (stored only as a SHA-256 under `tokens/`): `POST claim` (no auth; `{ codeId, secret }` → `{ userId, hostId, token, inbox, origins }`), `GET inbox`, `PUT bots&id=` (`{ keyId, sealed }`), `DELETE bots&id=`, `POST seen` (`{ bots, pluginVersion }` → each bot's `enabled`, or null to publish again, and the current `keyId`; it answers and writes nothing, since what it tells a host is read off the bot records it already holds) and `DELETE host`. The app (Identity): `POST codes`, `GET bots` (each bot's own record), `PATCH bots&id=` (`{ enabled?, adopts? }`) and `DELETE hosts&id=`. `enabled` and `adopts` belong to the app; a host's publish keeps them.
-- **A bot record** is `{ name, profile, baseUrl, apiKey, pluginVersion }`, sealed to the inbox (`openFromInbox`): an ephemeral P-256 key, ECDH, HKDF-SHA256 with the ephemeral point as salt and `gots-inbox-v1` as info, AES-256-GCM, associated data `gots:<userId>:bot:<botId>`. `botId` is the first 16 hex of SHA-256 of `<hostId>:<profile>`.
-- **Records become bots** (`syncRegistry` in `registry.ts`, on every sync with an unlocked vault and every 3s while a link screen is open). A bot's id is its `botId`, or the `adopts` id when it took over a bot added by hand with the same server and key (the app sets `adopts` the first time it sees the record, so its chats stay with it on every device). `baseUrl` (plus `/v1`), `apiKey` and `hostId` come from the record; name, character and default model stay the user's and sync through `bots`. A record's `profile` becomes the bot's `hermesProfile`, local only like `disabled` and `seenAt` — a room's members are Hermes profiles, so the picker seats a bot by that name, and a bot added by hand has none until its host registers it. `disabled` and `seenAt` are this device's own: `disabled` a local copy of the registry's `enabled`, and `seenAt` written by the chat-list pass that heard the host and never pushed (see **Online**). A failed read changes nothing; a bot whose record is gone is deleted (the last one is replaced by a fresh seed). Records sealed to another inbox key are skipped until the host re-seals.
-- **Online** is the answer this device's last chat-list pass got from the bot's host (`presence` in `src/lib/presence.ts`): the plugin that answered is online, one that didn't is away, and until a pass lands the time this device last heard the host (`seenAt`, written by that pass at most once a minute) decides against a 25-minute window. **Nothing on the server records a check-in.** The plugin still checks in — at gateway start, every 10 minutes and right after linking — and `POST seen` still answers it, but the registry stores nothing for it. **Reachable** is `/health` answering from this device (`useReachable`).
-- **Disable** (the bot's switch on its host's page; a `keepalive` registry `PATCH`, so it lands with the app closed) only hides a bot in the app and stops every live check for it (decided): it leaves the bot picker, Recents, Code, Routines, Waiting for input and chat sync, and context, todos and PRs aren't read. The host, its routines and its heartbeat carry on.
-- **Remove** revokes the bot's host (`DELETE hosts`), which takes every bot that host linked; the host sees a 401 on its next check-in and stops. Its chats stay on the plugin.
-- **Bots added by hand** before linking keep working and stay editable (address and key); new ones can't be added. A bot without an API key can't send.
+- It asks for the address the phone reaches this Hermes host at (`--url` sets it without asking;
+  the default is the saved URL, else Hermes's dashboard public URL, else
+  `http://<hostname>:<API_SERVER_PORT>`), validates it as an http(s) address and saves it in
+  `$HERMES_HOME/plugin-data/gots/link.json` (0600).
+- Through `plugin/host_env.py` it writes the missing `.env` lines: `API_SERVER_ENABLED=true`, a
+  64-character `API_SERVER_KEY` (`openssl rand -hex 32`) when none is held, and
+  `API_SERVER_CORS_ORIGINS` with `https://app.hermesgots.dev` and `https://localhost` plus every
+  repeatable `--origin` value; `--yes` accepts the defaults. It turns `platforms.gots.enabled` on
+  in the profile's `config.yaml`, then prints the gateway restart hint and warns about a plain
+  `http://` address outside loopback.
+- It prints the `gots://link?url=…&key=…` deep link and a terminal QR code through the `qrcode`
+  module, or `Address:` and `Key:` lines when `qrcode` is absent. The deep link carries the host's
+  API key, so the QR code is a credential like a password. The no-code path never calls the
+  registry.
+
+**What the app does with a link.** `linkHost` (`app-next/src/lib/link-host.ts`) normalizes the
+address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and
+`parseHostLink` reads `gots://link?url=…&key=…`; `hostBotId` gives a host the stable id
+`host:<address>`. It calls `GET /info` with the host's Bearer key and refuses a host whose profile
+is not `default` (`not_default_profile`) or that does not advertise `sync_host`
+(`not_sync_host`).
+
+- **The first link makes the host this device's sync server.** With no sync server stored locally,
+  it calls `GET /sync/group` then `POST /sync/group`, stores `{ url, key, group }` as
+  `gots-next:sync-server` (`readSyncServer`/`writeSyncServer`), and adds one bot row built from
+  `/info`: `baseUrl` `<address>/v1`, `apiKey`, name from `display_name` or `Hermes`, `hostId`,
+  `hermesProfile: "default"`, model `hermes-agent` and character `bubble`.
+- **Later links join the store's group as a bot host.** `GET /sync/group` returns another group:
+  `linkHost` refuses it with 409 `another_group` and `syncServer`, adds no bot and sends no join.
+  The same group adds the bot without joining again. No group calls `POST /sync/group/join` with
+  `{ group, syncServer, address }`; a member record is saved on that host and it calls the sync
+  server's member route best effort. A 409 from the join carries its sync server and again adds no
+  bot. The group contract and its routes are summarised in `docs/agents/sync.md`; the
+  `plugin/sync.py` docstring is canonical.
+- **The link is saved and synced in one flow.** `link-host-runtime.ts` gives `linkHostFromLink`
+  (QR) and `linkHostFromEntry` (typed address and key) the same path: it saves the bot row in
+  `db.profiles` and starts `syncNow()`. On a new device, linking the sync server pulls the `bots`
+  document and restores every linked host from its rows.
+
+**A new bot is made on a linked host, not linked by hand.** New bot
+(`app-next/src/screens/new-bot-sheet.tsx`) picks a linked host and creates a profile through the
+plugin's `POST /api/plugins/gots/profiles` where the host advertises `profiles_create`. The plugin
+answers the new profile's `base_url` and `api_key` — for a host linked by `hermes gots link`, at
+`<host>/p/<name>` — and the app saves its bot row locally (clearing any old `bot:<id>` tombstone)
+and runs `syncNow`, so the new bot appears in the `bots` document and the sheet closes on it. With
+no linked host — or for another computer — the sheet shows the link commands. Bots added by hand
+(address and key) remain only in the deprecated app.
+
+**Unlink a host, or forget this device.** Deleting a bot from its profile page takes the link when
+it is the host's linked bot (the app's `unlink` path, `deleteHostBots` in `app-next/src/lib/db.ts`):
+it removes every local bot that host linked and leaves a `bot:<id>` tombstone for the `bots`
+document, while its profiles and chats stay on the host. Where the host advertises
+`profiles_delete` and the bot is a named profile, deleting it removes that profile and its data on
+the Host instead (`deleteHostProfile`); a bot with no host removes its local row and leaves the
+same tombstone, and its sessions stay on the server. **Forget this device** in Settings
+(`forgetDevice` in `app-next/src/lib/sync.ts`) clears every local store and the sync server record,
+and leaves the host's documents alone. A host whose bots are all gone can be linked back; adding the
+sync host back recovers every linked host from the `bots` document.
+
+**The deprecated app's registry path (legacy only).** `hermes gots link <code> --site <url>` (and
+`hermes -p <name> gots link …`) still runs `_cmd_link_legacy`: it claims a link code
+`MK_<codeId>-<secret>-<fingerprint>` through `/.netlify/functions/registry?route=claim`, checks the
+account key's fingerprint against the code, and keeps a host token, site, account id and inbox key in
+`link.json`. It seals each bot record (`{ name, profile, baseUrl, apiKey, pluginVersion }`) to the
+account's inbox key with an ephemeral P-256 key, ECDH, HKDF-SHA256 (`gots-inbox-v1`) and AES-GCM
+(associated data `gots:<userId>:bot:<botId>`), publishes it to the registry and checks in at gateway
+start and every 10 minutes. The gateway adopts every profile home the host serves with its own
+address (`/p/<name>` for a named profile) and key (ADR 0246); `hermes gots status` checks in once
+and `hermes gots unlink` clears that link across the homes that hold its token. The registry's
+identity, vault, link codes and sealed bot records live in the Netlify functions kept for this
+deprecated app, legacy migration and deferred features; the new app's steady-state sync never calls
+them. The Hermes dashboard's Gots page is gone.

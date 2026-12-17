@@ -63,7 +63,14 @@ import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { cronJobsOf } from "@/lib/cron-jobs"
-import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
+import {
+  db,
+  deleteHostBots,
+  deleteProfile,
+  updateProfile,
+  type ModelChoice,
+  type Profile,
+} from "@/lib/db"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, readConfig, writeConfig } from "@/lib/host-config"
 import {
@@ -100,7 +107,7 @@ import {
 } from "@/lib/profile-host"
 import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
-import { removeHost } from "@/lib/registry"
+import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useHostRead } from "@/screens/host-reads"
@@ -332,8 +339,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       if (deleting.kind === "host") await deleteHostProfile(host, profileSlugOf(profile))
       // The hub moves first, so it never shows a bot that's gone.
       await onLeave(next)
-      if (deleting.kind === "unlink") await removeHost(profile.hostId!)
+      if (deleting.kind === "unlink") await deleteHostBots(profile.hostId!)
       else await deleteProfile(profile.id)
+      if (deleting.kind === "unlink") void syncNow()
       tell(`Deleted ${name}`)
     } catch (error) {
       tell.error(words(error, "Couldn’t delete it."))

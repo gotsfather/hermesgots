@@ -39,6 +39,12 @@ async function openRoster(face: Element | null) {
   await settle()
 }
 
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+
 const profile = (id: string, name: string, createdAt: number): Profile => ({
   id,
   name,
@@ -211,15 +217,43 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
   await db.profiles.bulkPut([
     keyed(profile("p1", "Hermes", 1)),
     keyed({ ...profile("p2", "Scout", 2), baseUrl: "https://p1.invalid/p/scout/v1" }),
-    keyed(profile("p3", "Ada", 3)),
+    keyed({ ...profile("p3", "Ada", 3), hostId: "host-3" }),
   ])
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://p3.invalid", key: "k", group: "group-1" }),
+  )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
   const asked: { url: string; body: unknown }[] = []
+  const docs = new Map<string, { etag: string; data: Record<string, unknown> }>()
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (init?.method === "POST" && url.endsWith("/api/plugins/gots/profiles")) {
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/api/plugins/gots/profiles")) {
       asked.push({ url, body: JSON.parse(String(init.body)) })
-      return new Response(JSON.stringify({ name: "researcher", linked: true }))
+      return new Response(
+        JSON.stringify({
+          name: "researcher",
+          linked: true,
+          base_url: "https://p3.invalid/p/researcher",
+          api_key: "new-key",
+        }),
+      )
+    }
+    if (url.includes("/sync/docs/")) {
+      const doc = decodeURIComponent(url.split("/sync/docs/")[1])
+      if (method === "GET") {
+        const held = docs.get(doc)
+        return held ? json(held) : new Response(null, { status: 404 })
+      }
+      if (method === "POST" || method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"))
+        const etag = `e${docs.size + 1}`
+        docs.set(doc, { etag, data: body.data })
+        return json({ etag })
+      }
+      if (method === "DELETE") return new Response(null, { status: 204 })
     }
     return new Promise(() => undefined)
   }) as typeof fetch
@@ -251,11 +285,32 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
       assert.deepEqual(asked, [
         { url: "https://p3.invalid/api/plugins/gots/profiles", body: { name: "researcher" } },
       ])
+      for (
+        let tries = 0;
+        tries < 100 && !(await db.profiles.get("host:https://p3.invalid/p/researcher"));
+        tries += 1
+      ) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        })
+      }
+      assert.equal(find('[role="alert"]'), null, "no error alert is shown")
+      const saved = await db.profiles.get("host:https://p3.invalid/p/researcher")
+      assert.ok(saved, "the new bot row is saved locally")
+      assert.equal(saved.baseUrl, "https://p3.invalid/p/researcher/v1")
+      assert.equal(saved.apiKey, "new-key")
+      assert.equal(saved.name, "researcher")
+      assert.equal(saved.hermesProfile, "researcher")
+      assert.equal(saved.hostId, "host-3")
+      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string } }> | undefined
+      assert.equal(bots?.[saved.id]?.value?.name, "researcher", "the bots document gets the row")
     })
   } finally {
     globalThis.fetch = realFetch
+    localStorage.removeItem("gots-next:sync-server")
+    localStorage.removeItem("gots-next:legacy-import-done")
+    await db.profiles.clear()
   }
-  await db.profiles.clear()
 })
 
 test("with no linked host, New bot shows how to link one", async () => {

@@ -12,7 +12,7 @@
  * (`app`). Its one import is `host-url.ts`'s scheme rule, which is itself import-free, so
  * `scripts/test-push-transport.mjs` still runs it as a pure rule.
  */
-import { schemeOf } from "./host-url.ts"
+import { normalizeWebAddress } from "./host-url.ts"
 
 export type PushTransportId = "webpush" | "firebase" | "ntfy"
 
@@ -104,16 +104,7 @@ export interface NtfyState {
  * bot's host can reach it is the host's own network's business, and its answer is what the screen says.
  */
 export function ntfyServer(value: string): string | undefined {
-  const typed = value.trim()
-  let url: URL
-  try {
-    url = new URL(schemeOf(typed) ? typed : `https://${typed}`)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined
-  if (!url.hostname || url.search || url.hash || url.username || url.password) return undefined
-  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`
+  return normalizeWebAddress(value)
 }
 
 /** ntfy's own rule for a topic: letters, digits, `-` and `_`, 64 at most. */

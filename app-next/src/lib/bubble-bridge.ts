@@ -10,6 +10,7 @@ import {
   mirrorBubble,
   onAppReturn,
   openBubbleAccessibility,
+  openBubbleBattery,
   openBubbleOverlay,
   requestBubbleMicrophone,
   setBubbleLocalTranscription,
@@ -27,6 +28,7 @@ export interface BubbleBridge {
   disable: () => Promise<void>
   openOverlay: () => Promise<string | undefined>
   openAccessibility: () => Promise<string | undefined>
+  openBattery: () => Promise<string | undefined>
   setBot: (id: string) => Promise<void>
   onReturn: (listener: () => void) => () => void
 }
@@ -40,6 +42,7 @@ export const liveBubbleBridge: BubbleBridge = {
   disable: disableBubble,
   openOverlay: openBubbleOverlay,
   openAccessibility: openBubbleAccessibility,
+  openBattery: openBubbleBattery,
   setBot: async (id) => {
     const bot = await db.profiles.get(id)
     if (!bot) return

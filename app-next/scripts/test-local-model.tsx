@@ -21,10 +21,12 @@ afterEach(async () => {
 
 const ON: BubbleState = {
   enabled: true,
+  running: true,
   localTranscription: true,
   microphone: true,
   overlay: true,
   accessibility: true,
+  battery: true,
 }
 
 function fakeBubble(initial: BubbleState = ON) {
@@ -45,6 +47,7 @@ function fakeBubble(initial: BubbleState = ON) {
     },
     openOverlay: async () => undefined,
     openAccessibility: async () => undefined,
+    openBattery: async () => undefined,
     setBot: async () => undefined,
     onReturn: () => () => undefined,
   }

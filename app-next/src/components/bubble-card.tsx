@@ -1,12 +1,13 @@
 /**
  * Settings › Dictation's Bubble card, as the Bubble board draws it: the bot's coin over its name
- * and switch, the three Android grants while it is off, one step of the setup at a time while it is
+ * and switch, the four Android grants while it is off, one step of the setup at a time while it is
  * being turned on, and the Bot row once it runs. Presentational: the screen wires the phone and
  * this draws what it says.
  */
 import {
   AppWindowIcon,
   AudioWaveformIcon,
+  BatteryChargingIcon,
   CheckIcon,
   ChevronRightIcon,
   KeyboardIcon,
@@ -17,6 +18,8 @@ import {
 import { BotCoin } from "@/components/bot-coin"
 import { BottomSheet } from "@/components/sheets"
 import {
+  BUBBLE_GRANTS,
+  allGranted,
   bubbleChecks,
   bubbleStep,
   stepDots,
@@ -30,6 +33,7 @@ const GRANT_ICONS: Record<BubbleGrant, LucideIcon> = {
   microphone: MicIcon,
   overlay: AppWindowIcon,
   accessibility: KeyboardIcon,
+  battery: BatteryChargingIcon,
 }
 
 /** The bot the card draws: its name and its coin. */
@@ -124,32 +128,34 @@ export function BubbleCard({
       </div>
 
       <div className="flex flex-col">
-        <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px]">Local Transcription</span>
-            <span className="text-[13px] leading-[1.4] text-muted-foreground">
-              Transcribe your recordings locally.
+        {allGranted(state) && (
+          <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px]">Local Transcription</span>
+              <span className="text-[13px] leading-[1.4] text-muted-foreground">
+                Transcribe your recordings locally.
+              </span>
             </span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.localTranscription}
-            aria-label="Local Transcription"
-            disabled={busy}
-            onClick={() => onLocalTranscription(!state.localTranscription)}
-            className={cn(
-              "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-              state.localTranscription ? "bg-success-ink" : "bg-border",
-            )}
-          >
-            <span
-              aria-hidden
-              className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-              style={{ left: state.localTranscription ? 24 : 4 }}
-            />
-          </button>
-        </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={state.localTranscription}
+              aria-label="Local Transcription"
+              disabled={busy}
+              onClick={() => onLocalTranscription(!state.localTranscription)}
+              className={cn(
+                "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
+                state.localTranscription ? "bg-success-ink" : "bg-border",
+              )}
+            >
+              <span
+                aria-hidden
+                className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+                style={{ left: state.localTranscription ? 24 : 4 }}
+              />
+            </button>
+          </div>
+        )}
 
       {!on && step && (
         <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
@@ -166,7 +172,7 @@ export function BubbleCard({
               />
             ))}
             <span className="ml-1.5 text-[13px] text-muted-foreground">
-              Step {step.number} of 3
+              Step {step.number} of {BUBBLE_GRANTS.length}
             </span>
           </div>
           <span className="text-[17px] font-semibold">{step.title}</span>
@@ -195,7 +201,7 @@ export function BubbleCard({
       {!on && !step && (
         <div className="flex flex-col border-t border-border pt-1.5">
           <span className="pt-1.5 pb-1 text-[13px] text-muted-foreground">
-            Android needs 3 permissions
+            Android needs {BUBBLE_GRANTS.length} permissions
           </span>
           {bubbleChecks(state).map((check) => {
             const Icon = GRANT_ICONS[check.grant]

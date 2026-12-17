@@ -1,5 +1,5 @@
 /**
- * Settings › Dictation: the Bubble card's three states, the grant walk that skips
+ * Settings › Dictation: the Bubble card's states, the grant walk that skips
  * what is already allowed and starts the service once none is missing, the bot picker grouped by
  * host with each bot's speech line, and the History row.
  */
@@ -67,6 +67,10 @@ function fakeBridge(initial: BubbleState) {
       calls.push("openAccessibility")
       return undefined
     },
+    openBattery: async () => {
+      calls.push("openBattery")
+      return undefined
+    },
     setBot: async (id) => {
       calls.push(`setBot:${id}`)
     },
@@ -92,13 +96,15 @@ function fakeBridge(initial: BubbleState) {
 
 const switchOf = () => document.querySelector('[role="switch"][aria-label="Bubble"]')
 
-test("off shows the Bubble card and the three grants, each Allowed or Not yet", async () => {
+test("off shows the Bubble card and the four grants, each Allowed or Not yet", async () => {
   const { bridge } = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card draws once the phone answers")
@@ -108,24 +114,36 @@ test("off shows the Bubble card and the three grants, each Allowed or Not yet", 
     )
     assert.equal(switchOf()?.getAttribute("aria-checked"), "false")
     const words = document.body.textContent ?? ""
-    assert.match(words, /Android needs 3 permissions/)
+    assert.match(words, /Android needs 4 permissions/)
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
+      null,
+      "Local Transcription stays hidden until every permission is allowed",
+    )
     const rows = [...document.querySelectorAll(".min-h-12")].map((row) => row.textContent?.trim())
-    assert.deepEqual(rows, ["MicrophoneAllowed", "Float over appsNot yet", "Type into appsNot yet"])
+    assert.deepEqual(rows, [
+      "MicrophoneAllowed",
+      "Float over appsNot yet",
+      "Type into appsNot yet",
+      "Keep runningNot yet",
+    ])
   })
 })
 
 test("turning on walks the missing grants one at a time, skips allowed ones, and starts", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
-    assert.match(document.body.textContent ?? "", /Step 2 of 3/)
+    assert.match(document.body.textContent ?? "", /Step 2 of 4/)
     assert.match(document.body.textContent ?? "", /Float over other apps/)
     assert.deepEqual(fake.calls, [], "opening the first missing grant starts nothing by itself")
 
@@ -134,15 +152,24 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
     fake.state.overlay = true
     await act(async () => fake.returning())
     await settle()
-    assert.match(document.body.textContent ?? "", /Step 3 of 3/)
+    assert.match(document.body.textContent ?? "", /Step 3 of 4/)
     assert.match(document.body.textContent ?? "", /Type into other apps/)
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Open"))
     assert.deepEqual(fake.calls, ["openOverlay", "openAccessibility"])
     fake.state.accessibility = true
     await act(async () => fake.returning())
     await until(
+      () => document.body.textContent?.includes("Keep the Bubble running") === true,
+      "the battery exemption is the last missing grant",
+    )
+    assert.match(document.body.textContent ?? "", /Step 4 of 4/)
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Allow") ?? null)
+    assert.deepEqual(fake.calls, ["openOverlay", "openAccessibility", "openBattery"])
+    fake.state.battery = true
+    await act(async () => fake.returning())
+    await until(
       () => fake.calls.includes("enable"),
-      "the service starts once all three are allowed",
+      "the service starts once all four are allowed",
     )
     await until(
       () => Boolean(document.body.textContent?.includes("Hears your recordings")),
@@ -164,17 +191,19 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
 test("a press on the switch while walking the grants puts the walk away", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
-    assert.match(document.body.textContent ?? "", /Step 2 of 3/)
+    assert.match(document.body.textContent ?? "", /Step 2 of 4/)
     await click(switchOf())
-    assert.match(document.body.textContent ?? "", /Android needs 3 permissions/)
+    assert.match(document.body.textContent ?? "", /Android needs 4 permissions/)
     assert.deepEqual(fake.calls, [], "cancelling asks nothing of the phone")
   })
 })
@@ -182,10 +211,12 @@ test("a press on the switch while walking the grants puts the walk away", async 
 test("one return seen twice starts the Bubble once", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
@@ -193,6 +224,7 @@ test("one return seen twice starts the Bubble once", async () => {
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Open"))
     fake.state.overlay = true
     fake.state.accessibility = true
+    fake.state.battery = true
     await act(async () => fake.returning(2))
     await until(() => fake.calls.includes("enable"), "the service starts")
     await settle()
@@ -207,10 +239,12 @@ test("one return seen twice starts the Bubble once", async () => {
 test("a grant still missing after coming back stays on its step and starts nothing", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
@@ -218,7 +252,7 @@ test("a grant still missing after coming back stays on its step and starts nothi
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Open"))
     await act(async () => fake.returning())
     await settle()
-    assert.match(document.body.textContent ?? "", /Step 2 of 3/)
+    assert.match(document.body.textContent ?? "", /Step 2 of 4/)
     assert.equal(fake.calls.includes("enable"), false)
   })
 })
@@ -226,16 +260,18 @@ test("a grant still missing after coming back stays on its step and starts nothi
 test("Not now leaves the Bubble off and the grants list back", async () => {
   const fake = fakeBridge({
     enabled: false,
+    running: false,
     localTranscription: false,
     microphone: true,
     overlay: false,
     accessibility: false,
+    battery: false,
   })
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
     await until(() => Boolean(switchOf()), "the card is on screen")
     await click(switchOf())
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Not now"))
-    assert.match(document.body.textContent ?? "", /Android needs 3 permissions/)
+    assert.match(document.body.textContent ?? "", /Android needs 4 permissions/)
     assert.equal(fake.calls.includes("enable"), false)
   })
 })
@@ -243,10 +279,12 @@ test("Not now leaves the Bubble off and the grants list back", async () => {
 test("turning off keeps each grant Allowed, and the card has no History row", async () => {
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,
     accessibility: true,
+    battery: true,
   })
   await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
@@ -261,14 +299,18 @@ test("turning off keeps each grant Allowed, and the card has no History row", as
     )
     await click(switchOf())
     await until(
-      () => document.body.textContent?.includes("Android needs 3 permissions") === true,
+      () => document.body.textContent?.includes("Android needs 4 permissions") === true,
       "the off card draws",
     )
     assert.deepEqual(fake.calls, ["disable"])
+    assert.ok(
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
+      "Local Transcription shows while every grant stays Allowed",
+    )
     const allowed = [...document.querySelectorAll(".min-h-12")].map((row) =>
       row.textContent?.includes("Allowed"),
     )
-    assert.deepEqual(allowed, [true, true, true], "grants stay Allowed after turning off")
+    assert.deepEqual(allowed, [true, true, true, true], "grants stay Allowed after turning off")
   })
 })
 
@@ -295,7 +337,7 @@ test("the bot sheet groups by host, shows each bot's speech line, and picks this
         : json({ speech: { model: "" } })
     return json({}, 404)
   }) as typeof fetch
-  const fake = fakeBridge({ enabled: true, microphone: true, overlay: true, accessibility: true })
+  const fake = fakeBridge({ enabled: true, running: true, microphone: true, overlay: true, accessibility: true, battery: true })
   await db.profiles.bulkPut([
     bot("p1", "Hermes", "home.example", 1),
     bot("p2", "Scout", "work.example", 2),
@@ -576,7 +618,7 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
     const titles = rows.map((row) =>
       row.querySelector(".min-w-0")?.firstElementChild?.textContent?.trim(),
     )
-    assert.deepEqual(titles, ["Account", "Appearance", "Dictation"])
+    assert.deepEqual(titles, ["Hosts", "Appearance", "Dictation"])
     const dictation = rows.find((row) => row.textContent?.includes("Dictation"))
     await click(dictation)
     assert.deepEqual(opened, ["dictation"])
@@ -586,10 +628,12 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
 test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot row has no coin", async () => {
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,
     accessibility: true,
+    battery: true,
   })
   await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
   await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
@@ -673,10 +717,12 @@ test("changing the bot picks it without a toast", async () => {
   }) as typeof fetch
   const fake = fakeBridge({
     enabled: true,
+    running: true,
     localTranscription: false,
     microphone: true,
     overlay: true,
     accessibility: true,
+    battery: true,
   })
   await db.profiles.bulkPut([
     bot("p1", "Hermes", "home.example", 1),

@@ -1,17 +1,20 @@
 /**
- * The theme choice's account document: this device's record on its clock, merged with the
- * account's, written back when this device is newer and adopted when the account is.
+ * The theme choice's document: this device's record on its clock, merged with the host's
+ * `appearance` document, written back when this device is newer and adopted when the host is.
  */
-import { syncDocument, type DocStore } from "./doc-sync.ts"
+import type { DocTransport } from "./doc-transport.ts"
+import { plaintextCodec, syncDocument } from "./sync-engine.ts"
 import { THEME_DOCUMENT, adoptTheme, themeDoc, type ThemeName } from "./theme.ts"
 
-export function syncThemeDocument(store: DocStore) {
-  return syncDocument<ThemeName>(
-    store,
+export async function syncThemeDocument(transport: DocTransport): Promise<void> {
+  await syncDocument<ThemeName>(
+    transport,
+    plaintextCodec,
     THEME_DOCUMENT,
-    () => themeDoc(),
-    (pull) => {
+    async () => themeDoc(),
+    async (pull) => {
       for (const [, entry] of pull) adoptTheme(entry)
     },
   )
 }
+

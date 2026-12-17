@@ -137,7 +137,7 @@ logger = logging.getLogger(__name__)
 # whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
 # the host's bots to read, their parts, a full-text index over those parts, which chats read them and
 # the questions asked of the whole shelf.
-SCHEMA_VERSION = 97
+SCHEMA_VERSION = 99
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1592,6 +1592,32 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    error TEXT,
                    created_at INTEGER NOT NULL,
                    updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_docs (
+                   name TEXT PRIMARY KEY,
+                   data TEXT NOT NULL,
+                   etag TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_group (
+                   host_id TEXT NOT NULL,
+                   group_id TEXT,
+                   sync_server TEXT,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_members (
+                   group_id TEXT NOT NULL,
+                   host_id TEXT NOT NULL,
+                   name TEXT NOT NULL,
+                   address TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL,
+                   PRIMARY KEY (group_id, host_id)
                )"""
         )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

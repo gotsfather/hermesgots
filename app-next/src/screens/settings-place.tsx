@@ -1,9 +1,10 @@
 /**
- * Settings, as today's app has it: the account, then how this device is notified. Hosts,
+ * Settings, as today's app has it: the linked hosts, then how this device looks and is notified.
  * Appearance and Dictation come with the bot's profile and settings; until then the list holds the
  * rows this build has. On a phone the gear turns the menu into this list, as the menu board draws
  * it; on a wider screen the list is a page of the hub. Each row opens its own page.
  */
+import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -11,32 +12,38 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleUserRoundIcon,
   ClipboardCheckIcon,
   BookOpenCheckIcon,
   CalendarXIcon,
   FolderXIcon,
-  LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
   MicIcon,
   PaletteIcon,
+  PlusIcon,
   SendIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
+  Trash2Icon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState, useSyncExternalStore } from "react"
+import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { FloatButton } from "@/components/float-button"
+import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { BottomSheet, SheetRow } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
+import { hostLabel } from "@/lib/bots"
 import { bubbleAvailable } from "@/lib/bubble"
+import { db } from "@/lib/db"
+import { useSyncServer } from "@/lib/link-host-runtime"
+import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -52,15 +59,16 @@ import {
 } from "@/lib/push"
 import type { PushCategory } from "@/lib/push-kinds"
 import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
-import { signOut, useSyncState } from "@/lib/sync"
 import type { SettingsSectionId } from "@/lib/settings-sections"
+import { forgetDevice, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
+import { normalizeWebAddress } from "@/lib/host-url"
 
 const TITLES: Record<SettingsSectionId, string> = {
-  account: "Account",
   appearance: "Appearance",
   dictation: "Dictation",
+  hosts: "Hosts",
   notifications: "Notifications",
 }
 
@@ -69,6 +77,15 @@ const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
   browser: "Blocked in browser settings",
   phone: "Blocked in system settings",
   none: undefined,
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
+  if (!hosts) return ""
+  if (hosts.length === 0) return "No hosts linked"
+  const bots = hosts.reduce((total, host) => total + host.bots.length, 0)
+  return `${plural(hosts.length, "host", "hosts")} · ${plural(bots, "bot", "bots")}`
 }
 
 /** The rows of Settings, each opening its page: plain in the phone's menu, as a card on a page. */
@@ -82,18 +99,19 @@ export function SettingsList({
   /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
   bubble?: boolean
 }) {
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
-  const user = useUser()
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
   const rows = [
     {
-      id: "account" as const,
-      icon: CircleUserRoundIcon,
-      title: "Account",
-      sub: user ?? "Signed in",
+      id: "hosts" as const,
+      icon: ServerIcon,
+      title: "Hosts",
+      sub: hostsLine(hosts),
     },
     {
       id: "appearance" as const,
@@ -177,12 +195,6 @@ function VersionLabel() {
   )
 }
 
-function useUser() {
-  const { account } = useSyncState()
-  const user = account.status === "signed-in" ? account.user : undefined
-  return user?.email || user?.name?.trim() || undefined
-}
-
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
@@ -214,8 +226,8 @@ export function SettingsPage({
         <DictationSection />
       ) : section === "notifications" ? (
         <NotificationsSettings />
-      ) : section === "account" ? (
-        <AccountSettings />
+      ) : section === "hosts" ? (
+        <HostsSettings />
       ) : section === "appearance" ? (
         <AppearanceSettings />
       ) : (
@@ -225,16 +237,115 @@ export function SettingsPage({
   )
 }
 
-function AccountSettings() {
-  const user = useUser()
+function HostsSettings() {
+  const server = useSyncServer()
+  const sync = useSyncState()
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
+  const [adding, setAdding] = useState(false)
+  const [ask, setAsk] = useState(false)
+  const serverUrl = server ? normalizeWebAddress(server.url) : undefined
   return (
-    <SettingsSection
-      title="Signed in"
-      note="Signing out removes your bots and threads from this device. They stay in your vault."
+    <>
+      <SettingsSection title="Linked hosts" note={sync.error}>
+        {!hosts ? (
+          <p className="m-0 px-4 py-4 text-sm text-muted-foreground">Reading hosts…</p>
+        ) : (
+          <>
+            {hosts.length === 0 ? (
+              <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No hosts linked yet.</p>
+            ) : (
+              hosts.map((host) => (
+                <HostRow key={host.url} host={host} syncServer={host.url === serverUrl} />
+              ))
+            )}
+            {adding ? (
+              <div className="flex flex-col gap-2.5 p-4">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[13px] font-semibold text-muted-foreground">
+                    Link another host
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAdding(false)}
+                    className="h-8 rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <LinkHostForm onLinked={() => setAdding(false)} />
+              </div>
+            ) : (
+              <SettingsRow
+                icon={PlusIcon}
+                title="Link a host"
+                sub="Enter its address and API key"
+                onClick={() => setAdding(true)}
+              />
+            )}
+          </>
+        )}
+      </SettingsSection>
+      <SettingsSection title="This device">
+        <SettingsRow
+          icon={Trash2Icon}
+          title="Forget this device"
+          danger
+          onClick={() => setAsk(true)}
+        />
+      </SettingsSection>
+      <Presence>
+        {ask && (
+          <AskOnce
+            title="Forget this device?"
+            body="Removes your bots, threads and settings from this device. Your host keeps them."
+            yes="Forget"
+            no="Cancel"
+            onYes={() => {
+              setAsk(false)
+              void forgetDevice()
+            }}
+            onNo={() => setAsk(false)}
+          />
+        )}
+      </Presence>
+    </>
+  )
+}
+
+function HostRow({ host, syncServer }: { host: LinkedHostSummary; syncServer: boolean }) {
+  const label = hostLabel(`${host.url}/v1`)
+  const on = host.bots.filter((bot) => !bot.disabled).length
+  const count =
+    on === host.bots.length
+      ? plural(host.bots.length, "bot", "bots")
+      : `${on} of ${plural(host.bots.length, "bot", "bots")} on`
+  return (
+    <div
+      data-host={host.url}
+      data-sync-server={syncServer ? "true" : undefined}
+      className="flex min-h-[64px] items-center gap-3 px-4 py-2.5"
     >
-      <SettingsRow icon={CircleUserRoundIcon} title={user ?? "Signed in"} />
-      <SettingsRow icon={LogOutIcon} title="Sign out" danger onClick={() => void signOut()} />
-    </SettingsSection>
+      <span
+        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl ${
+          syncServer ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted text-muted-foreground"
+        }`}
+      >
+        <ServerIcon className="size-4.5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-base font-semibold">{label}</span>
+        <span className="block truncate text-[13px] text-muted-foreground">
+          {host.url.replace(/^https?:\/\//, "")} · {count}
+        </span>
+      </span>
+      {syncServer && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-(--hub-soft) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--hub-fg)">
+          <CheckIcon className="size-3.5" aria-hidden />
+          Sync server
+        </span>
+      )}
+    </div>
   )
 }
 

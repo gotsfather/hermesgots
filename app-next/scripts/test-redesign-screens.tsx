@@ -236,8 +236,8 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "dictation",
     {
-      off: "Android needs 3 permissions",
-      setup: "Step 3 of 3",
+      off: "Android needs 4 permissions",
+      setup: "Step 4 of 4",
       on: "Hears your recordings",
       pick: "Bot for the Bubble",
       local: "Local model for transcription",
