@@ -60,7 +60,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What the face tells you
 
-- The face is the current bot’s sticker, moving with its mood: ripple when working, wave and a blue ring when it waits on you, grey when its host is offline, still when ready. A failed last run leaves the face still and is read out in its label. All of it comes from the host’s live runs and presence, which the app reads today.
+- The face is the current bot’s sticker, moving with its mood: ripple when working, wave and a blue ring when it waits on you, a red ring when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.
 - The blue number counts the other bots that wait on you or need help. It disappears at zero.
 - In Roster those bots get their own group, Needs you, right after Recent.
 - Rows say the state first and the host second at 7 bots or fewer; above that the host is the group.

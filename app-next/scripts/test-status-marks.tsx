@@ -5,7 +5,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { BOTS } from "@/components/bots"
+import { BOTS, faceState } from "@/components/bots"
+import { FaceButton } from "@/components/face-button"
 import { ProfileTop } from "@/components/profile-parts"
 import { RosterRow } from "@/components/roster"
 import { BotCard } from "@/components/sidebar"
@@ -56,5 +57,24 @@ test("the offline profile host line keeps its grey dot and no written status", a
     const found = dots(line)
     assert.equal(found.length, 1, "the presence dot remains")
     assert.ok(found[0].classList.contains("bg-muted-foreground"), "grey while offline")
+  })
+})
+
+test("a failed last run wears a red ring like waiting wears a blue one", async () => {
+  assert.equal(faceState({ ...hermes, presence: "stuck" }), "failed")
+  await mount(<FaceButton bot={{ ...hermes, presence: "stuck" }} others={0} />, async () => {
+    const coin = document.querySelector("svg.bc")
+    assert.ok(coin?.classList.contains("bc-failed"), "the coin wears the failed state")
+    const ring = coin?.querySelector("circle.bc-ring")
+    assert.ok(ring, "a ring sits round the coin")
+    assert.equal(ring.getAttribute("r"), "22.6")
+    assert.equal(ring.getAttribute("stroke"), "var(--destructive)")
+    assert.equal(coin?.querySelector('circle[fill="var(--destructive)"]'), null, "no corner dot")
+  })
+  await mount(<FaceButton bot={{ ...hermes, presence: "waiting" }} others={0} />, async () => {
+    const ring = document.querySelector("svg.bc circle.bc-ring")
+    assert.ok(ring, "waiting keeps its ring")
+    assert.equal(ring.getAttribute("r"), "22.6")
+    assert.equal(ring.getAttribute("stroke"), "var(--info)")
   })
 })
