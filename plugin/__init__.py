@@ -3695,7 +3695,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if not isinstance(muted, bool):
             return _error(web, "Missing muted", 400)
         # Which bot character the profile is, for the notification's picture (0.33). None forgets
-        # the character, so the new app wears its Face mark instead.
+        # the character, and the new app may send its coin face with it.
         has_character = bool(body) and "bot" in body
         character = body.get("bot") if has_character else None
         if (
@@ -3707,9 +3707,17 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         site = body.get("site") if body else None
         if site is not None and not (isinstance(site, str) and push.WEB.match(site.strip())):
             return _error(web, "Not a site", 400)
+        face = body.get("face") if body else None
+        cleaned_face = None
+        if face is not None:
+            cleaned_face = push.clean_face(face)
+            if cleaned_face is None:
+                return _error(web, "Not a face", 400)
         await asyncio.to_thread(push.set_bot_muted, store_path(), muted)
         if has_character:
             await asyncio.to_thread(push.set_bot, store_path(), character)
+        if cleaned_face is not None:
+            await asyncio.to_thread(push.set_coin, store_path(), cleaned_face)
         if site:
             await asyncio.to_thread(push.set_web, store_path(), site)
         # Another route the native app really calls, and it says where it reached this bot as it

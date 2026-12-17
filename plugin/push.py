@@ -37,6 +37,7 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -351,10 +352,8 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # own file, at the origin its subscription named, never the host's address, which may be a
     # tunnel. It is the bot's plain face rather than the badge the browser's tray and ntfy wear:
     # Android badges a conversation's picture with the app's icon itself. A profile with no
-    # character, or one the new app told to wear its Face mark, wears the Face mark instead.
-    picture = face(
-        web(path), None if wears_face_mark(path) else fields.get("bot")
-    )
+    # character, or one the new app told to wear its coin or Face mark, wears that instead.
+    picture = notification_picture(path, web(path), fields.get("bot"))
     answer = _post_relay(
         state,
         "push",
@@ -398,25 +397,34 @@ def _post_relay(
     return None
 
 
-def face(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
-    """This profile's bot's picture at the app's own origin, or None while the origin is unknown.
+def notification_picture(
+    path: Path, origin: Optional[str], bot: Optional[str], badge: bool = False
+) -> Optional[str]:
+    """This profile's picture at the app's own origin, or None while the origin is unknown.
 
-    The old app wears its character's plain face (``/bots/<id>/happy.png``). A profile with no
-    character is the new app, which wears its Face mark (``/pwa-192x192.png``); Android badges a
-    conversation's picture with the app's icon itself, so ntfy's icon is the badged copy.
+    The old app wears its character's pictures (``/bots/<id>/happy.png`` and the badged
+    ``/bots/<id>/notify.png``). Once the new app has told its profile its coin face, the profile
+    wears that coin's PNG on every picture; without a face it falls back to the Face mark
+    (``/pwa-192x192.png``). The preference outlives a character the old app writes back, so a
+    mixed host keeps the new app's picture on the shared Android relay and ntfy.
     """
     if not origin:
         return None
-    if not bot:
+    if wears_face_mark(path):
+        face = coin(path)
+        if face:
+            return coin_url(origin, face)
         return f"{origin}{FACE_MARK}"
-    return f"{origin}/bots/{bot}/happy.png"
+    if bot:
+        return f"{origin}/bots/{bot}/{'notify' if badge else 'happy'}.png"
+    return f"{origin}{FACE_MARK}"
 
 
 def wears_face_mark(path: Path) -> bool:
-    """Whether this profile has told the plugin its app wears the Face mark (the new app).
+    """Whether this profile has told the plugin its app is the new app.
 
     The pref outlives a character the old app writes back, so a mixed host keeps the new app's
-    Face mark on the shared pictures (Android relay and ntfy) once the new app has cleared it.
+    picture on the shared pictures (Android relay and ntfy) once the new app has cleared it.
     """
     return _pref(path, "face") == "1"
 
@@ -737,9 +745,86 @@ def notify(
 
 
 BOT_ID = re.compile(r"^[a-z0-9-]{1,32}$")
-# The new app's Face mark at its own origin: its notification picture until the tray draws each
-# bot's own coin. The old app keeps its character's pictures under ``/bots/<id>/``.
+# The new app's Face mark at its own origin: the fallback notification picture when a profile has
+# no coin face yet. The old app keeps its character's pictures under ``/bots/<id>/``.
 FACE_MARK = "/pwa-192x192.png"
+COIN_PATH = "/.netlify/functions/face"
+FACE_TONES = ("solid", "light")
+FACE_LOBES = (0, 5, 6, 7, 8, 9)
+FACE_EYES = ("pill", "dot", "square", "oval", "diamond", "line", "visor")
+FACE_FINISHES = ("matte", "chalk", "glass", "clay", "metal", "neon")
+
+
+def clean_face(value: Any) -> Optional[Dict[str, Any]]:
+    """The six face fields the app draws a coin from, or None when the value is not one."""
+    if not isinstance(value, dict):
+        return None
+
+    def number(field: str, low: float, high: float) -> Optional[float]:
+        raw = value.get(field)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return None
+        return raw if math.isfinite(raw) and low <= raw <= high else None
+
+    hue = number("hue", 0, 359)
+    turn = number("turn", 0, 1)
+    lobes = value.get("lobes")
+    tone = value.get("tone")
+    eyes = value.get("eyes")
+    finish = value.get("finish")
+    if (
+        hue is None
+        or turn is None
+        or isinstance(lobes, bool)
+        or not isinstance(lobes, int)
+        or lobes not in FACE_LOBES
+        or tone not in FACE_TONES
+        or eyes not in FACE_EYES
+        or finish not in FACE_FINISHES
+    ):
+        return None
+    return {
+        "hue": hue,
+        "tone": tone,
+        "lobes": lobes,
+        "turn": turn,
+        "eyes": eyes,
+        "finish": finish,
+    }
+
+
+def set_coin(path: Path, face: Any) -> None:
+    """Keeps the bot's coin face for its notification picture; the app's face is what it draws."""
+    cleaned = clean_face(face)
+    if cleaned is None:
+        raise PushError("Not a face.")
+    _set_pref(path, "coin", json.dumps(cleaned, separators=(",", ":"), sort_keys=True))
+    _set_pref(path, "face", "1")
+
+
+def coin(path: Path) -> Optional[Dict[str, Any]]:
+    raw = _pref(path, "coin")
+    if not raw:
+        return None
+    try:
+        return clean_face(json.loads(raw))
+    except (TypeError, ValueError):
+        return None
+
+
+def coin_url(origin: str, face: Dict[str, Any]) -> str:
+    """The app-origin PNG URL for one coin face, named by the fields it draws."""
+    query = urllib.parse.urlencode(
+        [
+            ("hue", face["hue"]),
+            ("tone", face["tone"]),
+            ("lobes", face["lobes"]),
+            ("turn", face["turn"]),
+            ("eyes", face["eyes"]),
+            ("finish", face["finish"]),
+        ]
+    )
+    return f"{origin}{COIN_PATH}?{query}"
 
 
 def _pref(path: Path, key: str, valid: Any = None) -> Optional[str]:
@@ -771,7 +856,8 @@ def _set_pref(path: Path, key: str, value: Optional[str]) -> None:
 def set_bot(path: Path, bot: Optional[str]) -> None:
     """Which of the app's bot characters this profile is, so a notification shows its picture.
 
-    None forgets the character: the new app draws its own Face mark instead of an old character.
+    None forgets the character: the new app draws its own coin face, or its Face mark as a
+    fallback, instead of an old character.
     """
     if bot is None:
         _set_pref(path, "bot", None)
@@ -1031,7 +1117,8 @@ def base(path: Path) -> Optional[str]:
 
 # The app's own origin, as a browser's `location.origin` spells it: scheme, host and port, no path,
 # no search and no fragment. A notification's picture is the app's own file (`/bots/<id>/notify.png`
-# for the old app's character, `/pwa-192x192.png` for the new app's Face mark), so it is named at
+# for the old app's character, the `/.netlify/functions/face` coin PNG for the new app's face, or
+# `/pwa-192x192.png` as its fallback), so it is named at
 # this origin rather than at the host, which may be a tunnel or a LAN name.
 WEB = re.compile(r"^https?://[^\s/?#]+$")
 

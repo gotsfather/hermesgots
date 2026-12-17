@@ -353,7 +353,10 @@ def icon(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
 
 
 def headers(
-    origin: Optional[str], bot: Optional[str], notice: Optional[Notice] = None
+    origin: Optional[str],
+    bot: Optional[str],
+    notice: Optional[Notice] = None,
+    picture: Optional[str] = None,
 ) -> Dict[str, str]:
     """What a publish carries beside its words: the buttons, and the picture where it can be named.
 
@@ -366,9 +369,9 @@ def headers(
     actions = buttons(notice)
     if actions:
         extra[ACTIONS] = actions
-    picture = icon(origin, bot)
-    if picture:
-        extra[ICON] = picture
+    shown = picture if picture is not None else icon(origin, bot)
+    if shown:
+        extra[ICON] = shown
     return extra
 
 
@@ -436,19 +439,24 @@ def deliver(
     held = target(path)
     if not held or not wants(held, category):
         return None
-    from .push import bot as bot_of, wears_face_mark, web as web_of
+    from .push import bot as bot_of, notification_picture, web as web_of
 
     chosen = [d for d in held.get("devices") or [] if isinstance(d, str)]
     if chosen and all(device in (on_screen or []) for device in chosen):
         return None
     # The notice already carries the bot whose picture it wears; the store answers for a caller
-    # that handed one without it. Once the new app has set its Face mark preference, the mark wins
-    # over a character the old app writes back.
-    picture_bot = None if wears_face_mark(path) else carried(notice).get("bot") or bot_of(path)
+    # that handed one without it. A face the new app sent draws its coin; otherwise the new app
+    # wears its Face mark, and the old app its character's badged picture.
+    picture_bot = carried(notice).get("bot") or bot_of(path)
     status = publish(
         held,
         message(held, kind, category, session_id, notice),
-        headers(web_of(path), picture_bot, notice),
+        headers(
+            web_of(path),
+            picture_bot,
+            notice,
+            picture=notification_picture(path, web_of(path), picture_bot, badge=True),
+        ),
     )
     if status is None or status >= 300:
         # 401 and 403 are the token; the app's own switch is where it is put right.

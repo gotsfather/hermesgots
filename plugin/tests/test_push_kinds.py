@@ -492,6 +492,45 @@ class Messages(unittest.TestCase):
         self.assertIsNone(push.bot(self.path))
         self.assertTrue(push.wears_face_mark(self.path))
 
+    def test_a_coin_face_is_kept_and_named_in_its_url(self):
+        face = {
+            "hue": 150,
+            "tone": "solid",
+            "lobes": 7,
+            "turn": 0.1,
+            "eyes": "pill",
+            "finish": "matte",
+        }
+        push.set_coin(self.path, face)
+        self.assertEqual(push.coin(self.path), face)
+        self.assertEqual(
+            push.coin_url("https://hermesgots.dev", face),
+            "https://hermesgots.dev/.netlify/functions/face"
+            "?hue=150&tone=solid&lobes=7&turn=0.1&eyes=pill&finish=matte",
+        )
+
+    def test_only_a_valid_face_is_kept(self):
+        for patch in (
+            {"hue": 360},
+            {"tone": "glass"},
+            {"lobes": 4},
+            {"turn": 2},
+            {"eyes": "heart"},
+            {"finish": "shiny"},
+        ):
+            face = {
+                "hue": 150,
+                "tone": "solid",
+                "lobes": 7,
+                "turn": 0.1,
+                "eyes": "pill",
+                "finish": "matte",
+                **patch,
+            }
+            with self.assertRaises(push.PushError):
+                push.set_coin(self.path, face)
+        self.assertIsNone(push.coin(self.path))
+
 
 class Turns(unittest.TestCase):
     def setUp(self):
@@ -819,6 +858,40 @@ class OnScreen(unittest.TestCase):
                 "the new app's Face mark stays once it has cleared the old character",
             )
             self.assertEqual(bodies[0]["bot"], "nova", "the old app's web push still names its character")
+
+    def test_the_relay_wears_the_bots_coin_after_the_old_app_writes_a_character_back(self):
+        face = {
+            "hue": 150,
+            "tone": "solid",
+            "lobes": 7,
+            "turn": 0.1,
+            "eyes": "pill",
+            "finish": "matte",
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "gots.db"
+            bodies = []
+            state = {"token": "token", "site": "https://app.example"}
+
+            def call(site, method, route, **kwargs):
+                bodies.append(kwargs.get("body"))
+                return {}
+
+            push.set_web(path, "https://hermesgots.dev")
+            push.set_bot(path, None)
+            push.set_coin(path, face)
+            push.set_bot(path, "nova")
+            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+                push.link, "call", call
+            ):
+                push._relay(path, "approval", "chat_input", "gots-1", push.Notice(bot="nova"))
+            self.assertEqual(
+                bodies[0]["icon"],
+                "https://hermesgots.dev/.netlify/functions/face"
+                "?hue=150&tone=solid&lobes=7&turn=0.1&eyes=pill&finish=matte",
+                "the bot's coin face is its notification picture",
+            )
+            self.assertEqual(bodies[0]["bot"], "nova", "while the old app's web push keeps its character")
 
 
 class TheCharm(unittest.TestCase):
