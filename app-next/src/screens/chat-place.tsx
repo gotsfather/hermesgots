@@ -20,6 +20,7 @@ import { useDismissChatPushes } from "@/lib/push"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
+import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
@@ -29,6 +30,7 @@ import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
+import { speakBlock, stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
@@ -225,6 +227,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
+  /** Each Read it aloud from the held-message sheet is a press of its own, never a stop of the last. */
+  const heldReads = useRef(0)
   /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
   const [mic, setMic] = useState<VoiceState>()
   const [levels, setLevels] = useState<number[]>()
@@ -233,13 +237,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const take = useRef<Take>(undefined)
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
-  const voice = useRef<HTMLAudioElement>(undefined)
   // A take and a reading belong to the bot they were for: leaving it, or the chat, drops both.
   useEffect(
     () => () => {
       void take.current?.cancel()
       take.current = undefined
-      voice.current?.pause()
+      stopSpeaking()
     },
     [bot.id],
   )
@@ -435,8 +438,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     ) : null
 
   const connection = server !== undefined && key !== undefined ? { server, key } : undefined
-  const sayFailure = (error: unknown, fallback: string) =>
-    tell(error instanceof HostSaid ? error.message : fallback)
+  const speaker = useMemo<Speaker | undefined>(
+    () =>
+      server !== undefined && key !== undefined
+        ? { speak: (text) => speak({ server, key }, text) }
+        : undefined,
+    [server, key],
+  )
 
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
@@ -561,7 +569,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // Another page drops the take and the reading too: the mic never stays on behind a page.
   const leaveChat = useEffectEvent(() => {
     if (take.current || mic) cancelTake()
-    voice.current?.pause()
+    stopSpeaking()
   })
   useEffect(() => {
     if (!onScreen) leaveChat()
@@ -593,19 +601,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     startedRef.current = startedAt
   }, [startedAt])
 
-  const readAloud = async (words: string) => {
-    if (!connection) return
+  const readAloud = (words: string) => {
+    if (!speaker) return
     tell("Reading it aloud")
-    try {
-      const sound = await speak(connection, words)
-      voice.current?.pause()
-      const audio = new Audio(URL.createObjectURL(sound))
-      audio.onended = () => URL.revokeObjectURL(audio.src)
-      voice.current = audio
-      await audio.play()
-    } catch (error) {
-      sayFailure(error, `${bot.name} couldn’t read that aloud.`)
-    }
+    heldReads.current += 1
+    void speakBlock(`held-message-${heldReads.current}`, speaker, words)
   }
 
   const note = !online ? (
@@ -692,59 +692,61 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       !driver || !snap || snap.thread.status === "loading"
         ? null
         : calls.wrap(
-            <ChatLog
-              key={bot.id}
-              bot={shown}
-              snap={snap}
-              onStart={send}
-              onOlder={() => void driver.readOlder()}
-              onEarlier={() => void driver.loadEarlier()}
-              onRetry={(request) => void driver.retry(request)}
-              onResend={(row) =>
-                void driver.send(row.row.text, {
-                  resend: row.row,
-                  files: row.row.attachments.flatMap((one) =>
-                    one.blob
-                      ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                      : [],
-                  ),
-                  // A file already on the host, as one the Previewer asks about, goes by its path.
-                  held: row.row.attachments.filter((one) => !one.blob && one.path),
-                })
-              }
-              onRemove={(id) => driver.remove(id)}
-              onSteerQueued={(id) =>
-                void driver.steerNow(id).then((took) => {
-                  tell(
-                    took
-                      ? `${bot.name} heard you and carries on`
-                      : "Couldn’t send that now. It stays next.",
+            <VoiceProvider host={speaker}>
+              <ChatLog
+                key={bot.id}
+                bot={shown}
+                snap={snap}
+                onStart={send}
+                onOlder={() => void driver.readOlder()}
+                onEarlier={() => void driver.loadEarlier()}
+                onRetry={(request) => void driver.retry(request)}
+                onResend={(row) =>
+                  void driver.send(row.row.text, {
+                    resend: row.row,
+                    files: row.row.attachments.flatMap((one) =>
+                      one.blob
+                        ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                        : [],
+                    ),
+                    // A file already on the host, as one the Previewer asks about, goes by its path.
+                    held: row.row.attachments.filter((one) => !one.blob && one.path),
+                  })
+                }
+                onRemove={(id) => driver.remove(id)}
+                onSteerQueued={(id) =>
+                  void driver.steerNow(id).then((took) => {
+                    tell(
+                      took
+                        ? `${bot.name} heard you and carries on`
+                        : "Couldn’t send that now. It stays next.",
+                    )
+                  })
+                }
+                onHoldReply={setHeld}
+                onAgent={(next) =>
+                  setAgent((was) =>
+                    was &&
+                    was.session === next.session &&
+                    was.title === next.title &&
+                    was.sub === next.sub &&
+                    was.working === next.working
+                      ? was
+                      : next,
                   )
-                })
-              }
-              onHoldReply={setHeld}
-              onAgent={(next) =>
-                setAgent((was) =>
-                  was &&
-                  was.session === next.session &&
-                  was.title === next.title &&
-                  was.sub === next.sub &&
-                  was.working === next.working
-                    ? was
-                    : next,
-                )
-              }
-              openAgent={agent?.session}
-              onOpenFile={openFile}
-              onOpenMedia={openMedia}
-              onOpenRoutine={openRoutine}
-              host={host}
-              onRemoveQueued={(id) =>
-                void driver.removeQueued(id).then((took) => {
-                  if (!took) tell("Couldn’t remove that message. Try again.")
-                })
-              }
-            />,
+                }
+                openAgent={agent?.session}
+                onOpenFile={openFile}
+                onOpenMedia={openMedia}
+                onOpenRoutine={openRoutine}
+                host={host}
+                onRemoveQueued={(id) =>
+                  void driver.removeQueued(id).then((took) => {
+                    if (!took) tell("Couldn’t remove that message. Try again.")
+                  })
+                }
+              />
+            </VoiceProvider>,
           ),
     snap,
     session:
