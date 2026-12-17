@@ -275,7 +275,7 @@ export function PlusSheet({
           />
           <p
             aria-live="polite"
-            className="flex max-[379px]:min-h-9 gap-2 px-2 text-[13px] leading-[18px] text-muted-foreground"
+            className="flex max-[379px]:min-h-9 items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground"
           >
             <ModeLineIcon mode={shown} />
             {MODE_LINES[shown]}

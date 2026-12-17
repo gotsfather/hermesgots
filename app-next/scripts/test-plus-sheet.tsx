@@ -134,6 +134,10 @@ test("with a mode the + menu shows the Mode part, and without one it doesn't", a
     )
     assert.ok(line?.classList.contains("px-2"), "the line has a little padding on both sides")
     assert.ok(
+      line?.classList.contains("justify-center") && line?.classList.contains("text-center"),
+      "the line is centred under the switch",
+    )
+    assert.ok(
       line?.classList.contains("max-[379px]:min-h-9"),
       "the line keeps two lines of room on narrow phones so switching modes never moves the sheet",
     )
