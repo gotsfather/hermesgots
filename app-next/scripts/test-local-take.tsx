@@ -29,6 +29,7 @@ const MISSING: LocalModelsState = {
 
 function fakeBridge(state: LocalModelsState, available = true) {
   const heard: string[] = []
+  const cleaned: string[] = []
   const bridge: LocalModelBridge = {
     available: () => available,
     state: async () => (available ? state : undefined),
@@ -39,8 +40,12 @@ function fakeBridge(state: LocalModelsState, available = true) {
       heard.push(wav)
       return { text: `piece ${heard.length}` }
     },
+    clean: async (text: string) => {
+      cleaned.push(text)
+      return { text }
+    },
   }
-  return { bridge, heard }
+  return { bridge, heard, cleaned }
 }
 
 const realAudio = globalThis.AudioContext
@@ -171,6 +176,73 @@ test("a chunk that crosses the 20 s mark is split so no piece is over one model 
   assert.equal(samplesOf(heard[0]), 20 * 16_000, "the first piece is exactly one 20 s window")
   assert.equal(samplesOf(heard[1]), 3096, "the crossing chunk's rest opens the next piece")
   assert.equal(words, "piece 1 piece 2")
+})
+
+test("a local take's joined words go through Smart cleanup once", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, cleaned } = fakeBridge(READY)
+  bridge.clean = async (text: string) => {
+    cleaned.push(text)
+    return { text: "- milk\n- eggs\n- bread" }
+  }
+  const take = new LocalTake(bridge)
+  await take.start()
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+  })
+  const words = await take.finish()
+  assert.deepEqual(cleaned, ["piece 1"], "the joined words are cleaned in one call")
+  assert.equal(words, "- milk\n- eggs\n- bread", "the composer lands the cleaned words")
+})
+
+test("a local take keeps its heard words when Smart cleanup fails", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge } = fakeBridge(READY)
+  bridge.clean = async () => {
+    throw new Error("model failed")
+  }
+  const take = new LocalTake(bridge)
+  await take.start()
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+  })
+  assert.equal(await take.finish(), "piece 1", "a failed cleanup costs the take no words")
 })
 
 test("a start that fails leaves the microphone off", async () => {

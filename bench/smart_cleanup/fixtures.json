@@ -45,5 +45,21 @@
       "equals": "Please email Maya the invoice and copy Tom on it.",
       "no_bullets": true
     }
+  },
+  {
+    "name": "correction-punctuated",
+    "use": "corrections",
+    "said": "Send it to Maya. No, wait, send it to Tom.",
+    "checks": {
+      "equals": "Send it to Tom."
+    }
+  },
+  {
+    "name": "plain-list-punctuated",
+    "use": "lists",
+    "said": "Milk, eggs, bread.",
+    "checks": {
+      "lines": ["- milk", "- eggs", "- bread"]
+    }
   }
 ]

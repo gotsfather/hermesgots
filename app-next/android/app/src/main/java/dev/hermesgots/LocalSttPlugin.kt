@@ -104,6 +104,33 @@ class LocalSttPlugin : Plugin() {
         ).start()
     }
 
+    /**
+     * Tidies one finished local take's words on the phone: Smart cleanup when it is chosen and its
+     * model is ready, otherwise the words as heard. A failed cleanup answers the heard words so a
+     * take never loses them.
+     */
+    @PluginMethod
+    fun clean(call: PluginCall) {
+        val text = call.getString("text").orEmpty()
+        if (text.isBlank()) {
+            call.resolve(JSObject().put("text", text))
+            return
+        }
+        Thread(
+            {
+                val cleaned = if (LocalModelStore.cleanup(context) == "smart") {
+                    runCatching { LocalSmartEngine.clean(context, text) }.getOrNull()
+                } else {
+                    null
+                }
+                Handler(Looper.getMainLooper()).post {
+                    call.resolve(JSObject().put("text", cleaned ?: text))
+                }
+            },
+            "gots-local-smart",
+        ).start()
+    }
+
     @PluginMethod
     fun setCleanup(call: PluginCall) {
         val mode = call.getString("mode").orEmpty()

@@ -16,6 +16,7 @@ interface LocalSttPlugin {
   select(options: { model: LocalModelId }): Promise<void>
   setCleanup(options: { mode: CleanupMode }): Promise<void>
   transcribe(options: { wav: string }): Promise<{ text: string }>
+  clean(options: { text: string }): Promise<{ text: string }>
 }
 
 const LocalStt = registerPlugin<LocalSttPlugin>(PLUGIN)
@@ -29,6 +30,8 @@ export interface LocalModelBridge {
   setCleanup: (mode: CleanupMode) => Promise<void>
   /** Turns one base64 16 kHz mono WAV piece into words on the phone. */
   transcribe: (wav: string) => Promise<{ text: string }>
+  /** Tidies a finished local take's words on the phone: Smart when chosen and ready, else as heard. */
+  clean: (text: string) => Promise<{ text: string }>
 }
 
 export function localModelAvailable() {
@@ -51,4 +54,5 @@ export const liveLocalModelBridge: LocalModelBridge = {
   select: (model) => LocalStt.select({ model }),
   setCleanup: (mode) => LocalStt.setCleanup({ mode }),
   transcribe: (wav) => LocalStt.transcribe({ wav }),
+  clean: (text) => LocalStt.clean({ text }),
 }
