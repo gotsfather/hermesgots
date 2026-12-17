@@ -24,6 +24,7 @@ import { useState, type ReactNode } from "react"
 
 import type { ModelMenu, ModelProvider } from "@/chat-next/api"
 import type { ModelChoice } from "@/lib/db"
+import { ProviderMark } from "@/components/provider-marks"
 import { contextWords, factsOf, TOP_TIER, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
 import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
@@ -338,7 +339,7 @@ interface Row {
   model: string
 }
 
-/** A provider's mark: its first letter on a Latte accent of its own. */
+/** A provider's mark: its own logo on a Latte accent of its own. */
 const TONES = [
   "bg-[#fe640b]",
   "bg-[#1e66f5]",
@@ -363,7 +364,7 @@ function Mark({ provider }: { provider: ModelProvider }) {
         toneOf(provider.slug),
       )}
     >
-      {provider.name.charAt(0).toUpperCase()}
+      <ProviderMark slug={provider.slug} name={provider.name} className="size-5" />
     </span>
   )
 }
