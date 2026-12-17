@@ -22,6 +22,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
+import { Skeleton } from "@/components/skeleton"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -379,22 +380,22 @@ export function ProjectSheet({
     <>
       <p className="px-2 pb-1 font-semibold">Select Project</p>
       {projects?.length ? (
-        projects.map((p) => (
-          <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
-        ))
+        <div className="m-loaded flex flex-col">
+          {projects.map((p) => (
+            <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
+          ))}
+        </div>
       ) : projects || failed ? (
-        <>
+        <div className="m-loaded flex flex-col">
           <p className="px-2 py-3 text-sm text-muted-foreground">
             {failed && !projects
               ? "Couldn’t read this bot’s projects."
               : "Projects show here once one is ready."}
           </p>
           {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
-        </>
+        </div>
       ) : (
-        <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Reading projects…
-        </p>
+        <Skeleton shape="rows" count={3} label="Reading projects…" />
       )}
     </>
   )
@@ -475,13 +476,14 @@ function AnchorDialog({
         role="dialog"
         aria-label={label}
         tabIndex={-1}
+        data-side={place?.up ? "up" : "down"}
         style={{
           top: place?.top,
           left: place?.left,
           maxHeight: place?.maxHeight,
           visibility: place ? undefined : "hidden",
         }}
-        className="m-card fixed z-40 flex w-[380px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
+        className="m-menu fixed z-40 flex w-[380px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
       >
         {children}
       </section>

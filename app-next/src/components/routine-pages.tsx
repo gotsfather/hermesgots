@@ -22,6 +22,7 @@ import {
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { RoutineFact } from "./routine-parts"
+import { Skeleton } from "./skeleton"
 import {
   FilterChips,
   GREEN_FILL,
@@ -121,7 +122,9 @@ export function RoutinePage({
 
   return (
     <div className="flex flex-col">
-      <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+      <header
+        className={cn("m-morph flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
+      >
         <BackButton to="Routines" onClick={onBack} />
         {face}
         <span className="min-w-0 flex-1">
@@ -362,6 +365,7 @@ export function RunPage({
   failed,
   bot,
   reading,
+  loading,
   onBack,
 }: {
   title: string
@@ -373,8 +377,10 @@ export function RunPage({
   error?: string
   failed: boolean
   bot: string
-  /** The run's transcript is still on its way, or couldn't be read: the words to show for now. */
+  /** The run's transcript couldn't be read: the words to show for now. */
   reading?: string
+  /** The run's transcript is still on its way. */
+  loading?: boolean
   onBack: () => void
 }) {
   const device = useDevice()
@@ -395,15 +401,23 @@ export function RunPage({
               {prompt}
             </p>
           )}
-          {reading && <p className="text-sm text-muted-foreground">{reading}</p>}
-          {tools.length > 0 && (
-            <div className="flex flex-col">
-              {tools.map((t, i) => (
-                <ToolLine key={i} tool={t} failed={failed && i === tools.length - 1} />
-              ))}
+          {loading ? (
+            <Skeleton shape="rows" count={3} label="Reading this run…" />
+          ) : reading ? (
+            <p className="text-sm text-muted-foreground">{reading}</p>
+          ) : null}
+          {!loading && (tools.length > 0 || (!failed && said)) && (
+            <div className="m-loaded flex flex-col gap-3">
+              {tools.length > 0 && (
+                <div className="flex flex-col">
+                  {tools.map((t, i) => (
+                    <ToolLine key={i} tool={t} failed={failed && i === tools.length - 1} />
+                  ))}
+                </div>
+              )}
+              {!failed && said && <div className="leading-relaxed">{said}</div>}
             </div>
           )}
-          {!failed && said && <div className="leading-relaxed">{said}</div>}
           {failed && (
             <p className="rounded-2xl bg-destructive/8 px-3 py-2.5 font-mono text-[13px] break-words text-destructive-ink">
               {error ?? "The run stopped with an error."}

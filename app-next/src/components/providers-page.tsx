@@ -15,6 +15,7 @@ import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import {
   customTarget,
@@ -85,7 +86,7 @@ export function ProvidersPage({
   })()
 
   if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s providers…</p>
+    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s providers…`} />
   if (llmOn && providers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => providers.again()} />}>
@@ -101,7 +102,7 @@ export function ProvidersPage({
   const row: RowTarget | undefined = sttRow ?? llmRow
   const total = block.providers.length + block.endpoints.length + sttRows.length
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {total >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
@@ -201,7 +202,7 @@ export function ProvidersPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

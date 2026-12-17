@@ -23,7 +23,9 @@ unlike its line here fails the tests.
 - **A failing routine** · `failing` · New in the app · phone
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone
-  The run read back as a page of its own, like a thread: what it was asked, what it did, what it said. Read only, as today. A silent run reads “No response”.
+  The run read back as it happened: what it was asked, what it did, what it said. Read only, as today.
+- **Reading a run** · `runreading` · Works today · phone
+  A routine’s run while its transcript is read from the host: skeleton rows, then the run fades in.
 - **Set it up yourself** · `new` · Works today · phone
   Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.
 
@@ -107,6 +109,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A routine is a task that repeats, so tasks from meetings could become routines later.
 - A failing routine could show up in a tasks place across chats, as something that needs you.
 - For now, Needs you is the routines part of that idea.
+
+### Motion
+
+- Opening a card is a container transform: the card grows into the routine’s header on `--dur-long2`
+  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from a routine uses the backward slide.
+- A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade.
 
 ### What this needs, honestly
 

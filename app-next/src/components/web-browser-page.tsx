@@ -12,8 +12,8 @@ import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
@@ -50,11 +50,7 @@ export function WebBrowserPage({
   const [saving, setSaving] = useState(false)
 
   if (bridge.read.state === "reading")
-    return (
-      <div className="flex justify-center py-12">
-        <Spinner className="size-6 text-muted-foreground" aria-label={`Reading ${name}’s browser`} />
-      </div>
-    )
+    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser…`} />
   if (bridge.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => bridge.again()} />}>{bridge.read.said}</Banner>
@@ -79,7 +75,7 @@ export function WebBrowserPage({
   }
   const ready = value.status.state === "ready"
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       <SettingsSection title="">
         <SettingsRow
           icon={MODE_ICONS[value.mode]}
@@ -177,7 +173,7 @@ export function WebBrowserPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

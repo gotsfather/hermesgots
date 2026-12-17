@@ -638,16 +638,27 @@
 }
 
 /*
- * Things that come and go: a sheet rises from the bottom edge (a wide screen's card scales up in
- * place), the phone's menu slides in from the left, Roster grows out of the face with its rows 24ms
- * apart, and a page slides in as the one before it slides out. Each leaves faster than it came, and
- * the closing state is `data-closing` on the layer, held for `--leave` (`EXIT_MS` in
- * `src/components/presence.tsx`) before it goes. Reduced motion stops all of it.
+ * Things that come and go: a sheet rises from the bottom edge, the phone's menu slides in from the
+ * left, Roster grows out of the face with its rows 24ms apart, and a page slides in as the one
+ * before it slides out. Sheets, scrims, drawers, panels and the Roster enter on `--dur-medium2`
+ * with the emphasized decelerate curve and leave on `--dur-short4` with emphasized accelerate; a
+ * wide card enters on `--dur-short4` and leaves on `--dur-short3`, and an anchored menu expands
+ * from its anchor edge on those same short tokens. The closing state is `data-closing` on the
+ * layer, held for `--dur-short4` (`EXIT_MS` in `src/lib/motion.ts`) before it goes. Reduced motion
+ * keeps a short standard fade.
  */
 :root {
-  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
-  --arrive: 250ms;
-  --leave: 160ms;
+  --dur-short2: 100ms;
+  --dur-short3: 150ms;
+  --dur-short4: 200ms;
+  --dur-medium1: 250ms;
+  --dur-medium2: 300ms;
+  --dur-long2: 500ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --ease-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
 }
 @keyframes m-fade-in {
   from {
@@ -667,18 +678,6 @@
 @keyframes m-sink {
   to {
     transform: translateY(100%);
-  }
-}
-@keyframes m-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes m-unpop {
-  to {
-    opacity: 0;
-    transform: scale(0.96);
   }
 }
 @keyframes m-slide-in {
@@ -701,16 +700,26 @@
     transform: translateX(100%);
   }
 }
+/* Roster expands along y from the face. Negative insets keep its notch and shadow outside the
+ * clip, so the clip never cuts them off. */
 @keyframes m-grow {
   from {
     opacity: 0;
-    transform: scale(0.9);
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-3rem);
   }
 }
 @keyframes m-shrink {
+  from {
+    opacity: 1;
+    clip-path: inset(-3rem);
+  }
   to {
     opacity: 0;
-    transform: scale(0.94);
+    clip-path: inset(-3rem -3rem 100% -3rem);
   }
 }
 @keyframes m-row-in {
@@ -719,22 +728,63 @@
     transform: translateY(-4px);
   }
 }
+/* An anchored menu expands along y from the anchor edge. Negative insets keep the shadow and ring
+ * outside the clip, so the clip never cuts them off. */
+@keyframes m-menu-down-in {
+  from {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-up-in {
+  from {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-down-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+}
+@keyframes m-menu-up-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+}
 .m-scrim,
 .m-fade {
-  animation: m-fade-in var(--arrive) var(--ease-glide) both;
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-sheet {
-  animation: m-rise var(--arrive) var(--ease-glide) both;
+  animation: m-rise var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-card {
-  animation: m-pop var(--arrive) var(--ease-glide) both;
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom. */
+.m-menu {
+  animation: m-menu-down-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+.m-menu[data-side="up"] {
+  animation-name: m-menu-up-in;
 }
 .m-drawer {
-  animation: m-slide-in var(--arrive) var(--ease-glide) both;
+  animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 /* The Previewer's panel, in from the right edge beside the screen it opened over. */
 .m-panel {
-  animation: m-panel-in var(--arrive) var(--ease-glide) both;
+  animation: m-panel-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 /* The work panel beside a chat slides in from the right: Material's shared-axis X enter (30px in
  * from the right on the emphasized decelerate curve) with transitions.dev's panel-reveal fade and
@@ -753,10 +803,10 @@
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
-  animation: m-grow 200ms ease-out both;
+  animation: m-grow var(--dur-short4) var(--ease-emphasized-decelerate) both;
 }
 .m-roster-row {
-  animation: m-row-in 200ms ease-out both;
+  animation: m-row-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
   animation-delay: calc(var(--i, 0) * 24ms);
 }
 [data-closing] {
@@ -764,64 +814,106 @@
 }
 [data-closing] .m-scrim,
 [data-closing].m-scrim {
-  animation: m-fade-out var(--leave) var(--ease-glide) both;
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-sheet {
-  animation: m-sink var(--leave) var(--ease-glide) both;
+  animation: m-sink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-card {
-  animation: m-unpop var(--leave) var(--ease-glide) both;
+  animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu {
+  animation: m-menu-down-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu[data-side="up"] {
+  animation-name: m-menu-up-out;
 }
 [data-closing] .m-drawer {
-  animation: m-slide-out var(--leave) var(--ease-glide) both;
+  animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-panel,
 [data-closing].m-panel {
-  animation: m-panel-out var(--leave) var(--ease-glide) both;
+  animation: m-panel-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-roster,
 [data-closing].m-roster {
-  animation: m-shrink var(--leave) ease-out both;
+  animation: m-shrink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 
 /* A work row's steps fold away when the reply's words come, and unfold on a tap: the grid track
- * collapses to nothing over `--leave` and opens back over `--arrive`, its clip fading and blurring
- * with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
+ * collapses to nothing over the exit token and opens back over the enter token, its clip fading and
+ * blurring with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
 .work-fold {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--leave) var(--ease-glide);
+  transition: grid-template-rows var(--dur-short4) var(--ease-emphasized-accelerate);
 }
 .work-fold[data-open="true"] {
   grid-template-rows: 1fr;
-  transition: grid-template-rows var(--arrive) var(--ease-glide);
+  transition: grid-template-rows var(--dur-medium2) var(--ease-emphasized-decelerate);
 }
 .work-fold-inner {
   overflow: hidden;
   opacity: 0;
   filter: blur(2px);
   transition:
-    opacity var(--leave) var(--ease-glide),
-    filter var(--leave) var(--ease-glide);
+    opacity var(--dur-short4) var(--ease-emphasized-accelerate),
+    filter var(--dur-short4) var(--ease-emphasized-accelerate);
 }
 .work-fold[data-open="true"] .work-fold-inner {
   opacity: 1;
   filter: blur(0);
   transition:
-    opacity var(--arrive) var(--ease-glide),
-    filter var(--arrive) var(--ease-glide);
+    opacity var(--dur-medium2) var(--ease-emphasized-decelerate),
+    filter var(--dur-medium2) var(--ease-emphasized-decelerate);
 }
 
-/* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
- * 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
+/* A page coming and going: a top-level destination fades through, the old page out then the new
+ * page in after it; a drill-down slides the one leaving 8px back as it fades and the new one in
+ * from 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
 .m-page {
   view-transition-name: hub-page;
 }
 ::view-transition-old(hub-page) {
-  animation: m-page-out var(--leave) var(--ease-glide) both;
+  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 ::view-transition-new(hub-page) {
-  animation: m-page-in var(--arrive) var(--ease-glide) both;
+  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+@keyframes m-page-top-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-page-top-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-page="top"]::view-transition-old(hub-page),
+:root[data-page="morph"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="top"]::view-transition-new(hub-page),
+:root[data-page="morph"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
+}
+/* Container transform: a card grows into its detail header only while a morph runs. The root morph
+ * flag names the shared part, the tapped card keeps the name so a list's other cards never share
+ * it, and the rest of the page fades out quickly before the new page fades in. */
+:root[data-page="morph"] .m-morph {
+  view-transition-name: hub-morph;
+}
+:root[data-page="morph"]::view-transition-group(hub-morph) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-emphasized-decelerate);
+}
+:root[data-page="morph"]::view-transition-old(hub-morph) {
+  animation: m-fade-out var(--dur-medium1) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="morph"]::view-transition-new(hub-morph) {
+  animation: m-fade-in var(--dur-long2) var(--ease-emphasized-decelerate) both;
 }
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */
@@ -843,27 +935,45 @@
 ::view-transition-old(hub-foot) {
   display: none;
 }
-/* Switching bots on a wide screen: the sidebar's list slides out to the left and the new bot's
- * slides in from it. It is named only while a bot switch runs, so a page slide never captures it. */
+/* Lateral peers slide in unison with no fade, by their order. A tab body is named only while a
+ * swap runs, so no standing name is captured. */
+:root[data-swap="tabs"] .m-tab {
+  view-transition-name: hub-tab;
+}
+:root[data-swap="tabs"]::view-transition-old(hub-tab) {
+  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-swap="tabs"]::view-transition-new(hub-tab) {
+  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
+ * stale page direction. */
+:root[data-swap="tabs"]::view-transition-group(hub-page),
+:root[data-swap="tabs"]::view-transition-old(hub-page),
+:root[data-swap="tabs"]::view-transition-new(hub-page) {
+  animation: none;
+}
+/* Switching bots on a wide screen: the sidebar's list and the page slide out and in in unison,
+ * with no fade. The list is named only while a bot switch runs, so a page slide never captures it. */
 :root[data-swap="bot"] .m-side {
   view-transition-name: hub-side;
 }
-:root[data-swap="bot"]::view-transition-old(hub-side) {
-  animation: m-side-out var(--leave) var(--ease-glide) both;
+:root[data-swap="bot"]::view-transition-old(hub-side),
+:root[data-swap="bot"]::view-transition-old(hub-page) {
+  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
-:root[data-swap="bot"]::view-transition-new(hub-side) {
-  animation: m-side-in var(--arrive) var(--ease-glide) both;
+:root[data-swap="bot"]::view-transition-new(hub-side),
+:root[data-swap="bot"]::view-transition-new(hub-page) {
+  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
-@keyframes m-side-out {
+@keyframes m-lateral-out {
   to {
-    opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(calc(var(--swap-dir, 1) * -24px));
   }
 }
-@keyframes m-side-in {
+@keyframes m-lateral-in {
   from {
-    opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(calc(var(--swap-dir, 1) * 24px));
   }
 }
 ::view-transition-old(root),
@@ -897,20 +1007,20 @@
   background: var(--background);
 }
 :root[data-morph="face"]::view-transition-old(root) {
-  animation: m-face-page-out 90ms linear both;
+  animation: m-face-page-out var(--dur-short2) var(--ease-standard-accelerate) both;
 }
 :root[data-morph="face"]::view-transition-new(root) {
-  animation: m-face-page-in 210ms var(--ease-glide) 90ms both;
+  animation: m-face-page-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
 }
 :root[data-morph="face"]::view-transition-group(bot-face) {
-  animation-duration: 300ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--dur-medium2);
+  animation-timing-function: var(--ease-standard);
 }
 :root[data-morph="face"]::view-transition-old(bot-face) {
-  animation: m-face-coin-out 90ms linear both;
+  animation: m-face-coin-out var(--dur-short2) var(--ease-standard-accelerate) both;
 }
 :root[data-morph="face"]::view-transition-new(bot-face) {
-  animation: m-face-coin-in 210ms var(--ease-glide) 90ms both;
+  animation: m-face-coin-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
 }
 @keyframes m-face-page-out {
   to {
@@ -962,27 +1072,79 @@
   .m-fade,
   .m-sheet,
   .m-card,
+  .m-menu,
   .m-drawer,
   .m-panel,
   .m-work-panel,
-  .m-roster,
-  .m-roster-row,
+  .m-roster {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+  .m-roster-row {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+    animation-delay: 0ms !important;
+  }
   [data-closing] .m-scrim,
+  [data-closing].m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
+  [data-closing] .m-menu,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,
   [data-closing].m-panel,
-  [data-closing] .m-roster {
+  [data-closing] .m-roster,
+  [data-closing].m-roster {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
+  ::view-transition-group(*) {
     animation: none !important;
   }
   .work-fold,
   .work-fold > .work-fold-inner {
     transition: none !important;
   }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
+  ::view-transition-old(*) {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
   ::view-transition-new(*) {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+}
+
+/*
+ * Skeleton loaders: a list or detail waiting on a host read draws pulsing blocks in the shape of
+ * its rows or cards, sweeping from top left to bottom right on the M3 standard curve, and the
+ * content fades in on short3 when the read lands. Under reduced motion the blocks keep still and
+ * the content appears at once.
+ */
+@keyframes m-skeleton-pulse {
+  from {
+    background-position: 0% 0%;
+    opacity: 0.65;
+  }
+  to {
+    background-position: 100% 100%;
+    opacity: 1;
+  }
+}
+.m-skeleton-block {
+  background: linear-gradient(
+    135deg,
+    var(--muted) 20%,
+    color-mix(in oklch, var(--muted) 55%, var(--foreground)) 50%,
+    var(--muted) 80%
+  );
+  background-size: 200% 200%;
+  animation: m-skeleton-pulse var(--dur-long2) var(--ease-standard) infinite alternate;
+}
+.m-loaded {
+  animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton-block {
+    animation: none !important;
+    background-position: 50% 50%;
+  }
+  .m-loaded {
     animation: none !important;
   }
 }

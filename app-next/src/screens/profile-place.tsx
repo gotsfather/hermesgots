@@ -165,6 +165,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const [sheet, setSheet] = useState<Sheet>()
+  const tabBody = useRef<HTMLDivElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState("")
@@ -412,7 +413,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         onSave={() => void saveName()}
         onCancel={() => setRenaming(false)}
       />
-      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} />
+      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} body={tabBody} />
+      <div ref={tabBody} className="flex flex-col gap-5">
       {tab === "profile" && (
         <>
           <RightNow {...counts} onOpen={onThreads} />
@@ -566,6 +568,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
       {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+      </div>
     </ProfileFrame>
   )
 
@@ -701,7 +704,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       </Presence>
     </>
   )
-  return { body, over }
+  return { body, over, tabBody }
 }
 
 /** What deleting the bot does, as today's confirm says it, or nothing where it can't be deleted. */

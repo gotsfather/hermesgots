@@ -182,7 +182,7 @@ test("the routine NextHero card root morphs into the routine", async () => {
         saidWhen="Last time"
         said="All clear."
         line=""
-        strip={[]}
+        runs={[]}
         acts={[]}
         onOpen={() => opened++}
       />

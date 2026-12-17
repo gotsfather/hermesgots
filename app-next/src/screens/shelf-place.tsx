@@ -38,7 +38,8 @@ import {
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
-import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
+import { EmptyState, LeadLine } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
@@ -310,9 +311,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <div className="flex justify-center py-16">
-          <WorkSpinner className="size-6" />
-        </div>
+        <Skeleton shape="cards" count={6} label="Reading your shelf…" />
       )
     ) : undefined
 

@@ -9,7 +9,7 @@ import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigate, useNavigationType } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { hubBot } from "@/lib/hub-bots"
+import { hubBot, visitBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
 import { DeviceProvider } from "@/components/responsive"
@@ -19,7 +19,16 @@ import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, leave, mount, settle, until } from "./component-kit"
+import {
+  absent,
+  click,
+  find,
+  installViewTransitions,
+  leave,
+  mount,
+  settle,
+  until,
+} from "./component-kit"
 
 /** Opens Roster the way a keyboard does: the menu key on the face, which a long press matches. */
 async function openRoster(face: Element | null) {
@@ -270,6 +279,311 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
   updatedAt: Date.now() - 60_000,
   changedAt: 1,
   ...fields,
+})
+
+test("a nav destination fades through and a drill-down keeps its slide", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
+        assert.equal(root.dataset.page, "top", "a nav destination fades through")
+        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+        await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
+        assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
+      },
+    )
+    await vt.endAll()
+    delete root.dataset.page
+    const before = vt.started
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('button[aria-label="Menu"]'))
+        const tiles = [
+          ...(find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"]`)?.querySelectorAll(
+            "button",
+          ) ?? []),
+        ]
+        await click(tiles[0])
+        assert.equal(root.dataset.page, undefined, "the drawer path leaves the flag alone")
+        assert.equal(vt.started, before, "the drawer path starts no transition")
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("tabs and the bot switch slide in unison", async () => {
+  await db.profiles.bulkPut([profile("ta", "Hermes", 1), profile("tb", "Scout", 2)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/ta/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const upcoming = [
+          ...document.querySelectorAll(
+            '[role="tablist"][aria-label="Profile sections"] [role="tab"]',
+          ),
+        ].find((tab) => tab.textContent?.startsWith("Upcoming"))
+        await click(upcoming ?? null)
+        assert.equal(root.dataset.swap, "tabs", "a profile tab slides the body laterally")
+        assert.equal(root.style.getPropertyValue("--swap-dir"), "1", "in the tab order's direction")
+        const named = document.querySelector(".m-tab")
+        assert.ok(named, "the tab body carries the swap name")
+        if (!named) return
+        assert.ok(
+          named.closest("main") && named.classList.contains("flex-col"),
+          "the named element is the profile tab body inside the page",
+        )
+        assert.ok(!named.closest('[role="tablist"]'), "not the tab pill itself")
+        await vt.endAll()
+        assert.equal(root.dataset.swap, undefined, "the swap flag resets when the transition ends")
+        assert.equal(document.querySelector(".m-tab"), null, "and the body name is removed")
+      },
+    )
+
+    await mount(
+      <MemoryRouter initialEntries={["/bot/ta/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await openRoster(find('[aria-label^="Hermes,"]'))
+        await click(find('[data-bot-id="tb"]'))
+        assert.equal(root.dataset.swap, "bot", "a bot switch slides the list and page laterally")
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "1",
+          "from the bot's position in the list",
+        )
+        await vt.endAll()
+        assert.equal(root.dataset.swap, undefined, "the bot swap flag resets when it ends")
+        await settle()
+        await openRoster(find('[aria-label^="Scout,"]'))
+        await click(find('[data-bot-id="ta"]'))
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "-1",
+          "back up the list slides the other way",
+        )
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
+    await db.profiles.clear()
+  }
+})
+
+test("bot direction and Alt+1 follow Roster's order, not created-at or name order", async () => {
+  await db.profiles.bulkPut([
+    profile("a", "Ant", 1),
+    profile("c", "Cat", 2),
+    profile("b", "Bee", 3),
+    profile("d", "Dog", 4),
+  ])
+  visitBot("d")
+  visitBot("b")
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/b/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await openRoster(find('[aria-label^="Bee,"]'))
+        const rows = [...document.querySelectorAll("[data-bot-id]")].map((el) =>
+          el.getAttribute("data-bot-id"),
+        )
+        assert.deepEqual(
+          rows,
+          ["d", "a", "c"],
+          "Roster lists the recent bot first, then the rest by name",
+        )
+        await click(find('[data-bot-id="d"]'))
+        assert.equal(
+          root.style.getPropertyValue("--swap-dir"),
+          "-1",
+          "the switch follows Roster's order rather than created-at or name order",
+        )
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
+    await db.profiles.clear()
+  }
+})
+
+test("Alt+1 opens the first bot in Roster's order", async () => {
+  await db.profiles.bulkPut([
+    profile("a", "Ant", 1),
+    profile("c", "Cat", 2),
+    profile("b", "Bee", 3),
+    profile("d", "Dog", 4),
+  ])
+  visitBot("d")
+  visitBot("b")
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({
+      width: 1400,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1400,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/b/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await act(async () => {
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "1",
+              code: "Digit1",
+              altKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          )
+        })
+        await settle()
+        assert.ok(
+          find('textarea[aria-label="Message Dog"]'),
+          "Alt+1 opens Dog, first in Roster's recent-first order",
+        )
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.profiles.clear()
+  }
+})
+
+test("a canvas card morphs into the canvas", async () => {
+  const canvas = {
+    id: "c1",
+    title: "Plant log",
+    session_id: "s1",
+    chat_id: "",
+    version: 3,
+    pinned: false,
+    archived: false,
+    vault: false,
+    mark: "leaf",
+    builds: true,
+    foreign: false,
+    at: Date.now() - 5 * 60_000,
+    docs_at: 0,
+    has_widget: false,
+    widget: null,
+  }
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://canvas-morph.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["canvas"] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [canvas] }))
+    if (path.startsWith("/canvases/"))
+      return new Response(
+        JSON.stringify({
+          canvas: { ...canvas, html: "<p>Ok</p>", tools: [], grants: [] },
+          builds: [],
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () =>
+            [...document.querySelectorAll('section[aria-label="Canvases"] button')].some((b) =>
+              b.textContent?.includes("Plant log"),
+            ),
+          "the canvas card draws",
+        )
+        const card =
+          [...document.querySelectorAll('section[aria-label="Canvases"] button')].find((b) =>
+            b.textContent?.includes("Plant log"),
+          ) ?? null
+        assert.ok(card?.classList.contains("m-morph"), "the canvas card carries the shared class")
+        await click(card)
+        assert.equal(root.dataset.page, "morph", "a card opens with the morph pattern")
+        const detail = find("main header")
+        assert.ok(
+          detail?.classList.contains("m-morph"),
+          "the detail header carries the shared class",
+        )
+        await vt.endAll()
+        await click(find('button[aria-label="Back to Canvas"]'))
+        assert.equal(root.dataset.page, "back", "Back keeps the backward slide")
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
 
 test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
@@ -682,9 +996,8 @@ test("Done shows five recent rows and toggles the rest on Threads and the sideba
       assert.match(done(), /Tidy the changelog/)
       assert.doesNotMatch(done(), /Old invoice/, "the sixth closed row waits behind Show more")
       const toggle = (label: string) =>
-        [...document.querySelectorAll("button")].find(
-          (b) => b.textContent?.trim() === label,
-        ) ?? null
+        [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+        null
       await click(toggle("Show more"))
       assert.ok(find('button[aria-expanded="true"]'), "the toggle says it is open")
       assert.match(done(), /Old invoice/, "Show more reveals the rest")
@@ -715,8 +1028,7 @@ test("Done shows five recent rows and toggles the rest on Threads and the sideba
     assert.match(done(), /Done row 2/)
     assert.doesNotMatch(done(), /Done row 1/, "the sixth row waits behind Show more")
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(done(), /Done row 1/, "Show more reveals the oldest")
     await click(toggle("Show less"))
@@ -772,8 +1084,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   }
   await mount(<ViewHarness />, async () => {
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done row 1/)
     await click(toggle("Switch view"))
@@ -796,8 +1107,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   }
   await mount(<GroupsHarness />, async () => {
     const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-      null
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
     await click(toggle("Show more"))
     assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Old invoice/)
     await click(toggle("Switch groups"))
@@ -2308,10 +2618,7 @@ test("Roster opens beside the sidebar without a notch", async () => {
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "no notch points at nothing")
         await click(find('button[aria-label="Close"]'))
-        assert.ok(
-          find('[role="dialog"][aria-label="Switch bots"]'),
-          "Roster stays while it leaves",
-        )
+        assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster stays while it leaves")
         await leave()
         absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes after leaving")
       },
@@ -2341,7 +2648,7 @@ test("a sidebar opening resized to a phone keeps Roster's notch", async () => {
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "with no notch")
         width = 390
-        const face = find('[data-device]')
+        const face = find("[data-device]")
         const watcher = (
           globalThis as unknown as {
             __resizeObservers: { watching: Element[]; report: () => void }[]
@@ -2580,7 +2887,7 @@ test("an upcoming routine on the profile opens its routine page", async () => {
   await db.profiles.clear()
 })
 
-test("Browser settings show a spinner while loading, then open from the cache next time", async () => {
+test("Browser settings show a skeleton while loading, then open from the cache next time", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://browsercache.invalid/v1", apiKey: "own" },
   ])
@@ -2616,7 +2923,7 @@ test("Browser settings show a spinner while loading, then open from the cache ne
   try {
     await mount(screen(), async () => {
       await settle()
-      assert.ok(find('[data-slot="spinner"]'), "a spinner while its settings load")
+      assert.ok(find('[data-skeleton="rows"]'), "skeleton rows while its settings load")
       assert.doesNotMatch(find("main")?.textContent ?? "", /Browses with/, "nothing drawn before the answer")
       release()
       await until(() => /Browses with/.test(find("main")?.textContent ?? ""), "browser settings draw")
@@ -2635,7 +2942,7 @@ test("Browser settings show a spinner while loading, then open from the cache ne
     await mount(screen(), async () => {
       await settle()
       assert.match(find("main")?.textContent ?? "", /Browses withBuilt-in/, "cached settings draw at once")
-      absent('[data-slot="spinner"]', "no spinner over cached settings")
+      absent('[data-skeleton="rows"]', "no skeleton over cached settings")
       assert.equal(reads, 1, "no second read inside the window")
     })
   } finally {
