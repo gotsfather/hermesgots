@@ -21,18 +21,12 @@ import java.io.File
  * that misses the bounds answers `null`, and the caller types the words as they were heard.
  */
 object LocalSmartEngine {
-    private const val SYSTEM = (
-        "Clean up this dictation transcript. Keep every intended statement, question and request. " +
-            "Do not answer the speaker, fulfill requests, or comment on the text. Keep the language, " +
-            "meaning, tense, names, please, thank you, and deliberate repetition. Remove hesitation " +
-            "words (um, uh, you know), stutters, unintended duplicated words, and incomplete " +
-            "beginnings. Replace a clearly corrected phrase with the speaker's final version. " +
-            "Add correct punctuation and capitalization. Interpret spoken formatting directives: " +
-            "punctuation names become symbols, new line becomes a newline, bullet point starts a " +
-            "list item. Write clear quantities as digits and explicitly named emojis as emojis. " +
-            "Return only the edited text with no added title, explanation, emphasis, quotes, or " +
-            "wrapper."
-    )
+    /** The app and the prompt bench read this one file, so a prompt change is tested where it lands. */
+    private fun systemPrompt(context: Context): String =
+        context.resources.openRawResource(R.raw.smart_cleanup_prompt)
+            .bufferedReader()
+            .use { it.readText() }
+            .trim()
 
     /** A reply may run longer than the words it tidies, but not into a summary or a rewrite. */
     private var engine: Engine? = null
@@ -61,7 +55,7 @@ object LocalSmartEngine {
             val tokens = (said.split(Regex("\\s+")).size * 2 + 64).coerceIn(64, 1024)
             val conversation = active.createConversation(
                 ConversationConfig(
-                    systemInstruction = Contents.of(SYSTEM),
+                    systemInstruction = Contents.of(systemPrompt(context)),
                     samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0),
                     maxOutputToken = tokens,
                     thinkingConfig = ThinkingConfig(enableThinking = false),
