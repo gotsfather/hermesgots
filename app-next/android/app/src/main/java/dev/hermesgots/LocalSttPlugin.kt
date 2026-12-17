@@ -139,7 +139,13 @@ class LocalSttPlugin : Plugin() {
             return
         }
         if (!LocalModelStore.setCleanup(context, mode)) {
-            call.reject("Download Smart first.")
+            call.reject(
+                if (mode == "smart" && !BubbleConfig.smartCleanup(context)) {
+                    "Smart cleanup is off."
+                } else {
+                    "Download Smart first."
+                },
+            )
             return
         }
         call.resolve()
