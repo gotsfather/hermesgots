@@ -657,11 +657,7 @@ export function WorkList({
 
   const doneSteps = steps.filter((s) => s.kind === "done")
   const allDone = steps.length > 0 && doneSteps.length === steps.length
-  const doingAt = steps.findIndex((s) => s.kind === "doing")
-  const nextStep =
-    doingAt >= 0
-      ? steps.slice(doingAt + 1).find((s) => s.kind === "todo")
-      : steps.find((s) => s.kind === "todo")
+  const openSteps = steps.filter((s) => s.kind !== "done")
   const heading = prHeading(prs)
   const { rows: prList, folded } = prRows(prs)
   const add = changes.reduce((n, c) => n + c.add, 0)
@@ -744,23 +740,24 @@ export function WorkList({
                 </span>
               </li>
             ))}
-          {!allDone && doingAt >= 0 && (
-            <li key={steps[doingAt].t}>
-              <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[10px] bg-primary/12 px-2 text-sm">
-                <WorkSpinner className="size-4 shrink-0" />
-                <span className={cn("min-w-0 flex-1 truncate font-semibold", GREEN_TEXT)}>
-                  {steps[doingAt].t}
+          {openSteps.map((step, i) =>
+            step.kind === "doing" ? (
+              <li key={`${i}-${step.t}`}>
+                <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[10px] bg-primary/12 px-2 text-sm">
+                  <WorkSpinner className="size-4 shrink-0" />
+                  <span className={cn("min-w-0 flex-1 truncate font-semibold", GREEN_TEXT)}>
+                    {step.t}
+                  </span>
                 </span>
-              </span>
-            </li>
-          )}
-          {!allDone && nextStep && (
-            <li key={nextStep.t}>
-              <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-sm">
-                <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
-                <span className="min-w-0 flex-1 truncate">{nextStep.t}</span>
-              </span>
-            </li>
+              </li>
+            ) : (
+              <li key={`${i}-${step.t}`}>
+                <span className="-mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center gap-2.5 px-2 text-sm">
+                  <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+                  <span className="min-w-0 flex-1 truncate">{step.t}</span>
+                </span>
+              </li>
+            ),
           )}
         </WorkGroup>
       )}
