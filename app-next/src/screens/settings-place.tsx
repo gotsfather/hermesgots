@@ -29,8 +29,7 @@ import {
 import { useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
-import { BubbleSettings } from "@/components/bubble-settings"
-import { DictationHistory } from "@/components/dictation-history"
+import { DictationSection } from "@/components/bubble-settings"
 import { FloatButton } from "@/components/float-button"
 import { BackButton, HomeTitle } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -187,40 +186,28 @@ function useUser() {
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
-  history,
   onOpen,
   onBack,
-  onOpenHistory,
 }: {
   section?: SettingsSectionId
-  /** The History page under Dictation, at `settings/dictation/history`. */
-  history?: boolean
   onOpen: (id: SettingsSectionId) => void
   onBack: () => void
-  onOpenHistory?: () => void
 }) {
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex items-center gap-2">
         {wide ? (
-          <BackButton
-            to={history ? "Dictation" : section ? "Settings" : undefined}
-            onClick={onBack}
-          />
+          <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
         )}
       </div>
-      <HomeTitle title={history ? "History" : section ? TITLES[section] : "Settings"} />
+      <HomeTitle title={section ? TITLES[section] : "Settings"} />
       {section === "dictation" ? (
-        history ? (
-          <DictationHistory />
-        ) : (
-          <BubbleSettings onOpenHistory={onOpenHistory} />
-        )
+        <DictationSection />
       ) : section === "notifications" ? (
         <NotificationsSettings />
       ) : section === "account" ? (

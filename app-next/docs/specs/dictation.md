@@ -3,7 +3,9 @@
 Settings › Dictation's Bubble section, as the Bubble board draws it. The Bubble is the
 bot over the keyboard in any app: tap it, talk, and your words are typed into the field you are in.
 The section shows the bot's coin and switch, the three Android permissions it needs while it is off,
-one setup step at a time while it is being turned on, and the Bot and History rows once it runs.
+one setup step at a time while it is being turned on, and the Bot row once it runs. Below the card
+is History, every bot's dictations under Today, Yesterday and the day they were said on, 25 at a
+time as the reader scrolls.
 Every frame says what the app does today and what is new.
 
 - **Screen:** `DictationScreen` in `src/components/dictation-screen.tsx`
@@ -40,6 +42,14 @@ unlike its line here fails the tests.
 - On shows the Bot row (a 32 px coin, “Bot”, “Hears your recordings”, the bot's name), the History
   row (“Recordings from Gots and other apps”) and the line: “Works with Gots closed. To turn it off,
   drag it to the bottom or use the notification.”
+- History is not a page of its own: it sits below the Bubble card on the Dictation page, the History
+  row scrolling to it. Rows are grouped under Today, Yesterday, then the day and month (“Dec 15”),
+  each row the first two lines of the words over “<bot> · <N> words”. 25 rows load at a time; the
+  next 25 load when the bottom scrolls into view.
+- A row opens its sheet: the time as its title, **Transcribed** for the words as heard and
+  **Cleaned up** for the words that landed when they differ, the bot, word count and spoken length,
+  the cleanup line (“Cleaned up at Medium · changed the words · provider · model”), then Delete and
+  Copy. Delete asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.
@@ -71,4 +81,6 @@ unlike its line here fails the tests.
 - The grey disc with a wave becomes the bot's coin.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the three Android grants and asks for one at a time.
+- History sits on the Dictation page under the Bubble card, grouped by day, 25 rows at a time, with
+  a detail sheet that can Copy or Delete a take.
 - Toast words get shorter.

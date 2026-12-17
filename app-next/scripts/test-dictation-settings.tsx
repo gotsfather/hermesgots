@@ -339,7 +339,7 @@ test("History lists each bot's dictations newest first, or says there are none",
   ])
   await mount(<DictationHistory />, async () => {
     await until(() => Boolean(document.body.textContent?.includes("Newest words")), "the rows land")
-    const rows = [...document.querySelectorAll(".whitespace-pre-wrap")].map(
+    const rows = [...document.querySelectorAll("[data-dictation] span:first-child")].map(
       (row) => row.textContent,
     )
     assert.deepEqual(rows, ["Newest words", "Older words"])
@@ -352,6 +352,154 @@ test("History lists each bot's dictations newest first, or says there are none",
       () => Boolean(document.body.textContent?.includes("No dictations yet.")),
       "an empty log says so",
     )
+  })
+})
+
+test("History groups rows by day and loads the next 25 when the bottom comes into view", async () => {
+  const now = Date.now()
+  const all = Array.from({ length: 30 }, (_, i) => ({
+    id: `row-${String(i).padStart(2, "0")}`,
+    text: `Take ${i + 1}`,
+    words: 2,
+    ms: 1000,
+    at: now - i * 3_600_000,
+    seenAt: now - i * 3_600_000,
+  }))
+  const urls: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    urls.push(url.pathname + url.search)
+    const limit = Number(url.searchParams.get("limit") ?? 20)
+    const before = url.searchParams.get("before")
+    const beforeId = url.searchParams.get("before_id")
+    let start = 0
+    if (before !== null && beforeId !== null) {
+      const at = Number(before)
+      const index = all.findIndex((row) => row.seenAt === at && row.id === beforeId)
+      start = index >= 0 ? index + 1 : 0
+    }
+    return new Response(JSON.stringify({ dictations: all.slice(start, start + limit) }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })
+  }) as typeof fetch
+  const callbacks: ((entries: { isIntersecting: boolean }[]) => void)[] = []
+  class FakeObserver {
+    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+      callbacks.push(cb)
+    }
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  }
+  const realObserver = globalThis.IntersectionObserver
+  globalThis.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver
+  try {
+    await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+    await mount(<DictationHistory />, async () => {
+      await until(
+        () => document.querySelectorAll("[data-dictation]").length === 25,
+        "the first 25 rows draw",
+      )
+      assert.match(document.body.textContent ?? "", /Today/)
+      assert.match(document.body.textContent ?? "", /Yesterday/)
+      assert.equal(
+        urls.some((one) => one.includes("limit=25")),
+        true,
+      )
+      assert.equal(
+        urls.some((one) => one.includes("before_id=")),
+        false,
+        "one page is enough for 25",
+      )
+      await act(async () => callbacks.at(-1)?.([{ isIntersecting: true }]))
+      await until(
+        () => document.querySelectorAll("[data-dictation]").length === 30,
+        "the next page loads on scroll",
+      )
+      assert.equal(
+        urls.some((one) => one.includes("before_id=row-24")),
+        true,
+      )
+      assert.match(document.body.textContent ?? "", /Take 30/)
+    })
+  } finally {
+    globalThis.IntersectionObserver = realObserver
+  }
+})
+
+test("a history row opens its sheet with its words, Copy and Delete", async () => {
+  let deleted = ""
+  const clipboard: string[] = []
+  Object.defineProperty(navigator, "clipboard", {
+    value: {
+      writeText: async (text: string) => {
+        clipboard.push(text)
+      },
+    },
+    configurable: true,
+  })
+  const at = Date.now() - 3_600_000
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    if ((init?.method ?? "GET") === "DELETE") {
+      deleted = new URL(String(input)).pathname
+      return json({ removed: true })
+    }
+    return json({
+      dictations: [
+        {
+          id: "d1",
+          text: "Hello there.",
+          heard: "hello, there",
+          level: "medium",
+          cleaned: true,
+          provider: "groq",
+          model: "whisper-large-v3",
+          words: 2,
+          ms: 4200,
+          at,
+          seenAt: at,
+        },
+      ],
+    })
+  }) as typeof fetch
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<DictationHistory />, async () => {
+    await until(() => Boolean(document.querySelector("[data-dictation='d1']")), "the row lands")
+    await click(document.querySelector("[data-dictation='d1']"))
+    const sheet = document.querySelector('[role="dialog"]')
+    assert.ok(sheet, "the entry sheet opens")
+    assert.match(sheet.textContent ?? "", /Transcribed/)
+    assert.match(sheet.textContent ?? "", /Cleaned up/)
+    assert.match(sheet.textContent ?? "", /hello, there/)
+    assert.match(sheet.textContent ?? "", /Hello there\./)
+    assert.match(
+      sheet.textContent ?? "",
+      /Cleaned up at Medium · changed the words · groq · whisper-large-v3/,
+    )
+    assert.match(sheet.textContent ?? "", /Hermes · 2 words · 4\.2s spoken/)
+    const copy = [...sheet.querySelectorAll("button")].find((one) =>
+      one.textContent?.includes("Copy"),
+    )
+    await click(copy)
+    await until(() => Boolean(sheet.textContent?.includes("Copied")), "Copy says Copied")
+    assert.deepEqual(clipboard, ["Hello there."])
+    const del = [...sheet.querySelectorAll("button")].find(
+      (one) => one.textContent?.trim() === "Delete",
+    )
+    await click(del)
+    const ask = document.querySelector('[role="alertdialog"][aria-label="Delete this dictation?"]')
+    assert.ok(ask, "Delete asks first")
+    assert.match(ask.textContent ?? "", /It goes from this device and from its bot's host\./)
+    const yes = [...ask.querySelectorAll("button")].find((one) => one.textContent === "Delete")
+    await click(yes)
+    await until(() => !document.querySelector("[data-dictation='d1']"), "the row leaves")
+    assert.match(deleted, /\/dictations\/d1$/)
   })
 })
 

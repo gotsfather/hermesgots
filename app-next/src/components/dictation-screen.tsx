@@ -1,15 +1,18 @@
 /**
- * Dictation, as the Bubble board draws it: Settings › Dictation's Bubble section at each moment the
- * board shows — off with the three Android grants, turning on at its last step, on with the Bot and
- * History rows, and the Bot for the Bubble sheet. A story wrapper over the real card and sheet, with
- * a seeded phone's answers.
+ * Dictation, as the Bubble board draws it: Settings › Dictation's Bubble card over its History
+ * section at each moment the board shows — off with the three Android grants, turning on at its
+ * last step, on with the Bot row and History below, and the Bot for the Bubble sheet. A story
+ * wrapper over the real card, sheet and history entry sheet, with a seeded phone's answers.
  */
 import { ArrowLeftIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
+import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
+import { byDay } from "@/lib/dictation-history"
+import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
 export type DictationStart = "off" | "setup" | "on" | "pick"
@@ -89,12 +92,75 @@ const FACES: Record<string, { name: string; face: Face }> = {
   Scout: { name: "Scout", face: SCOUT },
 }
 
+const NOW = Date.now()
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+function history(
+  id: string,
+  bot: string,
+  text: string,
+  ago: number,
+  extra: Partial<DictationSheetItem["row"]> = {},
+): DictationSheetItem {
+  return {
+    bot: { name: bot },
+    row: {
+      id,
+      text,
+      words: countWords(text),
+      ms: 4_200,
+      at: NOW - ago,
+      seenAt: NOW - ago,
+      ...extra,
+    },
+  }
+}
+
+const HISTORY: DictationSheetItem[] = [
+  history(
+    "h1",
+    "Hermes",
+    "Remind me to call the dentist tomorrow morning and reschedule the cleaning for next week.",
+    HOUR,
+    {
+      heard:
+        "remind me to call the dentist tomorrow morning and reschedule the cleaning for next week",
+      level: "medium",
+      cleaned: true,
+      provider: "groq",
+      model: "whisper-large-v3",
+    },
+  ),
+  history(
+    "h2",
+    "Scout",
+    "Send Maya the invoice for the November work and copy the accountant.",
+    2 * HOUR,
+  ),
+  history("h3", "Hermes", "Add oat milk and coffee beans to the shopping list.", DAY + HOUR),
+  history(
+    "h4",
+    "Hermes",
+    "Move my 3pm with Tom to Thursday at 10, then book the train to Bristol.",
+    2 * DAY,
+    { level: "light", cleaned: false },
+  ),
+  history("h5", "Scout", "Book a table for four at seven on Friday.", 3 * DAY),
+]
+
 export function DictationScreen({ start }: { start: DictationStart }) {
   const seed = STATE[start]
   const [state, setState] = useState(seed.state)
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
   const [bot, setBot] = useState(seed.bot)
+  const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
+  const historyRef = useRef<HTMLDivElement>(null)
+  const groups = byDay(
+    HISTORY.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
+    NOW,
+  )
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
       <header className="flex h-15 shrink-0 items-center gap-2 px-2">
@@ -126,8 +192,34 @@ export function DictationScreen({ start }: { start: DictationStart }) {
             }}
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
-            onOpenHistory={() => undefined}
+            onOpenHistory={() =>
+              historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
           />
+          <div ref={historyRef} className="mt-5 flex scroll-mt-4 flex-col gap-5">
+            {groups.map((group) => (
+              <section key={group.key} className="flex flex-col gap-1.5">
+                <h3 className="px-1 text-[13px] font-semibold text-muted-foreground">
+                  {group.label}
+                </h3>
+                <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
+                  {group.rows.map(({ item }) => (
+                    <button
+                      key={item.row.id}
+                      type="button"
+                      onClick={() => setOpenEntry(item)}
+                      className="flex min-h-[60px] flex-col items-start gap-1 bg-transparent px-4 py-3 text-left hover:bg-accent"
+                    >
+                      <span className="line-clamp-2 text-base">{item.row.text}</span>
+                      <span className="text-[13px] text-muted-foreground">
+                        {item.bot.name} · {item.row.words} words
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
       </div>
       <Presence>
@@ -140,6 +232,15 @@ export function DictationScreen({ start }: { start: DictationStart }) {
               setPicking(false)
             }}
             onClose={() => setPicking(false)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {openEntry && (
+          <DictationEntrySheet
+            item={openEntry}
+            onClose={() => setOpenEntry(null)}
+            onDelete={async () => setOpenEntry(null)}
           />
         )}
       </Presence>

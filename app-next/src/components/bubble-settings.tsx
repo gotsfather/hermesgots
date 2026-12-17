@@ -6,6 +6,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { DictationHistory } from "@/components/dictation-history"
 import {
   BotBubbleSheet,
   BubbleCard,
@@ -61,6 +62,24 @@ function pickHosts(bots: Profile[], lines: Record<string, string>): BubblePickHo
     byHost.set(host, list)
   }
   return [...byHost].map(([name, list]) => ({ name, bots: list }))
+}
+
+export function DictationSection({ bridge = liveBubbleBridge }: { bridge?: BubbleBridge } = {}) {
+  const history = useRef<HTMLDivElement>(null)
+  if (!bridge.available()) return null
+  return (
+    <div className="flex flex-col gap-5">
+      <BubbleSettings
+        bridge={bridge}
+        onOpenHistory={() =>
+          history.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+      />
+      <div ref={history} className="scroll-mt-4">
+        <DictationHistory />
+      </div>
+    </div>
+  )
 }
 
 export function BubbleSettings({
