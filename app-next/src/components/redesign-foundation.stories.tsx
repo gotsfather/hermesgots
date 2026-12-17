@@ -96,6 +96,8 @@ export const Measures: Story = {
           ["Phone drawer", "320 px, at most 85% of the screen"],
           ["Sidebar", "320 px docked, 80 px rail"],
           ["Content column", "672 px at most"],
+          ["Page heading in its bar", "26 px semibold, beside Back"],
+          ["Group caption above a card", "20 px inset, where the card’s corner ends"],
           ["Frames", "Phone 390 × 844, tablet 1024 × 768, desktop 1280 × 800"],
         ].map(([k, v]) => (
           <tr key={k}>

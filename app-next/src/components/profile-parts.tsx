@@ -172,7 +172,8 @@ export function SettingsSection({
     <section className="flex flex-col gap-2">
       {/* A page's own settings, ahead of its sections, carry no caption. */}
       {(title || aside) && (
-        <div className="flex items-baseline justify-between px-1">
+        /* Inset to where the card's 20 px corner ends, so the caption lines up with its flat edge. */
+        <div className="flex items-baseline justify-between px-5">
           <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
           {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
         </div>

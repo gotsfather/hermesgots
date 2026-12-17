@@ -31,7 +31,7 @@ import { useState, useSyncExternalStore } from "react"
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { FloatButton } from "@/components/float-button"
-import { BackButton, HomeTitle } from "@/components/page-frame"
+import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -196,7 +196,7 @@ export function SettingsPage({
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
         ) : (
@@ -204,8 +204,12 @@ export function SettingsPage({
             <ArrowLeftIcon />
           </FloatButton>
         )}
+        <h1
+          className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
+        >
+          {section ? TITLES[section] : "Settings"}
+        </h1>
       </div>
-      <HomeTitle title={section ? TITLES[section] : "Settings"} />
       {section === "dictation" ? (
         <DictationSection />
       ) : section === "notifications" ? (

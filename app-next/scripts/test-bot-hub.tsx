@@ -1360,6 +1360,12 @@ test("Advanced settings is a page of its own, opened from the profile and steppi
       const main = () => find("main")?.textContent ?? ""
       absent('[role="dialog"]', "Advanced settings is a page, not a popup")
       assert.match(main(), /Advanced settings/)
+      const heading = find("main h1")
+      assert.equal(heading?.textContent, "Advanced settings")
+      assert.ok(
+        heading?.parentElement?.querySelector(':scope > button[aria-label="Back"]'),
+        "the title sits in the header bar beside Back",
+      )
       assert.match(main(), /GotsntfyWhere it publishes for phones on ntfy/)
       assert.match(main(), /HermesGeneralLimits, session timeouts and updates/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "a page is a step in")
