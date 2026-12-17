@@ -68,6 +68,7 @@ import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, readConfig, writeConfig } from "@/lib/host-config"
 import {
   NTFY_FEATURE,
+  subpageBack,
   subpageOffered,
   subpageTitle,
   type ProfileSubpage,
@@ -342,10 +343,11 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
   const page = settings && host && subpageOffered(settings, has) ? settings : undefined
+  const parent = page ? subpageBack(page) : undefined
   const body = page ? (
     <ProfileFrame
       name={name}
-      back="Profile"
+      back={parent ? subpageTitle(parent) : "Profile"}
       title={subpageTitle(page)}
       onBack={() => onSettings(undefined)}
     >

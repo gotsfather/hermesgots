@@ -36,6 +36,16 @@ const about = (page: ProfileSubpage) =>
 export const subpageSegment = (page: ProfileSubpage) => about(page).segment
 export const subpageTitle = (page: ProfileSubpage) => about(page).title
 
+/**
+ * The page a subpage steps back to, or undefined for the profile itself. Advanced settings is the
+ * profile's own page; the pages it lists step back to it, and the capability pages to the profile.
+ */
+export function subpageBack(page: ProfileSubpage): ProfileSubpage | undefined {
+  if (page === "advanced") return undefined
+  if (isOwnPage(page)) return page === "ntfy" ? "advanced" : undefined
+  return "advanced"
+}
+
 /** Whether the host offers this page: Providers opens for either kind of provider key it can write, Advanced while any page it lists does. */
 export function subpageOffered(page: ProfileSubpage, has: (feature: string) => boolean) {
   if (page === "advanced")

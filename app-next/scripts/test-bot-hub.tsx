@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"
-import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
+import { MemoryRouter, Route, Routes, useNavigate, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
@@ -80,6 +80,16 @@ test("switches bots from Roster on a phone", async () => {
 /** Writes how the address last changed, so a test can tell a push from a replace. */
 function NavigationType() {
   return <output data-nav={useNavigationType()} />
+}
+
+/** A phone's system back, as the router receives it. */
+function StepBack() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" data-step-back onClick={() => navigate(-1)}>
+      Step back
+    </button>
+  )
 }
 
 test("a switch replaces the address, so back leaves the app rather than stepping bots", async () => {
@@ -1337,6 +1347,93 @@ test("Advanced settings is a page of its own, opened from the profile and steppi
   )
   globalThis.fetch = realFetch
   await db.profiles.clear()
+})
+
+test("a deep-linked Advanced settings page still steps back through a page it opened", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced-deep.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/advanced"]}>
+      <StepBack />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Gotsntfy/, "a deep link opens Advanced settings")
+      await click(
+        [...document.querySelectorAll("main button")].find((b) => b.textContent?.startsWith("ntfy")) ??
+          null,
+      )
+      await settle()
+      assert.match(main(), /TopicNot set/, "ntfy opens from it")
+      await click(find("[data-step-back]"))
+      await settle()
+      assert.match(main(), /Gotsntfy/, "the system back returns to Advanced settings")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "Back returns to the profile")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a page opened from Advanced settings names Advanced as its back target on a wide screen", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced-wide.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/advanced"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.startsWith("ntfy"),
+          ) ?? null,
+        )
+        await settle()
+        const back = find('[aria-label="Back to Advanced settings"]')
+        assert.ok(back, "the back control names Advanced settings")
+        await click(back)
+        await settle()
+        assert.match(find("main")?.textContent ?? "", /Gotsntfy/, "and returns to Advanced settings")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
 
 test("Advanced settings opens a host's settings page from its schema, and a switch writes there", async () => {

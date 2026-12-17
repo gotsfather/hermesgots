@@ -288,11 +288,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                       checked={show}
                       onCheckedChange={setShow}
                     />
-                    <SettingsRow
-                      icon={SlidersHorizontalIcon}
-                      title="Advanced settings"
-                      onClick={() => undefined}
-                    />
+                    <SettingsRow icon={SlidersHorizontalIcon} title="Advanced settings" />
                     <SettingsRow
                       icon={Trash2Icon}
                       title={`Delete ${name}`}
