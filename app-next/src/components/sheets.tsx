@@ -18,14 +18,17 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
+import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
+import { ModeLineIcon } from "./mode-badge"
 import { useDevice } from "./responsive"
+import { Segmented } from "./segmented"
 
 interface SheetProps {
   label: string
@@ -191,6 +194,11 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
+const MODE_OPTIONS = (["plan", "accept_edits", "auto"] as const).map((value) => ({
+  value,
+  label: MODE_WORDS[value],
+}))
+
 /**
  * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
  * in a new thread whose host runs sessions, starting a code session in one of its projects.
@@ -203,6 +211,7 @@ export function PlusSheet({
   anchor,
   onCode,
   project,
+  mode,
 }: {
   botName: string
   onClose?: () => void
@@ -216,8 +225,22 @@ export function PlusSheet({
   onCode?: () => void
   /** The project already picked for it. */
   project?: string
+  /** A coding session's mode: a Mode part at the top of the menu switches it. */
+  mode?: ModeControl
 }) {
   const device = useDevice()
+  // The pick moves the switch at once; it clears when the row holds it, or on a failed write.
+  const [picked, setPicked] = useState<SessionMode>()
+  if (picked !== undefined && (mode === undefined || mode.value === picked)) setPicked(undefined)
+  const shown = picked ?? mode?.value
+  const saving = Boolean(mode && (mode.saving || (picked !== undefined && picked !== mode.value)))
+  const pick = async (next: SessionMode) => {
+    if (!mode || saving || next === shown) return
+    setPicked(next)
+    await mode.onChange(next)
+    // The row holds whatever the host answered, so the pick yields to it rather than sticking.
+    setPicked(undefined)
+  }
   const content = (
     <>
       <div className="grid grid-cols-3 gap-2">
@@ -241,6 +264,24 @@ export function PlusSheet({
           </label>
         ))}
       </div>
+      {mode && shown && (
+        <div className="flex flex-col gap-2 py-2">
+          <Segmented
+            label="Mode"
+            options={MODE_OPTIONS}
+            value={shown}
+            onChange={(next) => void pick(next)}
+            saving={saving}
+          />
+          <p
+            aria-live="polite"
+            className="flex gap-2 px-2 text-[13px] leading-[18px] text-muted-foreground"
+          >
+            <ModeLineIcon mode={shown} />
+            {MODE_LINES[shown]}
+          </p>
+        </div>
+      )}
       <SheetRow
         icon={SlashIcon}
         title="Skills and commands"

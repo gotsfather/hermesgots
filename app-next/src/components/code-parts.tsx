@@ -19,7 +19,6 @@ import {
   ShieldAlertIcon,
   SquareTerminalIcon,
   XIcon,
-  ZapIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -33,11 +32,9 @@ import { CoinFace } from "./coin-face"
 import type { Device } from "./responsive"
 import { Acts, type Act } from "./page-frame"
 import {
-  MODE_NAME,
   doneOf,
   stepOf,
   sumOf,
-  type Mode,
   type Session,
   type StepKind,
   type ToolRow,
@@ -395,49 +392,6 @@ export function SlotCard({
       <Acts acts={acts} />
       {children}
     </section>
-  )
-}
-
-/** A session's mode, as the pill in its box: tap to move on to the next. */
-export function ModePill({
-  mode,
-  onClick,
-  inBox,
-}: {
-  mode: Mode
-  onClick?: () => void
-  /** Drawn inside the box, beside +: smaller, so the words keep their room. */
-  inBox?: boolean
-}) {
-  const Icon = mode === "plan" ? MapIcon : mode === "auto" ? ZapIcon : PencilIcon
-  // In the box the pill is drawn 36px tall inside a 44px tap area.
-  const look = cn(
-    "rounded-full",
-    mode === "auto" ? "bg-info/12 text-info-ink" : "bg-background ring-1 ring-border",
-  )
-  return (
-    <button
-      type="button"
-      aria-label={`Change mode: ${MODE_NAME[mode]}`}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-11 shrink-0 items-center rounded-full font-medium whitespace-nowrap",
-        !inBox && look,
-        !inBox && "gap-1.5 px-3 text-sm",
-      )}
-    >
-      {inBox ? (
-        <span className={cn("inline-flex h-9 items-center gap-1.5 px-2.5 text-xs", look)}>
-          <Icon aria-hidden className="size-4" />
-          {MODE_NAME[mode]}
-        </span>
-      ) : (
-        <>
-          <Icon aria-hidden className="size-4" />
-          {MODE_NAME[mode]}
-        </>
-      )}
-    </button>
   )
 }
 

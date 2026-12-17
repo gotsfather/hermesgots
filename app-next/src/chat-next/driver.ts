@@ -707,7 +707,12 @@ export class ChatDriver {
     const index = Math.max(0, this.snap.turns.length - 1)
     // Its place in the thread, which holds as older turns are read in above.
     const turn = this.snap.origin + index
-    this.set({ answers: [...this.snap.answers, { ...note, turn }] })
+    this.set({
+      answers: [
+        ...this.snap.answers,
+        { ...note, turn, ...(waiting.kind === "question" ? { clarify: true } : {}) },
+      ],
+    })
     return true
   }
 

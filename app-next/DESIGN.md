@@ -661,6 +661,10 @@ Motion says something is happening, and only that.
   scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
   is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
   drawn while it leaves.
+- **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
+  collapse into the header over `--leave` and unfold over `--arrive`, on `--ease-glide`, fading and
+  blurring as the panel's track closes. The header stays put while the chevron turns. The motion is
+  `.work-fold` in `src/index.css`; reduced motion snaps it.
 - **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
   row of places and the sidebar stay still. While the phone's menu is open or opening, the page
@@ -677,7 +681,7 @@ Motion says something is happening, and only that.
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
 - **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
-  change at once, the face doesn't grow, coins keep still.
+  change at once, a work row's steps vanish, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 
@@ -744,8 +748,11 @@ Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
-holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
-the controls — a coding session's mode pill and the send button — they move to a line above across
+holds words or not; what the mic hears lands at the caret the take started from. A coding session's
+mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
+and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
+above and below it. When the words no longer fit beside
+the controls — the + button and the send button — they move to a line above across
 the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps
 with reduced motion. On a

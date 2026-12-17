@@ -284,8 +284,6 @@ export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[
   { id: "r3", title: "Move the DNS records", project: "Homelab" },
 ]
 
-export const MODE_NAME: Record<Mode, string> = { plan: "Plan", edits: "Accept edits", auto: "Auto" }
-
 /** A new session's branch, made from its ask the way the plugin names one. */
 export const branchFor = (title: string) =>
   "feat/" +

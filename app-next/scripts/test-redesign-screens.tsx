@@ -471,3 +471,18 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     absent("textarea", "Discard left the file open")
   })
 })
+
+test("answering a prototype question draws a receipt card, not the old answer line", async () => {
+  for (const screen of ["chat", "threads"] as const) {
+    await mount(
+      screen === "chat" ? <ChatScreen start="question" /> : <ThreadsScreen start="waiting" />,
+      async () => {
+        await click(button("Next"))
+        await click(button("Yes, as a draft"))
+        const text = document.body.textContent ?? ""
+        assert.ok(document.querySelector("[data-asked-card]"), `${screen} draws a receipt card`)
+        assert.doesNotMatch(text, /You picked/)
+      },
+    )
+  }
+})

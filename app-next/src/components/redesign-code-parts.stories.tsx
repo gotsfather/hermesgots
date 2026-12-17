@@ -8,7 +8,6 @@ import { MapIcon, ShieldAlertIcon } from "lucide-react"
 
 import { SESSIONS } from "./code-data"
 import {
-  ModePill,
   NeedCard,
   PlanCard,
   PrPill,
@@ -106,9 +105,6 @@ export const Pills: Story = {
   name: "Box pills",
   render: () => (
     <div className="flex flex-wrap gap-2">
-      <ModePill mode="plan" />
-      <ModePill mode="edits" />
-      <ModePill mode="auto" />
       <PrPill n={214} passed={false} />
       <PrPill n={212} passed />
     </div>

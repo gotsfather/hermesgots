@@ -17,6 +17,8 @@ import {
 
 import { cn } from "@/lib/utils"
 import { reducedMotion } from "@/lib/motion"
+import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
+import { ModeBadge } from "./mode-badge"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 
@@ -51,6 +53,8 @@ interface ComposerProps {
   edge?: ReactNode
   /** What sits inside the box beside +, such as a coding session's mode. */
   tools?: ReactNode
+  /** A coding session's mode: drawn as a badge on + and spoken in its label. */
+  mode?: SessionMode
   /**
    * The `/` or `@` menu, opened over the box rather than pushing the chat up, so typing past it or
    * taking the sign out never moves the page.
@@ -130,7 +134,7 @@ export function PromptForm({
   /**
    * Whether the words have moved to the line above the controls, because they no longer fit beside
    * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
-   * mode pill changing its words moves them back when they fit again.
+   * control changing its words moves them back when they fit again.
    */
   const [stacked, setStacked] = useState(false)
   const flips = useRef<Animation[]>([])
@@ -455,6 +459,7 @@ export function Composer({
   placeholder,
   edge,
   tools,
+  mode,
   menu,
   marks,
   ready,
@@ -512,13 +517,18 @@ export function Composer({
               <button
                 ref={plusAnchor}
                 type="button"
-                aria-label="Add a photo, file or skill"
+                aria-label={
+                  mode
+                    ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                    : "Add a photo, file or skill"
+                }
                 aria-haspopup="dialog"
                 aria-expanded={plusOpen ?? undefined}
                 onClick={onPlus}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
               >
                 <PlusIcon className="size-5" />
+                {mode && <ModeBadge mode={mode} />}
               </button>
               {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
             </>
