@@ -36,6 +36,10 @@ the phone's kept takes alike), and the Transcribed subtext of a dictation's shee
 still stores `provider = "Local"`, which the sheet doesn't print), a hosted one names its speech
 model. A take with neither draws the subtext it drew before.
 
+- **Smart cleanup keeps the transcription model in provider/model**: a local take tidied by the Smart
+  model stores `level = "smart"` with the same `provider = "Local"` and transcription model's title,
+  so the History sheet's Transcribed subtext stays `Fluid Speech Pro` and the Cleaned up subtext
+  reads `Smart · Fluid Speech Pro`. Cloud takes keep the host's STT provider/model as before.
 - **Picker copy**: supersedes the recommendation wording in [ADR 0276](0276-local-transcription-hears-the-take-on-the-phone.md)
   (one static line per model, no Recommended / older / newer wording); 0276's model sets,
   download, verification and clean-mode rules stand.

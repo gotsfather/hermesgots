@@ -1,21 +1,28 @@
 package dev.hermesgots
 
 /**
- * The Fluid Speech Pro model sets Settings › Dictation offers: the files, their sizes and SHA-256
- * checksums, and which set a phone should download. No Android imports, so the JVM unit tests pin
- * the catalogue and the recommendation without a device.
- *
- * The publisher ships two sets: the `f16` encoder set for the GPU and the NPU, and the `i8`
- * encoder set for the CPU. The `i8` set is half the size and is the Lite model older phones get.
+ * The models Settings › Dictation offers: the Fluid Speech Pro sets that hear a take (f16 for the
+ * GPU and NPU, i8 for the CPU) and the Smart cleanup model that tidies the words. Each carries its
+ * files, sizes and SHA-256 checksums, the repository each downloads from and which set a phone
+ * should download. No Android imports, so the JVM unit tests pin the catalogue without a device.
  */
 object LocalSttModels {
     const val REPO = "litert-community/fluid-speech-pro"
+    const val SMART_REPO = "litert-community/Qwen3.5-0.8B"
     const val REVISION = "main"
+    const val SMART_ID = "smart"
 
-    data class SttFile(val name: String, val bytes: Long, val sha256: String)
+    data class SttFile(
+        val name: String,
+        val bytes: Long,
+        val sha256: String,
+        val repo: String = REPO,
+    )
 
     data class SttModel(
         val id: String,
+        /** "speech" hears the take; "cleanup" tidies the words it heard. */
+        val kind: String,
         val title: String,
         val detail: String,
         val sizeLabel: String,
@@ -52,9 +59,18 @@ object LocalSttModels {
         "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
     )
 
+    /** Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+    private val SMART_FILE = SttFile(
+        "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+        486_539_264L,
+        "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+        SMART_REPO,
+    )
+
     val MODELS: List<SttModel> = listOf(
         SttModel(
             id = "full",
+            kind = "speech",
             title = "Fluid Speech Pro",
             detail = "Slower, more accurate transcription",
             sizeLabel = "1.2 GB",
@@ -63,13 +79,26 @@ object LocalSttModels {
         ),
         SttModel(
             id = "lite",
+            kind = "speech",
             title = "Fluid Speech Pro Lite",
             detail = "Faster, good for everyday use",
             sizeLabel = "0.7 GB",
             files = MEL + ENCODERS_I8 + listOf(DECODER_FILE, TOKENIZER_FILE),
             encoders = ENCODERS_I8.map { it.name },
         ),
+        SttModel(
+            id = SMART_ID,
+            kind = "cleanup",
+            title = "Smart",
+            detail = "Cleans up filler words and punctuation.",
+            sizeLabel = "0.5 GB",
+            files = listOf(SMART_FILE),
+            encoders = emptyList(),
+        ),
     )
+
+    /** The transcription models, in the order the picker lists them. */
+    val SPEECH_MODELS: List<SttModel> = MODELS.filter { it.kind == "speech" }
 
     /** The `f16` set runs on GPU/NPU and the `i8` set on the CPU. */
     val isGpu: (SttModel) -> Boolean = { it.id == "full" }
@@ -83,7 +112,7 @@ object LocalSttModels {
 
     fun url(file: SttFile): String {
         val encoded = java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20")
-        return "https://huggingface.co/$REPO/resolve/$REVISION/$encoded"
+        return "https://huggingface.co/${file.repo}/resolve/$REVISION/$encoded"
     }
 
     data class ModelStatus(
@@ -97,5 +126,6 @@ object LocalSttModels {
         val recommended: String,
         val selected: String?,
         val models: List<ModelStatus>,
+        val cleanup: String,
     )
 }

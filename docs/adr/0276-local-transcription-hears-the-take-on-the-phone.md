@@ -33,13 +33,22 @@ and Pro is the Pro model for newer phones.
   LiteRT `CompiledModel` graphs; the Full set tries the Qualcomm NPU, then the GPU, then the CPU,
   and the Lite set runs on the CPU. The decoder is always CPU. The Kotlin plugin needed Kotlin
   2.4.0 to read the LiteRT API's metadata.
-- **Clean mode lives on the phone, with no cleanup model.** A local take's words are never sent to
-  a host model for tidying and the host has no cleanup route for them. Fluid Speech Pro's clean
-  mode edits repeated words and filler words; the published LiteRT files omit the publisher's
-  learned clean-mode adapter, so the engine applies the same text edits locally before the take is
-  typed. When the phone has a bot, the completed take is still logged to its History like any
-  Bubble take; a botless local take just types its words.
+- **Clean mode lives on the phone; Smart cleanup is an optional second step.** A local take's words
+  are never sent to a host model for tidying and the host has no cleanup route for them. Fluid
+  Speech Pro's clean mode edits repeated words and filler words; the published LiteRT files omit
+  the publisher's learned clean-mode adapter, so the engine applies the same text edits locally
+  before the take is typed. The Dictation settings also offer **Cleanup: Normal or Smart**: Smart
+  downloads Qwen3.5-0.8B packed for LiteRT-LM (0.5 GB, `litert-community/Qwen3.5-0.8B`), the base
+  FluidVoice's Fluid-1 Pico builds on, and runs it over the finished words with greedy decoding
+  and thinking off (`LocalSmartEngine`). It also interprets spoken formatting directives
+  (punctuation names, new lines, bullet points, quantities and named emojis). A reply is accepted
+  only inside the take's word bounds (`SmartText.tidy`); otherwise the words as heard land. The
+  Cleanup choice is per device, defaults
+  to Normal, and deleting the Smart model returns it to Normal. When the phone has a bot, the
+  completed take is still logged to its History like any Bubble take; a botless local take just
+  types its words.
 - **One engine API owns the pipeline.** `LocalSttEngine` takes 16 kHz mono 16-bit PCM (or a WAV),
   cuts 20 s windows through the single 20 s mel/encoder graph, runs the greedy TDT decode, decodes
   token ids with the model's `tokenizer.json`, and cleans the joined text. Loading, inference and
-  cleanup are synchronized and `close()` releases every native handle.
+  cleanup are synchronized and `close()` releases every native handle. `LocalSmartEngine` owns the
+  optional LiteRT-LM engine behind Smart cleanup on its own lock and releases it on teardown.

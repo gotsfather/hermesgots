@@ -18,7 +18,7 @@ import { hostLabel } from "@/lib/bots"
 import { readBubbleSpeechLine } from "@/lib/bubble"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
-import { chosenModelId, localModel } from "@/lib/local-model"
+import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
@@ -237,17 +237,20 @@ export function BubbleSettings({
     : undefined
   const selectedModel = chosenModelId(models.state)
   const modelName = (selectedModel && localModel(selectedModel)?.title) || "Not selected"
+  const chosenCleanupName = cleanupName(models.state)
   return (
     <>
       <BubbleCard
         state={state}
         bot={bot}
         modelName={modelName}
+        cleanupName={chosenCleanupName}
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
         onLocalTranscription={(on) => void local(on)}
         onPickModel={() => models.setPicking(true)}
+        onPickCleanup={() => models.setPicking(true)}
         onGrant={(one) => void grant(one)}
         onNotNow={() => {
           setAsking(null)
@@ -271,6 +274,7 @@ export function BubbleSettings({
             state={models.state}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}
+            onCleanup={(mode) => void models.chooseCleanup(mode)}
             onDownload={(id) => void models.download(id)}
             onDelete={(id) => void models.remove(id)}
             onClose={() => models.setPicking(false)}

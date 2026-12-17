@@ -95,3 +95,13 @@ export const Models: Story = {
     </Screen>
   ),
 }
+
+export const Smart: Story = {
+  name: "Smart cleanup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="smart" />
+    </Screen>
+  ),
+}

@@ -31,13 +31,15 @@ unlike its line here fails the tests.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
-  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) above the line that works with Gots closed; the Bot row is removed.
+  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) above the line that works with Gots closed; the Bot row is removed.
 - **Not selected** · `empty` · New in the app
-  Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the sheet is closed, and the Bot row stays removed.
+  Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the Cleanup row reads Normal, the sheet is closed, and the Bot row stays removed.
 - **Model, nothing downloaded** · `missing` · New in the app
-  The Model sheet with neither model downloaded: Fluid Speech Pro over “1.2 GB · Slower, more accurate transcription” with its Download button, Fluid Speech Pro Lite over “0.7 GB · Faster, good for everyday use” with its Download button, and no model ticked or selectable.
+  The Model sheet with neither transcription model downloaded: Fluid Speech Pro over “1.2 GB · Slower, more accurate transcription” and Fluid Speech Pro Lite over “0.7 GB · Faster, good for everyday use”, each row starting its own download, and no model ticked or selectable; under Cleanup, Normal is chosen and Smart offers its Download.
 - **Model** · `models` · New in the app
-  The Model sheet with Fluid Speech Pro Lite chosen and showing its delete icon, Fluid Speech Pro over its static line, each line starting with its size and no Recommended or phone wording.
+  The Model sheet with Fluid Speech Pro Lite chosen and showing its delete icon, Fluid Speech Pro over its static line, each line starting with its size and no Recommended or phone wording; under Cleanup, Normal is chosen and Smart says it cleans up filler words and punctuation.
+- **Smart cleanup** · `smart` · New in the app
+  The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
 
 ## Rules
 
@@ -55,18 +57,30 @@ unlike its line here fails the tests.
   reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
 - When the Bubble is on and Local Transcription is on, a Model section replaces the Bot row above
   the footer line: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
-  and a chevron on the right; tapping the row opens the Model sheet. The picker has no explanatory
-  line, and each row's line starts with its size and ends in one static line, the same on every
-  phone: Pro says “Slower, more accurate transcription” and Lite says “Faster, good for everyday
-  use”; no row says Recommended or names older or newer phones. A missing model's whole row starts its download (a ghost download icon closes the row), a downloading row shows its percent and takes no press, a ready model shows an icon-only delete button (never a Downloaded text), and
-  the chosen model wears a tick. No model is chosen automatically: the Model row reads “Not
-  selected” until a downloaded model is chosen, and only a downloaded (ready) model can be chosen on
-  the sheet — a missing or downloading row takes no press. Downloads continue in the background with
-  an ongoing notification showing progress and Cancel, and resume after a dropped connection. Fluid
-  Speech Pro (Full, 1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under
-  8 GB. Only the 20 s encoder and mel files are downloaded for each set; audio over 20 s is cut
-  into consecutive 20 s windows and the texts joined. Local transcription runs Fluid Speech Pro's
-  clean mode on the phone; no cleanup model is called.
+  and a chevron on the right; below it a Cleanup row: Title “Cleanup”, Subtext “How your recordings
+  are cleaned up”, the choice (“Normal” or “Smart”) and a chevron. Tapping either row opens the
+  Model sheet. The picker has no explanatory line, and each transcription row's line starts with its
+  size and ends in one static line, the same on every phone: Pro says “Slower, more accurate
+  transcription” and Lite says “Faster, good for everyday use”; no row says Recommended or names
+  older or newer phones. Under a “Cleanup” heading the sheet lists Normal (“Transcribe your
+  recordings as spoken”) and Smart (“0.5 GB · Cleans up filler words and punctuation.”). A missing
+  model's whole row starts its download (a ghost download icon closes the row), a downloading row
+  shows its percent and takes no press, a ready model shows an icon-only delete button (never a
+  Downloaded text), and the chosen model or cleanup choice wears a tick. No transcription model is
+  chosen automatically: the Model row reads “Not selected” until a downloaded model is chosen, and
+  only a downloaded (ready) model can be chosen on the sheet — a missing or downloading row takes no
+  press. Normal is the default cleanup; Smart can be chosen only once its model is downloaded, and
+  deleting Smart returns the choice to Normal. The Smart model is Qwen3.5-0.8B packed for LiteRT-LM
+  (0.5 GB, the base of FluidVoice's Fluid-1 Pico), a separate cleanup step from the transcription
+  model. Downloads continue in the background with an ongoing notification showing progress and
+  Cancel, and resume after a dropped connection. Fluid Speech Pro (Full, 1.2 GB) is recommended from
+  8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the 20 s encoder and mel files are
+  downloaded for each set; audio over 20 s is cut into consecutive 20 s windows and the texts joined.
+  Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
+  words); Smart runs the local cleanup model over the finished words, greedy and thinking off,
+  including spoken formatting directives (punctuation names, new line, bullet point, quantities and
+  named emojis), and falls back to the words as heard when the reply fails or falls outside the
+  take's bounds.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

@@ -101,6 +101,10 @@ test("what tidied a take names the level and the provider/model under the cleane
   )
   assert.equal(tidiedLine({ level: "light" }), "Light")
   assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
+  assert.equal(
+    tidiedLine({ level: "smart", provider: "Local", model: "Fluid Speech Pro" }),
+    "Smart · Fluid Speech Pro",
+  )
 })
 
 test("who heard a take names the host/model, or just the model for Local", () => {
