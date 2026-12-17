@@ -661,6 +661,10 @@ Motion says something is happening, and only that.
   scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
   is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
   drawn while it leaves.
+- **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
+  collapse into the header over `--leave` and unfold over `--arrive`, on `--ease-glide`, fading and
+  blurring as the panel's track closes. The header stays put while the chevron turns. The motion is
+  `.work-fold` in `src/index.css`; reduced motion snaps it.
 - **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
   row of places and the sidebar stay still. While the phone's menu is open or opening, the page
@@ -677,7 +681,7 @@ Motion says something is happening, and only that.
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
 - **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
-  change at once, the face doesn't grow, coins keep still.
+  change at once, a work row's steps vanish, the face doesn't grow, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 
