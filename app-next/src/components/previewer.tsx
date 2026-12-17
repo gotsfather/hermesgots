@@ -626,7 +626,7 @@ function Picture({
   now?: number
   onIndex: (index: number) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "details")
+  const [tab, setTab] = useState<PictureTab>(start ?? "others")
   const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
   const around = files.length > 1
   const rows: [string, string][] = [

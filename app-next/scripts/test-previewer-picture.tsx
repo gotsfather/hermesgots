@@ -218,3 +218,35 @@ test("the next picture opens whole", async () => {
     },
   )
 })
+
+test("a picture opens on Same chat, with Details one tab away", async () => {
+  await mount(
+    <DeviceProvider device="desktop">
+      <TwoPictures />
+    </DeviceProvider>,
+    async () => {
+      const tabs = document.querySelectorAll('[role="tab"]')
+      assert.equal(tabs.length, 2)
+      assert.equal(tabs[0]?.textContent, "Details")
+      assert.match(tabs[1]?.textContent ?? "", /^Same chat \(2\)$/)
+      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "Same chat opens selected")
+      assert.ok(find('[aria-label="map.png"]'), "the chat's other picture is in the grid")
+      assert.equal(find('[role="dialog"] dl'), null, "the details rows wait one tab away")
+
+      await click(tabs[0]!)
+      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+    },
+  )
+})
+
+test("a picture alone still shows its details", async () => {
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('[role="tab"]'), null, "no tab for one file")
+      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+    },
+  )
+})
