@@ -43,6 +43,11 @@ test("a boot receiver and the app opening restore the Bubble", () => {
   assert.match(bubble, /onAppReturn\(\(\) => void ensureBubble\(\)\)/)
 })
 
+test("a take tapped after a boot start adds the microphone type", () => {
+  assert.match(service, /BubbleRules\.takeNeedsMicrophone\(micReady\) && !addMicType\(\)/)
+  assert.match(service, /Open Gots once to turn the microphone on\./)
+})
+
 test("a lost accessibility binding hides the mark without turning the Bubble off", () => {
   assert.match(accessibility, /BubbleService\.accessibility\(false\)/)
   assert.equal(/private fun quit\(\)/.test(service), false)
