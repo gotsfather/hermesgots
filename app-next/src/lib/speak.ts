@@ -83,7 +83,7 @@ export function refusalOf(error: unknown): Refusal {
     if (typeof name === "string" && SLOW.has(name)) return "slow"
     if (typeof (error as { status?: unknown }).status !== "number") return "away"
     const code = codeOf(error)
-    return code && code in REFUSED ? (code as Refusal) : "host"
+    return code && Object.prototype.hasOwnProperty.call(REFUSED, code) ? (code as Refusal) : "host"
   }
   return "away"
 }

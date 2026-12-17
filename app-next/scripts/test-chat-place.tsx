@@ -21,12 +21,14 @@ const realFetch = globalThis.fetch
 const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
 const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
 const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(() => {
   globalThis.fetch = realFetch
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
   if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
   else delete (navigator as { clipboard?: unknown }).clipboard
+  ;(globalThis as { Audio?: unknown }).Audio = realAudio
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
 })
 const profile: Profile = {
@@ -54,6 +56,7 @@ function host({
 } = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
+  const speaks: string[] = []
   let rows: unknown[] = initialRows
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
@@ -74,6 +77,7 @@ function host({
     }
     if (method === "POST" && url.endsWith("/speak")) {
       bodies.speak = String(init?.body)
+      speaks.push(String(init?.body))
       return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
     }
     if (url.includes("/api/model/options"))
@@ -168,6 +172,7 @@ function host({
   return {
     seen,
     bodies,
+    speaks,
     setRows: (next: unknown[]) => (rows = next),
     release: () => {
       releaseHeld?.()
@@ -843,6 +848,69 @@ test("a reply block copies and reads aloud its words through the host's voice", 
     assert.ok(speak, "the reply block offers Read it aloud")
     await click(speak)
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("reading another held message aloud speaks it while the first is still playing", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "First question", timestamp: 1 },
+    { id: 2, role: "assistant", content: "First answer.", finish_reason: "stop", timestamp: 2 },
+    { id: 3, role: "user", content: "Second question", timestamp: 3 },
+    { id: 4, role: "assistant", content: "Second answer.", finish_reason: "stop", timestamp: 4 },
+  ])
+  class FakeAudio {
+    src = ""
+    paused = true
+    onended: (() => void) | null = null
+    onerror: (() => void) | null = null
+    async play() {
+      this.paused = false
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  await mount(screen, async () => {
+    await settle()
+    const replies = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].filter((one) =>
+      /First answer\.|Second answer\./.test(one.textContent ?? ""),
+    )
+    assert.equal(replies.length, 2, "both replies can be held")
+    const openSheet = async (reply: Element) => {
+      await act(async () => {
+        reply.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      await settle()
+      const sheet = find('[role="dialog"][aria-label="Message options"]')
+      assert.ok(sheet, "the message's actions open")
+      const row = [...(sheet?.querySelectorAll("button") ?? [])].find(
+        (one) => one.textContent?.trim() === "Read it aloud",
+      )
+      await click(row ?? null)
+    }
+    await openSheet(replies[0])
+    await leave()
+    assert.deepEqual(fake.speaks, ["First answer."])
+    await openSheet(replies[1])
+    await leave()
+    assert.deepEqual(
+      fake.speaks,
+      ["First answer.", "Second answer."],
+      "the second held message speaks instead of stopping the first",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()

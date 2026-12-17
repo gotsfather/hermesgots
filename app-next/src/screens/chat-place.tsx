@@ -227,6 +227,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
+  /** Each Read it aloud from the held-message sheet is a press of its own, never a stop of the last. */
+  const heldReads = useRef(0)
   /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
   const [mic, setMic] = useState<VoiceState>()
   const [levels, setLevels] = useState<number[]>()
@@ -602,7 +604,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const readAloud = (words: string) => {
     if (!speaker) return
     tell("Reading it aloud")
-    void speakBlock("held-message", speaker, words)
+    heldReads.current += 1
+    void speakBlock(`held-message-${heldReads.current}`, speaker, words)
   }
 
   const note = !online ? (

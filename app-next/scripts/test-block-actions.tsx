@@ -122,6 +122,16 @@ test("a fenced code block copies its source and offers no prose actions", async 
   })
 })
 
+test("a fence's language keeps every character its info string carries", async () => {
+  const written = clipboardCapture()
+  const source = fence("```c++", "int main() {}", "```")
+  await mount(<BotText text={source} />, async () => {
+    assert.equal(find('[data-slot="code-block"] span')?.textContent, "c++")
+    await click(button("Copy code"))
+    assert.deepEqual(written, ["int main() {}"])
+  })
+})
+
 test("a streaming reply offers no block actions while a stopped one does", async () => {
   await mount(<BotText text="Streaming words" caret />, async () => {
     assert.equal(find('[data-slot="reply-actions"]'), null)

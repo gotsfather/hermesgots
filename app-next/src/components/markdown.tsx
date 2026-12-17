@@ -34,7 +34,7 @@ function firstElement(
 function CodeBlock({ children }: { children: ReactNode }) {
   const { copied, noteCopied } = useCopied()
   const node = firstElement(children)
-  const language = /language-([\w-]+)/.exec(node?.props.className ?? "")?.[1]
+  const language = /language-([^\s]+)/.exec(node?.props.className ?? "")?.[1]
   const source = textOf(node ? node.props.children : children).replace(/\n$/, "")
   return (
     <div

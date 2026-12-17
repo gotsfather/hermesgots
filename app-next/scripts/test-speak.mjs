@@ -46,6 +46,10 @@ test("a refusal reads the host's code out of its error body", () => {
     "host",
   )
   assert.equal(refusalOf({ status: 500, body: { error: { message: "no code" } } }), "host")
+  assert.equal(
+    refusalOf({ status: 500, body: { error: { message: "prototype key", code: "toString" } } }),
+    "host",
+  )
 })
 
 test("a press that never landed, timed out or was blocked is told apart from a refusal", () => {
