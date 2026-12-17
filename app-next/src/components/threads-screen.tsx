@@ -112,6 +112,8 @@ export interface ThreadsListProps {
   }
   /** The choice a story opens on. */
   initialChoice?: string
+  /** Whether the list is the page open now: opening it again starts on Thread. */
+  shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
 }
@@ -131,6 +133,7 @@ export function useThreadsList({
   initialChoice,
   say,
   onRemoved,
+  shown = true,
   start = "today",
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
@@ -141,9 +144,15 @@ export function useThreadsList({
       ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
       : []),
   ]
-  // Threads always opens on Thread: the list stays mounted across pages, so remembering Code
-  // session would leave it selected with its project chip reset away. A story may open on it.
+  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
+  // resets the choice and clears a Code session whose project chip was reset away. A story may
+  // open on Code session.
   const [choice, setChoice] = useState(initialChoice ?? "thread")
+  const [seenShown, setSeenShown] = useState(shown)
+  if (seenShown !== shown) {
+    setSeenShown(shown)
+    if (shown) setChoice("thread")
+  }
   const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [view, setView] = useState<"today" | "all">(
@@ -584,6 +593,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     later: LATER_TODAY,
     today: "Tuesday, 15 December",
     start,
+    shown: !open,
     initialChoice: start === "code" ? "code" : undefined,
     code: {
       projects: mockProjects,

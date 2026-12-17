@@ -38,6 +38,7 @@ export function useThreadsPlace(
   bots: Bot[],
   {
     onScreen,
+    shown,
     onOpen,
     onNew,
     onStartWith,
@@ -48,6 +49,8 @@ export function useThreadsPlace(
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
+    /** Whether the Threads list is the page open now: opening it again starts on Thread. */
+    shown?: boolean
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
     onStartWith?: (how: "plus" | "talk", text: string) => void
@@ -156,6 +159,7 @@ export function useThreadsPlace(
     rows,
     later,
     today,
+    shown,
     marks,
     onOpen,
     onLater,

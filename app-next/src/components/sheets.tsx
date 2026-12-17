@@ -360,11 +360,14 @@ export function ProjectSheet({
             ))
           ) : projects || failed ? (
             <>
-              <p className="px-3 py-2 text-sm text-muted-foreground">
+              <DropdownMenuItem
+                disabled
+                className="text-muted-foreground data-disabled:opacity-100"
+              >
                 {failed && !projects
                   ? "Couldn’t read this bot’s projects."
                   : "Projects show here once one is ready."}
-              </p>
+              </DropdownMenuItem>
               {onProjects && (
                 <DropdownMenuItem onClick={onProjects}>
                   <FolderIcon />
@@ -373,9 +376,12 @@ export function ProjectSheet({
               )}
             </>
           ) : (
-            <p className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+            <DropdownMenuItem
+              disabled
+              className="text-muted-foreground data-disabled:opacity-100"
+            >
               <Spinner className="size-4" /> Reading projects…
-            </p>
+            </DropdownMenuItem>
           )}
         </DropdownMenuGroup>
       </ProjectMenu>
