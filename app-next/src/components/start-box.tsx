@@ -35,15 +35,19 @@ export function StartTarget({
   name,
   label,
   onClick,
+  buttonRef,
 }: {
   icon: LucideIcon
   name: string
   /** The accessible name, such as `Project: Gots`. */
   label?: string
   onClick?: () => void
+  /** The button itself, for an anchored menu that opens from it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       aria-label={label ?? name}
       onClick={onClick}

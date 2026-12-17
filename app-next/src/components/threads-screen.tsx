@@ -134,6 +134,7 @@ export function useThreadsList({
   start = "today",
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
+  const projectChip = useRef<HTMLButtonElement>(null)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
     ...(code
@@ -266,6 +267,7 @@ export function useThreadsList({
       target={
         code ? (
           <StartBox.Target
+            buttonRef={projectChip}
             icon={FolderIcon}
             name={code.project?.name ?? "Choose a project"}
             label={`Project: ${code.project?.name ?? "Choose a project"}`}
@@ -323,6 +325,7 @@ export function useThreadsList({
     <>
       {pickingCode && code && (
         <ProjectSheet
+          anchor={projectChip}
           projects={code.projects}
           failed={code.failed}
           onPick={(p) => {

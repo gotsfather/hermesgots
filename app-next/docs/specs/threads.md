@@ -78,7 +78,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Starting a code session
 
-- A new thread's + sheet ends with Start a code session while nothing is sent, where the host's plugin offers `sessions` and `projects`. It lists the projects whose folders are ready, newest work first; with none it says so and offers Projects.
+- A new thread's + sheet ends with Start a code session while nothing is sent, where the host's plugin offers `sessions` and `projects`. It lists the projects whose folders are ready, newest work first; with none it says so and offers Projects. On a tablet or desktop the picker drops from the + button or the project chip as a menu, rising above it near the foot of the window; a phone raises its bottom sheet.
 - On the Threads list the same condition adds the Code session choice to the box, with the picked project’s chip beside it on the second step; picking again changes it. With sessions or the project list missing, only Thread is offered and no row is drawn. The parent choice never fades; if no project is ready, its chip says so and shows the host’s message when tapped.
 - A pick keeps what you typed and staged. The bar reads New session over the project's name, the row under the + names it, and picking again changes it.
 - The first message makes the chat in that project, so the plugin's workspace route gives it its worktree and the thread opens as a session, with its work beside it.

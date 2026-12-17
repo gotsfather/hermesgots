@@ -778,6 +778,103 @@ test("picking again in a new thread changes its project", async () => {
   }
 })
 
+test("on a desktop a new thread's code session picker opens as a dropdown", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("desktopplus", FEATURES, [
+    ...PROJECTS,
+    { ...PROJECTS[0], id: "site", name: "Website" },
+  ])
+  try {
+    await onDesktop(() =>
+      mount(threadsScreen, async () => {
+        await settle()
+        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await settle()
+        await settle()
+        await click(button("Start a code session"))
+        await settle()
+        await settle()
+        const menu = find('[role="menu"][aria-label="Start a code session"]')
+        assert.ok(menu, "the project picker is a menu")
+        assert.ok(find('[data-slot="dropdown-menu-content"]'), "drawn by the dropdown primitive")
+        assert.equal(
+          find('[role="dialog"][aria-label="Start a code session"]'),
+          null,
+          "not a floating dialog card",
+        )
+        const rows = [...menu!.querySelectorAll('[role="menuitem"]')]
+        assert.deepEqual(
+          rows.map((row) => row.textContent?.trim()),
+          ["Gots", "Website"],
+          "the ready projects list",
+        )
+        await click(rows[0] ?? null)
+        await settle()
+        absent('[role="menu"][aria-label="Start a code session"]', "a pick closes it")
+        assert.match(find("[data-thread-head]")?.textContent ?? "", /New session.*Gots/)
+      }),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("on a desktop the Threads project chip opens the same dropdown at the chip", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("desktopchip", FEATURES, [
+    ...PROJECTS,
+    { ...PROJECTS[0], id: "site", name: "Website" },
+  ])
+  try {
+    await onDesktop(() =>
+      mount(threadsScreen, async () => {
+        await settle()
+        await settle()
+        await settle()
+        const radios = [
+          ...document.querySelectorAll('[role="radiogroup"] [role="radio"]'),
+        ] as HTMLElement[]
+        await click(radios[1])
+        await settle()
+        await click(find('button[aria-label="Project: Gots"]'))
+        await settle()
+        const menu = () => find('[role="menu"][aria-label="Start a code session"]')
+        assert.ok(menu(), "the project picker is a menu")
+        assert.equal(
+          find('[role="dialog"][aria-label="Start a code session"]'),
+          null,
+          "not a centred card",
+        )
+        const rows = [...menu()!.querySelectorAll('[role="menuitem"]')]
+        assert.deepEqual(
+          rows.map((row) => row.textContent?.trim()),
+          ["Gots", "Website"],
+        )
+        await click(rows[1] ?? null)
+        await settle()
+        absent('[role="menu"][aria-label="Start a code session"]', "a pick closes it")
+        assert.ok(find('button[aria-label="Project: Website"]'), "the chip takes the pick")
+        await click(find('button[aria-label="Project: Website"]'))
+        await settle()
+        assert.ok(menu(), "the menu opens again")
+        await act(async () => {
+          menu()!.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+          )
+        })
+        await settle()
+        assert.equal(menu(), null, "Escape closes it")
+      }),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("on a phone a side thread keeps its to-dos on the box, with nothing beside it", async () => {
   const realFetch = globalThis.fetch
   const todos = [
