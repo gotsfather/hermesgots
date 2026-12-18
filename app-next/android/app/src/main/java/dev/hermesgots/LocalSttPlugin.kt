@@ -107,14 +107,15 @@ class LocalSttPlugin : Plugin() {
     /**
      * Tidies one finished local take's words on the phone with Coot Scribe when Smart cleanup's
      * switch is on, it is chosen and its model is ready, otherwise the words as heard. The model's
-     * reply is answered exactly as it came back; a failed cleanup answers the heard words so a take
-     * never loses them.
+     * reply is answered exactly as it came back, and `smart` says whether the model answered at all:
+     * a reply that is the words it was given is cleanup having run, not cleanup having failed. A
+     * failed cleanup answers the heard words so a take never loses them.
      */
     @PluginMethod
     fun clean(call: PluginCall) {
         val text = call.getString("text").orEmpty()
         if (text.isBlank()) {
-            call.resolve(JSObject().put("text", text))
+            call.resolve(JSObject().put("text", text).put("smart", false))
             return
         }
         Thread(
@@ -125,7 +126,7 @@ class LocalSttPlugin : Plugin() {
                     null
                 }
                 Handler(Looper.getMainLooper()).post {
-                    call.resolve(JSObject().put("text", cleaned ?: text))
+                    call.resolve(JSObject().put("text", cleaned ?: text).put("smart", cleaned != null))
                 }
             },
             "gots-local-smart",

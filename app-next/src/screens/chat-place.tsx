@@ -28,9 +28,11 @@ import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
-import { canRecord, micError, Take } from "@/chat-next/take"
+import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
+import { composerTake } from "@/lib/dictation-take"
+import { postDictation } from "@/lib/dictations-host"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
@@ -585,6 +587,34 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setStartedAt(Date.now())
   }
 
+  /**
+   * The take as its bot's host keeps it: one History row per take that finishes here, with what heard
+   * it and what tidied it. The phone's own model names itself; a hosted take carries only what its
+   * host answered. A write that fails costs the take nothing — the words are already in the box — and
+   * the row's id is the phone's, so a take handed over twice is one row.
+   */
+  const keepTake = (result: TakeResult) => {
+    if (!host) return
+    const row = composerTake({
+      id: randomId(),
+      // The words were said across the take's own audio, so the row is placed at its start.
+      at: Date.now() - Math.max(0, result.ms),
+      profileId: bot.id,
+      text: result.text,
+      heard: result.heard,
+      ms: result.ms,
+      smart: result.smart,
+      level: result.level,
+      cleaned: result.cleaned,
+      provider: result.provider,
+      model: result.model,
+    })
+    if (!row) return
+    void postDictation(host, row).catch((error: unknown) => {
+      console.debug("[gots] writing a take to its bot’s history", error)
+    })
+  }
+
   /** Stop puts the words in the box; Send sends them. A failed take keeps its pieces for Retry. */
   const endTake = async (sendIt: boolean) => {
     const current = take.current
@@ -593,15 +623,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setLocalStage("writing")
     setMic("hearing")
     try {
-      const words = await current.finish()
+      const result = await current.finish()
       if (take.current !== current) return
       take.current = undefined
       setMic(undefined)
       setLocal(false)
       setLocalWords([])
       setLocalStage("writing")
-      if (!words) return void tell("Nothing was heard. Try again.")
-      const heard = words.trim()
+      if (!result.text) return void tell("Nothing was heard. Try again.")
+      const heard = result.text.trim()
+      keepTake(result)
       const typed = textNow.current
       if (sendIt) {
         send(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)

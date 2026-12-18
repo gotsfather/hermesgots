@@ -264,8 +264,9 @@ export function DictationHistory() {
 /**
  * One dictation, whole: **Transcribed** with the bot, word count, spoken length and transcriber
  * (host or Local and its model) as its subtext over the words as heard, **Cleaned up** with the
- * level and provider/model as its subtext over the words that landed when they differ, then Copy
- * and Delete. Delete asks first because it goes from the host too.
+ * level and provider/model as its subtext over the words that landed when they differ — or, where a
+ * cleanup ran and left the words as they were heard, that line saying there was nothing to change —
+ * then Copy and Delete. Delete asks first because it goes from the host too.
  */
 export function DictationEntrySheet({
   item,
@@ -276,7 +277,7 @@ export function DictationEntrySheet({
   onClose: () => void
   onDelete: () => Promise<void>
 }) {
-  const { heard, tidied } = textsOf(item.row)
+  const { heard, tidied, unchanged } = textsOf(item.row)
   const cleanup = tidiedLine(item.row)
   const meta = [
     item.bot.name,
@@ -333,6 +334,16 @@ export function DictationEntrySheet({
                 {heard ?? tidied}
               </p>
             </>
+          )}
+          {unchanged && (
+            <div className="flex flex-col gap-0.5">
+              <p className="text-[15px] font-semibold" data-dictation-title>
+                Cleaned up
+              </p>
+              <p className="text-[13px] text-muted-foreground" data-dictation-tidied>
+                {[cleanup, "nothing to change"].filter(Boolean).join(" · ")}
+              </p>
+            </div>
           )}
           {heard && tidied && (
             <>

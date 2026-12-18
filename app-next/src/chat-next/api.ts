@@ -969,7 +969,7 @@ export async function confirmTake(
   take: string,
   pieces: number,
   waitMs = CONFIRM_MS,
-): Promise<{ text: string } | { missing: number[] }> {
+): Promise<{ text: string; level?: string; cleaned?: boolean } | { missing: number[] }> {
   const response = await ask(
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
     {
@@ -988,9 +988,15 @@ export async function confirmTake(
       return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
   }
   await said(response)
-  const body = (await response.json()) as { text?: unknown }
+  const body = (await response.json()) as { text?: unknown; level?: unknown; cleaned?: unknown }
   if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
-  return { text: body.text }
+  // The level and whether it changed the words ride along: they are what the take's History row says
+  // tidied it. A host too old to answer them carries neither, and the row is the words alone.
+  return {
+    text: body.text,
+    ...(typeof body.level === "string" && body.level ? { level: body.level } : {}),
+    ...(typeof body.cleaned === "boolean" ? { cleaned: body.cleaned } : {}),
+  }
 }
 
 /** Takes a take off the host at once, rather than waiting for it to expire. */

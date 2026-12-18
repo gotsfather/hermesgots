@@ -1,0 +1,38 @@
+---
+status: accepted
+---
+
+# A take that finishes in the composer is a row in History
+
+Every take a bot hears is one row in its dictation log, wherever it was said. The Bubble has written
+its takes since it landed; the composer's own mic never did — a take spoken into the app's box landed
+its words and left no trace in History at all. The composer now writes the row itself, from what its
+take already knows: the words that landed, the words the phone heard, how long the audio ran, and
+what tidied it.
+
+- **One rule per side, one row per take.** `composerTake` (`app-next/src/lib/dictation-take.ts`)
+  builds the row from a finished take's result; the Bubble keeps the same rule in
+  `LocalSttModels.recordedTake`, because a Kotlin service cannot call the page. Both write under the
+  phone's own id, and the host's `INSERT OR IGNORE` makes a take handed over twice one row.
+- **A cleanup that changed nothing is cleanup having run.** Coot Scribe answers an already-clean take
+  with the words it was given: measured on the real model with the phone's own prompt, "Remind me to
+  call the dentist on Thursday morning." comes back byte for byte. So the row names `smart` whenever
+  the model answered, and `cleaned` says only whether the words moved. History draws "Cleaned up …
+  nothing to change" instead of drawing nothing at all, which is what made a working cleanup look
+  broken.
+- **The phone says when its model answered.** `LocalStt.clean` answers `smart` beside `text` and a
+  local take's result carries it, so the page never infers a cleanup from words that happen to match.
+- **A hosted take carries what its host answers.** The Confirm answers `text`, `level`, `cleaned` and
+  `ms`; the row keeps the level and whether the cleanup changed the words. The host answers no words
+  heard, so a hosted row draws its one text and no Cleaned up block until the plugin answers `heard`.
+- **The words still cost nothing.** A row that fails to write is logged and dropped: the words are in
+  the box already, and a take is never held to its host's clock.
+
+## Considered options
+
+- **Reading the rows back from the host to fill History.** Rejected: the row has to exist before the
+  app is next opened, and the host is the durable copy, not the source.
+- **Logging only the takes Smart cleanup ran on.** Rejected: a take heard with Normal is still a take
+  the bot heard, and a log that hides them answers the wrong question.
+- **Drawing the words twice where a cleanup left them alone.** Rejected: the words are the words; one
+  line saying nothing changed is what the reader needs.

@@ -89,6 +89,40 @@ class LocalSttModelsTest {
     }
 
     @Test
+    fun aFinishedTakeKeepsCleanupAsItsLevelEvenWhereTheReplyChangedNothing() {
+        // Coot Scribe answers an already-clean take with the words it was given: that is cleanup
+        // having run, so the row names Smart and says only that the words did not move.
+        val same = LocalSttModels.recordedTake(
+            "Remind me to call the dentist on Thursday morning.",
+            "Remind me to call the dentist on Thursday morning.",
+        )
+        assertEquals("Remind me to call the dentist on Thursday morning.", same.text)
+        assertEquals("smart", same.level)
+        assertFalse(same.cleaned)
+
+        val changed = LocalSttModels.recordedTake(
+            "I need you to call the dentist tomorrow.",
+            "um so I need you to uh call the dentist tomorrow",
+        )
+        assertEquals("I need you to call the dentist tomorrow.", changed.text)
+        assertEquals("smart", changed.level)
+        assertTrue(changed.cleaned)
+    }
+
+    @Test
+    fun aTakeCleanupNeverAnsweredKeepsItsHeardWordsAndNoLevel() {
+        val unanswered = LocalSttModels.recordedTake(null, "piece one")
+        assertEquals("piece one", unanswered.text)
+        assertNull(unanswered.level)
+        assertFalse(unanswered.cleaned)
+
+        // An empty reply is no reply: the take still lands the words it heard.
+        val blank = LocalSttModels.recordedTake("   ", "piece one")
+        assertEquals("piece one", blank.text)
+        assertNull(blank.level)
+    }
+
+    @Test
     fun theDownloadUrlPointsAtTheModelsOwnRepository() {
         val encoder = LocalSttModels.model("lite")!!.files.first { it.name.endsWith("20s_i8.tflite") }
         assertEquals(

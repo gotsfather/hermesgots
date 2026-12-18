@@ -92,6 +92,22 @@ test("a take draws the words heard, the words tidied, or both when they differ",
   assert.deepEqual(textsOf({ text: "Hello there" }), { tidied: "Hello there" })
 })
 
+test("a take its cleanup left alone says so rather than drawing nothing", () => {
+  assert.deepEqual(textsOf({ text: "Hello there", heard: "Hello there", level: "smart" }), {
+    heard: "Hello there",
+    unchanged: true,
+  })
+  assert.deepEqual(textsOf({ text: "Hello there", heard: "Hello there", level: "medium" }), {
+    heard: "Hello there",
+    unchanged: true,
+  })
+  assert.deepEqual(
+    textsOf({ text: "Hello there", heard: "hello, there", level: "smart" }),
+    { heard: "hello, there", tidied: "Hello there" },
+    "a cleanup that changed the words draws the words it left",
+  )
+})
+
 test("what tidied a take names the level and the provider/model under the cleaned-up words", () => {
   assert.equal(tidiedLine({}), null)
   assert.equal(tidiedLine({ level: "none", provider: "groq" }), "None · groq")

@@ -17,6 +17,27 @@ export interface KeptTake {
   model?: string
 }
 
+/** What a take that finished in the app's own composer hands over for its History row. */
+export interface ComposerTake {
+  id: string
+  /** When the words were said, on this device's clock. */
+  at: number
+  profileId: string
+  /** The words that landed: the cleanup reply where it answered, else the words as heard. */
+  text: string
+  /** The words heard before cleanup; empty where nothing kept them apart. */
+  heard: string
+  ms: number
+  /** Whether the phone's Smart model answered this take: cleanup ran, even if it changed nothing. */
+  smart?: boolean
+  /** The level a host tidied the take at, where a host heard it. */
+  level?: string
+  /** Whether that cleanup changed the words. */
+  cleaned?: boolean
+  provider?: string
+  model?: string
+}
+
 /** One dictation row as a host's `/dictations` answers it. */
 export interface HostDictation {
   id: string
@@ -71,6 +92,35 @@ export function dictationBody(take: KeptTake) {
     words: countWords(text),
     ms: Math.max(0, Math.round(take.ms)),
     at: Math.max(0, Math.round(take.at)),
+  }
+}
+
+/**
+ * A take that finished in the app's own composer, as the row its bot's host keeps. The phone's Smart
+ * model is what tidied a take it answered, so the row names `smart` even where the reply repeats the
+ * words it was given: History says cleanup ran, and `cleaned` says whether the words moved. A host's
+ * level stands in where a host heard the take instead. Null when nothing was heard: no words, no row.
+ */
+export function composerTake(take: ComposerTake): KeptTake | null {
+  const text = take.text.trim()
+  if (!text) return null
+  const heard = take.heard.trim()
+  const smart = take.smart === true
+  const level = smart ? "smart" : take.level
+  // A host answers whether its own cleanup changed the words; the phone's model leaves the words
+  // where its reply is the words it was given.
+  const cleaned = smart ? (heard ? text !== heard : false) : take.cleaned
+  return {
+    id: take.id,
+    at: take.at,
+    profileId: take.profileId,
+    text,
+    ...(heard ? { heard } : {}),
+    ms: Math.max(0, Math.round(take.ms)),
+    ...(level ? { level } : {}),
+    ...(typeof cleaned === "boolean" ? { cleaned } : {}),
+    ...(take.provider ? { provider: take.provider } : {}),
+    ...(take.model ? { model: take.model } : {}),
   }
 }
 

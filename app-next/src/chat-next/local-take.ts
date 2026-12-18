@@ -10,7 +10,7 @@
 import { bubbleState } from "@/lib/bubble"
 import { getSettings } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
-import { chosenCleanup, chosenModelId } from "@/lib/local-model"
+import { chosenCleanup, chosenModelId, localModel } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 
 import {
@@ -22,7 +22,7 @@ import {
   wavBytes,
   type Resampler,
 } from "./local-audio"
-import { BARS } from "./take"
+import { BARS, NO_TAKE, type TakeResult } from "./take"
 import { prefersReducedMotion } from "@/lib/media"
 
 interface Piece {
@@ -222,9 +222,14 @@ export class LocalTake {
     this.stopped = true
   }
 
-  /** Stops and answers the words; a piece that failed is asked for again here (that is Retry). */
-  async finish(): Promise<string> {
-    if (this.cancelled) return ""
+  /**
+   * Stops and answers the words with what its History row says about them: the words heard, how long
+   * the audio ran, and whether the Smart model answered (so a reply that changed nothing still says
+   * who cleaned the take). A failed cleanup costs the take no words. A piece that failed is asked for
+   * again here — that is Retry.
+   */
+  async finish(): Promise<TakeResult> {
+    if (this.cancelled) return NO_TAKE
     this.onStage?.("writing")
     if (!this.stopped) {
       await this.stopCapture()
@@ -240,25 +245,43 @@ export class LocalTake {
       .map((piece) => (piece.text ?? "").trim())
       .filter(Boolean)
       .join(" ")
-    if (!heard) return ""
+    if (!heard) return NO_TAKE
+    const ms = Math.round(
+      (this.pieces.reduce((sum, piece) => sum + piece.samples.length, 0) / LOCAL_RATE) * 1000,
+    )
     let smart = false
+    let model: string | undefined
     try {
-      // Smart cleanup runs only when the Smart switch is shown, its mode is chosen and the model
-      // is ready: the same rule the phone's plugin applies before it loads that model.
       const settings = await getSettings()
       const state = await this.bridge.state()
+      // Smart cleanup runs only when the Smart switch is shown, its mode is chosen and the model
+      // is ready: the same rule the phone's plugin applies before it loads that model.
       smart = chosenCleanup(state, smartCleanupShown(settings)) === "smart"
+      model = localModel(chosenModelId(state) ?? undefined)?.title
     } catch {
       // A settings or model read that fails leaves the words as heard rather than losing the take.
     }
-    if (!smart) return heard
+    const heardRow = {
+      heard,
+      ms,
+      provider: "Local",
+      // Nothing has answered yet: a reply below is what turns this into cleanup having run.
+      smart: false,
+      ...(model ? { model } : {}),
+    }
+    if (!smart) return { text: heard, ...heardRow }
     this.onStage?.("cleaning")
     try {
       const answer = await this.bridge.clean(heard)
       const cleaned = typeof answer?.text === "string" ? answer.text : ""
-      return cleaned || heard
+      return {
+        text: cleaned || heard,
+        ...heardRow,
+        // The phone's model answered: cleanup ran, even where its reply is the words it was given.
+        smart: answer?.smart === true,
+      }
     } catch {
-      return heard
+      return { text: heard, ...heardRow }
     }
   }
 

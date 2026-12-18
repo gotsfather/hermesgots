@@ -653,6 +653,54 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
   })
 })
 
+test("a take its cleanup left alone still says which cleanup ran", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
+  const at = Date.now() - 2_400_000
+  const said = "Remind me to call the dentist on Thursday morning."
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        dictations: [
+          {
+            id: "d-same",
+            text: said,
+            heard: said,
+            level: "smart",
+            cleaned: false,
+            provider: "Local",
+            model: "Fluid Speech Pro",
+            words: 9,
+            ms: 4200,
+            at,
+            seenAt: at,
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<DictationHistory />, async () => {
+    await until(
+      () => Boolean(document.querySelector("[data-dictation='d-same']")),
+      "the row lands",
+    )
+    await click(document.querySelector("[data-dictation='d-same']"))
+    const sheet = document.querySelector('[role="dialog"]')
+    assert.ok(sheet, "the entry sheet opens")
+    const words = sheet?.textContent ?? ""
+    assert.ok(words.includes("Cleaned up"), "cleanup that ran and changed nothing still says so")
+    assert.ok(
+      words.includes("Smart · Fluid Speech Pro · nothing to change"),
+      "the line names the cleanup and says the words did not move",
+    )
+    assert.equal(
+      words.split(said).length - 1,
+      1,
+      "the words are drawn once, not twice for a cleanup that left them alone",
+    )
+  })
+})
+
 test("Settings lists Dictation next to Appearance, where the Bubble exists", async () => {
   const opened: string[] = []
   await mount(<SettingsList bubble onOpen={(id) => opened.push(id)} />, async () => {

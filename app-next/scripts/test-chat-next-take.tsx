@@ -70,7 +70,7 @@ test("a piece the host asks for again goes with its own length", async () => {
   })
   const take = new Take(connection)
   await take.start()
-  assert.equal(await take.finish(), "hello")
+  assert.equal((await take.finish()).text, "hello")
   assert.equal(pieces.length, 2)
   assert.equal(pieces[1], pieces[0], "the retry carries the first send's ms")
   assert.match(pieces[0], /ms=\d+/)
