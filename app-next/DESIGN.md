@@ -685,17 +685,18 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 ### The six M3 patterns
 
-- **Top level:** a destination from the sidebar, rail, drawer, places row, Workshop, search or Profile
-  fades through; it never slides, because a place is a sibling destination, not a child. The old page
-  fades out on an accelerate curve, then the new page fades in after it. The bot switch fades its
-  sidebar list and page through the same way, since bots are peers with no horizontal order to slide
-  along. Settings is the exception to the sibling rule: its list and every option are pages of their
-  own over a stationary sidebar, so they run the Settings slide below.
+- **Top level:** a destination from the sidebar, rail, drawer, places row, Workshop, search, Settings
+  or Profile fades through; it never slides, because a place is a sibling destination, not a child.
+  The old page fades out on an accelerate curve, then the new page fades in after it. The bot switch
+  fades its sidebar list and page through the same way, since bots are peers with no horizontal
+  order to slide along. Settings' own list is a top-level destination, but each option under it is
+  a child page and uses the Settings slide below.
 - **Forward and backward:** a drill-down slides the new page 8px in from the side it sits on as the
   old one fades out, and Back slides the other way. Threads, projects, code sessions, canvases,
   research missions, meetings, routines, shelf items and settings pages under the profile use it.
   Chat to a thread and the Code board to a session stay this pattern rather than a container
-  transform. Settings' own list and options use the 48px Settings slide instead.
+  transform. Settings' options use the 48px Settings slide below; opening Settings itself is top
+  level.
 - **Lateral:** peers at one level slide sideways by their order while fading: the old body slides
   64px out linearly while fading out on `--dur-short3`, then the new body slides in from the
   opposite 64px linearly while fading in after a `--dur-short2` delay. The linear travel makes it
@@ -728,8 +729,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 | Flow | M3 pattern | Verdict | Evidence |
 |---|---|---|---|
-| Sidebar, rail, drawer, places row, Workshop tile, search and Profile to a place | Top level | Have | `go()` in `src/screens/bot-hub.tsx` calls `changePage(..., "top")` (and the phone drawer still path changes without motion). `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
-| Settings, and each option under it | Forward and backward | Have | `go("settings")`, `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. |
+| Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `go()` in `src/screens/bot-hub.tsx` calls `changePage(..., "top")` (and the phone drawer still path changes without motion). `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
+| Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
@@ -787,11 +788,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   slide (`changePage` in `src/lib/motion.ts`). A drill-down — a thread, a project, a code session, a
   canvas, a research mission, a meeting, a routine, a shelf item or a settings page under the
   profile — slides the new page 8px in from the side it sits on as the old one fades out, and Back
-  slides the other way; the header, the row of places and the sidebar stay still. Settings itself is
-  a stack of pages over a stationary sidebar: its list and every option slide 48px in the page's
-  direction. While the phone's menu is open or opening, the page underneath changes without motion,
-  since a transitioning page would be drawn over the menu (`turnPage` in `src/screens/bot-hub.tsx`).
-  A WebView without view transitions just changes page.
+  slides the other way; the header, the row of places and the sidebar stay still. Settings' list is a
+  top-level destination and fades through; each option is a child page and slides 48px in the page's
+  direction, with Back reversing it. While the phone's menu is open or opening, the page underneath
+  changes without motion, since a transitioning page would be drawn over the menu (`turnPage` in
+  `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in

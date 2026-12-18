@@ -56,6 +56,14 @@ const scenarios = [
     self: "p1",
     other: "p2",
   },
+  {
+    id: "settings-step",
+    kind: "settings",
+    title: "Settings list ↔ Appearance",
+    path: "/bot/p1/settings",
+    list: "first",
+    label: "Appearance",
+  },
 ]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -270,6 +278,43 @@ async function measureBot(cdp, which, id) {
   return stopFrames(cdp)
 }
 
+const settingsButton = (label) =>
+  `[...document.querySelectorAll('main button')].find((one) => one.textContent.includes(${JSON.stringify(label)}))`
+
+async function waitForSettingsList(cdp, label) {
+  await until(cdp, settingsButton(label), "the Settings list")
+}
+
+async function measureSettingsForward(cdp, label) {
+  await startFrames(cdp, "first")
+  await cdp.evaluate(`(() => { const button = ${settingsButton(label)}; if (!button) throw new Error("no ${label} row"); button.click(); return true })()`)
+  await until(cdp, `location.pathname.endsWith('/settings/${label.toLowerCase()}')`, "the option page")
+  await sleep(700)
+  return stopFrames(cdp)
+}
+
+async function measureSettingsBack(cdp) {
+  await startFrames(cdp, "first")
+  await cdp.evaluate(`(() => { const back = document.querySelector('main [aria-label^="Back"]'); if (!back) throw new Error("no Settings Back"); back.click(); return true })()`)
+  await until(cdp, `location.pathname.endsWith('/settings')`, "the Settings list")
+  await sleep(700)
+  return stopFrames(cdp)
+}
+
+const settingsState = `(() => {
+  const rules = [...document.styleSheets].flatMap((sheet) => {
+    try { return [...sheet.cssRules] } catch { return [] }
+  });
+  const clip = rules.some((rule) =>
+    rule.selectorText?.includes('::view-transition-group(hub-page)') && rule.style?.overflow === 'clip'
+  );
+  return {
+    path: location.pathname,
+    sidebar: Boolean(document.querySelector('aside[aria-label="Sidebar"]')),
+    clip,
+  };
+})()`
+
 function frameStats(frames) {
   const dts = frames.map((one) => one.dt).filter((dt) => dt > 0)
   const sorted = [...dts].sort((a, b) => a - b)
@@ -294,6 +339,10 @@ async function runScenario(cdp, scenario) {
   if (scenario.kind === "bot") {
     await pickBot(cdp, scenario.other, 500)
     await pickBot(cdp, scenario.self, 500)
+  } else if (scenario.kind === "settings") {
+    await waitForSettingsList(cdp, scenario.label)
+    await measureSettingsForward(cdp, scenario.label)
+    await measureSettingsBack(cdp)
   } else {
     await cdp.evaluate(clickExpr(scenario.list, "All threads"))
     await sleep(500)
@@ -309,10 +358,15 @@ async function runScenario(cdp, scenario) {
           ...(await measureBot(cdp, scenario.list, scenario.other)),
           ...(await measureBot(cdp, scenario.list, scenario.self)),
         ]
-      : [
-          ...(await measureSwitch(cdp, scenario.list, "All threads")),
-          ...(await measureSwitch(cdp, scenario.list, "Today")),
-        ]
+      : scenario.kind === "settings"
+        ? [
+            ...(await measureSettingsForward(cdp, scenario.label)),
+            ...(await measureSettingsBack(cdp)),
+          ]
+        : [
+            ...(await measureSwitch(cdp, scenario.list, "All threads")),
+            ...(await measureSwitch(cdp, scenario.list, "Today")),
+          ]
   const frames = frameStats(allFrames)
   const after = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfter = after.nodes
@@ -321,6 +375,11 @@ async function runScenario(cdp, scenario) {
   if (scenario.kind === "bot") {
     for (let i = 0; i < CYCLES; i += 1)
       await pickBot(cdp, i % 2 === 0 ? scenario.other : scenario.self, 450)
+  } else if (scenario.kind === "settings") {
+    for (let i = 0; i < CYCLES; i += 1) {
+      await measureSettingsForward(cdp, scenario.label)
+      await measureSettingsBack(cdp)
+    }
   } else {
     for (let i = 0; i < CYCLES; i += 1) {
       await cdp.evaluate(clickExpr(scenario.list, i % 2 === 0 ? "All threads" : "Today"))
@@ -332,6 +391,7 @@ async function runScenario(cdp, scenario) {
   const cyclic = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfterCycles = cyclic.nodes
   const heapAfterCycles = await heap(cdp)
+  const settings = scenario.kind === "settings" ? await cdp.evaluate(settingsState) : null
 
   return {
     kind: scenario.kind,
@@ -350,6 +410,9 @@ async function runScenario(cdp, scenario) {
     panesMax: frames.panesMax,
     panesAfter: cyclic.panes,
     trackAfter: cyclic.track,
+    ...(settings
+      ? { settingsPath: settings.path, sidebar: settings.sidebar, sidebarClip: settings.clip }
+      : {}),
   }
 }
 
@@ -363,6 +426,12 @@ function check(baseline, results) {
     }
     if (run.kind === "tabs" && run.panesMax < 2)
       failures.push(`${id}: measured ${run.panesMax} pane(s) during the slide, expected 2`)
+    if (run.kind === "settings") {
+      if (!run.sidebar) failures.push(`${id}: the Settings page lost its sidebar`)
+      if (!run.sidebarClip) failures.push(`${id}: the Settings page snapshots are not clipped to the page`)
+      if (run.settingsPath !== "/bot/p1/settings")
+        failures.push(`${id}: ended on ${run.settingsPath}, expected the Settings list`)
+    }
     if (run.panesAfter !== 1 || run.trackAfter !== 1)
       failures.push(`${id}: expected one resting pane and one track, got ${run.panesAfter}/${run.trackAfter}`)
     if (run.cycleGrowth > base.cycleGrowth + 8)

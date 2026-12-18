@@ -959,6 +959,41 @@ test("Settings list and each option are pages with a directional slide", async (
   }
 })
 
+test("a sidebar item is top level, including Settings", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        assert.ok(find('aside[aria-label="Sidebar"]'), "a desktop draws the sidebar")
+        await click(find('aside[aria-label="Sidebar"] button[aria-label="Settings"]'))
+        assert.equal(root.dataset.page, "top", "Settings opens as a top-level page")
+        await vt.endAll()
+        await until(() => find("h1")?.textContent === "Settings", "the Settings list")
+        await click(find('main [aria-label^="Back"]'))
+        assert.equal(root.dataset.page, "top", "Back to Chat is a top-level change")
+        await vt.endAll()
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    vt.restore()
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    await db.profiles.clear()
+  }
+})
+
 test("system back from Developer returns to the Settings list", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await saveSettings({ developer: true })

@@ -559,7 +559,7 @@ function BotHubFor({
     const change = () => void navigate(to, { replace: !push })
     // The bot's face grows into its profile and back: Material's container transform.
     if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
-    else turnPage(change, next === "settings" ? "settings" : "top", 1, still)
+    else turnPage(change, "top", 1, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -699,7 +699,7 @@ function BotHubFor({
       else changePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), "settings", -1)
       return
     }
-    changePage(() => go("chat", undefined, true), "settings", -1)
+    changePage(() => go("chat", undefined, true), "top", -1)
   }
   const you = (
     <You
