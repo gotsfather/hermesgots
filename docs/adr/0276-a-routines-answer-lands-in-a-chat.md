@@ -21,10 +21,14 @@ holds lands in Main rather than nowhere: a lost answer is worse than a wrong cha
 writes `gots:main` when the model named no target, so every routine a bot creates in a chat delivers
 somewhere readable, and the prompt section says a chat may be named instead.
 
-**A busy chat keeps the answer for a tick.** Hermes's writer refuses while a chat's turn lease is held,
-so the row is held in the plugin's own store (`routine_rows`, schema v100) and written when the chat is
-free — on the next tick, at start, or at the next delivery. A row a chat never takes is dropped after
-eight attempts rather than retried for ever.
+**A busy chat keeps the answer for a tick.** Hermes's public append writes unfenced — its lease guard
+runs only when the caller names a holder or asks to reject an active lease — so the plugin asks first:
+a live, non-stale lease on the chat's conversation, read out of `state.db`, means the row waits in the
+plugin's own store (`routine_rows`, schema v100) and is written when the chat is free, on the next tick,
+at start, or at the next delivery. A store it cannot read counts as busy. The check and the write are
+not one transaction, so a turn starting between them is the race this cannot close; a row that lands
+just before a turn reads as ordered after the user's message. A held row is dropped for age only — a
+day — because a chat busy for longer than a handful of ticks still owes its answer.
 
 **One row per run**, keyed in the row's `display_metadata` by the job and the run: a retried delivery,
 or a replay after compression, writes no second message.

@@ -892,6 +892,34 @@ def chat_session(
     return current
 
 
+def turn_leased(home: Path, session_id: str) -> bool:
+    """Whether a turn is running in that chat's conversation: a live, non-stale lease on its root.
+
+    Hermes's own append does not check the lease unless the caller asks it to, so a routine's row is
+    asked after here before it is written. Reads ``state.db`` read-only, keyed the way Hermes keys it —
+    on the conversation's compression root, not on the session a chat happens to be writing in. A store
+    this cannot read answers True: writing into a chat we cannot prove idle is the failure this check
+    exists to prevent, and a held row costs a tick.
+    """
+    root = chat_session(home, session_id)
+    conn = _open_state(home)
+    if conn is None:
+        return True
+    try:
+        with closing(conn):
+            row = conn.execute(
+                "SELECT expires_at FROM session_turn_leases WHERE conversation_id = ?", (root,)
+            ).fetchone()
+    except sqlite3.Error:
+        return True
+    if row is None:
+        return False
+    try:
+        return float(row[0]) > time.time()
+    except (TypeError, ValueError):
+        return True
+
+
 def live_session(home: Path, session_id: str) -> str:
     """The session a chat's conversation has moved on to: its last compression continuation.
 

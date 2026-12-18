@@ -11,8 +11,9 @@
  * `Cronjob Response:` wrapper: `role: "user"`, `display_kind: "internal_notification"`. The app
  * matches that wrapper here and strips it, so the same line names the routine and opens its run.
  *
- * Nothing is written into a chat now: a delivery pushes a notification, and a run is read from the
- * routines section by the session Hermes's ledger names.
+ * A plugin on ADR 0276 writes one again: a delivery lands in the chat the routine names — its main
+ * chat by default — and pushes a notification about the run. `isRoutineRow` is what draws it as the
+ * bot's own message with the routine line above it.
  *
  * Import-free on purpose: the unit tier loads this file under `node --experimental-strip-types`.
  */

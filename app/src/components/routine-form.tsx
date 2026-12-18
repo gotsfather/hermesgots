@@ -59,7 +59,7 @@ import { cn } from "@/lib/utils"
 const MAX_PROMPT = 5_000
 
 /** The choice a routine delivers to its own bot's chat list, and the choice that delivers nowhere. */
-const BOT_CHATS = "This bot's main chat"
+const BOT_CHATS = "This bot's chats"
 const NOWHERE = "Nowhere — deliver nothing"
 
 /** The shapes the schedule pick offers, in the order a reader expects them. */
@@ -87,7 +87,7 @@ function deliverChoices(stored: string): DeliverChoice[] {
   const botChats = stored.startsWith("gots") ? stored : "gots"
   const nowhere = stored === "" ? "" : "local"
   const choices: DeliverChoice[] = [
-    { id: botChats, label: BOT_CHATS, detail: "Each run's answer lands in the bot's main chat." },
+    { id: botChats, label: BOT_CHATS, detail: "Each run's answer lands in the chat it names, its main chat by default." },
     { id: nowhere, label: NOWHERE, detail: "The routine runs, and nothing is published anywhere." },
   ]
   if (!stored.startsWith("gots") && stored !== "" && stored !== "local") {

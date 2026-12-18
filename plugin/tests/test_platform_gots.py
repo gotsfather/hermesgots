@@ -143,6 +143,9 @@ class RoutineDelivery(unittest.TestCase):
             mock.patch.dict(sys.modules, _host()),
             mock.patch.object(platform_gots, "current_path", lambda: self.store),
             mock.patch.object(platform_gots, "_store", lambda: self.db),
+            # A scratch home has no `state.db`, which the lease read answers as busy; these tests say
+            # of the row what the store would, and the busy case sets it for itself.
+            mock.patch.object(platform_gots.routine_row, "leased", lambda home, session: False),
         ]
         for patch in patches:
             patch.start()
@@ -237,7 +240,7 @@ class RoutineDelivery(unittest.TestCase):
         self._runs()
         self._main_chat()
         host = RowHost()
-        with mock.patch.object(platform_gots.routine_row, "_store", lambda: host), self._pushed():
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
             result = self._deliver()
         self.assertTrue(result["success"])
         self.assertEqual(len(host.rows), 1, "one answer, one row")
@@ -252,15 +255,16 @@ class RoutineDelivery(unittest.TestCase):
         self._main_chat()
         chats.merge(self.store, {"chat-two": {"at": 2, "value": {"hermesSessionId": OTHER}}})
         host = RowHost()
-        with mock.patch.object(platform_gots.routine_row, "_store", lambda: host), self._pushed():
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
             self._deliver(ref="chat-two")
         self.assertEqual([row["session_id"] for row in host.rows], [OTHER])
 
     def test_a_busy_chat_holds_the_answer_and_the_delivery_still_stands(self):
         self._runs()
         self._main_chat()
-        host = RowHost(refuse=True)
-        with mock.patch.object(platform_gots.routine_row, "_store", lambda: host), self._pushed():
+        host = RowHost()
+        lease = mock.patch.object(platform_gots.routine_row, "leased", lambda home, session: True)
+        with lease, mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
             result = self._deliver()
         self.assertTrue(result["success"], "a held answer is not a failed delivery")
         self.assertEqual(host.rows, [])
@@ -269,11 +273,32 @@ class RoutineDelivery(unittest.TestCase):
             [routine_row.key_of(JOB, RUN)],
         )
 
+    def test_the_run_hermes_delivered_keys_the_row(self):
+        # The live lane hands the run it delivered; without it a retry that sees a newer run of the
+        # same job would key its row differently and write the answer twice.
+        self._main_chat()
+        host = RowHost()
+        self.db.runs = [{"id": "cron_job-1_100", "cron_job_id": JOB}]
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            self._deliver(metadata={"job_id": JOB, "session_id": RUN})
+        self.assertEqual(host.rows[0]["display_metadata"]["run"], RUN)
+
+    def test_the_row_lands_even_when_the_push_is_switched_off(self):
+        # `notify` is how loud the announcement is, never whether the answer lands.
+        self._runs()
+        self._main_chat()
+        host = RowHost()
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed() as pushes:
+            result = self._deliver(metadata={"job_id": JOB, "notify": False})
+        self.assertTrue(result["success"])
+        self.assertEqual(len(host.rows), 1, "the answer still lands in the chat")
+        self.assertEqual(pushes, [], "and no push is made")
+
     def test_a_second_delivery_of_one_execution_writes_no_second_row(self):
         self._runs()
         self._main_chat()
         host = RowHost()
-        with mock.patch.object(platform_gots.routine_row, "_store", lambda: host), self._pushed():
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
             self._deliver()
             self._deliver()
         self.assertEqual(len(host.rows), 1)

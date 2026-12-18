@@ -182,19 +182,21 @@ def deliver(
 ) -> Dict[str, Any]:
     """Pushes one routine answer as a notification about its run.
 
-    Hermes calls this from the gateway (with ``metadata['job_id']`` and ``metadata['notify']``) or from
-    the scheduler's standalone lane (with neither, so the job id comes out of the wrapper it is already
-    stripping), and ``ref`` is the target half of the channel a job named: ``main`` from a job stored as
-    ``deliver: gots:main``, a chat id from an older one, or the home channel's ``gots`` from a bare
-    ``deliver: gots``. None of that is an address any more, so none of it is read — which is what keeps
-    every stored job delivering.
+    Hermes calls this from the gateway (with ``metadata['job_id']``, the delivered run's
+    ``metadata['session_id']`` and ``metadata['notify']``) or from the scheduler's standalone lane (with
+    none of them, so the job id comes out of the wrapper it is already stripping), and ``ref`` is the
+    target half of the channel a job named: ``main`` from a job stored as ``deliver: gots:main``, a
+    chat's id from one that names a chat, or the home channel's ``gots`` from a bare ``deliver: gots``.
+    The ref addresses a chat again — the bot's main chat unless it names another (``routine_target``).
 
-    ``media`` is Hermes's own argument and carries a delivery's files: a notification is about a run
-    that has no message of its own to name them on — the run's transcript is the run — so a file is
-    accepted and not carried.
+    ``media`` is Hermes's own argument and carries a delivery's files: the notice is about a run that
+    has no message of its own to name them on — the run's transcript is the run — so a file is accepted
+    and not carried.
 
-    Returns Hermes's send-result shape: ``{"success": …}`` answering whether the push went,
-    ``message_id`` None since a push has no message of its own, and ``chat_id`` the run's session.
+    Returns Hermes's send-result shape: ``{"success": …}`` answering whether the delivery stands,
+    ``message_id`` None since neither a row nor a push has a message of its own, and ``chat_id`` the
+    run's session. A chat that would not take the row, and a push nobody could take, are both no
+    failure: the run happened.
     """
     metadata = metadata or {}
     text, job_id, title = strip_wrapper(content)
@@ -204,22 +206,32 @@ def deliver(
         # Nothing to say: Hermes suppresses [SILENT] before delivery, so an empty one is a no-op.
         return _answered(None)
     if not job_id:
-        logger.warning("gots: a routine's answer to '%s' names no routine, so nothing is pushed", ref)
+        logger.warning("gots: a routine's answer to '%s' names no routine, so nothing is written", ref)
         return _answered(None)
-    run = run_session(job_id)
+    # The live lane hands the run it delivered (`route_metadata['session_id']`); the standalone lane
+    # carries no identity, so the newest run of the job is the best it can be. The row's key and the
+    # tap both follow this id, so a retry late enough to see a newer run still writes one row.
+    delivered = metadata.get("session_id")
+    run = delivered if isinstance(delivered, str) and delivered else None
+    run = run or run_session(job_id)
     if run is None:
         logger.warning(
-            "gots: the routine %s's answer names no run, so nothing is pushed for it", job_id
+            "gots: the routine %s's answer names no run, so nothing is written for it", job_id
         )
         return _answered(None)
-    if metadata.get("notify") is False:
-        # Inside the delivery, so [SILENT], deliver: local and cron.delivery.notify all inherit.
-        return _answered(run)
-    land(text, job_id, run, ref)
-    # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery with
-    # no device to hear it, one every device was already told, or a muted bot is no failed delivery —
-    # a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
-    announce(text, job_id, title, run)
+    # The row is the delivery, so it is written whatever the push switch says; `notify` is how loud the
+    # announcement is (`cron.delivery.notify`), never whether the answer lands.
+    try:
+        land(text, job_id, run, ref)
+    except Exception:
+        # A store that can't be read or a lock that won't be had is not a failed routine: the run
+        # happened, and Hermes would retry a delivery that never was refused.
+        logger.warning("gots: couldn't write the routine %s's answer into a chat", job_id, exc_info=True)
+    if metadata.get("notify") is not False:
+        # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery
+        # with no device to hear it, one every device was already told, or a muted bot is no failed
+        # delivery — a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
+        announce(text, job_id, title, run)
     return _answered(run)
 
 
@@ -235,7 +247,7 @@ def land(text: str, job_id: str, run: str, ref: str) -> None:
     if session is None:
         logger.warning("gots: no chat names this bot's Main, so %s's answer is only pushed", job_id)
         return
-    state = routine_row.write(session, text, job_id, run)
+    state = routine_row.write(path, session, text, job_id, run)
     if state == routine_row.HELD:
         routine_row.hold(path, session, text, job_id, run)
 
@@ -313,6 +325,8 @@ async def resume(homes: Iterable[Path]) -> None:
         except Exception:
             logger.warning("gots: couldn't drop what %s had queued", home, exc_info=True)
         try:
+            # The store is resolved from this home's own `state.db` (`routine_row._store`), never the
+            # launch profile's: another profile's row belongs to another profile's transcript.
             await asyncio.to_thread(routine_row.drain, db_path(home))
         except Exception:
             logger.warning("gots: couldn't write the answers %s was holding", home, exc_info=True)
