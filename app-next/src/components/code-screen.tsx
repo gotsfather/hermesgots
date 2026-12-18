@@ -124,7 +124,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [file, setFile] = useState(start === "file" ? ".storybook/preview.ts" : "")
   const openFile = (path: string) => {
     setFile(path)
-    setSheet("file")
+    if (phone) setSheet("file")
   }
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
   const [showDone, setShowDone] = useState(false)
@@ -327,6 +327,9 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onFile={openFile}
       onGithub={github}
       onSay={say}
+      file={file}
+      onPath={setFile}
+      onCloseFile={() => setFile("")}
     />
   )
 
@@ -511,12 +514,15 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             </PageSheet>
           )}
-          {s && sheet === "file" && (
+          {s && sheet === "file" && phone && (
             <ChangeSheet
               changes={editedOf(s)}
               path={file}
               onPath={setFile}
-              onClose={() => setSheet("")}
+              onClose={() => {
+                setFile("")
+                setSheet("")
+              }}
             />
           )}
           {s && sheet === "finish" && (
@@ -681,6 +687,9 @@ function SessionPage({
   onFile,
   onGithub,
   onSay,
+  file,
+  onPath,
+  onCloseFile,
 }: {
   session: Session
   superAgent: boolean
@@ -691,10 +700,24 @@ function SessionPage({
   onFile: (path: string) => void
   onGithub: (n: number) => void
   onSay: (t: string) => void
+  file: string
+  onPath: (path: string) => void
+  onCloseFile: () => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
   const bot = superAgent ? (BOTS.find((b) => b.id === s.who) ?? BOTS[0]) : BOTS[0]
+  const viewing = file !== "" && editedOf(s).some((change) => change.path === file)
+  const edited = viewing ? (
+    <ChangeSheet
+      key="file"
+      changes={editedOf(s)}
+      path={file}
+      onPath={onPath}
+      onClose={onCloseFile}
+      embedded
+    />
+  ) : null
   const items = s.todos.map(([content, kind]) => ({
     content,
     status: kind === "done" ? "completed" : kind === "doing" ? "in_progress" : "pending",
@@ -806,14 +829,16 @@ function SessionPage({
             )}
           </div>
         </div>
-        {!phone && hasWork(s) && (
+        {!phone && (hasWork(s) || viewing) && (
           <WorkAside device={device}>
-            <WorkPanel
-              session={s}
-              onGithub={onGithub}
-              onSay={onSay}
-              onFile={onFile}
-            />
+            {edited ?? (
+              <WorkPanel
+                session={s}
+                onGithub={onGithub}
+                onSay={onSay}
+                onFile={onFile}
+              />
+            )}
           </WorkAside>
         )}
       </div>
