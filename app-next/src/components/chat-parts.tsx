@@ -293,11 +293,12 @@ export function WaitLine({ text }: { text: string }) {
 /** Scrolled away from a chat's end, a round button floats over it and returns to the newest message. */
 export function ScrollToEnd({ onClick }: { onClick?: () => void }) {
   return (
-    <div className="pointer-events-none sticky bottom-4 z-10 flex shrink-0 justify-center">
+    <div className="pointer-events-none sticky bottom-0 z-10 flex shrink-0 justify-center">
       <FloatButton
         aria-label="Scroll to end"
         data-slot="scroll-to-end"
-        className="pointer-events-auto"
+        size={24}
+        className="pointer-events-auto relative after:absolute after:-inset-2.5 [&_svg]:size-3"
         onClick={onClick}
       >
         <ArrowDownIcon aria-hidden />

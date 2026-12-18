@@ -1150,8 +1150,13 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
         main.dispatchEvent(new Event("scroll"))
       })
       await settle()
-      const jump = find('[aria-label="Scroll to end"]')
+      const jump = find('[aria-label="Scroll to end"]') as HTMLElement | null
       assert.ok(jump, "scrolled away, the control shows")
+      assert.equal(jump!.style.width, "24px", "the control is small, half its former 48 px")
+      assert.ok(
+        jump.parentElement?.classList.contains("bottom-0"),
+        "and sits half the gap above the box",
+      )
       await click(jump)
       await settle()
       assert.equal(top, 3400, "a tap returns the log to its end")
