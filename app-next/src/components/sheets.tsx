@@ -65,7 +65,7 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
       {card ? (
         <Dialog.Root open={open} modal onOpenChange={onOpenChange}>
           <Dialog.Portal container={host} keepMounted className="contents">
-            <Dialog.Backdrop className="m-scrim absolute inset-0 bg-black/32" />
+            <Dialog.Backdrop forceRender className="m-scrim absolute inset-0 bg-black/32" />
             <Dialog.Viewport className="absolute inset-0 z-30 flex items-start justify-center overflow-clip pt-[calc(var(--safe-top)+3.5rem)]">
               <Dialog.Popup
                 aria-label={label}
@@ -87,7 +87,7 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
       ) : (
         <Drawer.Root open={open} swipeDirection="down" onOpenChange={onOpenChange}>
           <Drawer.Portal container={host} keepMounted className="contents">
-            <Drawer.Backdrop className="m-scrim absolute inset-0 bg-black/32" />
+            <Drawer.Backdrop forceRender className="m-scrim absolute inset-0 bg-black/32" />
             <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
               <Drawer.Popup
                 aria-label={label}
@@ -561,7 +561,7 @@ export function AskOnce({
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
         <AlertDialog.Portal container={host} keepMounted className="contents">
-          <AlertDialog.Backdrop className="m-scrim absolute inset-0 bg-black/32" />
+          <AlertDialog.Backdrop forceRender className="m-scrim absolute inset-0 bg-black/32" />
           <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center p-6">
             <AlertDialog.Popup
               aria-label={title}

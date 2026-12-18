@@ -20,7 +20,7 @@ export function PhoneMenuDrawer({
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <Drawer.Root open={open} swipeDirection="left" onOpenChange={onOpenChange}>
         <Drawer.Portal container={host} keepMounted className="contents">
-          <Drawer.Backdrop className="m-scrim absolute inset-0 bg-black/32" />
+          <Drawer.Backdrop forceRender className="m-scrim absolute inset-0 bg-black/32" />
           <Drawer.Viewport className="absolute inset-0 z-30 flex">
             <Drawer.Popup
               render={<aside aria-label="Menu" />}
