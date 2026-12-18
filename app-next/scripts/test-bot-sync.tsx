@@ -551,3 +551,123 @@ test("re-linking a host clears its bot tombstone and writes a live row", async (
     await clearDevice()
   }
 })
+
+test("discovery uses the host this device dialled, not the host's saved address", async () => {
+  await clearDevice()
+  useSyncServer()
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "http://container:8642", api_key: DEFAULT_KEY, previous_names: [] },
+        { name: "alpha", display_name: "Alpha", base_url: "http://container:8642/p/alpha", api_key: ALPHA_KEY, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(hostBotId("https://public.example"), "Hermes", "host-r"),
+      baseUrl: "https://public.example/v1",
+      apiKey: DEFAULT_KEY,
+      hermesProfile: "default",
+    })
+
+    await syncNow()
+
+    const alpha = await db.profiles.get(hostBotId("https://public.example/p/alpha"))
+    assert.ok(alpha, "the other profile arrives")
+    assert.equal(alpha.baseUrl, "https://public.example/p/alpha/v1", "the phone's own host is used")
+    assert.equal(alpha.apiKey, ALPHA_KEY)
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("profiles that share an API key do not overwrite one another", async () => {
+  await clearDevice()
+  useSyncServer()
+  const shared = "k-shared"
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "https://shared.example", api_key: shared, previous_names: [] },
+        { name: "finance", display_name: "Finance", base_url: "https://shared.example/p/finance", api_key: shared, previous_names: [] },
+        { name: "ops", display_name: "Ops", base_url: "https://shared.example/p/ops", api_key: shared, previous_names: [] },
+        { name: "zero", display_name: "Zero", base_url: "https://shared.example/p/zero", api_key: shared, previous_names: [] },
+        { name: "lobster", display_name: "Lobster", base_url: "https://shared.example/p/lobster", api_key: shared, previous_names: [] },
+        { name: "sulehri", display_name: "Sulehri", base_url: "https://shared.example/p/sulehri", api_key: shared, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(hostBotId("https://shared.example"), "Hermes", "host-r"),
+      baseUrl: "https://shared.example/v1",
+      apiKey: shared,
+      hermesProfile: "default",
+    })
+
+    await syncNow()
+
+    const names = (await db.profiles.toArray()).map((one) => one.hermesProfile).sort()
+    assert.deepEqual(names, ["default", "finance", "lobster", "ops", "sulehri", "zero"])
+    const zero = await db.profiles.get(hostBotId("https://shared.example/p/zero"))
+    assert.ok(zero, "zero keeps its own row")
+    const root = await db.profiles.get(hostBotId("https://shared.example"))
+    assert.equal(root?.hermesProfile, "default", "the default row stays at the root")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a root row left on a named profile is repaired with its chats", async () => {
+  await clearDevice()
+  useSyncServer()
+  const root = hostBotId("https://repair.example")
+  const shared = "k-repair"
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "https://repair.example", api_key: shared, previous_names: [] },
+        { name: "zero", display_name: "Zero", base_url: "https://repair.example/p/zero", api_key: shared, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(root, "Zero", "host-r"),
+      baseUrl: "https://repair.example/p/zero/v1",
+      apiKey: shared,
+      hermesProfile: "zero",
+    })
+    await db.conversations.put({
+      id: "chat-zero",
+      profileId: root,
+      hermesSessionId: "s1",
+      title: "Zero's chat",
+      createdAt: 1,
+      updatedAt: 1,
+      changedAt: 1,
+    })
+
+    await syncNow()
+
+    const zero = hostBotId("https://repair.example/p/zero")
+    assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
+    assert.equal((await db.profiles.get(zero))?.name, "Zero", "zero moves to its own id")
+    assert.equal((await db.conversations.get("chat-zero"))?.profileId, zero, "its chat moves too")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})

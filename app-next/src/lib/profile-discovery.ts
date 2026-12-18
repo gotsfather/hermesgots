@@ -5,11 +5,15 @@
  * asks every linked host that advertises `profiles_list` and adds the bots this device lacks. A
  * profile renamed on the host keeps its row: Hermes records the names it held, and the row's id
  * stays as it was so its chats, face and settings keep pointing at the same bot.
+ *
+ * The address comes from the host this device dialled, not from the host's own `base_url`: a host in
+ * a container reports the container's name, which no phone can reach. Profiles can share an API key,
+ * so a key is only a fallback beside the address and the names Hermes recorded.
  */
-import { db, saveProfile, updateProfile, type Profile } from "@/lib/db"
+import { db, rekeyProfile, saveProfile, updateProfile, type Profile } from "@/lib/db"
 import { isDefaultProfile } from "@/lib/hermes"
 import { hostBotId } from "@/lib/link-host"
-import { hostOriginUrl, serverRoot } from "@/lib/host-url"
+import { hostOriginUrl, multiplexedProfile, serverRoot } from "@/lib/host-url"
 import { pluginCall, pluginFeatures, type HostConnection } from "@/lib/plugin-info"
 
 /** The feature the host advertises when it can list the profiles it serves. */
@@ -19,7 +23,6 @@ export const PROFILES_LIST_FEATURE = "profiles_list"
 interface ListedProfile {
   name: string
   displayName: string
-  baseUrl: string
   apiKey: string
   previousNames: string[]
 }
@@ -35,13 +38,11 @@ function listed(value: unknown): ListedProfile[] {
     if (!row || typeof row !== "object") continue
     const held = row as Record<string, unknown>
     const name = text(held.name)
-    const baseUrl = text(held.base_url)
     const apiKey = text(held.api_key)
-    if (!name || !baseUrl || !apiKey) continue
+    if (!name || !apiKey) continue
     profiles.push({
       name,
       displayName: text(held.display_name),
-      baseUrl,
       apiKey,
       previousNames: Array.isArray(held.previous_names)
         ? held.previous_names.map(text).filter(Boolean)
@@ -55,8 +56,21 @@ function botName(one: ListedProfile): string {
   return one.displayName || (one.name.toLowerCase() === "default" ? "Hermes" : one.name)
 }
 
-function botRow(one: ListedProfile, hostId: string | undefined): Profile {
-  const base = serverRoot(one.baseUrl)
+/** A profile's API base on the host this device dialled. */
+function addressFor(host: string, name: string): string {
+  const clean = name.trim()
+  return clean.toLowerCase() === "default"
+    ? `${host}/v1`
+    : `${host}/p/${encodeURIComponent(clean)}/v1`
+}
+
+/** The profile a row belongs to, as its local field or its own address says. */
+function slugOf(profile: Profile): string {
+  return (profile.hermesProfile || "").trim() || multiplexedProfile(profile.baseUrl) || "default"
+}
+
+function botRow(one: ListedProfile, host: string, hostId: string | undefined): Profile {
+  const base = serverRoot(addressFor(host, one.name))
   const now = Date.now()
   return {
     id: hostBotId(base),
@@ -72,27 +86,37 @@ function botRow(one: ListedProfile, hostId: string | undefined): Profile {
   }
 }
 
-/** The row a listed profile already is: its key survives renames, then its address, then a past one. */
+/**
+ * The row a listed profile already is. Its current address names it, then a name Hermes recorded;
+ * a key is last, and only where the row's own profile is not another profile in this listing.
+ */
 function heldRow(
   one: ListedProfile,
   profiles: Profile[],
   host: string,
+  claimed: Set<string>,
+  listedNames: Set<string>,
 ): Profile | undefined {
   const onHost = profiles
-    .filter((profile) => hostOriginUrl(profile.baseUrl) === host)
+    .filter((profile) => hostOriginUrl(profile.baseUrl) === host && !claimed.has(profile.id))
     .sort((a, b) => a.createdAt - b.createdAt)
-  const keyed = onHost.find((profile) => profile.apiKey === one.apiKey)
-  if (keyed) return keyed
-  const base = serverRoot(one.baseUrl)
-  const byAddress = profiles.find((profile) => profile.id === hostBotId(base))
+  const name = one.name.toLowerCase()
+  const byAddress = onHost.find(
+    (profile) => profile.id === hostBotId(serverRoot(addressFor(host, one.name))),
+  )
   if (byAddress) return byAddress
   for (const previous of one.previousNames) {
-    const old = profiles.find(
-      (profile) => profile.id === hostBotId(`${host}/p/${previous}`),
+    const old = onHost.find(
+      (profile) => profile.id === hostBotId(serverRoot(addressFor(host, previous))),
     )
     if (old) return old
   }
-  return undefined
+  const keyed = onHost.filter(
+    (profile) =>
+      profile.apiKey === one.apiKey &&
+      (slugOf(profile).toLowerCase() === name || !listedNames.has(slugOf(profile).toLowerCase())),
+  )
+  return keyed.length === 1 ? keyed[0] : undefined
 }
 
 /** Writes one listed profile onto this device. Answers whether it wrote anything. */
@@ -100,11 +124,14 @@ async function apply(
   one: ListedProfile,
   host: string,
   hostId: string | undefined,
+  claimed: Set<string>,
+  listedNames: Set<string>,
 ): Promise<boolean> {
   const profiles = await db.profiles.toArray()
-  const held = heldRow(one, profiles, host)
-  const base = serverRoot(one.baseUrl)
+  const held = heldRow(one, profiles, host, claimed, listedNames)
+  const base = serverRoot(addressFor(host, one.name))
   if (held) {
+    claimed.add(held.id)
     const changes: Partial<Profile> = {}
     if (held.name !== botName(one)) changes.name = botName(one)
     if (held.baseUrl !== `${base}/v1`) changes.baseUrl = `${base}/v1`
@@ -114,10 +141,28 @@ async function apply(
     await updateProfile(held.id, changes)
     return true
   }
-  const row = botRow(one, hostId)
+  const row = botRow(one, host, hostId)
   if (await db.tombstones.get(`bot:${row.id}`)) return false
   await saveProfile(row)
+  claimed.add(row.id)
   return true
+}
+
+/**
+ * An older discovery matched rows by API key first. Where profiles shared a key, a named profile
+ * overwrote the host's default row and kept its id. Put that row back at its own address before
+ * listing, carrying its chats and other local records with it.
+ */
+async function repairRootRows(): Promise<boolean> {
+  let wrote = false
+  for (const profile of await db.profiles.toArray()) {
+    const host = hostOriginUrl(profile.baseUrl)
+    if (!host || profile.id !== hostBotId(host) || isDefaultProfile(profile)) continue
+    const target = hostBotId(serverRoot(addressFor(host, slugOf(profile))))
+    if (target === profile.id) continue
+    if (await rekeyProfile(profile.id, target)) wrote = true
+  }
+  return wrote
 }
 
 /**
@@ -125,16 +170,22 @@ async function apply(
  * a row, so the caller can send the bots document once more.
  */
 export async function discoverProfiles(): Promise<boolean> {
+  let wrote = await repairRootRows()
   const profiles = await db.profiles.toArray()
-  const hosts = new Map<string, Profile>()
+  const hosts = new Map<string, Profile[]>()
   for (const profile of profiles) {
     if (!profile.baseUrl.trim() || !profile.apiKey.trim()) continue
-    if (!isDefaultProfile(profile)) continue
     const host = hostOriginUrl(profile.baseUrl)
-    if (host && !hosts.has(host)) hosts.set(host, profile)
+    if (!host) continue
+    const rows = hosts.get(host) ?? []
+    rows.push(profile)
+    hosts.set(host, rows)
   }
-  let wrote = false
-  for (const [host, representative] of hosts) {
+  for (const [host, rows] of hosts) {
+    const representative =
+      rows.find((profile) => isDefaultProfile(profile)) ??
+      rows.find((profile) => profile.id === hostBotId(host)) ??
+      rows[0]
     const connection: HostConnection = {
       baseUrl: representative.baseUrl,
       apiKey: representative.apiKey,
@@ -144,8 +195,11 @@ export async function discoverProfiles(): Promise<boolean> {
     const answer = await pluginCall<{ profiles?: unknown }>(connection, "/profiles").catch(
       () => undefined,
     )
-    for (const one of listed(answer?.profiles)) {
-      if (await apply(one, host, representative.hostId)) wrote = true
+    const served = listed(answer?.profiles)
+    const listedNames = new Set(served.map((one) => one.name.toLowerCase()))
+    const claimed = new Set<string>()
+    for (const one of served) {
+      if (await apply(one, host, representative.hostId, claimed, listedNames)) wrote = true
     }
   }
   return wrote
