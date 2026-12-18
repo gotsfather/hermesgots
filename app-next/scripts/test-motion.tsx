@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, morphFace, swapBot, swapTabs } from "@/lib/motion"
+import { changePage, morphFace, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -179,7 +179,7 @@ test("Roster expands from the face and keeps its 200ms stagger", () => {
   )
 })
 
-test("a tab swap leaves the always-named page still", () => {
+test("a tab swap fades its body through with a short lateral drift", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
   assert.notEqual(start, -1, "the tabs swap suppresses hub-page")
@@ -190,13 +190,6 @@ test("a tab swap leaves the always-named page still", () => {
       `the ${part} hub-page snapshot is still during a tab swap`,
     )
   assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
-  const bodyRule = css.indexOf(':root[data-swap="tabs"]::view-transition-old(hub-tab),\n:root[data-swap="tabs"]::view-transition-new(hub-tab)')
-  assert.notEqual(bodyRule, -1, "both tab snapshots paint the surface behind them")
-  assert.match(
-    css.slice(bodyRule, css.indexOf("}", bodyRule) + 1),
-    /background:\s*var\(--swap-bg,\s*var\(--background\)\)/,
-    "old and new tab content never show through each other",
-  )
   for (const name of ["hub-tab", "root"]) {
     const group = css.indexOf(`:root[data-swap="tabs"]::view-transition-group(${name})`)
     assert.notEqual(group, -1, `the tab swap stills the ${name} group`)
@@ -206,61 +199,27 @@ test("a tab swap leaves the always-named page still", () => {
       `the ${name} group never stretches between tab heights`,
     )
   }
-  const afterBackground = css.indexOf("}", bodyRule)
-  for (const part of ["out", "in"]) {
-    const at = css.indexOf(
-      `:root[data-swap="tabs"]::view-transition-${part === "out" ? "old" : "new"}(hub-tab) {`,
-      afterBackground,
-    )
-    assert.notEqual(at, -1, `the ${part}going tab snapshot has its own rule`)
-    assert.match(
-      css.slice(at, css.indexOf("}", at) + 1),
-      /animation:\s*m-lateral-(?:out|in) var\(--dur-medium4\) var\(--ease-standard\)/,
-      `the ${part}going tab snapshot uses the same timing so the two tile`,
-    )
-  }
-  assert.ok(
-    css.includes("translateX(calc(var(--swap-dir, 1) * -100%))") &&
-      css.includes("translateX(calc(var(--swap-dir, 1) * 100%))"),
-    "both tab snapshots travel by the body's full width",
-  )
+  const oldRule = css.indexOf(':root[data-swap="tabs"]::view-transition-old(hub-tab) {')
   assert.match(
-    css,
-    /:root\[data-swap="tabs"\]::view-transition-group\(hub-tab\)\s*\{\s*clip-path:\s*inset\(-100vh 0 -100vh 0\);\s*\}/,
-    "the sliding tab bodies stay clipped horizontally to the tab's own box",
+    css.slice(oldRule, css.indexOf("}", oldRule) + 1),
+    /animation:\s*m-tab-out var\(--dur-short3\) var\(--ease-standard\)/,
+    "the old tab body fades out first",
   )
-})
-
-test("a tab swap paints both snapshots with the surface behind the tab body", async () => {
-  const doc = document as Document & { startViewTransition?: unknown }
-  const ends: (() => void)[] = []
-  doc.startViewTransition = (update: () => void) => {
-    update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const root = document.documentElement
-  const shell = document.createElement("div")
-  shell.style.backgroundColor = "rgb(10, 20, 30)"
-  const body = document.createElement("div")
-  shell.appendChild(body)
-  document.body.appendChild(shell)
-  try {
-    swapTabs(() => undefined, 1, body)
-    assert.equal(
-      root.style.getPropertyValue("--swap-bg"),
-      "rgb(10, 20, 30)",
-      "the nearest solid surface becomes the snapshot background",
-    )
-    ends[0]()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    assert.equal(root.style.getPropertyValue("--swap-bg"), "", "the surface clears when the swap ends")
-  } finally {
-    delete doc.startViewTransition
-    delete root.dataset.swap
-    root.style.removeProperty("--swap-bg")
-    root.style.removeProperty("--swap-dir")
-    shell.remove()
-  }
+  const newRule = css.indexOf(':root[data-swap="tabs"]::view-transition-new(hub-tab) {')
+  assert.match(
+    css.slice(newRule, css.indexOf("}", newRule) + 1),
+    /animation:\s*m-tab-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\) var\(--dur-short2\)/,
+    "the new tab body fades in as the old one clears",
+  )
+  const outKeys = css.indexOf("@keyframes m-tab-out")
+  const inKeys = css.indexOf("@keyframes m-tab-in")
+  assert.match(css.slice(outKeys, css.indexOf("}", outKeys) + 1), /opacity:\s*0/, "the old drops out")
+  assert.match(css.slice(inKeys, css.indexOf("}", inKeys) + 1), /opacity:\s*0/, "the new comes in")
+  assert.ok(
+    css.includes("translateX(calc(var(--swap-dir, 1) * -16px))") &&
+      css.includes("translateX(calc(var(--swap-dir, 1) * 16px))"),
+    "both tab snapshots drift 16px in the tabs' direction",
+  )
 })
 
 test("a bot swap fades its sidebar list and page through, out then in", () => {

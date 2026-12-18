@@ -119,17 +119,6 @@ let swapping = 0
 /** The tab body named for the swap in progress, so a second body never shares its name. */
 let swappingBody: HTMLElement | null = null
 
-/** The first solid surface behind a tab body, so its snapshots never let the old content show through. */
-function surfaceOf(el: HTMLElement | null): string | undefined {
-  let at: HTMLElement | null = el
-  while (at) {
-    const bg = getComputedStyle(at).backgroundColor
-    if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return bg
-    at = at.parentElement
-  }
-  return undefined
-}
-
 function swap(
   change: () => void | Promise<void>,
   kind: "bot" | "tabs",
@@ -142,9 +131,6 @@ function swap(
     root.dataset.swap = kind
     if (dir) root.style.setProperty("--swap-dir", String(dir))
     else root.style.removeProperty("--swap-dir")
-    const surface = kind === "tabs" ? surfaceOf(body ?? null) : undefined
-    if (surface) root.style.setProperty("--swap-bg", surface)
-    else root.style.removeProperty("--swap-bg")
     swappingBody?.classList.remove("m-tab")
     swappingBody = body ?? null
     swappingBody?.classList.add("m-tab")
@@ -153,15 +139,14 @@ function swap(
     if (swapping !== mine) return
     delete root.dataset.swap
     root.style.removeProperty("--swap-dir")
-    root.style.removeProperty("--swap-bg")
     swappingBody?.classList.remove("m-tab")
     swappingBody = null
   })
 }
 
 /**
- * Switches tabs with the body sliding laterally, out and in on one direction (`m-tab` in
- * `src/index.css`). Where the browser can't, the body just changes.
+ * Switches tabs with the body fading through while drifting laterally by their order
+ * (`m-tab` in `src/index.css`). Where the browser can't, the body just changes.
  */
 export function swapTabs(
   change: () => void | Promise<void>,

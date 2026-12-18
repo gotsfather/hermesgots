@@ -937,29 +937,24 @@
 ::view-transition-old(hub-foot) {
   display: none;
 }
-/* Lateral peers slide in unison with no fade, by their order. A tab body is named only while a
- * swap runs, so no standing name is captured. */
+/* Peers at one level fade through with a short lateral drift by their order: the old body fades
+ * out drifting 16px one way, then the new body fades in from 16px the other. Fading through in
+ * sequence means no ghosting, and the short drift avoids cutting narrow sidebar rows in half the
+ * way a full-width pager would. A tab body is named only while a swap runs. */
 :root[data-swap="tabs"] .m-tab {
   view-transition-name: hub-tab;
 }
-:root[data-swap="tabs"]::view-transition-old(hub-tab),
-:root[data-swap="tabs"]::view-transition-new(hub-tab) {
-  background: var(--swap-bg, var(--background));
-}
 :root[data-swap="tabs"]::view-transition-old(hub-tab) {
-  animation: m-lateral-out var(--dur-medium4) var(--ease-standard) both;
+  animation: m-tab-out var(--dur-short3) var(--ease-standard) both;
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
-  animation: m-lateral-in var(--dur-medium4) var(--ease-standard) both;
+  animation: m-tab-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short2) both;
 }
-/* The tab body keeps its own height and position while the two snapshots slide side by side as
- * one pager; the root stays still too so only the body moves. */
+/* The tab body keeps its own height and position while it fades; the root stays still too so only
+ * the body moves. */
 :root[data-swap="tabs"]::view-transition-group(hub-tab),
 :root[data-swap="tabs"]::view-transition-group(root) {
   animation: none;
-}
-:root[data-swap="tabs"]::view-transition-group(hub-tab) {
-  clip-path: inset(-100vh 0 -100vh 0);
 }
 /* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
  * stale page direction. */
@@ -988,14 +983,16 @@
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
     both;
 }
-@keyframes m-lateral-out {
+@keyframes m-tab-out {
   to {
-    transform: translateX(calc(var(--swap-dir, 1) * -100%));
+    opacity: 0;
+    transform: translateX(calc(var(--swap-dir, 1) * -16px));
   }
 }
-@keyframes m-lateral-in {
+@keyframes m-tab-in {
   from {
-    transform: translateX(calc(var(--swap-dir, 1) * 100%));
+    opacity: 0;
+    transform: translateX(calc(var(--swap-dir, 1) * 16px));
   }
 }
 ::view-transition-old(root),
