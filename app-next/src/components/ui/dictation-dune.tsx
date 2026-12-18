@@ -1337,9 +1337,9 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 .${c}-w{display:inline-block;white-space:pre;will-change:opacity,filter}
 .${c}-ph{position:absolute;z-index:1;left:calc(var(--s)*18px);top:calc(var(--s)*15.75px);right:calc(var(--s)*86px);font-size:calc(var(--s)*16px);line-height:calc(var(--s)*20.5px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .14s linear}
 .${c}-ph[data-on="1"]{opacity:1;transition:opacity .32s ease .5s}
-.${c}-st{position:absolute;z-index:3;right:calc(var(--s)*18px);top:calc(var(--s)*15.75px);height:calc(var(--s)*20.5px);display:flex;align-items:center;gap:calc(var(--s)*7px);font-size:calc(var(--s)*11px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s ease}
+.${c}-st{position:absolute;z-index:3;right:calc(var(--s)*18px);top:calc(var(--s)*15.75px);height:20px;display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s ease}
 .${c}-st[data-on="1"]{opacity:1}
-.${c}-dot{width:calc(var(--s)*4.2px);height:calc(var(--s)*4.2px);border-radius:50%;flex:none}
+.${c}-dot{width:6px;height:6px;border-radius:50%;flex:none}
 .${c}-btn{position:absolute;z-index:3;right:calc(var(--s)*14px);bottom:calc(var(--s)*20px);width:calc(var(--s)*41px);height:calc(var(--s)*41px);border-radius:50%;padding:0;margin:0;border:1px solid rgba(255,255,255,0.07);cursor:pointer;display:grid;place-items:center;-webkit-appearance:none;appearance:none;touch-action:manipulation;transition:filter .18s ease;outline:none}
 .${c}-btn:hover{filter:brightness(1.14)}
 .${c}-btn:focus-visible{box-shadow:0 0 0 calc(var(--s)*2px) ${surface},0 0 0 calc(var(--s)*4px) ${color}}
