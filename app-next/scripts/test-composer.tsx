@@ -537,3 +537,30 @@ test("the empty field keeps one line when its placeholder wraps", async () => {
     else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
   }
 })
+
+test("Send stands in the row before there is anything to send, and does nothing until there is", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" />
+    </HubScope>,
+    async () => {
+      const send = find('[aria-label="Send"]') as HTMLButtonElement
+      assert.ok(send, "the empty box still shows Send, so the control never appears from nowhere")
+      assert.equal(send.disabled, true, "and it takes no press while the box is empty")
+      assert.ok(
+        !send.className.includes("bg-(--hub)"),
+        "it is not the bot's colour until there is something to send",
+      )
+    },
+  )
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="hello" />
+    </HubScope>,
+    async () => {
+      const send = find('[aria-label="Send"]') as HTMLButtonElement
+      assert.equal(send.disabled, false, "typed words hand it the press")
+      assert.ok(send.className.includes("bg-(--hub)"), "and the bot's colour")
+    },
+  )
+})

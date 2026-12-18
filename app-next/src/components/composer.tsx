@@ -586,15 +586,7 @@ export function Composer({
             after={(typed) => (
               <>
                 {micButton}
-                {typed ? (
-                  <button
-                    type="submit"
-                    aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-                  >
-                    <ArrowUpIcon className="size-5" />
-                  </button>
-                ) : busy ? (
+                {busy && !typed ? (
                   <button
                     type="button"
                     aria-label={`Stop ${botName}`}
@@ -603,7 +595,24 @@ export function Composer({
                   >
                     <SquareIcon className="size-3.5 fill-current" />
                   </button>
-                ) : null}
+                ) : (
+                  // Send is always in the box's row, so the control a message goes by never appears
+                  // from nowhere: muted until there is something to send, the bot's colour once
+                  // there is, and the same press either way.
+                  <button
+                    type="submit"
+                    aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                    disabled={!typed}
+                    className={cn(
+                      "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+                      typed
+                        ? "bg-(--hub) text-primary-foreground"
+                        : "bg-muted-foreground/25 text-background",
+                    )}
+                  >
+                    <ArrowUpIcon className="size-5" />
+                  </button>
+                )}
               </>
             )}
           />
