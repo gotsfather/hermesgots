@@ -53,6 +53,22 @@ export function hostOriginUrl(baseUrl: string): string {
 }
 
 /**
+ * The Hermes profile a bot is: the one its record names, else the one its address carries. One rule
+ * for every reader — a discovery matching rows, a screen naming one, a take's row choosing its log —
+ * so the copies cannot drift about which bot is the default.
+ */
+export function profileSlugOf(bot: { baseUrl: string; hermesProfile?: string }): string {
+  const held = typeof bot.hermesProfile === "string" ? bot.hermesProfile.trim() : ""
+  if (held) return held
+  return multiplexedProfile(bot.baseUrl) ?? "default"
+}
+
+/** True when the bot is its host's built-in `default` profile, whose name is a display name. */
+export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string }): boolean {
+  return profileSlugOf(bot).toLowerCase() === "default"
+}
+
+/**
  * A web address as this app stores one: scheme (https where none is typed), host and port, any
  * path under it, no trailing slash and no `/v1` API suffix; or undefined where it names no http(s)
  * host this app may call (credentials, query or fragment are refused).

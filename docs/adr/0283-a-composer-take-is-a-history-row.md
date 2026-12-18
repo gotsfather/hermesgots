@@ -2,6 +2,8 @@
 status: accepted
 ---
 
+**Changed by [ADR 0288](0288-a-take-the-phone-heard-is-the-sync-servers-default-profiles.md) on where a local take's row goes**: a take the phone's own model heard is logged to the sync server's default profile rather than to the bot whose chat or field it landed in, and the block the Bubble holds names that bot beside the bot it dictates with. Everything else here stands.
+
 # A take that finishes in the composer is a row in History
 
 Every take a bot hears is one row in its dictation log, wherever it was said. The Bubble has written

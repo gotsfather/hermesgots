@@ -6,6 +6,8 @@ status: accepted
 
 **Superseded on the cleanup model, its prompt and the removal of the static text layer by [ADR 0280](0280-cleanup-is-coot-scribes-reply-unchanged.md)**: Smart cleanup is Coot Scribe 0.8B through llama.cpp with its own prompt, Normal types the words as heard, and neither runs a static cleanup edit around the model. Everything else here stands.
 
+**Changed by [ADR 0288](0288-a-take-the-phone-heard-is-the-sync-servers-default-profiles.md) on where the take is logged**: a take the phone's own model heard is a row on the sync server's default profile, not on the bot it was dictated with, and the coin keeps drawing that bot. Everything else here stands.
+
 # Local transcription hears the take on the phone
 
 Settings › Dictation gains a **Local Transcription** switch. When it is on, the Bubble's takes are

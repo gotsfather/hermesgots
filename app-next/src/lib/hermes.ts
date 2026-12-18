@@ -1,4 +1,4 @@
-import { hostOriginUrl, multiplexedProfile, pluginRoot, serverRoot } from "@/lib/host-url"
+import { hostOriginUrl, pluginRoot, serverRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
 
 /**
@@ -78,17 +78,12 @@ export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
   return response.json().catch(() => ({}))
 }
 
-/** The Hermes profile a bot is: the one its record names, else the one its address carries. */
-export function profileSlugOf(bot: { baseUrl: string; hermesProfile?: string }): string {
-  const held = typeof bot.hermesProfile === "string" ? bot.hermesProfile.trim() : ""
-  if (held) return held
-  return multiplexedProfile(bot.baseUrl) ?? "default"
-}
-
-/** True when the bot is its host's built-in `default` profile, whose name is a display name. */
-export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string }) {
-  return profileSlugOf(bot).toLowerCase() === "default"
-}
+/**
+ * The profile a bot is, and whether it is its host's default one: both live in `host-url.ts`, where
+ * the address rules are, so a reader that cannot import this module — the unit tier's own rules —
+ * answers with the same words. Re-exported here because this is where callers have always found them.
+ */
+export { isDefaultProfile, profileSlugOf } from "@/lib/host-url"
 
 /** API base URL (`/v1`) for a profile served on the same host. */
 export function profileBaseUrl(hostBaseUrl: string, slug: string): string {
