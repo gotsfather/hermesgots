@@ -315,6 +315,37 @@ test("a picture alone still shows its tile gallery and where - shape - size line
   )
 })
 
+test("a phone sheet has no Close cross and is dismissed by its scrim", async () => {
+  let closed = 0
+  await mount(
+    <DeviceProvider device="phone">
+      <Previewer
+        files={[files[0]!]}
+        index={0}
+        onIndex={() => {}}
+        onClose={() => {
+          closed += 1
+        }}
+        onQuote={() => {}}
+      />
+    </DeviceProvider>,
+    async () => {
+      assert.ok(find('button[aria-label="Quote in chat"]'), "the quote button takes the room")
+      assert.equal(find('button[aria-label="Close"]'), null, "no cross on the sheet")
+      await click(find(".m-scrim"))
+      assert.equal(closed, 1, "the scrim still dismisses the sheet")
+    },
+  )
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      assert.ok(find('button[aria-label="Close"]'), "the wide panel keeps its Close")
+    },
+  )
+})
+
 test("the quote button is in the header only when the screen can take a quoted file", async () => {
   let quoted = 0
   await mount(

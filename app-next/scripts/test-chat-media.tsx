@@ -295,7 +295,7 @@ test("a picture that failed draws once the host answers again", async () => {
           ),
         "the Previewer says the host is away",
       )
-      await click(find('[role="dialog"] button[aria-label="Close"]'))
+      await click(find(".m-scrim"))
       await leave()
       state.offline = false
       await click(find('[aria-label="Open gallery-one.png"]'))

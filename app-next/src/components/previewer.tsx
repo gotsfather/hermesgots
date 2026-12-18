@@ -137,6 +137,10 @@ export function Previewer(props: PreviewerProps) {
     else props.onIndex(next)
   }
 
+  // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head
+  // and keeps that room for the quote button and arrows. A panel beside the screen keeps Close.
+  const sheet = device === "phone" && !props.embedded
+
   return (
     <PanelFrame
       label={file.name}
@@ -163,7 +167,7 @@ export function Previewer(props: PreviewerProps) {
         index={index}
         onQuote={props.onQuote && !file.loading && !file.failed ? props.onQuote : undefined}
         onStep={step}
-        onClose={leave}
+        onClose={sheet ? undefined : leave}
       />
       {file.loading ? (
         <Middle>
@@ -402,7 +406,8 @@ function PanelHead({
   index: number
   onQuote?: () => void
   onStep: (by: -1 | 1) => void
-  onClose: () => void
+  /** Left out on a phone sheet, which dismisses by scrim, Escape or back. */
+  onClose?: () => void
 }) {
   const Icon = VIEW_ICON[view]
   return (
@@ -434,7 +439,7 @@ function PanelHead({
           />
         </>
       )}
-      <RoundButton label="Close" onClick={onClose} icon={XIcon} />
+      {onClose && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
     </header>
   )
 }

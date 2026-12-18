@@ -67,10 +67,12 @@ The board's own measures and rules for this screen.
   the screen; writing on a desktop widens it to 880 px, at most 72% of the screen. In a coding
   session's work pane it fills the pane instead, so the work list and the Previewer are always the
   same width.
-- Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners.
+- Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners. Its
+  header leaves out the Close cross, since the scrim, Escape and back dismiss it, making room for
+  Quote in chat and the arrows.
 - Header: the file's icon, its name and one line under it: where, shape and size joined with “ - ”
   each where it is known (or “Edited · not saved”), then Quote in chat where the screen can take the
-  file, Previous file, Next file and Close, each 44 px.
+  file, Previous file, Next file and, on a panel, Close, each 44 px.
 - Buttons: 44 px, one line each.
 - Picture: fills the room above its gallery, at least half the screen's height, drawn whole. The
   gallery lists the files in the chat or folder as 112 px tiles in one horizontally snap-scrolling
