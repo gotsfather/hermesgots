@@ -159,6 +159,10 @@ object LocalModelStore {
                 fail(id, "Couldn't create the model folder.")
                 return
             }
+            LocalSttModels.staleModelFiles(
+                model,
+                folder.list()?.filter { it != VERIFIED }.orEmpty(),
+            ).forEach { File(folder, it).delete() }
             val total = LocalSttModels.totalBytes(model)
             var completed = 0L
             workers[id] = Thread.currentThread()

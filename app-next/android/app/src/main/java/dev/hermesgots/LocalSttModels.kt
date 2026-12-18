@@ -11,6 +11,9 @@ object LocalSttModels {
     const val SMART_REPO = "Coot-AI/coot-scribe-0.8b"
     const val REVISION = "main"
     const val SMART_ID = "smart"
+    const val CLEANUP_CONTEXT_SIZE = 4096
+    const val CLEANUP_MIN_TOKENS = 64
+    const val CLEANUP_MAX_TOKENS = 2048
 
     data class SttFile(
         val name: String,
@@ -111,6 +114,18 @@ object LocalSttModels {
     /** What tidies a local take's words: Smart only while its flag is on, chosen and downloaded. */
     fun cleanupMode(smartCleanup: Boolean, chosen: String, ready: Boolean): String =
         if (smartCleanup && chosen == "smart" && ready) "smart" else "normal"
+
+    /** The output budget a take of `words` asks the cleanup model for, bounded for the context. */
+    fun cleanupTokens(words: String): Int =
+        (words.trim().split(Regex("\\s+")).size * 2 + 64)
+            .coerceIn(CLEANUP_MIN_TOKENS, CLEANUP_MAX_TOKENS)
+
+    /** Files left in a model's folder by an older download that this catalogue no longer names. */
+    fun staleModelFiles(model: SttModel, present: Collection<String>): List<String> {
+        val kept = model.files.map { it.name }.toSet()
+        val parts = model.files.map { "${it.name}.part" }.toSet()
+        return present.filter { it !in kept && it !in parts }
+    }
 
     fun totalBytes(model: SttModel): Long = model.files.sumOf { it.bytes }
 

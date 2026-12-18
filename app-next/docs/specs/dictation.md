@@ -90,7 +90,8 @@ unlike its line here fails the tests.
   model's reply is returned exactly as it came back, with no static cleanup layer before or after
   it. The same Smart step runs on the composer's local takes and on the Bubble's, once over the
   joined words. It falls back to the words as heard when the model is missing, fails or answers
-  nothing. Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
+  nothing; the bundled llama.cpp runtime ships for arm64-v8a, so another ABI takes that fallback.
+  Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
   fixtures and `--eval` suite in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of

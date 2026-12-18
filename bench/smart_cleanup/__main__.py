@@ -184,15 +184,16 @@ def run_model(
         ) from missing
     threads = min(8, os.cpu_count() or 4)
     replies: Dict[str, str] = {}
-    with Llama(
+    model = Llama(
         model_path=str(model_path),
         n_ctx=4096,
         n_threads=threads,
         verbose=False,
-    ) as model:
+    )
+    try:
         for fixture in fixtures:
             said = fixture["said"]
-            tokens = max(64, min(1024, len(said.split()) * 2 + 64))
+            tokens = max(64, min(2048, len(said.split()) * 2 + 64))
             reply = model.create_completion(
                 prompt=phone_prompt(prompt, said),
                 max_tokens=tokens,
@@ -204,6 +205,8 @@ def run_model(
             choices = reply.get("choices") if isinstance(reply, dict) else None
             thought = choices[0].get("text") if choices and isinstance(choices[0], dict) else None
             replies[fixture["name"]] = thought if isinstance(thought, str) else ""
+    finally:
+        model.close()
     return replies
 
 

@@ -17,7 +17,7 @@ import java.io.File
  * reply answers `null`, and the caller types the words as they were heard.
  */
 object LocalSmartEngine {
-    private const val CONTEXT_SIZE = 4096
+    private const val CONTEXT_SIZE = LocalSttModels.CLEANUP_CONTEXT_SIZE
     private const val TRANSCRIPT_OPEN = "<transcript>\n"
     private const val TRANSCRIPT_CLOSE = "\n</transcript>\n\nOutput only the cleaned transcript."
     // Qwen3.5's own template writes a closed think block when thinking is off, but llama-android's
@@ -55,7 +55,7 @@ object LocalSmartEngine {
         if (words.isBlank() || !LocalModelStore.isReady(context, LocalSttModels.SMART_ID)) return null
         return try {
             val active = ensureLoaded(context)
-            val tokens = (words.trim().split(Regex("\\s+")).size * 2 + 64).coerceIn(64, 1024)
+            val tokens = LocalSttModels.cleanupTokens(words)
             val reply = runBlocking {
                 Llama.complete(
                     model = active,

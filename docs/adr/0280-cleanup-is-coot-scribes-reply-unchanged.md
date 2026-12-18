@@ -26,8 +26,12 @@ before or after it.
   corrects, formats and guards the transcript. `LocalTake` and the Bubble type the cleanup reply
   without trimming or editing it.
 - **Failure still costs no words.** A missing model, failed load or empty reply answers `null`, and
-  the caller types the words as heard. The History row keeps its `heard` words beside a `smart`
-  level when the reply differs.
+  the caller types the words as heard. The bundled llama.cpp AAR ships arm64-v8a only; on another
+  ABI Smart cleanup answers `null` and the take lands its heard words. The History row keeps its
+  `heard` words beside a `smart` level when the reply differs.
+- **An older Smart model on disk is pruned.** Downloading a model deletes any file its folder
+  holds that the model's catalogue no longer names, so the old Qwen3.5 `.litertlm` does not sit
+  beside Coot's GGUF.
 - **The bench measures the shipped path.** `bench/smart_cleanup` runs the same prompt and GGUF with
   `llama-cpp-python`, without a deterministic layer, over Coot-oriented fixtures and eval cases.
 
