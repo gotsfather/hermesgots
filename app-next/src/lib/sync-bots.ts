@@ -64,6 +64,28 @@ export function botRow(id: string, entry: Entry<BotValue>, current: Profile | un
   return { ...entry.value, ...local, id, updatedAt: entry.at } as Profile
 }
 
+/**
+ * The row a host link just built, laid over the one this device holds for the same bot — pulled
+ * from the sync host's document a moment earlier when the bot was set up on another device. The
+ * connection is the link's; the name, coin face, vocabulary and other synced choices stay, so
+ * linking a host on a new device never resets a bot the user had already set up.
+ */
+export function mergeLinkedBot(fresh: Profile, held: Profile | undefined): Profile {
+  if (!held) return fresh
+  const { createdAt: freshCreatedAt, ...linked } = fresh
+  const local = Object.fromEntries(
+    LOCAL_BOT_FIELDS.filter((f) => held[f] !== undefined).map((f) => [f, held[f]]),
+  )
+  return {
+    ...held,
+    ...linked,
+    name: held.name || fresh.name,
+    createdAt: held.createdAt ?? freshCreatedAt,
+    ...local,
+    updatedAt: Date.now(),
+  } as Profile
+}
+
 function localBotDoc(profiles: Profile[], tombstones: BotTombstone[]): Doc<BotValue> {
   const doc: Doc<BotValue> = {}
   for (const profile of profiles) {
