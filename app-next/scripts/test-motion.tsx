@@ -179,7 +179,7 @@ test("Roster expands from the face and keeps its 200ms stagger", () => {
   )
 })
 
-test("a tab swap fades its body through with a short lateral drift", () => {
+test("a tab swap slides the old body out and the new one in sideways while fading", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
   assert.notEqual(start, -1, "the tabs swap suppresses hub-page")
@@ -202,23 +202,27 @@ test("a tab swap fades its body through with a short lateral drift", () => {
   const oldRule = css.indexOf(':root[data-swap="tabs"]::view-transition-old(hub-tab) {')
   assert.match(
     css.slice(oldRule, css.indexOf("}", oldRule) + 1),
-    /animation:\s*m-tab-out var\(--dur-short3\) var\(--ease-standard\)/,
-    "the old tab body fades out first",
+    /m-tab-slide-out var\(--dur-short4\) linear both,\s*m-tab-fade-out var\(--dur-short3\) var\(--ease-standard\) both/,
+    "the old tab body slides out linearly while fading out",
   )
   const newRule = css.indexOf(':root[data-swap="tabs"]::view-transition-new(hub-tab) {')
   assert.match(
     css.slice(newRule, css.indexOf("}", newRule) + 1),
-    /animation:\s*m-tab-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\) var\(--dur-short2\)/,
-    "the new tab body fades in as the old one clears",
+    /m-tab-slide-in var\(--dur-short4\) linear var\(--dur-short2\) both,\s*m-tab-fade-in var\(--dur-short3\) var\(--ease-standard\) var\(--dur-short2\) both/,
+    "the new tab body slides in from the other side after a short delay",
   )
-  const outKeys = css.indexOf("@keyframes m-tab-out")
-  const inKeys = css.indexOf("@keyframes m-tab-in")
-  assert.match(css.slice(outKeys, css.indexOf("}", outKeys) + 1), /opacity:\s*0/, "the old drops out")
-  assert.match(css.slice(inKeys, css.indexOf("}", inKeys) + 1), /opacity:\s*0/, "the new comes in")
+  for (const key of ["m-tab-slide-out", "m-tab-slide-in", "m-tab-fade-out", "m-tab-fade-in"]) {
+    assert.notEqual(css.indexOf(`@keyframes ${key}`), -1, `${key} keyframes exist`)
+  }
   assert.ok(
-    css.includes("translateX(calc(var(--swap-dir, 1) * -16px))") &&
-      css.includes("translateX(calc(var(--swap-dir, 1) * 16px))"),
-    "both tab snapshots drift 16px in the tabs' direction",
+    css.includes("translateX(calc(var(--swap-dir, 1) * -64px))") &&
+      css.includes("translateX(calc(var(--swap-dir, 1) * 64px))"),
+    "both tab snapshots travel 64px in the tabs' direction",
+  )
+  assert.match(
+    css,
+    /:root\[data-swap="tabs"\]::view-transition-group\(hub-tab\)\s*\{\s*clip-path:\s*inset\(-100vh 0 -100vh 0\);\s*\}/,
+    "the sliding tab bodies stay clipped horizontally to the tab's own box",
   )
 })
 

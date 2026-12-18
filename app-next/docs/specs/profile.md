@@ -81,7 +81,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Moving between Profile, Upcoming and Browser fades the old tab body out drifting 16px by the tabs' order, then fades the new one in from the other side, so the two never ghost. Under reduced motion the drift is dropped and the fade stays brief.
+- Moving between Profile, Upcoming and Browser slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
 - A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. Under reduced motion the rows do not pulse and content appears without a fade.
 
 ### What moved where

@@ -937,24 +937,32 @@
 ::view-transition-old(hub-foot) {
   display: none;
 }
-/* Peers at one level fade through with a short lateral drift by their order: the old body fades
- * out drifting 16px one way, then the new body fades in from 16px the other. Fading through in
- * sequence means no ghosting, and the short drift avoids cutting narrow sidebar rows in half the
- * way a full-width pager would. A tab body is named only while a swap runs. */
+/* Peers at one level slide out and in sideways by their order while fading: the old body slides
+ * 64px out and fades on the standard curve, then the new body slides in from the opposite 64px
+ * while fading in. The motion is linear over the slide so it reads as a slide rather than a fade,
+ * and the tab box clips horizontally so the shift never spills onto the page. A tab body is named
+ * only while a swap runs. */
 :root[data-swap="tabs"] .m-tab {
   view-transition-name: hub-tab;
 }
 :root[data-swap="tabs"]::view-transition-old(hub-tab) {
-  animation: m-tab-out var(--dur-short3) var(--ease-standard) both;
+  animation:
+    m-tab-slide-out var(--dur-short4) linear both,
+    m-tab-fade-out var(--dur-short3) var(--ease-standard) both;
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
-  animation: m-tab-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short2) both;
+  animation:
+    m-tab-slide-in var(--dur-short4) linear var(--dur-short2) both,
+    m-tab-fade-in var(--dur-short3) var(--ease-standard) var(--dur-short2) both;
 }
-/* The tab body keeps its own height and position while it fades; the root stays still too so only
- * the body moves. */
+/* The tab body keeps its own height and position while it slides; the root stays still too so only
+ * the body moves, and the group clips the sideways travel to the tab's box. */
 :root[data-swap="tabs"]::view-transition-group(hub-tab),
 :root[data-swap="tabs"]::view-transition-group(root) {
   animation: none;
+}
+:root[data-swap="tabs"]::view-transition-group(hub-tab) {
+  clip-path: inset(-100vh 0 -100vh 0);
 }
 /* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
  * stale page direction. */
@@ -983,16 +991,24 @@
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
     both;
 }
-@keyframes m-tab-out {
+@keyframes m-tab-slide-out {
   to {
-    opacity: 0;
-    transform: translateX(calc(var(--swap-dir, 1) * -16px));
+    transform: translateX(calc(var(--swap-dir, 1) * -64px));
   }
 }
-@keyframes m-tab-in {
+@keyframes m-tab-slide-in {
+  from {
+    transform: translateX(calc(var(--swap-dir, 1) * 64px));
+  }
+}
+@keyframes m-tab-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-tab-fade-in {
   from {
     opacity: 0;
-    transform: translateX(calc(var(--swap-dir, 1) * 16px));
   }
 }
 ::view-transition-old(root),
