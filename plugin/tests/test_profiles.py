@@ -292,12 +292,17 @@ class ProfilesRouteTest(unittest.TestCase):
         self.mirror.start()
         self.addCleanup(self.mirror.stop)
 
-    def call(self, *, profile: str | None = None) -> Any:
+    def request(self) -> Any:
         request = FakeWeb.Request()
         request.query = {}
         request.headers = {}
-        request.match_info = {"profile": profile} if profile else {}
+        request.match_info = {}
         request.body = b""
+        return request
+
+    def call(self, *, profile: str | None = None) -> Any:
+        request = self.request()
+        request.match_info = {"profile": profile} if profile else {}
         handler = route(self.app, plugin.PREFIX + "/profiles", "GET")
         answer = asyncio.run(handler(request))
         if not isinstance(answer, dict):
@@ -313,6 +318,8 @@ class ProfilesRouteTest(unittest.TestCase):
             answer = self.call()
 
         self.assertEqual(answer["status"], 200)
+        info = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(self.request()))
+        self.assertIn("profiles_list", info["payload"]["features"])
         rows = {row["name"]: row for row in answer["payload"]["profiles"]}
         self.assertEqual(list(rows), ["default", "alpha"])
         self.assertEqual(rows["default"]["base_url"], "https://hermes.example")

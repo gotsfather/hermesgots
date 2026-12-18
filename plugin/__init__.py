@@ -346,7 +346,7 @@ def _talk_bot_ids(home: Path) -> List[str]:
     return ids
 
 
-def _talk_bot(web: Any, request: Any, home: Path) -> Tuple[Optional[str], Optional[Any]]:
+def _talk_bot(web: Any, request: Any, ids: List[str]) -> Tuple[Optional[str], Optional[Any]]:
     """The bot a talk request names, or the refusal to answer it with: one rule for both routes.
 
     No ``?bot=`` names this profile's bot; an id that is not one is the caller's mistake, in words;
@@ -357,7 +357,6 @@ def _talk_bot(web: Any, request: Any, home: Path) -> Tuple[Optional[str], Option
     asked = request.query.get("bot") or ""
     if asked and not talk_tokens.valid_bot(asked):
         return None, _error(web, "Not a bot id", 400)
-    ids = _talk_bot_ids(home)
     if not ids:
         return None, _not_linked(web)
     if asked and asked not in ids:
@@ -2714,7 +2713,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         home, path = profile_home(), store_path()
-        bot, refused = _talk_bot(web, request, home)
+        ids = await asyncio.to_thread(_talk_bot_ids, home)
+        bot, refused = _talk_bot(web, request, ids)
         if refused is not None:
             return refused
         host = push.base_url(request, "/talk") or push.base(path)
@@ -2766,7 +2766,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         judged = asked if asked in ids else ids[0]
         if not await asyncio.to_thread(talk_tokens.verify, path, judged, token):
             return _error(web, "This token isn't this bot's.", 401, "bad_token")
-        bot, refused = _talk_bot(web, request, home)
+        bot, refused = _talk_bot(web, request, ids)
         if refused is not None:
             return refused
         if (request.headers.get(talk.VERSION_HEADER) or "").strip() != talk.VERSION:

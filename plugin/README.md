@@ -106,6 +106,7 @@ To update, run `hermes plugins update gots`, then restart the gateway.
 - It writes what the profile's `.env` lacks: `API_SERVER_KEY`, `API_SERVER_ENABLED=true`, and `API_SERVER_CORS_ORIGINS` with `https://app.hermesgots.dev` and `https://localhost` plus each repeatable `--origin` value. `--yes` accepts the defaults. It turns `platforms.gots.enabled` on in `config.yaml` and prints the gateway restart hint.
 - A named profile is refused on this path: only the default profile links or serves sync.
 - The QR code carries the host's API key, so treat it like a password. On the app side the first host linked becomes the sync server (`POST /sync/group`); later hosts join its sync group as bot hosts (`POST /sync/group/join`).
+- The default profile answers `GET /api/plugins/gots/profiles` with every profile the host serves — name, display name, address, key and previous names — so the app's sync pass adds each one as a bot and follows a host-side rename. A named profile's own request is refused 403.
 
 The legacy code link is retired: `hermes gots link <code> --site <url>` is refused, and the plugin keeps no host token, publishes no bot record and runs no check-in loop (ADR 0281). `hermes gots status` prints the saved host address and the profiles the host serves. The deprecated app's registry functions and its documents remain for that app alone.
 
