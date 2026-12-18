@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -52,6 +53,7 @@ import { whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { PromptForm } from "./composer"
 import { Markdown } from "./markdown"
+import { OverlayFrameContext } from "./overlay"
 import { SendButton } from "./page-frame"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
@@ -309,6 +311,8 @@ export function PanelFrame({
   const wide = useDevice() !== "phone"
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const outerFrame = useContext(OverlayFrameContext)
+  const frame = outerFrame ?? host
   const closing = useClosing()
   const open = !closing
   // Escape asks to close; a guarded close (an edited note) keeps the frame open for its question.
@@ -331,7 +335,7 @@ export function PanelFrame({
       {!wide && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
-      {children}
+      <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
     </>
   )
   return wide ? (

@@ -37,7 +37,7 @@ import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/li
 import { cn } from "@/lib/utils"
 import { InBaseMenu, InMenu } from "./menu-context"
 import { ModeLineIcon } from "./mode-badge"
-import { useOverlayOpen } from "./overlay"
+import { OverlayFrameContext, useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 import { Segmented } from "./segmented"
 
@@ -59,6 +59,8 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
   // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
   const card = useDevice() !== "phone" && !edge
   const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const outerFrame = useContext(OverlayFrameContext)
+  const frame = outerFrame ?? host
   const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   return (
     <div ref={setHost} data-closing={closing || undefined} className="contents">
@@ -82,7 +84,7 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                {children}
+                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
               </Dialog.Popup>
             </Dialog.Viewport>
           </Dialog.Portal>
@@ -109,7 +111,7 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                {children}
+                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
               </Drawer.Popup>
             </Drawer.Viewport>
           </Drawer.Portal>
@@ -562,19 +564,28 @@ export function AskOnce({
   danger?: boolean
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const outerFrame = useContext(OverlayFrameContext)
+  const container = outerFrame ?? host
   const { open, closing, onOpenChange } = useOverlayOpen(onNo)
   return (
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-        <AlertDialog.Portal container={host} keepMounted className="contents">
+        <AlertDialog.Portal
+          container={container}
+          keepMounted
+          data-closing={closing || undefined}
+          className="contents"
+        >
           <AlertDialog.Backdrop
             forceRender
+            data-closing={closing || undefined}
             className="m-scrim absolute inset-0 z-30 bg-black/32"
           />
           <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center p-6">
             <AlertDialog.Popup
               aria-label={title}
               aria-modal="true"
+              data-closing={closing || undefined}
               className="m-card relative w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl outline-none"
             >
               <p className="text-lg font-semibold">{title}</p>
