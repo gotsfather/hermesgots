@@ -44,11 +44,12 @@ const note: PreviewFile = {
   text: "# Launch plan",
 }
 
-/** The box around the picture, given the size a browser would lay out. */
+/** The box around the picture, given the size a browser would lay out, and the element zoom moves. */
 function boxOf(name: string) {
   const img = find(`[role="dialog"] img[alt="${name}"]`) as HTMLImageElement | null
   assert.ok(img, "the picture is drawn")
-  const box = img.parentElement as HTMLElement
+  const moved = img.parentElement as HTMLElement
+  const box = moved.parentElement as HTMLElement
   Object.defineProperty(box, "clientWidth", { value: 400, configurable: true })
   Object.defineProperty(box, "clientHeight", { value: 300, configurable: true })
   box.getBoundingClientRect = () =>
@@ -63,14 +64,14 @@ function boxOf(name: string) {
       y: 0,
       toJSON() {},
     }) as DOMRect
-  return { box, img }
+  return { box, img, moved }
 }
 
-const drawn = (img: HTMLImageElement) => {
+const drawn = (moved: HTMLElement) => {
   const match = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/.exec(
-    img.style.transform,
+    moved.style.transform,
   )
-  assert.ok(match, `a transform is drawn, got “${img.style.transform}”`)
+  assert.ok(match, `a transform is drawn, got “${moved.style.transform}”`)
   return { x: Number(match[1]), y: Number(match[2]), scale: Number(match[3]) }
 }
 
@@ -136,32 +137,32 @@ test("Ctrl and scroll zooms at the pointer, and a plain scroll is left to the pa
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
-      const { box, img } = boxOf("harbor-sunset.png")
+      const { box, moved } = boxOf("harbor-sunset.png")
 
       const down = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
       assert.equal(down.defaultPrevented, false, "a plain scroll is not held")
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll down leaves it whole")
+      assert.deepEqual(drawn(moved), { x: 0, y: 0, scale: 1 }, "a plain scroll down leaves it whole")
 
       const up = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
       assert.equal(up.defaultPrevented, false, "a plain scroll up is not held either")
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll never zooms")
+      assert.deepEqual(drawn(moved), { x: 0, y: 0, scale: 1 }, "a plain scroll never zooms")
 
       const out = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
       assert.equal(out.defaultPrevented, true, "Ctrl + wheel is held from page zoom")
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 })
+      assert.deepEqual(drawn(moved), { x: 0, y: 0, scale: 1 })
 
       const into = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150, ctrlKey: true })
       assert.equal(into.defaultPrevented, true)
-      const zoomed = drawn(img)
+      const zoomed = drawn(moved)
       about(zoomed.scale, Math.exp(1))
       about(zoomed.x, 100 - 100 * Math.exp(1))
 
       const whileZoomed = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
       assert.equal(whileZoomed.defaultPrevented, false)
-      assert.equal(drawn(img).scale, zoomed.scale, "a plain scroll does not zoom a zoomed picture")
+      assert.equal(drawn(moved).scale, zoomed.scale, "a plain scroll does not zoom a zoomed picture")
 
       await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "Ctrl + scroll back out returns to whole")
+      assert.deepEqual(drawn(moved), { x: 0, y: 0, scale: 1 }, "Ctrl + scroll back out returns to whole")
     },
   )
 })
@@ -172,22 +173,22 @@ test("a double click zooms in or back to whole, and a zoomed picture drags no fu
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
-      const { box, img } = boxOf("harbor-sunset.png")
+      const { box, moved } = boxOf("harbor-sunset.png")
 
       await doubleClick(box, 300, 150)
-      assert.deepEqual(drawn(img), { x: -150, y: 0, scale: 2.5 })
+      assert.deepEqual(drawn(moved), { x: -150, y: 0, scale: 2.5 })
 
       await gesture(box, "pointerdown", { pointerId: 1, clientX: 300, clientY: 150 })
       await gesture(box, "pointermove", { pointerId: 1, clientX: 350, clientY: 150 })
-      about(drawn(img).x, -100)
+      about(drawn(moved).x, -100)
 
       await gesture(box, "pointermove", { pointerId: 1, clientX: 3300, clientY: 150 })
-      assert.equal(drawn(img).x, 300, "the picture stops at the box's edge")
+      assert.equal(drawn(moved).x, 300, "the picture stops at the box's edge")
       await gesture(box, "pointerup", { pointerId: 1, clientX: 3300, clientY: 150 })
 
       await doubleClick(box, 200, 150)
       assert.deepEqual(
-        drawn(img),
+        drawn(moved),
         { x: 0, y: 0, scale: 1 },
         "a double click while zoomed goes back to whole",
       )
@@ -201,13 +202,13 @@ test("two fingers pinch the picture", async () => {
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
-      const { box, img } = boxOf("harbor-sunset.png")
+      const { box, moved } = boxOf("harbor-sunset.png")
       await gesture(box, "pointerdown", { pointerId: 11, clientX: 150, clientY: 150 })
       await gesture(box, "pointerdown", { pointerId: 12, clientX: 250, clientY: 150 })
       await gesture(box, "pointermove", { pointerId: 11, clientX: 100, clientY: 150 })
-      about(drawn(img).scale, 1.5)
+      about(drawn(moved).scale, 1.5)
       await gesture(box, "pointermove", { pointerId: 12, clientX: 300, clientY: 150 })
-      about(drawn(img).scale, 2)
+      about(drawn(moved).scale, 2)
       await gesture(box, "pointerup", { pointerId: 11, clientX: 100, clientY: 150 })
       await gesture(box, "pointerup", { pointerId: 12, clientX: 300, clientY: 150 })
     },
@@ -222,11 +223,11 @@ test("the next picture opens whole", async () => {
     async () => {
       const first = boxOf("harbor-sunset.png")
       await doubleClick(first.box, 300, 150)
-      about(drawn(first.img).scale, 2.5)
+      about(drawn(first.moved).scale, 2.5)
 
       await click(find('[role="dialog"] button[aria-label="Next file"]'))
       const second = boxOf("map.png")
-      assert.deepEqual(drawn(second.img), { x: 0, y: 0, scale: 1 })
+      assert.deepEqual(drawn(second.moved), { x: 0, y: 0, scale: 1 })
     },
   )
 })

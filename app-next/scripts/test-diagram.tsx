@@ -14,7 +14,7 @@ import test, { afterEach } from "node:test"
 import { act } from "react"
 
 import { BotText, MyBubble } from "@/components/chat-parts"
-import { DiagramSheet } from "@/components/diagram"
+import { DiagramPreview } from "@/components/diagram"
 import { Markdown } from "@/components/markdown"
 import { absent, click, find, leave, mount, until } from "./component-kit"
 
@@ -143,28 +143,51 @@ test("your own message draws a diagram too", async () => {
 
 const DRAWN = '<svg id="mermaid-abc" viewBox="0 0 200 100"><g><text>A</text></g></svg>'
 
-test("a drawing opens larger in the app's own sheet", async () => {
+test("a drawing opens larger in the app's Previewer", async () => {
   let closed = 0
-  await mount(<DiagramSheet svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
-    const sheet = document.querySelector('[role="dialog"][aria-label="Diagram"]')
-    if (!sheet) throw new Error("the sheet was not drawn")
-    const drawing = sheet.querySelector("svg")
-    if (!drawing) throw new Error("the sheet holds no drawing")
-    assert.equal(drawing.getAttribute("id"), "mermaid-abc-sheet", "under an id of its own")
-    const held = sheet.querySelector<HTMLElement>("[style]")
-    assert.equal(held?.style.width, "200px", "at the width the drawing was made at")
+  await mount(<DiagramPreview svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
+    const panel = document.querySelector('[role="dialog"][aria-label="Diagram"]')
+    if (!panel) throw new Error("the Previewer was not drawn")
+    const drawing = panel.querySelector('[role="group"][aria-label="The drawing"] svg')
+    if (!drawing) throw new Error("the Previewer holds no drawing")
+    assert.equal(drawing.getAttribute("id"), "mermaid-abc-preview", "under an id of its own")
+    const head = panel.querySelector("header")?.textContent ?? ""
+    assert.ok(head.includes("Diagram"), `the head names it (${head})`)
+    assert.ok(head.includes("mermaid"), `and says what it is (${head})`)
+    assert.equal(panel.querySelector("ul"), null, "and lists no files beside it")
     assert.equal(closed, 0, "and nothing closed it")
   })
 })
 
-test("Escape closes the drawing's sheet", async () => {
+test("Escape closes the diagram's Previewer", async () => {
   let closed = 0
-  await mount(<DiagramSheet svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
+  await mount(<DiagramPreview svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
     await leave()
-    assert.ok(closed > 0, "Escape asks the sheet to close")
+    assert.ok(closed > 0, "Escape asks the Previewer to close")
+  })
+})
+
+test("a larger diagram zooms in the box a picture is drawn in", async () => {
+  await mount(<DiagramPreview svg={DRAWN} id="mermaid-abc" onClose={() => undefined} />, async () => {
+    const box = document.querySelector('[role="group"][aria-label="The drawing"]') as HTMLElement
+    if (!box) throw new Error("the drawing has no box")
+    // The size a browser would lay out, since this tier has no layout of its own.
+    Object.defineProperty(box, "clientWidth", { value: 400, configurable: true })
+    Object.defineProperty(box, "clientHeight", { value: 300, configurable: true })
+    box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect
+    const moved = box.firstElementChild as HTMLElement
+    assert.equal(moved.style.transform, "translate(0px, 0px) scale(1)", "whole to begin with")
+    await act(async () => {
+      box.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: 200, clientY: 150 }))
+    })
+    assert.match(
+      moved.style.transform,
+      /scale\(2\.5\)/,
+      `a double tap zooms in, as it does on a picture (${moved.style.transform})`,
+    )
   })
 })
 

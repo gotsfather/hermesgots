@@ -1,9 +1,10 @@
 import { memo, useEffect, useId, useRef, useState } from "react"
 import { useTheme } from "next-themes"
+import { createPortal } from "react-dom"
 
 import { CodeFrame, CodeSource } from "@/components/code-block"
 import { Presence } from "@/components/presence"
-import { SheetFrame } from "@/components/sheets"
+import { Previewer } from "@/components/previewer"
 import { paletteOf } from "@/lib/diagram-palette"
 import { failureLine, NotLoaded } from "@/lib/mermaid-failure"
 import { mermaidTheme } from "@/lib/mermaid-theme"
@@ -84,7 +85,9 @@ export const Diagram = memo(function Diagram({ source }: { source: string }) {
       </CodeFrame>
       {drawing.kind === "drawn" ? (
         <Presence>
-          {open && <DiagramSheet svg={drawing.svg} id={id} onClose={() => setOpen(false)} />}
+          {open && (
+            <DiagramPreview svg={drawing.svg} id={id} onClose={() => setOpen(false)} />
+          )}
         </Presence>
       ) : null}
     </>
@@ -92,43 +95,48 @@ export const Diagram = memo(function Diagram({ source }: { source: string }) {
 })
 
 /**
- * The drawing, larger: the app's own sheet (`SheetFrame`), which rises from the bottom edge on a
- * phone and is a centred card from 1024 px. A diagram wider than the sheet scrolls sideways at its
- * own width rather than being shrunk to nothing.
+ * The drawing, larger, in the app's own Previewer: a sheet that leaves the top of the screen showing
+ * on a phone, a panel at the right edge from 1024 px, with the drawing in the box a picture zooms in.
+ * A one-file list, since a diagram is not a file the host serves and has nothing to step to.
+ *
+ * It is drawn into the page rather than where the reply stands: a reply's column is a positioned box
+ * of its own, so a panel left inside it would size and sit against the column instead of the screen.
+ * A screen's Previewer is drawn by the screen for the same reason.
  */
-export function DiagramSheet({
+export function DiagramPreview({
   svg,
   id,
   onClose,
 }: {
   /** The svg the frame drew, as mermaid answered it. */
   svg: string
-  /** The id that svg was drawn under, so its copy can be renamed. */
+  /** The id that svg was drawn under, so its copy is renamed. */
   id: string
   onClose: () => void
 }) {
-  const width = widthOf(svg)
-  return (
-    <SheetFrame label="Diagram" onClose={onClose}>
-      <div className="max-h-[80dvh] overflow-auto p-4">
-        <div
-          style={{ width: width || undefined }}
-          className="[&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
-          dangerouslySetInnerHTML={{ __html: sheetCopy(svg, id) }}
-        />
-      </div>
-    </SheetFrame>
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 z-40">
+      <Previewer
+        files={[
+          {
+            key: `${id}-preview`,
+            name: "Diagram",
+            view: "diagram",
+            line: "mermaid",
+            svg: renamed(svg, id),
+          },
+        ]}
+        index={0}
+        onIndex={() => undefined}
+        onClose={onClose}
+      />
+    </div>,
+    document.body,
   )
 }
 
-/** The width a drawing was made at, off its own viewBox. */
-function widthOf(svg: string) {
-  const box = /\sviewBox="\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+([\d.]+)/.exec(svg)
-  return box ? Math.round(Number(box[1])) : 0
-}
-
-/** mermaid removes an element by the id it was handed whenever it draws again, so the sheet's copy is renamed. */
-const sheetCopy = (svg: string, id: string) => svg.split(id).join(`${id}-sheet`)
+/** mermaid removes an element by the id it was handed whenever it draws again, so the copy is renamed. */
+const renamed = (svg: string, id: string) => svg.split(id).join(`${id}-preview`)
 
 type Drawing =
   | { kind: "waiting" }
