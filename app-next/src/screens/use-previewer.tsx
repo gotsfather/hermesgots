@@ -51,18 +51,23 @@ export function usePreviewer({
   hostName,
   others,
   onAsk,
+  embedded,
 }: {
   host: HostConnection | undefined
   /** The host's name, for the sentence a failed read says. */
   hostName: string
   /** The files around a picture, listed under it: Same chat or Same folder. */
   others: string
+  /** Drawn inside the work pane it swaps with, rather than a panel or sheet of its own. */
+  embedded?: boolean
   /** Says whether the chat took the question; the panel closes only when it did. */
   onAsk?: (file: HostFile, words: string) => boolean
 }): {
   open: (files: HostFile[], index: number) => void
   close: () => void
   node: ReactNode
+  /** Whether a file is open now, so a work pane can swap its list for the Previewer. */
+  showing: boolean
 } {
   const [shown, setShown] = useState<{ files: HostFile[]; index: number }>()
   const [reads, setReads] = useState<Record<string, Read>>({})
@@ -173,6 +178,7 @@ export function usePreviewer({
         <Previewer
           files={files}
           index={shown.index}
+          embedded={embedded}
           others={others}
           onIndex={(index) => setShown({ ...shown, index })}
           onClose={() => setShown(undefined)}
@@ -218,5 +224,6 @@ export function usePreviewer({
     },
     close: () => setShown(undefined),
     node,
+    showing: Boolean(shown),
   }
 }

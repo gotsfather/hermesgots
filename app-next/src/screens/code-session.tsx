@@ -109,7 +109,12 @@ export function useCodeSession(
     (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
     `made:${row?.hermesSessionId}:${turns}`,
   )
-  const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
+  const preview = usePreviewer({
+    host,
+    hostName: bot.host,
+    others: "Same folder",
+    embedded: !phone,
+  })
   // A plan is saved during a turn, so the workspace is read again whenever a turn ends: that is
   // how a finished plan reaches the box, and how a session opened here learns its branch.
   const idle = !snap?.busy
@@ -309,13 +314,17 @@ export function useCodeSession(
   )
 
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
+  // Opening a file from the Library swaps the work list for the Previewer in the same pane, so
+  // the two are always the pane's own width.
   const work =
     items.length > 0 ||
     changes.length > 0 ||
     helpers.length > 0 ||
     Boolean(prLook) ||
     made.length > 0
-  const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
+  const aside = !phone && work && (
+    <WorkAside device={device}>{preview.showing ? preview.node : panel}</WorkAside>
+  )
 
   // The mode sits on the + button as its badge and moves in the + menu.
   const modeForBox: ModeControl | undefined = !resolved
@@ -406,7 +415,7 @@ export function useCodeSession(
 
   const over = (
     <>
-      {preview.node}
+      {phone && preview.node}
       <Presence>
         {sheet === "work" && (
           <PageSheet

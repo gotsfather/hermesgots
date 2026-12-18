@@ -721,7 +721,7 @@ function Picture({
                     onClick={() => onIndex(at)}
                     className={cn(
                       "flex h-28 w-full items-center justify-center overflow-hidden rounded-2xl bg-muted",
-                      at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
+                      at === index && "ring-2 ring-(--hub) ring-inset",
                     )}
                   >
                     {view === "image" && one.src ? (

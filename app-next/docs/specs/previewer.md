@@ -24,13 +24,12 @@ named, tagged or started unlike its line here fails the tests.
 ### Pictures
 
 - **A picture** · `image` · New in the app · phone
-  The picture fills the sheet, with the chat's other files in a grid under it. Pinch or double tap
-  zooms, and a zoomed picture drags. Tap one to open it here.
+  The picture fills the sheet, with the chat's other files in a horizontal strip under it, one whole
+  file per scroll and starting on the open one. Pinch or double tap zooms, and a zoomed picture
+  drags. Tap one to open it here.
 - **A picture** · `image` · New in the app · desktop
-  The same, in a wider panel beside the chat, which stays as it was. The wheel or a trackpad pinch
-  zooms at the pointer.
-- **Details** · `details` · New in the app · phone
-  The picture's shape, when and where; the second tab, after Same chat.
+  The same, in a wider panel beside the chat, which stays as it was. Ctrl and scroll, or a trackpad
+  pinch, zooms at the pointer; a plain scroll scrolls the panel.
 
 ### Notes
 
@@ -81,7 +80,8 @@ The board's own measures and rules for this screen.
 - Chat: a file chip in your message, or a file a reply named with a `MEDIA:` tag. Same chat lists the files in this chat.
 - Chat: a command in a reply's work opens whole in the same frame, titled Terminal, with Command and Output (see [chat.md](chat.md)). Only one of the two shows at a time: opening a command closes a file, and opening a file closes the command.
 - Projects: Made lately and All files. Same folder lists the files in that piece of work.
-- Code: a file in Made. Same folder lists the files in that library folder.
+- Code: a file in Library swaps the work pane for the Previewer at the same width; closing it brings
+  the work list back. Same folder lists the files in that library folder.
 - Bot profile: Soul, User and Memory.
 - Shelf: Read on a saved file opens it here when the app can draw it. A link, and a file it
   can't draw such as a PDF, opens in the browser.

@@ -125,11 +125,26 @@ test("a Library file opens in the Previewer", async () => {
           () => Boolean(document.querySelector('[role="dialog"] img[alt="chart.png"]')),
           "the Previewer opens the Library file",
         )
+        const dialog = document.querySelector('[role="dialog"]')!
+        const aside = find('aside[aria-label="The work"]')
+        assert.ok(aside, "the work pane stays in place")
+        assert.equal(dialog.parentElement, aside, "the Previewer swaps into the work pane, not a new drawer")
+        assert.match(dialog.getAttribute("class") ?? "", /\bw-full\b/, "and fills the pane's own width")
+        assert.doesNotMatch(dialog.getAttribute("class") ?? "", /w-\[min\(720px,56%\)\]/)
+        assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, "no second panel opens")
         assert.match(
-          document.querySelector('[role="dialog"]')?.textContent ?? "",
+          dialog.textContent ?? "",
           /Same folder \(2\)/,
           "beside the folder's other files",
         )
+        assert.equal(find('aside[aria-label="The work"] section[aria-label="Library"]'), null)
+
+        await click(dialog.querySelector('button[aria-label="Close"]'))
+        await until(
+          () => Boolean(find('aside[aria-label="The work"] section[aria-label="Library"]')),
+          "closing the Previewer brings the work list back",
+        )
+        assert.equal(document.querySelector('[role="dialog"]'), null)
       },
     )
   } finally {
