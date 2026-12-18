@@ -1,6 +1,7 @@
 /** The Today / All threads switch is one control: the Threads screen and the sidebar draw it alike. */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 
 import { MenuScreen } from "@/components/menu-screen"
 import { DeviceProvider } from "@/components/responsive"
@@ -44,7 +45,7 @@ test("the Threads screen and the sidebar draw the same Today / All threads pill"
   assert.deepEqual(threads.labels, ["Today", "All threads"])
 })
 
-test("the sidebar mounts both lists and slides the track between them", async () => {
+test("the sidebar mounts the incoming view for the slide, then drops the outgoing one", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <MenuScreen start="full" />
@@ -52,13 +53,12 @@ test("the sidebar mounts both lists and slides the track between them", async ()
     async () => {
       const track = document.querySelector("[data-thread-track]")
       assert.ok(track, "the sidebar draws a sliding track")
-      const today = document.querySelector('[data-thread-pane="today"]')
-      const all = document.querySelector('[data-thread-pane="all"]')
-      assert.ok(today, "Today is mounted")
-      assert.ok(all, "All is mounted offscreen")
-      assert.equal(today.getAttribute("aria-hidden"), null)
-      assert.equal(all.getAttribute("aria-hidden"), "true", "All is hidden until it arrives")
-      assert.ok(all.hasAttribute("inert"), "the offscreen list cannot take focus")
+      assert.ok(document.querySelector('[data-thread-pane="today"]'), "Today rests in the track")
+      assert.equal(
+        document.querySelector('[data-thread-pane="all"]'),
+        null,
+        "All is not mounted while Today rests",
+      )
       assert.match(
         track?.querySelector("div[style*='transform']")?.getAttribute("style") ?? "",
         /translateX\(0\)/,
@@ -69,13 +69,29 @@ test("the sidebar mounts both lists and slides the track between them", async ()
         (b) => b.textContent === "All threads",
       )
       await click(allTab ?? null)
-      assert.equal(all.getAttribute("aria-hidden"), null, "All is visible")
-      assert.equal(today.getAttribute("aria-hidden"), "true", "Today is offscreen")
-      assert.ok(today.hasAttribute("inert"), "the offscreen list cannot take focus")
+      const today = document.querySelector('[data-thread-pane="today"]')
+      const all = document.querySelector('[data-thread-pane="all"]')
+      assert.ok(today, "the outgoing view stays for the slide")
+      assert.ok(all, "the incoming view is mounted offscreen for the slide")
+      assert.ok(
+        [today, all].filter((pane) => pane?.hasAttribute("inert")).length === 1,
+        "only the offscreen pane cannot take focus",
+      )
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 340))
+      })
+      assert.equal(
+        document.querySelector('[data-thread-pane="today"]'),
+        null,
+        "the outgoing view is unmounted after the slide",
+      )
+      assert.equal(all?.getAttribute("aria-hidden"), null, "All is the resting view")
+      assert.ok(!all?.hasAttribute("inert"), "the resting view can take focus")
       assert.match(
         track?.querySelector("div[style*='transform']")?.getAttribute("style") ?? "",
-        /translateX\(-50%\)/,
-        "the track slides one full list to the left",
+        /translateX\(0\)/,
+        "the track is reset under the resting view",
       )
     },
   )

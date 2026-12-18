@@ -70,7 +70,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Today and All and the filter pills slide the old body 64px out in the tabs' direction over `--dur-short4` while fading it out, then slide the new body in from the opposite 64px while fading it in (`swapTabs` in `src/lib/motion.ts`). The travel is linear and clipped to the list's box, and the fade keeps the old and new from ghosting or splitting into a blank half; the body keeps its own height while it moves. The sidebar's Today/All switch is local, so it instead mounts both lists in one clipped track, keeps the offscreen one inert, and slides the track one full list width while the wrapper follows the visible list's height. Under reduced motion both changes happen without motion.
+- Today and All and the filter pills slide the old body 64px out in the tabs' direction over `--dur-short4` while fading it out, then slide the new body in from the opposite 64px while fading it in (`swapTabs` in `src/lib/motion.ts`). The travel is linear and clipped to the list's box, and the fade keeps the old and new from ghosting or splitting into a blank half; the body keeps its own height while it moves. The sidebar's Today/All switch is local, so it instead mounts the incoming list offscreen for the slide, slides the track one full list width, drops the outgoing list afterwards, and lets the wrapper follow the visible list's height. Under reduced motion both changes happen without motion.
 
 ### What Today shows
 

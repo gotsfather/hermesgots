@@ -13,7 +13,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { swapTabsAcross } from "@/lib/motion"
@@ -169,11 +169,13 @@ export function PlaceList({
 }
 
 /**
- * Today and All as two real lists in one clipped track: both are mounted, the inactive one off to
- * the side, and the track slides between them. The wrapper follows the visible list's height so a
- * shorter list never leaves the other's empty space under it. The inactive pane is inert and
- * hidden from assistive tech until it arrives.
+ * Today and All as a real two-list slide, but only while it runs: the incoming list is mounted
+ * offscreen for the 300ms slide, then the outgoing one is dropped and the sidebar rests with one
+ * list. The wrapper follows the visible list's height so a shorter list never leaves the other's
+ * empty space under it. The moving-in pane is inert until it is the one landing.
  */
+const THREAD_SLIDE_MS = 300
+
 function ThreadSlide({
   view,
   today,
@@ -186,52 +188,97 @@ function ThreadSlide({
   const todayRef = useRef<HTMLDivElement>(null)
   const allRef = useRef<HTMLDivElement>(null)
   const [heights, setHeights] = useState({ today: 0, all: 0 })
+  const [shown, setShown] = useState<"today" | "all">(view)
+  const [pair, setPair] = useState<{ from: "today" | "all"; to: "today" | "all" } | null>(null)
+  const [sliding, setSliding] = useState(false)
+
   const measure = () => {
-    const next = {
-      today: todayRef.current?.offsetHeight ?? 0,
-      all: allRef.current?.offsetHeight ?? 0,
-    }
-    setHeights((prev) =>
-      prev.today === next.today && prev.all === next.all ? prev : next,
-    )
+    setHeights((prev) => {
+      const next = { ...prev }
+      if (todayRef.current) next.today = todayRef.current.offsetHeight
+      if (allRef.current) next.all = allRef.current.offsetHeight
+      return prev.today === next.today && prev.all === next.all ? prev : next
+    })
   }
   // Rows can arrive after the first paint (and "Show more" changes them later), so measure after
   // every render as well as on resize; the functional update keeps this from looping.
   useLayoutEffect(measure)
   useLayoutEffect(() => {
-    const panes = [todayRef.current, allRef.current]
+    const panes = [todayRef.current, allRef.current].filter(Boolean)
     const observer = new ResizeObserver(measure)
     for (const pane of panes) if (pane) observer.observe(pane)
     return () => observer.disconnect()
-  }, [])
+  }, [pair, shown])
+
+  // Start a slide when the local view changes; a change that lands mid-slide waits for the next
+  // one rather than cutting the current transition short.
+  useEffect(() => {
+    if (!pair && view !== shown) setPair({ from: shown, to: view })
+  }, [view, shown, pair])
+
+  // The pair is painted at its start position first, then the transform target changes on the next
+  // frame so the track actually transitions instead of jumping.
+  useEffect(() => {
+    if (!pair) return
+    setSliding(false)
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setSliding(true))
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      if (inner) cancelAnimationFrame(inner)
+    }
+  }, [pair])
+
+  // Once the track has travelled, the incoming view becomes the resting one and the outgoing pane
+  // unmounts, so only one list stays in the DOM between switches.
+  useEffect(() => {
+    if (!pair || !sliding) return
+    const timer = setTimeout(() => {
+      setShown(pair.to)
+      setPair(null)
+      setSliding(false)
+    }, THREAD_SLIDE_MS)
+    return () => clearTimeout(timer)
+  }, [pair, sliding])
+
+  const forward = pair ? pair.to === "all" && pair.from === "today" : true
+  const panes = pair ? (forward ? [pair.from, pair.to] : [pair.to, pair.from]) : [shown]
+  const active = pair ? (sliding ? pair.to : pair.from) : shown
+  const heightView = pair ? (sliding ? pair.to : pair.from) : shown
+  const transform = pair
+    ? forward
+      ? sliding
+        ? "translateX(-50%)"
+        : "translateX(0)"
+      : sliding
+        ? "translateX(0)"
+        : "translateX(-50%)"
+    : "translateX(0)"
+
   return (
     <div
       data-thread-track
       className="relative shrink-0 overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
-      style={{ height: heights[view] ? `${heights[view]}px` : undefined }}
+      style={{ height: heights[heightView] ? `${heights[heightView]}px` : undefined }}
     >
       <div
         className="absolute top-0 left-0 flex w-[200%] items-start transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
-        style={{ transform: view === "all" ? "translateX(-50%)" : "translateX(0)" }}
+        style={{ transform }}
       >
-        <div
-          ref={todayRef}
-          data-thread-pane="today"
-          aria-hidden={view !== "today" ? true : undefined}
-          inert={view !== "today" ? true : undefined}
-          className="w-1/2 shrink-0"
-        >
-          {today}
-        </div>
-        <div
-          ref={allRef}
-          data-thread-pane="all"
-          aria-hidden={view !== "all" ? true : undefined}
-          inert={view !== "all" ? true : undefined}
-          className="w-1/2 shrink-0"
-        >
-          {all}
-        </div>
+        {panes.map((pane) => (
+          <div
+            key={pane}
+            ref={pane === "today" ? todayRef : allRef}
+            data-thread-pane={pane}
+            aria-hidden={pane !== active ? true : undefined}
+            inert={pane !== active ? true : undefined}
+            className="w-1/2 shrink-0"
+          >
+            {pane === "today" ? today : all}
+          </div>
+        ))}
       </div>
     </div>
   )
