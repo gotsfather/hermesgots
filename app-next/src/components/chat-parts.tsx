@@ -121,17 +121,18 @@ export function MyBubble({
         )
       })}
       {text && (
-        <p
+        <div
+          data-slot="my-bubble"
           className={cn(
             cap,
-            "rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
+            "rounded-[22px] px-4 py-2.5 text-base break-words",
             queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
             failed && "ring-[1.5px] ring-destructive/50 ring-inset",
             queued && "opacity-85",
           )}
         >
-          {text}
-        </p>
+          <Markdown text={text} tone="bubble" />
+        </div>
       )}
       {(queued || failed) && (
         <div className="flex items-center gap-1 text-xs">

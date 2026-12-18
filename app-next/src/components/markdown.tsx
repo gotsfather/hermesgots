@@ -1,4 +1,5 @@
 import ReactMarkdown, { type Components } from "react-markdown"
+import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
 import { CodeBlock } from "@/components/code-block"
@@ -9,9 +10,16 @@ import { cn } from "@/lib/utils"
  * lists and strikethrough too), and a reply drawn as plain text shows its asterisks and pipes. Raw
  * HTML in a reply is never drawn, only its text, and every link opens outside the app.
  *
+ * Your own message is drawn here too, in its bubble (`tone="bubble"`), so the markdown you typed
+ * arrives as what it says rather than its marks.
+ *
  * The parts are styled here rather than by a typography plugin, so a reply reads at the chat's own
  * size and spacing; a code block is the design's dark block (the canvas's chat board).
  */
+
+/** Where the words are drawn: a reply on the page, or your own message in its bubble. */
+export type MarkdownTone = "page" | "bubble"
+
 const PARTS: Components = {
   p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
   h1: ({ children }) => <h3 className="text-lg font-semibold">{children}</h3>,
@@ -83,7 +91,33 @@ const PARTS: Components = {
   img: ({ alt }) => <span className="text-muted-foreground">{alt || "Picture"}</span>,
 }
 
-const PLUGINS = [remarkGfm]
+/**
+ * Your own bubble's parts: the page's, except that the words keep no white space of their own — the
+ * bubble is a normal-classed box, and `pre-wrap` on top of `remarkBreaks` would draw every typed
+ * line twice — and a code span is a chip on the page's colour, since the bubble is `bg-muted`.
+ */
+const BUBBLE_PARTS: Components = {
+  ...PARTS,
+  p: ({ children }) => <p>{children}</p>,
+  code: ({ children, className }) => (
+    <code
+      className={cn(
+        "rounded-md bg-background px-1 py-0.5 font-code text-[0.875em]",
+        className,
+      )}
+    >
+      {children}
+    </code>
+  ),
+}
+
+const PLUGINS = {
+  page: [remarkGfm],
+  // What someone typed on a new line is a new line, where the words are theirs.
+  bubble: [remarkGfm, remarkBreaks],
+} satisfies Record<MarkdownTone, unknown[]>
+
+const COMPONENTS: Record<MarkdownTone, Components> = { page: PARTS, bubble: BUBBLE_PARTS }
 
 /** Ends the reply's last part with a mark of its own, inline after its last words. */
 const END = "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-block"
@@ -91,15 +125,19 @@ const END = "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-block"
 export function Markdown({
   text,
   end,
+  tone = "page",
   className,
 }: {
   text: string
   /** What follows the last words: the caret while the reply is written, an ellipsis if it stopped. */
   end?: "caret" | "stopped"
+  tone?: MarkdownTone
   className?: string
 }) {
   return (
     <div
+      data-slot="markdown"
+      data-tone={tone}
       className={cn(
         "flex flex-col gap-3 break-words",
         end && END,
@@ -109,7 +147,7 @@ export function Markdown({
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={PLUGINS} components={PARTS} skipHtml>
+      <ReactMarkdown remarkPlugins={PLUGINS[tone]} components={COMPONENTS[tone]} skipHtml>
         {text}
       </ReactMarkdown>
     </div>
