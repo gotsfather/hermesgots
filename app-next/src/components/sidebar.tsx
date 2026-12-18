@@ -13,7 +13,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode, type RefObject } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { swapTabsAcross } from "@/lib/motion"
@@ -169,6 +169,69 @@ export function PlaceList({
 }
 
 /**
+ * Today and All as two real lists in one clipped track: both are mounted, the inactive one off to
+ * the side, and the track slides between them. The wrapper follows the visible list's height so a
+ * shorter list never leaves the other's empty space under it. The inactive pane is inert and
+ * hidden from assistive tech until it arrives.
+ */
+function ThreadSlide({
+  view,
+  today,
+  all,
+}: {
+  view: "today" | "all"
+  today: ReactNode
+  all: ReactNode
+}) {
+  const todayRef = useRef<HTMLDivElement>(null)
+  const allRef = useRef<HTMLDivElement>(null)
+  const [heights, setHeights] = useState({ today: 0, all: 0 })
+  useLayoutEffect(() => {
+    const panes = [todayRef.current, allRef.current]
+    const measure = () =>
+      setHeights({
+        today: todayRef.current?.offsetHeight ?? 0,
+        all: allRef.current?.offsetHeight ?? 0,
+      })
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const pane of panes) if (pane) observer.observe(pane)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div
+      data-thread-track
+      className="relative overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
+      style={{ height: heights[view] ? `${heights[view]}px` : undefined }}
+    >
+      <div
+        className="absolute top-0 left-0 flex w-[200%] transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
+        style={{ transform: view === "all" ? "translateX(-50%)" : "translateX(0)" }}
+      >
+        <div
+          ref={todayRef}
+          data-thread-pane="today"
+          aria-hidden={view !== "today" ? true : undefined}
+          inert={view !== "today" ? true : undefined}
+          className="w-1/2 shrink-0"
+        >
+          {today}
+        </div>
+        <div
+          ref={allRef}
+          data-thread-pane="all"
+          aria-hidden={view !== "all" ? true : undefined}
+          inert={view !== "all" ? true : undefined}
+          className="w-1/2 shrink-0"
+        >
+          {all}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Today or All threads: the one switch both the Threads list and the sidebar draw, so its height,
  * gutter and sliding pill stay in step.
  */
@@ -184,7 +247,11 @@ export function ViewSwitch({
 }) {
   const pick = (next: "today" | "all") => {
     if (next === view) return
-    swapTabsAcross(["today", "all"], view, next, () => onView?.(next), body?.current)
+    if (!body) {
+      onView?.(next)
+      return
+    }
+    swapTabsAcross(["today", "all"], view, next, () => onView?.(next), body.current)
   }
   return (
     <Segmented
@@ -464,22 +531,35 @@ export function SidebarThreads({
   onLater?: (r: LaterRow) => void
 }) {
   const [view, setView] = useState<"today" | "all">("today")
-  const body = useRef<HTMLDivElement>(null)
   // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
   const todayEmpty = todayIsEmpty(rows, later ?? [])
+  const shownView = todayEmpty ? "all" : view
   return (
     <>
-      {!todayEmpty && <ViewSwitch view={view} onView={setView} body={body} />}
-      <div ref={body}>
-        <ThreadSideList
-          rows={rows}
-          later={later}
-          view={todayEmpty ? "all" : view}
-          current={current}
-          onOpen={onOpen}
-          onLater={onLater}
-        />
-      </div>
+      {!todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
+      <ThreadSlide
+        view={shownView}
+        today={
+          <ThreadSideList
+            rows={rows}
+            later={later}
+            view="today"
+            current={current}
+            onOpen={onOpen}
+            onLater={onLater}
+          />
+        }
+        all={
+          <ThreadSideList
+            rows={rows}
+            later={later}
+            view="all"
+            current={current}
+            onOpen={onOpen}
+            onLater={onLater}
+          />
+        }
+      />
     </>
   )
 }
@@ -547,20 +627,21 @@ export function DockedSidebar({
   view?: "today" | "all"
 }) {
   const [view, setView] = useState(firstView)
-  const body = useRef<HTMLDivElement>(null)
-  // A bot that is away has only its last day to show, whichever list is picked.
+  // A bot that's away has only its last day to show, whichever list is picked.
   const away = bot.presence === "offline"
-  const groups = away ? AWAY : view === "all" ? ALL : TODAY
+  const groupsFor = (which: "today" | "all") => (away ? AWAY : which === "all" ? ALL : TODAY)
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
       {roster}
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
-      <ViewSwitch view={view} onView={setView} body={body} />
-      <div ref={body}>
-        <ThreadGroups groups={groups} superAgent={superAgent} />
-      </div>
+      <ViewSwitch view={view} onView={setView} />
+      <ThreadSlide
+        view={view}
+        today={<ThreadGroups groups={groupsFor("today")} superAgent={superAgent} />}
+        all={<ThreadGroups groups={groupsFor("all")} superAgent={superAgent} />}
+      />
     </SidebarFrame>
   )
 }
