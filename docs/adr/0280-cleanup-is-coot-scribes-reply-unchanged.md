@@ -4,7 +4,7 @@ status: accepted
 
 # Cleanup is Coot Scribe's reply, unchanged
 
-**Superseded on the deterministic pass by [ADR 0286](0286-a-list-and-a-counted-number-are-written-by-the-pass.md)**:
+**Superseded on the deterministic pass by [ADR 0287](0287-a-list-and-a-counted-number-are-written-by-the-pass.md)**:
 the model, its prompt, its GGUF and its greedy settings stand, and a list and a counted number are
 written by `SmartPass` before and after the reply. Everything else here stands.
 

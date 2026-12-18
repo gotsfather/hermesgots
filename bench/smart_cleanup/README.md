@@ -8,7 +8,7 @@ it lands instead of in the app's build.
 The model is the same Coot Scribe 0.8B Q4_K_M GGUF the app downloads from
 `Coot-AI/coot-scribe-0.8b`. The bench runs it CPU-only and greedy with the same prompt and token
 budget the phone gives it, through the same deterministic pass the phone runs: `pipeline.py` is the
-mirror of `SmartPass.kt` (ADR 0286). `--no-pass` runs the model alone, which is how a fixture shows
+mirror of `SmartPass.kt` (ADR 0287). `--no-pass` runs the model alone, which is how a fixture shows
 what the pass is for.
 
 ## Install
@@ -87,6 +87,10 @@ Each case is one dictated text and its checks. A check is one of:
 - `contains`, `not_contains`: substrings, case-insensitive.
 - `regex`, `not_regex`: Python regular expressions over the whole reply.
 - `no_bullets`: no line starts with `- `, `* `, `• ` or `1. `.
+
+`pass_cases.txt` is the list of shapes the pass itself must write, one case a line: the words as
+heard, a tab, the words that land. `SmartPassTest` (the phone's JVM tier) and `--self-check` both read
+it, so a rule that lands in the Kotlin pass and not in the Python mirror fails on both.
 
 Add a fixture before changing the prompt, watch it fail, then change the prompt and watch every
 fixture pass. Use `--eval` to see which use cases a prompt candidate still misses, and
