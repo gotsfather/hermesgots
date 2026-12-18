@@ -42,6 +42,14 @@ object LocalModelStore {
         return info.totalMem
     }
 
+    /** What this phone still has to give right now, which is what a model load has to land in. */
+    fun availableMemoryBytes(context: Context): Long {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return info.availMem
+    }
+
     fun recommended(context: Context): String = LocalSttModels.recommendedId(totalMemoryBytes(context))
 
     /** The transcription model this phone has chosen and that is on disk; null until one is. */
