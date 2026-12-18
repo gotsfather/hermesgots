@@ -64,12 +64,17 @@ drawn inside this document, so its labels are sanitised. `htmlLabels` stays on b
 **One global config, so one drawing at a time, and one id per drawing.** `initialize` writes mermaid's one
 config, so renders are serialised, and a render that failed must not hold the queue behind it. Each frame
 mints a DOM-safe id — `useId`'s colons are no DOM id, and mermaid selects the svg it draws by the id it is
-handed — and the sheet a tap opens holds the same string under a name of its own, since mermaid removes an
+handed — and the copy a tap opens holds the same string under a name of its own, since mermaid removes an
 element by the id it was given.
 
-**A drawing is worth a larger look.** A tap on it opens `DiagramSheet`, which is the app's own `SheetFrame`
-— the bottom sheet on a phone, the centred card from 1024 px, with the shared overlay back stack — at the
-width the drawing was made at, scrolling sideways rather than being shrunk to nothing.
+**A drawing is worth a larger look, and the app already has the place for one.** A tap on it opens the
+**Previewer** (`app-next/src/components/previewer.tsx`) on a one-file list: the sheet on a phone, the panel
+at the right edge from 1024 px, with the shared overlay back stack, in the same zoom box a picture is drawn
+in — so a double tap, two fingers or Ctrl and scroll do to a diagram what they do to a photo, which the
+sheet this replaced could not do. `PreviewView` gains a `diagram`, which is the one kind a file's name
+cannot say (`Diagram` would read as a download), so `PreviewFile` carries `view` beside `type` and `svg`
+beside `src`, and `viewOf` answers a file's kind from what it says or what its name says. Nothing is read
+and nothing is signed: the svg the reply already had is drawn again under a renamed id.
 
 **The chunk is a path, not a name.** One rule says which chunks are mermaid's — a chunk carrying a module
 of mermaid's own packages, or one the module `import("mermaid")` names reaches and the app's own code does
@@ -115,8 +120,8 @@ before the rule precached 132 entries and 7.8 MiB, 95 of them mermaid's; it prec
 - The split sits beside the reply's own text, so a diagram after a link or footnote definition and its use
   before it is cut across one — the same hole today's app has.
 - jsdom has no layout and mermaid measures a diagram with `getBBox`, so the component tier pins the frame,
-  the source that stands in the drawing's place, the fallback and the sheet; the drawing itself is the
-  browser's, and the captures show it.
+  the source that stands in the drawing's place, the fallback and the Previewer it opens; the drawing itself
+  is the browser's, and the captures show it.
 - `securityLevel: "strict"` sanitises labels, so a source that writes HTML in one draws plainer here than
   where it was copied from. `htmlLabels` on means a label is page HTML in a `foreignObject`, so the
   drawing is not a self-contained image; export is a non-goal, so nothing depends on that today.
