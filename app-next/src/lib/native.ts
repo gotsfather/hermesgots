@@ -1,6 +1,7 @@
 import { App } from "@capacitor/app"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
+import { setBackProgress } from "@/lib/back-gesture"
 import { readLocal, writeLocal } from "@/lib/local"
 import { closeTopOverlay } from "@/lib/overlay-back"
 import { isNative } from "@/lib/platform"
@@ -11,8 +12,18 @@ import { tell } from "@/lib/tell"
  */
 
 const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
+const PREDICTIVE_BACK_PLUGIN = "PredictiveBack"
 
 const NotificationSettings = registerPlugin<{ open(): Promise<void> }>(NOTIFICATION_SETTINGS_PLUGIN)
+
+interface PredictiveBackBridge {
+  addListener(
+    event: "start" | "progress" | "cancel" | "commit",
+    listener: (data?: { progress?: number }) => void,
+  ): Promise<unknown>
+}
+
+const PredictiveBack = registerPlugin<PredictiveBackBridge>(PREDICTIVE_BACK_PLUGIN)
 
 /**
  * Opens the phone's own notification screen for this app, where each kind of notice is its own
@@ -193,6 +204,16 @@ export function answerBackPress(): BackPress {
 /** Wires the page to Android's back button, so the app's own order answers every press. */
 export function handleBackButton() {
   if (!isNative()) return
+  if (Capacitor.isPluginAvailable(PREDICTIVE_BACK_PLUGIN)) {
+    void PredictiveBack.addListener("start", (data) => setBackProgress(data?.progress ?? 0))
+    void PredictiveBack.addListener("progress", (data) => setBackProgress(data?.progress ?? 0))
+    void PredictiveBack.addListener("cancel", () => setBackProgress(undefined))
+    void PredictiveBack.addListener("commit", () => {
+      setBackProgress(undefined)
+      answerBackPress()
+    })
+    return
+  }
   void App.addListener("backButton", () => {
     answerBackPress()
   })

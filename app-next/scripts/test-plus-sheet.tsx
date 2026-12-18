@@ -8,6 +8,7 @@ import { act, useRef, useState } from "react"
 
 import { PlusSheet } from "@/components/sheets"
 import { DeviceProvider, type Device } from "@/components/responsive"
+import { setBackProgress } from "@/lib/back-gesture"
 import { answerBackPress } from "@/lib/native"
 import type { ModeControl, SessionMode } from "@/lib/session-work"
 import { click, find, mount, settle, until } from "./component-kit"
@@ -355,6 +356,23 @@ test("Android back closes the open sheet, then steps history, then arms exit", a
   assert.equal(answerBackPress(), "armed", "at the first entry the first press arms the exit")
   assert.equal(answerBackPress(), "leave", "and the second press leaves")
   window.history.replaceState(null, "")
+})
+
+test("predictive back progress drags the open phone sheet and clears on cancel", async () => {
+  await mount(<Board device="phone" />, async () => {
+    const sheet = dialog() as HTMLElement | null
+    assert.ok(sheet, "the sheet is open")
+    setBackProgress(0.4)
+    assert.equal(sheet.getAttribute("data-back-gesture"), "", "the gesture marks the sheet")
+    assert.equal(
+      sheet.style.getPropertyValue("--drawer-swipe-movement-y"),
+      "calc(0.4 * 100%)",
+      "the sheet follows 40% of the way down",
+    )
+    setBackProgress(undefined)
+    assert.equal(sheet.hasAttribute("data-back-gesture"), false, "a cancel clears the gesture")
+    assert.equal(sheet.style.getPropertyValue("--drawer-swipe-movement-y"), "")
+  })
 })
 
 for (const device of ["tablet", "desktop"] as const)
