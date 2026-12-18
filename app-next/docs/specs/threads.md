@@ -60,13 +60,17 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - List: 16 px sides, 76 px from the top under the floating header, rows at least 64 px with 18 px corners and 44 px pictures.
-- Today and All threads: one 44 px switch with a sliding white pill, never more than two choices, the same control the sidebar draws. With nothing for today, the list opens on All threads and the switch is left out.
+- Today and All threads: one 44 px switch with a sliding white pill, never more than two choices, the same control the sidebar draws. With nothing for today, the list opens on All threads and the switch is left out. The page reserves a stable scrollbar gutter, so opening All's longer list never shifts the switch or narrows the list.
 - Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
 - A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working, Idle, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
 - Start box: the chat composer’s 52 px box with a choice row above it, 8 px above the places row, hidden while you select. Thread shows the + and ask for “Start a new thread with Hermes”; Code session is the second step: picking it slides Thread away, brings the project chip in beside it, puts the session’s mode badge on +, and asks “What should it do?”; its + sheet shows the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, and picking Code session again slides the project away and brings Thread back. The choice opens on Thread every time the list opens; starting a code session does not keep Code session picked. With only Thread offered there is no row.
 - The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and the box draws the `/` and `@` pick menus and accents matched skills and mentions. Picked files sit as chips above the box, and the first message is only started once Send is tapped; + and closing the sheet keep the picked Thread or Code session choice, its project, its mode and what was typed.
 - The + sheet has no Start a code session setting: a code session is chosen with the box’s Code session choice and its project chip.
+
+### Motion
+
+- Today and All use the same real-pane slide as the sidebar: the incoming list is mounted offscreen and inert, the 200%-wide track moves one full list width, then the outgoing list is dropped and the wrapper follows the visible list's height; the track lands on `transitionend` and snaps its reset so there is no second movement. The filter pills inside All switch their rows directly. Under reduced motion every change happens without motion.
 
 ### What Today shows
 
