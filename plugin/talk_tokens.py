@@ -24,11 +24,11 @@ from . import token_mint
 # The key one bot's token is kept under, and the prefix of it. Written once, read by the route that
 # answers the app and the one a charm turns on.
 SETTING = "talk_token"
-# A bot id: the 16 hex the registry spells (`link.bot_id`), or a profile's own name. Bounded here
-# rather than by a caller because it is part of a store key, and this is deliberately narrower than
-# the app's own phone id (`device_keys.DEVICE`, `{1,128}` over a different id): a bot id has never
-# carried a space, and 64 characters is longer than either shape can be.
-BOT = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+# A bot id: the host-sync id the app keeps, ``host:<address>``, or a profile's own name. Bounded
+# here rather than by a caller because it is part of a store key, and this is deliberately narrower
+# than the app's own phone id (`device_keys.DEVICE`, `{1,128}` over a different id): a bot id has
+# never carried a space, and 200 characters covers an address without room to grow one.
+BOT = re.compile(r"^[A-Za-z0-9._:/-]{1,200}$")
 
 
 class TalkTokenError(Exception):

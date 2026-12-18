@@ -88,6 +88,7 @@ async function relay(store, body) {
       inbox: async () => ({ keyId: KEY_ID, publicKey: "-----BEGIN PUBLIC KEY-----\nnot read here\n" }),
       origins: ["https://hermesgots.dev"],
       fcm,
+      hostsRetired: false,
       now: NOW,
     },
   )

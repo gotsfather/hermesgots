@@ -39,7 +39,7 @@ from plugin.tests.test_charm_audio import stub_av, tone, wav_of, wire as packets
 from plugin.tests.test_dictation import hermes
 from plugin.tests.test_talk import ANSWER, Clock, Poster, Reader
 
-BOT = "0123456789abcdef"
+BOT = "host:https://hermes.example"
 OTHER = "fedcba9876543210"
 # The version this host speaks, as the charm sends it: one header on every request, so a route that
 # refuses one can say which versions it does speak.
@@ -50,9 +50,8 @@ FRAME_BYTES = charm_audio.FRAME_SAMPLES * charm_audio.SAMPLE_BYTES
 
 
 def linked(home, **fields):
-    """This profile's link record, as claiming a code writes it: a host, a bot id and an address."""
-    state = {"site": "https://app.example", "hostId": "host-1", "token": "host_token", "botId": BOT}
-    link.save_state(home, {**state, **fields})
+    """This profile's host link, as `hermes gots link` writes it: the address the app dialled."""
+    link.save_state(home, {"url": "https://hermes.example", **fields})
 
 
 class Voice:

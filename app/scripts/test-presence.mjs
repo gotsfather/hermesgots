@@ -9,7 +9,6 @@
  */
 
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import { formatRelative } from "../src/lib/relative.ts"
@@ -85,13 +84,3 @@ test("an answer with nothing heard before leaves the bot unplaced, and says noth
   assert.equal(presenceLine(unknown, NOW, "plugin"), "Online")
 })
 
-test("the window is two missed heartbeats and a margin", async () => {
-  const link = await readFile(new URL("../../plugin/link.py", import.meta.url), "utf8")
-  const heartbeat = Number(/^HEARTBEAT_SECONDS = (\d+)$/m.exec(link)?.[1])
-  assert.ok(heartbeat > 0, "the plugin's heartbeat is a number of seconds")
-  assert.equal(
-    ONLINE_MS,
-    2.5 * heartbeat * 1000,
-    "a host that has missed two heartbeats and a margin is gone",
-  )
-})

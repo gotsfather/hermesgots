@@ -65,13 +65,15 @@ hermes gateway restart
 
 ### 3. Connect a bot
 
-In Gots, open **Chat** or **Home** and choose **Link a host** from the list's `…` menu. It shows a code and the commands that use it; the code lasts half an hour. Run the link command on your host: it claims the code and checks in with every profile the host serves, each with its name, address and key, so the host reaches every device you sign in on.
+In Gots, open **Chat** or **Home** and choose **Link a host** from the list's `…` menu. It shows the **Host address** and **API key** fields and the command to run on the host. Run it once on the default profile:
 
 ```bash
-hermes gots link <code> --site https://app.hermesgots.dev
+hermes gots link
 ```
 
-The app follows the address you linked the bot at. If the host moves, run `hermes gots unlink` and link it again with the new one.
+It turns the API server on, writes the key and the app's CORS origins, saves the host's address, and prints a `gots://link` QR code. Scan that code, or type the address and key the form asks for, and the host links. The first host a device links becomes its sync server; every later host joins the same sync group, and every profile the host serves arrives as its own bot.
+
+The app follows the address you linked the host at. If the host moves, link it again in the app with the new address and key.
 
 > **Reaching your host over HTTPS.** A browser on an HTTPS page won't call a plain HTTP server, so using Gots from your phone over the internet needs the host exposed over HTTPS — Tailscale Serve and Cloudflare Tunnel both do it — with that origin added to `API_SERVER_CORS_ORIGINS`.
 

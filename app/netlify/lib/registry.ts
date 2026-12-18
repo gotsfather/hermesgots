@@ -44,14 +44,6 @@ export interface Inbox {
 
 export type Caller = { kind: "user"; userId: string } | { kind: "host"; token: string } | null
 
-interface Code {
-  userId: string
-  secretHash: string
-  expiresAt: number
-  claims: number
-  failures: number
-}
-
 interface Host {
   tokenHash: string
   createdAt: number
@@ -86,10 +78,7 @@ interface Device {
 }
 
 /** A code works for 30 minutes and up to 20 profiles, so one covers a sitting. */
-export const CODE_TTL_MS = 30 * 60_000
-const MAX_CLAIMS = 20
 /** Wrong secrets for a known code id before the code is burned. */
-const MAX_FAILURES = 10
 const MAX_BYTES = 16 * 1024
 const MAX_DEVICES = 10
 /** A host may ask for one push a second; the plugin throttles harder, this bounds a misbehaving one. */
@@ -98,9 +87,6 @@ const PUSH_GAP_MS = 1000
 const TEST_GAP_MS = 3000
 const DEVICE_TOKEN = /^\S{20,4096}$/
 
-const CODE_ID = /^[0-9A-HJKMNP-TV-Z]{8}$/
-const SECRET = /^[0-9A-HJKMNP-TV-Z]{16}$/
-const HASH = /^[0-9a-f]{64}$/
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const KEY_ID = /^[0-9a-f]{16}$/
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/
@@ -170,14 +156,6 @@ function error(message: string, status: number) {
 export async function sha256(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
-}
-
-function randomToken() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return `mh_${btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")}`
 }
 
 async function body(req: Request): Promise<Record<string, unknown> | null> {
@@ -256,6 +234,8 @@ export interface RegistryContext {
   origins: string[]
   /** Sends to Android installs; null when no Firebase service account is configured. */
   fcm?: FcmSender | null
+  /** Whether host tokens are refused wholesale; true after the link retirement, false in old tests. */
+  hostsRetired?: boolean
   now?: number
 }
 
@@ -267,40 +247,10 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
   const id = url.searchParams.get("id") ?? ""
   const op = `${req.method} ${route}`
 
-  if (op === "POST claim") {
-    const input = await body(req)
-    const codeId = input?.codeId
-    const secret = input?.secret
-    if (typeof codeId !== "string" || !CODE_ID.test(codeId)) return error("Unknown code", 404)
-    if (typeof secret !== "string" || !SECRET.test(secret)) return error("Unknown code", 404)
-    const code = await read<Code>(store, `codes/${codeId}`)
-    if (!code) return error("Unknown code", 404)
-    const { data } = code
-    if (now > data.expiresAt || data.claims >= MAX_CLAIMS || data.failures >= MAX_FAILURES) {
-      return error("This link code has expired. Copy a new one from Gots.", 410)
-    }
-    if ((await sha256(secret)) !== data.secretHash) {
-      await update<Code>(store, `codes/${codeId}`, (c) => c && { ...c, failures: c.failures + 1 })
-      return error("Unknown code", 404)
-    }
-    let used = false
-    await update<Code>(store, `codes/${codeId}`, (c) => {
-      if (c && c.claims < MAX_CLAIMS) return { ...c, claims: c.claims + 1 }
-      used = true
-      return null
-    })
-    if (used) return error("This link code has expired. Copy a new one from Gots.", 410)
-    const inbox = await ctx.inbox(data.userId)
-    if (!inbox) return error("Turn on sync in Gots first.", 409)
-    const hostId = crypto.randomUUID()
-    const token = randomToken()
-    const tokenHash = await sha256(token)
-    await store.setJSON(`tokens/${tokenHash}`, { userId: data.userId, hostId } satisfies TokenEntry)
-    await store.setJSON(`users/${data.userId}/hosts/${hostId}`, {
-      tokenHash,
-      createdAt: now,
-    } satisfies Host)
-    return json({ userId: data.userId, hostId, token, inbox, origins: ctx.origins })
+  // Host links are retired: every token the old code link minted is refused wholesale. The account
+  // routes below remain, so an account can clean up its hosts and devices with Identity.
+  if (caller?.kind === "host" && (ctx.hostsRetired ?? true)) {
+    return error("Host links are retired", 410)
   }
 
   if (caller?.kind === "host") {
@@ -522,24 +472,6 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
 
   if (caller?.kind !== "user") return error("Sign in first", 401)
   const { userId } = caller
-
-  if (op === "POST codes") {
-    const input = await body(req)
-    const codeId = input?.codeId
-    const secretHash = input?.secretHash
-    if (typeof codeId !== "string" || !CODE_ID.test(codeId)) return error("Invalid code id", 400)
-    if (typeof secretHash !== "string" || !HASH.test(secretHash)) return error("Invalid hash", 400)
-    // The plugin needs an inbox to seal its record to, so only an account with sync set up links.
-    if (!(await ctx.inbox(userId))) return error("Turn on sync first.", 409)
-    const expiresAt = now + CODE_TTL_MS
-    const result = await store.setJSON(
-      `codes/${codeId}`,
-      { userId, secretHash, expiresAt, claims: 0, failures: 0 } satisfies Code,
-      { onlyIfNew: true },
-    )
-    if (!result.modified) return error("Code id taken", 409)
-    return json({ expiresAt })
-  }
 
   if (op === "GET bots") {
     const bots: Record<string, BotRecord> = {}

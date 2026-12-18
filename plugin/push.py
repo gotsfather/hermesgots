@@ -447,6 +447,11 @@ def _linked(path: Path) -> bool:
     return _link_state(path) is not None
 
 
+def registry_ready(path: Path) -> bool:
+    """Whether a bot can ask the registry to push to a phone: a live host token and site."""
+    return _linked(path)
+
+
 def _deliver(path: Path, kind: str, category: str, session_id: str, notice: Optional[Notice] = None) -> None:
     # A notice with no words is still a notice: it may carry buttons, and an empty mapping is falsy.
     notice = notice if notice is not None else Notice()

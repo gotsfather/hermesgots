@@ -906,6 +906,7 @@ class TheCharm(unittest.TestCase):
     """
 
     PROFILE = "work"
+    CHARM = "host:https://hermes.example"
     REASONS = ("approval", "question")
     # The kinds that reach the charm: the ones that wait on the reader for an action. A plan waiting
     # is an approval. Nothing else does — not a finished run, not a failure, not a room's, a
@@ -934,27 +935,27 @@ class TheCharm(unittest.TestCase):
         return bodies[0]
 
     def test_a_push_names_the_bot_the_charm_holds_and_its_reason(self):
-        self.state["botId"] = link.bot_id(self.state, self.PROFILE)
+        self.state["botId"] = self.CHARM
         body = self.relayed("question")
         self.assertEqual(
             body["charm"],
-            link.bot_id(self.state, self.PROFILE),
-            "the id `link.bot_id` computes, which the charm's own bots are named by",
+            self.CHARM,
+            "the id the charm's own bots are named by",
         )
         self.assertEqual(body["charm_reason"], "question")
 
     def test_a_plan_waiting_is_an_approval(self):
-        self.state["botId"] = link.bot_id(self.state, self.PROFILE)
+        self.state["botId"] = self.CHARM
         self.assertEqual(self.relayed("plan")["charm_reason"], "approval")
 
     def test_a_finished_run_names_no_moment(self):
-        self.state["botId"] = link.bot_id(self.state, self.PROFILE)
+        self.state["botId"] = self.CHARM
         body = self.relayed("run_done")
         self.assertNotIn("charm", body, "a finished run asks the reader for nothing")
         self.assertNotIn("charm_reason", body, "so the charm stays on its carousel")
 
     def test_the_kinds_that_reach_the_charm_are_exactly_the_actionable_ones(self):
-        self.state["botId"] = link.bot_id(self.state, self.PROFILE)
+        self.state["botId"] = self.CHARM
         carried = {kind for kind in push.KINDS if "charm" in self.relayed(kind)}
         self.assertEqual(
             carried,
@@ -978,7 +979,7 @@ class TheCharm(unittest.TestCase):
         )
 
     def test_a_reason_is_only_ever_one_of_the_two(self):
-        self.state["botId"] = link.bot_id(self.state, self.PROFILE)
+        self.state["botId"] = self.CHARM
         for kind in push.KINDS:
             reason = self.relayed(kind).get("charm_reason")
             if reason is not None:
