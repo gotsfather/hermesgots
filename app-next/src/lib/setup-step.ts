@@ -1,5 +1,13 @@
 export type Step = "welcome" | "link" | "found" | "meet"
 
+/**
+ * The steps first run walks, in order. A bot that already wears a face was set up before — on
+ * another device, and pulled from sync — so "Make it yours" is skipped and the flow ends the setup.
+ */
+export function setupFlow(hasFace: boolean): Step[] {
+  return hasFace ? ["welcome", "link", "found"] : ["welcome", "link", "found", "meet"]
+}
+
 /** The host this device syncs with, stored locally when the first host links. */
 export interface SyncServerRecord {
   url: string
