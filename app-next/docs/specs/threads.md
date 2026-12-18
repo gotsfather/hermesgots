@@ -60,7 +60,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - List: 16 px sides, 76 px from the top under the floating header, rows at least 64 px with 18 px corners and 44 px pictures.
-- Today and All threads: one 44 px switch with a sliding white pill, never more than two choices, the same control the sidebar draws. With nothing for today, the list opens on All threads and the switch is left out.
+- Today and All threads: one 44 px switch with a sliding white pill, never more than two choices, the same control the sidebar draws. With nothing for today, the list opens on All threads and the switch is left out. The page reserves a stable scrollbar gutter, so opening All's longer list never shifts the switch or narrows the list.
 - Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
 - A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working, Idle, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.

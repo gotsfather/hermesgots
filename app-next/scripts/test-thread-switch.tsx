@@ -1,5 +1,6 @@
 /** The Today / All threads switch is one control: the Threads screen and the sidebar draw it alike. */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 import { act } from "react"
 
@@ -104,6 +105,17 @@ test("the sidebar mounts the incoming view for the slide, then drops the outgoin
         "the track is reset under the resting view",
       )
     },
+  )
+})
+
+test("the Threads page reserves its scrollbar gutter so the switch never shifts", () => {
+  const hub = readFileSync(new URL("../src/components/hub.tsx", import.meta.url), "utf8")
+  const scrollers = hub.match(/m-page[^"]*overflow-y-auto[^"]*\[scrollbar-gutter:stable\]/g) ?? []
+  assert.equal(scrollers.length, 2, "both scrolling page layouts reserve the gutter")
+  assert.match(
+    hub,
+    /m-page min-h-0 flex-1 \[scrollbar-gutter:stable\]/,
+    "the wide page layout reserves it too",
   )
 })
 
