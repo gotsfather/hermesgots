@@ -29,6 +29,8 @@ import {
   type ReactNode,
 } from "react"
 
+import { Dialog } from "@base-ui/react/dialog"
+import { Drawer } from "@base-ui/react/drawer"
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
 import { openLink } from "@/lib/open-link"
@@ -305,61 +307,82 @@ export function PanelFrame({
   children: ReactNode
 }) {
   const wide = useDevice() !== "phone"
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const closing = useClosing()
-
-  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
-  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
-  const frame = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    frame.current?.focus({ preventScroll: true })
-    return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true })
-    }
-  }, [])
-
-  const panel = (
-    <section
-      ref={frame}
-      role="dialog"
-      aria-label={label}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose()
-        else onKeyDown?.(e)
-      }}
-      className={cn(
-        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
-        wide
-          ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
-          : "m-sheet h-full rounded-t-[28px] shadow-xl",
-        wide && (width ?? "w-[460px]"),
-      )}
-    >
+  const open = !closing
+  // Escape asks to close; a guarded close (an edited note) keeps the frame open for its question.
+  const onOpenChange = (next: boolean) => {
+    if (!next) onClose()
+  }
+  const surface = cn(
+    "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
+    wide
+      ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
+      : "m-sheet h-[calc(100%-var(--safe-top)-4.5rem)] w-full rounded-t-[28px] shadow-xl",
+    wide && (width ?? "w-[460px]"),
+  )
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Escape") return
+    onKeyDown?.(e)
+  }
+  const content = (
+    <>
       {!wide && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
       {children}
-    </section>
+    </>
   )
-
-  // A phone's sheet stands on a dimmed screen that closes it; a wide panel leaves the screen as it
-  // is, so you can read it beside the file. The panel's frame spans the screen, so its width can be
-  // a share of it, and lets every tap outside the panel through.
   return wide ? (
     <div
+      ref={setHost}
       data-closing={closing || undefined}
       className="pointer-events-none absolute inset-0 z-30 flex justify-end overflow-clip pt-[var(--safe-top)]"
     >
-      {panel}
+      <Dialog.Root
+        open={open}
+        modal={false}
+        disablePointerDismissal
+        onOpenChange={onOpenChange}
+      >
+        <Dialog.Portal container={host} keepMounted className="contents">
+          <Dialog.Popup
+            ref={panel}
+            aria-label={label}
+            aria-modal="true"
+            initialFocus={panel}
+            onKeyDown={keys}
+            className={surface}
+          >
+            {content}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   ) : (
-    <div
-      data-closing={closing || undefined}
-      className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip"
-    >
-      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={onClose} />
-      <div className="relative flex h-[calc(100%-var(--safe-top)-4.5rem)] flex-col">{panel}</div>
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <Drawer.Root open={open} swipeDirection="down" onOpenChange={onOpenChange}>
+        <Drawer.Portal container={host} keepMounted className="contents">
+          <Drawer.Backdrop className="m-scrim absolute inset-0 bg-black/32" />
+          <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
+            <Drawer.Popup
+              ref={panel}
+              aria-label={label}
+              aria-modal="true"
+              initialFocus={panel}
+              onKeyDown={keys}
+              className={cn(
+                surface,
+                "transition-transform duration-[var(--leave)] ease-[var(--ease-glide)] data-swiping:transition-none",
+                "[transform:translateY(var(--drawer-swipe-movement-y))]",
+              )}
+            >
+              {content}
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.Root>
     </div>
   )
 }

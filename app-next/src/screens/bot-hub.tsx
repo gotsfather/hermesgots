@@ -31,6 +31,7 @@ import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
 import { PLACES, sidebarOnly, type Place } from "@/components/places"
 import { Presence } from "@/components/presence"
+import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
 import {
@@ -56,7 +57,7 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { morphFace, slidePage, swapBot, useClosing } from "@/lib/motion"
+import { morphFace, slidePage, swapBot } from "@/lib/motion"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
@@ -637,12 +638,6 @@ function BotHubFor({
 
   // Alt+1 to Alt+9 open the bots in their order, on a screen with a keyboard to hand.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      // The topmost layer first: the drawer draws over Roster.
-      if (drawer) setDrawer(false)
-      else if (rosterOpen) closeRoster()
-      return
-    }
     if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
     const next = n ? bots[Number(n) - 1] : undefined
@@ -913,6 +908,7 @@ function BotHubFor({
               onPick={open}
               onNew={openNewBot}
               onProfile={() => go("profile")}
+              onClose={closeRoster}
               noManage
               noArrow={device !== "phone" && rosterAnchor === "side"}
               sliding={sliding}
@@ -926,15 +922,6 @@ function BotHubFor({
             <RosterHint>
               {slidBot ? `Let go to open ${slidBot.name}` : "Slide onto a bot, or let go to look"}
             </RosterHint>
-          )}
-          {rosterOpen && (
-            <button
-              type="button"
-              aria-label="Close"
-              tabIndex={-1}
-              onClick={closeRoster}
-              className="absolute inset-0 z-10 cursor-default"
-            />
           )}
           <Presence>
             {drawer && device === "phone" && (
@@ -1078,28 +1065,16 @@ function Drawer({
   onSearch: () => void
   onClose: () => void
 }) {
-  const closing = useClosing()
   return (
-    <div data-closing={closing || undefined} className="absolute inset-0 z-30">
-      <button
-        type="button"
-        aria-label="Close the menu"
-        onClick={onClose}
-        className="m-scrim absolute inset-0 bg-black/32"
-      />
-      <aside
-        aria-label="Menu"
-        className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
-      >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <BotCard bot={bot} others={others} onClick={onBot} />
-          <SearchAnywhere bot={bot} phone onClick={onSearch} />
-          {places}
-          {threads}
-        </div>
-        <SidebarFoot workshop={workshop} you={you} />
-      </aside>
-    </div>
+    <PhoneMenuDrawer onClose={onClose}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+        <BotCard bot={bot} others={others} onClick={onBot} />
+        <SearchAnywhere bot={bot} phone onClick={onSearch} />
+        {places}
+        {threads}
+      </div>
+      <SidebarFoot workshop={workshop} you={you} />
+    </PhoneMenuDrawer>
   )
 }
 

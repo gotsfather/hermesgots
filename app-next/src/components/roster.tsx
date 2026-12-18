@@ -4,16 +4,17 @@
  * search ends in a dead end: a miss offers to make a bot with that name, and a lone bot is told it is
  * the only one, so the gesture is learnt before it matters.
  */
+import { Dialog } from "@base-ui/react/dialog"
 import { PlusIcon } from "lucide-react"
-import type { CSSProperties, ReactNode } from "react"
+import { useState, type CSSProperties, type ReactNode } from "react"
 
 import { SearchField } from "@/components/search-field"
-import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { BOTS, faceState, PRESENCE_WORDS, type Bot } from "./bots"
 import { HUB_CLASS, hubStyle } from "./coin"
 import { CoinFace } from "./coin-face"
 import { FactTag } from "./fact-tag"
+import { useOverlayOpen } from "./overlay"
 import { FLAT_MOST, rosterGroups } from "./roster-groups"
 
 interface RosterProps {
@@ -39,6 +40,7 @@ interface RosterProps {
   /** Future: no host speaks for several bots yet. */
   superAgent?: boolean
   className?: string
+  onClose?: () => void
 }
 
 export function Roster({
@@ -57,34 +59,37 @@ export function Roster({
   sliding,
   superAgent,
   className,
+  onClose,
 }: RosterProps) {
   const groups = rosterGroups(bots, current.id, recent, query)
   const flat = bots.length <= FLAT_MOST
   const alone = bots.length === 1
   const noMatch = !!query.trim() && groups.length === 0
-  const closing = useClosing()
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   // Rows follow the panel out of the face 24ms apart, counted down the whole list.
   let row = 0
   return (
-    <div
-      role="dialog"
-      aria-label="Switch bots"
-      data-closing={closing || undefined}
-      className={cn(
-        "m-roster relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
-        HUB_CLASS,
-        className,
-      )}
-      style={hubStyle(current.face.hue)}
-    >
-      {!noArrow && (
-        <span
-          data-roster-notch
-          aria-hidden
-          className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-popover ring-1 ring-border [clip-path:polygon(0_0,100%_0,0_100%)]"
-        />
-      )}
-      <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <Dialog.Root open={open} modal={false} onOpenChange={onOpenChange}>
+        <Dialog.Portal container={host} keepMounted className="contents">
+          <Dialog.Popup
+            aria-label="Switch bots"
+            className={cn(
+              "m-roster relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border outline-none",
+              HUB_CLASS,
+              className,
+            )}
+            style={hubStyle(current.face.hue)}
+          >
+            {!noArrow && (
+              <span
+                data-roster-notch
+                aria-hidden
+                className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-popover ring-1 ring-border [clip-path:polygon(0_0,100%_0,0_100%)]"
+              />
+            )}
+            <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
         <div className="flex h-12 items-center justify-between gap-2 px-4 pt-1">
           <span className="truncate text-sm text-muted-foreground">
             You're with <span className="font-semibold text-foreground">{current.name}</span>
@@ -177,7 +182,10 @@ export function Roster({
             </button>
           )}
         </div>
-      </div>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   )
 }
