@@ -748,8 +748,9 @@ class BubbleService : Service() {
     }
 
     /**
-     * A take heard on the phone: every Piece's audio runs through the local model in clean mode,
-     * and the words are typed as they are. Nothing goes to a host model for tidying.
+     * A take heard on the phone: every Piece's audio runs through the local transcription model, and
+     * the joined words go straight into the cleanup model when Smart is chosen, with its reply typed
+     * exactly as it came back. Nothing goes to a host model for tidying.
      */
     private fun finishLocal(current: String) {
         if (take != current) return
