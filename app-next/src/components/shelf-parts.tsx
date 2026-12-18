@@ -282,9 +282,7 @@ export function EmptyWays({ botName }: { botName: string }) {
 export function ShelfPageHead({ onBack, children }: { onBack: () => void; children?: ReactNode }) {
   const phone = useDevice() === "phone"
   return (
-    <header
-      className={cn("m-morph flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
-    >
+    <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
       <BackButton to="Shelf" onClick={onBack} />
       <span className="flex-1" />
       {children}
@@ -379,7 +377,7 @@ export function ItemPage({
         phone ? "px-4 pb-10" : "px-7 pt-2 pb-10",
       )}
     >
-      <div className="flex flex-col gap-2">
+      <div className="m-morph flex flex-col gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
           <KindChip kind={item.kind} />
           <span className="truncate">{item.source}</span>
