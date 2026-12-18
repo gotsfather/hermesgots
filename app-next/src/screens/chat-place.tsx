@@ -35,6 +35,7 @@ import { composerTake } from "@/lib/dictation-take"
 import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
 import { readSyncServer } from "@/lib/link-host"
+import { ThinkingChip } from "@/components/thinking-chip"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
@@ -64,6 +65,8 @@ import { useOnline } from "@/lib/online"
 const MIC_HOLD_MS = 400
 /** Let go this far from the mic and the held take is dropped. */
 const SLIDE_CANCEL_PX = 80
+/** How long the box's edge keeps the reason a mic can't hear you: one line, read once. */
+const MIC_NOTE_MS = 8_000
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -420,44 +423,45 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
   }
 
-  const files = staged.length || quoted.length ? (
-    <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
-      {staged.map(({ id, file }) => (
-        <li
-          key={id}
-          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
-        >
-          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{file.name}</span>
-          <button
-            type="button"
-            aria-label={`Take ${file.name} out`}
-            onClick={() => setStaged(staged.filter((one) => one.id !== id))}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+  const files =
+    staged.length || quoted.length ? (
+      <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
+        {staged.map(({ id, file }) => (
+          <li
+            key={id}
+            className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
           >
-            <XIcon className="size-3.5" aria-hidden />
-          </button>
-        </li>
-      ))}
-      {quoted.map((one) => (
-        <li
-          key={one.id}
-          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
-        >
-          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{one.name}</span>
-          <button
-            type="button"
-            aria-label={`Take ${one.name} out`}
-            onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{file.name}</span>
+            <button
+              type="button"
+              aria-label={`Take ${file.name} out`}
+              onClick={() => setStaged(staged.filter((one) => one.id !== id))}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          </li>
+        ))}
+        {quoted.map((one) => (
+          <li
+            key={one.id}
+            className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
           >
-            <XIcon className="size-3.5" aria-hidden />
-          </button>
-        </li>
-      ))}
-    </ul>
-  ) : null
+            <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{one.name}</span>
+            <button
+              type="button"
+              aria-label={`Take ${one.name} out`}
+              onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : null
 
   const menu =
     picks && token ? (
@@ -486,6 +490,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // With Local Transcription on in Settings, the phone's own model hears the take instead, so a
   // host that can't be reached leaves the mic as local transcription allows.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
+  /**
+   * Why the mic can't hear you, said on the box's edge rather than over the thread: a toast over a
+   * chat is a sentence you have to catch, and this one is about the control under your thumb. It
+   * goes when the host says it can hear again, and on its own after a while either way.
+   */
+  const [micNote, setMicNote] = useState<string>()
   useEffect(() => {
     if (server === undefined || key === undefined) return
     let live = true
@@ -500,6 +510,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       live = false
     }
   }, [server, key])
+  // The note is a passing sentence, not a state of the screen: a host that can hear again takes it
+  // away, and so does the clock, since nothing here has to be acted on.
+  useEffect(() => {
+    if (!micNote) return
+    if (hears?.ready) return setMicNote(undefined)
+    const timer = window.setTimeout(() => setMicNote(undefined), MIC_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [micNote, hears])
   const textNow = useRef(text)
   useEffect(() => {
     textNow.current = text
@@ -539,8 +557,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
-      if (setup.problem) return void tell(setup.problem)
-      if (!canRecord()) return void tell("This device can’t record sound.")
+      if (setup.problem) return void setMicNote(setup.problem)
+      if (!canRecord()) return void setMicNote("This device can’t record sound.")
       next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords, setLocalStage)
       isLocal = true
       setLocal(true)
@@ -553,10 +571,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
       if (can) setHears(can)
       if (!can?.ready) {
-        tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+        setMicNote(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
         return
       }
-      if (!canRecord()) return void tell("This device can’t record sound.")
+      if (!canRecord()) return void setMicNote("This device can’t record sound.")
       next = new Take(connection, can.waitMs, setLevels)
     }
     take.current = next
@@ -733,10 +751,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
+  const micSay = micNote ? <EdgeNote>{micNote}</EdgeNote> : null
   const edgeWith = (steps = true) =>
-    files || note || (steps && todos) ? (
+    micSay || note || (steps && todos) ? (
       <>
-        {files}
+        {micSay}
         {note}
         {steps && todos}
       </>
@@ -805,8 +824,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           ))
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        files={files}
         edge={edgeWith(steps)}
-        tools={tools}
+        tools={tools ?? <ThinkingChip server={server} apiKey={key} />}
+        // A collapsed row is +, the words, the mic and Send: the level comes with the row that has
+        // room for it.
+        toolsWhen="spread"
         mode={mode?.value}
         menu={menu}
         marks={marks}

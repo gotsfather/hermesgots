@@ -8818,6 +8818,8 @@ http
           run_events_sse: RUNS,
           run_stop: RUNS,
           run_steer: RUNS,
+          // A run's `model_options`, which the composer's thinking level rides (ADR 0288).
+          model_options: RUNS,
         },
       })
     }

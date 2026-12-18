@@ -755,7 +755,8 @@ stands over content. Don't put words in a floating button.
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
-that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
+that stands in the row from the start — muted until there is something to send, then the bot's colour —
+becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
 holds words or not; what the mic hears lands at the caret the take started from. A coding session's
 mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
 and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
