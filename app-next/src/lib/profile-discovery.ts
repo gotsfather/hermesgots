@@ -186,8 +186,11 @@ export async function discoverProfiles(): Promise<boolean> {
       rows.find((profile) => isDefaultProfile(profile)) ??
       rows.find((profile) => profile.id === hostBotId(host)) ??
       rows[0]
+    // Ask the host root, not the representative row's `/p/<name>`: only the default profile
+    // advertises `profiles_list`, and a named row can still carry the shared default key that
+    // reaches it. A named profile's own key is refused at the root, so the pass skips that host.
     const connection: HostConnection = {
-      baseUrl: representative.baseUrl,
+      baseUrl: `${host}/v1`,
       apiKey: representative.apiKey,
     }
     const features = await pluginFeatures(connection).catch(() => undefined)

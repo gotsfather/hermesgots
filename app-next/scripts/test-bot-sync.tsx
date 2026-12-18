@@ -52,7 +52,7 @@ const json = (body: unknown, status = 200) =>
 
 function fakeHost(
   initial: Record<string, Record<string, unknown>> = {},
-  options: { features?: string[]; profiles?: unknown[] } = {},
+  options: { features?: string[]; profileFeatures?: string[]; profiles?: unknown[] } = {},
 ) {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>(
     Object.entries(initial).map(([doc, data]) => [doc, { etag: `e0-${doc}`, data }]),
@@ -68,11 +68,14 @@ function fakeHost(
       return json({ error: "Sign in first" }, 401)
     }
     if (url.endsWith("/info")) {
+      const named = /\/p\/[^/]+\/info$/.test(url)
       return json({
         name: "gots",
-        profile: "default",
-        display_name: "Hermes",
-        features: options.features ?? ["sync_host"],
+        profile: named ? "zero" : "default",
+        display_name: named ? "Zero" : "Hermes",
+        features: named
+          ? (options.profileFeatures ?? options.features ?? ["sync_host"])
+          : (options.features ?? ["sync_host"]),
       })
     }
     if (url.endsWith("/profiles")) {
@@ -746,6 +749,45 @@ test("a repair moves the row to its own address even when the host cannot answer
 
     assert.equal((await db.profiles.get(root))?.hermesProfile, undefined, "the root row moves")
     assert.equal((await db.profiles.get(zero))?.baseUrl, "https://offline.example/p/zero/v1")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a host with no default row is still listed through a named row's shared key", async () => {
+  await clearDevice()
+  useSyncServer()
+  const shared = "k-no-default"
+  const zero = hostBotId("https://nodefault.example/p/zero")
+  const root = hostBotId("https://nodefault.example")
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profileFeatures: [],
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "https://nodefault.example", api_key: shared, previous_names: [] },
+        { name: "zero", display_name: "Zero", base_url: "https://nodefault.example/p/zero", api_key: shared, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(zero, "Zero", "host-r"),
+      baseUrl: "https://nodefault.example/p/zero/v1",
+      apiKey: shared,
+      hermesProfile: "zero",
+    })
+
+    await syncNow()
+
+    const rows = await db.profiles.toArray()
+    assert.equal(rows.length, 2, "default and zero, with no duplicate zero")
+    assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
+    assert.equal((await db.profiles.get(zero))?.name, "Zero")
+    assert.equal((await db.profiles.get(root))?.name, "Hermes")
   } finally {
     globalThis.fetch = realFetch
     await clearDevice()

@@ -21,7 +21,8 @@ pass turns every profile it lists into a bot.**
   its siblings' addresses or keys. `info` advertises `profiles_list` only on the default profile.
 - **The app discovers profiles in `syncNow`, after the `bots` document merges.** It asks every
   linked host it holds a row for — the default row as representative, else the root-id row, else
-  any row — and only where `/info` advertises `profiles_list`, so an older plugin keeps working.
+  any row — asking the host root with that row's key, since only the default profile advertises
+  `profiles_list`; an older plugin without it keeps working.
   Each address is built from the host this device dialled, not the host's own `base_url`: a host in
   a container reports its container name, which no phone can reach.
 - **A row is found by identity, not by a key alone.** The current address's id comes first, then a
