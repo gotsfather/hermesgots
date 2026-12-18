@@ -1481,15 +1481,18 @@ test("a queued scroll event after content grows during a run keeps following the
         get: () => top,
         set: (to: number) => void (top = to),
       })
-      // Start at the bottom and send a message to start a streaming run.
+      // Start at the bottom, then grow the log as the new message commits so follow() writes a new
+      // scrollTop (3500).
       await act(async () => {
         main.dispatchEvent(new Event("scroll"))
       })
       await settle()
       await type("Stream something long")
+      height = 4100
       await submit()
-      // Content grows (e.g. a new streaming delta) BEFORE the browser delivers the scroll event
-      // queued by the previous follow() at scrollTop=3400.
+      assert.equal(top, 3500, "sending advances scrollTop to the new end")
+      // More content arrives before the browser delivers the scroll event queued by that follow(),
+      // so the event fires while scrollTop is still at the lastTop follow() wrote.
       height = 4200
       await act(async () => {
         main.dispatchEvent(new Event("scroll"))

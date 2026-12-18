@@ -147,8 +147,6 @@ export function ChatLog({
   const [atEnd, setAtEnd] = useState(true)
   /** Last observed scrollTop, so growth or a queued follow() scroll never reads as scrolling up. */
   const lastTop = useRef(0)
-  /** The scrollTop our own follow() last wrote, to recognise its asynchronous scroll event. */
-  const followTop = useRef<number | null>(null)
   /** How far the log's end sits below the scroller's top, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
   /**
@@ -170,38 +168,27 @@ export function ChatLog({
       return
     }
     scroller.scrollTop = max
-    const actual = scroller.scrollTop
-    followTop.current = actual
-    lastTop.current = actual
+    lastTop.current = scroller.scrollTop
   }
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
       const top = scroller.scrollTop
-      const at = scroller.scrollHeight - top - scroller.clientHeight < 16
+      const at = scroller.scrollHeight - top - scroller.clientHeight < 8
       if (at) {
-        followTop.current = null
         lastTop.current = top
         pinned.current = true
         setAtEnd(true)
-        fromBottom.current = logEnd() ?? fromBottom.current
-        return
-      }
-      // A programmatic follow() queues an asynchronous scroll event; if new content arrived before
-      // it fired (or the viewport shrank while pinned), scrollTop itself did not move away.
-      const stayed =
-        Math.abs(top - lastTop.current) < 0.5 ||
-        (followTop.current !== null && Math.abs(top - followTop.current) < 0.5)
-      if (pinned.current && stayed) {
+      } else if (pinned.current && Math.abs(top - lastTop.current) < 0.5) {
+        // A programmatic follow() queues an asynchronous scroll event; if new content arrived
+        // before it fired (or the viewport shrank while pinned), scrollTop itself did not move.
         follow(scroller)
-        fromBottom.current = logEnd() ?? fromBottom.current
-        return
+      } else {
+        lastTop.current = top
+        pinned.current = false
+        setAtEnd(false)
       }
-      followTop.current = null
-      lastTop.current = top
-      pinned.current = false
-      setAtEnd(false)
       fromBottom.current = logEnd() ?? fromBottom.current
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
