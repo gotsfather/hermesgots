@@ -827,6 +827,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         files={files}
         edge={edgeWith(steps)}
         tools={tools ?? <ThinkingChip server={server} apiKey={key} />}
+        // A collapsed row is +, the words, the mic and Send: the level comes with the row that has
+        // room for it.
+        toolsWhen="spread"
         mode={mode?.value}
         menu={menu}
         marks={marks}

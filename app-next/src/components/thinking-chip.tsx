@@ -123,7 +123,7 @@ export function ThinkingButton({
       aria-expanded={open}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-xs font-medium whitespace-nowrap",
+        "inline-flex h-11 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap",
         open ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
       )}
     >

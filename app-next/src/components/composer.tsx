@@ -6,6 +6,7 @@
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -59,6 +60,12 @@ interface ComposerProps {
   files?: ReactNode
   /** What sits inside the box beside +, such as a coding session's mode. */
   tools?: ReactNode
+  /**
+   * When the tools are drawn: with the box, or only once its words have a line of their own. The
+   * level chip is the second kind: a collapsed row is +, the words, the mic and Send, and the chip
+   * arrives with the row that has room for it.
+   */
+  toolsWhen?: "always" | "spread"
   /** A coding session's mode: drawn as a badge on + and spoken in its label. */
   mode?: SessionMode
   /**
@@ -101,6 +108,7 @@ export function PromptForm({
   fieldRef,
   marks,
   active,
+  onSpread,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -134,6 +142,8 @@ export function PromptForm({
    * nothing in it.
    */
   active?: boolean
+  /** Told when the words take their own line, so a caller draws only there what only fits there. */
+  onSpread?: (spread: boolean) => void
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -246,6 +256,12 @@ export function PromptForm({
     }
     return () => watch.disconnect()
   }, [multiline])
+  const wasSpread = useRef(false)
+  useEffect(() => {
+    if (wasSpread.current === stacked) return
+    wasSpread.current = stacked
+    onSpread?.(stacked)
+  }, [stacked, onSpread])
   const pieces = splitMarks(value, marks)
   const marked = pieces.some((one) => one.mark)
   if (multiline)
@@ -477,6 +493,7 @@ export function Composer({
   edge,
   files,
   tools,
+  toolsWhen = "always",
   mode,
   menu,
   marks,
@@ -487,6 +504,8 @@ export function Composer({
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
   /** Whether something in the box holds the focus: what makes it two rows. */
   const [inUse, setInUse] = useState(false)
+  /** Whether the words have taken their own line: the row the tools wait for. */
+  const [spread, setSpread] = useState(false)
   const micButton = (
     <button
       type="button"
@@ -554,6 +573,7 @@ export function Composer({
             multiline
             fieldRef={fieldRef}
             active={inUse}
+            onSpread={setSpread}
             className="flex min-h-[52px] items-end gap-1 py-1 pr-1.5 pl-1"
             value={value}
             onChange={onChange}
@@ -580,7 +600,13 @@ export function Composer({
                   <PlusIcon className="size-5" />
                   {mode && <ModeBadge mode={mode} />}
                 </button>
-                {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
+                {tools && (toolsWhen === "always" || spread) && (
+                  // Pulled in against +: the button is 44px with its glyph in the middle, so the
+                  // pill's own inset is most of the space a reader reads as a gap.
+                  <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+                    <Presence>{tools}</Presence>
+                  </span>
+                )}
               </>
             }
             after={(typed) => (

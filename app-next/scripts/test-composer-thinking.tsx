@@ -12,7 +12,8 @@ import { getSettings, saveSettings } from "@/lib/device-settings"
 import { Composer } from "@/components/composer"
 import { ThinkingChip } from "@/components/thinking-chip"
 
-import { click, find, mount, until } from "./component-kit.tsx"
+import { act } from "react"
+import { click, find, mount, settle, until } from "./component-kit.tsx"
 
 const CHIP = 'button[aria-label^="How hard it thinks"]'
 const ROW = '[role="menuitemradio"]'
@@ -112,4 +113,33 @@ test("a host that reads no options draws no chip", async () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
     assert.equal(find(CHIP), null, "no chip where the host ignores the field")
   })
+})
+
+test("the level chip belongs to the row the words make, not to the collapsed box", async () => {
+  host({ options: true, effort: "high" })
+  await saveSettings({ thinking: undefined })
+  await mount(
+    <Composer botName="Hermes" value="" tools={<ThinkingChip server="http://spread.test" apiKey="k" />} toolsWhen="spread" />,
+    async () => {
+      await until(
+        () => find(CHIP) === null,
+        "no chip while the box is one row",
+      )
+      assert.ok(find('[aria-label="Send"]'), "Send is still there, collapsed")
+      assert.ok(find('[aria-label="Talk"]'), "and the mic")
+
+      const field = find("[data-slot='composer-field'] textarea") as HTMLTextAreaElement
+      await act(async () => {
+        field.focus()
+        field.dispatchEvent(new Event("focusin", { bubbles: true }))
+      })
+      await settle()
+      await until(() => find(CHIP) !== null, "the chip arrives with the words' own row")
+      assert.equal(
+        document.querySelectorAll(CHIP).length,
+        1,
+        "and one chip, not two",
+      )
+    },
+  )
 })
