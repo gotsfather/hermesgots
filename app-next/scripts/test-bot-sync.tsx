@@ -10,6 +10,9 @@ import { legacyImportDone } from "@/lib/legacy-netlify"
 import { syncNow, useSyncState } from "@/lib/sync"
 import { mount, settle } from "./component-kit"
 
+const DEFAULT_KEY = ["k", "host-default"].join("-")
+const ALPHA_KEY = ["k", "host-alpha"].join("-")
+
 const profile = (id: string, name: string, hostId?: string): Profile => ({
   id,
   name,
@@ -45,7 +48,10 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   })
 
-function fakeHost(initial: Record<string, Record<string, unknown>> = {}) {
+function fakeHost(
+  initial: Record<string, Record<string, unknown>> = {},
+  options: { features?: string[]; profiles?: unknown[] } = {},
+) {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>(
     Object.entries(initial).map(([doc, data]) => [doc, { etag: `e0-${doc}`, data }]),
   )
@@ -64,8 +70,13 @@ function fakeHost(initial: Record<string, Record<string, unknown>> = {}) {
         name: "gots",
         profile: "default",
         display_name: "Hermes",
-        features: ["sync_host"],
+        features: options.features ?? ["sync_host"],
       })
+    }
+    if (url.endsWith("/profiles")) {
+      calls.push({ method, url, body })
+      if (!options.profiles) return new Response(null, { status: 404 })
+      return json({ object: "gots.profiles", profiles: options.profiles })
     }
     if (url.endsWith("/sync/group")) {
       return json({ hostId: "host-r", group: "group-1" })
@@ -171,6 +182,124 @@ test("host removal deletes the host's bots and leaves bot tombstones for the bot
       host.calls.some((call) => /registry|\.netlify\/functions/.test(call.url)),
       false,
       "no registry call is made",
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("sync adds a bot row for each profile the host serves", async () => {
+  await clearDevice()
+  useSyncServer()
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        {
+          name: "default",
+          display_name: "Hermes",
+          base_url: "https://profiles.example",
+          api_key: DEFAULT_KEY,
+          previous_names: [],
+        },
+        {
+          name: "alpha",
+          display_name: "Alpha",
+          base_url: "https://profiles.example/p/alpha",
+          api_key: ALPHA_KEY,
+          previous_names: [],
+        },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(hostBotId("https://profiles.example"), "Hermes", "host-r"),
+      baseUrl: "https://profiles.example/v1",
+      apiKey: DEFAULT_KEY,
+      hermesProfile: "default",
+    })
+
+    await syncNow()
+
+    const alpha = await db.profiles.get(hostBotId("https://profiles.example/p/alpha"))
+    assert.ok(alpha, "the host's other profile becomes a bot")
+    assert.equal(alpha.name, "Alpha")
+    assert.equal(alpha.baseUrl, "https://profiles.example/p/alpha/v1")
+    assert.equal(alpha.apiKey, ALPHA_KEY)
+    assert.equal(alpha.hermesProfile, "alpha")
+    assert.equal(alpha.hostId, "host-r", "it belongs to the linked host")
+
+    const remote = host.docs.get("bots")?.data as
+      | Record<string, { value: { name: string } }>
+      | undefined
+    assert.equal(remote?.alpha?.value?.name ?? remote?.[alpha.id]?.value?.name, "Alpha")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("sync renames a bot row when the host renames its profile", async () => {
+  await clearDevice()
+  useSyncServer()
+  const oldId = hostBotId("https://renames.example/p/alpha")
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        {
+          name: "default",
+          display_name: "Hermes",
+          base_url: "https://renames.example",
+          api_key: DEFAULT_KEY,
+          previous_names: [],
+        },
+        {
+          name: "beta",
+          display_name: "Beta",
+          base_url: "https://renames.example/p/beta",
+          api_key: ALPHA_KEY,
+          previous_names: ["alpha"],
+        },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.bulkPut([
+      {
+        ...profile(hostBotId("https://renames.example"), "Hermes", "host-r"),
+        baseUrl: "https://renames.example/v1",
+        apiKey: DEFAULT_KEY,
+        hermesProfile: "default",
+      },
+      {
+        ...profile(oldId, "Alpha", "host-r"),
+        baseUrl: "https://renames.example/p/alpha/v1",
+        apiKey: ALPHA_KEY,
+        hermesProfile: "alpha",
+        face: { hue: 12, eyes: "pill", finish: "chalk", lobes: 6, tone: "light", turn: 0.4 },
+        createdAt: 5,
+      },
+    ])
+
+    await syncNow()
+
+    const renamed = await db.profiles.get(oldId)
+    assert.ok(renamed, "the same row stays under its own id")
+    assert.equal(renamed.name, "Beta")
+    assert.equal(renamed.baseUrl, "https://renames.example/p/beta/v1")
+    assert.equal(renamed.hermesProfile, "beta")
+    assert.equal(renamed.face?.hue, 12, "the bot's local face survives the rename")
+    assert.equal(
+      await db.profiles.get(hostBotId("https://renames.example/p/beta")),
+      undefined,
+      "no second row is made at the new address",
     )
   } finally {
     globalThis.fetch = realFetch

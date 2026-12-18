@@ -67,6 +67,17 @@ is not `default` (`not_default_profile`) or that does not advertise `sync_host`
   `db.profiles` and starts `syncNow()`. On a new device, linking the sync server pulls the `bots`
   document and restores every linked host from its rows.
 
+**The sync pass lists every profile the host serves.** After the `bots` document merges,
+`syncNow` (`app-next/src/lib/sync.ts`) runs `discoverProfiles`
+(`app-next/src/lib/profile-discovery.ts`). For each linked host whose default-profile row it holds,
+it asks `GET /api/plugins/gots/profiles` where the host advertises `profiles_list`. The plugin
+answers every profile with its name, display name, address, key and previous names. The app adds a
+bot row for each profile the device lacks (unless it holds a `bot:<id>` tombstone) and updates a
+row it already has. A profile renamed on the host outside the app keeps its row id: the app matches
+it by the host and the key first, then by the current address's id, then by a previous name's
+address id, so its chats, face and settings stay with it. When discovery wrote anything, `syncNow`
+sends the `bots` document once more so every device receives the added or renamed bots.
+
 **A new bot is made on a linked host, not linked by hand.** New bot
 (`app-next/src/screens/new-bot-sheet.tsx`) picks a linked host and creates a profile through the
 plugin's `POST /api/plugins/gots/profiles` where the host advertises `profiles_create`. The plugin
