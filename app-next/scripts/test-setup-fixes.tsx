@@ -70,11 +70,14 @@ test("an open sheet makes the screen behind it inert and gives focus back when i
     await act(async () => opener.focus())
     await click(opener)
     assert.equal(find('[role="dialog"]')?.getAttribute("aria-modal"), "true")
-    assert.ok(find("#behind")?.hasAttribute("inert"), "the field behind is inert")
+    assert.ok(
+      find("#behind")?.closest("[data-base-ui-inert]"),
+      "the field behind is inert",
+    )
     assert.equal(document.activeElement?.id, "close")
     await click(find("#close"))
     await settle()
-    assert.equal(find("#behind")?.hasAttribute("inert"), false)
+    assert.equal(find("#behind")?.closest("[data-base-ui-inert]"), null)
     assert.equal(document.activeElement?.id, "opener")
   })
 })

@@ -769,7 +769,8 @@
 [data-closing] .m-sheet {
   animation: m-sink var(--leave) var(--ease-glide) both;
 }
-[data-closing] .m-card {
+[data-closing] .m-card,
+[data-closing].m-card {
   animation: m-unpop var(--leave) var(--ease-glide) both;
 }
 [data-closing] .m-drawer {
@@ -970,6 +971,7 @@
   [data-closing] .m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
+  [data-closing].m-card,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,
   [data-closing].m-panel,

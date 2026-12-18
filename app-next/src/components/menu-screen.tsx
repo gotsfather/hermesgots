@@ -18,6 +18,8 @@ import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY, type SideGroup } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
 import { sidebarOnly, type Place } from "./places"
+import { PhoneMenuDrawer } from "./phone-drawer"
+import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
@@ -134,18 +136,9 @@ function PhoneMenu({ start }: { start: MenuStart }) {
       onMenu={() => setOpen(true)}
       dock={<Composer botName={hermes.name} value="" />}
       over={
-        open && (
-          <div className="absolute inset-0 z-30">
-            <button
-              type="button"
-              aria-label="Close the menu"
-              onClick={() => setOpen(false)}
-              className="m-scrim absolute inset-0 bg-black/32"
-            />
-            <aside
-              aria-label="Menu"
-              className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
-            >
+        <Presence>
+          {open && (
+            <PhoneMenuDrawer onClose={() => setOpen(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
                 <BotCard bot={hermes} others={1} superAgent={superAgent} />
                 <SearchAnywhere bot={hermes} phone />
@@ -154,9 +147,9 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                 <ThreadGroups groups={view === "all" ? PHONE_ALL : TODAY} superAgent={superAgent} />
               </div>
               <SidebarFoot />
-            </aside>
-          </div>
-        )
+            </PhoneMenuDrawer>
+          )}
+        </Presence>
       }
     >
       <ChatLog items={chatSeed("talk", hermes.name).items} botName={hermes.name} />

@@ -62,22 +62,34 @@ test("on a desktop the … menu drops from its button, and leaves on Escape or a
   const picked: string[] = []
   await mount(<Board device="desktop" picked={picked} />, async () => {
     assert.equal(find('[role="dialog"]'), null, "no sheet on a desktop")
-    assert.ok(menu()?.classList.contains("fixed"), "a menu that stands by its button")
+    const positioner = menu()?.parentElement
+    assert.match(
+      positioner?.getAttribute("style") ?? "",
+      /position: fixed/,
+      "a menu that stands by its button",
+    )
+    assert.equal(positioner?.getAttribute("data-side"), "bottom", "it drops below its button")
+    assert.equal(positioner?.getAttribute("data-align"), "end", "aligned with its right edge")
     assert.ok(!(menu()?.textContent ?? "").includes("The thing"), "the page names the thing")
-    assert.equal(document.activeElement, items()[0], "focus starts on the first row")
+    assert.equal(document.activeElement, menu(), "focus starts in the menu")
     assert.equal(
       find('[aria-label="Thing options"]')?.getAttribute("aria-expanded"),
       "true",
       "its button says the menu is open",
     )
+    const highlighted = () => items().find((item) => item.hasAttribute("data-highlighted"))
     await act(async () => {
       menu()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
     })
-    assert.equal(document.activeElement, items()[1], "down moves to the next row")
+    assert.equal(highlighted(), items()[0], "down reaches the first row")
     await act(async () => {
       menu()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
     })
-    assert.equal(document.activeElement, items()[0], "and wraps round")
+    assert.equal(highlighted(), items()[1], "down moves to the next row")
+    await act(async () => {
+      menu()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    })
+    assert.equal(highlighted(), items()[0], "and wraps round")
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })

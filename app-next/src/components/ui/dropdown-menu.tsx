@@ -31,14 +31,15 @@ function DropdownMenuContent({
   side = "bottom",
   sideOffset = 4,
   className,
+  portalProps,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
-  >) {
+  > & { portalProps?: MenuPrimitive.Portal.Props }) {
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal {...portalProps}>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}

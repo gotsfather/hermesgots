@@ -2402,7 +2402,7 @@ test("Roster opens beside the sidebar without a notch", async () => {
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens from the card")
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "no notch points at nothing")
-        await click(find('button[aria-label="Close"]'))
+        await click(find('main'))
         assert.ok(
           find('[role="dialog"][aria-label="Switch bots"]'),
           "Roster stays while it leaves",
