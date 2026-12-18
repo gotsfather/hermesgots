@@ -24,7 +24,7 @@ import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
-import { Markdown } from "./markdown"
+import { Markdown, ReplyEnd } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
 import { Orb, type OrbLook } from "./ui/thinking-orbs"
@@ -226,18 +226,7 @@ export function BotText({
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
       )}
-      {endsInMedia && end && (
-        <span
-          data-slot="reply-end"
-          aria-hidden
-          className={cn(
-            "inline-block self-start",
-            end === "caret" && "h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse",
-            end === "stopped" &&
-              "text-base leading-relaxed text-muted-foreground after:content-['…']",
-          )}
-        />
-      )}
+      {endsInMedia && end && <ReplyEnd end={end} />}
     </div>
   )
 }

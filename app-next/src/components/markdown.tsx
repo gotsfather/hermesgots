@@ -3,6 +3,8 @@ import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
 import { CodeBlock } from "@/components/code-block"
+import { Diagram } from "@/components/diagram"
+import { mermaidParts } from "@/lib/mermaid-fences"
 import { cn } from "@/lib/utils"
 
 /**
@@ -122,6 +124,25 @@ const COMPONENTS: Record<MarkdownTone, Components> = { page: PARTS, bubble: BUBB
 /** Ends the reply's last part with a mark of its own, inline after its last words. */
 const END = "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-block"
 
+/**
+ * The caret a reply still being written ends on, or the ellipsis one that stopped ends on. A reply
+ * whose last part is a picture rather than words — a file, a diagram — carries it as its own element,
+ * since there is no word to hang it on.
+ */
+export function ReplyEnd({ end }: { end: "caret" | "stopped" }) {
+  return (
+    <span
+      data-slot="reply-end"
+      aria-hidden
+      className={cn(
+        "inline-block self-start",
+        end === "caret" && "h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse",
+        end === "stopped" && "text-base leading-relaxed text-muted-foreground after:content-['…']",
+      )}
+    />
+  )
+}
+
 export function Markdown({
   text,
   end,
@@ -134,22 +155,39 @@ export function Markdown({
   tone?: MarkdownTone
   className?: string
 }) {
+  // A closed ```mermaid fence is drawn where it stood, so the renderer is handed the stretches
+  // between them and a picture for each fence (ADR 0146).
+  const parts = mermaidParts(text)
+  const endsInDiagram = parts.at(-1)?.kind === "mermaid"
   return (
     <div
       data-slot="markdown"
       data-tone={tone}
       className={cn(
         "flex flex-col gap-3 break-words",
-        end && END,
+        end && !endsInDiagram && END,
         end === "caret" &&
+          !endsInDiagram &&
           "[&>:last-child]:after:h-4 [&>:last-child]:after:w-0.5 [&>:last-child]:after:translate-y-0.5 [&>:last-child]:after:bg-foreground [&>:last-child]:after:content-[''] motion-safe:[&>:last-child]:after:animate-pulse",
-        end === "stopped" && "[&>:last-child]:after:content-['…']",
+        end === "stopped" && !endsInDiagram && "[&>:last-child]:after:content-['…']",
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={PLUGINS[tone]} components={COMPONENTS[tone]} skipHtml>
-        {text}
-      </ReactMarkdown>
+      {parts.map((part) =>
+        part.kind === "mermaid" ? (
+          <Diagram key={`mermaid:${part.at}`} source={part.source} />
+        ) : (
+          <ReactMarkdown
+            key={`text:${part.at}`}
+            remarkPlugins={PLUGINS[tone]}
+            components={COMPONENTS[tone]}
+            skipHtml
+          >
+            {part.text}
+          </ReactMarkdown>
+        ),
+      )}
+      {endsInDiagram && end ? <ReplyEnd end={end} /> : null}
     </div>
   )
 }

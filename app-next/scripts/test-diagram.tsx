@@ -1,0 +1,126 @@
+/**
+ * A closed ```mermaid fence draws its diagram where the fence stood, in the code block's own frame:
+ * the label, the Copy code control and the source it holds while the drawing is on its way. A fence
+ * mermaid cannot draw here settles on its source and one quiet line, and the four shapes that are
+ * code — an indented one, a list item's, one inside another fence, one whose closer has yet to
+ * arrive — stay code.
+ *
+ * jsdom has no layout and mermaid measures a diagram with `getBBox`, so this tier pins the frame, the
+ * source that stands in the drawing's place and the failure it settles on; the drawing itself is the
+ * browser's, and the captures show it.
+ */
+import assert from "node:assert/strict"
+import test, { afterEach } from "node:test"
+
+import { BotText } from "@/components/chat-parts"
+import { Markdown } from "@/components/markdown"
+import { absent, click, find, mount, until } from "./component-kit"
+
+const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+
+afterEach(() => {
+  if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
+  else delete (navigator as { clipboard?: unknown }).clipboard
+})
+
+function clipboardCapture() {
+  const written: string[] = []
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
+    },
+  })
+  return written
+}
+
+const SOURCE = ["graph TD", "  A --> B"].join("\n")
+const REPLY = ["Here it is:", "", "```mermaid", SOURCE, "```", "", "And after."].join("\n")
+
+const frame = () => find('[data-slot="diagram"]')
+const line = () => find('[data-slot="diagram-line"]')
+const codeBlocks = () => document.querySelectorAll('[data-slot="code-block"]')
+
+test("a closed fence draws its frame where the fence stood", async () => {
+  await mount(<BotText text={REPLY} />, async () => {
+    const drawn = frame()
+    if (!drawn) throw new Error("the fence drew no frame")
+    assert.equal(drawn.querySelector("span")?.textContent, "mermaid", "labelled by what it holds")
+    assert.equal(codeBlocks().length, 0, "and not as a block of code")
+    const words = find('[data-slot="markdown"]')?.textContent ?? ""
+    assert.ok(words.includes("Here it is:"), "the words above it still draw")
+    assert.ok(words.includes("And after."), "and the words below it")
+    assert.ok(!words.includes("```"), `and not the fence that held it (${words})`)
+  })
+})
+
+test("the source waits in the frame, at the measure a code block reads it at", async () => {
+  await mount(<BotText text={REPLY} />, async () => {
+    const pre = frame()?.querySelector("pre")
+    if (!pre) throw new Error("the frame holds no source")
+    assert.equal(pre.textContent, SOURCE, "holding the source, whole, so its arrival moves nothing")
+    assert.ok(pre.className.includes("font-code"), `in the code face (${pre.className})`)
+    assert.ok(pre.className.includes("text-[13px]"), "and at the code block's measure")
+  })
+})
+
+test("a fence mermaid cannot draw settles on its source and one quiet line", async () => {
+  await mount(<BotText text={REPLY} />, async () => {
+    await until(() => line() !== null, "the fence to settle on its source")
+    const drawn = frame()
+    assert.equal(drawn?.querySelector("pre")?.textContent, SOURCE, "the source is what is drawn")
+    assert.ok(drawn?.querySelector('[aria-label="Copy code"]'), "with the control it always had")
+    const said = line()?.textContent ?? ""
+    assert.ok(said.length > 0 && said.length < 80, `one quiet line (${said})`)
+    assert.ok(
+      !/\bat \S+:\d+:\d+|(?:Type|Reference|Syntax|Range)Error|undefined|\[object/.test(said),
+      `and never a stack trace (${said})`,
+    )
+  })
+})
+
+test("the frame's copy control copies the fence's source and nothing else", async () => {
+  const written = clipboardCapture()
+  await mount(<BotText text={REPLY} />, async () => {
+    await click(frame()?.querySelector('[aria-label="Copy code"]') ?? null)
+    assert.deepEqual(written, [SOURCE], "the source alone, with no fences around it")
+  })
+})
+
+const STAYS_CODE = [
+  { what: "an info string that is not exactly mermaid", text: "```mermaid extra\ngraph TD\n```" },
+  { what: "an indented fence", text: "  ```mermaid\n  graph TD\n  ```" },
+  { what: "a fence set inside a list item", text: "- Steps:\n  ```mermaid\n  graph TD\n  ```" },
+  { what: "a fence whose closer has yet to arrive", text: "```mermaid\ngraph TD" },
+  { what: "a fence inside another fence", text: "````sh\n```mermaid\ngraph TD\n```\n````" },
+]
+
+for (const one of STAYS_CODE)
+  test(`${one.what} draws a block of code, not a frame`, async () => {
+    await mount(<BotText text={one.text} />, async () => {
+      assert.equal(codeBlocks().length, 1, "the fence drew as code")
+      absent('[data-slot="diagram"]', "and no diagram frame")
+      absent('[data-slot="diagram-line"]', "and nothing said about a drawing")
+    })
+  })
+
+test("a diagram at the end of a reply still being written keeps its caret", async () => {
+  await mount(<Markdown text={"```mermaid\ngraph TD\n```"} end="caret" />, async () => {
+    assert.ok(frame(), "the diagram is drawn")
+    assert.ok(find('[data-slot="reply-end"]'), "and the caret has somewhere of its own to stand")
+  })
+})
+
+test("a reply that stops on a diagram ends on its ellipsis", async () => {
+  await mount(<Markdown text={"```mermaid\ngraph TD\n```"} end="stopped" />, async () => {
+    assert.ok(find('[data-slot="reply-end"]'), "the end mark stands after the picture")
+  })
+})
+
+test("your own message draws a diagram too", async () => {
+  await mount(<BotText text={REPLY} />, async () => {
+    assert.ok(frame(), "one renderer, so a bubble and a reply carry a diagram alike")
+  })
+})
