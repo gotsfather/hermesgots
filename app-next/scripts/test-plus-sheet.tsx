@@ -9,7 +9,7 @@ import { act, useRef, useState } from "react"
 import { PlusSheet } from "@/components/sheets"
 import { DeviceProvider, type Device } from "@/components/responsive"
 import type { ModeControl, SessionMode } from "@/lib/session-work"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 function Board({
   device,
@@ -314,6 +314,21 @@ test("an open sheet exposes Base UI's open state and closes on Escape", async ()
     await settle()
     assert.equal(dialog(), null, "Escape closes the sheet")
   })
+})
+
+test("an open sheet takes a history entry so the browser's back closes it, not the page", async () => {
+  window.history.replaceState(null, "")
+  await mount(<Board device="phone" />, async () => {
+    const marker = () => (window.history.state as Record<string, unknown> | null)?.gotsOverlay
+    assert.ok(marker(), "the open sheet takes a history entry")
+    await act(async () => {
+      window.history.back()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await until(() => !dialog(), "browser back closes the sheet")
+    assert.equal(marker(), undefined, "and steps off its own entry")
+  })
+  window.history.replaceState(null, "")
 })
 
 for (const device of ["tablet", "desktop"] as const)
