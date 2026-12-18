@@ -12,6 +12,7 @@ import { equal } from "@/lib/equal"
 import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { hasFeature, pluginCall } from "@/lib/plugin-info"
+import { syncReads } from "@/lib/read-sync"
 import { seats } from "@/lib/rooms"
 
 /** The fields a chat's record carries: today's app's list, so neither app drops the other's. */
@@ -253,6 +254,10 @@ export async function syncChats(ids?: string[]) {
     const known = running.get(bot.id)
     if (known) return known
     const pass = mergeBot(bot)
+      .then(async (merged) => {
+        if (merged) await syncReads(bot)
+        return merged
+      })
       .catch(() => false)
       .finally(() => running.delete(bot.id))
     running.set(bot.id, pass)

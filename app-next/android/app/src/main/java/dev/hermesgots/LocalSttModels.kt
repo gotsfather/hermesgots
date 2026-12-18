@@ -8,9 +8,12 @@ package dev.hermesgots
  */
 object LocalSttModels {
     const val REPO = "litert-community/fluid-speech-pro"
-    const val SMART_REPO = "litert-community/Qwen3.5-0.8B"
+    const val SMART_REPO = "Coot-AI/coot-scribe-0.8b"
     const val REVISION = "main"
     const val SMART_ID = "smart"
+    const val CLEANUP_CONTEXT_SIZE = 4096
+    const val CLEANUP_MIN_TOKENS = 64
+    const val CLEANUP_MAX_TOKENS = 2048
 
     data class SttFile(
         val name: String,
@@ -59,11 +62,11 @@ object LocalSttModels {
         "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
     )
 
-    /** Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+    /** Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF. */
     private val SMART_FILE = SttFile(
-        "Qwen3.5-0.8B_mixed48_h1024.litertlm",
-        486_539_264L,
-        "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+        "coot-scribe-0.8b-Q4_K_M.gguf",
+        534_701_696L,
+        "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
         SMART_REPO,
     )
 
@@ -111,6 +114,18 @@ object LocalSttModels {
     /** What tidies a local take's words: Smart only while its flag is on, chosen and downloaded. */
     fun cleanupMode(smartCleanup: Boolean, chosen: String, ready: Boolean): String =
         if (smartCleanup && chosen == "smart" && ready) "smart" else "normal"
+
+    /** The output budget a take of `words` asks the cleanup model for, bounded for the context. */
+    fun cleanupTokens(words: String): Int =
+        (words.trim().split(Regex("\\s+")).size * 2 + 64)
+            .coerceIn(CLEANUP_MIN_TOKENS, CLEANUP_MAX_TOKENS)
+
+    /** Files left in a model's folder by an older download that this catalogue no longer names. */
+    fun staleModelFiles(model: SttModel, present: Collection<String>): List<String> {
+        val kept = model.files.map { it.name }.toSet()
+        val parts = model.files.map { "${it.name}.part" }.toSet()
+        return present.filter { it !in kept && it !in parts }
+    }
 
     fun totalBytes(model: SttModel): Long = model.files.sumOf { it.bytes }
 

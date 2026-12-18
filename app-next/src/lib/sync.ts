@@ -79,21 +79,26 @@ const bots: BotStore = {
   },
 }
 
-let running: Promise<void> | undefined
+let running: Promise<boolean> | undefined
 let again = false
 
-/** One sync pass at a time; a call during a pass runs once more. No server syncs nothing. */
-export function syncNow(): Promise<void> {
+/**
+ * One sync pass at a time; a call during a pass runs once more. No server syncs nothing. Answers
+ * whether every pass it ran finished without a refused or unreachable document, so a caller that
+ * must not act on stale local data (a host link) can tell a failed pull from an empty one.
+ */
+export function syncNow(): Promise<boolean> {
   if (running) {
     again = true
     return running
   }
   if (!readSyncServer()) {
     setState({ error: undefined })
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   setState({ syncing: true })
   running = (async () => {
+    let ok = true
     do {
       again = false
       const server = readSyncServer()
@@ -108,10 +113,13 @@ export function syncNow(): Promise<void> {
         // added or renamed on the host reaches the other devices in this pass.
         if (await discoverProfiles().catch(() => false)) await syncDocuments(host, documents)
         setState({ error: undefined })
+        ok = true
       } catch (error) {
+        ok = false
         setState({ error: error instanceof Error ? error.message : "Sync failed" })
       }
     } while (again)
+    return ok
   })().finally(() => {
     running = undefined
     setState({ syncing: false })

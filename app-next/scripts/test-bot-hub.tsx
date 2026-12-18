@@ -9,6 +9,7 @@ import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigate, useNavigationType } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
@@ -598,6 +599,45 @@ test("the phone gear opens Settings as a screen of its own", async () => {
   )
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("system back from Developer returns to the Settings list", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await saveSettings({ developer: true })
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <StepBack />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('button[aria-label="Menu"]'))
+        await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+        await until(() => find("h1")?.textContent === "Settings", "the Settings list")
+        const developer = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Developer"),
+        )
+        await click(developer ?? null)
+        await until(() => find("h1")?.textContent === "Developer", "the Developer page")
+        await click(find("[data-step-back]"))
+        await settle()
+        assert.equal(
+          find("h1")?.textContent,
+          "Settings",
+          "system back returns to the Settings list",
+        )
+        await click(find("[data-step-back]"))
+        await settle()
+        assert.ok(find('textarea[aria-label="Message Hermes"]'), "the next back returns to Chat")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+    await db.settings.clear()
+  }
 })
 
 test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {

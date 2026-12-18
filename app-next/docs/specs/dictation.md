@@ -75,28 +75,25 @@ unlike its line here fails the tests.
   Model row reads “Not selected” until a downloaded model is chosen, and only a downloaded (ready)
   model can be chosen on the sheet — a missing or downloading row takes no press. Normal is the
   default cleanup; Smart can be chosen only once its model is downloaded, and deleting Smart
-  returns the choice to Normal. The Smart model is Qwen3.5-0.8B packed for LiteRT-LM (0.5 GB, the
-  base of FluidVoice's Fluid-1 Pico), a separate cleanup step from the transcription model. The
-  Smart Cleanup switch lives under Developer settings' Dictation group, off by default
-  (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it on returns
-  every surface as it was. Downloads continue in the background with an ongoing notification
-  showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
-  1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
+  returns the choice to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
+  `Coot-AI/coot-scribe-0.8b`), run on the phone through llama.cpp and a separate cleanup step from
+  the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
+  off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
+  on returns every surface as it was. Downloads continue in the background with an ongoing
+  notification showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro
+  (Full, 1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
   20 s encoder and mel files are downloaded for each set; audio over 20 s is cut into consecutive
   20 s windows and the texts joined. In the composer a local take also ends a piece at a short
   pause, so each heard phrase streams into the Dune panel while the reader is still talking.
-  Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
-  words); Smart runs the local cleanup model over the finished words from
-  `res/raw/smart_cleanup_prompt.txt`, greedy and thinking off, including spoken formatting directives
-  (punctuation names, new line, bullet point, quantities and named emojis). The same Smart step runs
-  on the composer's local takes and on the Bubble's, once over the joined words. A spoken list keeps
-  one `- ` item per line, and the reply filter keeps those line breaks while counting words without
-  the list markers. `SmartText.prepare` expands spoken directives, self-corrections and number words
-  before the model runs, and `SmartText.settle` restores list shapes, request prefixes and safe
-  fallbacks after it. Both accept the transcription model's punctuation and capitals, so “No, wait”
-  and “Milk, eggs, bread.” still correct and list. It falls back to the words as heard when the reply
-  fails or falls outside the take's bounds. Before release, `python3 -m bench.smart_cleanup` runs the
-  same prompt, layer and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`.
+  Normal types Fluid Speech Pro's words as heard. Smart sends the finished words straight into the
+  cleanup model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the
+  model card's `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off; the
+  model's reply is returned exactly as it came back, with no static cleanup layer before or after
+  it. The same Smart step runs on the composer's local takes and on the Bubble's, once over the
+  joined words. It falls back to the words as heard when the model is missing, fails or answers
+  nothing; the bundled llama.cpp runtime ships for arm64-v8a, so another ABI takes that fallback.
+  Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
+  fixtures and `--eval` suite in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

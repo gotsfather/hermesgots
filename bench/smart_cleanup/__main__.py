@@ -1,11 +1,12 @@
-"""Run the Smart cleanup prompt against the phone's local model and check each fixture.
+"""Run the Smart cleanup prompt against the phone's Coot Scribe model and check each fixture.
 
     python3 -m bench.smart_cleanup --self-check
-    python3 -m bench.smart_cleanup --model ~/.cache/gots-smart-cleanup/Qwen3.5-0.8B_mixed48_h1024.litertlm
+    python3 -m bench.smart_cleanup --model ~/.cache/gots-smart-cleanup/coot-scribe-0.8b-Q4_K_M.gguf
     python3 -m bench.smart_cleanup --prompt candidate.txt
 
 The prompt is the app's raw resource unless --prompt names another file. Without the runtime or the
-model file the run is skipped rather than reported as a pass.
+model file the run is skipped rather than reported as a pass. The reply is checked exactly as the
+model returned it: no deterministic cleanup layer runs before or after it.
 """
 
 from __future__ import annotations
@@ -13,13 +14,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
 from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
-from .pipeline import prepare, settle
 
 BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 CHECK_NAMES = {
@@ -39,15 +40,14 @@ def parser() -> argparse.ArgumentParser:
     command = argparse.ArgumentParser(
         prog="python3 -m bench.smart_cleanup",
         description=(
-            "Run the Gots Smart cleanup prompt over the dictation fixtures with the local LiteRT-LM "
-            "model, print each reply and fail when its checks do not hold."
+            "Run the Gots Smart cleanup prompt over the dictation fixtures with Coot Scribe 0.8B, "
+            "print each reply and fail when its checks do not hold."
         ),
     )
     command.add_argument("--prompt", type=Path, default=PROMPT, help="the system prompt to test")
     command.add_argument(
-        "--model", type=Path, default=DEFAULT_MODEL, help="the Qwen3.5-0.8B LiteRT-LM model file"
+        "--model", type=Path, default=DEFAULT_MODEL, help="the Coot Scribe 0.8B Q4_K_M GGUF file"
     )
-    command.add_argument("--cache-dir", type=Path, help="LiteRT-LM's compile cache directory")
     command.add_argument(
         "--fixture",
         action="append",
@@ -60,17 +60,12 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="USE",
-        help="run only this use case, such as lists or safety (repeatable)",
+        help="run only this use case, such as corrections or safety (repeatable)",
     )
     command.add_argument(
         "--eval",
         action="store_true",
         help="run the wider use-case eval suite instead of the regression fixtures",
-    )
-    command.add_argument(
-        "--raw",
-        action="store_true",
-        help="check the raw model reply without the deterministic Smart cleanup layer",
     )
     command.add_argument("--replay", type=Path, help="a JSON map of fixture name to a saved reply")
     command.add_argument("--save-replies", type=Path, help="write each fixture's reply as JSON")
@@ -88,6 +83,21 @@ def read_prompt(path: Path) -> str:
     if not text:
         raise ValueError(f"{path} is empty.")
     return text
+
+
+def phone_prompt(system: str, words: str) -> str:
+    """The exact prompt `LocalSmartEngine` sends to llama.cpp."""
+    user = (
+        "<transcript>\n"
+        + words
+        + "\n</transcript>\n\nOutput only the cleaned transcript."
+        + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    )
+    return (
+        f"<|im_start|>system\n{system}<|im_end|>\n"
+        f"<|im_start|>user\n{user}<|im_end|>\n"
+        "<|im_start|>assistant\n"
+    )
 
 
 def read_fixtures(path: Path = FIXTURES) -> List[Dict[str, Any]]:
@@ -160,50 +170,43 @@ def check_reply(reply: str, checks: Dict[str, Any]) -> List[str]:
     return failures
 
 
-def _extract_text(reply: Any) -> str:
-    if not isinstance(reply, dict):
-        return str(reply)
-    pieces = reply.get("content")
-    if not isinstance(pieces, list):
-        return str(reply)
-    return "".join(
-        part["text"]
-        for part in pieces
-        if isinstance(part, dict) and isinstance(part.get("text"), str)
-    )
-
-
 def run_model(
     model_path: Path,
-    cache_dir: Path,
     prompt: str,
     fixtures: Sequence[Dict[str, Any]],
-    *,
-    raw: bool = False,
 ) -> Dict[str, str]:
     try:
-        import litert_lm
+        from llama_cpp import Llama
     except ImportError as missing:
         raise LookupError(
-            "litert-lm-api isn't installed here. Install it with "
+            "llama-cpp-python isn't installed here. Install it with "
             "`pip install -r bench/smart_cleanup/requirements.txt`."
         ) from missing
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    litert_lm.set_min_log_severity(litert_lm.LogSeverity.ERROR)
+    threads = min(8, os.cpu_count() or 4)
     replies: Dict[str, str] = {}
-    with litert_lm.Engine(
-        str(model_path), backend=litert_lm.Backend.CPU(), cache_dir=str(cache_dir)
-    ) as engine:
+    model = Llama(
+        model_path=str(model_path),
+        n_ctx=4096,
+        n_threads=threads,
+        verbose=False,
+    )
+    try:
         for fixture in fixtures:
-            said = fixture["said"] if raw else prepare(fixture["said"]).text
-            tokens = max(64, min(1024, len(said.split()) * 2 + 64))
-            with engine.create_conversation(
-                system_message=prompt,
-                sampler_config=litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0, seed=0),
-                max_output_tokens=tokens,
-                thinking_config=litert_lm.ThinkingConfig(enable_thinking=False),
-            ) as conversation:
-                replies[fixture["name"]] = _extract_text(conversation.send_message(said))
+            said = fixture["said"]
+            tokens = max(64, min(2048, len(said.split()) * 2 + 64))
+            reply = model.create_completion(
+                prompt=phone_prompt(prompt, said),
+                max_tokens=tokens,
+                temperature=0.0,
+                top_k=1,
+                top_p=1.0,
+                repeat_penalty=1.0,
+            )
+            choices = reply.get("choices") if isinstance(reply, dict) else None
+            thought = choices[0].get("text") if choices and isinstance(choices[0], dict) else None
+            replies[fixture["name"]] = thought if isinstance(thought, str) else ""
+    finally:
+        model.close()
     return replies
 
 
@@ -211,17 +214,17 @@ def self_check(prompt_path: Path, fixtures: List[Dict[str, Any]]) -> List[str]:
     problems: List[str] = []
     try:
         prompt = read_prompt(prompt_path)
-        if "Clean up this dictation" not in prompt:
-            problems.append("the prompt does not look like the Smart cleanup prompt")
+        if "You are a text filter, not an assistant." not in prompt:
+            problems.append("the prompt does not look like Coot Scribe's cleanup prompt")
+        if "bullet point" in prompt:
+            problems.append("the prompt still carries the old Smart cleanup directives")
+        rendered = phone_prompt(prompt, "hello there")
+        if "<transcript>\nhello there\n</transcript>" not in rendered:
+            problems.append("the transcript wrapper did not render")
+        if not rendered.endswith("<|im_start|>assistant\n"):
+            problems.append("the phone prompt does not end at the assistant turn")
     except (OSError, ValueError) as error:
         problems.append(str(error))
-    prepared = prepare("make a list bullet point milk bullet point eggs bullet point bread")
-    if prepared.text != "- milk\n- eggs\n- bread":
-        problems.append("the bullet directive did not prepare a list")
-    if settle("hello comma world period", prepare("hello comma world period"), "hello, world.") != "Hello, world.":
-        problems.append("the punctuation directive did not settle")
-    if settle("send it to Maya no wait send it to Tom", prepare("send it to Maya no wait send it to Tom"), "nonsense") != "Send it to Tom.":
-        problems.append("the correction did not settle")
     sample_pass = {"lines": ["- milk", "- eggs"], "not_contains": ["bullet point"]}
     if check_reply("- milk\n- eggs", sample_pass):
         problems.append("a passing reply failed its checks")
@@ -306,9 +309,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"  curl -L -o {model} {MODEL_URL}"
             )
             return 0
-        cache = args.cache_dir or model.resolve().parent / ".litertlm-cache"
         try:
-            replies = run_model(model, cache, prompt, fixtures, raw=args.raw)
+            replies = run_model(model, prompt, fixtures)
         except LookupError as error:
             print(f"skipped: {error}")
             return 0
@@ -323,12 +325,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     rows: List[Dict[str, Any]] = []
     for fixture in fixtures:
-        raw_reply = replies[fixture["name"]]
-        reply = (
-            raw_reply
-            if args.raw
-            else settle(fixture["said"], prepare(fixture["said"]), raw_reply)
-        )
+        reply = replies[fixture["name"]]
         failures = check_reply(reply, fixture["checks"])
         rows.append(
             {

@@ -254,7 +254,7 @@ test("a local take's joined words go through Smart cleanup once", async () => {
   const { bridge, cleaned } = fakeBridge(READY)
   bridge.clean = async (text: string) => {
     cleaned.push(text)
-    return { text: "- milk\n- eggs\n- bread" }
+    return { text: "  - milk\n- eggs\n- bread  " }
   }
   const stages: string[] = []
   const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
@@ -265,7 +265,11 @@ test("a local take's joined words go through Smart cleanup once", async () => {
   const words = await take.finish()
   assert.deepEqual(cleaned, ["piece 1"], "the joined words are cleaned in one call")
   assert.deepEqual(stages, ["writing", "cleaning"], "the panel reads Tidying when Smart runs")
-  assert.equal(words, "- milk\n- eggs\n- bread", "the composer lands the cleaned words")
+  assert.equal(
+    words,
+    "  - milk\n- eggs\n- bread  ",
+    "the composer lands the cleanup model's reply exactly as it came back",
+  )
 })
 
 test("a local take keeps its heard words when Smart cleanup fails", async () => {

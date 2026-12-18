@@ -46,8 +46,37 @@ class LocalSttModelsTest {
         assertTrue(LocalSttModels.totalBytes(lite) < LocalSttModels.totalBytes(full))
         assertEquals("cleanup", smart!!.kind)
         assertEquals("Smart", smart.title)
-        assertEquals(486_539_264L, LocalSttModels.totalBytes(smart))
+        assertEquals(534_701_696L, LocalSttModels.totalBytes(smart))
         assertTrue(smart.files.all { it.repo == LocalSttModels.SMART_REPO })
+        assertEquals("coot-scribe-0.8b-Q4_K_M.gguf", smart.files.single().name)
+    }
+
+    @Test
+    fun cleanupKeepsRoomForALongTake() {
+        val long = List(1362) { "word" }.joinToString(" ")
+        assertTrue(LocalSttModels.cleanupTokens(long) > 1024)
+        assertEquals(
+            LocalSttModels.CLEANUP_MAX_TOKENS,
+            LocalSttModels.cleanupTokens(List(3000) { "word" }.joinToString(" ")),
+        )
+        assertTrue(LocalSttModels.cleanupTokens("hi") >= 64)
+    }
+
+    @Test
+    fun staleFilesFromAnOlderSmartModelArePruned() {
+        val smart = LocalSttModels.model("smart")!!
+        assertEquals(
+            listOf("Qwen3.5-0.8B_mixed48_h1024.litertlm", "orphan.bin"),
+            LocalSttModels.staleModelFiles(
+                smart,
+                listOf(
+                    "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+                    "coot-scribe-0.8b-Q4_K_M.gguf",
+                    "coot-scribe-0.8b-Q4_K_M.gguf.part",
+                    "orphan.bin",
+                ),
+            ),
+        )
     }
 
     @Test
@@ -68,7 +97,7 @@ class LocalSttModelsTest {
         )
         val smart = LocalSttModels.model("smart")!!.files.single()
         assertEquals(
-            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_mixed48_h1024.litertlm",
+            "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf",
             LocalSttModels.url(smart),
         )
     }

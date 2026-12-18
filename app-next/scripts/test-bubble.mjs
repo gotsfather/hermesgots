@@ -65,10 +65,14 @@ test("each model carries its files, checksums and summed size", () => {
   assert.equal(smart.title, "Smart")
   assert.equal(smart.sizeLabel, "0.5 GB")
   assert.equal(smart.files.length, 1)
-  assert.equal(smart.files[0].name, "Qwen3.5-0.8B_mixed48_h1024.litertlm")
-  assert.equal(smart.files[0].bytes, 486_539_264)
-  assert.equal(smart.repo, "litert-community/Qwen3.5-0.8B")
-  assert.equal(modelBytes(smart), 486_539_264)
+  assert.equal(smart.files[0].name, "coot-scribe-0.8b-Q4_K_M.gguf")
+  assert.equal(smart.files[0].bytes, 534_701_696)
+  assert.equal(smart.repo, "Coot-AI/coot-scribe-0.8b")
+  assert.equal(
+    smart.files[0].sha256,
+    "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
+  )
+  assert.equal(modelBytes(smart), 534_701_696)
   assert.equal(
     pickerDetail(smart),
     "0.5 GB · Cleans up filler words and punctuation.",

@@ -790,8 +790,9 @@ export function latestDismisses(rows: unknown): string[] {
 
 /**
  * Dismisses on every other device the subjects this phone's tray was told with the app closed: a
- * Mark as read's chat, and a swipe's own. The read mark a tray press writes stays on this device
- * (`readTrayPresses`); only the dismissal crosses (ADR 0169).
+ * Mark as read's chat, and a swipe's own. The read mark a tray press writes clears the chat here and
+ * travels to its host (`readTrayPresses`, `read-sync.ts`); the dismissal crosses the account (ADR
+ * 0169).
  */
 async function dismissTrayPresses() {
   const [reads, swipes] = await Promise.all([

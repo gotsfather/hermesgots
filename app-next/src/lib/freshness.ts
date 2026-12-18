@@ -88,6 +88,9 @@ export const CHATS_MERGE_WAIT_MS = 5_000
  */
 export const HEARD_EVERY_MS = 60_000
 
+/** How long a read status waits for the reads beside it before one `POST reads` carries the batch. */
+export const READ_BATCH_MS = 2_000
+
 /** Which runs are in flight and what waits on the user (`runs/live`), shared by every screen. */
 export const RUNS_MS = 10_000
 /** An open chat looks for turns sent from another device. */
