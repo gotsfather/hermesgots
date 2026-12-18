@@ -70,7 +70,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Today and All and the filter pills use the same real-pane slide as the sidebar: the incoming list is mounted offscreen and inert, the 200%-wide track moves one full list width, then the outgoing list is dropped and the wrapper follows the visible list's height; the track lands on `transitionend` and snaps its reset so there is no second movement. The filter pills inside All still fade/slide their body with `swapTabs`. Under reduced motion every change happens without motion.
+- Today and All use the same real-pane slide as the sidebar: the incoming list is mounted offscreen and inert, the 200%-wide track moves one full list width, then the outgoing list is dropped and the wrapper follows the visible list's height; the track lands on `transitionend` and snaps its reset so there is no second movement. The filter pills inside All switch their rows directly. Under reduced motion every change happens without motion.
 
 ### What Today shows
 

@@ -47,7 +47,7 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
   })
 }
 
-/** The M3 pattern a page change runs: top fades through, forward and back slide, morph grows a card. */
+/** The M3 pattern a page change runs: top fades through, forward and back slide, settings slides its stack. */
 export type PagePattern = "top" | "forward" | "back" | "settings"
 
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
