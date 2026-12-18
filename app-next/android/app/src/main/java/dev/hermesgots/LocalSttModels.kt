@@ -108,6 +108,10 @@ object LocalSttModels {
     fun recommendedId(totalMemoryBytes: Long): String =
         if (totalMemoryBytes > 0 && totalMemoryBytes < LITE_UNDER_BYTES) "lite" else "full"
 
+    /** What tidies a local take's words: Smart only while its flag is on, chosen and downloaded. */
+    fun cleanupMode(smartCleanup: Boolean, chosen: String, ready: Boolean): String =
+        if (smartCleanup && chosen == "smart" && ready) "smart" else "normal"
+
     fun totalBytes(model: SttModel): Long = model.files.sumOf { it.bytes }
 
     fun url(file: SttFile): String {

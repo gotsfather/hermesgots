@@ -22,7 +22,8 @@ import {
 } from "@/lib/bubble-config"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
-import { getBubbleProfile, pinBubbleProfile } from "@/lib/device-settings"
+import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
+import { smartCleanupShown } from "@/lib/developer-settings"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
 import { isNative } from "@/lib/platform"
@@ -39,6 +40,7 @@ interface BubblePlugin {
   disable(): Promise<void>
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
+  setSmartCleanup(options: { on: boolean }): Promise<void>
   takeaways(): Promise<{ kept?: KeptTake[] }>
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
@@ -122,6 +124,14 @@ export async function setBubbleLocalTranscription(on: boolean) {
   if (!bubbleAvailable()) return
   await Bubble.setLocalTranscription({ on }).catch((error: unknown) =>
     console.debug("[gots] setting local transcription", error),
+  )
+}
+
+/** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
+export async function setBubbleSmartCleanup(on: boolean) {
+  if (!bubbleAvailable()) return
+  await Bubble.setSmartCleanup({ on }).catch((error: unknown) =>
+    console.debug("[gots] setting smart cleanup", error),
   )
 }
 
@@ -261,6 +271,11 @@ export function useBubbleMirror() {
   useEffect(() => {
     if (activeId) void pinBubbleProfile(activeId)
   }, [activeId])
+  const smartCleanup = useLiveQuery(async () => smartCleanupShown(await getSettings()), [])
+  useEffect(() => {
+    if (smartCleanup === undefined) return
+    void setBubbleSmartCleanup(smartCleanup)
+  }, [smartCleanup])
   const mirror = [
     active?.id ?? "",
     active?.baseUrl ?? "",

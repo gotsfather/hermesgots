@@ -60,17 +60,17 @@ object LocalModelStore {
         return true
     }
 
-    /** Whether local takes are tidied by the Smart model right now: chosen and on disk. */
-    fun cleanup(context: Context): String =
-        if (BubbleConfig.localCleanup(context) == "smart" && isReady(context, LocalSttModels.SMART_ID)) {
-            "smart"
-        } else {
-            "normal"
-        }
+    /** Whether local takes are tidied by the Smart model right now: flag on, chosen and on disk. */
+    fun cleanup(context: Context): String = LocalSttModels.cleanupMode(
+        BubbleConfig.smartCleanup(context),
+        BubbleConfig.localCleanup(context),
+        isReady(context, LocalSttModels.SMART_ID),
+    )
 
-    /** Turns Smart cleanup on or off; choosing Smart needs its downloaded model. */
+    /** Turns Smart cleanup on or off; choosing Smart needs its flag on and its downloaded model. */
     fun setCleanup(context: Context, mode: String): Boolean {
         if (mode != "normal" && mode != "smart") return false
+        if (mode == "smart" && !BubbleConfig.smartCleanup(context)) return false
         if (mode == "smart" && !isReady(context, LocalSttModels.SMART_ID)) return false
         BubbleConfig.setLocalCleanup(context, mode)
         return true
