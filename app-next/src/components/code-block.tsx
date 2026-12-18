@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
  *
  * Two surfaces: a source is the design's dark block, while a diagram is drawn on the page's own card,
  * because mermaid draws in the app's tokens and the app's tokens are the page's colours — dark tokens
- * on the dark block would leave a drawing with no edges to see (ADR 0285).
+ * on the dark block would leave a drawing with no edges to see (ADR 0286).
  */
 
 export type BlockSurface = "code" | "card"
