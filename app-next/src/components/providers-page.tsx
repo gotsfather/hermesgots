@@ -1,13 +1,14 @@
 /**
  * The bot's Providers page, under its profile: every model provider its host knows, with the mask
- * of the key it holds or Not set, then the custom endpoints the host keeps. A row opens a sheet that
- * replaces the key, points the provider at another address where the host has a place for one, and
- * removes a provider's key. The key never comes back to the app; only the host's mask does.
+ * of the key it holds or Not set, the speech-to-text providers it can be told to hear with, then
+ * the custom endpoints the host keeps. A row opens a sheet that replaces the key, points the
+ * provider at another address where the host has a place for one, and removes a provider's key.
+ * The key never comes back to the app; only the host's mask does.
  *
  * Adding and editing custom endpoints stays in today's app for now.
  */
 import { KeyRoundIcon, ServerIcon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
@@ -21,6 +22,7 @@ import {
   providerRows,
   submittableKey,
   type LlmProviderRow,
+  type LlmProviders,
 } from "@/lib/llm-providers"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -30,42 +32,88 @@ import {
   setProviderKey,
   useProviders,
 } from "@/lib/providers-host"
+import {
+  removeSttProviderKey,
+  setSttProviderAddress,
+  setSttProviderKey,
+  useSttProviders,
+} from "@/lib/stt-host"
+import { sttProviderOf, sttProviderRows, type SttProviderRow } from "@/lib/stt-providers"
 import { tell } from "@/lib/tell"
 
 /** Past this many providers the page offers a search. */
 const SEARCH_FROM = 8
 
-export function ProvidersPage({ name, host }: { name: string; host: HostConnection }) {
-  const providers = useProviders(host, name, true)
+type RowTarget = LlmProviderRow | SttProviderRow
+
+export function ProvidersPage({
+  name,
+  host,
+  llmOn,
+  sttOn,
+}: {
+  name: string
+  host: HostConnection
+  /** Whether the host lists and writes model provider keys. */
+  llmOn: boolean
+  /** Whether the host can write a speech provider's key at all. */
+  sttOn: boolean
+}) {
+  const providers = useProviders(host, name, llmOn)
+  const speech = useSttProviders(host, name, sttOn)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<string>()
-  const read = providers.read
-  const rows = useMemo(() => {
-    if (read.state !== "read") return { providers: [], endpoints: [] }
+  const block: LlmProviders =
+    llmOn && providers.read.state === "read"
+      ? providers.read.value
+      : { providers: [], endpoints: [] }
+  const speechRead = speech.read
+  const sttProviders = speechRead.state === "read" ? speechRead.value : []
+  const sttRows =
+    speechRead.state === "read"
+      ? sttProviderRows(sttProviders, block)
+      : []
+  const rows = (() => {
     const q = query.trim().toLowerCase()
-    const shown = (row: LlmProviderRow) =>
+    const matches = (row: { title: string; purpose: string }) =>
       !q || row.title.toLowerCase().includes(q) || row.purpose.toLowerCase().includes(q)
     return {
-      providers: providerRows(read.value).filter(shown),
-      endpoints: endpointRows(read.value).filter(shown),
+      providers: providerRows(block).filter(matches),
+      stt: sttRows.filter(matches),
+      endpoints: endpointRows(block).filter(matches),
     }
-  }, [read, query])
+  })()
 
-  if (read.state === "reading")
+  if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
     return <p className="py-12 text-center text-muted-foreground">Reading {name}’s providers…</p>
-  if (read.state === "failed")
-    return <Banner action={<Retry onRetry={async () => providers.again()} />}>{read.said}</Banner>
+  if (llmOn && providers.read.state === "failed")
+    return (
+      <Banner action={<Retry onRetry={async () => providers.again()} />}>
+        {providers.read.said}
+      </Banner>
+    )
 
-  const block = read.value
   const provider = block.providers.find((p) => p.slug === open)
   const endpoint = block.endpoints.find((e) => customTarget(e.id) === open)
-  const row = [...providerRows(block), ...endpointRows(block)].find((r) => r.target === open)
+  const stt = sttProviders.find((p) => p.name === sttProviderOf(open ?? ""))
+  const llmRow = [...providerRows(block), ...endpointRows(block)].find((r) => r.target === open)
+  const sttRow = sttRows.find((r) => r.target === open)
+  const row: RowTarget | undefined = sttRow ?? llmRow
+  const total = block.providers.length + block.endpoints.length + sttRows.length
   return (
     <>
-      {block.providers.length + block.endpoints.length >= SEARCH_FROM && (
+      {total >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
-      {rows.providers.length > 0 && (
+      {sttOn && speechRead.state === "failed" && (
+        <Banner
+          tone="warning"
+          action={<Retry onRetry={async () => speech.again()} />}
+        >
+          {speechRead.said}
+        </Banner>
+      )}
+      {(rows.providers.length > 0 || rows.stt.length > 0) && (
         <SettingsSection title="Providers">
           {rows.providers.map((one) => (
             <SettingsRow
@@ -73,6 +121,15 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
               icon={KeyRoundIcon}
               title={one.title}
               value={one.value ? `Key ${one.value}` : NOT_SET}
+              onClick={() => setOpen(one.target)}
+            />
+          ))}
+          {rows.stt.map((one) => (
+            <SettingsRow
+              key={one.target}
+              icon={KeyRoundIcon}
+              title={one.title}
+              value={one.configured ? one.line : NOT_SET}
               onClick={() => setOpen(one.target)}
             />
           ))}
@@ -92,9 +149,14 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
           ))}
         </SettingsSection>
       )}
-      {!rows.providers.length && !rows.endpoints.length && (
+      {total > 0 && !rows.providers.length && !rows.stt.length && !rows.endpoints.length && (
         <p className="py-8 text-center text-muted-foreground">
           {query ? "Nothing matches that." : `${name}’s host lists no providers.`}
+        </p>
+      )}
+      {total === 0 && (
+        <p className="py-8 text-center text-muted-foreground">
+          {name}’s host lists no providers.
         </p>
       )}
       <Presence>
@@ -102,26 +164,39 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
           <KeySheet
             key={row.target}
             row={row}
-            env={provider?.env ?? endpoint?.key_env ?? ""}
-            addressEnv={provider?.base_url_env ?? ""}
-            address={provider?.base_url ?? ""}
+            keySet={Boolean(row.value) || Boolean(stt?.keySet)}
+            env={stt?.env ?? provider?.env ?? endpoint?.key_env ?? ""}
+            addressEnv={sttRow?.addressEnv ?? provider?.base_url_env ?? ""}
+            address={sttRow?.address ?? provider?.base_url ?? ""}
             onClose={() => setOpen(undefined)}
             onSave={async (key, address) => {
-              let next = block
-              if (key) next = await setProviderKey(host, row.target, key)
-              if (address !== undefined) next = await setProviderAddress(host, row.target, address)
-              providers.keep(next)
+              if (key) {
+                if (stt) speech.keep(await setSttProviderKey(host, stt.name, key))
+                else providers.keep(await setProviderKey(host, row.target, key))
+              }
+              if (address !== undefined) {
+                if (stt) speech.keep(await setSttProviderAddress(host, stt.name, address))
+                else providers.keep(await setProviderAddress(host, row.target, address))
+              }
               setOpen(undefined)
               tell(`Saved ${row.title}`)
             }}
             onRemove={
-              provider && row.value
-                ? async () => {
-                    providers.keep(await removeProviderKey(host, row.target))
-                    setOpen(undefined)
-                    tell(`Removed the ${row.title} key`)
-                  }
-                : undefined
+              stt
+                ? Boolean(stt.masked) || Boolean(stt.keySet)
+                  ? async () => {
+                      speech.keep(await removeSttProviderKey(host, stt.name))
+                      setOpen(undefined)
+                      tell(`Removed the ${row.title} key`)
+                    }
+                  : undefined
+                : provider && row.value
+                  ? async () => {
+                      providers.keep(await removeProviderKey(host, row.target))
+                      setOpen(undefined)
+                      tell(`Removed the ${row.title} key`)
+                    }
+                  : undefined
             }
           />
         )}
@@ -132,6 +207,7 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
 
 function KeySheet({
   row,
+  keySet,
   env,
   addressEnv,
   address,
@@ -139,7 +215,9 @@ function KeySheet({
   onSave,
   onRemove,
 }: {
-  row: LlmProviderRow
+  row: { title: string; value: string }
+  /** Whether the host holds a key for this provider, so the sheet says so and offers removal. */
+  keySet: boolean
   env: string
   /** The variable a custom address is kept in, or empty where the provider has one address. */
   addressEnv: string
@@ -170,7 +248,7 @@ function KeySheet({
       <BottomSheet label={row.title} onClose={onClose}>
         <SheetHead
           title={row.title}
-          sub={row.value ? `Key ${row.value}` : "No key yet"}
+          sub={keySet ? (row.value ? `Key ${row.value}` : "Set") : "No key yet"}
           onClose={onClose}
         />
         <form
@@ -181,7 +259,7 @@ function KeySheet({
           }}
         >
           <label className="flex flex-col gap-1.5 px-1">
-            <span className="text-sm font-medium">{row.value ? "New key" : "Key"}</span>
+            <span className="text-sm font-medium">{keySet ? "New key" : "Key"}</span>
             <Input
               type="password"
               autoComplete="off"

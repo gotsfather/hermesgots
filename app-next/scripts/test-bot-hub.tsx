@@ -6,9 +6,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"
-import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
+import { MemoryRouter, Route, Routes, useNavigate, useNavigationType } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
@@ -29,6 +29,12 @@ async function openRoster(face: Element | null) {
   })
   await settle()
 }
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
 
 const profile = (id: string, name: string, createdAt: number): Profile => ({
   id,
@@ -80,6 +86,16 @@ test("switches bots from Roster on a phone", async () => {
 /** Writes how the address last changed, so a test can tell a push from a replace. */
 function NavigationType() {
   return <output data-nav={useNavigationType()} />
+}
+
+/** A phone's system back, as the router receives it. */
+function StepBack() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" data-step-back onClick={() => navigate(-1)}>
+      Step back
+    </button>
+  )
 }
 
 test("a switch replaces the address, so back leaves the app rather than stepping bots", async () => {
@@ -192,15 +208,43 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
   await db.profiles.bulkPut([
     keyed(profile("p1", "Hermes", 1)),
     keyed({ ...profile("p2", "Scout", 2), baseUrl: "https://p1.invalid/p/scout/v1" }),
-    keyed(profile("p3", "Ada", 3)),
+    keyed({ ...profile("p3", "Ada", 3), hostId: "host-3" }),
   ])
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://p3.invalid", key: "k", group: "group-1" }),
+  )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
   const asked: { url: string; body: unknown }[] = []
+  const docs = new Map<string, { etag: string; data: Record<string, unknown> }>()
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (init?.method === "POST" && url.endsWith("/api/plugins/gots/profiles")) {
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/api/plugins/gots/profiles")) {
       asked.push({ url, body: JSON.parse(String(init.body)) })
-      return new Response(JSON.stringify({ name: "researcher", linked: true }))
+      return new Response(
+        JSON.stringify({
+          name: "researcher",
+          linked: true,
+          base_url: "https://p3.invalid/p/researcher",
+          api_key: "new-key",
+        }),
+      )
+    }
+    if (url.includes("/sync/docs/")) {
+      const doc = decodeURIComponent(url.split("/sync/docs/")[1])
+      if (method === "GET") {
+        const held = docs.get(doc)
+        return held ? json(held) : new Response(null, { status: 404 })
+      }
+      if (method === "POST" || method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"))
+        const etag = `e${docs.size + 1}`
+        docs.set(doc, { etag, data: body.data })
+        return json({ etag })
+      }
+      if (method === "DELETE") return new Response(null, { status: 204 })
     }
     return new Promise(() => undefined)
   }) as typeof fetch
@@ -232,11 +276,32 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
       assert.deepEqual(asked, [
         { url: "https://p3.invalid/api/plugins/gots/profiles", body: { name: "researcher" } },
       ])
+      for (
+        let tries = 0;
+        tries < 100 && !(await db.profiles.get("host:https://p3.invalid/p/researcher"));
+        tries += 1
+      ) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        })
+      }
+      assert.equal(find('[role="alert"]'), null, "no error alert is shown")
+      const saved = await db.profiles.get("host:https://p3.invalid/p/researcher")
+      assert.ok(saved, "the new bot row is saved locally")
+      assert.equal(saved.baseUrl, "https://p3.invalid/p/researcher/v1")
+      assert.equal(saved.apiKey, "new-key")
+      assert.equal(saved.name, "researcher")
+      assert.equal(saved.hermesProfile, "researcher")
+      assert.equal(saved.hostId, "host-3")
+      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string } }> | undefined
+      assert.equal(bots?.[saved.id]?.value?.name, "researcher", "the bots document gets the row")
     })
   } finally {
     globalThis.fetch = realFetch
+    localStorage.removeItem("gots-next:sync-server")
+    localStorage.removeItem("gots-next:legacy-import-done")
+    await db.profiles.clear()
   }
-  await db.profiles.clear()
 })
 
 test("with no linked host, New bot shows how to link one", async () => {
@@ -352,6 +417,183 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens, not the thread")
       absent("h2", "with no thread's header")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Chat opens on the first press after a thread was opened over Threads", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
+      await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
+      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      await settle()
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens on the first press")
+      absent("h2", "with no thread's header")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the phone menu draws the Today and All threads switch and groups like the web sidebar", async () => {
+  const now = Date.now()
+  const today = now - 60_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const archived = Array.from({ length: 6 }, (_, i) =>
+    chat(`done${i + 1}`, {
+      title: `Done row ${i + 1}`,
+      archived: true,
+      archivedAt: today + i,
+      createdAt: now - 120_000,
+      updatedAt: now - 240_000,
+    }),
+  )
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal", updatedAt: today }),
+    ...archived,
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      const pill = menu()?.querySelector('[role="tablist"][aria-label="Which threads"]')
+      assert.ok(pill, "the drawer draws the shared Today / All threads switch")
+      const tabs = [...(pill?.querySelectorAll('button[role="tab"]') ?? [])]
+      assert.deepEqual(
+        tabs.map((b) => b.textContent),
+        ["Today", "All threads"],
+      )
+      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Today opens first")
+      assert.doesNotMatch(menu()?.textContent ?? "", /Pinned and recent/, "the flat list is gone")
+      await until(
+        () =>
+          /Car insurance renewal/.test(
+            menu()?.querySelector('section[aria-label="Idle"]')?.textContent ?? "",
+          ),
+        "today's live thread is in Idle",
+      )
+      const done = () => menu()?.querySelector('section[aria-label="Done"]')?.textContent ?? ""
+      assert.equal(
+        menu()?.querySelector('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
+        "Done6",
+        "the Done heading counts every closed row",
+      )
+      assert.doesNotMatch(done(), /Done row 1/, "the sixth closed row waits behind Show more")
+      const show = [...(menu()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Show more",
+      )
+      await click(show ?? null)
+      assert.match(done(), /Done row 1/, "Show more reveals the oldest closed row")
+      await click(tabs[1] ?? null)
+      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "All threads is selected")
+      const recent = () => menu()?.querySelector('section[aria-label="Recent"]')?.textContent ?? ""
+      assert.match(recent(), /Car insurance renewal/, "All lists this bot's recent threads")
+      assert.doesNotMatch(recent(), /Done row 1/, "closed threads stay out of All")
+
+      const row = [...(menu()?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("Car insurance renewal"),
+      )
+      await click(row ?? null)
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "a drawer row opens it")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the phone menu opens on All with no switch when nothing is for today", async () => {
+  const lastWeek = Date.now() - 6 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("trip", {
+      title: "Trip to Lisbon",
+      createdAt: lastWeek - 60_000,
+      updatedAt: lastWeek,
+    }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = () => find('aside[aria-label="Menu"]')
+      assert.ok(menu(), "the menu opens")
+      assert.equal(
+        menu()?.querySelector('[role="tablist"][aria-label="Which threads"]'),
+        null,
+        "no Today and All switch",
+      )
+      assert.ok(menu()?.querySelector('section[aria-label="Recent"]'), "All is showing")
+      assert.equal(menu()?.querySelector('section[aria-label="Idle"]'), null, "not Today")
+      assert.match(menu()?.textContent ?? "", /Trip to Lisbon/, "with the bot's thread")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the phone gear opens Settings as a screen of its own", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+      await settle()
+      assert.equal(find("h1")?.textContent, "Settings", "Settings draws as its own screen")
+      await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+      const page = () => find("main")?.textContent ?? ""
+      assert.match(page(), /Hosts/, "the Settings list is on screen")
+      assert.match(page(), /Appearance/)
+      await click(find('button[aria-label="Back"]'))
+      await settle()
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back returns to Chat")
+
+      await click(find('button[aria-label="Menu"]'))
+      await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+      await settle()
+      await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+      const appearance = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("Appearance"),
+      )
+      await click(appearance ?? null)
+      await until(() => find("h1")?.textContent === "Appearance", "a section opens")
+      await click(find('button[aria-label="Back"]'))
+      await until(() => find("h1")?.textContent === "Settings", "Back returns to the Settings list")
+      assert.equal(find('aside[aria-label="Menu"]'), null, "and not the menu")
     },
   )
   await db.conversations.clear()
@@ -661,7 +903,7 @@ test("Show more folds back when Today is left and reopened on the sidebar", asyn
   })
 })
 
-test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
+test("the Threads box's + opens its add sheet in place without starting a thread; Today leaves out empty groups", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -676,11 +918,453 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
       absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
       absent('section[aria-label="Working"]', "nor is anything working")
       assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
-      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      const plus = () => find('button[aria-label="Add a photo, file or skill"]')
+      await click(plus())
       await settle()
-      assert.match(find("h2")?.textContent ?? "", /New thread/, "a new thread opens")
-      assert.ok(find('[aria-label="Add to your message"]'), "with the add sheet up")
-      assert.ok(find("[data-thread-head] h2"), "under a bar that stays at the top")
+      assert.ok(find('[role="dialog"][aria-label="Add to your message"]'), "the add sheet is up")
+      assert.ok(
+        find('textarea[aria-label="Start a new thread with Hermes"]'),
+        "the Threads box is still there",
+      )
+      assert.equal(find("h2")?.textContent ?? "", "", "no new thread opened")
+      assert.equal(
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Start a code session",
+        ) ?? null,
+        null,
+        "+ has no code session row",
+      )
+      assert.equal((await db.conversations.toArray()).length, 1, "no chat was made")
+      assert.equal(plus()?.getAttribute("aria-expanded"), "true", "+ says the menu is open")
+      await click(plus())
+      await settle()
+      assert.equal(
+        find('[role="dialog"][aria-label="Add to your message"]'),
+        null,
+        "pressing + again closes it",
+      )
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the Threads box stages files and picks skills and mentions from + and / @ in place", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) {
+      wrote.push({
+        url,
+        body:
+          typeof init?.body === "string"
+            ? JSON.parse(init.body)
+            : init?.body instanceof File
+              ? init.body.name
+              : {},
+      })
+      return new Response(JSON.stringify({ ok: true, id: "run-1" }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/skills")
+      return new Response(
+        JSON.stringify({
+          data: [{ name: "plan", description: "Plans the work first", enabled: true }],
+        }),
+      )
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    {
+      ...profile("p1", "Hermes", 1),
+      baseUrl: "https://threads-compose.invalid/v1",
+      apiKey: "own",
+    },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const box = () =>
+          find('textarea[aria-label="Start a new thread with Hermes"]') as HTMLTextAreaElement | null
+        const type = async (next: string) => {
+          const field = box()
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+              field,
+              next,
+            )
+            field?.dispatchEvent(new Event("input", { bubbles: true }))
+          })
+          await settle()
+        }
+        await click(find('button[aria-label="Add a photo, file or skill"]'))
+        await settle()
+        const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+        assert.ok(sheet, "the add sheet opens over the Threads list")
+        const input = [...sheet!.querySelectorAll("label")]
+          .find((label) => label.textContent?.trim() === "Files")
+          ?.querySelector("input") as HTMLInputElement
+        const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+        Object.defineProperty(input, "files", { value: [file], configurable: true })
+        await act(async () => {
+          input.dispatchEvent(new Event("change", { bubbles: true }))
+        })
+        await settle()
+        assert.equal(
+          find('[role="dialog"][aria-label="Add to your message"]'),
+          null,
+          "picking a file closes +",
+        )
+        assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
+        assert.equal(box()?.value, "", "the typed words stay empty for the file alone")
+        await type("/")
+        await until(
+          () => Boolean(find('[role="listbox"][aria-label="Skills and commands"]')),
+          "/ opens the skills menu in place",
+        )
+        await until(
+          () => Boolean(find('[role="option"]')),
+          "the skill row arrives",
+        )
+        await click(find('[role="option"]'))
+        await settle()
+        assert.equal(box()?.value, "/plan ")
+        assert.equal(
+          find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+          "/plan",
+          "the picked skill is accented",
+        )
+        await type("ask @")
+        await until(
+          () =>
+            [...document.querySelectorAll('[role="option"]')].some((one) =>
+              one.textContent?.includes("Car insurance renewal"),
+            ),
+          "@ opens the mentions menu",
+        )
+        await click(
+          [...document.querySelectorAll('[role="option"]')].find((one) =>
+            one.textContent?.includes("Car insurance renewal"),
+          ) ?? null,
+        )
+        await settle()
+        assert.match(box()?.value ?? "", /ask @Car insurance renewal/)
+        assert.equal(
+          find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+          "@Car insurance renewal",
+          "the mention is accented",
+        )
+        await act(async () => {
+          find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        })
+        await settle()
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray()).find(
+          (c: Conversation) => c.id !== "car",
+        )
+        assert.ok(made, "the first message starts the thread only once Send is pressed")
+        assert.ok(
+          wrote.some((w) => w.url.includes("/attachments?name=notes.txt")),
+          "the staged file is saved with the message",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the Threads box offers Thread and Code session, and starts in the picked project", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+    {
+      id: "site",
+      name: "Website",
+      created_at: 1_759_999_900,
+      status: "ready",
+      folders: [{ path: "/w/site", git: true, repo: "gotsfather/site", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) {
+      wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      return new Response(JSON.stringify({ ok: true }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-start.invalid/v1" },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const radios = () => [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ]
+        assert.deepEqual(
+          radios().map((b) => b.textContent?.trim()),
+          ["Thread", "Code session"],
+        )
+        const threadBox = find('textarea[aria-label="Start a new thread with Hermes"]')
+        if (!(threadBox instanceof HTMLTextAreaElement)) throw new Error("the thread box is on screen")
+        assert.equal(threadBox.placeholder, "Start a new thread with Hermes")
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            threadBox,
+            "Build the site",
+          )
+          threadBox.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await settle()
+        await click(radios()[1])
+        await settle()
+        const codeBox = find('textarea[aria-label="Start a code session"]')
+        if (!(codeBox instanceof HTMLTextAreaElement)) throw new Error("the code box is on screen")
+        assert.equal(codeBox.placeholder, "What should it do?")
+        assert.equal(codeBox.value, "Build the site", "what was typed moves across")
+        assert.ok(
+          find('button[aria-label="Project: Gots"]'),
+          `the first ready project is on the chip: ${[
+            ...document.querySelectorAll('button[aria-label^="Project:"]'),
+          ].map((b) => b.getAttribute("aria-label"))}`,
+        )
+        const plus = () => find('button[aria-label^="Add a photo, file or skill"]')
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Auto",
+          "the Code session's + wears the Auto mode badge",
+        )
+        await click(plus())
+        await settle()
+        assert.ok(
+          find('[role="dialog"][aria-label="Add to your message"]'),
+          "the add sheet opens in place",
+        )
+        const modeTabs = [
+          ...(find('[role="dialog"][aria-label="Add to your message"]')?.querySelectorAll(
+            '[role="tablist"][aria-label="Mode"] [role="tab"]',
+          ) ?? []),
+        ] as HTMLElement[]
+        assert.deepEqual(
+          modeTabs.map((tab) => tab.textContent),
+          ["Plan", "Accept edits", "Auto"],
+          "the + sheet carries the Mode switch",
+        )
+        await click(modeTabs[0])
+        await settle()
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "picking Plan moves the badge",
+        )
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session stays picked")
+        assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stays in the row")
+        assert.equal(
+          [...document.querySelectorAll("button")].find(
+            (b) => b.textContent?.trim() === "Start a code session",
+          ) ?? null,
+          null,
+          "no Start a code session row in +",
+        )
+        await click(plus())
+        await settle()
+        await click(find('button[aria-label="Project: Gots"]'))
+        await settle()
+        const sheet = find('[role="dialog"][aria-label="Select Project"]')
+        assert.ok(sheet, "the project picker opens")
+        const website = [...sheet!.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Website",
+        )
+        assert.ok(website, "a ready project is listed")
+        await click(website ?? null)
+        await settle()
+        assert.ok(
+          find('button[aria-label="Project: Website"]'),
+          `the chip names the picked project: ${[
+            ...document.querySelectorAll('button[aria-label^="Project:"]'),
+          ].map((b) => b.getAttribute("aria-label"))}`,
+        )
+        const targetHidden = () =>
+          find('button[aria-label="Project: Website"]')?.parentElement?.getAttribute("aria-hidden") ===
+          "true"
+        assert.equal(targetHidden(), false, "the picked project is in the row")
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Code session backs out")
+        assert.equal(radios()[1].getAttribute("aria-hidden"), null)
+        assert.equal(targetHidden(), true, "the project leaves with it")
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true")
+        assert.equal(radios()[0].getAttribute("aria-hidden"), "true")
+        assert.equal(targetHidden(), false, "the project returns with the second step")
+        const submit = find('form button[type="submit"]')
+        assert.ok(submit, "the send button shows once there are words")
+        await click(submit)
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray()).find(
+          (c: Conversation) => c.id !== "car",
+        )
+        assert.ok(made, "the first message makes the chat")
+        assert.equal(made.projectId, "site", "in the picked project")
+        assert.equal(made.mode, "plan", "in the mode picked in +")
+        assert.ok(
+          wrote.some(
+            (w) =>
+              w.url.endsWith("/workspace") &&
+              (w.body as { mode?: string }).mode === "plan",
+          ),
+          "and asks the plugin for its worktree in that mode",
+        )
+        await click(find('button[aria-label="Back to threads"]'))
+        await settle()
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
+        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
+        assert.ok(
+          find('textarea[aria-label="Start a new thread with Hermes"]'),
+          "and the thread box is back",
+        )
+        assert.equal(targetHidden(), true, "with no project chip hanging off it")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    localStorage.clear()
+  }
+})
+
+test("the Threads box opens on Thread again after leaving the list", async () => {
+  const realFetch = globalThis.fetch
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: 1_760_000_000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+  ]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) return new Response(JSON.stringify({ ok: true }))
+    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
+    return new Response(JSON.stringify({}))
+  }) as typeof fetch
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-leave.invalid/v1" },
+  ])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const radios = () => [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ]
+        await click(radios()[1])
+        await settle()
+        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session is picked")
+        await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+        await settle()
+        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+        await settle()
+        await settle()
+        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
+        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the Threads box has no choice row where the host runs no sessions", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.equal(
+        find('[role="radiogroup"][aria-label="What to start"]'),
+        null,
+        "one way in has no row",
+      )
+      assert.ok(find('textarea[aria-label="Start a new thread with Hermes"]'))
     },
   )
   await db.conversations.clear()
@@ -751,7 +1435,9 @@ test("a tap on the face opens its profile: files and models as the host offers, 
     const url = String(input)
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(
-        JSON.stringify({ features: ["profile_files", "host_model", "fallbacks"] }),
+        JSON.stringify({
+          features: ["profile_files", "host_model", "fallbacks", "skills", "mcps", "webbridge"],
+        }),
       )
     if (url.endsWith("/api/plugins/gots/profile-files"))
       return new Response(
@@ -775,8 +1461,10 @@ test("a tap on the face opens its profile: files and models as the host offers, 
         await settle()
         const main = () => find("main")?.textContent ?? ""
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens on its tabs")
-        assert.match(main(), /Its files/)
+        assert.doesNotMatch(main(), /Its files/, "the file tiles carry no caption")
         assert.match(main(), /Edited today/, "the soul file says when it changed")
+        assert.doesNotMatch(main(), /From its MCP servers/, "Tools has no subtext")
+        assert.doesNotMatch(main(), /It may open web pages/, "Browser has no subtext")
         assert.match(main(), /Not written yet/, "a file the host hasn't written says so")
         assert.match(main(), /Fallback model/)
         const remove = [...document.querySelectorAll("main button")].find((b) =>
@@ -797,6 +1485,111 @@ test("a tap on the face opens its profile: files and models as the host offers, 
     )
   } finally {
     globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the face morphs into the profile and back to chat", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the chat header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the move is a face morph")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(faces(), 1, "the chat header's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+    await db.profiles.clear()
+  }
+})
+
+test("the face morphs into the profile from Threads too", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the Threads header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile from Threads runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "the Threads face morphs into the profile too")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        await finish()
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
     await db.profiles.clear()
   }
 })
@@ -849,6 +1642,147 @@ test("a profile holds its fallback row until the chain is read, and keeps a bot 
   }
 })
 
+test("Advanced settings is a page of its own, opened from the profile and stepping back to it", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["general_page", "push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(
+        [...document.querySelectorAll("main button")].find(
+          (b) => b.textContent === "Advanced settings",
+        ) ?? null,
+      )
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      absent('[role="dialog"]', "Advanced settings is a page, not a popup")
+      assert.match(main(), /Advanced settings/)
+      const heading = find("main h1")
+      assert.equal(heading?.textContent, "Advanced settings")
+      assert.ok(
+        heading?.parentElement?.querySelector(':scope > button[aria-label="Back"]'),
+        "the title sits in the header bar beside Back",
+      )
+      assert.match(main(), /GotsntfyWhere it publishes for phones on ntfy/)
+      assert.match(main(), /HermesGeneralLimits, session timeouts and updates/)
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "a page is a step in")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.equal(
+        find("[data-nav]")?.getAttribute("data-nav"),
+        "POP",
+        "Back returns to the profile",
+      )
+      assert.ok(find('[aria-label="Profile sections"]'), "the Profile tab is back")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a deep-linked Advanced settings page still steps back through a page it opened", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced-deep.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/advanced"]}>
+      <StepBack />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Gotsntfy/, "a deep link opens Advanced settings")
+      await click(
+        [...document.querySelectorAll("main button")].find((b) => b.textContent?.startsWith("ntfy")) ??
+          null,
+      )
+      await settle()
+      assert.match(main(), /TopicNot set/, "ntfy opens from it")
+      await click(find("[data-step-back]"))
+      await settle()
+      assert.match(main(), /Gotsntfy/, "the system back returns to Advanced settings")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "Back returns to the profile")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a page opened from Advanced settings names Advanced as its back target on a wide screen", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://advanced-wide.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy"))
+      return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/advanced"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.startsWith("ntfy"),
+          ) ?? null,
+        )
+        await settle()
+        const back = find('[aria-label="Back to Advanced settings"]')
+        assert.ok(back, "the back control names Advanced settings")
+        await click(back)
+        await settle()
+        assert.match(find("main")?.textContent ?? "", /Gotsntfy/, "and returns to Advanced settings")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("Advanced settings opens a host's settings page from its schema, and a switch writes there", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://settings.invalid/v1", apiKey: "own" },
@@ -892,7 +1826,7 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
         (b) => b.textContent === "Advanced settings",
       )
       await click(row ?? null)
-      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+      const page = [...document.querySelectorAll("main button")].find((b) =>
         b.textContent?.startsWith("General"),
       )
       await click(page ?? null)
@@ -1126,7 +2060,7 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
       assert.match(main(), /AnthropicKey sk-a\.\.\.4f2a/, "a key it holds shows as its mask")
       assert.doesNotMatch(main(), /OpenAI/, "a provider with no key waits on the page")
       const every = [...document.querySelectorAll("main button")].find((b) =>
-        b.textContent?.startsWith("Every provider"),
+        b.textContent?.startsWith("Add new provider"),
       )
       await click(every ?? null)
       await settle()
@@ -1262,7 +2196,7 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
         ) ?? null,
       )
       await click(
-        [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        [...document.querySelectorAll("main button")].find((b) =>
           b.textContent?.startsWith("ntfy"),
         ) ?? null,
       )
@@ -1409,7 +2343,7 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
         (b) => b.textContent === "Advanced settings",
       )
       await click(row ?? null)
-      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+      const page = [...document.querySelectorAll("main button")].find((b) =>
         b.textContent?.startsWith("Delegation"),
       )
       await click(page ?? null)
@@ -1439,6 +2373,10 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
       await settle()
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "Back steps out of it")
       assert.match(main(), /Advanced settings/)
+      assert.match(main(), /DelegationSubagent limits and approvals/, "it returns to Advanced")
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "and Back again returns to the profile")
     },
   )
   globalThis.fetch = realFetch
@@ -1537,6 +2475,7 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
         const at = find('[data-roster-at="face"]')
         assert.ok(at, "Roster opens under the Chat face")
+        assert.ok(at?.classList.contains("top-[94px]"), "12 px under the 70 px face")
         assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
         assert.ok(find("[data-roster-notch]"), "with the top notch")
       },
@@ -1584,4 +2523,326 @@ test("with nothing for today, Threads opens on All with no switch; the header's 
   )
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the profile lists speech-to-text keys under Providers, and its page writes a speech key", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://speech.invalid/v1", apiKey: "own" },
+  ])
+  let speechMask: string | null = "gsk-...7c11"
+  const stt = () => ({
+    providers: [
+      { name: "groq", masked: speechMask, key_set: Boolean(speechMask), env: "GROQ_API_KEY" },
+      { name: "openai", masked: null, key_set: false, env: "OPENAI_API_KEY", base_url: "" },
+    ],
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["llm_providers", "stt_keys"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers"))
+      return new Response(
+        JSON.stringify({
+          llm: {
+            providers: [
+              { slug: "groq", label: "Groq", env: "GROQ_API_KEY", masked: speechMask },
+              { slug: "openai", label: "OpenAI", env: "OPENAI_API_KEY", masked: null },
+            ],
+            endpoints: [],
+          },
+        }),
+      )
+    if (url.endsWith("/api/plugins/gots/speech"))
+      return new Response(JSON.stringify({ speech: { stt: stt() } }))
+    if (url.endsWith("/api/plugins/gots/stt/key")) {
+      const body = JSON.parse(String(init?.body))
+      wrote.push(body)
+      speechMask = "gsk-...9b1c"
+      return new Response(JSON.stringify({ object: "gots.stt", stt: stt() }))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.7c11/, "a speech key shows under Providers")
+      assert.ok(
+        [...document.querySelectorAll("main button")].some((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ),
+        "the adding row is named Add new provider",
+      )
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ) ?? null,
+      )
+      await settle()
+      await settle()
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.7c11/)
+      assert.match(main(), /OpenAI \(speech-to-text\)Not set/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Groq (speech-to-text)"),
+        ) ?? null,
+      )
+      await settle()
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "gsk-new",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ provider: "groq", key: "gsk-new" }])
+      assert.match(main(), /Groq \(speech-to-text\)Key gsk-\.\.\.9b1c/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("an upcoming routine on the profile opens its routine page", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://upcoming.invalid/v1", apiKey: "own" },
+  ])
+  const job = {
+    id: "brief",
+    name: "Morning brief",
+    prompt: "Sum up my unread mail",
+    skills: [],
+    deliver: "gots",
+    schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
+    enabled: true,
+    state: "scheduled",
+    next_run_at: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["cron_runs"] }))
+    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
+    if (url.includes("/api/plugins/gots/cron/runs"))
+      return new Response(JSON.stringify({ jobs: { brief: [] } }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+  <MemoryRouter initialEntries={["/bot/p1/profile/upcoming"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>,
+  async () => {
+    await settle()
+    await until(() => /Morning brief/.test(find("main")?.textContent ?? ""), "Upcoming lists the routine")
+    await click(
+      [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Morning brief"),
+      ) ?? null,
+    )
+    await settle()
+    await settle()
+    assert.ok(find('section[aria-label="What it does"]'), "the routine's page opens")
+    assert.match(find('section[aria-label="What it does"]')?.textContent ?? "", /Sum up my unread mail/)
+    await click(find('button[aria-label="Back to Routines"]'))
+    await settle()
+    await settle()
+    await until(
+      () => Boolean(find('[aria-label="Profile sections"]')),
+      "Back returns to the profile's Upcoming tab",
+    )
+    assert.match(find("main")?.textContent ?? "", /Morning brief/, "the Upcoming list is back")
+  },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Browser settings show a spinner while loading, then open from the cache next time", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://browsercache.invalid/v1", apiKey: "own" },
+  ])
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let reads = 0
+  const record = {
+    mode: "builtin",
+    url: "http://127.0.0.1:10086",
+    scripts: false,
+    default_url: "http://127.0.0.1:10086",
+    status: { state: "unknown", version: null, update: false },
+  }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      reads += 1
+      await gate
+      return new Response(JSON.stringify(record))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const screen = () => (
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  try {
+    await mount(screen(), async () => {
+      await settle()
+      assert.ok(find('[data-slot="spinner"]'), "a spinner while its settings load")
+      assert.doesNotMatch(find("main")?.textContent ?? "", /Browses with/, "nothing drawn before the answer")
+      release()
+      await until(() => /Browses with/.test(find("main")?.textContent ?? ""), "browser settings draw")
+      assert.equal(reads, 1)
+    })
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/api/plugins/gots/info"))
+        return new Response(JSON.stringify({ features: ["webbridge"] }))
+      if (url.endsWith("/api/plugins/gots/webbridge")) {
+        reads += 1
+        return new Promise(() => undefined)
+      }
+      return new Promise(() => undefined)
+    }) as typeof fetch
+    await mount(screen(), async () => {
+      await settle()
+      assert.match(find("main")?.textContent ?? "", /Browses withBuilt-in/, "cached settings draw at once")
+      absent('[data-slot="spinner"]', "no spinner over cached settings")
+      assert.equal(reads, 1, "no second read inside the window")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a host with speech keys but no model-provider feature still opens Providers", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://stt-only.invalid/v1", apiKey: "own" },
+  ])
+  let llmCalls = 0
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["stt_keys"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers")) {
+      llmCalls += 1
+      return new Promise(() => undefined)
+    }
+    if (url.endsWith("/api/plugins/gots/speech"))
+      return new Response(
+        JSON.stringify({
+          speech: {
+            stt: {
+              providers: [
+                { name: "groq", masked: "gsk-...7c11", key_set: true, env: "GROQ_API_KEY" },
+                { name: "openai", masked: null, key_set: false, env: "OPENAI_API_KEY" },
+              ],
+            },
+          },
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /GroqKey gsk-\.\.\.7c11/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ) ?? null,
+      )
+      await settle()
+      await settle()
+      assert.equal(llmCalls, 0, "no model-provider read on a host without that feature")
+      assert.match(main(), /OpenAINot set/, "the Providers page opens with speech rows")
+      assert.ok(find('h1, header'), "the Providers page frame draws")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("an expired browser answer never hides a failed read", async () => {
+  const held = {
+    ...profile("stale", "Hermes", 1),
+    baseUrl: "https://stale.invalid/v1",
+    apiKey: "own",
+  }
+  await db.profiles.bulkPut([held])
+  localStorage.setItem(
+    "gots-next:webbridge:stale",
+    JSON.stringify({
+      baseUrl: held.baseUrl,
+      at: 0,
+      record: {
+        mode: "builtin",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "unknown", version: null, update: false },
+      },
+    }),
+  )
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) throw new TypeError("Failed to fetch")
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/stale/profile/web-browser"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const main = () => find("main")?.textContent ?? ""
+        assert.match(main(), /Failed to fetch/, "the failed read is said, not hidden by the stale copy")
+        assert.ok(find('button[aria-label="Try again"]'), "a retry is offered")
+        assert.doesNotMatch(main(), /Browses with/, "the stale settings are not shown as current")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    localStorage.removeItem("gots-next:webbridge:stale")
+    await db.profiles.clear()
+  }
 })

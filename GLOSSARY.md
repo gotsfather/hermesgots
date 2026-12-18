@@ -40,32 +40,24 @@ _Avoid_: auth server, login service, GoTrue
 The only way to get an account session. On Android it leaves the app and comes back through a Custom Tab.
 _Avoid_: log in, authorise, connect account
 
-**Vault**:
-The key that encrypts what syncs. The server can only hold it wrapped by a passkey or a recovery code.
-_Avoid_: sync key, master password, encryption account
-
 **Sync**:
-The encrypted copy of your bots, appearance switches and chat lists, kept for you on the sync server.
+The copy of your bots, prompts, appearance switches, share links and coding choices kept for you on the sync server.
 _Avoid_: backup, cloud, account data
 
 **Sync server**:
-The site that holds the synced copy: the origin Gots is read from in the browser, and the site the Android app was built for.
+The host that holds a sync group's documents, in the Gots plugin's store. The first host the user links becomes the sync server.
 _Avoid_: backend, cloud, "the server"
 
-**Recovery code**:
-The code that comes with every vault and is the only way into sync on a device without a passkey; on Android, the only way in at all. Setup always issues one, and Settings can replace it with a fresh code.
-_Avoid_: backup code, recovery phrase, seed
+**Sync group**:
+One set of synced documents shared by servers. A server belongs to at most one sync group.
+_Avoid_: account, workspace, organisation
 
-**Passkey**:
-An optional way to unlock sync on a device whose authenticator can hold one, sitting beside the recovery code and never in place of it.
-_Avoid_: biometric login, fingerprint login, WebAuthn credential
-
-**Sync locked**:
-The account session is intact but this device holds no vault key, so sync stays off until it is unlocked (the step Gots shows as "Unlock sync").
-_Avoid_: signed out, re-login, locked account
+**Bot host**:
+A host linked in a sync group after the sync server: it keeps its own bots' chats, sessions and work, and adds its bot to the group's documents.
+_Avoid_: secondary server, worker, replica
 
 **Setup**:
-The first run, one step at a time: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard, then link a bot. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats. A host with no Identity has no sign-in and no sync to do, so its setup is the seed bot linked by hand in Settings.
+The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `setupDone`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
 _Avoid_: onboarding, wizard, first-run flow
 
 **Derived fact**:
@@ -733,6 +725,14 @@ _Avoid_: polish, post-processing, formatting, correction
 **Cleanup level**:
 How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** or **High**. **None** makes no call at all — the heard words are what lands. **Light** takes out fillers, false starts and slips, and repairs grammar, punctuation, casing and numbers. **Medium** does Light's work and tightens: wordiness, redundancy and run-ons, without dropping information. **High** does Medium's work and compresses — it may restructure a sentence, drop hedges and low-value words, and reorder within it. No level adds content, answers a question the take asked, or changes a name, a number or what the person asked for. The level is the bot's, kept on its host and read for every take its host hears, and a bot that has never picked runs **Light**. A bot whose takes leave the host keeps its level, unread, for a return to Local.
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
+
+**Developer settings**:
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default. The unlock and each switch stay on the device and never sync (ADR 0279).
+_Avoid_: labs, experiments, feature toggles
+
+**Smart Cleanup**:
+The local model that tidies a local take's words on the phone. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
+_Avoid_: Smart mode, AI cleanup, local cleaning
 
 **Vocabulary**:
 The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.

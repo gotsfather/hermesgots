@@ -69,6 +69,17 @@ export function storedUser(access: string | null): User | null {
   return claims ? { id: claims.id, email: claims.email, userMetadata: {}, appMetadata: {} } : null
 }
 
+/** The access token `@netlify/identity` keeps in the page's `nf_jwt` cookie, decoded. */
+export function nfJwtFromCookie(cookie: string): string | null {
+  const match = /(?:^|;\s*)nf_jwt=([^;]*)/.exec(cookie)
+  if (!match) return null
+  try {
+    return decodeURIComponent(match[1]) || null
+  } catch {
+    return null
+  }
+}
+
 function decode(part: string) {
   return new TextDecoder().decode(fromBase64Url(part))
 }

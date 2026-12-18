@@ -14,9 +14,9 @@ const meta = {
     (Story) => (
       <HubScope
         bot={BOTS[0]}
-        className="relative inline-flex size-[60px] items-center justify-center"
+        className="relative inline-flex size-[75px] items-center justify-center"
       >
-        <CoinFace coin={BOTS[0]} size={56} label="Hermes" />
+        <CoinFace coin={BOTS[0]} size={60} label="Hermes" />
         <Story />
       </HubScope>
     ),

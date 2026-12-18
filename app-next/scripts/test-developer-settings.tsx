@@ -1,0 +1,103 @@
+/** Settings › Developer: five quick taps on the version reveal it, and its Dictation group holds the Smart Cleanup switch. */
+import assert from "node:assert/strict"
+import test, { afterEach } from "node:test"
+
+import { db } from "@/lib/db"
+import { getSettings, saveSettings } from "@/lib/device-settings"
+import { SettingsList, SettingsPage } from "@/screens/settings-place"
+import { click, find, mount, settle, until } from "./component-kit"
+
+afterEach(async () => {
+  await db.settings.clear()
+})
+
+const versionButton = () =>
+  [...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Gots v"))
+
+const buttonNamed = (name: string) =>
+  [...document.querySelectorAll("button")].find(
+    (one) => one.getAttribute("aria-label") === name || one.textContent?.trim() === name,
+  )
+
+const smartSwitch = () => document.querySelector('[role="switch"][aria-label="Smart Cleanup"]')
+
+test("four taps on the version reveal nothing, and the fifth unlocks Developer", async () => {
+  const opened: string[] = []
+  await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
+    await settle()
+    assert.equal(buttonNamed("Developer"), undefined, "Developer is hidden on a fresh device")
+    for (let tap = 0; tap < 4; tap++) await click(versionButton() ?? null)
+    await settle()
+    assert.equal(buttonNamed("Developer"), undefined, "four taps are not enough")
+    await click(versionButton() ?? null)
+    await until(() => Boolean(buttonNamed("Developer")), "the fifth tap reveals Developer")
+  })
+  const stored = await getSettings()
+  assert.equal(stored.developer, true, "the unlock is kept on this device")
+})
+
+test("Developer is its own group at the end of Settings, above the version", async () => {
+  await saveSettings({ developer: true })
+  const opened: string[] = []
+  await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
+    await until(() => Boolean(buttonNamed("Developer")), "the unlocked card lists Developer")
+    const list = find('section[aria-label="Settings"]')
+    assert.ok(list, "the settings card is drawn")
+    assert.equal(list.querySelector("button[aria-label='Developer']"), null)
+    const developer = [...(list.parentElement?.querySelectorAll("section") ?? [])].find((one) =>
+      one.textContent?.includes("Developer"),
+    )
+    assert.ok(developer, "Developer stands in its own section")
+    assert.ok(list.compareDocumentPosition(developer) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const foot = versionButton()
+    assert.ok(foot?.textContent?.includes("Gots v"), "the version stays at the foot")
+    if (!foot) return
+    assert.ok(developer.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING)
+    await click(buttonNamed("Developer") ?? null)
+    assert.deepEqual(opened, ["developer"])
+  })
+})
+
+test("the Developer page has its Dictation group and the switch writes the key and reads it back", async () => {
+  await saveSettings({ developer: true })
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => document.querySelector("h1")?.textContent === "Developer", "the page opens")
+      await until(() => Boolean(smartSwitch()), "the Smart Cleanup switch draws")
+      const group = [...document.querySelectorAll("h3")].find(
+        (one) => one.textContent === "Dictation",
+      )
+      assert.ok(group, "the first group is called Dictation")
+      assert.equal(smartSwitch()?.getAttribute("aria-checked"), "false", "Smart Cleanup starts off")
+      await click(smartSwitch())
+      await until(
+        () => smartSwitch()?.getAttribute("aria-checked") === "true",
+        "the switch turns on",
+      )
+    },
+  )
+  assert.equal((await getSettings()).smartCleanup, true, "the switch writes the stored key")
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () => smartSwitch()?.getAttribute("aria-checked") === "true",
+        "a fresh mount reads the switch back on",
+      )
+    },
+  )
+})
+
+test("a typed Developer address stays on Settings until Developer is unlocked", async () => {
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () => document.querySelector("h1")?.textContent === "Settings",
+        "the locked address draws Settings",
+      )
+      assert.equal(smartSwitch(), null, "the locked Developer page draws no switch")
+    },
+  )
+})

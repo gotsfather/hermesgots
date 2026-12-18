@@ -604,6 +604,50 @@ class TheAddress(unittest.TestCase):
         self.assertEqual(answer["status"], 200)
         self.assertEqual(push.base(self.path), "https://bot.example/api/plugins/gots")
 
+    def test_a_mute_write_with_no_bot_clears_the_stored_character(self) -> None:
+        face = {
+            "hue": 150,
+            "tone": "solid",
+            "lobes": 7,
+            "turn": 0.1,
+            "eyes": "pill",
+            "finish": "matte",
+        }
+        push.set_bot(self.path, "nova")
+        request = self.request("/api/plugins/gots/push/mute", headers={"Host": "bot.example"})
+        body = {"muted": True, "bot": None, "site": "https://next.example", "face": face}
+
+        async def read() -> Any:
+            return body
+
+        async def text() -> str:
+            return json.dumps(body)
+
+        request.json = read
+        request.text = text
+        answer = asyncio.run(route(self.app, plugin.PREFIX + "/push/mute", "POST")(request))
+        self.assertEqual(answer["status"], 200)
+        self.assertIsNone(push.bot(self.path))
+        self.assertTrue(push.wears_face_mark(self.path))
+        self.assertEqual(push.web(self.path), "https://next.example", "the native app's site is kept")
+        self.assertEqual(push.coin(self.path), face, "the bot's coin face is kept")
+
+    def test_a_mute_write_with_a_bad_face_is_refused(self) -> None:
+        request = self.request("/api/plugins/gots/push/mute", headers={"Host": "bot.example"})
+        body = {"muted": True, "bot": None, "face": {"hue": 999}}
+
+        async def read() -> Any:
+            return body
+
+        async def text() -> str:
+            return json.dumps(body)
+
+        request.json = read
+        request.text = text
+        answer = asyncio.run(route(self.app, plugin.PREFIX + "/push/mute", "POST")(request))
+        self.assertEqual(answer["status"], 400)
+        self.assertIsNone(push.coin(self.path))
+
     def test_a_stored_address_that_is_not_one_is_not_used(self) -> None:
         push.set_base(self.path, "javascript:alert(1)")
         self.assertIsNone(push.base(self.path))

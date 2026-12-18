@@ -7,7 +7,7 @@ device, keep its chat list on the server (``chats.py``), report each chat's cont
 them in the background (``clones.py``, ``github.py``), add and remove a project's repos (``repos.py``), run project sessions in their own worktrees with a permission mode and save their plans
 (``sessions.py``), let the agent push and open its pull requests, close them when a session is dropped (``ship.py``), file the files it generates in the project's library (``library.py``) and resolve a session once its pull request merges (``merges.py``), research a question into a cited guide, quiz or glossary (``research.py``), let the agent ask the user questions with Hermes's ``clarify`` tool (``clarify.py``), list a chat's
 subagents for the app (``delegation.py``) and
-set the profile's main model from a bot's Default model (``host_model.py``), label its chats as Gots's, tell the app what changed as it happens (``events.py``, ``stream.py``), and links the profile to a Gots account (``link.py``). The dashboard half lives in ``dashboard/``.
+set the profile's main model from a bot's Default model (``host_model.py``), label its chats as Gots's, tell the app what changed as it happens (``events.py``, ``stream.py``), and links the profile to a Gots account (``link.py``).
 """
 
 from __future__ import annotations
@@ -104,6 +104,7 @@ from . import (
     shelf,
     ship,
     stream,
+    sync,
     talk,
     talk_tokens,
     tasks,
@@ -305,6 +306,14 @@ def _error(web: Any, message: str, status: int, code: str | None = None):
     return web.json_response({"error": error}, status=status)
 
 
+def _serves_sync(home: Optional[Path]) -> bool:
+    return home is not None and link.profile_name(home) == "default"
+
+
+def _sync_default_only(web: Any):
+    return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+
+
 def _not_linked(web: Any):
     """A host no bot is linked to: no token was ever minted here to judge one against."""
     return _error(
@@ -474,6 +483,13 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
     own prefix still gets Hermes's prefix middleware: it validates the profile, scopes the home
     and credentials, and ``_check_auth`` then takes that profile's own key.
     """
+
+    async def refuse_sync(request: "web.Request"):
+        return _sync_default_only(web)
+
+    setattr(refuse_sync, "gots_mirror", False)
+    app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
+
     try:
         from gateway.platforms.api_server import _api_request_profile
     except ImportError:
@@ -488,6 +504,7 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
                 return _error(web, "Unknown or unconfigured profile", 404)
             return await handler(request)
 
+        setattr(run, "gots_mirror", False)
         return run
 
     for route in list(app.router.routes()):
@@ -495,6 +512,8 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
         # A canonical path drops a variable's pattern: a page's file route takes the rest of the path.
         path = path.replace("{rest}", "{rest:.*}")
         if route.method == "HEAD" or not path.startswith(PREFIX + "/"):
+            continue
+        if not getattr(route.handler, "gots_mirror", True):
             continue
         app.router.add_route(
             route.method, f"{PREFIX}/p/{{profile}}{path[len(PREFIX):]}", scoped(route.handler)
@@ -769,6 +788,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
+                    *([sync.FEATURE] if _serves_sync(info_home) else []),
                     *browser_features,
                     *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
@@ -3694,13 +3714,32 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         muted = body.get("muted") if body else None
         if not isinstance(muted, bool):
             return _error(web, "Missing muted", 400)
-        # Which bot character the profile is, for the notification's picture (0.33).
-        character = body.get("bot")
-        if character is not None and not (isinstance(character, str) and push.BOT_ID.match(character)):
+        # Which bot character the profile is, for the notification's picture (0.33). None forgets
+        # the character, and the new app may send its coin face with it.
+        has_character = bool(body) and "bot" in body
+        character = body.get("bot") if has_character else None
+        if (
+            has_character
+            and character is not None
+            and not (isinstance(character, str) and push.BOT_ID.match(character))
+        ):
             return _error(web, "Not a bot", 400)
+        site = body.get("site") if body else None
+        if site is not None and not (isinstance(site, str) and push.WEB.match(site.strip())):
+            return _error(web, "Not a site", 400)
+        face = body.get("face") if body else None
+        cleaned_face = None
+        if face is not None:
+            cleaned_face = push.clean_face(face)
+            if cleaned_face is None:
+                return _error(web, "Not a face", 400)
         await asyncio.to_thread(push.set_bot_muted, store_path(), muted)
-        if character:
+        if has_character:
             await asyncio.to_thread(push.set_bot, store_path(), character)
+        if cleaned_face is not None:
+            await asyncio.to_thread(push.set_coin, store_path(), cleaned_face)
+        if site:
+            await asyncio.to_thread(push.set_web, store_path(), site)
         # Another route the native app really calls, and it says where it reached this bot as it
         # does so: a phone that never subscribes still has an address its buttons post back to.
         dialled = push.base_url(request, "/push/mute")
@@ -3755,6 +3794,161 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Missing endpoint", 400)
         await asyncio.to_thread(push.unsubscribe, store_path(), endpoint)
         return web.json_response({"object": "gots.push", "subscribed": False})
+
+    def sync_refusal(error: "sync.SyncError"):
+        body: Dict[str, Any] = {"error": {"message": error.words}}
+        if error.code is not None:
+            body["error"]["code"] = error.code
+        if error.sync_server is not None:
+            body["syncServer"] = error.sync_server
+        return web.json_response(body, status=error.status)
+
+    def sync_serves_default() -> bool:
+        return _serves_sync(_stored(profile_home, None, "this profile's home"))
+
+    def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
+        named = request.match_info.get("profile") or _request_profile()
+        if named and named != "default":
+            return _sync_default_only(web)
+        if not sync_serves_default():
+            return _sync_default_only(web)
+        return None
+
+    def sync_guard(request: "web.Request") -> Optional["web.Response"]:
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        return sync_profile_refusal(request)
+
+    def sync_guarded(guard: Any):
+        def wrap(handler: Any):
+            async def run(request: "web.Request") -> "web.Response":
+                refused = guard(request)
+                if refused is not None:
+                    return refused
+                return await handler(request)
+
+            setattr(run, "gots_mirror", False)
+            return run
+
+        return wrap
+
+    async def read_sync_body(request: "web.Request") -> Dict[str, Any]:
+        declared = request.content_length
+        if (
+            isinstance(declared, int)
+            and not isinstance(declared, bool)
+            and declared > sync.MAX_BYTES
+        ):
+            raise sync.SyncError("Document too large", 413)
+        try:
+            raw = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            raise sync.SyncError("Document too large", 413) from None
+        if len(raw) > sync.MAX_BYTES:
+            raise sync.SyncError("Document too large", 413)
+        if not raw:
+            return {}
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise sync.SyncError("Invalid JSON", 400) from None
+        if not isinstance(body, dict):
+            raise sync.SyncError("Body must be a JSON object", 400)
+        return body
+
+    async def read_sync_doc(request: "web.Request") -> "web.Response":
+        name = request.match_info.get("name", "")
+        try:
+            found = await asyncio.to_thread(sync.read, store_path(), name)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        if found is None:
+            return _error(web, "Not found", 404)
+        return web.json_response(found)
+
+    async def write_sync_doc(request: "web.Request") -> "web.Response":
+        name = request.match_info.get("name", "")
+        try:
+            sync.check_name(name)
+            body = await read_sync_body(request)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        if "etag" in body and not isinstance(body["etag"], str):
+            return _error(web, "Invalid etag", 400)
+        etag = body.get("etag") or None
+        try:
+            saved = await asyncio.to_thread(
+                sync.write, store_path(), name, body.get("data"), etag
+            )
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response(saved)
+
+    async def delete_sync_doc(request: "web.Request") -> "web.Response":
+        name = request.match_info.get("name", "")
+        try:
+            await asyncio.to_thread(sync.delete, store_path(), name)
+        except sync.SyncError as error:
+            return _error(web, str(error), error.status)
+        return web.Response(status=204)
+
+    async def get_sync_group(request: "web.Request") -> "web.Response":
+        info = await asyncio.to_thread(sync.group_info, store_path())
+        return web.json_response(info)
+
+    async def post_sync_group(request: "web.Request") -> "web.Response":
+        try:
+            info = await asyncio.to_thread(sync.mint_group, store_path())
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response(info)
+
+    async def join_sync_group(request: "web.Request") -> "web.Response":
+        try:
+            body = await read_sync_body(request)
+            joined = await asyncio.to_thread(
+                sync.join,
+                store_path(),
+                body.get("group"),
+                body.get("syncServer"),
+                body.get("address"),
+            )
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response(joined)
+
+    async def post_sync_member(request: "web.Request") -> "web.Response":
+        try:
+            body = await read_sync_body(request)
+            members = await asyncio.to_thread(
+                sync.record_member,
+                store_path(),
+                body.get("group"),
+                body.get("hostId"),
+                body.get("name"),
+                body.get("address"),
+            )
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response({"members": members})
+
+    app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
+    for method in ("POST", "PUT"):
+        app.router.add_route(
+            method, f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(write_sync_doc)
+        )
+    app.router.add_delete(
+        f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(delete_sync_doc)
+    )
+    app.router.add_get(f"{PREFIX}/sync/group", sync_guarded(sync_guard)(get_sync_group))
+    app.router.add_post(f"{PREFIX}/sync/group", sync_guarded(sync_guard)(post_sync_group))
+    app.router.add_post(
+        f"{PREFIX}/sync/group/join", sync_guarded(sync_guard)(join_sync_group)
+    )
+    app.router.add_post(
+        f"{PREFIX}/sync/members", sync_guarded(sync_profile_refusal)(post_sync_member)
+    )
 
     # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):
     # one route for both, since the write answers with every file as the read would.

@@ -305,6 +305,11 @@ let titleDelayMs = TITLE_DELAY_MS
 /** The plugin's chat list: id -> { at, deleted?, value? }. */
 const pluginChats = new Map()
 const pluginChatLists = new Map()
+const SYNC_DOCUMENTS = new Set(["bots", "prompts", "settings", "shares", "code", "appearance"])
+const SYNC_MAX_BYTES = 1024 * 1024
+const syncDocs = new Map()
+let syncGroupRecord = null
+const syncMembers = new Map()
 /** What the plugin's hook saw last per session: one call's prompt, not the turn's sum. */
 const lastCalls = new Map()
 const mockExternalAgents = new Map([
@@ -674,6 +679,38 @@ async function readBody(req) {
   let raw = ""
   for await (const chunk of req) raw += chunk
   return raw ? JSON.parse(raw) : {}
+}
+
+function syncAddress(value) {
+  if (typeof value !== "string") return null
+  try {
+    const parsed = new URL(value.trim())
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null
+    if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash)
+      return null
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, "")}`
+  } catch {
+    return null
+  }
+}
+
+async function readSyncBody(req) {
+  const fail = (message, status) => Object.assign(new Error(message), { status })
+  const declared = Number(req.headers["content-length"])
+  if (Number.isFinite(declared) && declared > SYNC_MAX_BYTES)
+    throw fail("Document too large", 413)
+  const raw = await readRaw(req)
+  if (raw.length > SYNC_MAX_BYTES) throw fail("Document too large", 413)
+  if (!raw.length) return {}
+  let body
+  try {
+    body = JSON.parse(raw.toString("utf8"))
+  } catch {
+    throw fail("Invalid JSON", 400)
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw fail("Body must be a JSON object", 400)
+  return body
 }
 
 // Cron: per profile, three jobs with a run history. Runs are { start, end, ok, provider } in ms.
@@ -5051,6 +5088,15 @@ http
   .createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`)
     if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+    if (
+      PLUGIN &&
+      /^(?:\/p\/[^/]+\/api\/plugins\/gots\/sync(?:\/|$)|\/api\/plugins\/gots\/p\/[^/]+\/sync(?:\/|$))/.test(
+        url.pathname,
+      )
+    )
+      return json(res, 403, {
+        error: { message: "Sync serves the default profile only.", code: "forbidden" },
+      })
     // Like a gateway with multiplex_profiles: other profiles live under /p/<profile>/.
     const profile = PROFILE_PATH.exec(url.pathname)?.[1]
     if (profile) url.pathname = url.pathname.slice(profile.length + 3)
@@ -5186,6 +5232,7 @@ http
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
+          "sync_host",
           "chats",
           // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
           // 0204): the app asks for it only where this row is advertised.
@@ -6040,7 +6087,7 @@ http
     ) {
       const { muted, bot } = await readBody(req)
       if (typeof muted !== "boolean") return json(res, 400, { error: { message: "Missing muted" } })
-      if (bot !== undefined && !/^[a-z0-9-]{1,32}$/.test(String(bot))) {
+      if (bot !== undefined && bot !== null && !/^[a-z0-9-]{1,32}$/.test(String(bot))) {
         return json(res, 400, { error: { message: "Not a bot" } })
       }
       return json(res, 200, { object: "gots.push.mute", muted })
@@ -7239,6 +7286,174 @@ http
         object: "gots.closes",
         closes: [...sessionCloses.values()].map((row) => closeBody(row)),
       })
+    }
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/sync/")) {
+      const unauthorized = () => !req.headers.authorization
+      const syncError = (status, message, extra = {}) =>
+        json(res, status, { error: { message, ...(extra.error ?? {}) }, ...(extra.root ?? {}) })
+      const docsRoute = /^\/api\/plugins\/gots\/sync\/docs\/([^/]+)$/.exec(url.pathname)
+      if (docsRoute) {
+        const name = decodeURIComponent(docsRoute[1])
+        if (unauthorized()) return syncError(401, "Unauthorized")
+        if (!SYNC_DOCUMENTS.has(name)) return syncError(400, "Unknown document")
+        if (req.method === "GET") {
+          const held = syncDocs.get(name)
+          if (!held) return syncError(404, "Not found")
+          return json(res, 200, { etag: held.etag, data: held.data })
+        }
+        if (req.method === "POST" || req.method === "PUT") {
+          let body
+          try {
+            body = await readSyncBody(req)
+          } catch (error) {
+            return syncError(error.status ?? 400, error.message)
+          }
+          if (Object.hasOwn(body, "etag") && typeof body.etag !== "string")
+            return syncError(400, "Invalid etag")
+          const data = body.data
+          if (!data || typeof data !== "object" || Array.isArray(data))
+            return syncError(400, "Invalid data")
+          const etag = body.etag || null
+          const held = syncDocs.get(name)
+          if (etag ? !held || held.etag !== etag : Boolean(held))
+            return syncError(412, "Changed since it was read")
+          const fresh = randomBytes(16).toString("hex")
+          syncDocs.set(name, { etag: fresh, data })
+          return json(res, 200, { etag: fresh })
+        }
+        if (req.method === "DELETE") {
+          syncDocs.delete(name)
+          res.writeHead(204, cors)
+          return res.end()
+        }
+        return syncError(405, "Method Not Allowed")
+      }
+      if (url.pathname === "/api/plugins/gots/sync/group") {
+        if (unauthorized()) return syncError(401, "Unauthorized")
+        if (req.method === "GET") {
+          return json(res, 200, {
+            hostId: syncGroupRecord?.hostId ?? null,
+            group: syncGroupRecord?.group ?? null,
+          })
+        }
+        if (req.method === "POST") {
+          if (!syncGroupRecord) {
+            syncGroupRecord = {
+              hostId: randomBytes(16).toString("hex"),
+              group: randomBytes(18).toString("base64url"),
+              syncServer: null,
+            }
+            syncMembers.clear()
+          } else if (syncGroupRecord.syncServer) {
+            return syncError(409, "This host belongs to another sync group.", {
+              error: { code: "another_group" },
+              root: { syncServer: syncGroupRecord.syncServer },
+            })
+          }
+          return json(res, 200, {
+            hostId: syncGroupRecord.hostId,
+            group: syncGroupRecord.group,
+          })
+        }
+        return syncError(405, "Method Not Allowed")
+      }
+      if (url.pathname === "/api/plugins/gots/sync/group/join") {
+        if (unauthorized()) return syncError(401, "Unauthorized")
+        if (req.method !== "POST") return syncError(405, "Method Not Allowed")
+        let body
+        try {
+          body = await readSyncBody(req)
+        } catch (error) {
+          return syncError(error.status ?? 400, error.message)
+        }
+        const groupId = typeof body.group === "string" ? body.group.trim() : ""
+        if (!groupId) return syncError(400, "Missing group")
+        const server = syncAddress(body.syncServer)
+        if (!server) return syncError(400, "Invalid syncServer")
+        const hostAddress = syncAddress(body.address)
+        if (!hostAddress) return syncError(400, "Invalid address")
+        if (!syncGroupRecord) {
+          syncGroupRecord = {
+            hostId: randomBytes(16).toString("hex"),
+            group: groupId,
+            syncServer: server,
+          }
+        } else {
+          if (syncGroupRecord.group && syncGroupRecord.group !== groupId) {
+            return syncError(409, "This host belongs to another sync group.", {
+              error: { code: "another_group" },
+              ...(syncGroupRecord.syncServer
+                ? { root: { syncServer: syncGroupRecord.syncServer } }
+                : {}),
+            })
+          }
+          if (!syncGroupRecord.group) {
+            syncGroupRecord.group = groupId
+            syncGroupRecord.syncServer = server
+          }
+        }
+        let peers = []
+        const payload = {
+          group: groupId,
+          hostId: syncGroupRecord.hostId,
+          name: mockDefaultDisplayName || "Hermes",
+          address: hostAddress,
+        }
+        try {
+          const response = await fetch(`${server}/api/plugins/gots/sync/members`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(2000),
+          })
+          if (response.ok) {
+            const answer = await response.json()
+            if (answer && Array.isArray(answer.members)) {
+              peers = answer.members
+                .filter(
+                  (row) =>
+                    row &&
+                    typeof row.hostId === "string" &&
+                    typeof row.name === "string" &&
+                    typeof row.address === "string",
+                )
+                .map(({ hostId, name, address }) => ({ hostId, name, address }))
+            }
+          }
+        } catch {
+          peers = []
+        }
+        return json(res, 200, { hostId: syncGroupRecord.hostId, group: groupId, peers })
+      }
+      if (url.pathname === "/api/plugins/gots/sync/members") {
+        if (req.method !== "POST") return syncError(405, "Method Not Allowed")
+        let body
+        try {
+          body = await readSyncBody(req)
+        } catch (error) {
+          return syncError(error.status ?? 400, error.message)
+        }
+        const groupId = typeof body.group === "string" ? body.group.trim() : ""
+        if (!groupId) return syncError(400, "Missing group")
+        const hostId = typeof body.hostId === "string" ? body.hostId.trim() : ""
+        if (!hostId) return syncError(400, "Missing hostId")
+        const name = body.name == null ? "" : body.name
+        if (typeof name !== "string") return syncError(400, "Invalid name")
+        const address = syncAddress(body.address)
+        if (!address) return syncError(400, "Invalid address")
+        if (
+          !syncGroupRecord ||
+          syncGroupRecord.group !== groupId ||
+          syncGroupRecord.syncServer !== null
+        ) {
+          return syncError(404, "Unknown sync group", { error: { code: "unknown_group" } })
+        }
+        syncMembers.set(hostId, { hostId, name, address })
+        const members = [...syncMembers.values()].sort((a, b) =>
+          a.hostId < b.hostId ? -1 : a.hostId > b.hostId ? 1 : 0,
+        )
+        return json(res, 200, { members })
+      }
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/chats") {
       const key = pluginProfile ?? ""

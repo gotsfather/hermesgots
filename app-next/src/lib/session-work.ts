@@ -12,6 +12,15 @@ import { callOutcome } from "./tools.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
+/** A coding session's mode as the composer and its + menu hand it around. */
+export interface ModeControl {
+  value: SessionMode
+  /** Asks the host for the mode; resolves true when it took. */
+  onChange: (next: SessionMode) => Promise<boolean>
+  /** True while a change is on its way. */
+  saving: boolean
+}
+
 /** Auto until a session says otherwise, as today's app starts one. */
 export const DEFAULT_MODE: SessionMode = "auto"
 
@@ -19,6 +28,13 @@ export const MODE_WORDS: Record<SessionMode, string> = {
   plan: "Plan",
   accept_edits: "Accept edits",
   auto: "Auto",
+}
+
+/** The line under the Mode switch: what the picked mode does. */
+export const MODE_LINES: Record<SessionMode, string> = {
+  plan: "Plans first, then waits for your OK.",
+  accept_edits: "Makes changes, and asks before running commands.",
+  auto: "Makes changes and runs commands without asking.",
 }
 
 /** What a stored mode reads as: an older build's `theseus` is Auto, a name nothing knows is Accept edits. */
@@ -243,8 +259,8 @@ export interface CodeBoard {
 export const RESTING_MS = 7 * 86_400_000
 
 /**
- * Sorts sessions into the four bands: waiting on you, working, a pull request ready to merge, and
- * resting. A failed check waits on you, since the reader has to look at it. A resolved session
+ * Sorts sessions into the four bands: waiting on you, working, a pull request whose checks passed,
+ * and resting. A failed check waits on you, since the reader has to look at it. A resolved session
  * leaves the bands for the Resolved list; one resting longer than a week is left to the full list.
  */
 export function codeBoardOf(
@@ -278,10 +294,7 @@ export function codeBoardOf(
         ...base,
         band: "ready",
         pr: ready,
-        sub:
-          ready.checks === "success"
-            ? `#${ready.number} passed its checks`
-            : `#${ready.number} is ready to merge`,
+        sub: `#${ready.number} checks passed`,
       })
     else if (all || now - s.at < RESTING_MS)
       board.resting.push({ ...base, band: "resting", sub: `Resting since ${when(s.at).since}` })
@@ -316,11 +329,160 @@ export function codeLead(board: CodeBoard) {
   return { needs: board.needs.length, working: board.working.length }
 }
 
-/** The pull request a session shows: one to look at first, then one to merge, then its newest. */
+/** The pull request a session's pill shows: one to look at first, then a green one, then its newest. */
 export function sessionPr(prs: PullRequest[]): PullRequest | undefined {
   const open = prs.filter((pr) => pr.state === "open" || pr.state === "draft")
   const newest = (list: PullRequest[]) => [...list].sort((a, b) => b.number - a.number)[0]
   return prs.find(prFailed) ?? prs.find(prReady) ?? newest(open) ?? newest(prs)
+}
+
+/** Whether a pull request is still live: open or a draft. */
+export const prLive = (pr: PullRequest) => pr.state === "open" || pr.state === "draft"
+
+/** Pull requests as the work list orders them: failed checks first, live newest first, then finished. */
+export function prOrder(prs: PullRequest[]): PullRequest[] {
+  const newest = (list: PullRequest[]) => [...list].sort((a, b) => b.number - a.number)
+  const failed = newest(prs.filter(prFailed))
+  const live = newest(prs.filter((pr) => prLive(pr) && !prFailed(pr)))
+  const finished = newest(prs.filter((pr) => !prLive(pr)))
+  return [...failed, ...live, ...finished]
+}
+
+/** The work list's pull request rows, with finished ones folded where live ones are beside them. */
+export function prRows(prs: PullRequest[]): { rows: PullRequest[]; folded: PullRequest[] } {
+  const ordered = prOrder(prs)
+  const rows = ordered.filter(prLive)
+  if (!rows.length) return { rows: ordered, folded: [] }
+  return { rows, folded: ordered.filter((pr) => !prLive(pr)) }
+}
+
+/** The work list's pull request heading: singular for one, counting live ones. */
+export function prHeading(prs: PullRequest[]): { name: string; note?: string } {
+  const live = prs.filter(prLive).length
+  return {
+    name: prs.length === 1 ? "Pull request" : "Pull requests",
+    ...(live ? { note: `${live} open` } : {}),
+  }
+}
+
+/** Changed files ordered by file name alphabetically, the full path breaking a tie. */
+export function changesByFile<T extends { path: string }>(changes: T[]): T[] {
+  const name = (path: string) => path.split("/").filter(Boolean).pop() ?? path
+  return [...changes].sort((a, b) => {
+    const byName = name(a.path).localeCompare(name(b.path), undefined, { sensitivity: "base" })
+    return byName !== 0 ? byName : a.path.localeCompare(b.path)
+  })
+}
+
+/** The icon a changed file wears at the start of its row, from its extension. */
+export type FileKind =
+  | "code"
+  | "json"
+  | "text"
+  | "image"
+  | "video"
+  | "audio"
+  | "archive"
+  | "sheet"
+  | "config"
+  | "file"
+
+const FILE_KINDS: Record<string, FileKind> = {
+  ts: "code",
+  tsx: "code",
+  js: "code",
+  jsx: "code",
+  mjs: "code",
+  cjs: "code",
+  py: "code",
+  go: "code",
+  rs: "code",
+  rb: "code",
+  java: "code",
+  kt: "code",
+  kts: "code",
+  swift: "code",
+  c: "code",
+  h: "code",
+  cpp: "code",
+  hpp: "code",
+  cs: "code",
+  php: "code",
+  vue: "code",
+  svelte: "code",
+  astro: "code",
+  css: "code",
+  scss: "code",
+  sass: "code",
+  less: "code",
+  html: "code",
+  htm: "code",
+  sql: "code",
+  sh: "code",
+  bash: "code",
+  zsh: "code",
+  dart: "code",
+  lua: "code",
+  r: "code",
+  ex: "code",
+  exs: "code",
+  json: "json",
+  jsonc: "json",
+  md: "text",
+  mdx: "text",
+  txt: "text",
+  rst: "text",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  svg: "image",
+  bmp: "image",
+  ico: "image",
+  avif: "image",
+  heic: "image",
+  mp4: "video",
+  mov: "video",
+  webm: "video",
+  mkv: "video",
+  avi: "video",
+  m4v: "video",
+  mp3: "audio",
+  wav: "audio",
+  ogg: "audio",
+  m4a: "audio",
+  flac: "audio",
+  aac: "audio",
+  zip: "archive",
+  tar: "archive",
+  gz: "archive",
+  tgz: "archive",
+  bz2: "archive",
+  xz: "archive",
+  "7z": "archive",
+  rar: "archive",
+  csv: "sheet",
+  tsv: "sheet",
+  xls: "sheet",
+  xlsx: "sheet",
+  numbers: "sheet",
+  yml: "config",
+  yaml: "config",
+  toml: "config",
+  ini: "config",
+  conf: "config",
+  cfg: "config",
+  env: "config",
+  properties: "config",
+  lock: "config",
+}
+
+export function fileKindOf(path: string): FileKind {
+  const name = path.split("/").filter(Boolean).pop() ?? path
+  const dot = name.lastIndexOf(".")
+  if (dot <= 0) return "file"
+  return FILE_KINDS[name.slice(dot + 1).toLowerCase()] ?? "file"
 }
 
 /** What a pull request's pill and section say of it, and in which colour. */
@@ -330,6 +492,102 @@ export function prLine(pr: PullRequest): { words: string; tone: "green" | "dange
   if (pr.state === "draft") return { words: "draft", tone: "muted" }
   if (pr.checks === "failure") return { words: "checks failed", tone: "danger" }
   if (pr.checks === "pending") return { words: "checks running", tone: "muted" }
-  if (pr.checks === "success") return { words: "checks passed", tone: "green" }
-  return { words: "open", tone: "green" }
+  return { words: "checks passed", tone: "green" }
+}
+
+/** A session's header ring and line: what the canvas's states table names. */
+export interface SessionProgress {
+  /** Done ÷ total, or null where there is no fraction to fill. */
+  frac: number | null
+  /** A quarter arc turning while the bot works with no to-dos yet. */
+  spin: boolean
+  line: string
+  tone: "muted" | "info" | "green" | "danger"
+  dot: "green" | "red" | null
+}
+
+export interface SessionProgressInput {
+  /** A resolved session has no ring. */
+  resolved?: boolean
+  busy?: boolean
+  /** The bot's to-do list; cancelled items are left out. */
+  items?: readonly { content: string; status: string }[]
+  /** Waiting on the reader: a plan, a question, an approval or a blocked session. */
+  waiting?: boolean
+  prs?: readonly PullRequest[]
+  /** Changes, sub-agents or made files are there for the work to show. */
+  work?: boolean
+}
+
+/**
+ * The header pill's ring and line for a code session. The priority order is the hand-off's:
+ * waiting for you, then checks failed, then working on steps, then the pull request, then all done.
+ * Null when the session is resolved or has nothing to show.
+ */
+export function sessionProgress(input: SessionProgressInput): SessionProgress | null {
+  const { resolved, busy, waiting } = input
+  if (resolved) return null
+  const items = (input.items ?? []).filter((item) => item.status !== "cancelled")
+  const total = items.length
+  const done = items.filter((item) => item.status === "completed").length
+  const steps = total > 0
+  const frac = steps ? done / total : null
+  const now =
+    items.find((item) => item.status === "in_progress")?.content ??
+    items.find((item) => item.status !== "completed")?.content ??
+    ""
+  const pr = sessionPr([...(input.prs ?? [])])
+  const failed = Boolean(pr && prFailed(pr))
+  const shown = steps || busy || waiting || Boolean(pr) || Boolean(input.work)
+  if (!shown) return null
+
+  const prDot: SessionProgress["dot"] =
+    pr && pr.state === "open" && pr.checks === "success"
+      ? "green"
+      : pr && pr.state === "open" && pr.checks === "failure"
+        ? "red"
+        : null
+  const open = (input.prs ?? []).filter((one) => one.state === "open").length
+  const extra = pr ? open - (pr.state === "open" ? 1 : 0) : 0
+  const withExtra = (line: string) => (extra > 0 ? `${line} +${extra}` : line)
+
+  if (waiting) {
+    return { frac, spin: false, line: withExtra("Waiting for you"), tone: "info", dot: prDot }
+  }
+  if (pr && failed) {
+    return {
+      frac: steps && done < total ? done / total : 1,
+      spin: false,
+      line: withExtra(`#${pr.number} checks failed`),
+      tone: "danger",
+      dot: "red",
+    }
+  }
+  if (steps && done < total && (busy || !pr)) {
+    return {
+      frac: done / total,
+      spin: false,
+      line: withExtra(`${done} of ${total} · ${now}`),
+      tone: "muted",
+      dot: prDot,
+    }
+  }
+  if (pr) {
+    const look = prLine(pr)
+    const tone = look.tone === "danger" ? "danger" : look.words === "checks passed" ? "green" : "muted"
+    return {
+      frac: pr.state === "merged" ? 1 : steps && done < total ? done / total : 1,
+      spin: false,
+      line: withExtra(`#${pr.number} ${look.words}`),
+      tone,
+      dot: prDot,
+    }
+  }
+  if (busy && !steps) {
+    return { frac: null, spin: true, line: "Working", tone: "muted", dot: null }
+  }
+  if (steps) {
+    return { frac: 1, spin: false, line: `All ${total} done`, tone: "muted", dot: null }
+  }
+  return { frac: null, spin: false, line: "All 0 done", tone: "muted", dot: null }
 }

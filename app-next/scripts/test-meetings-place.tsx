@@ -6,6 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
+import { act } from "react"
 
 import { startOfDay } from "@/lib/days"
 import { db, type Profile } from "@/lib/db"
@@ -132,6 +133,7 @@ async function withHost(
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+    localStorage.clear()
   }
 }
 
@@ -176,6 +178,156 @@ test("a host without Meetings says to update its plugin", async () => {
       assert.equal(button("Record"), null)
     })
   })
+})
+
+test("Meetings starts Record, Upload and Ask from the bottom box", async () => {
+  await withHost("startbox", ["meetings", "meetings_ask"], async () => {
+    await on("/bot/p1/meetings", async () => {
+      await settled()
+      const radios = [
+        ...document.querySelectorAll(
+          '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+        ),
+      ]
+      assert.deepEqual(
+        radios.map((b) => b.textContent?.trim()),
+        ["Record", "Upload", "Ask"],
+      )
+      const box = () =>
+        [...document.querySelectorAll("textarea")].at(-1) as HTMLTextAreaElement | undefined
+      const hidden = (el: Element | null) =>
+        el?.parentElement?.getAttribute("aria-hidden") === "true"
+      assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
+      assert.equal(box()?.placeholder, "Hermes writes it up")
+      assert.ok(labelled("Project: No project"))
+      assert.equal(hidden(labelled("Project: No project")), false, "Record's target shows by default")
+      assert.ok(labelled("Start recording"))
+      assert.equal(labelled("Start recording")?.textContent?.trim(), "", "the record button is the dot alone")
+
+      await click(radios[1])
+      await settle()
+      assert.equal(radios[0].getAttribute("aria-hidden"), "true")
+      assert.equal(radios[2].getAttribute("aria-hidden"), "true")
+      assert.equal(box()?.getAttribute("aria-label"), "Upload a meeting")
+      assert.equal(box()?.placeholder, "A recording or a transcript")
+      assert.ok(button("Choose"))
+      assert.equal(hidden(labelled("Project: No project")), false)
+
+      await click(radios[1])
+      await settle()
+      assert.equal(radios[0].getAttribute("aria-checked"), "true")
+      assert.equal(radios[0].getAttribute("aria-hidden"), null)
+      assert.equal(radios[2].getAttribute("aria-hidden"), null)
+      assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
+
+      await click(radios[2])
+      await settle()
+      assert.equal(box()?.getAttribute("aria-label"), "Ask about this meeting")
+      assert.equal(box()?.placeholder, "Ask about this meeting")
+      assert.ok(labelled("Meeting: Pricing review"))
+      assert.equal(hidden(labelled("Meeting: Pricing review")), false)
+      assert.equal(find('form button[type="submit"]'), null)
+
+      await click(radios[2])
+      await settle()
+      assert.equal(radios[0].getAttribute("aria-checked"), "true", "Ask backs out to Record")
+      assert.equal(box()?.getAttribute("aria-label"), "Record a meeting")
+    })
+  })
+})
+
+test("Meetings Ask sends to the picked meeting", async () => {
+  await withHost(
+    "askmeet",
+    ["meetings", "meetings_ask"],
+    async (wrote) => {
+      await on("/bot/p1/meetings", async () => {
+        await settled()
+        const radios = [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ]
+        assert.equal(radios.length, 3, "the start row is drawn")
+        await click(radios[2])
+        await settle()
+        const target = labelled("Meeting: Pricing review")
+        assert.ok(
+          target,
+          `the meeting chip shows the first written-up meeting: ${[
+            ...document.querySelectorAll('button[aria-label^="Meeting:"]'),
+          ].map((b) => b.getAttribute("aria-label"))}`,
+        )
+        await click(target)
+        await settle()
+        assert.ok(find('[role="radiogroup"][aria-label="Meeting"]'), "the meeting picker opens")
+        const pick = [...document.querySelectorAll('[role="radio"]')].find(
+          (b) => b.textContent?.includes("Design crit") ?? false,
+        )
+        assert.ok(pick, "the picker lists Design crit")
+        await click(pick)
+        await settle()
+        assert.ok(labelled("Meeting: Design crit"), "the chip names the picked meeting")
+        const box = find('textarea[aria-label="Ask about this meeting"]')
+        if (!(box instanceof HTMLTextAreaElement)) assert.fail("the ask box is on screen")
+        await act(async () => {
+          const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+          set?.call(box, "What did we decide?")
+          box.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await settle()
+        const submit = find('form button[type="submit"]')
+        assert.ok(submit, "the Ask button shows once there are words")
+        await click(submit)
+        await settled()
+        assert.deepEqual(wrote.at(-1), {
+          url: "/meetings/m3/ask",
+          body: { question: "What did we decide?" },
+        })
+      })
+    },
+    (path, init) => {
+      const other = row({ id: "m3", title: "Design crit" })
+      if (path === "/meetings" && init?.method !== "POST")
+        return new Response(
+          JSON.stringify({ meetings: [READY, other, GOING], unavailable: "" }),
+        )
+      if (path === "/meetings/m3") return new Response(JSON.stringify({ meeting: other }))
+      return undefined
+    },
+  )
+})
+
+test("a host that can't transcribe fades Record and says why", async () => {
+  await withHost(
+    "canthear",
+    ["meetings"],
+    async () => {
+      await on("/bot/p1/meetings", async () => {
+        await settled()
+        const rowButton = [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ][0]
+        assert.equal(rowButton?.getAttribute("aria-disabled"), "true")
+        assert.equal(labelled("Start recording")?.getAttribute("aria-disabled"), "true")
+        assert.match(
+          document.body.textContent ?? "",
+          /Hermes can’t transcribe audio\. Upload a transcript instead\./,
+        )
+      })
+    },
+    (path, init) =>
+      path === "/meetings" && init?.method !== "POST"
+        ? new Response(
+            JSON.stringify({
+              meetings: [READY, GOING],
+              unavailable: "the host has no speech model",
+            }),
+          )
+        : undefined,
+  )
 })
 
 test("a meeting's page leads with its summary, and asks about it", async () => {
@@ -338,6 +490,10 @@ test("leaving Meetings mid-recording closes the microphone and keeps what was he
         await click(labelled("Start recording"))
         await settled()
         assert.equal(opened, 1)
+        assert.equal(find('[role="dialog"][aria-label="Recording a meeting"]'), null)
+        assert.ok(labelled("Stop recording"), "the box shows Stop while recording")
+        assert.match(document.body.textContent ?? "", /Recording 00:00/)
+        assert.ok(find('[role="radiogroup"][aria-label="What to start"]'), "the row stays")
         const chat = [...document.querySelectorAll('nav[aria-label="Places"] button')].find(
           (b) => b.getAttribute("aria-label") === "Chat" || b.textContent?.trim() === "Chat",
         )

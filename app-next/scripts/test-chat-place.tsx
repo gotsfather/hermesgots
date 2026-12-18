@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { refreshRuns } from "@/lib/live-runs"
@@ -20,10 +20,15 @@ const HOST = "https://h.invalid"
 const realFetch = globalThis.fetch
 const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
 const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(() => {
   globalThis.fetch = realFetch
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+  if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
+  else delete (navigator as { clipboard?: unknown }).clipboard
+  ;(globalThis as { Audio?: unknown }).Audio = realAudio
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
 })
 const profile: Profile = {
@@ -51,6 +56,7 @@ function host({
 } = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
+  const speaks: string[] = []
   let rows: unknown[] = initialRows
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
@@ -71,6 +77,7 @@ function host({
     }
     if (method === "POST" && url.endsWith("/speak")) {
       bodies.speak = String(init?.body)
+      speaks.push(String(init?.body))
       return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
     }
     if (url.includes("/api/model/options"))
@@ -100,6 +107,31 @@ function host({
       const data = rows.slice(Math.max(0, end - limit), end)
       if (offset === holdOffset) await new Promise<void>((resolve) => (releaseHeld = resolve))
       return json({ data })
+    }
+    if (url.includes("/cron/runs")) {
+      const jobId = new URL(url).searchParams.get("job_id")
+      if (jobId !== "job-a") return json({ error: { message: "No such job." } }, 404)
+      const started = new Date(Date.now() - 10 * 60_000).toISOString()
+      const finished = new Date(Date.now() - 9 * 60_000).toISOString()
+      return json({
+        object: "cron_runs",
+        jobs: {
+          "job-a": [
+            {
+              id: "exec-1",
+              job_id: "job-a",
+              source: "tick",
+              status: "completed",
+              claimed_at: started,
+              started_at: started,
+              finished_at: finished,
+              error: null,
+              delivery_outcome: "delivered",
+              session_id: "run-session",
+            },
+          ],
+        },
+      })
     }
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
@@ -140,6 +172,7 @@ function host({
   return {
     seen,
     bodies,
+    speaks,
     setRows: (next: unknown[]) => (rows = next),
     release: () => {
       releaseHeld?.()
@@ -177,12 +210,118 @@ async function submit() {
 const screen = (
   <MemoryRouter initialEntries={["/bot/p1/chat"]}>
     <Routes>
+      <Route path="/bot/:botId/routines/:routine" element={<Where />} />
+      <Route path="/routines/run/:id" element={<Where />} />
       <Route path="/bot/:botId/*" element={<BotHubScreen />} />
     </Routes>
   </MemoryRouter>
 )
 
+/** Where a test's tap landed, with the navigation state it carried. */
+function Where() {
+  const here = useLocation()
+  return <p data-slot="where">{`${here.pathname}|${JSON.stringify(here.state)}`}</p>
+}
+
 const log = () => find('[role="log"]')?.textContent ?? ""
+
+const wrapped = (name: string, job: string, text: string) =>
+  `Cronjob Response: ${name}\n(job_id: ${job})\n-------------\n\n${text}\n\n` +
+  `To stop or manage this job, send me a new message (e.g. "stop reminder ${name}").`
+
+test("a wrapper note draws the routine line and opens its run", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-main",
+    profileId: "p1",
+    hermesSessionId: "s-main",
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host({
+    rows: [
+      {
+        id: 1,
+        role: "user",
+        display_kind: "internal_notification",
+        content: wrapped("Morning brief", "job-a", "Main is green."),
+        timestamp: (Date.now() - 9 * 60_000) / 1000,
+      },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    const line = () => find('[data-slot="routine-line"]') as HTMLElement | null
+    await until(() => line() !== null)
+    assert.equal(
+      log().includes("Cronjob Response"),
+      false,
+      "the wrapper is stripped from the words",
+    )
+    assert.match(log(), /Morning brief/)
+    assert.match(log(), /Main is green\./)
+    assert.equal(
+      document.querySelectorAll('[role="log"] .bg-muted').length,
+      0,
+      "no bubble of yours is drawn",
+    )
+    const button = line() as HTMLElement
+    assert.equal(button.tagName, "BUTTON")
+    assert.match(
+      button.getAttribute("aria-label") ?? "",
+      /^Morning brief, routine run at .+\. Open run$/,
+    )
+    assert.ok(button.querySelector("svg.lucide-chevron-right"))
+    await until(() => (button.getAttribute("aria-label") ?? "").includes("Open run"))
+    await click(button)
+    await until(() => find('[data-slot="where"]') !== null)
+    assert.equal(
+      find('[data-slot="where"]')?.textContent,
+      '/routines/run/run-session|{"botId":"p1"}',
+      "the tap opens routineRunPath with the bot hint",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a routine line with no run opens the routine's page", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-main",
+    profileId: "p1",
+    hermesSessionId: "s-main",
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  host({
+    rows: [
+      {
+        id: 1,
+        role: "user",
+        display_kind: "internal_notification",
+        content: wrapped("Morning brief", "job-b", "Main is green."),
+        timestamp: (Date.now() - 6 * 60_000) / 1000,
+      },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    const line = () => find('[data-slot="routine-line"]') as HTMLElement | null
+    await until(() => line() !== null)
+    const button = line() as HTMLElement
+    await until(() => (button.getAttribute("aria-label") ?? "").endsWith(". Open routine"))
+    await click(button)
+    await until(() => find('[data-slot="where"]') !== null)
+    assert.equal(find('[data-slot="where"]')?.textContent, "/bot/p1/routines/job-b|null")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
 
 test("sends a message, streams the reply, and settles on the host's transcript", async () => {
   await db.profiles.put(profile)
@@ -208,6 +347,85 @@ test("sends a message, streams the reply, and settles on the host's transcript",
     assert.match(log(), /Yes, at 3:12\./)
     const chats = await db.conversations.where("profileId").equals("p1").toArray()
     assert.equal(chats.length, 1, "the first message made the bot's chat")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the status line's orb follows what the bot is doing", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Is the backup done?")
+    await submit()
+    const line = () => find('[role="status"][data-look]')
+    const shape = () => line()?.getAttribute("data-look")
+    assert.equal(shape(), "working", "a fresh turn starts on the working orb")
+    assert.ok(
+      line()?.parentElement?.classList.contains("mt-4"),
+      "the status line sits a doubled gap below the chat",
+    )
+    await fake.event({ event: "reasoning.available", seq: 0, text: "Weighing the log" })
+    assert.equal(shape(), "reasoning", "thinking walks the reasoning orb")
+    await fake.event({
+      event: "tool.started",
+      seq: 1,
+      tool: "terminal",
+      preview: "pnpm test",
+      tool_call_id: "c1",
+    })
+    assert.equal(shape(), "working-gyro", "a command spins the gyro")
+    await fake.event({
+      event: "tool.completed",
+      seq: 2,
+      tool: "terminal",
+      preview: "ok",
+      tool_call_id: "c1",
+    })
+    await fake.event({
+      event: "tool.started",
+      seq: 3,
+      tool: "read_file",
+      preview: "app.log",
+      tool_call_id: "c2",
+    })
+    assert.equal(shape(), "searching", "a file read searches with the lens")
+    await fake.event({
+      event: "tool.completed",
+      seq: 4,
+      tool: "read_file",
+      preview: "ok",
+      tool_call_id: "c2",
+    })
+    await fake.event({
+      event: "tool.started",
+      seq: 5,
+      tool: "web_search",
+      preview: "plumber",
+      tool_call_id: "c3",
+    })
+    assert.equal(shape(), "searching-lighthouse", "a web search sweeps the lighthouse")
+    await fake.event({
+      event: "tool.completed",
+      seq: 6,
+      tool: "web_search",
+      preview: "ok",
+      tool_call_id: "c3",
+    })
+    await fake.event({ event: "message.delta", seq: 7, delta: "Yes, at 3:12." })
+    assert.equal(shape(), "working", "writing returns to the working orb")
+    assert.ok(
+      line()?.querySelector("svg circle"),
+      "the status line draws the orb, not the coin face",
+    )
+    fake.setRows([
+      { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+      { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+    ])
+    await fake.event({ event: "run.completed", seq: 8 })
+    await fake.end()
+    assert.equal(line(), null, "the orb goes at the turn's end")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -358,16 +576,17 @@ test("a command waiting on your OK takes the composer's place, and your answer g
   await db.profiles.clear()
 })
 
-test("a question can be answered in your own words, which the log keeps as yours", async () => {
+test("a question answered in your own words draws its receipt instead of an answer line", async () => {
   await db.profiles.put(profile)
   const fake = host()
   await mount(screen, async () => {
     await settle()
     await type("Open a PR")
     await submit()
+    await fake.event({ event: "tool.started", seq: 0, tool: "clarify", tool_call_id: "c1" })
     await fake.event({
       event: "clarify.request",
-      seq: 0,
+      seq: 1,
       prompt_id: "q1",
       question: "Open it as a draft?",
       choices: ["Yes", "No"],
@@ -383,8 +602,13 @@ test("a question can be answered in your own words, which the log keeps as yours
       execution_generation: 0,
       answer: "As a draft, with tests",
     })
-    assert.match(log(), /As a draft, with tests/)
-    assert.match(log(), /You answered in your own words/)
+    const text = log()
+    assert.match(text, /Hermes asked/)
+    assert.match(text, /Open it as a draft\?/)
+    assert.match(text, /As a draft, with tests/)
+    assert.match(text, /Instead of/)
+    assert.doesNotMatch(text, /You answered in your own words/)
+    assert.ok(find("figure"), "the receipt card draws in the log")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -578,10 +802,115 @@ test("holding a reply offers Copy, Read it aloud and Make it a thread, and readi
     assert.ok(sheet, "the message's actions open")
     assert.match(sheet?.textContent ?? "", /Copy/)
     assert.match(sheet?.textContent ?? "", /Make it a thread/, "a reply can start a thread")
-    await click(button("Read it aloud"))
+    const sheetSpeak = [...(sheet?.querySelectorAll("button") ?? [])].find(
+      (one) => one.textContent?.trim() === "Read it aloud",
+    )
+    await click(sheetSpeak ?? null)
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
     await leave()
     assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a reply block copies and reads aloud its words through the host's voice", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+  ])
+  const written: string[] = []
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
+    },
+  })
+  await mount(screen, async () => {
+    await settle()
+    const copy = find('button[aria-label="Copy this text"]')
+    assert.ok(copy, "the reply block offers Copy")
+    await click(copy)
+    assert.deepEqual(written, ["Yes, at 3:12."])
+    const speak = find('button[aria-label="Read it aloud"]')
+    assert.ok(speak, "the reply block offers Read it aloud")
+    await click(speak)
+    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("reading another held message aloud speaks it while the first is still playing", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "First question", timestamp: 1 },
+    { id: 2, role: "assistant", content: "First answer.", finish_reason: "stop", timestamp: 2 },
+    { id: 3, role: "user", content: "Second question", timestamp: 3 },
+    { id: 4, role: "assistant", content: "Second answer.", finish_reason: "stop", timestamp: 4 },
+  ])
+  class FakeAudio {
+    src = ""
+    paused = true
+    onended: (() => void) | null = null
+    onerror: (() => void) | null = null
+    async play() {
+      this.paused = false
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  await mount(screen, async () => {
+    await settle()
+    const replies = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].filter((one) =>
+      /First answer\.|Second answer\./.test(one.textContent ?? ""),
+    )
+    assert.equal(replies.length, 2, "both replies can be held")
+    const openSheet = async (reply: Element) => {
+      await act(async () => {
+        reply.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      await settle()
+      const sheet = find('[role="dialog"][aria-label="Message options"]')
+      assert.ok(sheet, "the message's actions open")
+      const row = [...(sheet?.querySelectorAll("button") ?? [])].find(
+        (one) => one.textContent?.trim() === "Read it aloud",
+      )
+      await click(row ?? null)
+    }
+    await openSheet(replies[0])
+    await leave()
+    assert.deepEqual(fake.speaks, ["First answer."])
+    await openSheet(replies[1])
+    await leave()
+    assert.deepEqual(
+      fake.speaks,
+      ["First answer.", "Second answer."],
+      "the second held message speaks instead of stopping the first",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -1168,6 +1497,74 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
     })
   } finally {
     back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a page read in above keeps the reader's row while the composer grows", async () => {
+  const fake = host({ holdOffset: 50 })
+  await pagedChat(fake, 120)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() =>
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+      )
+      const main = find("main") as HTMLElement
+      const logBox = find('[role="log"]') as HTMLElement
+      // The layout this DOM lacks: the log's box, and a scroller whose height carries the floating
+      // composer's padding, so a taller composer makes `scrollHeight` grow.
+      let top = 0
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      const logHeight = () => (log().includes("Line 69") ? 1900 : 1000)
+      const padding = () => Number.parseFloat(main.style.paddingBottom) || 0
+      Object.defineProperty(main, "scrollHeight", {
+        configurable: true,
+        get: () => logHeight() + padding(),
+      })
+      Object.defineProperty(main, "clientHeight", { configurable: true, get: () => 600 })
+      main.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
+      logBox.getBoundingClientRect = () =>
+        ({ top: logHeight() - top, bottom: logHeight() - top }) as DOMRect
+      const place = async () => {
+        top += 200
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      await place()
+      assert.equal(top, 200, "the reader sits inside the thread, away from its end")
+      // The composer grows (the foot it is measured by gets taller) as the older page lands.
+      const foot = find(".m-foot") as HTMLElement
+      Object.defineProperty(foot, "offsetHeight", { configurable: true, get: () => 300 })
+      const watching = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers.find((one) => one.watching.includes(foot))
+      assert.ok(watching, "the foot is watched for its own height")
+      await act(async () => {
+        watching!.report()
+        fake.release()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      await settle()
+      assert.match(log(), /Line 69/, "the older page is drawn above")
+      assert.equal(
+        top,
+        1100,
+        "the row read kept its line: the composer's growth is not the thread's",
+      )
+    })
+  } finally {
     await db.conversations.clear()
     await db.profiles.clear()
   }

@@ -4,16 +4,13 @@
  * previews the answer, the claim number after a sentence, a verdict, a comparison's scores and the
  * stages down a mission's page. Each kind wears its own tone, the same on every piece.
  */
-import { ArrowUpIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
+import { LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./page-frame"
-import { useDevice } from "./responsive"
 import {
   KINDS,
-  KIND_ORDER,
-  SOON,
   VERDICT_TONE,
   type Kind,
   type NeedKind,
@@ -48,115 +45,6 @@ export function KindPill({
       <Icon aria-hidden className={big ? "size-[13px]" : "size-3"} />
       {K.short}
     </span>
-  )
-}
-
-/**
- * The ask box on top of the page: what you want to find out, large, the start button, the kinds as
- * chips, and a line only when the host can't research yet. The three kinds no host
- * runs yet are outlined and say Soon.
- */
-export function AskCard({
-  value,
-  kind,
-  note,
-  onChange,
-  onKind,
-  onStart,
-  onSoon,
-}: {
-  value: string
-  kind: Kind
-  /** A line under the kinds, only where something stands in the way. */
-  note?: string
-  onChange?: (v: string) => void
-  onKind?: (k: Kind) => void
-  onStart?: () => void
-  onSoon?: (name: string) => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  const typed = value.trim().length > 0
-  return (
-    <section
-      aria-label="New research"
-      className={cn(
-        "ink-card flex flex-col gap-4 rounded-[28px] bg-foreground text-background",
-        phone ? "p-[18px]" : "px-[26px] py-6",
-      )}
-    >
-      <form
-        className="flex items-center gap-2.5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          onStart?.()
-        }}
-      >
-        <input
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          placeholder={KINDS[kind].ex}
-          aria-label={`What do you want to find out? ${KINDS[kind].name}`}
-          className={cn(
-            "min-w-0 flex-1 bg-transparent font-medium tracking-tight outline-none placeholder:text-background/50",
-            phone ? "text-xl" : "text-2xl",
-          )}
-        />
-        <button
-          type="submit"
-          aria-label="Start research"
-          className={cn(
-            "inline-flex size-[52px] shrink-0 items-center justify-center rounded-full text-foreground",
-            typed ? "bg-background" : "bg-background/30",
-          )}
-        >
-          <ArrowUpIcon aria-hidden className="size-[22px]" strokeWidth={2.4} />
-        </button>
-      </form>
-      <div
-        role="radiogroup"
-        aria-label="Kind of research"
-        className="-mx-1 flex gap-1.5 overflow-x-auto px-1"
-      >
-        {KIND_ORDER.map((k) => {
-          const on = k === kind
-          const Icon = KINDS[k].icon
-          return (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={KINDS[k].name}
-              onClick={() => onKind?.(k)}
-              className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
-                on ? "bg-background text-foreground" : "bg-background/10 text-background/85",
-              )}
-            >
-              <Icon aria-hidden className="size-[15px]" />
-              {KINDS[k].short}
-            </button>
-          )
-        })}
-        {SOON.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="radio"
-            aria-checked={false}
-            aria-label={`${t}, coming soon`}
-            onClick={() => onSoon?.(t)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-background/50 ring-[1.5px] ring-background/25 ring-inset"
-          >
-            <SparklesIcon aria-hidden className="size-[15px]" />
-            {t}
-            <span className="text-xs whitespace-nowrap opacity-80">· Soon</span>
-          </button>
-        ))}
-      </div>
-      {note && <p className="text-sm leading-snug text-background/65">{note}</p>}
-    </section>
   )
 }
 

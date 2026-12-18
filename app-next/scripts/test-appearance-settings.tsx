@@ -37,7 +37,7 @@ const pressed = (name: string) => button(name).getAttribute("aria-pressed")
 test("Settings lists Appearance with its theme, and the page draws the mode and theme cards", async () => {
   localStorage.clear()
   const opened: string[] = []
-  await mount(<SettingsList plain onOpen={(id) => opened.push(id)} />, async () => {
+  await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
     await settle()
     const row = buttons().find((one) => one.textContent?.includes("Appearance"))
     assert.ok(row, "the Appearance row is in Settings")
@@ -50,6 +50,12 @@ test("Settings lists Appearance with its theme, and the page draws the mode and 
     async () => {
       await settle()
       assert.match(document.body.textContent ?? "", /Appearance/)
+      const heading = document.querySelector("h1")
+      assert.equal(heading?.textContent, "Appearance")
+      assert.ok(
+        heading?.parentElement?.querySelector(':scope > button[aria-label="Back"]'),
+        "the title sits in the header bar beside Back",
+      )
       assert.equal(document.querySelector('[role="group"][aria-label="Mode"]')?.children.length, 3)
       assert.equal(pressed("Light"), "false")
       assert.equal(pressed("Dark"), "false")

@@ -12,8 +12,8 @@ import type { CSSProperties } from "react"
 
 import { CATPPUCCIN, type Swatch } from "../lib/catppuccin.ts"
 
-/** The cue round a face: turning while it works, a ring while it waits on you, grey when away. */
-export type FaceState = "idle" | "busy" | "waiting" | "offline"
+/** The cue round a face: turning while it works, a ring while it waits on you, a red ring when its last run failed, grey when away. */
+export type FaceState = "idle" | "busy" | "waiting" | "failed" | "offline"
 
 /** What a Coin is made of. `tone` 0 is a filled disc with a white sign; 1 is pale with a deep sign. */
 export interface CoinSpec {

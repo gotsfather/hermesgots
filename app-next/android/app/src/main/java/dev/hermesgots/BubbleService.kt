@@ -55,8 +55,17 @@ class BubbleService : Service() {
     private var bubble: BubbleView? = null
     private var params: WindowManager.LayoutParams? = null
     private var binView: Bin? = null
+    private var tipView: BubbleTipView? = null
+    private var tipParams: WindowManager.LayoutParams? = null
     private var recorder: BubbleRecorder? = null
     private var net: BubbleNet? = null
+
+    /** Whether the current take is transcribed on the phone instead of uploaded. */
+    @Volatile private var local = false
+    private val localPieces = mutableListOf<Pair<ByteArray, Int>>()
+
+    /** Whether this service instance holds the microphone foreground service type. */
+    @Volatile private var micReady = false
 
     /**
      * What a take is doing, written from the upload thread as well as this one: the fields below are
@@ -98,6 +107,15 @@ class BubbleService : Service() {
 
     private val revise = Runnable { apply() }
 
+    /** Returns the mark to rest a moment after the words landed, so the coin's smile is seen. */
+    private val settle = Runnable {
+        if (phase == BubbleView.Face.Done) {
+            phase = BubbleView.Face.Idle
+            render()
+            apply()
+        }
+    }
+
     /** A take that runs into its cap is stopped rather than left to grow a queue. */
     private val halt = Runnable {
         if (phase == BubbleView.Face.Recording) {
@@ -129,31 +147,38 @@ class BubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val action = when (intent?.action) {
+            ACTION_STOP -> BubbleRules.Action.Stop
+            ACTION_REFRESH -> BubbleRules.Action.Refresh
+            ACTION_BOOT -> BubbleRules.Action.Boot
+            else -> BubbleRules.Action.Start
+        }
+        if (action == BubbleRules.Action.Stop) {
             // Turned off from the notification or the app: the switch has to follow the service.
             BubbleConfig.setEnabled(this, false)
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!open()) {
-            // The phone refused the window or the microphone: the row must not keep reading On.
-            BubbleConfig.setEnabled(this, false)
+        // A boot or recovery start runs only for a user who left the Bubble on.
+        if (action == BubbleRules.Action.Boot && !BubbleConfig.enabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_REFRESH) {
-            announce()
-            return START_STICKY
+        val plan = BubbleRules.plan(action)
+        if (!open(plan.microphone)) {
+            // A refused start is not the user turning the Bubble off; the next grant or open retries.
+            stopSelf()
+            return START_NOT_STICKY
         }
-        announce()
-        ui.removeCallbacks(watch)
-        ui.postDelayed(watch, WATCH_MS)
-        // The mark appears for the keyboard, so the phone's own answer is read before it is drawn.
-        ui.post {
-            keyboardUp = GotsAccessibilityService.live?.keyboardUp() == true
-            apply()
+        if (plan.draw) render()
+        if (plan.announce) announce()
+        if (plan.watch) {
+            ui.removeCallbacks(watch)
+            ui.postDelayed(watch, WATCH_MS)
         }
-        return START_STICKY
+        // Every start reads the phone's keyboard itself: a refresh or rebind has no new event to wait for.
+        if (plan.syncKeyboard) ui.post { syncNow() }
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -162,27 +187,37 @@ class BubbleService : Service() {
         hideBin()
         removeMark()
         abandon("teardown", queued = true)
+        Thread({ LocalSttEngine.close() }, "gots-bubble-stt-close").start()
+        Thread({ LocalSmartEngine.close() }, "gots-bubble-smart-close").start()
         uploads.shutdown()
         super.onDestroy()
     }
 
     /**
-     * The Bubble cannot draw without the draw-over grant or type without the accessibility service, so
-     * either one being taken away is the Bubble being taken away. It is watched rather than waited for:
-     * neither grant sends anything the app can hear, and a mark that stays on screen after the phone
-     * stopped it working is a control that can only fail.
+     * The Bubble cannot draw without the draw-over grant or type without the accessibility service.
+     * The mark follows the phone's current grants and keyboard; a transient refusal stops drawing it
+     * but never clears the user's saved On choice or stops the service on its own.
      */
     private val watch = object : Runnable {
         override fun run() {
-            if (!grants()) {
-                quit()
-                return
-            }
+            syncNow()
             ui.postDelayed(this, WATCH_MS)
         }
     }
 
-    private fun grants() = Settings.canDrawOverlays(this) && GotsAccessibilityService.connected()
+    /** Reads the grants and the keyboard now, adds the mark back if it is missing, and applies both. */
+    private fun syncNow() {
+        if (!Settings.canDrawOverlays(this)) {
+            removeMark()
+            return
+        }
+        if (bubble == null) {
+            add()
+            render()
+        }
+        keyboardUp = GotsAccessibilityService.live?.keyboardUp() == true
+        apply()
+    }
 
     /**
      * The mark is only there while the keyboard is up, which is the state a person dictates in: a take
@@ -195,8 +230,63 @@ class BubbleService : Service() {
         val now = System.currentTimeMillis()
         val holding = phase != BubbleView.Face.Idle || now < holdUntil
         bubble?.let { arrive(it, keyboardUp || holding) }
+        syncTip()
         if (keyboardUp || phase != BubbleView.Face.Idle) return
         if (holdUntil > now) ui.postDelayed(revise, holdUntil - now + 50)
+    }
+
+    /**
+     * The one-time tip beside the mark: shown while the mark rests on screen the first time, never
+     * again. It leaves with the mark, with a take, or with a drag.
+     */
+    private fun syncTip() {
+        if (!shown || phase != BubbleView.Face.Idle || dragging || BubbleConfig.tipSeen(this)) {
+            hideTip()
+            return
+        }
+        if (tipView != null) return
+        val view = BubbleTipView(this)
+        val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(free, free)
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        val added = runCatching { windows.addView(view, layout) }
+        if (added.isFailure) return
+        tipView = view
+        tipParams = layout
+        placeTip()
+        BubbleConfig.setTipSeen(this)
+    }
+
+    /** Puts the tip beside the mark, on the room's side of it: the pill is not there at rest. */
+    private fun placeTip() {
+        val view = tipView ?: return
+        val layout = tipParams ?: return
+        val mark = params ?: return
+        val screen = metrics()
+        val width = if (view.measuredWidth > 0) view.measuredWidth else px(TIP_WIDTH_DP)
+        val gap = px(TIP_GAP_DP)
+        layout.x = if (dockedRight) {
+            (mark.x - gap - width).coerceAtLeast(0)
+        } else {
+            (mark.x + mark.width + gap).coerceAtMost((screen.widthPixels - width).coerceAtLeast(0))
+        }
+        layout.y = (mark.y - px(TIP_TOP_DP)).coerceAtLeast(0)
+        runCatching { windows.updateViewLayout(view, layout) }
+    }
+
+    private fun hideTip() {
+        tipView?.let { runCatching { windows.removeView(it) } }
+        tipView = null
+        tipParams = null
     }
 
     /**
@@ -254,13 +344,15 @@ class BubbleService : Service() {
         }
     }
 
-    /** Drops the mark and leaves the switch off, with nothing left saying it is running. */
-    private fun quit() {
+    /** The phone's accessibility service came or went: sync the mark without clearing the switch. */
+    private fun onAccessibility(connected: Boolean) {
         ui.post {
-            ui.removeCallbacks(watch)
-            BubbleConfig.setEnabled(this, false)
-            removeMark()
-            stopSelf()
+            if (connected) {
+                syncNow()
+            } else {
+                keyboardUp = false
+                apply()
+            }
         }
     }
 
@@ -268,21 +360,59 @@ class BubbleService : Service() {
      * The window and the foreground service: the draw-over grant is checked here, and the microphone
      * is the plugin's to check before it starts anything (`BubblePlugin.enable`), because a service
      * cannot ask for it.
+     *
+     * The idle Bubble starts as `specialUse`, the only type Android lets a background or boot start
+     * create. The microphone type is added only for a visible start or a bubble tap, because Android
+     * 14 and newer refuse a microphone foreground service created from the background.
      */
-    private fun open(): Boolean {
+    private fun open(useMic: Boolean): Boolean {
         if (!Settings.canDrawOverlays(this)) return false
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTICE, notice(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            } else {
-                startForeground(NOTICE, notice())
-            }
+            promote(useMic)
+            micReady = useMic
             if (bubble == null) add()
             true
         } catch (error: Exception) {
-            // Said, not swallowed: the switch flips back to Off on this path, and this is the only
-            // place that knows why.
+            if (useMic) {
+                // A phone that refuses the microphone from here still gets the window and the mark.
+                if (runCatching {
+                        promote(false)
+                        micReady = false
+                        if (bubble == null) add()
+                    }.isSuccess
+                ) return true
+            }
+            // Said, not swallowed: the notification says why the Bubble did not come up.
             toast("The Bubble couldn't start: ${error.message ?: "unknown"}.")
+            false
+        }
+    }
+
+    private fun promote(useMic: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val types = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                        (if (useMic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+                useMic -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                else -> 0
+            }
+            if (types != 0) startForeground(NOTICE, notice(), types) else startForeground(NOTICE, notice())
+        } else {
+            startForeground(NOTICE, notice())
+        }
+    }
+
+    /** Adds the microphone type while the user is tapping the Bubble; false when the phone refuses it. */
+    private fun addMicType(): Boolean {
+        if (micReady) return true
+        return try {
+            promote(true)
+            micReady = true
+            true
+        } catch (_: Exception) {
+            micReady = false
+            runCatching { promote(false) }
             false
         }
     }
@@ -345,12 +475,14 @@ class BubbleService : Service() {
                 val slop = ViewConfiguration.get(this).scaledTouchSlop
                 if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
                     dragging = true
+                    hideTip()
                     showBin()
                 }
                 if (dragging) {
                     layout.x = (fromX + dx).toInt()
                     layout.y = (fromY + dy).toInt()
                     push(layout)
+                    placeTip()
                     // The bin says it will take the mark: the two circles overlapping is the drop.
                     binView?.over(over(layout))
                 }
@@ -427,7 +559,7 @@ class BubbleService : Service() {
         abandon("off")
         forget()
         BubbleConfig.setEnabled(this, false)
-        toast("Bubble turned off. Turn it back on in Gots.")
+        toast(BubbleText.TURNED_OFF)
         stopSelf()
     }
 
@@ -445,13 +577,14 @@ class BubbleService : Service() {
     }
 
     private fun tap() {
-        // The grant can go while the mark is on screen; a tap is the last moment to notice.
-        if (!grants()) return quit()
+        // The grants can go while the mark is on screen; a tap is the last moment to notice.
+        if (!Settings.canDrawOverlays(this)) return
+        if (!GotsAccessibilityService.connected()) return fail(BubbleText.NO_TYPING)
         when (phase) {
             BubbleView.Face.Recording -> stopTake()
             // The wait is out of our hands and not out of the user's: the same tap gives the take back.
             BubbleView.Face.Waiting -> cancel()
-            BubbleView.Face.Idle -> start()
+            BubbleView.Face.Idle, BubbleView.Face.Done -> start()
         }
     }
 
@@ -460,8 +593,12 @@ class BubbleService : Service() {
      * at the end, and a take whose words find none is kept for the app rather than refused up front.
      */
     private fun start() {
-        val chosen = BubbleConfig.bot(this) ?: return fail(NO_BOT)
-        if (!GotsAccessibilityService.connected()) return fail(NO_TYPING)
+        hideTip()
+        ui.removeCallbacks(settle)
+        val useLocal = BubbleConfig.localTranscription(this)
+        val chosen = BubbleConfig.bot(this)
+        if (!useLocal && chosen == null) return fail(BubbleText.NO_BOT)
+        if (!GotsAccessibilityService.connected()) return fail(BubbleText.NO_TYPING)
         // Revoked between the switch and the tap: a foreground service of this type does not need it
         // to be running, and the recorder's own construction would throw.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
@@ -469,18 +606,32 @@ class BubbleService : Service() {
         ) {
             return fail("Allow the microphone first.")
         }
-        val client = BubbleNet(chosen)
+        // A service restored at boot starts as specialUse; the tap is the visible user action that adds
+        // the microphone type back on phones that refuse it from the background.
+        if (BubbleRules.takeNeedsMicrophone(micReady) && !addMicType()) {
+            return fail("Open Gots once to turn the microphone on.")
+        }
         val current = UUID.randomUUID().toString()
+        if (useLocal) {
+            LocalSttEngine.ready(this).onFailure { error ->
+                return fail(error.message ?: "Download the transcription model first.")
+            }
+        }
+        val client = chosen?.let { BubbleNet(it) }
+        local = useLocal
+        synchronized(localPieces) { localPieces.clear() }
         // A local model, loaded before the first Piece: on its own thread, because a slow loader must
         // not hold the Piece that is already on its way.
-        if (!chosen.cloud) Thread({ client.warm() }, "gots-bubble-warm").start()
+        if (!useLocal && client != null && chosen?.cloud == false) {
+            Thread({ client.warm() }, "gots-bubble-warm").start()
+        }
         net = client
         take = current
         failure = null
         holdUntil = 0
         pieces.set(0)
         val recorder = BubbleRecorder(
-            onPiece = { wav, ms -> cut(client, current, wav, ms) },
+            onPiece = { wav, ms -> cut(client, current, useLocal, wav, ms) },
             onLevel = { loudness -> ui.post { bubble?.level(loudness) } },
             onError = { message ->
                 // The recorder has stopped reading, so it has to be released like any other take's:
@@ -509,9 +660,17 @@ class BubbleService : Service() {
      * ever in hand: a host that takes half a minute per Piece would otherwise let a queue grow into
      * megabytes of audio nobody is waiting for.
      */
-    private fun cut(client: BubbleNet, take: String, wav: ByteArray, ms: Int) {
+    private fun cut(client: BubbleNet?, id: String, useLocal: Boolean, wav: ByteArray, ms: Int) {
+        if (useLocal) {
+            // A Piece flushed after a cancel or a new take belongs to no take: drop it.
+            if (this.take != id) return
+            synchronized(localPieces) { localPieces.add(wav to ms) }
+            pieces.incrementAndGet()
+            return
+        }
+        val sender = client ?: return
         if (!inFlight.tryAcquire()) {
-            if (failure == null) failure = SLOW
+            if (failure == null) failure = BubbleText.SLOW
             ui.post { if (phase == BubbleView.Face.Recording) stopTake() }
             return
         }
@@ -519,7 +678,7 @@ class BubbleService : Service() {
             try {
                 // Counted where it is accepted: a Piece the executor refused was never a Piece.
                 val index = pieces.getAndIncrement()
-                val problem = client.upload(take, index, ms, wav)
+                val problem = sender.upload(id, index, ms, wav)
                 if (problem != null && failure == null) failure = problem
             } finally {
                 inFlight.release()
@@ -535,44 +694,125 @@ class BubbleService : Service() {
     private fun stopTake() {
         val recorder = recorder ?: return
         val current = take ?: return
+        val takeLocal = local
         this.recorder = null
         phase = BubbleView.Face.Waiting
         render()
         Thread(
             {
                 runCatching { recorder.stop() }
-                enqueue { finish(current) }
+                enqueue { finish(current, takeLocal) }
             },
             "gots-bubble-stop",
         ).start()
     }
 
-    private fun finish(current: String) {
+    private fun finish(current: String, useLocal: Boolean) {
         ui.removeCallbacks(halt)
+        if (useLocal) {
+            val problem = when {
+                failure != null -> "Couldn't hear that: $failure"
+                pieces.get() <= 0 -> BubbleText.HEARD_NOTHING
+                else -> null
+            }
+            if (problem != null) {
+                give(current, problem, local = true)
+                return
+            }
+            finishLocal(current)
+            return
+        }
         val client = net
         val problem = when {
-            client == null -> NO_BOT
+            client == null -> BubbleText.NO_BOT
             failure != null -> "Couldn't hear that: $failure"
-            pieces.get() <= 0 -> "Nothing was heard."
+            pieces.get() <= 0 -> BubbleText.HEARD_NOTHING
             else -> null
         }
         if (client == null || problem != null) {
-            give(current, problem ?: NO_BOT)
+            give(current, problem ?: BubbleText.NO_BOT)
             return
         }
         client.confirm(current, pieces.get()).fold(
-            { if (it.text.isBlank()) give(current, "Nothing was heard.") else land(it) },
+            { answer ->
+                if (answer.text.isBlank()) {
+                    give(current, BubbleText.HEARD_NOTHING)
+                } else {
+                    val typed = land(answer)
+                    forget()
+                    if (typed) done()
+                }
+            },
             { give(current, it.message ?: "The host didn't answer.") },
         )
+    }
+
+    /**
+     * A take heard on the phone: every Piece's audio runs through the local model in clean mode,
+     * and the words are typed as they are. Nothing goes to a host model for tidying.
+     */
+    private fun finishLocal(current: String) {
+        if (take != current) return
+        val audio = synchronized(localPieces) {
+            val copy = localPieces.toList()
+            localPieces.clear()
+            copy
+        }
+        val heard: String
+        val ms = audio.sumOf { it.second }
+        try {
+            val texts = ArrayList<String>()
+            for ((wav, _) in audio) {
+                if (take != current) return
+                val text = LocalSttEngine.transcribeWav(this, wav).text.trim()
+                if (text.isNotEmpty()) texts.add(text)
+            }
+            heard = texts.joinToString(" ")
+        } catch (error: Exception) {
+            if (take == current) give(current, "Local transcription failed: ${error.message ?: "unknown"}", local = true)
+            return
+        }
+        if (take != current) return
+        if (heard.isBlank()) {
+            give(current, BubbleText.HEARD_NOTHING, local = true)
+            return
+        }
+        val smart = LocalModelStore.cleanup(this) == "smart"
+        val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
+        val tidied = cleaned != null && cleaned != heard
+        // Who heard the take for its History row: the phone, with the model that ran it; a Smart
+        // cleanup is named on the level, so the transcription model stays the provider/model.
+        val answer = BubbleNet.Answer(
+            text = cleaned ?: heard,
+            heard = heard,
+            ms = ms,
+            level = if (tidied) "smart" else null,
+            cleaned = tidied,
+            provider = "Local",
+            model = LocalSttModels.model(LocalModelStore.selected(this))?.title,
+        )
+        val typed = land(answer)
         forget()
+        if (typed) done()
+    }
+
+    /** The coin's smile once the words are in the field, for a moment before the mark rests. */
+    private fun done() {
+        ui.post {
+            ui.removeCallbacks(settle)
+            phase = BubbleView.Face.Done
+            render()
+            apply()
+            ui.postDelayed(settle, DONE_MS)
+        }
     }
 
     /**
      * A take the Bubble gives back: dropped on the host so the bot is free for the next one, said on
      * the phone, and the mark reset. One epilogue, because the four ways a take fails all end here.
      */
-    private fun give(current: String, message: String) {
-        net?.cancel(current)
+    private fun give(current: String, message: String, local: Boolean = false) {
+        if (!local) net?.cancel(current)
         fail(message)
         forget()
     }
@@ -583,26 +823,29 @@ class BubbleService : Service() {
      *
      * The log is the app's record of what a bot heard, and a take heard from another app's field is
      * one of them. Nothing else can write that row: the app posts a row when a take lands in its own
-     * composer, which a Bubble take never touches.
+     * composer, which a Bubble take never touches. A botless local take types its words and leaves
+     * no log row.
      */
-    private fun land(answer: BubbleNet.Answer) {
-        val client = net ?: return
+    private fun land(answer: BubbleNet.Answer): Boolean {
+        val client = net
         val id = UUID.randomUUID().toString()
         val landed = GotsAccessibilityService.live?.land(answer.text)
         if (landed?.landed == true) {
             // Nothing is said: the words are in the field, and the row is written behind them. On a
             // thread of its own, because a host slow to take the row must not hold the first Piece of
             // the next take — the upload queue is the take's, not the log's.
-            Thread(
-                { if (!client.record(id, answer)) keep(client.bot, id, answer) },
-                "gots-bubble-log",
-            ).start()
-            return
+            if (client != null) {
+                Thread(
+                    { if (!client.record(id, answer)) keep(client.bot, id, answer) },
+                    "gots-bubble-log",
+                ).start()
+            }
+            return true
         }
-        keep(client.bot, id, answer)
-        // The phone's own reason where there is one — no field, a field that refused, no service —
-        // and then where the words went instead.
-        toast("${landed?.why ?: NO_TYPING} This take is saved in Gots.")
+        if (client != null) keep(client.bot, id, answer)
+        // The phone's own reason stays in the log; the toast says what the reader can act on.
+        toast(BubbleText.NOT_TYPED)
+        return false
     }
 
     /**
@@ -642,18 +885,22 @@ class BubbleService : Service() {
         val dying = recorder
         val client = net
         val current = take
+        val wasLocal = local
         recorder = null
         take = null
+        local = false
+        synchronized(localPieces) { localPieces.clear() }
         if (dying == null && current == null) return
+        // A local take never reached the host, so there is nothing there to drop.
         if (queued) {
-            current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
+            if (!wasLocal) current?.let { id -> client?.let { one -> enqueue { runCatching { one.cancel(id) } } } }
             Thread({ dying?.stop() }, "gots-bubble-$label").start()
             return
         }
         Thread(
             {
                 runCatching { dying?.stop() }
-                current?.let { id -> client?.cancel(id) }
+                if (!wasLocal) current?.let { id -> client?.cancel(id) }
             },
             "gots-bubble-$label",
         ).start()
@@ -668,6 +915,8 @@ class BubbleService : Service() {
             val was = phase
             take = null
             failure = null
+            local = false
+            synchronized(localPieces) { localPieces.clear() }
             pieces.set(0)
             phase = BubbleView.Face.Idle
             if (was != BubbleView.Face.Idle) {
@@ -717,6 +966,7 @@ class BubbleService : Service() {
     }
 
     private fun removeMark() {
+        hideTip()
         bubble?.let { runCatching { windows.removeView(it) } }
         bubble = null
         params = null
@@ -749,6 +999,7 @@ class BubbleService : Service() {
         layout.height = px(BubbleView.MARK_DP)
         dock(layout, screen)
         push(layout)
+        placeTip()
     }
 
     /** Puts the window on the side it is docked to and at its place down the band. */
@@ -818,11 +1069,10 @@ class BubbleService : Service() {
             Intent(this, BubbleService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val botName = BubbleConfig.bot(this)?.name?.takeIf { it.isNotBlank() }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_bubble_mic)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(botName?.let { "$it is ready for AI dictation" } ?: NO_BOT)
+            .setContentText(BubbleText.ready(BubbleConfig.bot(this)?.name))
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
@@ -839,12 +1089,16 @@ class BubbleService : Service() {
         const val ACTION_START = "dev.hermesgots.bubble.START"
         const val ACTION_STOP = "dev.hermesgots.bubble.STOP"
         const val ACTION_REFRESH = "dev.hermesgots.bubble.REFRESH"
+        const val ACTION_BOOT = "dev.hermesgots.bubble.BOOT"
 
         private const val CHANNEL = "bubble"
         private const val NOTICE = 4211
-        private const val NO_BOT = "Choose a bot in Gots."
-        private const val NO_TYPING = "Turn on accessibility to insert text."
-        private const val SLOW = "The host is not keeping up."
+        /** How long the coin's done smile stays before the mark rests. */
+        private const val DONE_MS = 1_600L
+        /** The tip's gap from the mark and its lift above the mark's top edge. */
+        private const val TIP_GAP_DP = 8
+        private const val TIP_TOP_DP = 2
+        private const val TIP_WIDTH_DP = 180
         /** How often the two grants are looked at while the mark is on screen. */
         private const val WATCH_MS = 1_500L
         /** How long the mark stays after a take ends, with the keyboard down. */
@@ -871,14 +1125,14 @@ class BubbleService : Service() {
         /** Whether a mark is on the phone at all: with none, the phone's windows are nobody's business. */
         fun watching() = running != null
 
-        /** Takes the mark away because a grant it needs has gone: the same end as turning it off. */
-        fun standDown() {
-            running?.quit()
-        }
-
         /** A keyboard opened or closed: the one thing that decides whether the mark is shown. */
         fun keyboard(up: Boolean) {
             running?.onKeyboard(up)
+        }
+
+        /** The accessibility service came or went: the mark follows it; the saved On choice does not. */
+        fun accessibility(connected: Boolean) {
+            running?.onAccessibility(connected)
         }
 
         fun start(context: Context) {
@@ -888,12 +1142,23 @@ class BubbleService : Service() {
             )
         }
 
+        /** Starts the Bubble without the microphone type: boot and background recovery only. */
+        fun boot(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BubbleService::class.java).setAction(ACTION_BOOT),
+            )
+        }
+
         fun stop(context: Context) {
             context.startService(Intent(context, BubbleService::class.java).setAction(ACTION_STOP))
         }
 
         fun refresh(context: Context) {
-            context.startService(Intent(context, BubbleService::class.java).setAction(ACTION_REFRESH))
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BubbleService::class.java).setAction(ACTION_REFRESH),
+            )
         }
     }
 }

@@ -51,3 +51,24 @@ export function hostOriginUrl(baseUrl: string): string {
   if (!profile) return root
   return root.slice(0, -`/p/${profile}`.length).replace(/\/+$/, "")
 }
+
+/**
+ * A web address as this app stores one: scheme (https where none is typed), host and port, any
+ * path under it, no trailing slash and no `/v1` API suffix; or undefined where it names no http(s)
+ * host this app may call (credentials, query or fragment are refused).
+ */
+export function normalizeWebAddress(value: string): string | undefined {
+  const typed = value.trim()
+  if (!typed) return undefined
+  let url: URL
+  try {
+    url = new URL(schemeOf(typed) ? typed : `https://${typed}`)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined
+  if (!url.hostname || url.search || url.hash || url.username || url.password) return undefined
+  let path = url.pathname.replace(/\/+$/, "")
+  if (/\/v1$/i.test(path)) path = path.slice(0, -3).replace(/\/+$/, "")
+  return `${url.protocol}//${url.host}${path}`
+}

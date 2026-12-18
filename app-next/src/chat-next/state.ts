@@ -944,7 +944,7 @@ function adoptStarted(state: ThreadState): ThreadState {
 }
 
 const SETTLED = ["approval.settled", "clarify.settled"]
-const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
+export const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
 
 /**
  * What a run's failed ending said about itself, or nothing where it said only that it had failed:

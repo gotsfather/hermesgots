@@ -102,22 +102,24 @@ class BubbleNet(val bot: BubbleConfig.Bot) {
                 return Result.failure(IOException("$code ${reason(connection)}".trim()))
             }
             val answer = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val text = answer.optString("text")
-            val heard = answer.optString("heard").ifBlank { text }
-            Result.success(
-                Answer(
-                    text = text,
-                    heard = heard,
-                    ms = answer.optInt("ms"),
-                    level = answer.optString("level").takeIf { it.isNotBlank() },
-                    cleaned = if (answer.isNull("cleaned")) null else answer.optBoolean("cleaned"),
-                    provider = answer.optString("provider").takeIf { it.isNotBlank() },
-                    model = answer.optString("model").takeIf { it.isNotBlank() },
-                ),
-            )
+            Result.success(parseAnswer(answer))
         } catch (error: Exception) {
             Result.failure(IOException(error.message ?: UNREACHED))
         }
+    }
+
+    private fun parseAnswer(answer: JSONObject): Answer {
+        val text = answer.optString("text")
+        val heard = answer.optString("heard").ifBlank { text }
+        return Answer(
+            text = text,
+            heard = heard,
+            ms = answer.optInt("ms"),
+            level = answer.optString("level").takeIf { it.isNotBlank() },
+            cleaned = if (answer.isNull("cleaned")) null else answer.optBoolean("cleaned"),
+            provider = answer.optString("provider").takeIf { it.isNotBlank() },
+            model = answer.optString("model").takeIf { it.isNotBlank() },
+        )
     }
 
     /** A take the Bubble abandoned still holds its bot until the host drops it. */

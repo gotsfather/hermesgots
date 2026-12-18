@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
-import { ROUTINES, runsLine, runsOf, stripOf } from "./routines-data"
+import { ROUTINES, runsOf, stripOf } from "./routines-data"
 import { DeviceProvider } from "./responsive"
 
 const meta = {
@@ -42,7 +42,7 @@ export const Next: Story = {
   name: "Next up",
   render: () => {
     const r = by("fares")
-    const runs = runsOf(r)
+    const runs = runsOf(r, 80)
     return (
       <div className="flex w-[900px] flex-col gap-6">
         {(["desktop", "phone"] as const).map((d) => (
@@ -56,8 +56,7 @@ export const Next: Story = {
                 sched={r.words}
                 saidWhen="What it said today at 03:00"
                 said={r.said}
-                line={runsLine(runs)}
-                strip={stripOf(runs, 24)}
+                runs={runs.map((run) => (run.ok ? "ok" : "fail"))}
                 acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
               />
             </DeviceProvider>

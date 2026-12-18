@@ -1,5 +1,5 @@
 /**
- * The theme choice's account document: the local record becomes one entry on this device's clock,
+ * The theme choice's document: the local record becomes one entry on this device's clock,
  * `mergeDocs` picks the newer side, adopting a pulled entry moves both the stored choice and the
  * root element, and a write another device beat is read again.
  */
@@ -22,76 +22,83 @@ globalThis.localStorage = {
 }
 globalThis.document = { documentElement: { dataset: {} } }
 
-/** A fake account document store, recording every read and write by name. */
-function fakeStore(initial, beat) {
+/** A fake host document transport, recording every read and write by name. */
+function fakeTransport(initial, beat) {
   let remote = initial
   const reads = []
   const writes = []
-  const store = {
-    async read(name) {
+  const transport = {
+    async getDoc(name) {
       reads.push(name)
       return remote
     },
-    async write(name, entries, etag) {
+    async putDoc(name, entries, etag) {
       writes.push({ name, entries, etag })
       if (beat && writes.length === 1) {
         remote = beat()
         return false
       }
-      remote = { entries, etag: "e-next" }
+      remote = { data: entries, etag: "e-next" }
       return true
     },
+    async deleteDoc() {},
   }
-  return { store, reads, writes, remote: () => remote }
+  return { transport, reads, writes, remote: () => remote }
+}
+
+function setUp() {
+  memory.clear()
+  globalThis.document.documentElement.dataset = {}
 }
 
 test("the theme document is its own, apart from today's settings document", () => {
+  setUp()
   assert.equal(THEME_DOCUMENT, "appearance")
   assert.equal(THEME_RECORD, "theme")
 })
 
-test("a newer account theme replaces this device's choice and an older one keeps it", async () => {
-  memory.clear()
-  const account = fakeStore({
-    entries: { theme: { at: 2000, value: "catppuccin" } },
+test("a newer host theme replaces this device's choice and an older one keeps it", async () => {
+  setUp()
+  const host = fakeTransport({
+    data: { theme: { at: 2000, value: "catppuccin" } },
     etag: "e0",
   })
-  await syncThemeDocument(account.store)
-  assert.deepEqual(account.reads, ["appearance"])
-  assert.deepEqual(account.writes, [], "the account's newer record needs no write")
+  await syncThemeDocument(host.transport)
+  assert.deepEqual(host.reads, ["appearance"])
+  assert.deepEqual(host.writes, [], "the host's newer record needs no write")
   assert.deepEqual(readThemeRecord(), { value: "catppuccin", at: 2000 })
   assert.equal(globalThis.document.documentElement.dataset.theme, "catppuccin")
 
-  // This device now picks AMOLED at a later clock: its record wins and writes to the account.
+  // This device now picks AMOLED at a later clock: its record wins and writes to the host.
   setThemeChoice("amoled", 3000)
-  await syncThemeDocument(account.store)
-  assert.equal(account.writes.length, 1)
-  assert.equal(account.writes[0].name, "appearance")
-  assert.deepEqual(account.writes[0].entries, { theme: { at: 3000, value: "amoled" } })
-  assert.equal(account.writes[0].etag, "e0")
+  await syncThemeDocument(host.transport)
+  assert.equal(host.writes.length, 1)
+  assert.equal(host.writes[0].name, "appearance")
+  assert.deepEqual(host.writes[0].entries, { theme: { at: 3000, value: "amoled" } })
+  assert.equal(host.writes[0].etag, "e0")
   assert.deepEqual(readThemeRecord(), { value: "amoled", at: 3000 })
 })
 
 test("a write another device beat is read again before this device's choice lands", async () => {
-  memory.clear()
+  setUp()
   setThemeChoice("catppuccin", 3000)
-  const account = fakeStore(
-    { entries: { theme: { at: 1000, value: "amoled" } }, etag: "e1" },
-    () => ({ entries: { theme: { at: 5000, value: "amoled" } }, etag: "e2" }),
+  const host = fakeTransport(
+    { data: { theme: { at: 1000, value: "amoled" } }, etag: "e1" },
+    () => ({ data: { theme: { at: 5000, value: "amoled" } }, etag: "e2" }),
   )
-  await syncThemeDocument(account.store)
-  assert.equal(account.reads.length, 2, "the beaten write is read again")
-  assert.equal(account.writes.length, 1)
+  await syncThemeDocument(host.transport)
+  assert.equal(host.reads.length, 2, "the beaten write is read again")
+  assert.equal(host.writes.length, 1)
   assert.deepEqual(readThemeRecord(), { value: "amoled", at: 5000 })
   assert.equal(globalThis.document.documentElement.dataset.theme, "amoled")
 })
 
 test("a value this build does not know leaves the device's theme alone", async () => {
-  memory.clear()
+  setUp()
   setThemeChoice("catppuccin", 1000)
-  const account = fakeStore({ entries: { theme: { at: 5000, value: "neon" } }, etag: "e3" })
-  await syncThemeDocument(account.store)
-  assert.equal(account.writes.length, 0)
+  const host = fakeTransport({ data: { theme: { at: 5000, value: "neon" } }, etag: "e3" })
+  await syncThemeDocument(host.transport)
+  assert.equal(host.writes.length, 0)
   assert.deepEqual(readThemeRecord(), { value: "catppuccin", at: 1000 })
   assert.equal(globalThis.document.documentElement.dataset.theme, "catppuccin")
 })

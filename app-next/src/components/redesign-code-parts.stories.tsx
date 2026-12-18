@@ -1,6 +1,6 @@
 /**
  * The pieces of the Code board: the cards for a session that needs you (a command, a plan, a
- * question), a working session, a row ready to merge or resting, the thread's tool lines and plan,
+ * question), a working session, a row ready or resting, the thread's tool lines and plan,
  * the card that waits in the box's place, the box's pills and the work panel.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
@@ -8,7 +8,6 @@ import { MapIcon, ShieldAlertIcon } from "lucide-react"
 
 import { SESSIONS } from "./code-data"
 import {
-  ModePill,
   NeedCard,
   PlanCard,
   PrPill,
@@ -61,7 +60,7 @@ export const Rows: Story = {
         ready
         title="Roster on tablet"
         sub="#212 · all 7 checks passed · Gots app"
-        acts={[{ t: "Merge", dark: true }, { t: "GitHub" }]}
+        acts={[{ t: "GitHub" }]}
       />
       <SessionRow title="Meetings export" sub="Resting since yesterday · Gots app" />
     </div>
@@ -106,9 +105,6 @@ export const Pills: Story = {
   name: "Box pills",
   render: () => (
     <div className="flex flex-wrap gap-2">
-      <ModePill mode="plan" />
-      <ModePill mode="edits" />
-      <ModePill mode="auto" />
       <PrPill n={214} passed={false} />
       <PrPill n={212} passed />
     </div>

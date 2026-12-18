@@ -1,15 +1,18 @@
 /**
  * The Previewer with a real host: a screen opens it on a list of the host's files and one of them,
- * and the hook signs the file shown, reads a note's or a page's words, and keeps what it read while
- * the panel is open. Signed links last ten minutes, so one older than nine is signed again.
+ * and the hook signs the files shown and the pictures beside them, reads a note's or a page's words,
+ * and keeps what it read while the panel is open. Signed links come from the page's own store
+ * (`media-url.ts`), which mints another once one has run out.
  */
 import { useEffect, useState, type ReactNode } from "react"
 
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
+import { cachedMedia, forgetCached, rememberMedia } from "@/lib/media-cache"
+import { loadMedia, forgetMedia } from "@/lib/media-url"
 import type { HostConnection } from "@/lib/plugin-info"
 import { previewView, readsText } from "@/lib/preview-file"
-import { readFileText, signMedia } from "@/lib/preview-host"
+import { readFileText } from "@/lib/preview-host"
 
 /** A file on the host, as the screen that lists it knows it. */
 export interface HostFile {
@@ -26,11 +29,22 @@ export interface HostFile {
 
 interface Read {
   got: Pick<PreviewFile, "src" | "text" | "folder" | "type" | "size" | "failed">
-  signedAt: number
 }
 
-/** A signed link is good for ten minutes; one older than nine is signed again. */
-const FRESH_MS = 9 * 60_000
+/** Adds what a successful read answered to what is already known about one file. */
+function keep(all: Record<string, Read>, path: string, got: Read["got"]) {
+  const merged = { ...all[path]?.got, ...got }
+  delete merged.failed
+  return { ...all, [path]: { got: merged } }
+}
+
+/** The host's own sentence where it gave one, else the way the app says it could not reach it. */
+function saidBy(error: unknown, hostName: string) {
+  const said = error instanceof Error && error.message ? error.message : ""
+  return said.startsWith("The host") || said.startsWith("This file")
+    ? said
+    : `Couldn’t reach ${hostName}.`
+}
 
 export function usePreviewer({
   host,
@@ -58,53 +72,85 @@ export function usePreviewer({
   const file = shown?.files[shown.index]
   const path = file?.path
 
-  // Whether the file shown needs signing is read here, not while drawing, as it asks the clock. A
-  // read landing runs this again, which then finds it fresh and stops.
+  // Every picture in the list is signed together, so a tab that lists the chat's or the folder's
+  // pictures draws each thumbnail without a click each. A picture this device has painted draws
+  // from its copy before any ask.
   useEffect(() => {
-    if (!host || !file) return
-    const read = reads[file.path]
-    if (read && (read.got.failed || Date.now() - read.signedAt <= FRESH_MS)) return
-    const stop = new AbortController()
-    const { path, name, type } = file
-    void (async () => {
-      try {
-        const signed = await signMedia(host, path)
-        const view = previewView(signed.type ?? type, name)
-        const text = readsText(view) ? await readFileText(signed.url, stop.signal) : undefined
-        if (stop.signal.aborted) return
-        setReads((all) => ({
-          ...all,
-          [path]: {
-            got: {
+    if (!host || !shown) return
+    let stale = false
+    for (const one of shown.files) {
+      if (previewView(one.type, one.name) !== "image") continue
+      void (async () => {
+        const cached = await cachedMedia(host.baseUrl, one.path).catch(() => undefined)
+        if (stale) return
+        if (cached) {
+          setReads((all) =>
+            keep(all, one.path, {
+              src: cached.url,
+              ...(cached.type ? { type: cached.type } : {}),
+              ...(cached.size !== undefined ? { size: cached.size } : {}),
+            }),
+          )
+          return
+        }
+        try {
+          const signed = await loadMedia(host, one.path)
+          if (stale) return
+          setReads((all) =>
+            keep(all, one.path, {
               src: signed.url,
               ...(signed.type ? { type: signed.type } : {}),
               ...(signed.size !== undefined ? { size: signed.size } : {}),
               ...(signed.folder ? { folder: signed.folder } : {}),
-              ...(text !== undefined ? { text } : {}),
-            },
-            signedAt: Date.now(),
-          },
-        }))
+            }),
+          )
+        } catch (error) {
+          if (stale || one.path !== path) return
+          setReads((all) => ({ ...all, [one.path]: { got: { failed: saidBy(error, hostName) } } }))
+        }
+      })()
+    }
+    return () => {
+      stale = true
+    }
+    // `again` reads a failed picture a second time.
+  }, [host, shown, path, hostName, again])
+
+  // The file shown that is not a picture: a clip or a recording points at its URL, and a note or a
+  // page reads its words through it. A file whose URL is spent is minted another by the store.
+  const shownGot = file ? reads[file.path]?.got : undefined
+  useEffect(() => {
+    if (!host || !file) return
+    const view = previewView(file.type, file.name)
+    if (view === "image") return
+    if (shownGot?.failed) return
+    if (shownGot?.src && (!readsText(view) || shownGot.text !== undefined)) return
+    const stop = new AbortController()
+    const { path, name, type } = file
+    void (async () => {
+      try {
+        const signed = await loadMedia(host, path)
+        if (stop.signal.aborted) return
+        const shownView = previewView(signed.type ?? type, name)
+        const text = readsText(shownView) ? await readFileText(signed.url, stop.signal) : undefined
+        if (stop.signal.aborted) return
+        setReads((all) =>
+          keep(all, path, {
+            src: signed.url,
+            ...(signed.type ? { type: signed.type } : {}),
+            ...(signed.size !== undefined ? { size: signed.size } : {}),
+            ...(signed.folder ? { folder: signed.folder } : {}),
+            ...(text !== undefined ? { text } : {}),
+          }),
+        )
       } catch (error) {
         if (stop.signal.aborted) return
-        const said = error instanceof Error && error.message ? error.message : ""
-        setReads((all) => ({
-          ...all,
-          [path]: {
-            got: {
-              failed:
-                said.startsWith("The host") || said.startsWith("This file")
-                  ? said
-                  : `Couldn’t reach ${hostName}.`,
-            },
-            signedAt: Date.now(),
-          },
-        }))
+        setReads((all) => ({ ...all, [path]: { got: { failed: saidBy(error, hostName) } } }))
       }
     })()
     return () => stop.abort()
     // `again` reads a failed file a second time.
-  }, [host, file, reads, hostName, again])
+  }, [host, file, hostName, again, shownGot])
 
   const files: PreviewFile[] = (shown?.files ?? []).map((one) => {
     const got = reads[one.path]?.got
@@ -133,14 +179,27 @@ export function usePreviewer({
           onIndex={(index) => setShown({ ...shown, index })}
           onClose={() => setShown(undefined)}
           onRetry={() => {
-            if (!path) return
+            if (!path || !host) return
+            forgetMedia(host, path)
             setReads((all) => {
               const rest = { ...all }
               delete rest[path]
               return rest
             })
-            setAgain(again + 1)
+            void forgetCached(host.baseUrl, path).finally(() => setAgain(again + 1))
           }}
+          onPainted={
+            host
+              ? (one) => {
+                  if (!one.src) return
+                  void rememberMedia(host.baseUrl, one.key, {
+                    url: one.src,
+                    type: one.type ?? "",
+                    size: one.size,
+                  })
+                }
+              : undefined
+          }
           onAsk={
             onAsk && file
               ? (words) => {

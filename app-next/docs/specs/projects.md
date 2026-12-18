@@ -34,8 +34,6 @@ unlike its line here fails the tests.
 
 ### Moving work along
 
-- **Merge from the board** · `merged` · Needs plugin work · desktop
-  After Merge on a card in Needs you: the card moves to Done as “Merged #212 just now”, and its session closes by itself. The app and plugin can’t merge yet. Closing the session after a merge works today.
 - **Start from To do** · `started` · New in the app · desktop
   Start, or a message in the box, opens a session in this project and the card moves to Working. In Meetings today, an item’s Start a session opens a draft session in its project.
 
@@ -84,7 +82,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The project: name, goal and repositories. Tap it to edit.
 - Made lately: the last three files the bot filed, then All files.
-- Needs you: a plan to read, failed checks, a pull request ready to merge.
+- Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.
 - Working: what’s running and with how many sub-agents. Resting sessions fade.
 - To do, then Done for this week. The box starts a new session here.
 
@@ -113,7 +111,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What this needs, honestly
 
-- Works today: projects, cloning, Library, Usage, pull request states, the … menu, action items, auto-closing on merge.
+- Works today: projects, cloning, Library, Usage, pull request states, the … menu, action items, auto-closing when its pull request merges.
 - New in the app: the gallery, the board, Made lately, To do in the project, the box that starts a session.
-- Needs plugin work: Merge, a done flag for action items, and the live words (“Running the tests”) on board cards.
+- Needs plugin work: a done flag for action items, and the live words (“Running the tests”) on board cards.
 - Future: a super agent that shows every server’s projects.

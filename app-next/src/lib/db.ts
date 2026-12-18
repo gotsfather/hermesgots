@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from "dexie"
 
 import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { Face } from "@/lib/face"
+import { mediaKeyPrefix } from "@/lib/media-key"
 
 /**
  * The new app's own store. It is named apart from today's `gots` so both apps can run on one origin
@@ -22,7 +23,7 @@ export interface ModelChoice {
 
 /**
  * A bot: one Hermes profile on a linked host. The field names are today's app's, because both apps
- * merge the same sealed `bots` document: a row is the synced record with this device's own fields
+ * merge the same `bots` document: a row is the synced record with this device's own fields
  * beside it, so a field this build doesn't know (another device's, or today's app's) rides along
  * untouched and is written back as it came.
  */
@@ -44,7 +45,7 @@ export interface Profile {
   recentModels?: ModelChoice[]
   vocabulary?: string[]
   hostModel?: ModelChoice
-  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync.ts`).
+  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync-bots.ts`).
   disabled?: boolean
   seenAt?: number
   pluginVersion?: string
@@ -130,6 +131,18 @@ export interface MeetingChunk {
   blob: Blob
 }
 
+/**
+ * A picture this device has painted, kept so a returning screen draws it without the host: its
+ * bytes, what they are, how many they are and when it was drawn.
+ */
+export interface MediaCacheRow {
+  key: string
+  blob: Blob
+  type: string
+  size: number
+  at: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -139,6 +152,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   meetingRecordings: EntityTable<MeetingRecording, "id">
   missionShares: EntityTable<MissionShare, "id">
   meetingChunks: Table<MeetingChunk, [string, number]>
+  mediaCache: EntityTable<MediaCacheRow, "key">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -171,6 +185,8 @@ db.version(6)
       delete row.chunks
     })
   })
+// What a picture has painted, kept on the device so a returning chat draws it without the host.
+db.version(7).stores({ mediaCache: "key, at" })
 
 /** Drops recordings and their sound together. */
 export async function dropRecordings(ids: string[]) {
@@ -201,6 +217,21 @@ export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
 }
 
+/** Writes one bot row and clears any tombstone left for it on this device. */
+export async function saveProfile(profile: Profile) {
+  await saveProfiles([profile])
+}
+
+/** Writes pulled bot rows and clears their tombstones in one local transaction. */
+export async function saveProfiles(profiles: Profile[]) {
+  if (!profiles.length) return
+  await db.transaction("rw", db.profiles, db.tombstones, async () => {
+    const ids = profiles.map((profile) => `bot:${profile.id}` as `bot:${string}`)
+    await db.profiles.bulkPut(profiles)
+    await db.tombstones.bulkDelete(ids)
+  })
+}
+
 /** Changes a bot's synced fields, moving the clock sync merges on. */
 export async function updateProfile(id: string, changes: Partial<Profile>) {
   await db.profiles.update(id, { ...changes, updatedAt: Date.now() })
@@ -225,14 +256,18 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       db.meetingRecordings,
       db.meetingChunks,
       db.missionShares,
+      db.mediaCache,
     ],
     async () => {
+      const profile = await db.profiles.get(id)
       await db.conversations.where("profileId").equals(id).delete()
       await dropRecordings(
         (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
       )
       // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
       await db.missionShares.where("profileId").equals(id).delete()
+      if (profile)
+        await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -241,8 +276,15 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
   void removeCanvasWidgetBot(id)
 }
 
-/** Everything this device holds for an account, for signing out. */
-export async function clearAccountData() {
+/** Removes every local bot a host linked, leaving each bot's tombstone for the `bots` document. */
+export async function deleteHostBots(hostId: string) {
+  for (const bot of await db.profiles.where("hostId").equals(hostId).toArray()) {
+    await deleteProfile(bot.id)
+  }
+}
+
+/** Everything this device holds, for Forget this device. */
+export async function clearDeviceData() {
   await db.transaction(
     "rw",
     [
@@ -254,6 +296,7 @@ export async function clearAccountData() {
       db.meetingRecordings,
       db.missionShares,
       db.meetingChunks,
+      db.mediaCache,
     ],
     async () => {
       await Promise.all([
@@ -265,6 +308,7 @@ export async function clearAccountData() {
         db.meetingRecordings.clear(),
         db.missionShares.clear(),
         db.meetingChunks.clear(),
+        db.mediaCache.clear(),
       ])
     },
   )

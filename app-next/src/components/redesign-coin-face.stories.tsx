@@ -18,6 +18,8 @@ export const Idle: Story = {}
 export const Busy: Story = { args: { state: "busy" } }
 /** A ring pulses while the bot waits on you. */
 export const Waiting: Story = { args: { state: "waiting" } }
+/** A red ring pulses when its last run failed. */
+export const Failed: Story = { args: { state: "failed" } }
 export const Offline: Story = { args: { state: "offline" } }
 /** A super agent's face: its members in wedges. Future only. */
 export const SuperAgent: Story = { args: { members: THREE, label: "Everyone" } }

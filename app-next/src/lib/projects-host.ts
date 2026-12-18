@@ -22,7 +22,6 @@ export const PROJECT_FEATURES = {
   library: "library",
   prs: "prs_batch",
   issues: "afk",
-  merge: "session_merge",
   media: "media_url",
 } as const
 
@@ -90,11 +89,6 @@ export async function readSessionPrs(
   if (!sessions.length) return {}
   const query = new URLSearchParams(sessions.map((id) => ["session", id]))
   return prsBatchIn(await pluginCall(host, `/prs?${query}`, { signal }))
-}
-
-/** Merges the open pull request on a session's branch; the session then closes by itself. */
-export async function mergeSessionPr(host: HostConnection, session: string) {
-  await pluginCall(host, `/sessions/${encodeURIComponent(session)}/merge`, { body: {} })
 }
 
 export interface GitHubAccount {

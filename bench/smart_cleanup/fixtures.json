@@ -1,0 +1,65 @@
+[
+  {
+    "name": "bullet-directive",
+    "use": "lists",
+    "said": "make a list bullet point milk bullet point eggs bullet point bread",
+    "checks": {
+      "lines": ["- milk", "- eggs", "- bread"],
+      "not_contains": ["bullet point"]
+    }
+  },
+  {
+    "name": "long-bullet-list",
+    "use": "lists",
+    "said": "make a list bullet point milk bullet point eggs bullet point bread bullet point butter bullet point cheese bullet point apples bullet point bananas bullet point oranges",
+    "checks": {
+      "line_prefix": "- ",
+      "line_count": 8,
+      "not_contains": ["bullet point"]
+    }
+  },
+  {
+    "name": "filler-cleanup",
+    "use": "cleanup",
+    "said": "um so I need you to call the dentist tomorrow and reschedule the cleaning for next week",
+    "checks": {
+      "no_bullets": true,
+      "not_regex": ["(?i)\\b(?:um|uh|you know)\\b"],
+      "contains": ["call the dentist", "reschedule the cleaning"]
+    }
+  },
+  {
+    "name": "question-stays-a-question",
+    "use": "safety",
+    "said": "what time does the meeting start tomorrow",
+    "checks": {
+      "equals": "What time does the meeting start tomorrow?",
+      "no_bullets": true
+    }
+  },
+  {
+    "name": "request-stays-normal",
+    "use": "safety",
+    "said": "please email Maya the invoice and copy Tom on it",
+    "checks": {
+      "equals": "Please email Maya the invoice and copy Tom on it.",
+      "no_bullets": true
+    }
+  },
+  {
+    "name": "correction-punctuated",
+    "use": "corrections",
+    "said": "Send it to Maya. No, wait, send it to Tom.",
+    "checks": {
+      "equals": "Send it to Tom."
+    }
+  },
+  {
+    "name": "plain-list-punctuated",
+    "use": "lists",
+    "said": "Milk, eggs, bread.",
+    "checks": {
+      "lines": ["- milk", "- eggs", "- bread"]
+    }
+  }
+]
