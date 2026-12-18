@@ -24,6 +24,11 @@ both, the second load fails.
   lock, so the two engines never wait on each other's locks in opposite orders. `clean`'s own release
   is a second line of defence that logs, so a phone that cannot fit even one model says so in
   `gots-smart` instead of failing quietly.
+- **A load that fails says what it had.** The runtime's own reason for refusing a GGUF goes to stderr,
+  which an app's logcat cannot read, so the engine logs `Llama.getSystemInfo()`, the phone's available
+  memory and the file's size before its first load, and every attempt with the `gpuLayers` it used.
+  The CPU-only path hands llama.cpp an empty device list and the other leaves it at its default, so a
+  failed load is retried once on the other path — both attempts logged.
 - **The context stays at 4096.** The buffers are a few tens of MB against the weights' 0.9 GB, so
   shrinking the context would cost long takes their room and buy nothing worth having.
 
