@@ -54,6 +54,9 @@ class BubblePlugin : Plugin() {
                 waitMs = call.getInt("waitMs") ?: BubbleConfig.UNASKED,
                 cloud = call.getBoolean("cloud") ?: false,
                 face = readFace(call.getObject("face")),
+                logRoot = call.getString("logRoot").orEmpty(),
+                logKey = call.getString("logKey").orEmpty(),
+                logProfileId = call.getString("logProfileId").orEmpty(),
             ),
         )
         if (BubbleConfig.enabled(context)) BubbleService.refresh(context)
