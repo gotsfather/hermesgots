@@ -8,6 +8,14 @@
 
 import * as React from "react"
 
+import {
+  emptyWords,
+  reconcileWords,
+  type DuneWordItem as Item,
+  type DuneWords,
+} from "@/lib/dune-words"
+import { duneLayout } from "@/lib/dune-layout"
+
 export type DictationDuneLook = "glyphs" | "dots"
 
 export interface DictationDuneHandle {
@@ -96,6 +104,8 @@ export interface DictationDuneProps {
   showButton?: boolean
   /** Content drawn inside the box, above the animation: the caller's own controls. */
   footer?: React.ReactNode
+  /** Space in CSS px the caller's footer keeps at the box's bottom: the transcript ends above it. */
+  footerInset?: number
 }
 
 const RAMP = "/|()1?jtfrxnuvczYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
@@ -106,7 +116,6 @@ const BASE_H = 136
 const MAX_GRAINS = 440
 const GRAINS_PER_WORD = 110
 
-type Item = { id: number; text: string; fly: boolean; order: number }
 type Grain = {
   sx: number
   sy: number
@@ -121,7 +130,7 @@ type Grain = {
   w: number
 }
 type WordAnim = { id: number; el: HTMLElement; born: number; grains: Grain[] }
-type Geo = { s: number; w: number; h: number }
+type Geo = { s: number; w: number; h: number; textTop: number; textHeight: number }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const smooth = (a: number, b: number, v: number) => {
@@ -217,6 +226,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       style,
       showButton = true,
       footer,
+      footerInset = 0,
     },
     ref,
   ) {
@@ -225,7 +235,10 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const [lisInner, setLisInner] = React.useState(defaultListening)
     const [procInner, setProcInner] = React.useState(false)
     const [secs, setSecs] = React.useState(0)
-    const [geo, setGeo] = React.useState({ s: 1, w: BASE_W, h: BASE_H } as Geo)
+    const [geo, setGeo] = React.useState<Geo>(() => {
+      const first = duneLayout(1, BASE_W, footerInset)
+      return { s: 1, w: BASE_W, h: first.h, textTop: first.textTop, textHeight: first.textHeight }
+    })
     const [, bump] = React.useReducer((n: number) => n + 1, 0)
 
     const controlledText = words !== undefined || value !== undefined
@@ -270,34 +283,12 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       processingControlled: processing !== undefined,
       geo,
       size,
+      footerInset,
     })
 
     // ---- transcript bookkeeping: which words are new (and fly), which are leaving (and wipe) ----
-    const rec = React.useRef({
-      text: null as string | null,
-      items: [] as Item[],
-      leaving: null as Item[] | null,
-      nextId: 1,
-      mounted: false,
-    })
-    if (rec.current.text !== text) {
-      const r = rec.current
-      const toks = text.split(/\s+/).filter(Boolean)
-      const prev = r.items
-      let k = 0
-      while (k < prev.length && k < toks.length && prev[k].text === toks[k]) k++
-      const items = prev.slice(0, k)
-      for (let i = k; i < toks.length; i++)
-        items.push({
-          id: r.nextId++,
-          text: toks[i],
-          fly: r.mounted && toks.length - i <= 8,
-          order: i - k,
-        })
-      r.leaving = !toks.length && prev.length && r.mounted ? prev : null
-      r.items = items
-      r.text = text
-    }
+    const rec = React.useRef<DuneWords>(emptyWords())
+    reconcileWords(rec.current, text)
     const items = rec.current.items
     const leaving = rec.current.leaving
     const shown = leaving || items
@@ -445,23 +436,29 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         const cw = root!.clientWidth
         const gut = cw < 480 ? 8 : 24
         const fixed = P.current.size
-        let s: number, w: number, h: number
+        let s: number, w: number
         if (fixed !== undefined) {
           s = fixed
           w = Math.max(200 * s, Math.min(BASE_W * s, cw - 2 * gut))
-          h = (w < 400 * s ? 150 : BASE_H) * s
         } else {
           // Fit the composer's width: readable type on a phone, a wider box on a tablet without
           // growing the type past its cap.
           const room = Math.max(200, cw - 2 * gut)
           s = Math.max(0.82, Math.min(1.1, room / 390))
           w = Math.min(room, 560)
-          h = (w < 400 * s ? 150 : BASE_H) * s
         }
+        const layout = duneLayout(s, w, P.current.footerInset)
         w = Math.round(w)
-        h = Math.round(h)
+        const h = layout.h
         const g = P.current.geo
-        if (Math.abs(g.s - s) > 0.001 || g.w !== w || g.h !== h) setGeo({ s, w, h })
+        if (
+          Math.abs(g.s - s) > 0.001 ||
+          g.w !== w ||
+          g.h !== h ||
+          g.textTop !== layout.textTop ||
+          g.textHeight !== layout.textHeight
+        )
+          setGeo({ s, w, h, textTop: layout.textTop, textHeight: layout.textHeight })
         sizeCanvas(s, w, h)
       }
       function sizeCanvas(s: number, w: number, h: number) {
@@ -731,7 +728,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       }
 
       // -- grains --
-      function launch(it: Item, el: HTMLElement) {
+      function launch(it: Item, el: HTMLElement, step: number, grainCap: number) {
         const s = E.s
         const br = box!.getBoundingClientRect(),
           r = el.getBoundingClientRect()
@@ -762,7 +759,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           for (let px = 0; px < sw; px++)
             if (data[(py * sw + px) * 4 + 3] > 78)
               pts.push(left + (px - 0.5) * g, top + (py - 0.5) * g)
-        const room = Math.max(12, Math.min(GRAINS_PER_WORD, MAX_GRAINS - E.grains))
+        const room = Math.max(4, Math.min(grainCap, MAX_GRAINS - E.grains))
         if (pts.length / 2 > room) {
           const keep: number[] = [],
             n = pts.length / 2
@@ -772,7 +769,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           }
           pts = keep
         }
-        const born = E.T + it.order * 0.09
+        const born = E.T + it.order * step
         const m = moundParams()
         const grains: Grain[] = []
         const wcx = left + r.width / 2
@@ -890,14 +887,26 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 
       // -- words handed over by React after each commit --
       function syncWords(list: Item[], leavingNow: Item[] | null) {
+        const fresh: Item[] = []
         for (const it of list) {
           if (E.seen.has(it.id)) continue
           E.seen.add(it.id)
+          if (!it.fly || E.reduced) continue
           const el = wordEls.current.get(it.id)
-          if (!el || !it.fly) continue
-          if (E.reduced) continue
+          if (el) fresh.push(it)
+        }
+        // A whole phrase can arrive at once from the phone's model: every new word flies, with
+        // their flight spread over a short beat and the grain budget shared between them.
+        const step = fresh.length > 1 ? Math.min(0.09, 0.55 / (fresh.length - 1)) : 0.09
+        const grainCap = Math.min(
+          GRAINS_PER_WORD,
+          Math.max(4, Math.floor(MAX_GRAINS / Math.max(1, fresh.length))),
+        )
+        for (const it of fresh) {
+          const el = wordEls.current.get(it.id)
+          if (!el) continue
           el.style.opacity = "0"
-          launch(it, el)
+          launch(it, el, step, grainCap)
         }
         if (leavingNow && !E.wipe) {
           const els = leavingNow
@@ -1323,7 +1332,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 
     useIsoLayoutEffect(() => {
       eng.current?.measure()
-    }, [size])
+    }, [size, footerInset])
     useIsoLayoutEffect(() => {
       eng.current?.syncWords(items, leaving)
     })
@@ -1423,7 +1432,12 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           <p
             ref={textRef}
             className={`${c}-text`}
-            style={{ color }}
+            style={{
+              color,
+              top: geo.textTop,
+              height: geo.textHeight,
+              bottom: "auto",
+            }}
             role="log"
             aria-live="polite"
             aria-label="Transcript"

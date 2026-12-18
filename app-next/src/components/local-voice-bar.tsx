@@ -8,6 +8,7 @@ import { ArrowUpIcon, SquareIcon, XIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 
 import { DictationDune } from "@/components/ui/dictation-dune"
+import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
@@ -119,6 +120,7 @@ export function LocalVoiceBar({
             processingLabel={cleaning ? "Tidying" : "Writing"}
             ariaLabel="Local dictation"
             showButton={false}
+            footerInset={DICTATION_FOOTER_INSET}
             color={tokens.color}
             moundColor="var(--hub)"
             glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"

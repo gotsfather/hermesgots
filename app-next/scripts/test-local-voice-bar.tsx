@@ -136,6 +136,36 @@ test("cleanup with the Smart model reads Tidying and hides the time", async () =
   )
 })
 
+test("the transcript keeps four whole lines above the composer's controls", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="listening"
+      words={["Pack", "the"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const root = panel()?.querySelector("[data-mode]") as HTMLElement | null
+      const box = panel()?.querySelector('[data-dune="box"]') as HTMLElement | null
+      const text = panel()?.querySelector('[role="log"]') as HTMLElement | null
+      assert.ok(root && box && text, "the box and its transcript draw")
+      if (!root || !box || !text) return
+      const s = parseFloat(root.style.getPropertyValue("--s"))
+      const height = parseFloat(text.style.height)
+      const line = 20.5 * s
+      assert.ok(Math.abs(height / line - 4) < 0.001, "the viewport is four whole lines, not a cut one")
+      assert.equal(text.style.bottom, "auto", "the viewport is sized by its lines, not stretched")
+      const clearance = parseFloat(box.style.height) - 2 - parseFloat(text.style.top) - height
+      assert.ok(
+        clearance >= 8 + 44 + 6,
+        `the transcript ends ${clearance.toFixed(1)} px above the box's inside bottom, under the 52 px controls`,
+      )
+    },
+  )
+})
+
 test("the panel opens from the single-line height to the measured Dune box", async () => {
   withoutCanvas()
   const real = window.Element.prototype.getBoundingClientRect

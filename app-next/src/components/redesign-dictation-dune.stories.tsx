@@ -77,3 +77,22 @@ export const WritingDown: Story = {
     </div>
   ),
 }
+
+const LONG_TRANSCRIPT =
+  "Pack the tent and the blue kettle tonight so that tomorrow we can climb the ridge before sunrise without stopping to look for the missing map or the spare compass that we left on the kitchen table last week after the very long walk through the forest with everyone talking at once about everything we saw along the way and what we still need to bring"
+
+/** A long transcript scrolls four whole lines above the controls, with no line cut at either edge. */
+export const LongTranscript: Story = {
+  render: () => (
+    <div className="w-[358px]">
+      <LocalVoiceBar
+        state="listening"
+        words={LONG_TRANSCRIPT.split(" ")}
+        levels={[0.35, 0.7]}
+        onCancel={() => undefined}
+        onStop={() => undefined}
+        onSend={() => undefined}
+      />
+    </div>
+  ),
+}
