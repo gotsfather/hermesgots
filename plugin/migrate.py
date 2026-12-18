@@ -8,7 +8,8 @@ Gots again when it is done. The old folder is left where it is, as the way back.
 What moves:
   - ``$HERMES_HOME/memento/memento.db`` to ``$HERMES_HOME/plugin-data/gots/gots.db`` (copied with
     SQLite's own backup, so a store a process is writing is never torn),
-  - its ``attachments/`` and ``meetings/`` folders and ``link.json`` (owner-only, as it was),
+  - its ``attachments/`` and ``meetings/`` folders and ``link.json`` (owner-only, holding the host
+    address and origins; a legacy token in one is copied but no longer read),
   - ``plugins.entries.memento`` in config.yaml, which holds the user's model-override grants, to
     ``plugins.entries.gots`` (a key already there wins).
 
@@ -60,7 +61,7 @@ def copy_new(source: str, target: str) -> None:
 
 
 def copy_link(source: Path, target: Path) -> None:
-    """The host token is a credential: owner-only from the first byte, as ``link.save_state`` writes it."""
+    """The link state carries the host's address and origins: owner-only, as ``link.save_state`` writes it."""
     target.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as handle:

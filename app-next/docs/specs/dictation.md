@@ -98,7 +98,7 @@ unlike its line here fails the tests.
   nothing; the bundled llama.cpp runtime ships for arm64-v8a, so another ABI takes that fallback.
   A phone holds one on-device model at a time: the cleanup model is released before the next take is
   transcribed, and the transcription model is released before the cleanup model loads, so neither
-  load has to find room beside the other (ADR 0282).
+  load has to find room beside the other (ADR 0284).
   Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
   fixtures and `--eval` suite in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
