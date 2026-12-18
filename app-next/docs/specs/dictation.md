@@ -89,18 +89,21 @@ unlike its line here fails the tests.
   20 s encoder and mel files are downloaded for each set; audio over 20 s is cut into consecutive
   20 s windows and the texts joined. In the composer a local take also ends a piece at a short
   pause, so each heard phrase streams into the Dune panel while the reader is still talking.
-  Normal types Fluid Speech Pro's words as heard. Smart sends the finished words straight into the
-  cleanup model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the
-  model card's `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off; the
-  model's reply is returned exactly as it came back, with no static cleanup layer before or after
-  it. The same Smart step runs on the composer's local takes and on the Bubble's, once over the
-  joined words. It falls back to the words as heard when the model is missing, fails or answers
-  nothing; the bundled llama.cpp runtime ships for arm64-v8a, so another ABI takes that fallback.
+  Normal types Fluid Speech Pro's words as heard. Smart sends the finished words into the cleanup
+  model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the model card's
+  `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off. A deterministic pass,
+  `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0287): a list the speaker
+  names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
+  said between two items replaces the one before it, and a counted run said as words lands as digits.
+  A bare comma list in ordinary speech stays a sentence. The same Smart step runs on the composer's
+  local takes and on the Bubble's, once over the joined words. It falls back to the words as heard
+  when the model is missing, fails or answers nothing; the bundled llama.cpp runtime ships for
+  arm64-v8a, so another ABI takes that fallback.
   A phone holds one on-device model at a time: the cleanup model is released before the next take is
   transcribed, and the transcription model is released before the cleanup model loads, so neither
   load has to find room beside the other (ADR 0284).
-  Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
-  fixtures and `--eval` suite in `bench/smart_cleanup/`.
+  Before release, `python3 -m bench.smart_cleanup` runs the same prompt, pass and model over the
+  fixtures and `--eval` suite in `bench/smart_cleanup/`, and `--no-pass` runs the model alone.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

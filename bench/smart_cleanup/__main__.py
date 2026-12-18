@@ -5,8 +5,9 @@
     python3 -m bench.smart_cleanup --prompt candidate.txt
 
 The prompt is the app's raw resource unless --prompt names another file. Without the runtime or the
-model file the run is skipped rather than reported as a pass. The reply is checked exactly as the
-model returned it: no deterministic cleanup layer runs before or after it.
+model file the run is skipped rather than reported as a pass. A fixture is checked against the words
+that land, which is the model's reply through the deterministic pass beside it (`pipeline.py`, the
+mirror of the phone's `SmartPass`); `--no-pass` checks the model's own reply instead.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
-from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
+from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PASS_CASES, PROMPT
+from .pipeline import Prepared, prepare, settle
 
 BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 CHECK_NAMES = {
@@ -66,6 +68,11 @@ def parser() -> argparse.ArgumentParser:
         "--eval",
         action="store_true",
         help="run the wider use-case eval suite instead of the regression fixtures",
+    )
+    command.add_argument(
+        "--no-pass",
+        action="store_true",
+        help="ask the model alone, without the deterministic pass around it",
     )
     command.add_argument("--replay", type=Path, help="a JSON map of fixture name to a saved reply")
     command.add_argument("--save-replies", type=Path, help="write each fixture's reply as JSON")
@@ -129,6 +136,25 @@ def read_fixtures(path: Path = FIXTURES) -> List[Dict[str, Any]]:
     return fixtures
 
 
+def read_pass_cases(path: Path = PASS_CASES) -> List[Dict[str, str]]:
+    """The shapes the pass writes, as `SmartPassTest` reads them too: one `said`, one tab, one tidied.
+
+    A line break inside either field is written `\\n`, so one case stays one line of the file.
+    """
+    cases: List[Dict[str, str]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 2:
+            raise ValueError(f"{path}: {line!r} is not a said and a tidied field")
+        said, tidied = (field.replace("\\n", "\n") for field in fields)
+        cases.append({"said": said, "tidied": tidied})
+    if not cases:
+        raise ValueError(f"{path} holds no cases")
+    return cases
+
+
 def lines_of(text: str) -> List[str]:
     normal = text.replace("\r\n", "\n").replace("\r", "\n")
     return [line.strip() for line in normal.split("\n") if line.strip()]
@@ -174,6 +200,7 @@ def run_model(
     model_path: Path,
     prompt: str,
     fixtures: Sequence[Dict[str, Any]],
+    use_pass: bool = True,
 ) -> Dict[str, str]:
     try:
         from llama_cpp import Llama
@@ -193,9 +220,10 @@ def run_model(
     try:
         for fixture in fixtures:
             said = fixture["said"]
-            tokens = max(64, min(2048, len(said.split()) * 2 + 64))
+            shaped = prepare(said) if use_pass else Prepared(said, False)
+            tokens = max(64, min(2048, len(shaped.text.split()) * 2 + 64))
             reply = model.create_completion(
-                prompt=phone_prompt(prompt, said),
+                prompt=phone_prompt(prompt, shaped.text),
                 max_tokens=tokens,
                 temperature=0.0,
                 top_k=1,
@@ -204,7 +232,8 @@ def run_model(
             )
             choices = reply.get("choices") if isinstance(reply, dict) else None
             thought = choices[0].get("text") if choices and isinstance(choices[0], dict) else None
-            replies[fixture["name"]] = thought if isinstance(thought, str) else ""
+            heard = thought if isinstance(thought, str) else ""
+            replies[fixture["name"]] = settle(said, shaped, heard) if use_pass else heard
     finally:
         model.close()
     return replies
@@ -223,6 +252,18 @@ def self_check(prompt_path: Path, fixtures: List[Dict[str, Any]]) -> List[str]:
             problems.append("the transcript wrapper did not render")
         if not rendered.endswith("<|im_start|>assistant\n"):
             problems.append("the phone prompt does not end at the assistant turn")
+    except (OSError, ValueError) as error:
+        problems.append(str(error))
+    # The pass's own shapes, with no model near them: `pass_cases.txt`, the same file `SmartPassTest`
+    # reads, so one rule set is checked on the phone's tier and here rather than stated twice.
+    try:
+        for case in read_pass_cases():
+            shaped = prepare(case["said"])
+            landed = settle(case["said"], shaped, shaped.text)
+            if landed != case["tidied"]:
+                problems.append(
+                    f"the pass reads {case['said']!r} as {landed!r}, not {case['tidied']!r}"
+                )
     except (OSError, ValueError) as error:
         problems.append(str(error))
     sample_pass = {"lines": ["- milk", "- eggs"], "not_contains": ["bullet point"]}
@@ -310,7 +351,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 0
         try:
-            replies = run_model(model, prompt, fixtures)
+            replies = run_model(model, prompt, fixtures, use_pass=not args.no_pass)
         except LookupError as error:
             print(f"skipped: {error}")
             return 0
@@ -349,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     record = {
         "object": "gots.smart_cleanup_bench",
         "suite": suite,
+        "pass": not args.no_pass,
         "model": Path(args.model).name or MODEL_NAME,
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "passed": passed,
@@ -362,7 +404,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         label = "Smart cleanup eval" if args.eval else "Smart cleanup bench"
         print(
             f"{label} — {len(rows)} cases, suite {suite}, prompt sha256 "
-            f"{record['prompt_sha256'][:16]}…, model {record['model']}"
+            f"{record['prompt_sha256'][:16]}…, model {record['model']}, "
+            f"pass {'on' if record['pass'] else 'off'}"
         )
         for row in rows:
             shown = row["reply"].replace("\n", "\\n")
