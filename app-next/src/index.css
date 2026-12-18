@@ -941,11 +941,21 @@
 :root[data-swap="tabs"] .m-tab {
   view-transition-name: hub-tab;
 }
+:root[data-swap="tabs"]::view-transition-old(hub-tab),
+:root[data-swap="tabs"]::view-transition-new(hub-tab) {
+  background: var(--swap-bg, var(--background));
+}
 :root[data-swap="tabs"]::view-transition-old(hub-tab) {
   animation: m-lateral-out var(--dur-medium2) var(--ease-emphasized-accelerate) both;
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
   animation: m-lateral-in var(--dur-medium4) var(--ease-emphasized-decelerate) both;
+}
+/* The tab body keeps its own height and position while the two snapshots slide; the root stays
+ * still too so only the body moves. */
+:root[data-swap="tabs"]::view-transition-group(hub-tab),
+:root[data-swap="tabs"]::view-transition-group(root) {
+  animation: none;
 }
 /* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
  * stale page direction. */

@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, morphFace, swapBot } from "@/lib/motion"
+import { changePage, morphFace, swapBot, swapTabs } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -190,6 +190,54 @@ test("a tab swap leaves the always-named page still", () => {
       `the ${part} hub-page snapshot is still during a tab swap`,
     )
   assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
+  const bodyRule = css.indexOf(':root[data-swap="tabs"]::view-transition-old(hub-tab),\n:root[data-swap="tabs"]::view-transition-new(hub-tab)')
+  assert.notEqual(bodyRule, -1, "both tab snapshots paint the surface behind them")
+  assert.match(
+    css.slice(bodyRule, css.indexOf("}", bodyRule) + 1),
+    /background:\s*var\(--swap-bg,\s*var\(--background\)\)/,
+    "old and new tab content never show through each other",
+  )
+  for (const name of ["hub-tab", "root"]) {
+    const group = css.indexOf(`:root[data-swap="tabs"]::view-transition-group(${name})`)
+    assert.notEqual(group, -1, `the tab swap stills the ${name} group`)
+    assert.match(
+      css.slice(group, css.indexOf("}", group) + 1),
+      /animation:\s*none/,
+      `the ${name} group never stretches between tab heights`,
+    )
+  }
+})
+
+test("a tab swap paints both snapshots with the surface behind the tab body", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const shell = document.createElement("div")
+  shell.style.backgroundColor = "rgb(10, 20, 30)"
+  const body = document.createElement("div")
+  shell.appendChild(body)
+  document.body.appendChild(shell)
+  try {
+    swapTabs(() => undefined, 1, body)
+    assert.equal(
+      root.style.getPropertyValue("--swap-bg"),
+      "rgb(10, 20, 30)",
+      "the nearest solid surface becomes the snapshot background",
+    )
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.style.getPropertyValue("--swap-bg"), "", "the surface clears when the swap ends")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.swap
+    root.style.removeProperty("--swap-bg")
+    root.style.removeProperty("--swap-dir")
+    shell.remove()
+  }
 })
 
 test("a bot swap fades its sidebar list and page through, out then in", () => {
