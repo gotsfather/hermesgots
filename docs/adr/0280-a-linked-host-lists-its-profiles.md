@@ -32,7 +32,9 @@ pass turns every profile it lists into a bot.**
   profile the device lacks gets a new row unless a `bot:<id>` tombstone says the user deleted it.
 - **A root row left on a named profile is repaired.** Where an older collision put a named
   profile on the default row's id, discovery rekeys it to `/p/<name>` and carries its conversations,
-  recordings, shares and tombstones with it before listing, so the default row can be recreated.
+  recordings, shares and tombstones with it before listing, so the default row can be recreated. A
+  row already at that address keeps its own fields and receives those records; the stale root row
+  goes, rather than leaving its chats to be handed to the default bot.
 - **A rename on the host keeps the bot.** Hermes records every name a profile held in
   `previous_names`, and the API key moves with the profile. The app can therefore match the row it
   already holds, keeping its chats, face and settings. A profile renamed before this shipped has

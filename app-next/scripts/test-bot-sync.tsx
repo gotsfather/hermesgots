@@ -8,6 +8,7 @@ import { readyFace, sameFace } from "@/lib/face"
 import { hostBotId } from "@/lib/link-host"
 import { linkHostFromInput } from "@/lib/link-host-runtime"
 import { legacyImportDone } from "@/lib/legacy-netlify"
+import { discoverProfiles } from "@/lib/profile-discovery"
 import { syncNow, useSyncState } from "@/lib/sync"
 import { mount, settle } from "./component-kit"
 
@@ -666,6 +667,85 @@ test("a root row left on a named profile is repaired with its chats", async () =
     assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
     assert.equal((await db.profiles.get(zero))?.name, "Zero", "zero moves to its own id")
     assert.equal((await db.conversations.get("chat-zero"))?.profileId, zero, "its chat moves too")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a stale root row merges its chats into the named profile that already exists", async () => {
+  await clearDevice()
+  useSyncServer()
+  const root = hostBotId("https://merge.example")
+  const zero = hostBotId("https://merge.example/p/zero")
+  const shared = "k-merge"
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "https://merge.example", api_key: shared, previous_names: [] },
+        { name: "zero", display_name: "Zero", base_url: "https://merge.example/p/zero", api_key: shared, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.bulkPut([
+      {
+        ...profile(root, "Zero", "host-r"),
+        baseUrl: "https://merge.example/p/zero/v1",
+        apiKey: shared,
+        hermesProfile: "zero",
+      },
+      {
+        ...profile(zero, "Zero", "host-r"),
+        baseUrl: "https://merge.example/p/zero/v1",
+        apiKey: shared,
+        hermesProfile: "zero",
+      },
+    ])
+    await db.conversations.put({
+      id: "chat-zero",
+      profileId: root,
+      hermesSessionId: "s1",
+      title: "Zero's chat",
+      createdAt: 1,
+      updatedAt: 1,
+      changedAt: 1,
+    })
+
+    await syncNow()
+
+    assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
+    assert.equal((await db.profiles.get(zero))?.name, "Zero")
+    assert.equal((await db.conversations.get("chat-zero"))?.profileId, zero)
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a repair moves the row to its own address even when the host cannot answer", async () => {
+  await clearDevice()
+  const root = hostBotId("https://offline.example")
+  const zero = hostBotId("https://offline.example/p/zero")
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.put({
+      ...profile(root, "Zero", "host-r"),
+      baseUrl: "https://offline.example/v1",
+      apiKey: "k-offline",
+      hermesProfile: "zero",
+    })
+    globalThis.fetch = (async () => {
+      throw new Error("offline")
+    }) as typeof fetch
+
+    await discoverProfiles()
+
+    assert.equal((await db.profiles.get(root))?.hermesProfile, undefined, "the root row moves")
+    assert.equal((await db.profiles.get(zero))?.baseUrl, "https://offline.example/p/zero/v1")
   } finally {
     globalThis.fetch = realFetch
     await clearDevice()

@@ -160,7 +160,7 @@ async function repairRootRows(): Promise<boolean> {
     if (!host || profile.id !== hostBotId(host) || isDefaultProfile(profile)) continue
     const target = hostBotId(serverRoot(addressFor(host, slugOf(profile))))
     if (target === profile.id) continue
-    if (await rekeyProfile(profile.id, target)) wrote = true
+    if (await rekeyProfile(profile.id, target, addressFor(host, slugOf(profile)))) wrote = true
   }
   return wrote
 }
