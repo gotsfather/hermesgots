@@ -205,9 +205,12 @@ export class Take {
     }
     return {
       text: answer.text.trim(),
-      // A host answers the words it tidied, not the words it heard: its row carries the one text.
-      heard: "",
-      ms: this.pieces.reduce((sum, piece) => sum + piece.ms, 0),
+      // The host answers the words it heard beside the ones it landed, so a take heard elsewhere is
+      // a row as complete as one heard here. A host from before those fields carries none of them.
+      heard: answer.heard ?? "",
+      ms: answer.ms ?? this.pieces.reduce((sum, piece) => sum + piece.ms, 0),
+      ...(answer.provider ? { provider: answer.provider } : {}),
+      ...(answer.model ? { model: answer.model } : {}),
       ...(answer.level ? { level: answer.level } : {}),
       ...(typeof answer.cleaned === "boolean" ? { cleaned: answer.cleaned } : {}),
     }

@@ -42,6 +42,10 @@ unlike its line here fails the tests.
   The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
 - **Smart cleanup off** · `nosmart` · New in the app
   Developer › Dictation › Smart Cleanup is off: Local Transcription on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
+- **Cleaned up** · `changed` · Works today
+  A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium · groq/whisper-large-v3” between them.
+- **Cleaned up, nothing to change** · `unchanged` · New in the app
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · Fluid Speech Pro · nothing to change” and no second copy of the words.
 
 ## Rules
 

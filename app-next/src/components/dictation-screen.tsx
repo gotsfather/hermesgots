@@ -25,7 +25,18 @@ import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
 export type DictationStart =
-  "off" | "setup" | "on" | "pick" | "local" | "empty" | "missing" | "models" | "smart" | "nosmart"
+  | "off"
+  | "setup"
+  | "on"
+  | "pick"
+  | "local"
+  | "empty"
+  | "missing"
+  | "models"
+  | "smart"
+  | "nosmart"
+  | "changed"
+  | "unchanged"
 
 const HERMES: Face = {
   hue: 150,
@@ -248,6 +259,35 @@ const STATE: Record<
     bot: "Hermes",
     models: READY,
   },
+  // The two History moments open one take's sheet over the card as it looks with Smart chosen.
+  changed: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  unchanged: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: true,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
 }
 
 const FACES: Record<string, { name: string; face: Face }> = {
@@ -296,6 +336,21 @@ function history(
 
 const HISTORY: DictationSheetItem[] = [
   history(
+    "h0",
+    "Hermes",
+    "Testing one, two, three.",
+    20 * 60_000,
+    {
+      // Smart cleanup answered this one with the words it was given: the sheet says it ran and that
+      // there was nothing to change.
+      heard: "Testing one, two, three.",
+      level: "smart",
+      cleaned: false,
+      provider: "Local",
+      model: "Fluid Speech Pro",
+    },
+  ),
+  history(
     "h1",
     "Hermes",
     "Remind me to call the dentist tomorrow morning and reschedule the cleaning for next week.",
@@ -342,7 +397,11 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   const smartCleanup = start !== "nosmart"
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
-  const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
+  // The two History moments start with one take's sheet open, so the screenshot is of the sheet.
+  const opened = start === "unchanged" ? "h0" : start === "changed" ? "h1" : undefined
+  const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(
+    HISTORY.find((item) => item.row.id === opened) ?? null,
+  )
   const groups = byDay(
     HISTORY.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
     NOW,

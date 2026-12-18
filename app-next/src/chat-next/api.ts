@@ -963,13 +963,29 @@ export async function uploadPiece(
   await said(response)
 }
 
-/** Ends a take: the words it came to. A host missing pieces names them in a 409. */
+/**
+ * A Confirm's answer: the words it landed, and what tidied them. The host answers the words it heard
+ * beside the ones that landed, the level and model that tidied them, and how long the take was
+ * spoken — everything a take's History row is drawn from.
+ */
+export interface ConfirmedTake {
+  text: string
+  /** The words the host heard, before its cleanup. */
+  heard?: string
+  level?: string
+  cleaned?: boolean
+  provider?: string
+  model?: string
+  /** How long the take was spoken, in milliseconds, on the host's own clock. */
+  ms?: number
+}
+
 export async function confirmTake(
   connection: Connection,
   take: string,
   pieces: number,
   waitMs = CONFIRM_MS,
-): Promise<{ text: string; level?: string; cleaned?: boolean } | { missing: number[] }> {
+): Promise<ConfirmedTake | { missing: number[] }> {
   const response = await ask(
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
     {
@@ -988,14 +1004,27 @@ export async function confirmTake(
       return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
   }
   await said(response)
-  const body = (await response.json()) as { text?: unknown; level?: unknown; cleaned?: unknown }
+  const body = (await response.json()) as {
+    text?: unknown
+    heard?: unknown
+    level?: unknown
+    cleaned?: unknown
+    provider?: unknown
+    model?: unknown
+    ms?: unknown
+  }
   if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
-  // The level and whether it changed the words ride along: they are what the take's History row says
-  // tidied it. A host too old to answer them carries neither, and the row is the words alone.
+  const word = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined)
+  // The words heard, what tidied them and how long they took ride along: they are what the take's
+  // History row says. A host too old to answer them carries none, and the row is the words alone.
   return {
     text: body.text,
-    ...(typeof body.level === "string" && body.level ? { level: body.level } : {}),
+    ...(word(body.heard) ? { heard: word(body.heard) } : {}),
+    ...(word(body.level) ? { level: word(body.level) } : {}),
     ...(typeof body.cleaned === "boolean" ? { cleaned: body.cleaned } : {}),
+    ...(word(body.provider) ? { provider: word(body.provider) } : {}),
+    ...(word(body.model) ? { model: word(body.model) } : {}),
+    ...(typeof body.ms === "number" && Number.isFinite(body.ms) ? { ms: body.ms } : {}),
   }
 }
 

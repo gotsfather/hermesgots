@@ -22,9 +22,10 @@ what tidied it.
   broken.
 - **The phone says when its model answered.** `LocalStt.clean` answers `smart` beside `text` and a
   local take's result carries it, so the page never infers a cleanup from words that happen to match.
-- **A hosted take carries what its host answers.** The Confirm answers `text`, `level`, `cleaned` and
-  `ms`; the row keeps the level and whether the cleanup changed the words. The host answers no words
-  heard, so a hosted row draws its one text and no Cleaned up block until the plugin answers `heard`.
+- **A hosted take carries what its host answers.** The Confirm has always answered `text`, `heard`,
+  `level`, `cleaned`, `provider`, `model` and the spoken `ms`; the app read only `text`, which is why a
+  hosted take's row could show neither its heard words nor what tidied it. The row now keeps all of
+  them, so a take heard by a vendor's model is a row as complete as one heard on the phone.
 - **The words still cost nothing.** A row that fails to write is logged and dropped: the words are in
   the box already, and a take is never held to its host's clock.
 

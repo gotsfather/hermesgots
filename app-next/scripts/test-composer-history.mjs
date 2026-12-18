@@ -70,6 +70,33 @@ test("a take a host tidied keeps the host's level and whether it changed the wor
   assert.equal("heard" in row, false, "a host answers no words heard, so the row carries none")
 })
 
+test("a take a host heard carries the words as heard beside the ones it landed", () => {
+  const row = composerTake({
+    id: "c3",
+    at: 1_800_000_000_000,
+    profileId: "p1",
+    text: "Move the meeting to Friday.",
+    heard: "um move the meeting to Friday",
+    ms: 5400,
+    level: "medium",
+    cleaned: true,
+    provider: "groq",
+    model: "whisper-large-v3",
+  })
+  assert.deepEqual(row, {
+    id: "c3",
+    at: 1_800_000_000_000,
+    profileId: "p1",
+    text: "Move the meeting to Friday.",
+    heard: "um move the meeting to Friday",
+    ms: 5400,
+    level: "medium",
+    cleaned: true,
+    provider: "groq",
+    model: "whisper-large-v3",
+  })
+})
+
 test("a take that heard nothing is no row at all", () => {
   assert.equal(composerTake({ ...take, text: "   " }), null)
 })

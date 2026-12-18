@@ -76,6 +76,32 @@ test("a piece the host asks for again goes with its own length", async () => {
   assert.match(pieces[0], /ms=\d+/)
 })
 
+test("a take the host heard answers the row its History keeps", async () => {
+  device((url) =>
+    url.endsWith("/confirm")
+      ? json({
+          text: "Move the meeting to Friday.",
+          heard: "um move the meeting to Friday",
+          level: "medium",
+          cleaned: true,
+          provider: "groq",
+          model: "whisper-large-v3",
+          ms: 5400,
+        })
+      : json({}),
+  )
+  const take = new Take(connection)
+  await take.start()
+  const result = await take.finish()
+  assert.equal(result.text, "Move the meeting to Friday.")
+  assert.equal(result.heard, "um move the meeting to Friday", "the row keeps the words as heard")
+  assert.equal(result.level, "medium")
+  assert.equal(result.cleaned, true)
+  assert.equal(result.provider, "groq")
+  assert.equal(result.model, "whisper-large-v3")
+  assert.equal(result.ms, 5400, "the host's own spoken length, not the pieces' clock")
+})
+
 test("a take the host refused fails with the host's own sentence", async () => {
   device((url) => {
     if (url.endsWith("/confirm")) return json({ missing: [0] }, 409)
