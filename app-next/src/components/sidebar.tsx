@@ -191,6 +191,14 @@ function ThreadSlide({
   const [shown, setShown] = useState<"today" | "all">(view)
   const [pair, setPair] = useState<{ from: "today" | "all"; to: "today" | "all" } | null>(null)
   const [sliding, setSliding] = useState(false)
+  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
+  // unmounted at the transform's landing position, so the reset is a snap under the new list.
+  const land = () => {
+    if (!pair) return
+    setShown(pair.to)
+    setPair(null)
+    setSliding(false)
+  }
 
   const measure = () => {
     setHeights((prev) => {
@@ -231,15 +239,11 @@ function ThreadSlide({
     }
   }, [pair])
 
-  // Once the track has travelled, the incoming view becomes the resting one and the outgoing pane
-  // unmounts, so only one list stays in the DOM between switches.
+  // The transform's `transitionend` lands the pair; this timer only covers a browser that never
+  // fires it (or reduced motion's disabled transition).
   useEffect(() => {
     if (!pair || !sliding) return
-    const timer = setTimeout(() => {
-      setShown(pair.to)
-      setPair(null)
-      setSliding(false)
-    }, THREAD_SLIDE_MS)
+    const timer = setTimeout(land, THREAD_SLIDE_MS + 80)
     return () => clearTimeout(timer)
   }, [pair, sliding])
 
@@ -256,7 +260,8 @@ function ThreadSlide({
         ? "translateX(0)"
         : "translateX(-50%)"
     : "translateX(0)"
-
+  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
+  // unmounted at the transform's landing position, so the reset is a snap under the new list.
   return (
     <div
       data-thread-track
@@ -265,7 +270,11 @@ function ThreadSlide({
     >
       <div
         className="absolute top-0 left-0 flex w-[200%] items-start transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
-        style={{ transform }}
+        style={{ transform, transition: sliding ? undefined : "none" }}
+        onTransitionEnd={(event) => {
+          if (event.target !== event.currentTarget || event.propertyName !== "transform") return
+          land()
+        }}
       >
         {panes.map((pane) => (
           <div

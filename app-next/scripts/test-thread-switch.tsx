@@ -79,7 +79,7 @@ test("the sidebar mounts the incoming view for the slide, then drops the outgoin
       )
 
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 340))
+        await new Promise((resolve) => setTimeout(resolve, 500))
       })
       assert.equal(
         document.querySelector('[data-thread-pane="today"]'),
@@ -88,6 +88,11 @@ test("the sidebar mounts the incoming view for the slide, then drops the outgoin
       )
       assert.equal(all?.getAttribute("aria-hidden"), null, "All is the resting view")
       assert.ok(!all?.hasAttribute("inert"), "the resting view can take focus")
+      assert.equal(
+        (track?.firstElementChild as HTMLElement | null)?.style.transition,
+        "none",
+        "the reset to the resting pane does not animate",
+      )
       assert.match(
         track?.querySelector("div[style*='transform']")?.getAttribute("style") ?? "",
         /translateX\(0\)/,
