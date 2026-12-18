@@ -115,6 +115,19 @@ object LocalSttModels {
     fun cleanupMode(smartCleanup: Boolean, chosen: String, ready: Boolean): String =
         if (smartCleanup && chosen == "smart" && ready) "smart" else "normal"
 
+    /** One finished local take as its History row keeps it: the words, what cleaned them, whether they changed. */
+    data class RecordedTake(val text: String, val level: String?, val cleaned: Boolean)
+
+    /**
+     * A finished local take's row: Coot Scribe's reply where the model answered, the words as heard
+     * where it did not. A reply that repeats the words it was given is cleanup having run and found
+     * nothing to change, so the level names Smart and `cleaned` says only that the words did not move.
+     */
+    fun recordedTake(cleaned: String?, heard: String): RecordedTake {
+        val reply = cleaned?.takeIf { it.isNotBlank() } ?: return RecordedTake(heard, null, false)
+        return RecordedTake(reply, "smart", reply != heard)
+    }
+
     /** The output budget a take of `words` asks the cleanup model for, bounded for the context. */
     fun cleanupTokens(words: String): Int =
         (words.trim().split(Regex("\\s+")).size * 2 + 64)

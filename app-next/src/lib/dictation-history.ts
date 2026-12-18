@@ -68,15 +68,21 @@ export function wordsLabel(words: number): string {
   return `${words.toLocaleString()} ${words === 1 ? "word" : "words"}`
 }
 
-/** The two texts one take draws, as the sheet sets them apart: heard only, tidied only, or both. */
-export function textsOf(row: Pick<HostDictation, "text" | "heard">): {
+/**
+ * The two texts one take draws, as the sheet sets them apart: heard only, tidied only, or both. A row
+ * its cleanup left alone carries one text and `unchanged`, so the sheet can say which cleanup ran
+ * rather than drawing nothing at all.
+ */
+export function textsOf(row: Pick<HostDictation, "text" | "heard" | "level">): {
   heard?: string
   tidied?: string
+  /** A cleanup ran and left the words exactly as they were heard. */
+  unchanged?: boolean
 } {
   const tidied = row.text.trim()
   const heard = (row.heard ?? "").trim()
   if (!heard) return { tidied }
-  if (heard === tidied) return { heard }
+  if (heard === tidied) return { heard, ...(row.level ? { unchanged: true } : {}) }
   return { heard, tidied }
 }
 
@@ -101,19 +107,13 @@ export function transcriberOf(
 }
 
 /**
- * What tidied a take, as the subtext under its cleaned-up words: the level it ran at and the
- * provider/model that heard and tidied it. The host keeps no per-take cleanup clock yet, so no
- * duration is drawn.
+ * What tidied a take, as the subtext under its cleaned-up words: the level it ran at, and nothing
+ * else. Who heard the take is the transcriber's, already named under Transcribed — the model that
+ * listened did not do the cleaning, so it is not named twice for it.
  */
-export function tidiedLine(
-  row: Pick<HostDictation, "level" | "provider" | "model">,
-): string | null {
+export function tidiedLine(row: Pick<HostDictation, "level">): string | null {
   const level = row.level && LEVEL_NAMES[row.level] ? row.level : undefined
-  const parts: string[] = []
-  if (level) parts.push(LEVEL_NAMES[level])
-  const who = transcriberOf(row)
-  if (who) parts.push(who)
-  return parts.length ? parts.join(" · ") : null
+  return level ? LEVEL_NAMES[level] : null
 }
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })

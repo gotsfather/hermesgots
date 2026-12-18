@@ -92,18 +92,40 @@ test("a take draws the words heard, the words tidied, or both when they differ",
   assert.deepEqual(textsOf({ text: "Hello there" }), { tidied: "Hello there" })
 })
 
-test("what tidied a take names the level and the provider/model under the cleaned-up words", () => {
+test("a take its cleanup left alone says so rather than drawing nothing", () => {
+  assert.deepEqual(textsOf({ text: "Hello there", heard: "Hello there", level: "smart" }), {
+    heard: "Hello there",
+    unchanged: true,
+  })
+  assert.deepEqual(textsOf({ text: "Hello there", heard: "Hello there", level: "medium" }), {
+    heard: "Hello there",
+    unchanged: true,
+  })
+  assert.deepEqual(
+    textsOf({ text: "Hello there", heard: "hello, there", level: "smart" }),
+    { heard: "hello, there", tidied: "Hello there" },
+    "a cleanup that changed the words draws the words it left",
+  )
+})
+
+test("what tidied a take names the level alone, never the model that heard it", () => {
   assert.equal(tidiedLine({}), null)
-  assert.equal(tidiedLine({ level: "none", provider: "groq" }), "None · groq")
+  assert.equal(tidiedLine({ level: "none" }), "None")
+  assert.equal(tidiedLine({ level: "light" }), "Light")
   assert.equal(
     tidiedLine({ level: "medium", provider: "groq", model: "whisper-large-v3" }),
-    "Medium · groq/whisper-large-v3",
+    "Medium",
+    "the model that heard the take is the transcriber's, named under Transcribed",
   )
-  assert.equal(tidiedLine({ level: "light" }), "Light")
-  assert.equal(tidiedLine({ provider: "local", model: "whisper" }), "local/whisper")
   assert.equal(
     tidiedLine({ level: "smart", provider: "Local", model: "Fluid Speech Pro" }),
-    "Smart · Fluid Speech Pro",
+    "Smart",
+    "the phone's transcription model did not do the cleaning",
+  )
+  assert.equal(
+    tidiedLine({ provider: "local", model: "whisper" }),
+    null,
+    "nothing tidied it, so there is no line at all",
   )
 })
 

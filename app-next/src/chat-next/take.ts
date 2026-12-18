@@ -42,6 +42,33 @@ export function micError(error: unknown) {
   return "Couldn’t start the microphone."
 }
 
+/**
+ * What a finished take hands the composer: the words that land, and what its History row says about
+ * them. A take heard on the phone knows the words its model heard and whether the Smart model
+ * answered; a hosted take has only what its host's Confirm answers.
+ */
+export interface TakeResult {
+  /** The words that land in the box. */
+  text: string
+  /** The words heard before Smart cleanup; empty for a hosted take, which never answers them. */
+  heard: string
+  /** How long the take's audio ran. */
+  ms: number
+  /** "Local" where the phone's own model heard the take; absent when a host heard it. */
+  provider?: string
+  /** The model that heard it, where the phone's own model did. */
+  model?: string
+  /** Whether the phone's Smart model answered this take: cleanup ran, even if it changed nothing. */
+  smart?: boolean
+  /** The level the host tidied the take at, where a host heard it. */
+  level?: string
+  /** Whether that cleanup changed the words. */
+  cleaned?: boolean
+}
+
+/** A take that heard nothing answers no words. */
+export const NO_TAKE: TakeResult = { text: "", heard: "", ms: 0 }
+
 export class Take {
   private readonly id = `take-${randomId()}`
   private stream?: MediaStream
@@ -158,13 +185,14 @@ export class Take {
   }
 
   /**
-   * Stops and answers the words; throws with the host's own sentence where it gives one. Called
-   * again after a failure, it asks the host once more for the same pieces: that is Retry.
+   * Stops and answers the words, with what its History row says about them; throws with the host's
+   * own sentence where it gives one. Called again after a failure, it asks the host once more for the
+   * same pieces: that is Retry.
    */
-  async finish(): Promise<string> {
+  async finish(): Promise<TakeResult> {
     await this.end()
     await Promise.all(this.uploads)
-    if (!this.pieces.length) return ""
+    if (!this.pieces.length) return NO_TAKE
     let answer = await confirmTake(this.connection, this.id, this.pieces.length, this.waitMs)
     if ("missing" in answer) {
       // Sent once more, as the host asks, with each piece's own length; a second miss fails the take.
@@ -175,7 +203,17 @@ export class Take {
       if ("missing" in answer)
         throw this.refused ?? new Error("Some of what you said didn’t reach the host.")
     }
-    return answer.text.trim()
+    return {
+      text: answer.text.trim(),
+      // The host answers the words it heard beside the ones it landed, so a take heard elsewhere is
+      // a row as complete as one heard here. A host from before those fields carries none of them.
+      heard: answer.heard ?? "",
+      ms: answer.ms ?? this.pieces.reduce((sum, piece) => sum + piece.ms, 0),
+      ...(answer.provider ? { provider: answer.provider } : {}),
+      ...(answer.model ? { model: answer.model } : {}),
+      ...(answer.level ? { level: answer.level } : {}),
+      ...(typeof answer.cleaned === "boolean" ? { cleaned: answer.cleaned } : {}),
+    }
   }
 
   /** Stops and drops the take, on this device and the host. */

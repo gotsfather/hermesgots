@@ -1,6 +1,7 @@
 package dev.hermesgots
 
 import android.content.Context
+import android.util.Log
 import dev.ffmpegkit.llama.Llama
 import dev.ffmpegkit.llama.LlamaConfig
 import dev.ffmpegkit.llama.LlamaModel
@@ -17,6 +18,7 @@ import java.io.File
  * reply answers `null`, and the caller types the words as they were heard.
  */
 object LocalSmartEngine {
+    private const val TAG = "gots-smart"
     private const val CONTEXT_SIZE = LocalSttModels.CLEANUP_CONTEXT_SIZE
     private const val TRANSCRIPT_OPEN = "<transcript>\n"
     private const val TRANSCRIPT_CLOSE = "\n</transcript>\n\nOutput only the cleaned transcript."
@@ -48,11 +50,17 @@ object LocalSmartEngine {
 
     /**
      * Tidies `words` with Coot Scribe. Returns the model's reply exactly as it came back, or `null`
-     * when the model cannot answer or answers nothing.
+     * when the model cannot answer or answers nothing. Every `null` says why in the log as it is
+     * taken: a take types its heard words either way, and a cleanup that went missing with no line
+     * written is the one failure nobody can see.
      */
     @Synchronized
     fun clean(context: Context, words: String): String? {
-        if (words.isBlank() || !LocalModelStore.isReady(context, LocalSttModels.SMART_ID)) return null
+        if (words.isBlank()) return null
+        if (!LocalModelStore.isReady(context, LocalSttModels.SMART_ID)) {
+            Log.w(TAG, "Smart cleanup was asked for a take, but the model is not on this phone.")
+            return null
+        }
         return try {
             val active = ensureLoaded(context)
             val tokens = LocalSttModels.cleanupTokens(words)
@@ -64,8 +72,14 @@ object LocalSmartEngine {
                     maxTokens = tokens,
                 )
             }
-            reply.text.ifEmpty { null }
+            reply.text.ifEmpty {
+                Log.w(TAG, "Smart cleanup answered nothing; the take keeps its heard words.")
+                null
+            }
         } catch (error: Throwable) {
+            // Nothing here may cost a take its words, so the failure is logged and the engine closed:
+            // the next take loads the model again rather than reusing one that just failed.
+            Log.w(TAG, "Smart cleanup failed; the take keeps its heard words.", error)
             close()
             null
         }
@@ -75,7 +89,7 @@ object LocalSmartEngine {
         engine?.let { return it }
         val model = LocalModelStore.dir(context, LocalSttModels.SMART_ID)
             .let { File(it, LocalSttModels.model(LocalSttModels.SMART_ID)!!.files.single().name) }
-        if (!model.isFile) throw IllegalStateException("Smart model is missing.")
+        if (!model.isFile) throw IllegalStateException("Smart model is missing: ${model.path}")
         val built = runBlocking {
             Llama.loadModel(
                 modelPath = model.path,

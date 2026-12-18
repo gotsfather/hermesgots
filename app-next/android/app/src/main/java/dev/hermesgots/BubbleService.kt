@@ -780,15 +780,17 @@ class BubbleService : Service() {
         }
         val smart = LocalModelStore.cleanup(this) == "smart"
         val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
-        val tidied = cleaned != null && cleaned != heard
+        // A reply that is the words it was given is cleanup having run, not cleanup that never did:
+        // the row keeps `smart` as its level and says the words did not change.
+        val recorded = LocalSttModels.recordedTake(cleaned, heard)
         // Who heard the take for its History row: the phone, with the model that ran it; a Smart
         // cleanup is named on the level, so the transcription model stays the provider/model.
         val answer = BubbleNet.Answer(
-            text = cleaned ?: heard,
+            text = recorded.text,
             heard = heard,
             ms = ms,
-            level = if (tidied) "smart" else null,
-            cleaned = tidied,
+            level = recorded.level,
+            cleaned = recorded.cleaned,
             provider = "Local",
             model = LocalSttModels.model(LocalModelStore.selected(this))?.title,
         )

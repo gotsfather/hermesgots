@@ -42,6 +42,10 @@ unlike its line here fails the tests.
   The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
 - **Smart cleanup off** · `nosmart` · New in the app
   Developer › Dictation › Smart Cleanup is off: Local Transcription on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
+- **Cleaned up** · `changed` · Works today
+  A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
+- **Cleaned up, nothing to change** · `unchanged` · New in the app
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 
 ## Rules
 
@@ -102,8 +106,11 @@ unlike its line here fails the tests.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
   “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
   just its model, “Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
-  title with “<level> · provider/model” as its subtext, then the words that landed when they differ;
-  then Delete and Copy. Delete asks “Delete this dictation?” first.
+  title with the level that ran — “Medium”, “Smart”, and never the model that heard the take, which
+  is named under Transcribed — as its subtext, then the words that landed when they differ; or, where
+  the cleanup ran and left the words as they were heard, that subtext alone, ending “· nothing to
+  change”, so a take Smart cleaned says so however little it changed; then Delete and Copy. Delete
+  asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.
@@ -139,6 +146,8 @@ unlike its line here fails the tests.
   waveform, the pill drops the coin and the local wait is the app's working orb.
 - The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
   model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
+  A take that finishes in the composer is a row in History either way: its words as heard, what
+  tidied them, and, where the cleanup ran and changed nothing, a Cleaned up line saying so.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the four Android grants and asks for one at a time.
 - The battery exemption keeps Android from stopping the Bubble in the background.
