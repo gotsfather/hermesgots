@@ -81,6 +81,14 @@ object LocalSttEngine {
         )
     }
 
+    /**
+     * Whether the transcription model is loaded in this process right now. A phone holds one
+     * on-device model at a time: this one is 0.6–1.2 GB, and Coot Scribe beside it is another 0.9 GB
+     * that a phone already swapping its native heap cannot find (see `LocalSmartEngine`).
+     */
+    @Synchronized
+    fun loaded(): Boolean = loaded != null
+
     @Synchronized
     fun close() {
         loaded?.close()
