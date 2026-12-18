@@ -1,9 +1,10 @@
 /**
  * A changed file's viewer: every edit the session made to it, oldest first, drawn together as one
- * diff card. It shows when a row under a session's Changes is pressed, embedded in the work pane on
- * a tablet or desktop and as a sheet on a phone; Previous and Next step through the other changed
- * files. Only the edits the chat holds: a file changed by a command, or the branch's whole diff, is
- * the host's to show.
+ * diff. It shows when a row under a session's Changes is pressed, embedded in the work pane on a
+ * tablet or desktop and as a sheet on a phone; Previous and Next step through the other changed
+ * files. The header is the frame's own, as the Previewer's is, and only the code is a block of its
+ * own, square and full width. Only the edits the chat holds: a file changed by a command, or the
+ * branch's whole diff, is the host's to show.
  */
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 
@@ -49,8 +50,7 @@ export function ChangeSheet({
   const at = changes.findIndex((c) => c.path === path)
   const change = changes[at]
   if (!change) return null
-  const edits = editsOf(change)
-  const lines = combined(edits)
+  const lines = combined(editsOf(change))
   const parts = change.path.split("/").filter(Boolean)
   const name = parts.at(-1) ?? change.path
   const folder = parts.slice(0, -1).join("/")
@@ -58,9 +58,9 @@ export function ChangeSheet({
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head.
   const sheet = device === "phone" && !embedded
   const stepping = changes.length > 1
-  const go = (step: number) => {
-    if (!stepping) return
-    onPath(changes[(at + step + changes.length) % changes.length].path)
+  const go = (step: -1 | 1) => {
+    const next = changes[at + step]
+    if (next) onPath(next.path)
   }
   return (
     <PanelFrame
@@ -73,50 +73,56 @@ export function ChangeSheet({
         if (e.key === "ArrowRight") go(1)
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col p-4">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border">
-          <header className="flex shrink-0 items-center gap-3 border-b border-border px-3.5 py-3">
-            <span
-              aria-hidden
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
-            >
-              <Icon className="size-5 text-muted-foreground" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold" title={change.path}>
-                {name}
-              </p>
-              {folder && (
-                <p className="truncate font-mono text-xs text-muted-foreground" title={change.path}>
-                  {folder}
-                </p>
-              )}
-            </div>
-            <LineDiff add={change.add} rem={change.rem} className="shrink-0" />
-            {!sheet && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
-          </header>
-          {lines.length ? (
-            <ChangeLines lines={lines} />
-          ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-              <p className="text-center text-sm text-muted-foreground">
-                The host kept no diff for this file.
-              </p>
-            </div>
-          )}
-          <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3.5 py-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-              {edits.length === 1 ? "1 edit" : `${edits.length} edits`}
-            </span>
-            {stepping && (
-              <>
-                <RoundButton label="Previous file" onClick={() => go(-1)} icon={ChevronLeftIcon} />
-                <RoundButton label="Next file" onClick={() => go(1)} icon={ChevronRightIcon} />
-              </>
+      <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-3">
+        <span
+          aria-hidden
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
+        >
+          <Icon className="size-5 text-muted-foreground" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold" title={change.path}>
+            {name}
+          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            {folder && (
+              <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{folder}</p>
             )}
-          </footer>
+            {folder && (
+              <span aria-hidden className="text-xs text-muted-foreground/60">
+                ·
+              </span>
+            )}
+            <LineDiff add={change.add} rem={change.rem} className="shrink-0" />
+          </div>
         </div>
-      </div>
+        {stepping && (
+          <>
+            <RoundButton
+              label="Previous file"
+              disabled={at === 0}
+              onClick={() => go(-1)}
+              icon={ChevronLeftIcon}
+            />
+            <RoundButton
+              label="Next file"
+              disabled={at === changes.length - 1}
+              onClick={() => go(1)}
+              icon={ChevronRightIcon}
+            />
+          </>
+        )}
+        {!sheet && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
+      </header>
+      {lines.length ? (
+        <ChangeLines lines={lines} />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center border-y border-border bg-muted p-6">
+          <p className="text-center text-sm text-muted-foreground">
+            The host kept no diff for this file.
+          </p>
+        </div>
+      )}
     </PanelFrame>
   )
 }
@@ -148,10 +154,10 @@ function ChangeLines({ lines }: { lines: DiffLine[] }) {
       role="group"
       aria-label="Changes"
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-y-auto py-2 font-mono text-xs leading-5"
+      className="min-h-0 flex-1 overflow-y-auto border-y border-border bg-muted py-2 font-mono text-xs leading-5"
     >
       {lines.map((line, i) => (
-        <span key={i} className={cn("flex gap-2.5 border-l-2 px-2.5", LINE[line.k], BAR[line.k])}>
+        <span key={i} className={cn("flex gap-2.5 border-l-2 px-3.5", LINE[line.k], BAR[line.k])}>
           {numbered && (
             <span
               aria-hidden

@@ -179,9 +179,11 @@ test("a changed file opens in the work pane with all edits together and closes b
         assert.match(text, /width: 320/)
         assert.match(text, /padding: 24px/, "every edit to the file is drawn")
         assert.doesNotMatch(text, /Edit 1|Edit 2/, "the edits are one diff, not cards")
+        assert.doesNotMatch(text, /\b\d+ edits?\b/, "no edit count line is drawn")
         assert.equal(aside.querySelector('[role="tab"]'), null, "no edit picker sits in the pane")
+        assert.equal(dialog.querySelector("footer"), null, "the code block has no footer under it")
+        assert.ok(dialog.querySelector(":scope > header"), "the viewer's header heads the pane")
         assert.equal(find('aside[aria-label="The work"] section[aria-label="Changes"]'), null)
-        assert.match(text, /2 edits/)
 
         await click(dialog.querySelector('button[aria-label="Next file"]'))
         await until(
@@ -190,7 +192,7 @@ test("a changed file opens in the work pane with all edits together and closes b
         )
         const next = aside.querySelector('[role="dialog"][aria-label="notes.md"]')!
         assert.match(next.textContent ?? "", /New note/)
-        assert.match(next.textContent ?? "", /1 edit/)
+        assert.doesNotMatch(next.textContent ?? "", /\b\d+ edits?\b/)
 
         await click(next.querySelector('button[aria-label="Close"]'))
         await until(

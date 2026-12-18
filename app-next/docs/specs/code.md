@@ -25,7 +25,7 @@ unlike its line here fails the tests.
 - **The work sheet** · `work` · New in the app · phone
   The header pill opens the work; its header names the project and branch. The list shows every pull request, with finished ones folded at the top under the heading when a live one sits beside them, steps with done ones folded and every remaining step listed, changed files by name with a format icon, sub-agents and Library.
 - **A changed file** · `file` · New in the app · phone
-  A file under Changes opens a sheet with all its edits drawn together as one diff card: its format icon, name and folder in the header beside the added and removed counts, a line-numbered diff body, and a footer naming how many edits it holds beside Previous file and Next file.
+  A file under Changes opens a sheet with all its edits drawn together as one diff. Its icon, name, folder and line counts lead the sheet's own header beside Previous file and Next file; the code below is a square, full-width block with the file's own line numbers.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
 
@@ -75,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
 - Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A Library file swaps the panel for the Previewer at the same width, and a changed file swaps it for the file change viewer at the same width; closing either brings the work list back. A sheet on a phone.
-- A changed file's viewer: the card fills the pane or sheet. Its header holds a 40 px format icon, the file name over its folder in the code font, the added and removed counts, and Close on a wide screen. Its diff body uses one line-number column and tints and edges the rows for added and removed lines. Its footer names how many edits it shows, then 44 px Previous file and Next file arrows where the session changed more than one file. A phone sheet is dismissed by its scrim, Escape or back, so it leaves Close off.
+- A changed file's viewer: the frame's own header holds a 40 px format icon, the file name over its folder and added/removed counts in the code font, then 44 px Previous file and Next file arrows and Close on a wide screen. The code below is one square block at full width, with a line-number column and rows tinted and edged for added and removed lines. A phone sheet is dismissed by its scrim, Escape or back, so it leaves Close off.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
