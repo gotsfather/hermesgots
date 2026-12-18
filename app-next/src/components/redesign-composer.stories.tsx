@@ -45,6 +45,17 @@ export const Offline: Story = {
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
   ),
 }
+/** A mic the host can't hear says why in a note on the box's edge, in the host's own words. */
+export const MicOff: Story = {
+  render: () => (
+    <Composer
+      botName="Hermes"
+      value=""
+      micOff
+      edge={<EdgeNote>Hermes’s host can’t turn speech into words yet.</EdgeNote>}
+    />
+  ),
+}
 /** The five places under the box. Threads counts what waits on you. */
 export const Places: Story = {
   render: () => <PlacesDemo />,

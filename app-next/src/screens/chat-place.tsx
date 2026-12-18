@@ -64,6 +64,8 @@ import { useOnline } from "@/lib/online"
 const MIC_HOLD_MS = 400
 /** Let go this far from the mic and the held take is dropped. */
 const SLIDE_CANCEL_PX = 80
+/** How long the box's edge keeps the reason a mic can't hear you: one line, read once. */
+const MIC_NOTE_MS = 8_000
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -487,6 +489,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // With Local Transcription on in Settings, the phone's own model hears the take instead, so a
   // host that can't be reached leaves the mic as local transcription allows.
   const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
+  /**
+   * Why the mic can't hear you, said on the box's edge rather than over the thread: a toast over a
+   * chat is a sentence you have to catch, and this one is about the control under your thumb. It
+   * goes when the host says it can hear again, and on its own after a while either way.
+   */
+  const [micNote, setMicNote] = useState<string>()
   useEffect(() => {
     if (server === undefined || key === undefined) return
     let live = true
@@ -501,6 +509,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       live = false
     }
   }, [server, key])
+  // The note is a passing sentence, not a state of the screen: a host that can hear again takes it
+  // away, and so does the clock, since nothing here has to be acted on.
+  useEffect(() => {
+    if (!micNote) return
+    if (hears?.ready) return setMicNote(undefined)
+    const timer = window.setTimeout(() => setMicNote(undefined), MIC_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [micNote, hears])
   const textNow = useRef(text)
   useEffect(() => {
     textNow.current = text
@@ -540,8 +556,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
-      if (setup.problem) return void tell(setup.problem)
-      if (!canRecord()) return void tell("This device can’t record sound.")
+      if (setup.problem) return void setMicNote(setup.problem)
+      if (!canRecord()) return void setMicNote("This device can’t record sound.")
       next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords, setLocalStage)
       isLocal = true
       setLocal(true)
@@ -554,10 +570,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
       if (can) setHears(can)
       if (!can?.ready) {
-        tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+        setMicNote(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
         return
       }
-      if (!canRecord()) return void tell("This device can’t record sound.")
+      if (!canRecord()) return void setMicNote("This device can’t record sound.")
       next = new Take(connection, can.waitMs, setLevels)
     }
     take.current = next
@@ -734,9 +750,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
+  const micSay = micNote ? <EdgeNote>{micNote}</EdgeNote> : null
   const edgeWith = (steps = true) =>
-    note || (steps && todos) ? (
+    micSay || note || (steps && todos) ? (
       <>
+        {micSay}
         {note}
         {steps && todos}
       </>
