@@ -184,7 +184,7 @@ function PhoneHub({
       )}
       <main
         className={cn(
-          "m-page min-h-0 flex-1 overflow-y-auto px-4",
+          "m-page min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable]",
           head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+94px)]",
         )}
         // The box and the row float over the page's end, as the header floats over its top: the page
@@ -372,7 +372,7 @@ export function WideColumn({
       {wide ? (
         <main
           className={cn(
-            "m-page min-h-0 flex-1",
+            "m-page min-h-0 flex-1 [scrollbar-gutter:stable]",
             wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
           )}
           style={under}
@@ -380,7 +380,7 @@ export function WideColumn({
           {children}
         </main>
       ) : (
-        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4" style={under}>
+        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4 [scrollbar-gutter:stable]" style={under}>
           <div className={COLUMN}>{children}</div>
         </main>
       )}

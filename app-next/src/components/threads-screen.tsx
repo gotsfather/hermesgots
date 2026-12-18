@@ -47,7 +47,7 @@ import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { ViewSwitch } from "./sidebar"
+import { ThreadSlide, ViewSwitch } from "./sidebar"
 import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
 import {
@@ -192,6 +192,7 @@ export function useThreadsList({
     start === "today" || start === "empty" || start === "sending" ? "today" : "all",
   )
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
+  const pickPill = (next: Pill) => setPill(next)
   // Search opens from the header's magnifier, over the list, as the Threads board draws it.
   const [searching, setSearching] = useState(start === "search")
   const [query, setQuery] = useState(start === "search" ? "quote" : "")
@@ -617,30 +618,50 @@ export function useThreadsList({
       ) : (
         <>
           {!selecting && !todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
-          {rows.length === 0 ? (
-            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
-          ) : shownView === "today" ? (
-            <TodayView
-              rows={rows}
-              later={later}
-              today={today}
-              onOpen={tap}
-              onHold={hold}
-              onLater={onLater}
-              picked={live}
-              selecting={selecting}
-            />
-          ) : (
-            <AllView
-              rows={rows}
-              pill={pill}
-              onPill={setPill}
-              picked={live}
-              selecting={selecting}
-              onOpen={tap}
-              onHold={hold}
-            />
-          )}
+          <ThreadSlide
+            view={shownView}
+            today={
+              <div className="flex flex-col gap-3">
+                {rows.length === 0 ? (
+                  <p className="py-16 text-center text-muted-foreground">
+                    No threads with {botName} yet
+                  </p>
+                ) : (
+                  <TodayView
+                    rows={rows}
+                    later={later}
+                    today={today}
+                    onOpen={tap}
+                    onHold={hold}
+                    onLater={onLater}
+                    picked={live}
+                    selecting={selecting}
+                  />
+                )}
+              </div>
+            }
+            all={
+              <div className="flex flex-col gap-3">
+                {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+                <div className="flex flex-col gap-3">
+                  {rows.length === 0 ? (
+                    <p className="py-16 text-center text-muted-foreground">
+                      No threads with {botName} yet
+                    </p>
+                  ) : (
+                    <AllView
+                      rows={rows}
+                      pill={pill}
+                      picked={live}
+                      selecting={selecting}
+                      onOpen={tap}
+                      onHold={hold}
+                    />
+                  )}
+                </div>
+              </div>
+            }
+          />
         </>
       )}
     </div>
@@ -990,14 +1011,41 @@ function TodayView({
 interface AllViewProps {
   rows: Thread[]
   pill: Pill
-  onPill: (p: Pill) => void
   picked: string[]
   selecting: boolean
   onOpen: (t: Thread) => void
   onHold: (t: Thread) => void
 }
 
-function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllViewProps) {
+function PillTabs({ pill, onPill }: { pill: Pill; onPill: (p: Pill) => void }) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Filter threads"
+      className="-mx-4 flex gap-2 overflow-x-auto px-4"
+    >
+      {PILLS.map((p) => (
+        <button
+          key={p}
+          type="button"
+          role="tab"
+          aria-selected={pill === p}
+          onClick={() => onPill(p)}
+          className={cn(
+            "h-11 shrink-0 rounded-full px-3.5 text-sm",
+            pill === p
+              ? "bg-foreground font-semibold text-background"
+              : "bg-muted font-medium text-muted-foreground",
+          )}
+        >
+          {p}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function AllView({ rows, pill, picked, selecting, onOpen, onHold }: AllViewProps) {
   const shown = rows.filter(pillFilter(pill))
   const pins = pill !== "All" ? [] : shown.filter((t) => t.pinned)
   const rest = shown.filter((t) => !pins.includes(t))
@@ -1015,29 +1063,6 @@ function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllV
   )
   return (
     <>
-      <div
-        role="tablist"
-        aria-label="Filter threads"
-        className="-mx-4 flex gap-2 overflow-x-auto px-4"
-      >
-        {PILLS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            role="tab"
-            aria-selected={pill === p}
-            onClick={() => onPill(p)}
-            className={cn(
-              "h-11 shrink-0 rounded-full px-3.5 text-sm",
-              pill === p
-                ? "bg-foreground font-semibold text-background"
-                : "bg-muted font-medium text-muted-foreground",
-            )}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
       {pins.length > 0 && (
         <section aria-label="Pinned" className="rounded-[22px] bg-muted/50 p-1">
           <h3 className="flex items-center gap-1.5 px-2 pt-1.5 text-[13px] font-semibold text-muted-foreground">
