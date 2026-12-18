@@ -1157,6 +1157,10 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
         jump.parentElement?.classList.contains("bottom-0"),
         "and sits half the gap above the box",
       )
+      assert.ok(
+        jump!.classList.contains("bg-background"),
+        "its fill is opaque, not see-through",
+      )
       await click(jump)
       await settle()
       assert.equal(top, 3400, "a tap returns the log to its end")

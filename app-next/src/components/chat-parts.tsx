@@ -298,7 +298,7 @@ export function ScrollToEnd({ onClick }: { onClick?: () => void }) {
         aria-label="Scroll to end"
         data-slot="scroll-to-end"
         size={24}
-        className="pointer-events-auto relative after:absolute after:-inset-2.5 [&_svg]:size-3"
+        className="pointer-events-auto relative bg-background after:absolute after:-inset-2.5 [&_svg]:size-3"
         onClick={onClick}
       >
         <ArrowDownIcon aria-hidden />
