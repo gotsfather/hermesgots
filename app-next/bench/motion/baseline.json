@@ -1,0 +1,47 @@
+{
+  "object": "gots-motion-bench",
+  "version": 1,
+  "at": "2026-12-18T15:49:26.782Z",
+  "browser": "Chrome/158.0.8127.88",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "cycles": 8,
+  "scenarios": {
+    "threads-switch": {
+      "p95": 16.8,
+      "max": 16.8,
+      "dropped": 0,
+      "frames": 85,
+      "nodesBefore": 433,
+      "nodesMax": 960,
+      "nodesAfter": 433,
+      "nodesAfterCycles": 433,
+      "cycleGrowth": 0,
+      "heapBefore": 7193672,
+      "heapAfterCycles": 7322168,
+      "heapGrowth": 128496,
+      "panesMax": 2,
+      "panesAfter": 1,
+      "trackAfter": 1
+    },
+    "sidebar-switch": {
+      "p95": 16.8,
+      "max": 16.8,
+      "dropped": 0,
+      "frames": 85,
+      "nodesBefore": 327,
+      "nodesMax": 648,
+      "nodesAfter": 327,
+      "nodesAfterCycles": 327,
+      "cycleGrowth": 0,
+      "heapBefore": 12462748,
+      "heapAfterCycles": 12549772,
+      "heapGrowth": 87024,
+      "panesMax": 2,
+      "panesAfter": 1,
+      "trackAfter": 1
+    }
+  }
+}
