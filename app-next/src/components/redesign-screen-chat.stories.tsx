@@ -166,6 +166,16 @@ export const Compacted: Story = {
   ),
 }
 
+export const ScrolledUp: Story = {
+  name: "Scrolled away",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="scrolledup" />
+    </Screen>
+  ),
+}
+
 export const Super: Story = {
   name: "The super agent",
   tags: ["future"],

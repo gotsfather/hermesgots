@@ -36,6 +36,8 @@ unlike its line here fails the tests.
   From 1024 px it is a panel at the right edge, with the chat still there to its left.
 - **Compacted chat** · `compacted` · Works today
   Hermes compacted the conversation: Earlier messages sits above the log, a tap reads the archived turns back into the thread, and a Compaction divider marks where the context split.
+- **Scrolled away** · `scrolledup` · New in the app
+  The chat has moved on while you read older messages: a round Scroll to end button floats over the box, and a tap returns you to the newest message.
 
 ### When Hermes needs you, or you need Hermes
 
@@ -84,6 +86,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A small centred loader sits above the rows while older pages load.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
 - The host's compaction draws a Compaction divider between the messages either side of it.
+
+### Scrolling
+
+- A chat follows new content while you sit at its end and stays where you are while scrolled away. Sending your own message brings the chat to it.
+- Scrolled away, a 48 px round Scroll to end button floats centred above the box; a tap returns the chat to its end and hides the button.
 
 ### A reply, start to finish
 

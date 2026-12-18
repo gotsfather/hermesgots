@@ -1129,6 +1129,41 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
   }
 })
 
+test("a chat scrolled away offers Scroll to end, and a tap returns to the end", async () => {
+  const fake = host()
+  await pagedChat(fake)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      let top = main.scrollTop
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "at the end, no control covers the chat")
+      top = 2000
+      await act(async () => {
+        main.dispatchEvent(new Event("scroll"))
+      })
+      await settle()
+      const jump = find('[aria-label="Scroll to end"]')
+      assert.ok(jump, "scrolled away, the control shows")
+      await click(jump)
+      await settle()
+      assert.equal(top, 3400, "a tap returns the log to its end")
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "and the control hides at the end")
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("a run the poll names while already waiting docks its prompt", async () => {
   const T = Date.now()
   const chat: Conversation = {

@@ -14,6 +14,7 @@ import {
   DayLine,
   HandoffCard,
   MyBubble,
+  ScrollToEnd,
   StatusLine,
   ThreadCard,
   WaitLine,
@@ -46,10 +47,12 @@ export function ChatLog({
   items,
   botName = "Hermes",
   earlier,
+  away,
 }: {
   items: ChatItem[]
   botName?: string
   earlier?: boolean
+  away?: boolean
 }) {
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
@@ -104,6 +107,7 @@ export function ChatLog({
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
         }
       })}
+      {away && <ScrollToEnd onClick={noop} />}
     </div>
   )
 }
@@ -261,7 +265,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          {calls.wrap(<ChatLog items={items} botName={name} earlier={seed.earlier} />)}
+          {calls.wrap(<ChatLog items={items} botName={name} earlier={seed.earlier} away={seed.away} />)}
           {busy && seed.word && (
             <div className="mx-auto mt-4 max-w-[672px]">
               <StatusLine bot={bot} word={seed.word} />

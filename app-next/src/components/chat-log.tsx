@@ -13,6 +13,7 @@ import {
   CompactionLine,
   DayLine,
   MyBubble,
+  ScrollToEnd,
   StatusLine,
   ThreadCard,
   WaitLine,
@@ -119,6 +120,8 @@ export function ChatLog({
   // up a footer that changed in the same frame as the log, after React commits its new padding. An
   // empty chat draws no log, so both the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
+  /** Whether the end of the log is in view, for the Scroll to end control. */
+  const [atEnd, setAtEnd] = useState(true)
   /** How far the view's top sits from the log's end, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
   const drawn = rows.length > 0
@@ -129,7 +132,9 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
-      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
+      const at = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
+      pinned.current = at
+      setAtEnd(at)
       fromBottom.current = scroller.scrollHeight - scroller.scrollTop
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -162,8 +167,18 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!scroller) return
     pinned.current = true
+    setAtEnd(true)
     follow(scroller)
   }, [lastId, rows])
+
+  /** Returns a chat scrolled away to its newest message, and follows it again. */
+  const jumpToEnd = () => {
+    const scroller = end.current?.closest<HTMLElement>("main")
+    if (!scroller) return
+    pinned.current = true
+    setAtEnd(true)
+    follow(scroller)
+  }
 
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
@@ -383,6 +398,7 @@ export function ChatLog({
       ) : (
         working && <StatusLine bot={bot} word={word} />
       )}
+      {!atEnd && <ScrollToEnd onClick={jumpToEnd} />}
       <div ref={end} aria-hidden />
     </div>
   )

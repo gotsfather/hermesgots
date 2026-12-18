@@ -40,6 +40,7 @@ export type ChatStart =
   | "actions"
   | "media"
   | "compacted"
+  | "scrolledup"
   | "super"
 
 export interface ChatSeed {
@@ -56,6 +57,8 @@ export interface ChatSeed {
   call?: Step
   /** The host compacted the chat: the log offers its archived rows above them. */
   earlier?: boolean
+  /** The reader scrolled away from the log's end: the Scroll to end control floats over it. */
+  away?: boolean
 }
 
 const past: ChatItem[] = [
@@ -217,6 +220,8 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return { items: [] }
     case "talk":
       return { items: [...past, ...news], made: "2 files" }
+    case "scrolledup":
+      return { items: [...past, ...news], made: "2 files", away: true }
     case "working":
       return {
         items: [...past, ...news, ask, work],
