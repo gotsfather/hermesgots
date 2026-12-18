@@ -1,22 +1,22 @@
-"""A routine's delivery is a notification: one push, and nothing written.
+"""A routine's delivery: its answer written into a chat, and one push about the run.
 
 Gots is a **delivery platform**, the shape ntfy already has: registered with ``ctx.register_platform``,
 outbound only, with a ``standalone_sender_fn`` for a scheduler running without a gateway. Hermes's own
 cron path already carries the text, retries it, and honours ``[SILENT]``, ``deliver: local``,
-``failure_deliver`` and ``cron.delivery.notify``; this module is only what turns a delivery into
-something a device is told about.
+``failure_deliver`` and ``cron.delivery.notify``; this module is what turns a delivery into a message a
+reader finds and a notice a device hears.
 
-``gots`` is the only channel a routine delivers to, and a ref is a **channel** rather than an address:
-whatever target a stored job named is handed over and ignored, so a job stored with
-``deliver: gots:main`` keeps delivering although this plugin has no chats to address.
+A ref is a **chat**, again (ADR 0276): ``gots`` or ``gots:main`` is the bot's main chat, and
+``gots:<chat id>`` is that chat of the bot's. A ref naming no chat this store holds lands in Main, so a
+stored job never loses its answer to a rename.
 
-Nothing is written into a transcript or a chat list. The run already wrote its own answer, in a session
-of its own, so the delivery pushes one notice — the routine's name as its title and the answer's first
-line as its body — carrying that run's session so a tap opens it. A delivery nothing can attribute to
-a run is no push at all, and a repeat delivery of one execution is throttled by ``push.notify``.
+``land`` writes the answer as an assistant row carrying ``display_kind: routine_message`` — the bot's
+own words, folded as its own message on both chat screens — and keeps it for a later tick when the
+chat's turn lease is held (``routine_row``). ``announce`` pushes one notice: the routine's name as its
+title, the answer's first line as its body, and the run's session so a tap opens it.
 
 Nothing here imports Hermes at module load: the plugin has to import cleanly outside a host, so the
-adapter's base class and the run ledger are reached at call time.
+adapter's base class, the run ledger and the session store are reached at call time.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import chats, link, prompt_section, push
+from . import chats, link, prompt_section, push, routine_row, routine_target
 from .store import connect, current_path, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -215,11 +215,29 @@ def deliver(
     if metadata.get("notify") is False:
         # Inside the delivery, so [SILENT], deliver: local and cron.delivery.notify all inherit.
         return _answered(run)
+    land(text, job_id, run, ref)
     # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery with
     # no device to hear it, one every device was already told, or a muted bot is no failed delivery —
     # a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
     announce(text, job_id, title, run)
     return _answered(run)
+
+
+def land(text: str, job_id: str, run: str, ref: str) -> None:
+    """Writes the run's answer into the chat the ref names — Main by default — and holds it if busy.
+
+    The row is the answer's own message in that chat (``routine_row``), so a reader finds a routine's
+    work where they talk to the bot rather than only in its run history. A chat with a live turn keeps
+    the answer until its turn ends.
+    """
+    path = current_path()
+    session = routine_target.session_for(ref, path)
+    if session is None:
+        logger.warning("gots: no chat names this bot's Main, so %s's answer is only pushed", job_id)
+        return
+    state = routine_row.write(session, text, job_id, run)
+    if state == routine_row.HELD:
+        routine_row.hold(path, session, text, job_id, run)
 
 
 def _answered(run: Optional[str]) -> Dict[str, Any]:
@@ -285,7 +303,7 @@ def drop_waiting(home: Path) -> int:
 
 
 async def resume(homes: Iterable[Path]) -> None:
-    """Drops the queue an older plugin left, on every home this process serves.
+    """Drops the queue an older plugin left, and writes what a busy chat was holding, on every home.
 
     Not just its own: a ``/p/<profile>`` bot keeps its own store, and one home's trouble is that home's.
     """
@@ -294,6 +312,10 @@ async def resume(homes: Iterable[Path]) -> None:
             await asyncio.to_thread(drop_waiting, home)
         except Exception:
             logger.warning("gots: couldn't drop what %s had queued", home, exc_info=True)
+        try:
+            await asyncio.to_thread(routine_row.drain, db_path(home))
+        except Exception:
+            logger.warning("gots: couldn't write the answers %s was holding", home, exc_info=True)
 
 
 # -- The adapter --------------------------------------------------------------
