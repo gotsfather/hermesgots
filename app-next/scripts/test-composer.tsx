@@ -500,3 +500,27 @@ test("a switched bot's skills replace the ones read for the first bot", async ()
     globalThis.fetch = realFetch
   }
 })
+
+test("the empty field keeps one line when its placeholder wraps", async () => {
+  const wasScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight")
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.tagName === "TEXTAREA" && (this as HTMLTextAreaElement).value === "" ? 48 : 24
+    },
+  })
+  try {
+    await mount(
+      <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+        <Composer botName="Hermes" value="" />
+      </HubScope>,
+      async () => {
+        const field = find("form textarea") as HTMLTextAreaElement
+        assert.notEqual(field.style.height, "48px", "the empty field keeps its one line")
+      },
+    )
+  } finally {
+    if (wasScroll) Object.defineProperty(HTMLElement.prototype, "scrollHeight", wasScroll)
+    else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+  }
+})
