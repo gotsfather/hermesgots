@@ -8,7 +8,7 @@ package dev.hermesgots
  */
 object LocalSttModels {
     const val REPO = "litert-community/fluid-speech-pro"
-    const val SMART_REPO = "litert-community/Qwen3.5-0.8B"
+    const val SMART_REPO = "Coot-AI/coot-scribe-0.8b"
     const val REVISION = "main"
     const val SMART_ID = "smart"
 
@@ -59,11 +59,11 @@ object LocalSttModels {
         "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
     )
 
-    /** Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+    /** Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF. */
     private val SMART_FILE = SttFile(
-        "Qwen3.5-0.8B_mixed48_h1024.litertlm",
-        486_539_264L,
-        "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+        "coot-scribe-0.8b-Q4_K_M.gguf",
+        534_701_696L,
+        "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
         SMART_REPO,
     )
 
