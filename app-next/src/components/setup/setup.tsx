@@ -11,7 +11,7 @@ import { renameBot, useHostAnswers, hostLabel } from "@/lib/bots"
 import { db, updateProfile, writeSetting, type Profile } from "@/lib/db"
 import { READY_FACES, faceOf, readyFace, sameFace, type Face } from "@/lib/face"
 import { useSyncServer } from "@/lib/link-host-runtime"
-import { setupStep, type Step } from "@/lib/setup-step"
+import { setupFlow, setupStep, type Step } from "@/lib/setup-step"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 
@@ -20,8 +20,6 @@ import { tell } from "@/lib/tell"
  * key, see the bots that joined, and make the first one yours. Each step is an art band (on top on a
  * phone, to the right on wider screens), a heading, one control and one green button.
  */
-
-const FLOW: Step[] = ["welcome", "link", "found", "meet"]
 
 const rowGroup = "flex flex-col overflow-hidden rounded-[20px] bg-muted"
 const rowLine = "border-t border-border first:border-t-0"
@@ -82,6 +80,8 @@ export function Setup() {
 
   const first = bots[0] as Profile | undefined
   const firstView = views[0]
+  // A bot pulled from sync already wears the face picked for it, so "Make it yours" is skipped.
+  const flow = setupFlow(Boolean(first?.face))
   const pickFace = coin === undefined ? firstView?.face : readyFace(coin)
   const botName = nameDraft ?? first?.name ?? "Hermes"
 
@@ -90,8 +90,9 @@ export function Setup() {
   }
   const go = (next: Step) => setStep(next)
   const next = () => {
-    const at = FLOW.indexOf(step)
-    const after = FLOW[at + 1]
+    const at = flow.indexOf(step)
+    // A step the flow no longer walks (a synced face landed while "meet" was open) ends setup.
+    const after = at < 0 ? undefined : flow[at + 1]
     if (!after) void finish()
     else go(after)
   }
@@ -192,14 +193,14 @@ export function Setup() {
               role="progressbar"
               aria-label="Setup progress"
               aria-valuemin={0}
-              aria-valuemax={FLOW.length - 1}
-              aria-valuenow={Math.max(0, FLOW.indexOf(step))}
+              aria-valuemax={flow.length - 1}
+              aria-valuenow={Math.max(0, flow.indexOf(step))}
               className="flex flex-1 gap-1"
             >
-              {FLOW.slice(1).map((s, i) => (
+              {flow.slice(1).map((s, i) => (
                 <span
                   key={s}
-                  className={`h-1 flex-1 rounded-full ${i < FLOW.indexOf(step) ? "bg-primary" : "bg-border"}`}
+                  className={`h-1 flex-1 rounded-full ${i < flow.indexOf(step) ? "bg-primary" : "bg-border"}`}
                 />
               ))}
             </div>
