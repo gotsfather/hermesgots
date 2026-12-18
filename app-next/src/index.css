@@ -908,6 +908,11 @@
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
  * travel the page itself, further than a drill-down, so forward and Back read as direction rather
  * than as a fade. */
+:root[data-page="settings"]::view-transition-group(hub-page) {
+  /* The reverse slide starts left of the page column, over the sidebar. Clip the snapshot to the
+   * page so its opaque background and title never paint across the sidebar on the way in. */
+  overflow: clip;
+}
 :root[data-page="settings"]::view-transition-old(hub-page) {
   animation: m-settings-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
