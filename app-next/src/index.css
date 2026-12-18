@@ -906,9 +906,13 @@
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
 }
 @media (max-width: 1023px) {
-  /* On a phone the fading page makes the Shelf header vanish and return while the card morphs.
-   * Keep the new page present for the whole container transform instead. */
-  :root[data-page="morph"]::view-transition-old(hub-page),
+  /* On a phone the old page snapshot sits above the new one, so its Shelf header stays visible and
+   * swaps at the end. Hide the old page immediately; the named card keeps its own snapshot, and the
+   * new page is present from the first frame. */
+  :root[data-page="morph"]::view-transition-old(hub-page) {
+    animation: none;
+    opacity: 0;
+  }
   :root[data-page="morph"]::view-transition-new(hub-page) {
     animation: none;
   }
