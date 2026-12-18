@@ -59,7 +59,8 @@ export function ThinkingButton({ level, onClick }: { level: Thinking; onClick?: 
       className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
     >
       <BrainIcon className="size-4" aria-hidden />
-      {THINKING_WORDS[level]}
+      {/* The box's own word for the control while no level is picked; a pick names itself. */}
+      {level === "default" ? "Thinking" : THINKING_WORDS[level]}
     </button>
   )
 }

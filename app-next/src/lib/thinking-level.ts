@@ -32,7 +32,7 @@ export const DEFAULT_THINKING: Thinking = "default"
 
 /** The word each level wears on the chip and its sheet. Hermes's own names, short enough for a phone. */
 export const THINKING_WORDS: Record<Thinking, string> = {
-  default: "Thinking",
+  default: "Default",
   none: "No thinking",
   minimal: "Minimal",
   low: "Low",
