@@ -946,16 +946,19 @@
   background: var(--swap-bg, var(--background));
 }
 :root[data-swap="tabs"]::view-transition-old(hub-tab) {
-  animation: m-lateral-out var(--dur-medium2) var(--ease-emphasized-accelerate) both;
+  animation: m-lateral-out var(--dur-medium4) var(--ease-standard) both;
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
-  animation: m-lateral-in var(--dur-medium4) var(--ease-emphasized-decelerate) both;
+  animation: m-lateral-in var(--dur-medium4) var(--ease-standard) both;
 }
-/* The tab body keeps its own height and position while the two snapshots slide; the root stays
- * still too so only the body moves. */
+/* The tab body keeps its own height and position while the two snapshots slide side by side as
+ * one pager; the root stays still too so only the body moves. */
 :root[data-swap="tabs"]::view-transition-group(hub-tab),
 :root[data-swap="tabs"]::view-transition-group(root) {
   animation: none;
+}
+:root[data-swap="tabs"]::view-transition-group(hub-tab) {
+  clip-path: inset(-100vh 0 -100vh 0);
 }
 /* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
  * stale page direction. */
@@ -986,12 +989,12 @@
 }
 @keyframes m-lateral-out {
   to {
-    transform: translateX(calc(var(--swap-dir, 1) * -24px));
+    transform: translateX(calc(var(--swap-dir, 1) * -100%));
   }
 }
 @keyframes m-lateral-in {
   from {
-    transform: translateX(calc(var(--swap-dir, 1) * 24px));
+    transform: translateX(calc(var(--swap-dir, 1) * 100%));
   }
 }
 ::view-transition-old(root),

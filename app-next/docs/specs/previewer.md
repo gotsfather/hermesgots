@@ -73,7 +73,7 @@ The board's own measures and rules for this screen.
 
 ### Motion
 
-- A picture's Details and Same chat tabs, a note's Read and Write tabs, and the Previous file and Next file arrows slide the body laterally by their direction, the old body out and the new body in on one direction with no fade. Under reduced motion the slide becomes the brief 100 ms fade.
+- A picture's Details and Same chat tabs, a note's Read and Write tabs, and the Previous file and Next file arrows slide the old body out and the new body in side by side by the body's full width, in their direction with no fade, clipped to the body's box. Under reduced motion the slide becomes the brief 100 ms fade.
 - A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens

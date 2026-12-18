@@ -206,6 +206,29 @@ test("a tab swap leaves the always-named page still", () => {
       `the ${name} group never stretches between tab heights`,
     )
   }
+  const afterBackground = css.indexOf("}", bodyRule)
+  for (const part of ["out", "in"]) {
+    const at = css.indexOf(
+      `:root[data-swap="tabs"]::view-transition-${part === "out" ? "old" : "new"}(hub-tab) {`,
+      afterBackground,
+    )
+    assert.notEqual(at, -1, `the ${part}going tab snapshot has its own rule`)
+    assert.match(
+      css.slice(at, css.indexOf("}", at) + 1),
+      /animation:\s*m-lateral-(?:out|in) var\(--dur-medium4\) var\(--ease-standard\)/,
+      `the ${part}going tab snapshot uses the same timing so the two tile`,
+    )
+  }
+  assert.ok(
+    css.includes("translateX(calc(var(--swap-dir, 1) * -100%))") &&
+      css.includes("translateX(calc(var(--swap-dir, 1) * 100%))"),
+    "both tab snapshots travel by the body's full width",
+  )
+  assert.match(
+    css,
+    /:root\[data-swap="tabs"\]::view-transition-group\(hub-tab\)\s*\{\s*clip-path:\s*inset\(-100vh 0 -100vh 0\);\s*\}/,
+    "the sliding tab bodies stay clipped horizontally to the tab's own box",
+  )
 })
 
 test("a tab swap paints both snapshots with the surface behind the tab body", async () => {
