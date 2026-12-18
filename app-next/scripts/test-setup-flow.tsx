@@ -7,6 +7,7 @@ import App from "@/App"
 import { LinkHostForm } from "@/components/link-host-form"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
+import { readyFace } from "@/lib/face"
 import { click, find, mount, settle } from "./component-kit"
 
 const profile = (id: string, name: string): Profile => ({
@@ -122,6 +123,150 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
     },
   )
   await clearDevice()
+})
+
+test("a bot pulled from sync that already wears a face skips the Make it yours step", async () => {
+  await clearDevice()
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
+  )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
+  await db.profiles.put({ ...profile("p1", "Scout"), face: readyFace(4) })
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/sync/docs/")) return new Response(null, { status: 404 })
+    return new Response("{}", { status: 200 })
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => (document.body.textContent ?? "").includes("Scout is here"),
+          "the synced bot is announced",
+        )
+        const next = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Next",
+        )
+        await click(next ?? null)
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30))
+        })
+        await settle()
+        assert.equal(
+          (await db.settings.get("setupDone"))?.value,
+          true,
+          "the setup finishes without asking for a face",
+        )
+        assert.doesNotMatch(
+          document.body.textContent ?? "",
+          /Make it yours/,
+          "Make it yours is skipped",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a new bot with no face still asks to pick a face and name", async () => {
+  await clearDevice()
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
+  )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
+  await db.profiles.put(profile("p1", "Hermes"))
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => (document.body.textContent ?? "").includes("Hermes is here"),
+          "the new bot is announced",
+        )
+        const next = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Next",
+        )
+        await click(next ?? null)
+        await until(
+          () => (document.body.textContent ?? "").includes("Make it yours"),
+          "the new bot asks for its face and name",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a face that arrives while Make it yours is open ends setup rather than going back to welcome", async () => {
+  await clearDevice()
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
+  )
+  localStorage.setItem("gots-next:legacy-import-done", "1")
+  await db.profiles.put(profile("p1", "Hermes"))
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => (document.body.textContent ?? "").includes("Hermes is here"),
+          "the bot is announced",
+        )
+        const next = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Next",
+        )
+        await click(next ?? null)
+        await until(
+          () => (document.body.textContent ?? "").includes("Make it yours"),
+          "the bot asks for its face and name",
+        )
+        await act(async () => {
+          await db.profiles.update("p1", { face: readyFace(4) })
+        })
+        await settle()
+        const skip = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Skip",
+        )
+        await click(skip ?? null)
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30))
+        })
+        await settle()
+        assert.equal(
+          (await db.settings.get("setupDone"))?.value,
+          true,
+          "the setup finishes instead of returning to welcome",
+        )
+        assert.doesNotMatch(
+          document.body.textContent ?? "",
+          /All your bots/,
+          "the welcome step is not drawn again",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
 })
 
 test("a host in another sync group names its sync server in the alert", async () => {

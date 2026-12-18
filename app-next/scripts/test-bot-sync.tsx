@@ -4,6 +4,7 @@ import { act, useEffect } from "react"
 
 import { renameBot } from "@/lib/bots"
 import { db, deleteHostBots, type Profile } from "@/lib/db"
+import { readyFace, sameFace } from "@/lib/face"
 import { hostBotId } from "@/lib/link-host"
 import { linkHostFromInput } from "@/lib/link-host-runtime"
 import { legacyImportDone } from "@/lib/legacy-netlify"
@@ -254,6 +255,142 @@ test("a failing old Netlify session never blocks host sync or shows an error", a
     globalThis.fetch = realFetch
     await clearDevice()
     await dropOldVault()
+  }
+})
+
+test("linking a host refuses when its synced bots cannot be read, leaving the saved bot untouched", async () => {
+  await clearDevice()
+  const realFetch = globalThis.fetch
+  const id = hostBotId("https://sync.example")
+  const face = readyFace(2)
+  const host = fakeHost({
+    bots: {
+      [id]: {
+        at: 100,
+        value: {
+          name: "Scout",
+          baseUrl: "https://sync.example/v1",
+          apiKey: "host-key",
+          model: "hermes-agent",
+          botId: "bubble",
+          hostId: "host-r",
+          face,
+          vocabulary: ["Gots"],
+          createdAt: 100,
+        },
+      },
+    },
+  })
+  const baseFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if ((init?.method ?? "GET") === "GET" && url.includes("/sync/docs/bots")) {
+      return json({ error: { message: "Host is busy" } }, 503)
+    }
+    return baseFetch(input, init)
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      linkHostFromInput({ url: "https://sync.example", key: "host-key" }),
+      /Couldn't read this host's synced bots/,
+    )
+    assert.equal(
+      await db.profiles.get(id),
+      undefined,
+      "no bare bot row is saved over the synced one",
+    )
+    const kept = host.docs.get("bots")?.data as
+      Record<string, { value?: { name?: string } }> | undefined
+    assert.equal(kept?.[id]?.value?.name, "Scout", "the synced bot row keeps its name")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a new device linking the sync host keeps the bot's name, coin and vocabulary another device saved", async () => {
+  await clearDevice()
+  const id = hostBotId("https://sync.example")
+  const face = readyFace(4)
+  const host = fakeHost({
+    bots: {
+      [id]: {
+        at: 100,
+        value: {
+          name: "Scout",
+          baseUrl: "https://sync.example/v1",
+          apiKey: "host-key",
+          model: "hermes-agent",
+          botId: "bubble",
+          hostId: "host-r",
+          face,
+          vocabulary: ["Gots", "Hermes"],
+          muted: true,
+          createdAt: 100,
+        },
+      },
+    },
+  })
+  const realFetch = globalThis.fetch
+  try {
+    await linkHostFromInput({ url: "https://sync.example", key: "host-key" })
+    const saved = await db.profiles.get(id)
+    assert.equal(saved?.name, "Scout", "the bot keeps the name another device saved")
+    assert.ok(saved?.face && sameFace(saved.face, face), "the bot keeps its coin face")
+    assert.deepEqual(saved?.vocabulary, ["Gots", "Hermes"], "the bot keeps its vocabulary")
+    assert.equal(saved?.muted, true, "the bot keeps its muted choice")
+    const kept = host.docs.get("bots")?.data as
+      | Record<string, { value?: { name?: string; face?: unknown; vocabulary?: string[] } }>
+      | undefined
+    assert.equal(kept?.[id]?.value?.name, "Scout", "the bots document keeps the synced name")
+    assert.deepEqual(kept?.[id]?.value?.face, face, "the bots document keeps the coin face")
+    assert.deepEqual(
+      kept?.[id]?.value?.vocabulary,
+      ["Gots", "Hermes"],
+      "the bots document keeps the synced vocabulary",
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a device that returns after another device linked keeps its bot's coin face", async () => {
+  await clearDevice()
+  const id = hostBotId("https://sync.example")
+  const face = readyFace(6)
+  const value = {
+    name: "Scout",
+    baseUrl: "https://sync.example/v1",
+    apiKey: "host-key",
+    model: "hermes-agent",
+    botId: "bubble",
+    hostId: "host-r",
+    face,
+    vocabulary: ["Gots"],
+    createdAt: 100,
+  }
+  const host = fakeHost({ bots: { [id]: { at: 100, value } } })
+  const realFetch = globalThis.fetch
+  try {
+    useSyncServer()
+    await db.profiles.put({ ...value, id, updatedAt: 100 } as Profile)
+    await syncNow()
+
+    await clearDevice()
+    await linkHostFromInput({ url: "https://sync.example", key: "host-key" })
+
+    await clearDevice()
+    useSyncServer()
+    await db.profiles.put({ ...value, id, updatedAt: 100 } as Profile)
+    await syncNow()
+
+    const back = await db.profiles.get(id)
+    assert.ok(back?.face && sameFace(back.face, face), "the returning device keeps the coin face")
+    assert.equal(back?.name, "Scout", "the returning device keeps the bot's name")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
   }
 })
 
