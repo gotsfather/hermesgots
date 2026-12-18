@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TrayPlugin.class);
         registerPlugin(HomeShortcutPlugin.class);
         registerPlugin(CanvasWidgetPlugin.class);
+        registerPlugin(PredictiveBackPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

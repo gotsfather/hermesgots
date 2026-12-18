@@ -8,8 +8,10 @@ import { act, useRef, useState } from "react"
 
 import { PlusSheet } from "@/components/sheets"
 import { DeviceProvider, type Device } from "@/components/responsive"
+import { setBackProgress } from "@/lib/back-gesture"
+import { answerBackPress } from "@/lib/native"
 import type { ModeControl, SessionMode } from "@/lib/session-work"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 function Board({
   device,
@@ -313,6 +315,63 @@ test("an open sheet exposes Base UI's open state and closes on Escape", async ()
     })
     await settle()
     assert.equal(dialog(), null, "Escape closes the sheet")
+  })
+})
+
+test("an open sheet takes a history entry so the browser's back closes it, not the page", async () => {
+  window.history.replaceState(null, "")
+  await mount(<Board device="phone" />, async () => {
+    const marker = () => (window.history.state as Record<string, unknown> | null)?.gotsOverlay
+    assert.ok(marker(), "the open sheet takes a history entry")
+    await act(async () => {
+      window.history.back()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await until(() => !dialog(), "browser back closes the sheet")
+    assert.equal(marker(), undefined, "and steps off its own entry")
+  })
+  window.history.replaceState(null, "")
+})
+
+test("Android back closes the open sheet, then steps history, then arms exit", async () => {
+  window.history.replaceState({ idx: 0 }, "")
+  await mount(<Board device="phone" />, async () => {
+    assert.ok(dialog(), "the sheet is open")
+    let answer = ""
+    await act(async () => {
+      answer = answerBackPress()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await settle()
+    assert.equal(answer, "popup", "the open sheet takes the press")
+    assert.equal(dialog(), null, "the sheet closes")
+    await until(
+      () => (window.history.state as { gotsOverlay?: string } | null)?.gotsOverlay === undefined,
+      "its history entry goes",
+    )
+  })
+  window.history.replaceState({ idx: 1, key: "test" }, "")
+  assert.equal(answerBackPress(), "history", "without an overlay the press steps history")
+  window.history.replaceState({ idx: 0 }, "")
+  assert.equal(answerBackPress(), "armed", "at the first entry the first press arms the exit")
+  assert.equal(answerBackPress(), "leave", "and the second press leaves")
+  window.history.replaceState(null, "")
+})
+
+test("predictive back progress drags the open phone sheet and clears on cancel", async () => {
+  await mount(<Board device="phone" />, async () => {
+    const sheet = dialog() as HTMLElement | null
+    assert.ok(sheet, "the sheet is open")
+    setBackProgress(0.4)
+    assert.equal(sheet.getAttribute("data-back-gesture"), "", "the gesture marks the sheet")
+    assert.equal(
+      sheet.style.getPropertyValue("--drawer-swipe-movement-y"),
+      "calc(0.4 * 100%)",
+      "the sheet follows 40% of the way down",
+    )
+    setBackProgress(undefined)
+    assert.equal(sheet.hasAttribute("data-back-gesture"), false, "a cancel clears the gesture")
+    assert.equal(sheet.style.getPropertyValue("--drawer-swipe-movement-y"), "")
   })
 })
 

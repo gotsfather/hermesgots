@@ -705,16 +705,18 @@ function BotHubFor({
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
   const openSettings = (id: SettingsSectionId) => {
-    const push = page !== "settings"
     turnPage(
-      () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
+      () =>
+        void navigate(`${botPath(bot.id, "settings")}/${id}`, { state: { settingsStep: true } }),
       1,
     )
   }
   /** Back from a settings page: to its list, or from the list to the hub. */
   const leaveSettings = () => {
     if (section) {
-      slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
+      const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
+      if (stepped) slidePage(() => void navigate(-1), -1)
+      else slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
       return
     }
     go("chat")
