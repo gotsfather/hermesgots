@@ -20,18 +20,26 @@ pass turns every profile it lists into a bot.**
 - **A request scoped to a named profile is refused with 403.** A named profile's key must not learn
   its siblings' addresses or keys. `info` advertises `profiles_list` only on the default profile.
 - **The app discovers profiles in `syncNow`, after the `bots` document merges.** It asks every
-  linked host whose default-profile row it holds, and only where `/info` advertises
-  `profiles_list`, so an older plugin keeps working. A row is found by the host and API key first,
-  then by the current address's id, then by a previous name's address id. A found row keeps its id
-  and local fields; its name, base URL, key and profile slug follow the host. A profile the device
-  lacks gets a new row unless a `bot:<id>` tombstone says the user deleted it.
+  linked host it holds a row for — the default row as representative, else the root-id row, else
+  any row — and only where `/info` advertises `profiles_list`, so an older plugin keeps working.
+  Each address is built from the host this device dialled, not the host's own `base_url`: a host in
+  a container reports its container name, which no phone can reach.
+- **A row is found by identity, not by a key alone.** The current address's id comes first, then a
+  previous name's address id, then the API key only where it is unique, unclaimed, and the row's
+  own profile is not another profile in the same listing. Profiles can share one `API_SERVER_KEY`,
+  so key-first matching made `default`, `finance`, `ops` and `zero` overwrite one row. A found row
+  keeps its id and local fields; its name, base URL, key and profile slug follow the host. A
+  profile the device lacks gets a new row unless a `bot:<id>` tombstone says the user deleted it.
+- **A root row left on a named profile is repaired.** Where an older collision put a named
+  profile on the default row's id, discovery rekeys it to `/p/<name>` and carries its conversations,
+  recordings, shares and tombstones with it before listing, so the default row can be recreated.
 - **A rename on the host keeps the bot.** Hermes records every name a profile held in
   `previous_names`, and the API key moves with the profile. The app can therefore match the row it
   already holds, keeping its chats, face and settings. A profile renamed before this shipped has
   the same history, so the first sync after the update fixes its row too.
 - **A pass that wrote a row sends the `bots` document once more.** Another device's row for a
-  renamed profile arrives in the first pull; matching by key or a previous name merges it instead
-  of adding a second bot, and the second write tells every other device.
+  renamed profile arrives in the first pull; matching by address or a previous name merges it
+  instead of adding a second bot, and the second write tells every other device.
 
 ## Considered options
 
