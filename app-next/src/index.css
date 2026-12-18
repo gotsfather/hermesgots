@@ -941,10 +941,10 @@
   view-transition-name: hub-tab;
 }
 :root[data-swap="tabs"]::view-transition-old(hub-tab) {
-  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  animation: m-lateral-out var(--dur-medium2) var(--ease-emphasized-accelerate) both;
 }
 :root[data-swap="tabs"]::view-transition-new(hub-tab) {
-  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation: m-lateral-in var(--dur-medium4) var(--ease-emphasized-decelerate) both;
 }
 /* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
  * stale page direction. */
@@ -974,11 +974,11 @@
 }
 :root[data-swap="bot"]::view-transition-old(hub-side),
 :root[data-swap="bot"]::view-transition-old(hub-page) {
-  animation: m-lateral-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  animation: m-lateral-out var(--dur-medium2) var(--ease-emphasized-accelerate) both;
 }
 :root[data-swap="bot"]::view-transition-new(hub-side),
 :root[data-swap="bot"]::view-transition-new(hub-page) {
-  animation: m-lateral-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation: m-lateral-in var(--dur-medium4) var(--ease-emphasized-decelerate) both;
 }
 @keyframes m-lateral-out {
   to {
