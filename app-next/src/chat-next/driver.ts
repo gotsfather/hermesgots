@@ -23,6 +23,8 @@ import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
+import { getSettings } from "@/lib/device-settings"
+import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
 import { onWake } from "@/lib/wake"
@@ -535,6 +537,8 @@ export class ChatDriver {
       // transcript's row lands.
       if (files.length) this.apply({ type: "saved", send: id, files: saved.map(sentFileOf) })
       const said = retry ? retryText(words) : mentionText(words, mentions)
+      // Read before the body is built: the level this device holds rides this turn.
+      await this.readThinking()
       run = await postRun(
         this.connection,
         this.body(session, attachmentsText(said, saved), instructions),
@@ -599,7 +603,22 @@ export class ChatDriver {
       input: [{ role: "user", content: input }],
       instructions,
       ...pickFields(this.pick),
+      // The level this device picked, for this turn alone: the host reads it off the body and
+      // writes nothing about it (ADR 0288).
+      ...thinkingBody(this.thinking),
     }
+  }
+
+  /** The level read off this device's settings at the last send: the bot's own until one is picked. */
+  private thinking: Thinking = "default"
+
+  /**
+   * Reads the level this device holds, so the next run names it. It is read at the send rather than
+   * held on a chat: the pick is about the message being sent now.
+   */
+  private async readThinking() {
+    const settings = await getSettings().catch(() => undefined)
+    this.thinking = thinkingOf(settings?.thinking)
   }
 
   /**
@@ -642,6 +661,8 @@ export class ChatDriver {
     try {
       const said = mentionText(words, mentions)
       const instructions = await this.workspace(session, words)
+      // A queued message's body is built now, so the level it carries is the one picked now.
+      await this.readThinking()
       item = await queueMessage(
         this.connection,
         session,

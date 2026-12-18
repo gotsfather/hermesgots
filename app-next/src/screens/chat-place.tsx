@@ -35,6 +35,7 @@ import { composerTake } from "@/lib/dictation-take"
 import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
 import { readSyncServer } from "@/lib/link-host"
+import { ThinkingChip } from "@/components/thinking-chip"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
@@ -825,7 +826,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         files={files}
         edge={edgeWith(steps)}
-        tools={tools}
+        tools={tools ?? <ThinkingChip server={server} apiKey={key} />}
         mode={mode?.value}
         menu={menu}
         marks={marks}

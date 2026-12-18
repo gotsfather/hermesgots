@@ -927,6 +927,26 @@ export async function readDictation(
   }
 }
 
+/**
+ * Whether the host reads `model_options` off a run's body, which is where the composer's thinking
+ * level rides (ADR 0288). A host older than the field ignores it without saying so, so the chip is
+ * drawn only where the host advertises it: a control that changes nothing is worse than no control.
+ * `undefined` is a probe that got no answer, which a caller may ask again — not a host that answered
+ * without the field.
+ */
+export async function supportsModelOptions(connection: Connection): Promise<boolean | undefined> {
+  const response = await ask(`${root(connection)}/v1/capabilities`, {
+    headers: headers(connection),
+  }).catch(() => undefined)
+  if (!response?.ok) return undefined
+  const features = (
+    (await response.json().catch(() => undefined)) as
+      { features?: Record<string, unknown> } | undefined
+  )?.features
+  if (!features || typeof features !== "object") return undefined
+  return Boolean(features.model_options)
+}
+
 /** Has the host load its speech model while you talk, so the take's pieces don't wait for it. */
 export async function warmDictation(connection: Connection) {
   await ask(`${plugin(connection)}/dictation/warm`, {
@@ -1014,7 +1034,8 @@ export async function confirmTake(
     ms?: unknown
   }
   if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
-  const word = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined)
+  const word = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : undefined
   // The words heard, what tidied them and how long they took ride along: they are what the take's
   // History row says. A host too old to answer them carries none, and the row is the words alone.
   return {

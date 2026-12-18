@@ -4,6 +4,7 @@ import { useState } from "react"
 
 import { BOTS } from "./bots"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { ThinkingButton, ThinkingLevels } from "./thinking-chip"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { PickMenu } from "./pick-menu"
@@ -70,6 +71,10 @@ export const Wrapped: Story = {
     <ToolDemo start="Check the failing tests on the sync branch and fix what they show." />
   ),
 }
+/** How hard it thinks: a chip beside + in the box, and the ladder it opens. */
+export const Thinking: Story = {
+  render: () => <ThinkingDemo />,
+}
 /** Matched `/` skills and `@` references wear the bot's accent in the words; the menu stays plain. */
 export const Skills: Story = {
   render: () => <SkillsDemo />,
@@ -111,6 +116,30 @@ function StagedDemo() {
         </ul>
       }
     />
+  )
+}
+
+function ThinkingDemo() {
+  const [level, setLevel] = useState<"default" | "high">("high")
+  return (
+    <div className="flex flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value=""
+        tools={
+          <ThinkingButton
+            level={level}
+            onClick={() => setLevel(level === "high" ? "default" : "high")}
+          />
+        }
+      />
+      <div className="rounded-3xl bg-popover p-2 shadow-xl">
+        <ThinkingLevels
+          level={level}
+          onPick={(one) => setLevel(one === "high" ? "high" : "default")}
+        />
+      </div>
+    </div>
   )
 }
 
