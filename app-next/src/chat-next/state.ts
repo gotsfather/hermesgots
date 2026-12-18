@@ -458,15 +458,48 @@ const givenAnswer = (answer: Answer): ClarifyResponse => ({
 /** The transcript's turns, the archive folded in where the reader has asked for it. */
 type FoldInput = Partial<Pick<ThreadState, "archived">> & FoldOptions
 
+interface FoldedCache {
+  length: number
+  archived?: Row[]
+  partial: boolean
+  showReminders: boolean
+  summaries?: FoldOptions["summaries"]
+  turns: Turn[]
+}
+
+const foldedCache = new WeakMap<Row[], FoldedCache>()
+
 export const foldedOf = (
   rows: Row[],
   { archived, partial, showReminders = false, summaries }: FoldInput = {},
-) =>
-  foldTurns(archived ? withArchive(rows, archived) : rows, {
-    partial: Boolean(partial) && !archived,
+): Turn[] => {
+  const isPartial = Boolean(partial) && !archived
+  const cached = foldedCache.get(rows)
+  if (
+    cached &&
+    cached.length === rows.length &&
+    cached.archived === archived &&
+    cached.partial === isPartial &&
+    cached.showReminders === showReminders &&
+    cached.summaries === summaries
+  ) {
+    return cached.turns
+  }
+  const turns = foldTurns(archived ? withArchive(rows, archived) : rows, {
+    partial: isPartial,
     showReminders,
     summaries,
   })
+  foldedCache.set(rows, {
+    length: rows.length,
+    archived,
+    partial: isPartial,
+    showReminders,
+    summaries,
+    turns,
+  })
+  return turns
+}
 
 /** How much of a reply a turn holds: its calls, and the characters of the words it wrote. */
 function reach(turn: Turn) {

@@ -8,8 +8,13 @@ import { createRoot } from "react-dom/client"
 
 import { EXIT_MS } from "@/lib/motion"
 
-/** Lets every effect and microtask the last step started run out. */
+/** Lets every effect, microtask, and lazy-loaded route chunk the last step started run out. */
 export async function settle() {
+  for (let wait = 0; wait < 100 && document.querySelector("[data-lazy-fallback]"); wait += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+  }
   for (let quiet = 0; quiet < 4; quiet += 1)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))

@@ -1144,3 +1144,15 @@ function useCanvases(
     drop: (id: string) => set((was) => ({ ...was, items: was.items?.filter((c) => c.id !== id) })),
   }
 }
+
+export default function CanvasPlace({
+  bot,
+  options,
+  render,
+}: {
+  bot: Bot
+  options: CanvasPlaceOptions
+  render: (slots: ReturnType<typeof useCanvasPlace>) => import("react").ReactNode
+}) {
+  return render(useCanvasPlace(bot, options))
+}

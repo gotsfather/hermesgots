@@ -507,3 +507,17 @@ function FinishChoice({
     </button>
   )
 }
+
+export default function CodeSessionBridge({
+  bot,
+  chat,
+  options,
+  render,
+}: {
+  bot: Bot
+  chat: ChatPlace
+  options: CodeSessionOptions
+  render: (session: CodeSessionPlace) => import("react").ReactNode
+}) {
+  return render(useCodeSession(bot, chat, options))
+}

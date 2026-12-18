@@ -488,3 +488,15 @@ function useWorkingTodos(host: HostConnection | undefined, sessions: string[]) {
   }, [host, asked])
   return held as Record<string, NonNullable<Awaited<ReturnType<typeof readTodos>>> | undefined>
 }
+
+export default function CodePlace({
+  bot,
+  options,
+  render,
+}: {
+  bot: Bot
+  options: CodePlaceOptions
+  render: (slots: ReturnType<typeof useCodePlace>) => import("react").ReactNode
+}) {
+  return render(useCodePlace(bot, options))
+}

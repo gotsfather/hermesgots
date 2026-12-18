@@ -982,3 +982,15 @@ function useMissions(
       }),
   }
 }
+
+export default function ResearchPlace({
+  bot,
+  options,
+  render,
+}: {
+  bot: Bot
+  options: ResearchPlaceOptions
+  render: (slots: ReturnType<typeof useResearchPlace>) => import("react").ReactNode
+}) {
+  return render(useResearchPlace(bot, options))
+}

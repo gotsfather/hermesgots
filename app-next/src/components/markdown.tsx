@@ -1,9 +1,11 @@
+import { memo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
 import { CodeBlock } from "@/components/code-block"
 import { Diagram } from "@/components/diagram"
+import { markdownBlocks } from "@/lib/markdown-blocks"
 import { mermaidParts } from "@/lib/mermaid-fences"
 import { cn } from "@/lib/utils"
 
@@ -143,7 +145,21 @@ export function ReplyEnd({ end }: { end: "caret" | "stopped" }) {
   )
 }
 
-export function Markdown({
+const MarkdownBlock = memo(function MarkdownBlock({
+  text,
+  tone,
+}: {
+  text: string
+  tone: MarkdownTone
+}) {
+  return (
+    <ReactMarkdown remarkPlugins={PLUGINS[tone]} components={COMPONENTS[tone]} skipHtml>
+      {text}
+    </ReactMarkdown>
+  )
+})
+
+export const Markdown = memo(function Markdown({
   text,
   end,
   tone = "page",
@@ -180,17 +196,12 @@ export function Markdown({
         part.kind === "mermaid" ? (
           <Diagram key={`mermaid:${part.at}`} source={part.source} />
         ) : (
-          <ReactMarkdown
-            key={`text:${part.at}`}
-            remarkPlugins={PLUGINS[tone]}
-            components={COMPONENTS[tone]}
-            skipHtml
-          >
-            {part.text}
-          </ReactMarkdown>
+          markdownBlocks(part.text).map((block, index) => (
+            <MarkdownBlock key={`text:${part.at}:${index}`} text={block} tone={tone} />
+          ))
         ),
       )}
       {endsInDiagram && end ? <ReplyEnd end={end} /> : null}
     </div>
   )
-}
+})
