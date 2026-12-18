@@ -192,19 +192,27 @@ export function adoptTheme(entry: { at?: unknown; value?: unknown } | undefined)
   return true
 }
 
-let reader: CanvasRenderingContext2D | null | undefined
-
 /**
  * A colour the app resolves in `oklch()` as the hex a diagram needs. mermaid's directive sanitiser
  * drops any value that is not a plain colour, and its colour arithmetic reads hex, so a token is read
- * this way where a drawing takes one. Answered as it came where there is no canvas to ask.
+ * this way where a drawing takes one.
+ *
+ * A canvas keeps whatever `fillStyle` it already had when the value it is handed is not a colour, so
+ * the value is tried from two different starting colours: one that survives both was not a colour, and
+ * is answered as it came. Each call has a canvas of its own — nine tokens a diagram — because a kept
+ * one would answer the next value from the colour it was left holding. A page with no canvas to ask
+ * answers the value as it came too.
  */
 export function toHex(color: string) {
-  if (reader === undefined)
-    reader = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+  const reader = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
   if (!reader) return color
+  const from = (start: string) => {
+    reader.fillStyle = start
+    reader.fillStyle = color
+    return reader.fillStyle
+  }
+  if (from("#000000") === "#000000" && from("#ffffff") === "#ffffff") return color
   reader.clearRect(0, 0, 1, 1)
-  reader.fillStyle = color
   reader.fillRect(0, 0, 1, 1)
   const [r, g, b, a] = reader.getImageData(0, 0, 1, 1).data
   const pairs = a === 255 ? [r, g, b] : [r, g, b, a]

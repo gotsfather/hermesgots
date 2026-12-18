@@ -13,7 +13,7 @@ import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 import { act } from "react"
 
-import { BotText } from "@/components/chat-parts"
+import { BotText, MyBubble } from "@/components/chat-parts"
 import { DiagramSheet } from "@/components/diagram"
 import { Markdown } from "@/components/markdown"
 import { absent, click, find, leave, mount, until } from "./component-kit"
@@ -115,6 +115,17 @@ test("a diagram at the end of a reply still being written keeps its caret", asyn
   })
 })
 
+test("the newline after a fence's closer does not take the caret with it", async () => {
+  // A reply's text usually ends with a newline, which the split leaves as a text part of its own.
+  await mount(<Markdown text={"```mermaid\ngraph TD\n```\n"} end="caret" />, async () => {
+    assert.ok(frame(), "the diagram is drawn")
+    assert.ok(
+      find('[data-slot="reply-end"]'),
+      "and the caret is its own element, not a mark on the drawing's frame",
+    )
+  })
+})
+
 test("a reply that stops on a diagram ends on its ellipsis", async () => {
   await mount(<Markdown text={"```mermaid\ngraph TD\n```"} end="stopped" />, async () => {
     assert.ok(find('[data-slot="reply-end"]'), "the end mark stands after the picture")
@@ -122,8 +133,11 @@ test("a reply that stops on a diagram ends on its ellipsis", async () => {
 })
 
 test("your own message draws a diagram too", async () => {
-  await mount(<BotText text={REPLY} />, async () => {
-    assert.ok(frame(), "one renderer, so a bubble and a reply carry a diagram alike")
+  await mount(<MyBubble text={REPLY} botName="Hermes" />, async () => {
+    const bubble = find('[data-tone="bubble"]')
+    if (!bubble) throw new Error("the bubble drew no markdown")
+    assert.equal(bubble.querySelectorAll('[data-slot="diagram"]').length, 1, "the fence drew a frame")
+    assert.ok(bubble.querySelector('[data-slot="diagram"]'), "in the bubble's own renderer")
   })
 })
 
@@ -152,4 +166,55 @@ test("Escape closes the drawing's sheet", async () => {
     await leave()
     assert.ok(closed > 0, "Escape asks the sheet to close")
   })
+})
+
+/** A canvas that answers like a browser's: a colour it cannot read leaves the one it had. */
+const HEX = /^#[0-9a-f]{6}$/i
+
+function fakeCanvas() {
+  let fill = ""
+  let pixels = [0, 0, 0, 255]
+  const read = () => {
+    const value = HEX.test(fill) ? fill : undefined
+    pixels = value
+      ? [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16)).concat(255)
+      : pixels
+    return pixels
+  }
+  const context = {
+    get fillStyle() {
+      return fill
+    },
+    set fillStyle(value: string) {
+      // As a browser does: a value it cannot parse is ignored, and the old one stands.
+      if (HEX.test(value)) fill = value.toLowerCase()
+    },
+    clearRect: () => undefined,
+    fillRect: () => read(),
+    getImageData: () => ({ data: read() }),
+  }
+  // The prototype the page's own canvas has, whatever the tier calls the class.
+  const proto = Object.getPrototypeOf(document.createElement("canvas")) as {
+    getContext: unknown
+  }
+  const real = proto.getContext
+  proto.getContext = () => context
+  return () => {
+    proto.getContext = real
+  }
+}
+
+test("a token the canvas cannot read is answered as it came, not as the one before it", async () => {
+  const restore = fakeCanvas()
+  try {
+    const { toHex } = await import("@/lib/theme")
+    assert.equal(toHex("#EFF1F5"), "#eff1f5", "a colour it reads, in hex")
+    assert.equal(
+      toHex("oklch(0.4 0.03 280)"),
+      "oklch(0.4 0.03 280)",
+      "a value it cannot read keeps its own words, not the colour before it",
+    )
+  } finally {
+    restore()
+  }
 })

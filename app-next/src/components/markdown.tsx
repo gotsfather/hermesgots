@@ -126,8 +126,8 @@ const END = "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-block"
 
 /**
  * The caret a reply still being written ends on, or the ellipsis one that stopped ends on. A reply
- * whose last part is a picture rather than words — a file, a diagram — carries it as its own element,
- * since there is no word to hang it on.
+ * whose last drawn part is a picture rather than words — a file, a diagram — carries it as its own
+ * element, since there is no word to hang it on.
  */
 export function ReplyEnd({ end }: { end: "caret" | "stopped" }) {
   return (
@@ -158,7 +158,10 @@ export function Markdown({
   // A closed ```mermaid fence is drawn where it stood, so the renderer is handed the stretches
   // between them and a picture for each fence (ADR 0146).
   const parts = mermaidParts(text)
-  const endsInDiagram = parts.at(-1)?.kind === "mermaid"
+  // A reply that ends with a fence still holds the newline after its closer as a text part of its own,
+  // and a blank one draws nothing: what the caret hangs on is the last part that draws.
+  const drawn = parts.filter((part) => part.kind === "mermaid" || part.text.trim() !== "")
+  const endsInDiagram = drawn.at(-1)?.kind === "mermaid"
   return (
     <div
       data-slot="markdown"

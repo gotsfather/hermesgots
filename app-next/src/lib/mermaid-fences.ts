@@ -29,8 +29,6 @@ type Fence = { char: string; length: number }
 /** The fence a line opens: up to three spaces of indent, which is what a closer is read with too. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
-const LIST_ITEM = /^( *)([*+-]|[0-9]{1,9}[.)])( +|$)/
-
 const isBlank = (text: string) => /^[ \t]*$/.test(text)
 
 const unixLine = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line)
@@ -69,18 +67,6 @@ function linesOf(content: string) {
   return { lines, starts }
 }
 
-/** A marker's content starts 1 to 4 spaces after it; five or more leaves one space. */
-function contentColumn(item: RegExpExecArray) {
-  const spaces = item[3].length
-  return item[1].length + item[2].length + (spaces > 4 ? 1 : Math.max(spaces, 1))
-}
-
-/** CommonMark strips up to the opener's indent from every line of the body. */
-function deindent(text: string, spaces: number) {
-  if (!spaces) return text
-  return text.replace(new RegExp(`^ {0,${spaces}}`, "gm"), "")
-}
-
 export function mermaidParts(content: string): MermaidPart[] {
   // A text holding no marker is answered whole, without a line split.
   if (!content.includes(INFO)) return content ? [{ kind: "text", at: 0, text: content }] : []
@@ -88,11 +74,9 @@ export function mermaidParts(content: string): MermaidPart[] {
   const { lines, starts } = linesOf(content)
 
   const parts: MermaidPart[] = []
-  const items: number[] = []
-  const insideItem = (indent: number) => {
-    while (items.length && indent < items[items.length - 1]) items.pop()
-    return items.length > 0
-  }
+  // A diagram's opener stands at the margin, and a list item's content starts at least two columns
+  // in: a fence inside one is indented, so the indent alone tells the two apart and the list's own
+  // nesting need not be tracked.
   let textFrom = 0
   let plain: Fence | null = null
 
@@ -102,19 +86,10 @@ export function mermaidParts(content: string): MermaidPart[] {
       if (closes(line, plain)) plain = null
       continue
     }
-    const listItem = LIST_ITEM.exec(line)
-    if (listItem) {
-      insideItem(listItem[1].length)
-      items.push(contentColumn(listItem))
-      continue
-    }
-    if (!line.trim()) continue
-    const indent = line.length - line.trimStart().length
-    const inItem = insideItem(indent)
-
     const fence = fenceOf(line)
     if (!fence) continue
-    if (fence.rest !== INFO || indent !== 0 || inItem) {
+    const indent = line.length - line.trimStart().length
+    if (fence.rest !== INFO || indent !== 0) {
       plain = { char: fence.char, length: fence.length }
       continue
     }
@@ -132,7 +107,7 @@ export function mermaidParts(content: string): MermaidPart[] {
 
     const bodyStart = i + 1 < lines.length ? starts[i + 1] : content.length
     const body = content.slice(bodyStart, starts[close])
-    const source = deindent(unixLines(body), indent).replace(/\n$/, "")
+    const source = unixLines(body).replace(/\n$/, "")
 
     if (starts[i] > textFrom)
       parts.push({ kind: "text", at: textFrom, text: content.slice(textFrom, starts[i]) })
