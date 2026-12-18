@@ -2,7 +2,7 @@
  * The Previewer, as Panel draws it: a file opens beside what you were doing rather than over it. On
  * a phone it is a sheet that leaves the top of the screen showing; from 1024 px it is a panel at the
  * right edge, with the screen still there to its left. A picture is drawn whole, double tap to zoom,
- * with its details and the other files it came with. A note reads as the chat draws a reply, and
+ * with the files it came with in a strip under it. A note reads as the chat draws a reply, and
  * where the host can save it, Write edits its markdown, beside a live preview on a desktop. Any file
  * can be asked about, in the same chat, with the file.
  */
@@ -476,7 +476,7 @@ function Middle({ children }: { children: ReactNode }) {
   )
 }
 
-/** Two or three tabs in one pill: the picture's, or the note's Read and Write. */
+/** A note's two tabs in one pill: Read and Write. */
 function Tabs<T extends string>({
   label,
   tabs,
@@ -597,7 +597,7 @@ function ZoomBox({
       ref={box}
       className={cn(
         "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
-        // Whole, a drag scrolls the details; zoomed, it moves the picture.
+        // Whole, a drag scrolls the panel; zoomed, it moves the picture.
         zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
       )}
       onDoubleClick={(e) => {

@@ -1,7 +1,7 @@
 /**
  * The Previewer, as the Panel board draws it: a chat with Hermes, and a file opened from it. On a
  * phone the file rises as a sheet that leaves the chat's top in view; from 1024 px it is a panel at
- * the right edge with the chat beside it. A picture has its details and the files around it, a note
+ * the right edge with the chat beside it. A picture shows the files around it in a strip, a note
  * reads as a reply does, and where the host can save it, Write edits its markdown.
  */
 import { useState } from "react"

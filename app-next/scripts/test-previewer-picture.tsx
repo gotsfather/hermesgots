@@ -1,6 +1,6 @@
 /**
- * A picture in the Previewer fills the room above its details, in a wider panel, and zooms with the
- * wheel, a pinch or a double click, never leaving its box. The next picture opens whole again.
+ * A picture in the Previewer fills the room above its strip, in a wider panel, and zooms with Ctrl
+ * and scroll, a pinch or a double click, never leaving its box. The next picture opens whole again.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
