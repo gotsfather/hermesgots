@@ -248,6 +248,60 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
 }
 
 /**
+ * Moves a bot row to a different id, carrying what this device holds for it. Discovery uses it when
+ * an older collision left a named profile sitting on the default profile's root id.
+ */
+export async function rekeyProfile(
+  from: string,
+  to: string,
+  baseUrl?: string,
+): Promise<boolean> {
+  if (from === to) return false
+  let moved = false
+  await db.transaction(
+    "rw",
+    [
+      db.profiles,
+      db.conversations,
+      db.tombstones,
+      db.meetingRecordings,
+      db.missionShares,
+    ],
+    async () => {
+      const row = await db.profiles.get(from)
+      if (!row) return
+      const target = await db.profiles.get(to)
+      if (target) {
+        // The profile already has its own row: keep that row's fields, but move the records the
+        // stale root row still holds onto it. Dropping the stale row without moving them would
+        // hand its chats to the default row discovery is about to create.
+        await db.profiles.delete(from)
+      } else {
+        await db.profiles.put({
+          ...row,
+          id: to,
+          ...(baseUrl ? { baseUrl } : {}),
+          updatedAt: Date.now(),
+        })
+        await db.profiles.delete(from)
+      }
+      await db.conversations.where("profileId").equals(from).modify({ profileId: to })
+      await db.meetingRecordings.where("profileId").equals(from).modify({ profileId: to })
+      await db.missionShares.where("profileId").equals(from).modify({ profileId: to })
+      await db.tombstones.delete(`bot:${from}` as `bot:${string}`)
+      await db.tombstones.delete(`bot:${to}` as `bot:${string}`)
+      moved = true
+    },
+  )
+  if (moved) {
+    void removeCanvasWidgetBot(from)
+    const after = await db.profiles.get(to)
+    if (after) void syncCanvasWidgetBot(after)
+  }
+  return moved
+}
+
+/**
  * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
  * to every device; one that came from sync (`remote`) needs none.
  */
