@@ -202,22 +202,40 @@ def deliver(
     job_id = job_id or (found if isinstance(found, str) and found else None)
     if not text:
         # Nothing to say: Hermes suppresses [SILENT] before delivery, so an empty one is a no-op.
-        return {"success": True, "message_id": None}
+        return _answered(None)
     if not job_id:
         logger.warning("gots: a routine's answer to '%s' names no routine, so nothing is pushed", ref)
-        return {"success": True, "message_id": None}
+        return _answered(None)
     run = run_session(job_id)
     if run is None:
         logger.warning(
             "gots: the routine %s's answer names no run, so nothing is pushed for it", job_id
         )
-        return {"success": True, "message_id": None}
+        return _answered(None)
     if metadata.get("notify") is False:
         # Inside the delivery, so [SILENT], deliver: local and cron.delivery.notify all inherit.
-        return {"success": True, "message_id": None, "chat_id": run}
+        return _answered(run)
     # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery with
     # no device to hear it, one every device was already told, or a muted bot is no failed delivery —
     # a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
+    announce(text, job_id, title, run)
+    return _answered(run)
+
+
+def _answered(run: Optional[str]) -> Dict[str, Any]:
+    """Hermes's send-result for a delivery that reached this adapter: no message of its own."""
+    result: Dict[str, Any] = {"success": True, "message_id": None}
+    if run is not None:
+        result["chat_id"] = run
+    return result
+
+
+def announce(text: str, job_id: str, title: Optional[str], run: str) -> None:
+    """Tells a device about a run: the routine's name as its title, the answer's first line as its body.
+
+    Best effort and never raises, because it runs inside Hermes's delivery and a push nobody could
+    take is not a delivery that failed.
+    """
     push.notify(
         KIND,
         run,
@@ -225,7 +243,6 @@ def deliver(
         title=routine_name(job_id, title),
         body=first_line(text),
     )
-    return {"success": True, "message_id": None, "chat_id": run}
 
 
 # -- What an older plugin left queued -----------------------------------------
