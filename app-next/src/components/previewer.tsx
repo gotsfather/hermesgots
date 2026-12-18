@@ -364,7 +364,10 @@ export function PanelFrame({
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <Drawer.Root open={open} swipeDirection="down" onOpenChange={onOpenChange}>
         <Drawer.Portal container={host} keepMounted className="contents">
-          <Drawer.Backdrop forceRender className="m-scrim absolute inset-0 bg-black/32" />
+          <Drawer.Backdrop
+            forceRender
+            className="m-scrim absolute inset-0 z-30 bg-black/32"
+          />
           <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
             <Drawer.Popup
               ref={panel}
