@@ -55,15 +55,20 @@ function readRecent(): string[] {
   }
 }
 
+function subscribeRecent(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function getRecent() {
+  return recent
+}
+
 /** Bot ids, the one open now first, then the one before it. */
 export function useRecentBots(): string[] {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => recent,
-  )
+  return useSyncExternalStore(subscribeRecent, getRecent)
 }
 
 /** Notes that a bot was opened, so the next launch opens on it and Roster lists it first. */
