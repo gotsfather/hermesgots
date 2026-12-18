@@ -6,10 +6,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { Composer } from "@/components/composer"
-import { click, find, mount } from "./component-kit.tsx"
+import { act } from "react"
+import { click, find, mount, settle } from "./component-kit.tsx"
 
-const chip = (name: string) =>
-  document.querySelector(`button[aria-label="Take ${name} out"]`)
+const chip = (name: string) => document.querySelector(`button[aria-label="Take ${name} out"]`)
 
 const files = (taken: string[] = []) => (
   <ul aria-label="Files in your message">
@@ -43,5 +43,30 @@ test("taking a file out of the box is still its own press", async () => {
   await mount(<Composer botName="Hermes" value="" files={files(taken)} />, async () => {
     await click(chip("chart.png"))
     assert.deepEqual(taken, ["chart.png"], "the press is the caller's, once")
+  })
+})
+
+test("the box opens into two rows the moment the field is used", async () => {
+  await mount(<Composer botName="Hermes" value="" files={files()} />, async () => {
+    const form = find("[data-slot='composer-field']")?.closest("form")
+    assert.ok(form, "the box's form")
+    assert.equal(form.className.includes("flex-wrap"), false, "one row until the field is used")
+
+    const field = find("[data-slot='composer-field'] textarea")
+    assert.ok(field, "the words field")
+    await act(async () => {
+      field.dispatchEvent(new Event("focusin", { bubbles: true }))
+    })
+    await settle()
+    assert.ok(
+      (find("[data-slot='composer-field']")?.closest("form")?.className ?? "").includes(
+        "flex-wrap",
+      ),
+      "two rows: the words on their own line, the controls under them",
+    )
+    assert.ok(
+      (find("[data-slot='composer-field']")?.className ?? "").includes("order-first"),
+      "and the words above the controls",
+    )
   })
 })

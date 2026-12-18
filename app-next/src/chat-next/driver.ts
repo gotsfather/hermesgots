@@ -609,8 +609,8 @@ export class ChatDriver {
     }
   }
 
-  /** The level read off this device's settings at the last send: the bot's own until one is picked. */
-  private thinking: Thinking = "default"
+  /** The level read off this device's settings at the last send: nothing until one is picked. */
+  private thinking: Thinking | undefined
 
   /**
    * Reads the level this device holds, so the next run names it. It is read at the send rather than

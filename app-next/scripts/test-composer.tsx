@@ -166,9 +166,13 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
       const form = () => find("form") as HTMLFormElement
       const field = find("form textarea") as HTMLTextAreaElement
       const line = () => find('[data-slot="composer-field"]') as HTMLElement
-      field.focus()
+      await act(async () => field.focus())
+      await settle()
       assert.equal(document.activeElement, field)
-      assert.ok(!line().classList.contains("order-first"), "short words sit beside the controls")
+      assert.ok(
+        line().classList.contains("order-first"),
+        "a box in use is two rows, whatever the words' length",
+      )
       await type("x".repeat(30))
       assert.ok(form().classList.contains("flex-wrap"), "the row wraps")
       assert.ok(line().classList.contains("order-first"), "long words take the line above")
@@ -183,9 +187,17 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
         "the + badge stays below",
       )
       await type("short")
-      assert.ok(!line().classList.contains("order-first"), "short words return beside the controls")
-      assert.equal(find("form textarea"), field, "the same field returns inline")
-      assert.equal(document.activeElement, field, "and keeps focus there too")
+      assert.ok(
+        line().classList.contains("order-first"),
+        "short words keep their own row while the field is in use",
+      )
+      assert.equal(find("form textarea"), field, "the same field stays")
+      assert.equal(document.activeElement, field, "and keeps focus too")
+      // Left with nothing in it, the box folds back to one row.
+      await type("")
+      await act(async () => field.blur())
+      await settle()
+      assert.ok(!line().classList.contains("order-first"), "an empty box left alone is one row")
     })
   } finally {
     back()
@@ -226,14 +238,15 @@ test("a line break keeps the words above the controls", async () => {
   }
 })
 
-test("a control that changes width lets words that now fit return beside it", async () => {
+test("a control that changes width leaves a box in use on its two rows", async () => {
   const back = withLayout(360)
   try {
     await mount(<ToolsBox start={"x".repeat(20)} />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
       const line = () => find('[data-slot="composer-field"]') as HTMLElement
-      field.focus()
-      assert.ok(line().classList.contains("order-first"), "the wider control leaves less room")
+      await act(async () => field.focus())
+      await settle()
+      assert.ok(line().classList.contains("order-first"), "the words take their own row")
       await click(
         [...document.querySelectorAll("button")].find((b) => b.textContent === "switch width") ??
           null,
@@ -241,8 +254,8 @@ test("a control that changes width lets words that now fit return beside it", as
       await act(async () => reportResize())
       await settle()
       assert.ok(
-        !line().classList.contains("order-first"),
-        "the narrower control gives the words their room back",
+        line().classList.contains("order-first"),
+        "and keep it as the control beside them changes width",
       )
       assert.equal(document.activeElement, field)
     })

@@ -1,24 +1,23 @@
 /**
  * How hard a bot thinks, as the composer offers it: the ladder a reader picks from, the level a
- * stored value reads back as, and the run body that carries it — one rule, so the chip, the run the
- * driver starts and the host agree about what a level means.
+ * stored value reads back as, the level a bot's own settings name, and the run body a pick adds —
+ * one rule, so the chip, the run the driver starts and the host agree about what a level means.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
-  DEFAULT_THINKING,
-  THINKING_LADDER,
+  BOT_LEVEL,
   THINKING_LEVELS,
   THINKING_NOTES,
   THINKING_WORDS,
-  effortOf,
+  botLevelOf,
   thinkingBody,
   thinkingOf,
 } from "../src/lib/thinking-level.ts"
 
-test("the ladder is Hermes's own, weakest first, under the bot's own level", () => {
-  assert.deepEqual(THINKING_LADDER, [
+test("the ladder is Hermes's own, weakest first", () => {
+  assert.deepEqual(THINKING_LEVELS, [
     "none",
     "minimal",
     "low",
@@ -28,31 +27,31 @@ test("the ladder is Hermes's own, weakest first, under the bot's own level", () 
     "max",
     "ultra",
   ])
-  assert.deepEqual(THINKING_LEVELS, ["default", ...THINKING_LADDER])
 })
 
-test("every level has a word and a line, and a value off the ladder reads as the bot's own", () => {
+test("every level has a word and a line, and a value off the ladder names nothing", () => {
   for (const level of THINKING_LEVELS) {
     assert.ok(THINKING_WORDS[level], `${level} has a word`)
     assert.ok(THINKING_NOTES[level], `${level} has a line`)
   }
   assert.equal(thinkingOf("high"), "high")
-  assert.equal(thinkingOf(undefined), DEFAULT_THINKING)
-  assert.equal(thinkingOf(""), DEFAULT_THINKING)
-  assert.equal(thinkingOf("deeper"), DEFAULT_THINKING, "a word that names nothing")
-  assert.equal(thinkingOf(7), DEFAULT_THINKING)
+  assert.equal(thinkingOf(undefined), undefined, "a device that never picked one names no level")
+  assert.equal(thinkingOf(""), undefined)
+  assert.equal(thinkingOf("deeper"), undefined, "a word that names nothing")
+  assert.equal(thinkingOf(7), undefined)
 })
 
-test("the bot's own level names no effort, and every other one names itself", () => {
-  assert.equal(effortOf("default"), undefined)
-  assert.equal(effortOf("none"), "none", "off is a level the host takes, not an absence")
-  assert.equal(effortOf("ultra"), "ultra")
+test("a bot's own level is what its settings name, and Hermes's middle when they name nothing", () => {
+  assert.equal(BOT_LEVEL, "medium")
+  assert.equal(botLevelOf("xhigh"), "xhigh")
+  assert.equal(botLevelOf(""), "medium", "an unset effort is Hermes's own medium")
+  assert.equal(botLevelOf(undefined), "medium")
+  assert.equal(botLevelOf("nonsense"), "medium")
 })
 
-test("a run body carries the level as model_options, and nothing at all for the bot's own", () => {
+test("a run body carries a pick, and nothing at all when this device never made one", () => {
   assert.deepEqual(thinkingBody("high"), { model_options: { reasoning_effort: "high" } })
   assert.deepEqual(thinkingBody("none"), { model_options: { reasoning_effort: "none" } })
-  assert.deepEqual(thinkingBody("default"), {}, "a run that names no level is the body it was")
-  assert.deepEqual(thinkingBody(undefined), {}, "a device that never picked one sends nothing")
+  assert.deepEqual(thinkingBody(undefined), {}, "a run that names no level is the body it was")
   assert.deepEqual(thinkingBody("nonsense"), {}, "a value off the ladder sends nothing")
 })

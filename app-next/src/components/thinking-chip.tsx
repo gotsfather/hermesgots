@@ -1,71 +1,140 @@
 /**
  * How hard the bot thinks, as the composer offers it: a chip in the box beside +, naming the level
- * this device sends with, and a sheet of Hermes's ladder under it. The level rides the run and leaves
- * the bot's own setting alone (`thinking-level.ts`, ADR 0288).
+ * the next message is thought at, and the ladder itself in a card above it — the shape this app's
+ * menus take over a button at the foot of a screen.
  *
- * It is drawn only where the host says it reads a run's options: a host older than the field ignores
- * it, and a control that changes nothing is worse than no control. The answer is asked once for the
- * connection a screen holds.
+ * The chip always names a level. A device that never picked one shows the bot's own, read off the
+ * bot's settings, so the reader sees where they are before they change it; a pick is this device's
+ * own and rides the next run (`thinking-level.ts`, ADR 0288).
+ *
+ * It is drawn only where the host says it reads a run's options: a host older than that field
+ * ignores them, and a control that changes nothing is worse than no control.
  */
-import { BrainIcon, CheckIcon } from "lucide-react"
+import { BrainIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type Ref } from "react"
 
 import { supportsModelOptions } from "@/chat-next/api"
-import { BottomSheet } from "@/components/sheets"
-import { saveSettings, getSettings } from "@/lib/device-settings"
+import { readConfig } from "@/lib/host-config"
+import { getSettings, saveSettings } from "@/lib/device-settings"
 import {
   THINKING_LEVELS,
   THINKING_NOTES,
   THINKING_WORDS,
+  botLevelOf,
   thinkingOf,
   type Thinking,
 } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 
 export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: string }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const offered = useOffered(server, apiKey)
-  const level = thinkingOf(useLiveQuery(async () => (await getSettings()).thinking, []))
+  const picked = thinkingOf(useLiveQuery(async () => (await getSettings()).thinking, []))
+  const botLevel = useBotLevel(server, apiKey)
+  // What the next message is thought at: this device's pick, or the bot's own until one is made.
+  const level = picked ?? botLevel
+  useEffect(() => {
+    if (!open) return
+    const away = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (card.current?.contains(target) || button.current?.contains(target)) return
+      setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      setOpen(false)
+      button.current?.focus()
+    }
+    window.addEventListener("pointerdown", away)
+    window.addEventListener("keydown", escape)
+    return () => {
+      window.removeEventListener("pointerdown", away)
+      window.removeEventListener("keydown", escape)
+    }
+  }, [open])
   if (!offered) return null
   return (
-    <>
-      <ThinkingButton level={level} onClick={() => setOpen(true)} />
+    // The card stands above the chip, inside the box's own tree — the shape the + menu takes — so a
+    // press on the levels keeps the box in use rather than folding it under the finger.
+    <span className="relative flex shrink-0 items-center">
+      <ThinkingButton
+        ref={button}
+        level={level}
+        open={open}
+        onClick={() => setOpen((was) => !was)}
+      />
       {open && (
-        <BottomSheet label="How hard it thinks" onClose={() => setOpen(false)}>
-          <ThinkingLevels
-            level={level}
-            onPick={(one) => {
-              setOpen(false)
-              if (one !== level) void saveSettings({ thinking: one })
-            }}
-          />
-        </BottomSheet>
+        <div
+          ref={card}
+          role="menu"
+          aria-label="How hard it thinks"
+          className={cn(
+            "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
+            "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+          )}
+        >
+          {THINKING_LEVELS.map((one) => (
+            <button
+              key={one}
+              type="button"
+              role="menuitemradio"
+              aria-checked={one === level}
+              onClick={() => {
+                setOpen(false)
+                button.current?.focus()
+                if (one !== picked) void saveSettings({ thinking: one })
+              }}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left hover:bg-accent"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{THINKING_WORDS[one]}</span>
+                <span className="block text-xs text-muted-foreground">{THINKING_NOTES[one]}</span>
+              </span>
+              {one === level && <CheckIcon className="size-4 shrink-0" aria-hidden />}
+            </button>
+          ))}
+        </div>
       )}
-    </>
+    </span>
   )
 }
 
 /** The chip itself: the level's word beside a brain, at the box's 44 px. */
-export function ThinkingButton({ level, onClick }: { level: Thinking; onClick?: () => void }) {
+export function ThinkingButton({
+  ref,
+  level,
+  open,
+  onClick,
+}: {
+  ref?: Ref<HTMLButtonElement>
+  level: Thinking
+  open?: boolean
+  onClick?: () => void
+}) {
   return (
     <button
+      ref={ref}
       type="button"
-      aria-label={
-        level === "default" ? "How hard it thinks" : `How hard it thinks: ${THINKING_WORDS[level]}`
-      }
-      aria-haspopup="dialog"
+      aria-label={`How hard it thinks: ${THINKING_WORDS[level]}`}
+      aria-haspopup="menu"
+      aria-expanded={open}
       onClick={onClick}
-      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+      className={cn(
+        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap",
+        open ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
+      )}
     >
       <BrainIcon className="size-4" aria-hidden />
-      {/* The box's own word for the control while no level is picked; a pick names itself. */}
-      {level === "default" ? "Thinking" : THINKING_WORDS[level]}
+      {THINKING_WORDS[level]}
+      <ChevronDownIcon className="size-3 shrink-0 opacity-70" aria-hidden />
     </button>
   )
 }
 
-/** The ladder, one radio a level, with the level in hand ticked. */
+/** The levels, one row each, for a story or a surface that draws them without a host to ask. */
 export function ThinkingLevels({
   level,
   onPick,
@@ -74,27 +143,47 @@ export function ThinkingLevels({
   onPick?: (level: Thinking) => void
 }) {
   return (
-    <div role="radiogroup" aria-label="How hard it thinks" className="flex flex-col">
-      {THINKING_LEVELS.map((one: Thinking) => (
+    <div role="menu" aria-label="How hard it thinks" className="flex flex-col">
+      {THINKING_LEVELS.map((one) => (
         <button
           key={one}
           type="button"
-          role="radio"
+          role="menuitemradio"
           aria-checked={one === level}
           onClick={() => onPick?.(one)}
-          className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent"
+          className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left hover:bg-accent"
         >
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">{THINKING_WORDS[one]}</span>
             <span className="block text-xs text-muted-foreground">{THINKING_NOTES[one]}</span>
           </span>
-          <span className={cn("size-4 shrink-0", one === level && "text-foreground")}>
-            {one === level && <CheckIcon className="size-4" aria-hidden />}
-          </span>
+          {one === level && <CheckIcon className="size-4 shrink-0" aria-hidden />}
         </button>
       ))}
     </div>
   )
+}
+
+/**
+ * The level the bot runs when a message names none: its own `agent.reasoning_effort`, read off the
+ * host's General settings. A host that never set one runs Hermes's default, and a host that can't be
+ * read leaves that default showing.
+ */
+function useBotLevel(server?: string, apiKey?: string): Thinking {
+  const [level, setLevel] = useState<Thinking>(botLevelOf(undefined))
+  useEffect(() => {
+    if (!server || !apiKey) return
+    let live = true
+    void readConfig({ baseUrl: server, apiKey }, "general")
+      .then((block) => {
+        if (live) setLevel(botLevelOf(block?.values?.["agent.reasoning_effort"]))
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [server, apiKey])
+  return level
 }
 
 /**

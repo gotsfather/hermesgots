@@ -100,6 +100,7 @@ export function PromptForm({
   multiline,
   fieldRef,
   marks,
+  active,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -127,6 +128,12 @@ export function PromptForm({
   multiline?: boolean
   /** The `/skill` and `@reference` ranges to accent in the words. */
   marks?: FieldMark[]
+  /**
+   * Whether the box is in use: something in it holds the focus. A box in use is two rows — the words
+   * on their own line, the controls under them — and folds back to one row when it is left with
+   * nothing in it.
+   */
+  active?: boolean
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -189,7 +196,7 @@ export function PromptForm({
         (parseFloat(style.paddingRight) || 0) -
         chrome -
         (parseFloat(style.columnGap) || 0) * controls.length
-      const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
+      const wide = active || value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
       if (wide !== stacked) {
         for (const one of flips.current) one.cancel()
         flips.current = []
@@ -222,7 +229,7 @@ export function PromptForm({
     }
     measure.current = run
     run()
-  }, [value, multiline, stacked])
+  }, [value, multiline, stacked, active])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again; a control that
   // grows or shrinks changes the room beside it, and the box's own change of height is no reason to.
   useLayoutEffect(() => {
@@ -478,6 +485,8 @@ export function Composer({
   fieldRef,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
+  /** Whether something in the box holds the focus: what makes it two rows. */
+  const [inUse, setInUse] = useState(false)
   const micButton = (
     <button
       type="button"
@@ -514,6 +523,22 @@ export function Composer({
       {voice ?? (
         <div
           data-slot="composer-box"
+          // The box counts as in use while anything in it has the focus, so pressing its own
+          // controls — the chip above the words, the +, the mic — never folds it under the finger.
+          onFocus={() => setInUse(true)}
+          onBlur={(event) => {
+            const next = event.relatedTarget as Node | null
+            if (event.currentTarget.contains(next)) return
+            // A control of the box can open a popup of its own — the thinking chip's card above it,
+            // the + menu — and that popup is focusable and drawn outside this element, so a press on
+            // one is still the box being used, not the reader leaving it.
+            if (
+              next instanceof Element &&
+              next.closest('[role="menu"],[role="dialog"],[data-popup-form]')
+            )
+              return
+            setInUse(false)
+          }}
           className={cn(
             "flex flex-col rounded-[26px] bg-muted",
             // A box holding files pads its top so the chips sit on its own edge, not on its rim.
@@ -528,6 +553,7 @@ export function Composer({
           <PromptForm
             multiline
             fieldRef={fieldRef}
+            active={inUse}
             className="flex min-h-[52px] items-end gap-1 py-1 pr-1.5 pl-1"
             value={value}
             onChange={onChange}
