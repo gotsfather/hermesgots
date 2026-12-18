@@ -37,6 +37,18 @@ object LocalSmartEngine {
 
     private var engine: LlamaModel? = null
 
+    /** Whether this process has already said what runtime it holds and how much room it has. */
+    private var said = false
+
+    private fun logRuntimeOnce(context: Context) {
+        if (said) return
+        said = true
+        val runtime = runCatching { Llama.getSystemInfo() }.getOrNull() ?: "unknown"
+        Log.i(TAG, "llama.cpp: $runtime")
+        val free = LocalModelStore.availableMemoryBytes(context) / (1024 * 1024)
+        Log.i(TAG, "available memory before the first load: $free MB")
+    }
+
     /** Whether the engine is loaded right now. */
     @Synchronized
     fun isLoaded(): Boolean = engine != null
@@ -71,7 +83,14 @@ object LocalSmartEngine {
                 Log.i(TAG, "Releasing the transcription model to make room for Smart cleanup.")
                 LocalSttEngine.close()
             }
-            val active = ensureLoaded(context)
+            val active = try {
+                ensureLoaded(context, gpuLayers = 0)
+            } catch (first: Throwable) {
+                // The bundled runtime's CPU-only path hands llama.cpp an empty device list, and the
+                // other path leaves it at the default: if one cannot load this GGUF, the other may.
+                Log.w(TAG, "Smart cleanup: the CPU-only load failed; trying the default device list.", first)
+                ensureLoaded(context, gpuLayers = 1)
+            }
             val tokens = LocalSttModels.cleanupTokens(words)
             val reply = runBlocking {
                 Llama.complete(
@@ -94,18 +113,26 @@ object LocalSmartEngine {
         }
     }
 
-    private fun ensureLoaded(context: Context): LlamaModel {
+    private fun ensureLoaded(context: Context, gpuLayers: Int): LlamaModel {
         engine?.let { return it }
         val model = LocalModelStore.dir(context, LocalSttModels.SMART_ID)
             .let { File(it, LocalSttModels.model(LocalSttModels.SMART_ID)!!.files.single().name) }
         if (!model.isFile) throw IllegalStateException("Smart model is missing: ${model.path}")
+        // What the load has to land in, and what it is running on: a load that fails on a phone says
+        // neither by itself, and llama.cpp's own reason goes to a stderr this app cannot read.
+        logRuntimeOnce(context)
+        Log.i(
+            TAG,
+            "Loading Smart cleanup: gpuLayers=$gpuLayers, context=$CONTEXT_SIZE, " +
+                "file=${model.length() / (1024 * 1024)} MB",
+        )
         val built = runBlocking {
             Llama.loadModel(
                 modelPath = model.path,
                 config = LlamaConfig(
                     contextSize = CONTEXT_SIZE,
                     threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8),
-                    gpuLayers = 0,
+                    gpuLayers = gpuLayers,
                     temperature = 0f,
                     topP = 1f,
                     topK = 1,
