@@ -27,15 +27,29 @@ MAIN_REFS = frozenset({"", "gots", chats.MAIN})
 
 
 def session_for(ref: str, path: Path) -> Optional[str]:
-    """The session the ref addresses, read out of this store's chat records."""
+    """The session the ref addresses, read out of this store's chat records.
+
+    A ref is a chat's own id, or a Hermes session id for a chat (what a bot running inside one can
+    read from its own context); anything else this store can't name lands in Main.
+    """
     named = (ref or "").strip()
     if named and named not in MAIN_REFS:
-        found = chats.one(path, named)
-        session = _session_of(found)
+        session = _session_of(chats.one(path, named))
         if session:
             return session
+        if _is_chat(home_of(path), named):
+            return named
         logger.warning("gots: no chat of this bot holds '%s', so its answer lands in Main", named)
     return main_session(path)
+
+
+def _is_chat(home: Path, session_id: str) -> bool:
+    """Whether that id is a session one of this app's chats runs in."""
+    try:
+        return bool(sessions.is_chat(home, session_id))
+    except Exception:
+        logger.debug("gots: couldn't ask whether %s is a chat's session", session_id, exc_info=True)
+        return False
 
 
 def main_session(path: Path) -> Optional[str]:

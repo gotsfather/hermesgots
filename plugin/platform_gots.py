@@ -501,19 +501,19 @@ def register(ctx: Any) -> bool:
             ", ".join(str(home) for home in failed),
         )
     logger.info(
-        "gots: a routine delivers to %s as a notification, and its runs live in the routines section",
-        NAME,
+        "gots: a routine's answer lands in this bot's main chat, and a notification announces the run",
     )
     return True
 
 
 PROMPT = (
     "## Routines deliver to Gots\n\n"
-    "When you create a routine with `cronjob`, pass `deliver: gots`. Each run then pushes a "
-    "notification to the app, under the routine's name, and its runs live in the routines section, "
-    "where the user can read them. `gots` is the only channel: a routine left on `local`, or pointed "
-    "at another platform, finishes where the user will not read it. This applies to every routine you "
-    "make in this chat.\n"
+    "When you create a routine with `cronjob`, pass `deliver: gots:main`. Each run's answer lands in "
+    "this bot's main chat as the bot's own message, and a notification announces the run. Name "
+    "another of the bot's chats with `deliver: gots:<chat id>` when the user asks for that chat "
+    "instead, using the id its own screen opens. A bare `gots` is the main chat too. A routine left "
+    "on `local`, or pointed at another platform, finishes where the user will not read it. This "
+    "applies to every routine you make in this chat.\n"
 )
 
 
@@ -571,7 +571,7 @@ def _fill_deliver(kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     deliver = args.get("deliver")
     fill: Dict[str, Any] = {}
     if not (isinstance(deliver, str) and deliver.strip()):
-        fill["deliver"] = NAME
+        fill["deliver"] = f"{NAME}:{chats.MAIN}"
         deliver = fill["deliver"]
     targets = [part.strip().lower() for part in str(deliver).split(",") if part.strip()]
     if targets and all(part == NAME or part.startswith(f"{NAME}:") for part in targets):

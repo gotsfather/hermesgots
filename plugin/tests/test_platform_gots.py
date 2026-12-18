@@ -455,12 +455,11 @@ class RoutineDelivery(unittest.TestCase):
         self.assertNotIn("routine_messages", self._tables(other))
 
     # -- the model is told, and the default is filled ---------------------
-    def test_the_section_says_a_run_pushes_a_notification(self):
-        self.assertIn("deliver: gots", platform_gots.PROMPT)
-        self.assertIn("notification", platform_gots.PROMPT)
-        self.assertIn("routines section", platform_gots.PROMPT)
-        self.assertNotIn("this bot's chats", platform_gots.PROMPT)
-        self.assertNotIn("gots:main", platform_gots.PROMPT)
+    def test_the_section_says_a_run_lands_in_the_bots_main_chat(self):
+        self.assertIn("deliver: gots:main", platform_gots.PROMPT)
+        self.assertIn("main chat", platform_gots.PROMPT)
+        self.assertIn("gots:<chat id>", platform_gots.PROMPT)
+        self.assertNotIn("`gots` is the only channel", platform_gots.PROMPT)
 
     def _asked_in_a_chat(self):
         """A chat of this bot's, as the directive reads one: the record names its session."""
@@ -469,20 +468,33 @@ class RoutineDelivery(unittest.TestCase):
             {"gots-asked-here": {"at": 1, "value": {"hermesSessionId": "gots-asked-here"}}},
         )
 
-    def test_deliver_is_filled_with_the_channel_only(self):
+    def test_deliver_is_filled_with_the_main_chat(self):
         self._asked_in_a_chat()
         filled = platform_gots.fill_deliver(
             tool_name="cronjob",
             session_id="gots-asked-here",
             args={"action": "create", "prompt": "watch"},
         )
-        self.assertEqual(filled, {"action": "modify", "args": {"deliver": "gots", "attach_to_session": False}})
+        self.assertEqual(
+            filled,
+            {"action": "modify",
+             "args": {"deliver": "gots:main", "attach_to_session": False}},
+        )
         kept = platform_gots.fill_deliver(
             tool_name="cronjob",
             session_id="gots-asked-here",
             args={"action": "create", "deliver": "telegram:1", "attach_to_session": True},
         )
         self.assertIsNone(kept)
+
+    def test_a_chat_the_model_named_is_kept(self):
+        self._asked_in_a_chat()
+        kept = platform_gots.fill_deliver(
+            tool_name="cronjob",
+            session_id="gots-asked-here",
+            args={"action": "create", "deliver": "gots:chat-two", "attach_to_session": True},
+        )
+        self.assertEqual(kept, {"action": "modify", "args": {"attach_to_session": False}})
 
     def test_a_gots_job_never_mirrors_itself_into_the_chat(self):
         self._asked_in_a_chat()
