@@ -17,6 +17,7 @@ import {
   HandoffCard,
   MyBubble,
   RoutineMessage,
+  ScrollToEnd,
   StatusLine,
   ThreadCard,
   WaitLine,
@@ -53,11 +54,13 @@ export function ChatLog({
   botName = "Hermes",
   bot = BOTS[0],
   earlier,
+  away,
 }: {
   items: ChatItem[]
   botName?: string
   bot?: Bot
   earlier?: boolean
+  away?: boolean
 }) {
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
@@ -122,6 +125,7 @@ export function ChatLog({
             return <AskedCard key={i} bot={bot} model={x.model} />
         }
       })}
+      {away && <ScrollToEnd onClick={noop} />}
     </div>
   )
 }
@@ -286,7 +290,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <>
           {calls.wrap(
             <VoiceProvider host={STORY_VOICE}>
-              <ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />
+              <ChatLog
+                items={items}
+                botName={name}
+                bot={bot}
+                earlier={seed.earlier}
+                away={seed.away}
+              />
             </VoiceProvider>,
           )}
           {busy && seed.word && (
