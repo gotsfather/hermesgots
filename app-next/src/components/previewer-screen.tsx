@@ -1,7 +1,7 @@
 /**
  * The Previewer, as the Panel board draws it: a chat with Hermes, and a file opened from it. On a
  * phone the file rises as a sheet that leaves the chat's top in view; from 1024 px it is a panel at
- * the right edge with the chat beside it. A picture has its details and the files around it, a note
+ * the right edge with the chat beside it. A picture shows the files around it in a strip, a note
  * reads as a reply does, and where the host can save it, Write edits its markdown.
  */
 import { useState } from "react"
@@ -9,11 +9,11 @@ import { useState } from "react"
 import { BOTS } from "./bots"
 import { BotText, DayLine, MyBubble } from "./chat-parts"
 import { Presence } from "./presence"
-import { Previewer, type NoteTab, type PictureTab, type PreviewFile } from "./previewer"
+import { Previewer, type NoteTab, type PreviewFile } from "./previewer"
 import { useDevice } from "./responsive"
 
 export type PreviewerStart =
-  "image" | "details" | "note" | "write" | "soul" | "discard" | "page" | "file" | "failed"
+  "image" | "note" | "write" | "soul" | "discard" | "page" | "file" | "failed"
 
 const HERMES = BOTS[0]
 
@@ -110,10 +110,9 @@ const SOUL_FILE: PreviewFile = { key: "soul", name: "Soul", from: "Hermes", text
 /** The file each moment opens on, and how it opens. */
 const OPENS: Record<
   PreviewerStart,
-  { files: PreviewFile[]; index: number; tab?: PictureTab; note?: NoteTab; draft?: string }
+  { files: PreviewFile[]; index: number; note?: NoteTab; draft?: string }
 > = {
   image: { files: CHAT, index: 0 },
-  details: { files: CHAT, index: 0, tab: "details" },
   note: { files: CHAT, index: 1 },
   write: {
     files: CHAT,
@@ -193,21 +192,12 @@ export function PreviewerScreen({ start = "image" }: { start?: PreviewerStart })
             index={index}
             onIndex={setIndex}
             onClose={() => setOpen(false)}
-            now={NOW}
             others="Same chat"
-            onAsk={
-              opens.files === CHAT
-                ? () => {
-                    setOpen(false)
-                    return true
-                  }
-                : undefined
-            }
+            onQuote={opens.files === CHAT ? () => setOpen(false) : undefined}
             onSave={saves ? async () => undefined : undefined}
             onRemove={start === "soul" ? async () => undefined : undefined}
             onRetry={start === "failed" ? () => undefined : undefined}
             start={{
-              tab: opens.tab,
               note: opens.note,
               draft: opens.draft,
               leaving: start === "discard",

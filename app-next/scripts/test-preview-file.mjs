@@ -33,11 +33,25 @@ test("only a note and a page need their words read", () => {
   assert.ok(!readsText("file"))
 })
 
-test("the line under a name says its size and who it came from, where each is known", () => {
-  assert.equal(previewSub({ size: 1_887_437, from: "Hermes" }), "1.8 MB · Hermes")
-  assert.equal(previewSub({ from: "You" }), "You")
+test("the line under a name says where, its shape and its size", () => {
+  assert.equal(
+    previewSub({ where: "site/assets", width: 2048, height: 1365, size: 1_887_437, from: "Hermes" }),
+    "site/assets - 2048 × 1365 - 1.8 MB",
+  )
+  assert.equal(previewSub({ where: "notes", size: 412 }), "notes - 412 B")
+  assert.equal(previewSub({ width: 300, height: 200 }), "300 × 200")
   assert.equal(previewSub({ size: 512 }), "512 B")
   assert.equal(previewSub({}), "")
+  assert.equal(
+    previewSub({ where: "library-tab", size: 900 }, "512 × 288"),
+    "library-tab - 512 × 288 - 900 B",
+    "a shape measured from the picture fills in where the place knew none",
+  )
+  assert.equal(
+    previewSub({ where: "notes", size: 412, line: "Edited today" }),
+    "Edited today",
+    "a place's own line still wins",
+  )
 })
 
 test("an edit counts the lines it changed", () => {

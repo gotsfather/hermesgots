@@ -1,6 +1,6 @@
 /**
- * A picture in the Previewer fills the room above its details, in a wider panel, and zooms with the
- * wheel, a pinch or a double click, never leaving its box. The next picture opens whole again.
+ * A picture in the Previewer fills the room above its strip, in a wider panel, and zooms with Ctrl
+ * and scroll, a pinch or a double click, never leaving its box. The next picture opens whole again.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -21,6 +21,8 @@ const files: PreviewFile[] = [
     type: "image/png",
     width: 300,
     height: 200,
+    size: 1_887_437,
+    where: "site/assets",
     src: PICTURE,
   },
   {
@@ -29,6 +31,8 @@ const files: PreviewFile[] = [
     type: "image/png",
     width: 300,
     height: 200,
+    size: 2_048,
+    where: "site/assets",
     src: PICTURE,
   },
 ]
@@ -102,8 +106,8 @@ async function doubleClick(box: HTMLElement, clientX: number, clientY: number) {
   })
 }
 
-function TwoPictures() {
-  const [index, setIndex] = useState(0)
+function TwoPictures({ from = 0 }: { from?: number }) {
+  const [index, setIndex] = useState(from)
   return <Previewer files={files} index={index} onIndex={setIndex} onClose={() => {}} />
 }
 
@@ -126,7 +130,7 @@ test("a picture gets the wider panel; a note keeps the panel's own width", async
   )
 })
 
-test("the wheel zooms at the pointer, and at whole lets the details scroll", async () => {
+test("Ctrl and scroll zooms at the pointer, and a plain scroll is left to the panel", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
@@ -134,22 +138,30 @@ test("the wheel zooms at the pointer, and at whole lets the details scroll", asy
     async () => {
       const { box, img } = boxOf("harbor-sunset.png")
 
-      const out = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
-      assert.equal(out.defaultPrevented, false, "a wheel down at whole scrolls the details")
+      const down = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
+      assert.equal(down.defaultPrevented, false, "a plain scroll is not held")
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll down leaves it whole")
+
+      const up = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
+      assert.equal(up.defaultPrevented, false, "a plain scroll up is not held either")
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll never zooms")
+
+      const out = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.equal(out.defaultPrevented, true, "Ctrl + wheel is held from page zoom")
       assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 })
 
-      const pinched = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
-      assert.equal(pinched.defaultPrevented, true, "a trackpad pinch is held from page zoom")
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 })
-
-      const into = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
-      assert.equal(into.defaultPrevented, true, "a wheel up over the whole picture zooms in")
+      const into = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.equal(into.defaultPrevented, true)
       const zoomed = drawn(img)
-      about(zoomed.scale, Math.exp(0.15))
-      about(zoomed.x, 100 - 100 * Math.exp(0.15))
+      about(zoomed.scale, Math.exp(1))
+      about(zoomed.x, 100 - 100 * Math.exp(1))
 
-      await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a wheel down zooms back to whole")
+      const whileZoomed = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
+      assert.equal(whileZoomed.defaultPrevented, false)
+      assert.equal(drawn(img).scale, zoomed.scale, "a plain scroll does not zoom a zoomed picture")
+
+      await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "Ctrl + scroll back out returns to whole")
     },
   )
 })
@@ -219,34 +231,147 @@ test("the next picture opens whole", async () => {
   )
 })
 
-test("a picture opens on Same chat, with Details one tab away", async () => {
+test("a picture shows a simple tile gallery, with no tabs, no heading and a where - shape - size line", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <TwoPictures />
     </DeviceProvider>,
     async () => {
-      const tabs = document.querySelectorAll('[role="tab"]')
-      assert.equal(tabs.length, 2)
-      assert.match(tabs[0]?.textContent ?? "", /^Same chat \(2\)$/, "Same chat is the first tab")
-      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Same chat opens selected")
-      assert.equal(tabs[1]?.textContent, "Details", "Details is the second tab")
-      assert.ok(find('[aria-label="map.png"]'), "the chat's other picture is in the grid")
-      assert.equal(find('[role="dialog"] dl'), null, "the details rows wait one tab away")
-
-      await click(tabs[1]!)
-      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+      assert.equal(find('[role="tab"]'), null, "no tabs on a picture")
+      assert.equal(find('[role="dialog"] dl'), null, "no details rows")
+      const head = find('[role="dialog"] header')?.textContent ?? ""
+      assert.ok(
+        head.includes("site/assets - 300 × 200 - 1.8 MB"),
+        `the line under the name reads where - shape - size, got “${head}”`,
+      )
+      assert.equal(
+        (find('[role="dialog"]')?.textContent ?? "").includes("Same chat"),
+        false,
+        "no Same chat heading above the gallery",
+      )
+      const list = find('[role="dialog"] ul') as HTMLUListElement
+      assert.ok(list, "the Same chat gallery is drawn")
+      assert.equal(list.getAttribute("aria-label"), "Same chat")
+      assert.match(list.className, /snap-x snap-mandatory/)
+      const items = list.querySelectorAll("li")
+      assert.equal(items.length, 2)
+      for (const item of items) assert.match(item.className, /shrink-0 snap-start snap-always/)
+      for (const tile of list.querySelectorAll("button"))
+        assert.match(tile.className, /\bsize-28\b/, "every tile is a fixed size")
+      assert.ok(list.querySelector('button[aria-label="map.png"]'), "the chat's other picture is listed")
+      assert.equal(
+        list.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
+        "harbor-sunset.png",
+      )
+      await click(list.querySelector('button[aria-label="map.png"]'))
+      assert.ok(find('[role="dialog"] img[alt="map.png"]'), "tapping one opens it here")
     },
   )
 })
 
-test("a picture alone still shows its details", async () => {
+test("the same chat gallery opens on the open picture and follows the arrows", async () => {
+  const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
+    configurable: true,
+    get() {
+      const parent = this.parentElement
+      return parent?.tagName === "UL" ? [...parent.children].indexOf(this) * 120 : 0
+    },
+  })
+  try {
+    await mount(
+      <DeviceProvider device="desktop">
+        <TwoPictures from={1} />
+      </DeviceProvider>,
+      async () => {
+        const list = find('[role="dialog"] ul') as HTMLUListElement
+        assert.equal(list.scrollLeft, 120, "the gallery starts scrolled to the opened picture")
+        await click(find('[role="dialog"] button[aria-label="Previous file"]'))
+        assert.equal(list.scrollLeft, 0, "stepping to the previous file scrolls the gallery with it")
+      },
+    )
+  } finally {
+    if (was) Object.defineProperty(HTMLElement.prototype, "offsetLeft", was)
+    else delete (HTMLElement.prototype as { offsetLeft?: number }).offsetLeft
+  }
+})
+
+test("a picture alone still shows its tile gallery and where - shape - size line", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
       assert.equal(find('[role="tab"]'), null, "no tab for one file")
-      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+      const list = find('[role="dialog"] ul') as HTMLUListElement
+      assert.ok(list, "the gallery is drawn for one file too")
+      const tiles = list.querySelectorAll("button")
+      assert.equal(tiles.length, 1)
+      assert.match(tiles[0]?.className ?? "", /\bsize-28\b/, "a single tile stays the fixed size")
+      assert.equal(tiles[0]?.getAttribute("aria-label"), "harbor-sunset.png")
+      const head = find('[role="dialog"] header')?.textContent ?? ""
+      assert.ok(head.includes("site/assets - 300 × 200 - 1.8 MB"), `got “${head}”`)
+    },
+  )
+})
+
+test("a phone sheet has no Close cross and is dismissed by its scrim", async () => {
+  let closed = 0
+  await mount(
+    <DeviceProvider device="phone">
+      <Previewer
+        files={[files[0]!]}
+        index={0}
+        onIndex={() => {}}
+        onClose={() => {
+          closed += 1
+        }}
+        onQuote={() => {}}
+      />
+    </DeviceProvider>,
+    async () => {
+      assert.ok(find('button[aria-label="Quote in chat"]'), "the quote button takes the room")
+      assert.equal(find('button[aria-label="Close"]'), null, "no cross on the sheet")
+      await click(find(".m-scrim"))
+      assert.equal(closed, 1, "the scrim still dismisses the sheet")
+    },
+  )
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      assert.ok(find('button[aria-label="Close"]'), "the wide panel keeps its Close")
+    },
+  )
+})
+
+test("the quote button is in the header only when the screen can take a quoted file", async () => {
+  let quoted = 0
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer
+        files={[files[0]!]}
+        index={0}
+        onIndex={() => {}}
+        onClose={() => {}}
+        onQuote={() => {
+          quoted += 1
+        }}
+      />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('[role="dialog"] textarea'), null, "no bottom composer")
+      await click(find('[role="dialog"] button[aria-label="Quote in chat"]'))
+      assert.equal(quoted, 1)
+    },
+  )
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('button[aria-label="Quote in chat"]'), null)
     },
   )
 })
