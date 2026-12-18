@@ -114,14 +114,19 @@ export function ChatLog({
 
   // Follows new content while you're at the bottom; scrolled up, it leaves you where you are. The
   // log's own height is what it follows — words, a step, a folded command all grow it — rather than
-  // one row's text, so nothing arriving at the end slips by. An empty chat draws no log, so both
-  // the listener and the watcher go on once the first row is there.
+  // one row's text, so nothing arriving at the end slips by. The scroller's padding is part of its
+  // scrollHeight, so following its own end clears the floating box; watching the scroller too picks
+  // up a footer that changed in the same frame as the log, after React commits its new padding. An
+  // empty chat draws no log, so both the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
   /** How far the view's top sits from the log's end, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
   const drawn = rows.length > 0
+  const follow = (scroller: HTMLElement) => {
+    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
+  }
   useLayoutEffect(() => {
-    const scroller = end.current?.closest("main")
+    const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
       pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
@@ -132,16 +137,33 @@ export function ChatLog({
   }, [drawn])
   useLayoutEffect(() => {
     const box = log.current
-    if (!drawn || !box) return
-    const follow = () => {
-      if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
-    }
-    follow()
+    const scroller = end.current?.closest<HTMLElement>("main")
+    if (!drawn || !box || !scroller) return
+    if (pinned.current) follow(scroller)
     if (typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(follow)
+    const watch = new ResizeObserver(() => {
+      if (pinned.current) follow(scroller)
+    })
     watch.observe(box)
+    watch.observe(scroller)
     return () => watch.disconnect()
   }, [drawn])
+
+  // Sending a message brings the log to it, even from part-way up: your own message at the end is
+  // worth leaving the older rows you were reading for.
+  const lastId = rows.at(-1)?.id
+  const lastSeen = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    const before = lastSeen.current
+    lastSeen.current = lastId
+    if (before === undefined || before === lastId || !rows.some((row) => row.id === before)) return
+    const last = rows.at(-1)
+    if (last?.k !== "me" && last?.k !== "unsent" && last?.k !== "queued") return
+    const scroller = end.current?.closest<HTMLElement>("main")
+    if (!scroller) return
+    pinned.current = true
+    follow(scroller)
+  }, [lastId, rows])
 
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
