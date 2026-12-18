@@ -91,7 +91,8 @@ export function Setup() {
   const go = (next: Step) => setStep(next)
   const next = () => {
     const at = flow.indexOf(step)
-    const after = flow[at + 1]
+    // A step the flow no longer walks (a synced face landed while "meet" was open) ends setup.
+    const after = at < 0 ? undefined : flow[at + 1]
     if (!after) void finish()
     else go(after)
   }
