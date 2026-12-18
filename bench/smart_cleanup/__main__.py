@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
-from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PROMPT
+from . import DEFAULT_MODEL, EVAL, FIXTURES, MODEL_NAME, MODEL_URL, PASS_CASES, PROMPT
 from .pipeline import Prepared, prepare, settle
 
 BULLET = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
@@ -136,6 +136,25 @@ def read_fixtures(path: Path = FIXTURES) -> List[Dict[str, Any]]:
     return fixtures
 
 
+def read_pass_cases(path: Path = PASS_CASES) -> List[Dict[str, str]]:
+    """The shapes the pass writes, as `SmartPassTest` reads them too: one `said`, one tab, one tidied.
+
+    A line break inside either field is written `\\n`, so one case stays one line of the file.
+    """
+    cases: List[Dict[str, str]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 2:
+            raise ValueError(f"{path}: {line!r} is not a said and a tidied field")
+        said, tidied = (field.replace("\\n", "\n") for field in fields)
+        cases.append({"said": said, "tidied": tidied})
+    if not cases:
+        raise ValueError(f"{path} holds no cases")
+    return cases
+
+
 def lines_of(text: str) -> List[str]:
     normal = text.replace("\r\n", "\n").replace("\r", "\n")
     return [line.strip() for line in normal.split("\n") if line.strip()]
@@ -235,20 +254,18 @@ def self_check(prompt_path: Path, fixtures: List[Dict[str, Any]]) -> List[str]:
             problems.append("the phone prompt does not end at the assistant turn")
     except (OSError, ValueError) as error:
         problems.append(str(error))
-    # The pass's own shapes, with no model near them: the same cases `SmartPassTest` carries.
-    shapes = [
-        (
-            "Grocery list. Apples, mangoes, bananas. Milk. Oh no. Uh Greens.",
-            "Grocery list:\n- Apples\n- Mangoes\n- Bananas\n- Greens",
-        ),
-        ("Number one. Do this. Number Two. Do that.", "1. Do this\n2. Do that."),
-        ("Milk, eggs, bread.", "Milk, eggs, bread."),
-    ]
-    for said, wanted in shapes:
-        shaped = prepare(said)
-        landed = settle(said, shaped, shaped.text)
-        if landed != wanted:
-            problems.append(f"the pass reads {said!r} as {landed!r}, not {wanted!r}")
+    # The pass's own shapes, with no model near them: `pass_cases.txt`, the same file `SmartPassTest`
+    # reads, so one rule set is checked on the phone's tier and here rather than stated twice.
+    try:
+        for case in read_pass_cases():
+            shaped = prepare(case["said"])
+            landed = settle(case["said"], shaped, shaped.text)
+            if landed != case["tidied"]:
+                problems.append(
+                    f"the pass reads {case['said']!r} as {landed!r}, not {case['tidied']!r}"
+                )
+    except (OSError, ValueError) as error:
+        problems.append(str(error))
     sample_pass = {"lines": ["- milk", "- eggs"], "not_contains": ["bullet point"]}
     if check_reply("- milk\n- eggs", sample_pass):
         problems.append("a passing reply failed its checks")

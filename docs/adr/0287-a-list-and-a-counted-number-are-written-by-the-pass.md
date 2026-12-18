@@ -44,6 +44,13 @@ ordinary speech stays a sentence, because bulleting every one of them turned pro
 
 `bench/smart_cleanup` runs the same pass, so a prompt or pass change is measured where it lands:
 `python3 -m bench.smart_cleanup` is 11 of 11 fixtures and `--eval` is 16 of 16, and `--no-pass` shows
-the same fixtures failing where the model alone answers. The Kotlin pass and the Python mirror are two
-implementations of one rule set, so a change to either carries the same cases in
-`SmartPassTest.kt` and `fixtures.json`, and the bench is what a change is judged on.
+the same fixtures failing where the model alone answers.
+
+The pass has one call site: `LocalSmartEngine.clean` runs `prepare`, the model call and `settle`, and
+it is the only caller of `Llama.complete` in the app, so the composer's local takes and the Bubble's
+are tidied by the same code and neither surface can carry its own copy of the rules.
+
+The Kotlin pass and the Python mirror are two implementations of one rule set. The cases they must
+agree on live once, in `bench/smart_cleanup/pass_cases.txt`, which `SmartPassTest` and
+`python3 -m bench.smart_cleanup --self-check` both read: a rule that lands in one and not the other
+fails on both tiers from one edited file.

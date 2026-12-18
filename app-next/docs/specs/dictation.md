@@ -92,7 +92,7 @@ unlike its line here fails the tests.
   Normal types Fluid Speech Pro's words as heard. Smart sends the finished words into the cleanup
   model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the model card's
   `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off. A deterministic pass,
-  `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0286): a list the speaker
+  `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0287): a list the speaker
   names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
   said between two items replaces the one before it, and a counted run said as words lands as digits.
   A bare comma list in ordinary speech stays a sentence. The same Smart step runs on the composer's

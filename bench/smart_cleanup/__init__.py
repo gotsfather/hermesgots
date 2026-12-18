@@ -14,6 +14,7 @@ PROMPT = (
     ROOT / "app-next" / "android" / "app" / "src" / "main" / "res" / "raw" / "smart_cleanup_prompt.txt"
 )
 FIXTURES = HERE / "fixtures.json"
+PASS_CASES = HERE / "pass_cases.txt"
 EVAL = HERE / "eval.json"
 MODEL_NAME = "coot-scribe-0.8b-Q4_K_M.gguf"
 MODEL_URL = "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/" + MODEL_NAME
