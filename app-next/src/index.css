@@ -947,7 +947,9 @@
   animation: m-fade-out var(--dur-medium1) var(--ease-emphasized-accelerate) both;
 }
 :root[data-page="morph"]::view-transition-new(hub-morph) {
-  animation: m-fade-in var(--dur-long2) var(--ease-emphasized-decelerate) both;
+  /* The shared box carries the motion; a second opacity ramp made the header read as a fade
+   * instead of a container growing into its place on the page. */
+  animation: none;
 }
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */
