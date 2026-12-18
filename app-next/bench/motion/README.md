@@ -13,8 +13,9 @@ pnpm bench:motion
 ```
 
 The command builds `bench/motion.html`, serves it, drives Chromium over the DevTools protocol, warms
-the page, then records the Threads and sidebar Today/All switches in both directions. It reads
-`bench/motion/baseline.json` and fails on a structural regression or a large pacing/heap regression.
+the page, then records the Threads and sidebar Today/All switches and the Hermes ↔ Scout bot switch
+from Roster. It reads `bench/motion/baseline.json` and fails on a structural regression or a large
+pacing/heap regression. The bot switch is driven through the real Roster, not by changing the URL.
 
 A first run, or one after an intentional change:
 
@@ -39,8 +40,8 @@ For each scenario, over both directions:
 | `panesMax`, `panesAfter` | the two-pane slide is 2 at its peak and exactly 1 at rest |
 
 The fixture is `bench/motion.ts`: sixty deterministic threads, fourteen of them today, enough for All
-to overflow both the Threads page and the sidebar. It stubs the host reads, so no network is in the
-measurement.
+to overflow both the Threads page and the sidebar, plus two bots for the Roster switch. It stubs the
+host reads, so no network is in the measurement.
 
 ## Reading a failure
 

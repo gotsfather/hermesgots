@@ -3,18 +3,30 @@ import { db, type Profile } from "@/lib/db"
 // The motion bench's fixture: enough threads that All overflows the page and the sidebar, and a
 // stable set every run so frame pacing, node counts and heap are compared like for like.
 const now = Date.UTC(2026, 11, 18, 12, 0, 0)
-const profile: Profile = {
-  id: "p1",
-  name: "Hermes",
-  baseUrl: "https://bench.invalid/v1",
-  apiKey: "bench",
-  model: "",
-  botId: "p1",
-  createdAt: 1,
-  updatedAt: 1,
-}
+const profiles: Profile[] = [
+  {
+    id: "p1",
+    name: "Hermes",
+    baseUrl: "https://bench.invalid/v1",
+    apiKey: "bench",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  },
+  {
+    id: "p2",
+    name: "Scout",
+    baseUrl: "https://bench-scout.invalid/v1",
+    apiKey: "bench",
+    model: "",
+    botId: "p2",
+    createdAt: 2,
+    updatedAt: 2,
+  },
+]
 await db.settings.put({ key: "setupDone", value: true })
-await db.profiles.bulkPut([profile])
+await db.profiles.bulkPut(profiles)
 await db.conversations.clear()
 const threads = Array.from({ length: 60 }, (_, i) => ({
   id: `bench-${i}`,

@@ -35,15 +35,26 @@ const option = (name) => {
 const scenarios = [
   {
     id: "threads-switch",
+    kind: "tabs",
     title: "Threads Today ↔ All",
     path: "/bot/p1/threads",
     list: "last",
   },
   {
     id: "sidebar-switch",
+    kind: "tabs",
     title: "Sidebar Today ↔ All",
     path: "/bot/p1/chat",
     list: "first",
+  },
+  {
+    id: "bot-switch",
+    kind: "bot",
+    title: "Bot switch Hermes ↔ Scout",
+    path: "/bot/p1/chat",
+    list: "first",
+    self: "p1",
+    other: "p2",
   },
 ]
 
@@ -219,16 +230,44 @@ async function heap(cdp) {
   return out.usedSize
 }
 
-async function measureSwitch(cdp, which, label) {
+async function startFrames(cdp, which) {
   await cdp.evaluate(`window.__motionFrames = []; window.__motionOn = true; window.__motionLast = performance.now(); window.__motionRaf = requestAnimationFrame(function tick(now) {
     const target = ${trackExpr(which)};
     window.__motionFrames.push({ t: now, dt: now - window.__motionLast, nodes: document.querySelectorAll('*').length, panes: target ? target.querySelectorAll('[data-thread-pane]').length : 0 });
     window.__motionLast = now;
     if (window.__motionOn) window.__motionRaf = requestAnimationFrame(tick);
   })`)
+}
+
+async function stopFrames(cdp) {
+  return cdp.evaluate(`(() => { window.__motionOn = false; cancelAnimationFrame(window.__motionRaf); return window.__motionFrames })()`)
+}
+
+async function measureSwitch(cdp, which, label) {
+  await startFrames(cdp, which)
   await cdp.evaluate(clickExpr(which, label))
   await sleep(700)
-  return cdp.evaluate(`(() => { window.__motionOn = false; cancelAnimationFrame(window.__motionRaf); return window.__motionFrames })()`)
+  return stopFrames(cdp)
+}
+
+async function openRoster(cdp) {
+  await cdp.evaluate(`document.querySelector('.m-side [aria-label$="Switch bots"]')?.click()`)
+  await until(cdp, `document.querySelector('[role="dialog"][aria-label="Switch bots"]')`, "Roster")
+  await sleep(120)
+}
+
+async function pickBot(cdp, id, wait = 700) {
+  await openRoster(cdp)
+  await cdp.evaluate(`document.querySelector('[data-bot-id="${id}"]')?.click()`)
+  await sleep(wait)
+}
+
+async function measureBot(cdp, which, id) {
+  await openRoster(cdp)
+  await startFrames(cdp, which)
+  await cdp.evaluate(`document.querySelector('[data-bot-id="${id}"]')?.click()`)
+  await sleep(700)
+  return stopFrames(cdp)
 }
 
 function frameStats(frames) {
@@ -252,33 +291,50 @@ async function runScenario(cdp, scenario) {
   await until(cdp, `document.querySelector('[data-thread-track]')`, "the switch's track")
   await sleep(600)
   // Warm the page: compile and first layout are not the animation.
-  await cdp.evaluate(clickExpr(scenario.list, "All threads"))
-  await sleep(500)
-  await cdp.evaluate(clickExpr(scenario.list, "Today"))
-  await sleep(500)
+  if (scenario.kind === "bot") {
+    await pickBot(cdp, scenario.other, 500)
+    await pickBot(cdp, scenario.self, 500)
+  } else {
+    await cdp.evaluate(clickExpr(scenario.list, "All threads"))
+    await sleep(500)
+    await cdp.evaluate(clickExpr(scenario.list, "Today"))
+    await sleep(500)
+  }
 
   const nodesBefore = await cdp.evaluate("document.querySelectorAll('*').length")
   const heapBefore = await heap(cdp)
-  const allFrames = [
-    ...(await measureSwitch(cdp, scenario.list, "All threads")),
-    ...(await measureSwitch(cdp, scenario.list, "Today")),
-  ]
+  const allFrames =
+    scenario.kind === "bot"
+      ? [
+          ...(await measureBot(cdp, scenario.list, scenario.other)),
+          ...(await measureBot(cdp, scenario.list, scenario.self)),
+        ]
+      : [
+          ...(await measureSwitch(cdp, scenario.list, "All threads")),
+          ...(await measureSwitch(cdp, scenario.list, "Today")),
+        ]
   const frames = frameStats(allFrames)
   const after = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfter = after.nodes
 
   // Repeated switches catch a pane or listener left mounted after the first one.
-  for (let i = 0; i < CYCLES; i += 1) {
-    await cdp.evaluate(clickExpr(scenario.list, i % 2 === 0 ? "All threads" : "Today"))
+  if (scenario.kind === "bot") {
+    for (let i = 0; i < CYCLES; i += 1)
+      await pickBot(cdp, i % 2 === 0 ? scenario.other : scenario.self, 450)
+  } else {
+    for (let i = 0; i < CYCLES; i += 1) {
+      await cdp.evaluate(clickExpr(scenario.list, i % 2 === 0 ? "All threads" : "Today"))
+      await sleep(450)
+    }
+    await cdp.evaluate(clickExpr(scenario.list, "Today"))
     await sleep(450)
   }
-  await cdp.evaluate(clickExpr(scenario.list, "Today"))
-  await sleep(450)
   const cyclic = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfterCycles = cyclic.nodes
   const heapAfterCycles = await heap(cdp)
 
   return {
+    kind: scenario.kind,
     p95: frames.p95,
     max: frames.max,
     dropped: frames.dropped,
@@ -305,7 +361,8 @@ function check(baseline, results) {
       failures.push(`${id}: no baseline entry`)
       continue
     }
-    if (run.panesMax < 2) failures.push(`${id}: measured ${run.panesMax} pane(s) during the slide, expected 2`)
+    if (run.kind === "tabs" && run.panesMax < 2)
+      failures.push(`${id}: measured ${run.panesMax} pane(s) during the slide, expected 2`)
     if (run.panesAfter !== 1 || run.trackAfter !== 1)
       failures.push(`${id}: expected one resting pane and one track, got ${run.panesAfter}/${run.trackAfter}`)
     if (run.cycleGrowth > base.cycleGrowth + 8)
