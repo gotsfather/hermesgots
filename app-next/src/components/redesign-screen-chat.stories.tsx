@@ -186,6 +186,16 @@ export const CopyAloud: Story = {
   ),
 }
 
+export const Diagram: Story = {
+  name: "A diagram",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="diagram" />
+    </Screen>
+  ),
+}
+
 export const Compacted: Story = {
   name: "Compacted chat",
   tags: ["works-today"],
