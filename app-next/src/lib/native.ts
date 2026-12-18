@@ -2,11 +2,12 @@ import { App } from "@capacitor/app"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import { readLocal, writeLocal } from "@/lib/local"
+import { closeTopOverlay } from "@/lib/overlay-back"
 import { isNative } from "@/lib/platform"
+import { tell } from "@/lib/tell"
 
 /**
- * The Android app's ties to the device that sign-in needs: which site it talks to and the `gots://` links that hand a sign-in back. The back button and the tray's
- * links join it in later milestones.
+ * The Android app's ties to the device: sign-in returns, `gots://` links, and the back button.
  */
 
 const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
@@ -106,4 +107,93 @@ export function onAppLink(take: AppLink) {
       if (started?.url?.startsWith("gots://") && !handLink(started.url)) launchAddress = started.url
     })
     .catch((error: unknown) => console.debug("[gots] launch address unread", error))
+}
+
+/** Whether the browser history has an entry behind the screen on top. */
+function historyDepth(): number {
+  return (window.history.state as { idx?: number } | null)?.idx ?? 0
+}
+
+/**
+ * Closes a dialog Base UI owns when it did not go through `useOverlayOpen` yet (an overlay outside
+ * the shared stack): Escape is the dismissal every Base UI dialog already answers.
+ */
+function closeTopDialogByEscape(): boolean {
+  const open = document.querySelectorAll<HTMLElement>(
+    '[role="dialog"][data-open], [role="alertdialog"][data-open]',
+  )
+  const top = open[open.length - 1]
+  if (!top) return false
+  top.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  return true
+}
+
+/** What one back press came to: an overlay closed, history stepped, the exit armed, or the app left. */
+export type BackPress = "popup" | "history" | "armed" | "leave"
+
+/** Closes one overlay if any is open; otherwise steps the history back or leaves the press to the exit. */
+export function pressBack(): Exclude<BackPress, "armed" | "leave"> | "app" {
+  if (closeTopOverlay()) return "popup"
+  if (closeTopDialogByEscape()) return "popup"
+  if (historyDepth() > 0) {
+    window.history.back()
+    return "history"
+  }
+  return "app"
+}
+
+/** How long the exit toast waits for its second press: the app's own two-second promise. */
+const EXIT_WINDOW = 2000
+
+let armed: { href: string; idx: number; at: number } | undefined
+
+async function minimizeAndroidApp() {
+  if (!isNative()) return
+  try {
+    await App.minimizeApp()
+  } catch (error: unknown) {
+    console.debug("[gots] minimize refused", error)
+  }
+}
+
+function leavingOnSecondBack(): boolean {
+  if (
+    !armed ||
+    armed.href !== location.href ||
+    armed.idx !== historyDepth() ||
+    Date.now() - armed.at >= EXIT_WINDOW
+  )
+    return false
+  armed = undefined
+  void minimizeAndroidApp()
+  return true
+}
+
+function armExit() {
+  armed = { href: location.href, idx: historyDepth(), at: Date.now() }
+  tell("Press back again to exit")
+}
+
+/**
+ * The press Android's back button answers: the frontmost overlay closes first, otherwise history
+ * steps back; at the app's first entry the press arms the exit and the next press minimizes it.
+ */
+export function answerBackPress(): BackPress {
+  if (leavingOnSecondBack()) return "leave"
+  const before = armed
+  const taken = pressBack()
+  if (taken !== "app") {
+    if (armed === before) armed = undefined
+    return taken
+  }
+  armExit()
+  return "armed"
+}
+
+/** Wires the page to Android's back button, so the app's own order answers every press. */
+export function handleBackButton() {
+  if (!isNative()) return
+  void App.addListener("backButton", () => {
+    answerBackPress()
+  })
 }

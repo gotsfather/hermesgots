@@ -8,6 +8,7 @@ import { act, useRef, useState } from "react"
 
 import { PlusSheet } from "@/components/sheets"
 import { DeviceProvider, type Device } from "@/components/responsive"
+import { answerBackPress } from "@/lib/native"
 import type { ModeControl, SessionMode } from "@/lib/session-work"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -328,6 +329,31 @@ test("an open sheet takes a history entry so the browser's back closes it, not t
     await until(() => !dialog(), "browser back closes the sheet")
     assert.equal(marker(), undefined, "and steps off its own entry")
   })
+  window.history.replaceState(null, "")
+})
+
+test("Android back closes the open sheet, then steps history, then arms exit", async () => {
+  window.history.replaceState({ idx: 0 }, "")
+  await mount(<Board device="phone" />, async () => {
+    assert.ok(dialog(), "the sheet is open")
+    let answer = ""
+    await act(async () => {
+      answer = answerBackPress()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await settle()
+    assert.equal(answer, "popup", "the open sheet takes the press")
+    assert.equal(dialog(), null, "the sheet closes")
+    await until(
+      () => (window.history.state as { gotsOverlay?: string } | null)?.gotsOverlay === undefined,
+      "its history entry goes",
+    )
+  })
+  window.history.replaceState({ idx: 1, key: "test" }, "")
+  assert.equal(answerBackPress(), "history", "without an overlay the press steps history")
+  window.history.replaceState({ idx: 0 }, "")
+  assert.equal(answerBackPress(), "armed", "at the first entry the first press arms the exit")
+  assert.equal(answerBackPress(), "leave", "and the second press leaves")
   window.history.replaceState(null, "")
 })
 
