@@ -78,7 +78,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Ring: 450 ms, linear. Roster expands from the face in 200 ms; rows follow 24 ms apart.
 - The row under a sliding finger scales to 102% in 140 ms.
 - A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
-- After a switch the sidebar list and the screen slide laterally in unison, in the direction of the bot in the bot list (300 ms out, 400 ms in). Roster leaves at the tap rather than shrinking over the swap, and each snapshot paints its own surface so old and new content never show through each other. Reduced motion fades briefly. The face in the header already shows the new bot, so no note.
+- After a switch the sidebar list and the screen fade through like a top-level destination: the old content fades out in 150 ms, then the new content fades in in 150 ms, with no slide or direction. Roster leaves at the tap rather than shrinking over the swap. Reduced motion fades briefly. The face in the header already shows the new bot, so no note.
 - Reduced motion: a brief 100 ms fade in place of the ring sweep and expand; faces stay still.
 
 ### Edge cases

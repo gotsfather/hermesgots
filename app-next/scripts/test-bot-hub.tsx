@@ -433,7 +433,7 @@ test("tabs and the bot switch slide in unison", async () => {
         await settle()
         await openRoster(find('[aria-label^="Hermes,"]'))
         await click(find('[data-bot-id="tb"]'))
-        assert.equal(root.dataset.swap, "bot", "a bot switch slides the list and page laterally")
+        assert.equal(root.dataset.swap, "bot", "a bot switch fades the list and page through")
         absent('[role="dialog"][aria-label="Switch bots"]', "Roster leaves the tap to the switch")
         assert.ok(
           !(find("main")?.innerHTML ?? "").includes("animate-in"),
@@ -441,8 +441,8 @@ test("tabs and the bot switch slide in unison", async () => {
         )
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
-          "1",
-          "from the bot's position in the list",
+          "",
+          "a bot switch has no lateral direction",
         )
         await vt.endAll()
         assert.equal(root.dataset.swap, undefined, "the bot swap flag resets when it ends")
@@ -451,8 +451,8 @@ test("tabs and the bot switch slide in unison", async () => {
         await click(find('[data-bot-id="ta"]'))
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
-          "-1",
-          "back up the list slides the other way",
+          "",
+          "a switch back still has no lateral direction",
         )
         await vt.endAll()
       },
@@ -465,7 +465,7 @@ test("tabs and the bot switch slide in unison", async () => {
   }
 })
 
-test("bot direction and Alt+1 follow Roster's order, not created-at or name order", async () => {
+test("Roster's order lists bots and Alt+1 opens its first bot, not created-at or name order", async () => {
   await db.profiles.bulkPut([
     profile("a", "Ant", 1),
     profile("c", "Cat", 2),
@@ -497,8 +497,8 @@ test("bot direction and Alt+1 follow Roster's order, not created-at or name orde
         await click(find('[data-bot-id="d"]'))
         assert.equal(
           root.style.getPropertyValue("--swap-dir"),
-          "-1",
-          "the switch follows Roster's order rather than created-at or name order",
+          "",
+          "the switch has no direction, whichever row was picked",
         )
         await vt.endAll()
       },

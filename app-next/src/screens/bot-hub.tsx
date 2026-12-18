@@ -515,17 +515,13 @@ function BotHubFor({
       setRosterEpoch((n) => n + 1)
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
-      // The switch slides by Roster's visible order, which Alt+1 also uses.
-      const order = rosterOrder(bots, bot.id, recent)
-      const dir: 1 | -1 =
-        order.findIndex((b) => b.id === next.id) > order.findIndex((b) => b.id === bot.id) ? 1 : -1
       if (overChat.current.length) {
         const steps = overChat.current.length
         overChat.current = []
-        void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true }), dir))
-      } else swapBot(() => void navigate(to, { replace: true }), dir)
+        void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
+      } else swapBot(() => void navigate(to, { replace: true }))
     },
-    [bot.id, bots, navigate, recent],
+    [bot.id, bots, navigate],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */

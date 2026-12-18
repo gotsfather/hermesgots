@@ -122,14 +122,15 @@ let swappingBody: HTMLElement | null = null
 function swap(
   change: () => void | Promise<void>,
   kind: "bot" | "tabs",
-  dir: 1 | -1,
+  dir?: 1 | -1,
   body?: HTMLElement | null,
 ) {
   const root = document.documentElement
   const mine = ++swapping
   const t = transition(change, () => {
     root.dataset.swap = kind
-    root.style.setProperty("--swap-dir", String(dir))
+    if (dir) root.style.setProperty("--swap-dir", String(dir))
+    else root.style.removeProperty("--swap-dir")
     swappingBody?.classList.remove("m-tab")
     swappingBody = body ?? null
     swappingBody?.classList.add("m-tab")
@@ -137,6 +138,7 @@ function swap(
   void t?.finished.finally(() => {
     if (swapping !== mine) return
     delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
     swappingBody?.classList.remove("m-tab")
     swappingBody = null
   })
@@ -167,10 +169,9 @@ export function swapTabsAcross<T extends string>(
 }
 
 /**
- * Switches bots with the sidebar's list and the page sliding laterally in unison on
- * `--swap-dir` (`hub-side` and `hub-page` in `src/index.css`). Where the browser can't, the bot
- * just changes.
+ * Switches bots with the sidebar's list and the page fading through, out then in
+ * (`hub-side` and `hub-page` in `src/index.css`). Where the browser can't, the bot just changes.
  */
-export function swapBot(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
-  swap(change, "bot", dir)
+export function swapBot(change: () => void | Promise<void>) {
+  swap(change, "bot")
 }

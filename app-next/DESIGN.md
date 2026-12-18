@@ -687,14 +687,15 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 - **Top level:** a destination from the sidebar, rail, drawer, places row, Workshop, search, Settings
   or Profile fades through; it never slides, because a place is a sibling destination, not a child.
-  The old page fades out on an accelerate curve, then the new page fades in after it.
+  The old page fades out on an accelerate curve, then the new page fades in after it. The bot switch
+  fades its sidebar list and page through the same way, since bots are peers with no horizontal
+  order to slide along.
 - **Forward and backward:** a drill-down slides the new page 8px in from the side it sits on as the
   old one fades out, and Back slides the other way. Threads, projects, code sessions, canvases,
   research missions, meetings, routines, shelf items and settings sections use it. Chat to a thread
   and the Code board to a session stay this pattern rather than a container transform.
 - **Lateral:** peers at one level slide in unison with no fade, by their order: Threads pills,
-  Profile tabs, Previewer picture and note tabs and arrows, and the bot switch, both the sidebar
-  list and the page.
+  Profile tabs, Previewer picture and note tabs and arrows.
 - **Container transform:** a shallow card opens into its detail for Canvas, Shelf, Projects,
   Research, Meetings and Routines. The card grows into the detail header on `--dur-long2` with
   `--ease-emphasized-decelerate`, and leaves it on `--dur-medium1` with
@@ -720,7 +721,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `go()` in `src/screens/bot-hub.tsx` calls `changePage(..., "top")` (and the phone drawer still path changes without motion). `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item, Settings to a section | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
-| Bot switch, sidebar list and page | Lateral | Have | `swapBot` sets `data-swap="bot"` and `--swap-dir`. `:root[data-swap="bot"]` names `hub-side` and `hub-page`, paints each old/new snapshot with its surface (`--sidebar`, `--background`) and stills their groups; `m-lateral-out` (`--dur-medium2`, accelerate) and `m-lateral-in` (`--dur-medium4`, decelerate) slide in unison with no fade. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. The direction comes from `rosterOrder` in `src/components/roster-groups.ts`, the order Roster and Alt+1 use. |
+| Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
 | Threads pills and filters, including the sidebar's Today/All switch | Lateral | Have | `ViewSwitch` in `src/components/sidebar.tsx` and `pickPill` in `src/components/threads-screen.tsx` call `swapTabsAcross`, setting `data-swap="tabs"` and `--swap-dir`; `.m-tab` is named `hub-tab` and slides laterally with no fade (`--dur-medium2` out, `--dur-medium4` in). |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
 | Previewer picture tabs, note tabs and prev/next arrows | Lateral | Have | `Picture` and `NoteBody` in `src/components/previewer.tsx` call `swapTabsAcross`, and arrows call `swapTabs`; the named body slides laterally with no fade (`--dur-medium2` out, `--dur-medium4` in). |

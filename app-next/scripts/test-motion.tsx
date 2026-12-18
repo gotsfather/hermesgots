@@ -1,6 +1,6 @@
 /**
  * A bot switch keeps its flag while it runs: an earlier switch that ends after a newer one began
- * leaves the flag in place, so the switch that lands still slides.
+ * leaves the flag in place, so the switch that lands still fades.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -8,7 +8,7 @@ import test from "node:test"
 
 import { changePage, morphFace, swapBot } from "@/lib/motion"
 
-test("an earlier bot switch ending late leaves the newer switch its slide", async () => {
+test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
   doc.startViewTransition = (update: () => void) => {
@@ -20,6 +20,7 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
     swapBot(() => undefined)
     swapBot(() => undefined)
     assert.equal(root.dataset.swap, "bot")
+    assert.equal(root.style.getPropertyValue("--swap-dir"), "", "no lateral direction")
     ends[0]()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(root.dataset.swap, "bot", "the first switch ending leaves the second its flag")
@@ -29,6 +30,7 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
   } finally {
     delete doc.startViewTransition
     delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
   }
 })
 
@@ -190,21 +192,28 @@ test("a tab swap leaves the always-named page still", () => {
   assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
 })
 
-test("a bot swap paints its surfaces and keeps snapshot geometry still", () => {
+test("a bot swap fades its sidebar list and page through, out then in", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const rule = (selector: string, name: string) => {
+    const at = css.indexOf(selector)
+    assert.notEqual(at, -1, `the bot swap names ${name}`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
   for (const name of ["hub-page", "hub-side"]) {
-    for (const part of ["old", "new"]) {
-      const at = css.indexOf(`:root[data-swap="bot"]::view-transition-${part}(${name})`)
-      assert.notEqual(at, -1, `the bot swap names ${name}`)
-      const rule = css.slice(at, css.indexOf("}", at) + 1)
-      assert.match(rule, /background:/, `the ${part} ${name} snapshot paints its surface`)
-    }
-    const group = css.indexOf(`:root[data-swap="bot"]::view-transition-group(${name})`)
-    assert.notEqual(group, -1, `the bot swap stills the ${name} group`)
     assert.match(
-      css.slice(group, css.indexOf("}", group) + 1),
+      rule(`:root[data-swap="bot"]::view-transition-old(${name})`, name),
+      /animation:\s*m-page-top-out var\(--dur-short3\) var\(--ease-emphasized-accelerate\)/,
+      `the old ${name} fades out first`,
+    )
+    assert.match(
+      rule(`:root[data-swap="bot"]::view-transition-new(${name})`, name),
+      /animation:\s*m-page-top-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
+      `the new ${name} fades in after it`,
+    )
+    assert.match(
+      rule(`:root[data-swap="bot"]::view-transition-group(${name})`, name),
       /animation:\s*none/,
-      `the ${name} group never stretches between boxes`,
+      `the ${name} group never moves or stretches`,
     )
   }
 })
