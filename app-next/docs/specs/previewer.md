@@ -1,10 +1,12 @@
 # The Previewer, a file beside the chat
 
 Tap a file and it opens beside what you were doing: a panel on the right from a tablet up, a sheet
-that leaves the top of the screen showing on a phone. Pictures open on the chat's or the folder's
-other files, with Details one tab away. Notes open on Read, and Write edits the markdown where the
-host can save it. Ask about this sends the file back to the bot with your question. A command
-from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
+that leaves the top of the screen showing on a phone. A coding session's work pane swaps to the
+Previewer at its own width, and closing it brings the work list back. A picture draws the chat's or
+the folder's other files in a horizontal strip under it, one whole file per scroll and starting on
+the open file, with where, shape and size under its name. Notes open on Read, and Write edits the
+markdown where the host can save it. Ask about this sends the file back to the bot with your
+question. A command from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
 
 - **Screen:** `PreviewerScreen` in `src/components/previewer-screen.tsx`
 - **Stories:** `Redesign/Screens/Previewer` in `src/components/redesign-screen-previewer.stories.tsx`
@@ -62,12 +64,17 @@ The board's own measures and rules for this screen.
 ### Sizes
 
 - Panel: 460 px from the right edge from a tablet up. A picture widens it to 720 px, at most 56% of
-  the screen; writing on a desktop widens it to 880 px, at most 72% of the screen.
+  the screen; writing on a desktop widens it to 880 px, at most 72% of the screen. In a coding
+  session's work pane it fills the pane instead, so the work list and the Previewer are always the
+  same width.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners.
-- Header: the file's icon, its name and one line under it (size and who made it, or “Edited · not
-  saved”), then Previous file, Next file and Close, each 44 px.
+- Header: the file's icon, its name and one line under it: where, shape and size joined with “ - ”
+  each where it is known (or “Edited · not saved”), then Previous file, Next file and Close, each
+  44 px.
 - Buttons: 44 px, one line each.
-- Picture: fills the room above its tabs, at least half the screen's height, drawn whole.
+- Picture: fills the room above its strip, at least half the screen's height, drawn whole. The strip
+  lists the files in the chat or folder, one full-width item per scroll (`snap-start`, `snap-always`),
+  and starts scrolled to the opened file.
 
 ### Where it opens
 
@@ -86,7 +93,7 @@ The board's own measures and rules for this screen.
   from them, pages run locked down, Download, and saving Soul, User and Memory.
 - Works today: Ask about this sends the file back by its path on the host, as the old app's
   attachments do.
-- New in the app: the panel and sheet, Details, the Same chat and Same folder tabs, Read and Write
+- New in the app: the panel and sheet, the Same chat and Same folder strip, Read and Write
   tabs, line numbers, the lines changed count, the live preview and Discard changes.
 - Needs plugin work: saving any other note. The host has no route that writes a file outside Soul,
   User and Memory, so Write shows only where Save works.

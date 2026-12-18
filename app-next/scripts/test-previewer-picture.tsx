@@ -21,6 +21,8 @@ const files: PreviewFile[] = [
     type: "image/png",
     width: 300,
     height: 200,
+    size: 1_887_437,
+    where: "site/assets",
     src: PICTURE,
   },
   {
@@ -29,6 +31,8 @@ const files: PreviewFile[] = [
     type: "image/png",
     width: 300,
     height: 200,
+    size: 2_048,
+    where: "site/assets",
     src: PICTURE,
   },
 ]
@@ -102,8 +106,8 @@ async function doubleClick(box: HTMLElement, clientX: number, clientY: number) {
   })
 }
 
-function TwoPictures() {
-  const [index, setIndex] = useState(0)
+function TwoPictures({ from = 0 }: { from?: number }) {
+  const [index, setIndex] = useState(from)
   return <Previewer files={files} index={index} onIndex={setIndex} onClose={() => {}} />
 }
 
@@ -126,7 +130,7 @@ test("a picture gets the wider panel; a note keeps the panel's own width", async
   )
 })
 
-test("the wheel zooms at the pointer, and at whole lets the details scroll", async () => {
+test("Ctrl and scroll zooms at the pointer, and a plain scroll is left to the panel", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
@@ -134,22 +138,30 @@ test("the wheel zooms at the pointer, and at whole lets the details scroll", asy
     async () => {
       const { box, img } = boxOf("harbor-sunset.png")
 
-      const out = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
-      assert.equal(out.defaultPrevented, false, "a wheel down at whole scrolls the details")
+      const down = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
+      assert.equal(down.defaultPrevented, false, "a plain scroll is not held")
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll down leaves it whole")
+
+      const up = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
+      assert.equal(up.defaultPrevented, false, "a plain scroll up is not held either")
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a plain scroll never zooms")
+
+      const out = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.equal(out.defaultPrevented, true, "Ctrl + wheel is held from page zoom")
       assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 })
 
-      const pinched = await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
-      assert.equal(pinched.defaultPrevented, true, "a trackpad pinch is held from page zoom")
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 })
-
-      const into = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
-      assert.equal(into.defaultPrevented, true, "a wheel up over the whole picture zooms in")
+      const into = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.equal(into.defaultPrevented, true)
       const zoomed = drawn(img)
-      about(zoomed.scale, Math.exp(0.15))
-      about(zoomed.x, 100 - 100 * Math.exp(0.15))
+      about(zoomed.scale, Math.exp(1))
+      about(zoomed.x, 100 - 100 * Math.exp(1))
 
-      await wheel(box, { deltaY: 100, clientX: 300, clientY: 150 })
-      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "a wheel down zooms back to whole")
+      const whileZoomed = await wheel(box, { deltaY: -100, clientX: 300, clientY: 150 })
+      assert.equal(whileZoomed.defaultPrevented, false)
+      assert.equal(drawn(img).scale, zoomed.scale, "a plain scroll does not zoom a zoomed picture")
+
+      await wheel(box, { deltaY: 100, clientX: 300, clientY: 150, ctrlKey: true })
+      assert.deepEqual(drawn(img), { x: 0, y: 0, scale: 1 }, "Ctrl + scroll back out returns to whole")
     },
   )
 })
@@ -219,34 +231,68 @@ test("the next picture opens whole", async () => {
   )
 })
 
-test("a picture opens on Same chat, with Details one tab away", async () => {
+test("a picture shows the same-chat files as a strip, with no tabs and a where - shape - size line", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <TwoPictures />
     </DeviceProvider>,
     async () => {
-      const tabs = document.querySelectorAll('[role="tab"]')
-      assert.equal(tabs.length, 2)
-      assert.match(tabs[0]?.textContent ?? "", /^Same chat \(2\)$/, "Same chat is the first tab")
-      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Same chat opens selected")
-      assert.equal(tabs[1]?.textContent, "Details", "Details is the second tab")
-      assert.ok(find('[aria-label="map.png"]'), "the chat's other picture is in the grid")
-      assert.equal(find('[role="dialog"] dl'), null, "the details rows wait one tab away")
-
-      await click(tabs[1]!)
-      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+      assert.equal(find('[role="tab"]'), null, "no tabs on a picture")
+      assert.equal(find('[role="dialog"] dl'), null, "no details rows")
+      const head = find('[role="dialog"] header')?.textContent ?? ""
+      assert.ok(
+        head.includes("site/assets - 300 × 200 - 1.8 MB"),
+        `the line under the name reads where - shape - size, got “${head}”`,
+      )
+      assert.ok((find('[role="dialog"]')?.textContent ?? "").includes("Same chat (2)"))
+      const list = find('[role="dialog"] ul') as HTMLUListElement
+      assert.ok(list, "the Same chat strip is drawn")
+      assert.match(list.className, /snap-x snap-mandatory/)
+      const items = list.querySelectorAll("li")
+      assert.equal(items.length, 2)
+      for (const item of items) assert.match(item.className, /w-full shrink-0 snap-start snap-always/)
+      assert.ok(list.querySelector('button[aria-label="map.png"]'), "the chat's other picture is listed")
+      assert.equal(
+        list.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
+        "harbor-sunset.png",
+      )
+      await click(list.querySelector('button[aria-label="map.png"]'))
+      assert.ok(find('[role="dialog"] img[alt="map.png"]'), "tapping one opens it here")
     },
   )
 })
 
-test("a picture alone still shows its details", async () => {
+test("the same-chat strip opens on the open picture and steps a whole file at a time", async () => {
+  const was = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")
+  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 400 })
+  try {
+    await mount(
+      <DeviceProvider device="desktop">
+        <TwoPictures from={1} />
+      </DeviceProvider>,
+      async () => {
+        const list = find('[role="dialog"] ul') as HTMLUListElement
+        assert.equal(list.scrollLeft, 400, "the strip starts scrolled to the opened picture")
+        await click(find('[role="dialog"] button[aria-label="Previous file"]'))
+        assert.equal(list.scrollLeft, 0, "stepping to the previous file scrolls the strip with it")
+      },
+    )
+  } finally {
+    if (was) Object.defineProperty(Element.prototype, "clientWidth", was)
+    else delete (Element.prototype as { clientWidth?: number }).clientWidth
+  }
+})
+
+test("a picture alone shows its where - shape - size line and no strip", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
       assert.equal(find('[role="tab"]'), null, "no tab for one file")
-      assert.equal(find('[role="dialog"] dl')?.textContent?.includes("Shape"), true)
+      assert.equal(find('[role="dialog"] ul'), null, "no strip for one file")
+      const head = find('[role="dialog"] header')?.textContent ?? ""
+      assert.ok(head.includes("site/assets - 300 × 200 - 1.8 MB"), `got “${head}”`)
     },
   )
 })

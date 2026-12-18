@@ -55,7 +55,7 @@ export function usePreviewer({
   host: HostConnection | undefined
   /** The host's name, for the sentence a failed read says. */
   hostName: string
-  /** The tab beside Details on a picture: Same chat or Same folder. */
+  /** The files around a picture, listed under it: Same chat or Same folder. */
   others: string
   /** Says whether the chat took the question; the panel closes only when it did. */
   onAsk?: (file: HostFile, words: string) => boolean
@@ -67,7 +67,6 @@ export function usePreviewer({
   const [shown, setShown] = useState<{ files: HostFile[]; index: number }>()
   const [reads, setReads] = useState<Record<string, Read>>({})
   const [again, setAgain] = useState(0)
-  const [now] = useState(() => Date.now())
 
   const file = shown?.files[shown.index]
   const path = file?.path
@@ -174,7 +173,6 @@ export function usePreviewer({
         <Previewer
           files={files}
           index={shown.index}
-          now={now}
           others={others}
           onIndex={(index) => setShown({ ...shown, index })}
           onClose={() => setShown(undefined)}
