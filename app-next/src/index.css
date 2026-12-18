@@ -905,6 +905,14 @@
 :root[data-page="morph"]::view-transition-new(hub-page) {
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
 }
+@media (max-width: 1023px) {
+  /* On a phone the fading page makes the Shelf header vanish and return while the card morphs.
+   * Keep the new page present for the whole container transform instead. */
+  :root[data-page="morph"]::view-transition-old(hub-page),
+  :root[data-page="morph"]::view-transition-new(hub-page) {
+    animation: none;
+  }
+}
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
  * travel the page itself, further than a drill-down, so forward and Back read as direction rather
  * than as a fade. */
