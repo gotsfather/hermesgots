@@ -221,7 +221,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
     case "talk":
       return { items: [...past, ...news], made: "2 files" }
     case "scrolledup":
-      return { items: [...past, ...news], made: "2 files", away: true }
+      return { items: [...past, ...sizedItems], made: "2 files", away: true }
     case "working":
       return {
         items: [...past, ...news, ask, work],
