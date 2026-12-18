@@ -79,7 +79,7 @@ function sender(gone = "") {
 }
 
 async function call(store, caller, method, route, options = {}) {
-  const { query = {}, body, now = NOW, fcm } = options
+  const { query = {}, body, now = NOW, fcm, hostsRetired = false } = options
   const url = new URL("https://x.test/api")
   url.searchParams.set("route", route)
   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
@@ -93,10 +93,35 @@ async function call(store, caller, method, route, options = {}) {
     inbox: async () => INBOX,
     origins: ["https://hermesgots.dev"],
     fcm,
+    // The legacy host route is tested here as it was; production defaults it off.
+    hostsRetired,
     now,
   })
   return { status: res.status, body: res.status === 204 ? null : await res.json() }
 }
+
+test("the host code link routes are gone", async () => {
+  const store = setup()
+
+  const claim = await call(store, user, "POST", "claim", {
+    body: { codeId: "ABCDEFGH", secret: "ABCDEFGH12345678" },
+  })
+  const codes = await call(store, user, "POST", "codes", {
+    body: { codeId: "ABCDEFGH", secretHash: "a".repeat(64) },
+  })
+
+  assert.equal(claim.status, 404)
+  assert.equal(codes.status, 404)
+})
+
+test("a host token is refused after the link retirement", async () => {
+  const store = setup()
+
+  const res = await call(store, host, "GET", "inbox", { hostsRetired: true })
+
+  assert.equal(res.status, 410)
+  assert.equal(res.body.error, "Host links are retired")
+})
 
 test("a check-in answers without writing a record", async () => {
   const store = setup()

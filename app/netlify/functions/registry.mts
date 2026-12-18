@@ -19,10 +19,9 @@ async function inbox(userId: string): Promise<Inbox | undefined> {
 export default async (req: Request) => {
   const authorization = req.headers.get("authorization") ?? ""
   const token = /^Bearer\s+(mh_\S+)$/i.exec(authorization)?.[1]
-  const route = new URL(req.url).searchParams.get("route")
   let caller: Caller = null
   if (token) caller = { kind: "host", token }
-  else if (route !== "claim") {
+  else {
     const user = await requireUser(req)
     if (user instanceof Response) return user
     caller = { kind: "user", userId: user.id }

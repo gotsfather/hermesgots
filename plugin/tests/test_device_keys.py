@@ -248,18 +248,12 @@ class TheKeyRoute(Tray):
         self.assertEqual(answer["status"], 409, answer)
         self.assertEqual(answer["payload"]["error"]["code"], "registry_push_unavailable")
 
-    def test_info_advertises_the_registry_push_only_with_a_live_link(self) -> None:
+    def test_info_advertises_no_registry_push_after_the_link_retirement(self) -> None:
         request = FakeWeb.Request()
         request.match_info, request.headers, request.query = {}, {}, {}
         request.path = plugin.PREFIX + "/info"
-
-        def features() -> Any:
-            answer = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(request))
-            return answer["payload"]["features"]
-
-        self.assertIn("registry_push", features())
-        self.state.clear()
-        self.assertNotIn("registry_push", features())
+        answer = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(request))
+        self.assertNotIn("registry_push", answer["payload"]["features"])
 
     def test_a_key_is_refused_without_the_bots_key(self) -> None:
         self.adapter.denied = FakeWeb.json_response({"error": "no"}, 401)

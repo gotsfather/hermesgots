@@ -22,14 +22,17 @@ loop's writes are what kept recreating `link.json` in profiles that need no link
   after a rename, rather than a registry bot id in `link.json`. The token keeps its own store row.
 - The community leaderboard's upload and the old **Sync now** were made by the check-in loop, so
   both stop now. They come back later with a new flow; this ADR does not decide it.
-- Android's Firebase push posts through the registry relay only where an older `link.json` holds a
-  host token. A host linked fresh has none, so `info` withholds the new `registry_push` feature,
-  `POST push/key` refuses 409 `registry_push_unavailable`, and the app leaves Firebase off and
-  offers ntfy or Web Push instead. A host carrying an older token keeps the relay. No working path
-  is removed, and none is added until the new account flow lands.
+- The registry mints no host tokens: `POST codes` and `POST claim` are gone. It also refuses every
+  host token the old link ever minted, with 410 `Host links are retired`; the account's own Identity
+  routes, including deleting a host, remain so an account can clean up.
+- Android's Firebase push therefore stops entirely. `info` no longer advertises `registry_push`, the
+  app leaves Firebase off rather than registering a phone no host can push to, and `POST push/key`
+  stays available only for a legacy app that could not receive a notification anyway. ntfy and Web
+  Push are untouched, and Android returns with the new account flow.
 - Existing `link.json` files are left where they are. The plugin reads only their address and
-  origins; a legacy token in one is not deleted. The deprecated app keeps its code and its registry
-  functions but can no longer link a host or hear that a bot changed.
+  origins; a legacy token in one is inert because the registry refuses it, so deleting it is
+  optional. The deprecated app keeps its code but can no longer link a host, mint a token or hear
+  that a bot changed.
 
 ## Considered options
 

@@ -964,14 +964,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A phone's key, which a press of a link the relay carried is signed with
                     # (device_keys.py, ADR 0168): an app that sees it hands its key over.
                     "push_keys",
-                    # Whether this profile can relay an Android push through the registry: it needs
-                    # the host token an older link wrote. A host linked by address has none, so the
-                    # app leaves Firebase alone and offers ntfy or Web Push instead.
-                    *(
-                        ["registry_push"]
-                        if await asyncio.to_thread(push.registry_ready, store_path())
-                        else []
-                    ),
                     "host_model",
                     "fallbacks",
                     "delegation_model",

@@ -632,7 +632,7 @@ function provisionChannels(push: Push, held: PhoneChannel[], meetings = false) {
 async function enableNative(): Promise<PushPermission> {
   if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
   if (!(await relayAvailable()))
-    throw new AppWords("Android notifications need a host linked to your Gots account")
+    throw new AppWords("Android notifications are off while the registry link is retired")
   const { push } = await step("Loading notifications", plugin())
   let status = await step("Checking the permission", push.checkPermissions())
   if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
