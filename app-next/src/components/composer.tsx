@@ -333,9 +333,11 @@ export function PromptForm({
  */
 const MAX_BOX = 192
 
-/** Sets the box as tall as its words, up to `MAX_BOX`. */
+/** Sets the box as tall as its words, up to `MAX_BOX`. An empty box keeps its one line: Chrome
+ * counts a wrapped placeholder in its scrollHeight, so measuring it would grow the field. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
+  if (!el.value) return
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
 }
 
