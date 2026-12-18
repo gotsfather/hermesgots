@@ -675,6 +675,10 @@ test("Threads lists the bot's side chats and sessions, without its Chat, and tid
       assert.doesNotMatch(main(), /Bot Chat/, "Chat is no thread")
       assert.doesNotMatch(main(), /canvas's own/, "nor is a canvas's chat")
       await click(find('[role="tab"][aria-selected="false"]'))
+      await until(
+        () => !document.querySelector('[data-thread-pane="today"]'),
+        "the Threads slide lands",
+      )
       assert.match(main(), /Fix the login bug/)
       assert.doesNotMatch(main(), /Old flat move/, "archived rows wait under Archived")
 

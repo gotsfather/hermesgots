@@ -48,7 +48,7 @@ import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { ViewSwitch } from "./sidebar"
+import { ThreadSlide, ViewSwitch } from "./sidebar"
 import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
 import {
@@ -622,37 +622,51 @@ export function useThreadsList({
         )
       ) : (
         <>
-          {!selecting && !todayEmpty && (
-            <ViewSwitch view={shownView} onView={setView} body={tabBody} />
-          )}
-          {shownView === "all" && rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
-          <div ref={tabBody} className="flex flex-col gap-3">
-            {rows.length === 0 ? (
-              <p className="py-16 text-center text-muted-foreground">
-                No threads with {botName} yet
-              </p>
-            ) : shownView === "today" ? (
-              <TodayView
-                rows={rows}
-                later={later}
-                today={today}
-                onOpen={tap}
-                onHold={hold}
-                onLater={onLater}
-                picked={live}
-                selecting={selecting}
-              />
-            ) : (
-              <AllView
-                rows={rows}
-                pill={pill}
-                picked={live}
-                selecting={selecting}
-                onOpen={tap}
-                onHold={hold}
-              />
-            )}
-          </div>
+          {!selecting && !todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
+          <ThreadSlide
+            view={shownView}
+            today={
+              <div className="flex flex-col gap-3">
+                {rows.length === 0 ? (
+                  <p className="py-16 text-center text-muted-foreground">
+                    No threads with {botName} yet
+                  </p>
+                ) : (
+                  <TodayView
+                    rows={rows}
+                    later={later}
+                    today={today}
+                    onOpen={tap}
+                    onHold={hold}
+                    onLater={onLater}
+                    picked={live}
+                    selecting={selecting}
+                  />
+                )}
+              </div>
+            }
+            all={
+              <div className="flex flex-col gap-3">
+                {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+                <div ref={tabBody} className="flex flex-col gap-3">
+                  {rows.length === 0 ? (
+                    <p className="py-16 text-center text-muted-foreground">
+                      No threads with {botName} yet
+                    </p>
+                  ) : (
+                    <AllView
+                      rows={rows}
+                      pill={pill}
+                      picked={live}
+                      selecting={selecting}
+                      onOpen={tap}
+                      onHold={hold}
+                    />
+                  )}
+                </div>
+              </div>
+            }
+          />
         </>
       )}
     </div>

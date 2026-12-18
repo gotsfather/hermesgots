@@ -13,10 +13,9 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
-import { swapTabsAcross } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -176,7 +175,7 @@ export function PlaceList({
  */
 const THREAD_SLIDE_MS = 300
 
-function ThreadSlide({
+export function ThreadSlide({
   view,
   today,
   all,
@@ -223,7 +222,6 @@ function ThreadSlide({
   useEffect(() => {
     if (!pair && view !== shown) setPair({ from: shown, to: view })
   }, [view, shown, pair])
-
   // The pair is painted at its start position first, then the transform target changes on the next
   // frame so the track actually transitions instead of jumping.
   useEffect(() => {
@@ -300,20 +298,13 @@ function ThreadSlide({
 export function ViewSwitch({
   view,
   onView,
-  body,
 }: {
   view: "today" | "all"
   onView?: (v: "today" | "all") => void
-  /** The thread body that swaps when the switch moves. */
-  body?: RefObject<HTMLElement | null>
 }) {
   const pick = (next: "today" | "all") => {
     if (next === view) return
-    if (!body) {
-      onView?.(next)
-      return
-    }
-    swapTabsAcross(["today", "all"], view, next, () => onView?.(next), body.current)
+    onView?.(next)
   }
   return (
     <Segmented

@@ -698,12 +698,12 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   64px out linearly while fading out on `--dur-short3`, then the new body slides in from the
   opposite 64px linearly while fading in after a `--dur-short2` delay. The linear travel makes it
   read as a slide, the tab box clips it horizontally, and the fast-clearing old fade keeps the two
-  from ghosting. The Threads screen's pills and filters, Profile tabs, Previewer note tabs and
-  arrows use it. The sidebar's Today/All switch is local rather than a page change, so it is the
-  exception: the incoming list is mounted offscreen and inert for the slide, the track moves one
-  full list width on `--dur-medium2` linear, and the outgoing list is dropped when it lands while
-  the wrapper follows the visible list's height. It has no fade, because the two real layouts must
-  never cross-dissolve into each other, and only one list stays mounted at rest.
+  from ghosting. The Threads filter pills, Profile tabs, Previewer note tabs and arrows use it.
+  The Threads and sidebar Today/All switches are exceptions: they mount the incoming list
+  offscreen and inert for the slide, move a real two-pane track one full width on
+  `--dur-medium2` linear, then drop the outgoing list and snap the reset with transitions off
+  while the wrapper follows the visible list's height. Their two real layouts never cross-dissolve
+  and only one list stays mounted at rest.
 - **Container transform:** a shallow card opens into its detail for Canvas, Shelf, Projects,
   Research, Meetings and Routines. The card grows into the detail header on `--dur-long2` with
   `--ease-emphasized-decelerate`, and leaves it on `--dur-medium1` with
@@ -730,7 +730,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item, Settings to a section | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
-| Threads screen pills and filters | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross`, setting `data-swap="tabs"` and `--swap-dir`; `.m-tab` is named `hub-tab`. The old body slides 64px out linearly over `--dur-short4` while fading out over `--dur-short3`; the new body slides in from the opposite 64px over `--dur-short4` after `--dur-short2`, fading in over `--dur-short3`. The `hub-tab` group stays still and clips the sideways travel horizontally to the list's box, so heights never stretch and rows stay inside the list. |
+| Threads screen Today/All switch | Lateral | Have | `ThreadsScreen` and `DockedSidebar`/`SidebarThreads` pass both views to `ThreadSlide` in `src/components/sidebar.tsx`, which mounts the incoming list offscreen and inert, slides a 200%-wide track one full width on `--dur-medium2` linear, lands on `transitionend`, then drops the outgoing list and snaps back with transitions off. The wrapper height follows the visible list; reduced motion drops the transition. |
+| Threads filter pills inside All | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross` over `PILLS`, setting `data-swap="tabs"` and `--swap-dir`; the named body fades/slides 64px. |
 | Sidebar Today/All switch | Lateral | Have | `ThreadSlide` in `src/components/sidebar.tsx` mounts the incoming real list offscreen and inert for the 300 ms slide, moves a 200%-wide track one full list width on `--dur-medium2` linear, lands on the transform's `transitionend`, then drops the outgoing list and snaps the track back with transitions off so the resting list never slides a second time. The wrapper height follows the visible list via `ResizeObserver`, so the shorter list never leaves a gap. Reduced motion drops the transition. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
 | Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
