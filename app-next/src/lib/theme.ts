@@ -191,3 +191,23 @@ export function adoptTheme(entry: { at?: unknown; value?: unknown } | undefined)
   applyTheme(entry.value)
   return true
 }
+
+let reader: CanvasRenderingContext2D | null | undefined
+
+/**
+ * A colour the app resolves in `oklch()` as the hex a diagram needs. mermaid's directive sanitiser
+ * drops any value that is not a plain colour, and its colour arithmetic reads hex, so a token is read
+ * this way where a drawing takes one. Answered as it came where there is no canvas to ask.
+ */
+export function toHex(color: string) {
+  if (reader === undefined)
+    reader = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+  if (!reader) return color
+  reader.clearRect(0, 0, 1, 1)
+  reader.fillStyle = color
+  reader.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = reader.getImageData(0, 0, 1, 1).data
+  const pairs = a === 255 ? [r, g, b] : [r, g, b, a]
+  return `#${pairs.map((n) => n.toString(16).padStart(2, "0")).join("")}`
+}
+
