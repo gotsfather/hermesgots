@@ -107,7 +107,7 @@ To update, run `hermes plugins update gots`, then restart the gateway.
 - A named profile is refused on this path: only the default profile links or serves sync.
 - The QR code carries the host's API key, so treat it like a password. On the app side the first host linked becomes the sync server (`POST /sync/group`); later hosts join its sync group as bot hosts (`POST /sync/group/join`).
 
-For the deprecated app, `hermes gots link <code> --site <url>` still claims a link code through the Netlify registry, checks the account's key against the code's fingerprint, seals the profile's bot record to the account's inbox key, and keeps a host token in `link.json`. Its gateway check-in loop runs at start and every 10 minutes for each profile the host serves, re-publishing the record when the URL or key changed, when the app lost it, or when the account's key changed. `hermes gots status` checks in once and says how it went; `hermes gots unlink` removes that legacy link. The dashboard Gots page is gone.
+The legacy code link is retired: `hermes gots link <code> --site <url>` is refused, and the plugin keeps no host token, publishes no bot record and runs no check-in loop (ADR 0281). `hermes gots status` prints the saved host address and the profiles the host serves. The deprecated app's registry functions and its documents remain for that app alone.
 
 Gots needs this plugin on every profile it uses: chat lists, context use, todos, questions and Code all live here; sync and its group are served only by the default profile.
 

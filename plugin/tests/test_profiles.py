@@ -206,147 +206,50 @@ class ProfilesTest(unittest.TestCase):
                 profiles.create_profile("researcher")
             self.assertEqual(ctx.exception.status, 409)
 
-    def test_create_profile_adopts_when_host_is_linked(self) -> None:
-        link.save_state(
-            self.root,
-            {
-                "token": "mh_tok",
-                "site": "https://gots.example",
-                "userId": "u1",
-                "hostId": "h1",
-                "inbox": {"keyId": "k1", "publicKey": "pk"},
-                "origins": ["https://gots.example"],
-                "url": "https://hermes.example",
-                "botId": "b_default",
-            },
-        )
-
-        def fake_adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
-            link.set_env(home, "API_SERVER_KEY", "k_adopted_1234567890")
-            link.save_state(
-                home,
-                {
-                    **state,
-                    "url": link.address_for(home, base),
-                    "botId": link.bot_id(state, link.profile_name(home)),
-                },
-            )
-            return True
-
-        with (
-            patch.dict(sys.modules, self.fake["modules"]),
-            patch.object(link, "served_homes", return_value=[self.root]),
-            patch.object(link, "adopt", side_effect=fake_adopt) as adopt_mock,
-        ):
-            created = profiles.create_profile("coder")
-            self.assertTrue(created["linked"])
-            self.assertEqual(created["base_url"], "https://hermes.example/p/coder")
-            self.assertEqual(created["api_key"], "k_adopted_1234567890")
-            self.assertTrue(created["bot_id"])
-            adopt_mock.assert_called_once()
-
-    def test_create_profile_links_when_host_used_new_gots_link(self) -> None:
+    def test_create_profile_links_through_the_host_address_and_keeps_no_link_state(self) -> None:
         link.set_url(self.root, link.load_state(self.root), "https://hermes.example")
         with (
             patch.dict(sys.modules, self.fake["modules"]),
             patch.object(link, "served_homes", return_value=[self.root]),
-            patch.object(link, "enable_platform") as enabled,
+            patch.object(link, "enable_platform"),
         ):
-            created = profiles.create_profile("Researcher", description="Deep dives")
+            created = profiles.create_profile("coder")
         self.assertTrue(created["linked"])
-        self.assertEqual(created["base_url"], "https://hermes.example/p/researcher")
-        self.assertTrue(created["api_key"])
-        enabled.assert_called_once_with(self.root / "profiles" / "researcher")
+        self.assertEqual(created["base_url"], "https://hermes.example/p/coder")
+        self.assertEqual(len(created["api_key"]), 64)
+        self.assertNotIn("bot_id", created)
+        self.assertFalse(link.state_path(self.root / "profiles" / "coder").exists())
 
-    def test_rename_default_sets_display_name_and_republishes(self) -> None:
-        link.save_state(
-            self.root,
-            {
-                "token": "mh_tok",
-                "site": "https://gots.example",
-                "userId": "u1",
-                "hostId": "h1",
-                "inbox": {"keyId": "k1", "publicKey": "pk"},
-                "url": "https://hermes.example",
-                "botId": "b_default",
-            },
-        )
-        with (
-            patch.dict(sys.modules, self.fake["modules"]),
-            patch.object(link, "publish", return_value=True) as pub,
-        ):
+
+
+    def test_rename_default_sets_display_name_only(self) -> None:
+        link.set_url(self.root, link.load_state(self.root), "https://hermes.example")
+        with patch.dict(sys.modules, self.fake["modules"]):
             renamed = profiles.rename_profile("default", "My Hermes")
-            self.assertEqual(renamed["name"], "default")
-            self.assertEqual(renamed["display_name"], "My Hermes")
-            self.assertEqual(self.fake["rename"], [("default", "My Hermes")])
-            pub.assert_called_once()
-            link.set_env(self.root, "API_SERVER_KEY", "secret-key-1234567890")
-            rec = link.record(self.root, link.load_state(self.root), process_env=False)
-            assert rec is not None
-            self.assertEqual(rec["name"], "My Hermes")
+        self.assertEqual(renamed["name"], "default")
+        self.assertEqual(renamed["display_name"], "My Hermes")
+        self.assertEqual(self.fake["rename"], [("default", "My Hermes")])
+        self.assertNotIn("bot_id", renamed)
 
-    def test_rename_named_profile_moves_dir_republishes_and_unpublishes_old(self) -> None:
+
+    def test_rename_named_profile_moves_dir_and_answers_the_new_address(self) -> None:
         coder_dir = self.root / "profiles" / "coder"
         coder_dir.mkdir(parents=True)
         link.set_env(coder_dir, "API_SERVER_KEY", "secret-key-1234567890")
-        old_state = {
-            "token": "mh_tok",
-            "site": "https://gots.example",
-            "userId": "u1",
-            "hostId": "h1",
-            "inbox": {"keyId": "k1", "publicKey": "pk"},
-            "url": "https://hermes.example/p/coder",
-            "botId": "old_bot_id",
-        }
-        link.save_state(coder_dir, old_state)
-
-        def fake_publish(
-            home: Path,
-            state: Dict[str, Any],
-            *,
-            process_env: bool,
-            force: bool = False,
-            adopts: Optional[str] = None,
-        ) -> bool:
-            state["botId"] = link.bot_id(state, link.profile_name(home))
-            if adopts:
-                state["adopts"] = adopts
-            link.save_state(home, state)
-            return True
-
-        with (
-            patch.dict(sys.modules, self.fake["modules"]),
-            patch.object(link, "publish", side_effect=fake_publish) as pub,
-            patch.object(link, "unpublish_bot", return_value=True) as unpub,
-        ):
+        link.set_url(self.root, link.load_state(self.root), "https://hermes.example")
+        with patch.dict(sys.modules, self.fake["modules"]):
             renamed = profiles.rename_profile("coder", "writer")
-            self.assertEqual(renamed["name"], "writer")
-            self.assertEqual(renamed["renamed_from"], "coder")
-            self.assertEqual(renamed["base_url"], "https://hermes.example/p/writer")
-            self.assertTrue((self.root / "profiles" / "writer").is_dir())
-            pub.assert_called_once()
-            self.assertEqual(pub.call_args.kwargs.get("adopts"), "old_bot_id")
-            unpub.assert_called_once()
-            self.assertEqual(unpub.call_args[0][0]["botId"], "old_bot_id")
+        self.assertEqual(renamed["name"], "writer")
+        self.assertEqual(renamed["renamed_from"], "coder")
+        self.assertEqual(renamed["base_url"], "https://hermes.example/p/writer")
+        self.assertTrue((self.root / "profiles" / "writer").is_dir())
+        self.assertFalse(link.state_path(self.root / "profiles" / "writer").exists())
 
-    def test_delete_named_profile_unpublishes_and_refuses_default(self) -> None:
+
+    def test_delete_named_profile_removes_it_and_refuses_default(self) -> None:
         coder_dir = self.root / "profiles" / "coder"
         coder_dir.mkdir(parents=True)
-        link.save_state(
-            coder_dir,
-            {
-                "token": "mh_tok",
-                "site": "https://gots.example",
-                "userId": "u1",
-                "hostId": "h1",
-                "url": "https://hermes.example/p/coder",
-                "botId": "coder_bot_id",
-            },
-        )
-        with (
-            patch.dict(sys.modules, self.fake["modules"]),
-            patch.object(link, "unpublish_bot", return_value=True) as unpub,
-        ):
+        with patch.dict(sys.modules, self.fake["modules"]):
             with self.assertRaises(profiles.ProfileError) as ctx:
                 profiles.delete_profile("default")
             self.assertEqual(ctx.exception.status, 400)
@@ -357,68 +260,19 @@ class ProfilesTest(unittest.TestCase):
             self.assertFalse(deleted["settlement_pending"])
             self.assertFalse(coder_dir.exists())
             self.assertEqual(self.fake["delete"], [("default", True), ("coder", True)])
-            unpub.assert_called_once()
+
 
     def test_delete_profile_handles_settlement_pending(self) -> None:
         fake = _install_fake_hermes(self.root, allow_delete=False)
         coder_dir = self.root / "profiles" / "coder"
         coder_dir.mkdir(parents=True)
-        with (
-            patch.dict(sys.modules, fake["modules"]),
-            patch.object(link, "unpublish_bot", return_value=True),
-        ):
+        with patch.dict(sys.modules, fake["modules"]):
             deleted = profiles.delete_profile("coder")
             self.assertTrue(deleted["deleted"])
             self.assertTrue(deleted["settlement_pending"])
             self.assertIn("hermes profile delete coder", deleted["retry_command"])
 
-    def test_check_in_detects_host_side_named_profile_rename(self) -> None:
-        writer_dir = self.root / "profiles" / "writer"
-        writer_dir.mkdir(parents=True)
-        link.set_env(writer_dir, "API_SERVER_KEY", "secret-key-1234567890")
-        link.save_state(
-            writer_dir,
-            {
-                "token": "mh_tok",
-                "site": "https://gots.example",
-                "userId": "u1",
-                "hostId": "h1",
-                "inbox": {"keyId": "k1", "publicKey": "pk"},
-                "url": "https://hermes.example/p/coder",
-                "botId": "old_coder_bot",
-                "published": "stale_digest",
-            },
-        )
 
-        def fake_publish(
-            home: Path,
-            state: Dict[str, Any],
-            *,
-            process_env: bool,
-            force: bool = False,
-            adopts: Optional[str] = None,
-        ) -> bool:
-            state["botId"] = link.bot_id(state, link.profile_name(home))
-            if adopts:
-                state["adopts"] = adopts
-            link.save_state(home, state)
-            return True
-
-        with (
-            patch.dict(sys.modules, self.fake["modules"]),
-            patch.object(link, "publish", side_effect=fake_publish) as pub,
-            patch.object(link, "unpublish_bot", return_value=True) as unpub,
-            patch.object(link, "call", return_value={"keyId": "k1", "bots": {link.bot_id({"hostId": "h1"}, "writer"): True}}),
-            patch("plugin.community.sync"),
-        ):
-            status = link.check_in(writer_dir, process_env=False)
-            self.assertEqual(status, "linked")
-            pub.assert_called_once()
-            self.assertEqual(pub.call_args.kwargs.get("adopts"), "old_coder_bot")
-            unpub.assert_called_once()
-            self.assertEqual(unpub.call_args[0][0]["botId"], "old_coder_bot")
-            updated = link.load_state(writer_dir)
-            self.assertEqual(updated["url"], "https://hermes.example/p/writer")
 
 
 class ProfilesRouteTest(unittest.TestCase):
@@ -433,6 +287,10 @@ class ProfilesRouteTest(unittest.TestCase):
         self.fake = _install_fake_hermes(self.home)
         self.fake["meta"][str(self.alpha)] = {"display_name": "Alpha", "previous_names": ["old-alpha"]}
         self.adapter = RouteAdapter()
+        # The fake app has no profile mirroring; only the route under test is wired here.
+        self.mirror = patch.object(plugin, "mirror_for_profiles", lambda app, web: None)
+        self.mirror.start()
+        self.addCleanup(self.mirror.stop)
 
     def call(self, *, profile: str | None = None) -> Any:
         request = FakeWeb.Request()

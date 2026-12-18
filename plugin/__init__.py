@@ -7,7 +7,7 @@ device, keep its chat list on the server (``chats.py``), report each chat's cont
 them in the background (``clones.py``, ``github.py``), add and remove a project's repos (``repos.py``), run project sessions in their own worktrees with a permission mode and save their plans
 (``sessions.py``), let the agent push and open its pull requests, close them when a session is dropped (``ship.py``), file the files it generates in the project's library (``library.py``) and resolve a session once its pull request merges (``merges.py``), research a question into a cited guide, quiz or glossary (``research.py``), let the agent ask the user questions with Hermes's ``clarify`` tool (``clarify.py``), list a chat's
 subagents for the app (``delegation.py``) and
-set the profile's main model from a bot's Default model (``host_model.py``), label its chats as Gots's, tell the app what changed as it happens (``events.py``, ``stream.py``), and links the profile to a Gots account (``link.py``).
+set the profile's main model from a bot's Default model (``host_model.py``), label its chats as Gots's, tell the app what changed as it happens (``events.py``, ``stream.py``), and configure the host's link to the app (``link.py``).
 """
 
 from __future__ import annotations
@@ -324,24 +324,45 @@ def _not_linked(web: Any):
     )
 
 
-def _talk_bot(web: Any, request: Any, linked: Any) -> Tuple[Optional[str], Optional[Any]]:
+def _talk_bot_ids(home: Path) -> List[str]:
+    """The ids this profile's bot answers to: its address now, and where it used to be.
+
+    A bot's id is the host's id for its profile, ``host:<address>``. Hermes records the names a
+    profile held before its current one, so a row the app kept through a rename still names its bot.
+    """
+    url = str(link.load_state(home).get("url") or "").strip()
+    if not url:
+        url = str(link.load_state(link.root_home(home)).get("url") or "").strip()
+    if not url:
+        return []
+    profile = link.profile_name(home)
+    base = link.host_base(home, url) if profile != "default" else url
+    if not base:
+        base = url
+    ids = [f"host:{link.address_for(home, base)}"]
+    if profile != "default":
+        for previous in link.previous_names(home):
+            ids.append(f"host:{base.rstrip('/')}/p/{previous}")
+    return ids
+
+
+def _talk_bot(web: Any, request: Any, home: Path) -> Tuple[Optional[str], Optional[Any]]:
     """The bot a talk request names, or the refusal to answer it with: one rule for both routes.
 
-    No ``?bot=`` names this host's linked bot; an id that is not one is the caller's mistake, in
-    words; a host with no bot is refused as unlinked; and another bot's id is no bot this host
-    serves. The hand-over and the charm's turn reading ``?bot=`` by one rule is what keeps a
-    malformed id from being refused as a bad token by one door and as an id by the other —
-    ``talk_tokens.valid_bot`` owns the predicate, this owns the order. The turn route asks this
-    only once its token has been verified, so a stranger never reaches it.
+    No ``?bot=`` names this profile's bot; an id that is not one is the caller's mistake, in words;
+    a host with no address is refused as unlinked; and another bot's id is no bot this host serves.
+    The hand-over and the charm's turn read ``?bot=`` by this rule, so a malformed id is refused as
+    an id and never as a bad token. The turn route asks this once its token has been verified.
     """
     asked = request.query.get("bot") or ""
     if asked and not talk_tokens.valid_bot(asked):
         return None, _error(web, "Not a bot id", 400)
-    if not isinstance(linked, str) or not linked:
+    ids = _talk_bot_ids(home)
+    if not ids:
         return None, _not_linked(web)
-    if asked and asked != linked:
+    if asked and asked not in ids:
         return None, _error(web, "No such bot.", 404, "unknown_bot")
-    return asked or linked, None
+    return asked or ids[0], None
 
 
 def _request_profile():
@@ -625,8 +646,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         failed = await repair_labelled_sources(link.served_homes(adapter))
         tasks = [
             asyncio.ensure_future(cleanup.run_daily(adapter, home)),
-            # Linked profiles keep their bot record current in the Gots registry; see link.py.
-            asyncio.ensure_future(link.run(adapter)),
             asyncio.ensure_future(merges.run(home)),
             # Queued messages start their turn once the session's run is over; see outbox.py.
             asyncio.ensure_future(outbox.run(adapter, home)),
@@ -911,9 +930,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     mcp_bridge.FEATURE,
                     # Host-level Hermes peer management (bot_peers in config.yaml, peers.py).
                     peers.FEATURE,
-                    # Connect all taken whole (`POST peers/mesh`) and Sync now (`POST link/sync`), ADR 0248.
+                    # Connect all taken whole (`POST peers/mesh`), ADR 0248.
                     peers.MESH_FEATURE,
-                    link.LINK_SYNC_FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -2696,8 +2714,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         home, path = profile_home(), store_path()
-        state = await asyncio.to_thread(link.load_state, home)
-        bot, refused = _talk_bot(web, request, state.get("botId"))
+        bot, refused = _talk_bot(web, request, home)
         if refused is not None:
             return refused
         host = push.base_url(request, "/talk") or push.base(path)
@@ -2737,18 +2754,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         header = request.headers.get("Authorization") or ""
         token = header[len("Bearer ") :] if header.startswith("Bearer ") else ""
         path = store_path()
-        linked = (await asyncio.to_thread(link.load_state, profile_home())).get("botId")
+        home = profile_home()
+        ids = await asyncio.to_thread(_talk_bot_ids, home)
         if not token:
             return _error(web, "A turn needs this charm's token, as a Bearer.", 401, "no_token")
-        if not isinstance(linked, str) or not linked:
-            # No bot means no token was ever minted: there is nothing to judge one against, and
-            # saying so describes the host rather than any bot of its.
+        if not ids:
             return _not_linked(web)
-        # The token proves the caller is this host's charm, so it is judged against this host's own
-        # bot: a `?bot=` naming another one is a mistake to answer after the token, not before it.
-        if not await asyncio.to_thread(talk_tokens.verify, path, linked, token):
+        asked = request.query.get("bot") or ""
+        # Judge the token before the id it names: a stranger learns nothing about this host's bots,
+        # and a malformed id is only the caller's mistake once the token proved it may ask.
+        judged = asked if asked in ids else ids[0]
+        if not await asyncio.to_thread(talk_tokens.verify, path, judged, token):
             return _error(web, "This token isn't this bot's.", 401, "bad_token")
-        bot, refused = _talk_bot(web, request, linked)
+        bot, refused = _talk_bot(web, request, home)
         if refused is not None:
             return refused
         if (request.headers.get(talk.VERSION_HEADER) or "").strip() != talk.VERSION:
@@ -6697,16 +6715,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             status=202,
         )
 
-    async def sync_link(request: "web.Request") -> "web.Response":
-        """Sync now: the check-in loop's next pass, run at once (ADR 0248). ``queued`` is false where no
-        loop runs; the pass runs on the gateway's own loop, so the app can close once this answers."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        return web.json_response({"object": "gots.link.sync", "queued": link.wake()}, status=202)
-
     app.router.add_post(f"{PREFIX}/peers/mesh", apply_host_mesh)
-    app.router.add_post(f"{PREFIX}/link/sync", sync_link)
     app.router.add_get(f"{PREFIX}/agents", list_agent_roster)
     app.router.add_get(f"{PREFIX}/peers", list_host_peers)
     app.router.add_post(f"{PREFIX}/peers", upsert_host_peer)

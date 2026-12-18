@@ -9,8 +9,8 @@ A host links itself instead of a code being typed in. On the host's default prof
 `hermes gots link` configures the profile's `.env`, saves the host's address and prints a
 `gots://link?url=…&key=…` deep link and terminal QR code; the phone camera opens the app and links
 that host. The first host a device links becomes its sync server, and every later host joins the
-same sync group as a bot host. The old `<code> --site <url>` link and registry remain only for the
-deprecated `app/`.
+same sync group as a bot host. The old `<code> --site <url>` link is refused, and no profile home
+gets a registry link any more (ADR 0281).
 
 **Where it starts:** setup's link step on a device that holds nothing yet
 (`app-next/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
@@ -98,16 +98,11 @@ same tombstone, and its sessions stay on the server. **Forget this device** in S
 and leaves the host's documents alone. A host whose bots are all gone can be linked back; adding the
 sync host back recovers every linked host from the `bots` document.
 
-**The deprecated app's registry path (legacy only).** `hermes gots link <code> --site <url>` (and
-`hermes -p <name> gots link …`) still runs `_cmd_link_legacy`: it claims a link code
-`MK_<codeId>-<secret>-<fingerprint>` through `/.netlify/functions/registry?route=claim`, checks the
-account key's fingerprint against the code, and keeps a host token, site, account id and inbox key in
-`link.json`. It seals each bot record (`{ name, profile, baseUrl, apiKey, pluginVersion }`) to the
-account's inbox key with an ephemeral P-256 key, ECDH, HKDF-SHA256 (`gots-inbox-v1`) and AES-GCM
-(associated data `gots:<userId>:bot:<botId>`), publishes it to the registry and checks in at gateway
-start and every 10 minutes. The gateway adopts every profile home the host serves with its own
-address (`/p/<name>` for a named profile) and key (ADR 0246); `hermes gots status` checks in once
-and `hermes gots unlink` clears that link across the homes that hold its token. The registry's
-identity, vault, link codes and sealed bot records live in the Netlify functions kept for this
-deprecated app, legacy migration and deferred features; the new app's steady-state sync never calls
-them. The Hermes dashboard's Gots page is gone.
+**The registry link is retired.** `hermes gots link <code> --site <url>` is refused with the host
+link command. The plugin keeps no host token, publishes no bot record, checks in nowhere and adopts
+no sibling profile; a host's profiles arrive through `GET /profiles` and the sync pass above. The
+deprecated `app/` keeps its registry functions but can no longer link a host or hear that a bot
+changed (ADR 0281). Its code and the Netlify functions stay for that app, its documents and its
+deferred features.
+
+`hermes gots status` prints the saved host address and the profiles the host serves.

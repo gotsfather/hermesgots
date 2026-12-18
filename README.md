@@ -71,7 +71,7 @@ In Gots, open **Chat** or **Home** and choose **Link a host** from the list's `�
 hermes gots link <code> --site https://app.hermesgots.dev
 ```
 
-The app follows the address you linked the bot at. If the host moves, run `hermes gots unlink` and link it again with the new one.
+The app follows the address you linked the host at. If the host moves, link it again in the app with the new address and key.
 
 > **Reaching your host over HTTPS.** A browser on an HTTPS page won't call a plain HTTP server, so using Gots from your phone over the internet needs the host exposed over HTTPS — Tailscale Serve and Cloudflare Tunnel both do it — with that origin added to `API_SERVER_CORS_ORIGINS`.
 

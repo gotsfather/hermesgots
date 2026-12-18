@@ -172,52 +172,26 @@ def create_profile(
     canon = link.profile_name(profile_dir)
 
     linked = False
-    bot_id: Optional[str] = None
     base_url: Optional[str] = None
-    homes: List[Path] = []
     try:
-        homes = link.served_homes(adapter)
-        holder_home = link.holder(homes)
-        if holder_home is not None:
-            holder_state = link.load_state(holder_home)
-            adopted = link.link_host(
-                holder_home,
-                holder_state,
-                url=str(holder_state.get("url") or ""),
-                homes=[profile_dir],
-            )
-            linked = bool(adopted)
-            if linked:
-                adopted_state = link.load_state(profile_dir)
-                bot_id = adopted_state.get("botId")
-                base_url = adopted_state.get("url")
+        for home in link.served_homes(adapter):
+            if link.profile_name(home) != "default":
+                continue
+            state = link.load_state(home)
+            url = str(state.get("url") or "").strip()
+            if not url:
+                continue
+            base_url = link.address_for(profile_dir, link.host_base(home, url) or url)
+            linked = True
+            break
     except Exception:
-        logger.debug("gots: post-create adoption failed for %s", canon, exc_info=True)
-
-    host_link = False
-    if not linked:
-        try:
-            for home in homes:
-                if link.profile_name(home) != "default":
-                    continue
-                state = link.load_state(home)
-                url = str(state.get("url") or "")
-                base = link.host_base(home, url) if url else ""
-                if not base:
-                    continue
-                base_url = link.address_for(profile_dir, base)
-                linked = True
-                host_link = True
-                break
-        except Exception:
-            logger.debug("gots: couldn't read this host's link for %s", canon, exc_info=True)
+        logger.debug("gots: couldn't read this host's link for %s", canon, exc_info=True)
 
     api_key = _ensure_profile_api_key(profile_dir)
-    if not linked or host_link:
-        try:
-            link.enable_platform(profile_dir)
-        except Exception:
-            logger.debug("gots: couldn't enable gots platform for %s", canon, exc_info=True)
+    try:
+        link.enable_platform(profile_dir)
+    except Exception:
+        logger.debug("gots: couldn't enable gots platform for %s", canon, exc_info=True)
 
     warnings = list(getattr(result, "warnings", None) or [])
     return {
@@ -226,7 +200,6 @@ def create_profile(
         "display_name": "",
         "path": str(profile_dir),
         "linked": linked,
-        "bot_id": bot_id,
         "base_url": base_url,
         "api_key": api_key,
         "warnings": warnings,
@@ -273,41 +246,23 @@ def rename_profile(
         raise ProfileError(str(exc) or "Couldn't rename profile.", 500, "profile_rename_failed") from None
 
     if is_default:
-        bot_id = old_state.get("botId")
-        if link.live(old_state):
-            try:
-                link.publish(new_dir, old_state, process_env=True, force=True)
-                bot_id = old_state.get("botId")
-            except Exception:
-                logger.debug("gots: couldn't re-publish default profile after rename", exc_info=True)
         return {
             "object": "gots.profile",
             "name": "default",
             "display_name": raw_new,
             "renamed_from": "default",
             "path": str(new_dir),
-            "bot_id": bot_id,
         }
 
     new_canon = api["normalize_profile_name"](raw_new)
-    new_bot_id: Optional[str] = None
     new_url: Optional[str] = None
-    if link.live(old_state):
-        try:
-            new_state = link.load_state(new_dir)
-            base = link.host_base(old_dir, str(old_state.get("url") or ""))
-            if base:
-                new_state["url"] = link.address_for(new_dir, base)
-                new_url = new_state["url"]
-            new_state.pop("published", None)
-            adopts = str(old_state.get("adopts") or old_state.get("botId") or "").strip() or None
-            link.publish(new_dir, new_state, process_env=False, force=True, adopts=adopts)
-            new_bot_id = new_state.get("botId")
-            old_bot_id = old_state.get("botId")
-            if old_bot_id and old_bot_id != new_bot_id:
-                link.unpublish_bot(old_state)
-        except Exception:
-            logger.debug("gots: couldn't re-publish renamed profile %s", new_canon, exc_info=True)
+    try:
+        host = link.load_state(link.root_home(new_dir))
+        base = str(host.get("url") or "").strip()
+        if base:
+            new_url = link.address_for(new_dir, base)
+    except Exception:
+        logger.debug("gots: couldn't read this host's link for %s", new_canon, exc_info=True)
 
     return {
         "object": "gots.profile",
@@ -315,7 +270,6 @@ def rename_profile(
         "display_name": "",
         "renamed_from": old_canon,
         "path": str(new_dir),
-        "bot_id": new_bot_id,
         "base_url": new_url,
     }
 
@@ -334,9 +288,6 @@ def delete_profile(name: Any, *, adapter: Any = None) -> Dict[str, Any]:
         canon = api["normalize_profile_name"](raw_name)
     except ValueError as exc:
         raise ProfileError(str(exc), 400, "invalid_name") from None
-
-    profile_dir = Path(api["get_profile_dir"](canon))
-    old_state = link.load_state(profile_dir)
 
     settlement_pending = False
     retry_command: Optional[str] = None
@@ -357,9 +308,6 @@ def delete_profile(name: Any, *, adapter: Any = None) -> Dict[str, Any]:
             raise ProfileError(
                 str(exc) or "Couldn't delete profile.", 500, "profile_delete_failed"
             ) from None
-
-    if link.live(old_state):
-        link.unpublish_bot(old_state)
 
     answer: Dict[str, Any] = {
         "object": "gots.profile.deleted",

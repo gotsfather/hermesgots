@@ -1,5 +1,9 @@
 # A host links once, and every profile it serves arrives
 
+**Amended 2026-12-18**: the link no longer claims a registry code or adopts a profile into it;
+the app lists the profiles a linked host serves with `GET profiles` and follows a rename by the
+bot's own id (ADR 0280). The registry link path is retired (ADR 0281).
+
 **Narrows the "`Link a bot` stands in the Chat list's `…`" clause of
 [ADR 0213](0213-settings-lists-no-bots-and-a-bot-is-entered-from-its-chat.md). ADR 0213's other
 decisions stand: Settings lists no bot, a bot is entered from its chat's header, and a door that
