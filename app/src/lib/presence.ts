@@ -33,11 +33,9 @@ export type PresenceAnswer = "plugin" | "unreachable"
 
 /**
  * How long this device's own last answer is trusted, while the chat-list pass that would replace it
- * hasn't landed: two missed heartbeats of the plugin that keeps a bot's host present, and a margin.
- * A pass normally lands inside a minute, so this covers a cold start or a tab that was paused, and
- * the pass's answer decides the moment it does. `scripts/test-presence.mjs` reads the plugin's own
- * `HEARTBEAT_SECONDS` and fails when the two drift apart, so the number cannot quietly outlive its
- * reason.
+ * hasn't landed: two heartbeats of the old check-in loop and a margin, kept as the fallback's grace
+ * since the plugin no longer checks in. A pass normally lands inside a minute, so this covers a cold
+ * start or a tab that was paused, and the pass's answer decides the moment it does.
  */
 export const ONLINE_MS = 25 * 60_000
 
