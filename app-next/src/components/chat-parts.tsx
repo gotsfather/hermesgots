@@ -16,6 +16,7 @@ import {
 import { memo, useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
+import { equal } from "@/lib/equal"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
@@ -162,7 +163,17 @@ export const MyBubble = memo(function MyBubble({
       )}
     </div>
   )
-})
+}, (a, b) =>
+  a.text === b.text &&
+  a.state === b.state &&
+  a.botName === b.botName &&
+  a.waiting === b.waiting &&
+  Boolean(a.onOpenFile) === Boolean(b.onOpenFile) &&
+  Boolean(a.onAgain) === Boolean(b.onAgain) &&
+  Boolean(a.onRemove) === Boolean(b.onRemove) &&
+  (a.files === b.files || equal(a.files, b.files)) &&
+  (a.opens === b.opens || equal(a.opens, b.opens)),
+)
 
 /** The bot's words, full width. A super agent's members sign theirs with a 20 px face. */
 export const BotText = memo(function BotText({
@@ -345,7 +356,22 @@ export const RoutineMessage = memo(function RoutineMessage({
       />
     </div>
   )
-})
+}, (a, b) =>
+  a.text === b.text &&
+  a.by === b.by &&
+  a.caret === b.caret &&
+  a.stopped === b.stopped &&
+  a.onHold === b.onHold &&
+  a.host === b.host &&
+  a.onOpenMedia === b.onOpenMedia &&
+  a.routine?.name === b.routine?.name &&
+  a.routine?.when === b.routine?.when &&
+  a.routine?.runId === b.routine?.runId &&
+  a.routine?.jobId === b.routine?.jobId &&
+  a.routine?.pressed === b.routine?.pressed &&
+  a.routine?.focused === b.routine?.focused &&
+  Boolean(a.routine?.onOpen) === Boolean(b.routine?.onOpen),
+)
 
 export { WorkRow } from "./work-row"
 

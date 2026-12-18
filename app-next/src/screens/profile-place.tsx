@@ -741,17 +741,3 @@ function chainWords(chain: ModelChoice[] | undefined, failed: boolean) {
   if (!chain.length) return NOT_SET
   return chain.length > 1 ? `${chain[0].model}, and ${chain.length - 1} more` : chain[0].model
 }
-
-export default function ProfilePlace({
-  bot,
-  bots,
-  options,
-  render,
-}: {
-  bot: Bot
-  bots: Bot[]
-  options: ProfilePlaceOptions
-  render: (slots: ReturnType<typeof useProfilePlace>) => import("react").ReactNode
-}) {
-  return render(useProfilePlace(bot, bots, options))
-}

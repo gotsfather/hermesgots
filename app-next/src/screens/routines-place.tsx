@@ -1005,15 +1005,3 @@ function List<T>({
     </section>
   )
 }
-
-export default function RoutinesPlace({
-  bot,
-  options,
-  render,
-}: {
-  bot: Bot
-  options: RoutinesPlaceOptions
-  render: (slots: ReturnType<typeof useRoutinesPlace>) => import("react").ReactNode
-}) {
-  return render(useRoutinesPlace(bot, options))
-}

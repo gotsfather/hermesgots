@@ -66,9 +66,10 @@ import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sectio
 import { useShelfUnread } from "@/lib/shelf-unread"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
-import { useChatPlace } from "./chat-place"
-import type { CodeSessionPlace } from "./code-session"
-import type { PlaceSlots } from "./place-slots"
+import { Spinner } from "@/components/ui/spinner"
+import { useChatPlace, type ChatPlace } from "./chat-place"
+import type { CodeSessionOptions, CodeSessionPlace } from "./code-session"
+import type { PlaceMeta, PlaceSlots } from "./place-slots"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
@@ -78,15 +79,147 @@ const NewBotSheet = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./settings-place").then((m) => ({ default: m.SettingsPage })),
 )
-const ProfilePlace = lazy(() => import("./profile-place"))
-const ProjectsPlace = lazy(() => import("./projects-place"))
-const CodePlace = lazy(() => import("./code-place"))
-const RoutinesPlace = lazy(() => import("./routines-place"))
-const MeetingsPlace = lazy(() => import("./meetings-place"))
-const CanvasPlace = lazy(() => import("./canvas-place"))
-const ResearchPlace = lazy(() => import("./research-place"))
-const ShelfPlace = lazy(() => import("./shelf-place"))
-const CodeSessionBridge = lazy(() => import("./code-session"))
+const ProfilePlace = lazy(() =>
+  import("./profile-place").then(({ useProfilePlace }) => ({
+    default: function ProfilePlace({
+      bot,
+      bots,
+      options,
+      render,
+    }: {
+      bot: Bot
+      bots: Bot[]
+      options: Parameters<typeof useProfilePlace>[2]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useProfilePlace(bot, bots, options))
+    },
+  })),
+)
+const ProjectsPlace = lazy(() =>
+  import("./projects-place").then(({ useProjectsPlace }) => ({
+    default: function ProjectsPlace({
+      bot,
+      bots,
+      options,
+      render,
+    }: {
+      bot: Bot
+      bots: Bot[]
+      options: Parameters<typeof useProjectsPlace>[2]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useProjectsPlace(bot, bots, options))
+    },
+  })),
+)
+const CodePlace = lazy(() =>
+  import("./code-place").then(({ useCodePlace }) => ({
+    default: function CodePlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useCodePlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useCodePlace(bot, options))
+    },
+  })),
+)
+const RoutinesPlace = lazy(() =>
+  import("./routines-place").then(({ useRoutinesPlace }) => ({
+    default: function RoutinesPlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useRoutinesPlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useRoutinesPlace(bot, options))
+    },
+  })),
+)
+const MeetingsPlace = lazy(() =>
+  import("./meetings-place").then(({ useMeetingsPlace }) => ({
+    default: function MeetingsPlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useMeetingsPlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useMeetingsPlace(bot, options))
+    },
+  })),
+)
+const CanvasPlace = lazy(() =>
+  import("./canvas-place").then(({ useCanvasPlace }) => ({
+    default: function CanvasPlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useCanvasPlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useCanvasPlace(bot, options))
+    },
+  })),
+)
+const ResearchPlace = lazy(() =>
+  import("./research-place").then(({ useResearchPlace }) => ({
+    default: function ResearchPlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useResearchPlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useResearchPlace(bot, options))
+    },
+  })),
+)
+const ShelfPlace = lazy(() =>
+  import("./shelf-place").then(({ useShelfPlace }) => ({
+    default: function ShelfPlace({
+      bot,
+      options,
+      render,
+    }: {
+      bot: Bot
+      options: Parameters<typeof useShelfPlace>[1]
+      render: (slots: PlaceSlots) => ReactNode
+    }) {
+      return render(useShelfPlace(bot, options))
+    },
+  })),
+)
+const CodeSessionBridge = lazy(() =>
+  import("./code-session").then(({ useCodeSession }) => ({
+    default: function CodeSessionBridge({
+      bot,
+      chat,
+      options,
+      render,
+    }: {
+      bot: Bot
+      chat: ChatPlace
+      options: CodeSessionOptions
+      render: (session: CodeSessionPlace) => ReactNode
+    }) {
+      return render(useCodeSession(bot, chat, options))
+    },
+  })),
+)
 
 /**
  * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
@@ -671,27 +804,19 @@ function BotHubFor({
     ) : undefined
 
   const slotKey = opens !== undefined ? `thread:${opens ?? "new"}` : page
-  const [placeMeta, setPlaceMeta] = useState<{
-    forKey: string
-    wide?: "scroll" | "fill"
-    hasDock: boolean
-    hasAside: boolean
-  }>()
+  const [placeMeta, setPlaceMeta] = useState<PlaceMeta>()
   const activeMeta = placeMeta?.forKey === slotKey ? placeMeta : undefined
-  const onMeta = useCallback(
-    (next: { forKey: string; wide?: "scroll" | "fill"; hasDock: boolean; hasAside: boolean }) => {
-      setPlaceMeta((was) =>
-        was &&
-        was.forKey === next.forKey &&
-        was.wide === next.wide &&
-        was.hasDock === next.hasDock &&
-        was.hasAside === next.hasAside
-          ? was
-          : next,
-      )
-    },
-    [],
-  )
+  const onMeta = useCallback((next: PlaceMeta) => {
+    setPlaceMeta((was) =>
+      was &&
+      was.forKey === next.forKey &&
+      was.wide === next.wide &&
+      was.hasDock === next.hasDock &&
+      was.hasAside === next.hasAside
+        ? was
+        : next,
+    )
+  }, [])
   const [dockHost, setDockHost] = useState<HTMLDivElement | null>(null)
   const [overHost, setOverHost] = useState<HTMLDivElement | null>(null)
   const [headHost, setHeadHost] = useState<HTMLDivElement | null>(null)
@@ -845,7 +970,7 @@ function BotHubFor({
           <div ref={setOverHost} className="contents" />
           <Presence>
             {newBot && (
-              <Suspense fallback={<PlaceFallback />}>
+              <Suspense fallback={<InlineFallback />}>
                 <NewBotSheet
                   bots={bots}
                   name={newBot.name}
@@ -1200,8 +1325,20 @@ function routinesLine(jobs: unknown[] | undefined): WorkshopLine {
   return failing ? { line: `${failing} failing`, tone: "danger" } : { line: "" }
 }
 
-/** Quiet placeholder while a lazy-loaded hub place chunk arrives on first visit. */
+/** Centered spinner while a lazy-loaded hub place chunk arrives on first visit. */
 function PlaceFallback() {
+  return (
+    <div
+      data-lazy-fallback
+      className="flex min-h-full items-center justify-center py-12"
+    >
+      <Spinner aria-label="Loading" className="size-5 text-muted-foreground" />
+    </div>
+  )
+}
+
+/** Quiet marker while an inline overlay or thread bridge chunk arrives over an already-drawn page. */
+function InlineFallback() {
   return <span data-lazy-fallback hidden />
 }
 
@@ -1217,12 +1354,7 @@ function PlaceSlotsPortal({
   slots: PlaceSlots
   dockHost: HTMLDivElement | null
   overHost: HTMLDivElement | null
-  onMeta: (next: {
-    forKey: string
-    wide?: "scroll" | "fill"
-    hasDock: boolean
-    hasAside: boolean
-  }) => void
+  onMeta: (next: PlaceMeta) => void
 }) {
   const hasDock = Boolean(slots.dock)
   useLayoutEffect(() => {
@@ -1264,12 +1396,7 @@ function ThreadChromePortal({
   asideHost: HTMLDivElement | null
   overHost: HTMLDivElement | null
   sheetHost: HTMLDivElement | null
-  onMeta: (next: {
-    forKey: string
-    wide?: "scroll" | "fill"
-    hasDock: boolean
-    hasAside: boolean
-  }) => void
+  onMeta: (next: PlaceMeta) => void
   pending?: boolean
 }) {
   const hasAside = Boolean(aside)
@@ -1278,7 +1405,7 @@ function ThreadChromePortal({
   }, [forKey, hasAside, onMeta])
   return (
     <>
-      {pending ? <PlaceFallback /> : null}
+      {pending ? <InlineFallback /> : null}
       {headHost ? createPortal(head, headHost) : null}
       {dockHost ? createPortal(dock, dockHost) : null}
       {aside && asideHost ? createPortal(aside, asideHost) : null}

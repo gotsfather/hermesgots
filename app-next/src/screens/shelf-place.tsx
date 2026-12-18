@@ -728,15 +728,3 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
       }),
   }
 }
-
-export default function ShelfPlace({
-  bot,
-  options,
-  render,
-}: {
-  bot: Bot
-  options: ShelfPlaceOptions
-  render: (slots: ReturnType<typeof useShelfPlace>) => import("react").ReactNode
-}) {
-  return render(useShelfPlace(bot, options))
-}

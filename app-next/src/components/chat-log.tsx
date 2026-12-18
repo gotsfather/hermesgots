@@ -99,9 +99,13 @@ export function ChatLog({
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
+  const openFileRef = useRef(onOpenFile)
+  const openRoutineRef = useRef(onOpenRoutine)
   useEffect(() => {
     openMediaRef.current = onOpenMedia
-  }, [onOpenMedia])
+    openFileRef.current = onOpenFile
+    openRoutineRef.current = onOpenRoutine
+  }, [onOpenMedia, onOpenFile, onOpenRoutine])
   const stableOpenMedia = useCallback((path: string) => openMediaRef.current?.(path), [])
   const botOpenMedia = onOpenMedia ? stableOpenMedia : undefined
   const routineJobs = useMemo(
@@ -216,6 +220,7 @@ export function ChatLog({
     if (typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => {
       if (pinned.current) follow(scroller)
+      else fromBottom.current = logEnd() ?? fromBottom.current
     })
     watch.observe(box)
     watch.observe(scroller)
@@ -376,7 +381,7 @@ export function ChatLog({
                   onOpenFile && row.files?.some((file) => file.path)
                     ? (at) => {
                         const file = row.files?.[at]
-                        if (file?.path) onOpenFile(file)
+                        if (file?.path) openFileRef.current?.(file)
                       }
                     : undefined
                 }
@@ -410,7 +415,7 @@ export function ChatLog({
                   onOpen:
                     row.routine.runId || row.routine.jobId
                       ? () =>
-                          onOpenRoutine?.({
+                          openRoutineRef.current?.({
                             runId: row.routine!.runId,
                             jobId: row.routine!.jobId,
                           })

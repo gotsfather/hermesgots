@@ -1403,15 +1403,3 @@ function useMeetingAudio(host: HostConnection | undefined, id: string) {
     ),
   }
 }
-
-export default function MeetingsPlace({
-  bot,
-  options,
-  render,
-}: {
-  bot: Bot
-  options: MeetingsPlaceOptions
-  render: (slots: ReturnType<typeof useMeetingsPlace>) => import("react").ReactNode
-}) {
-  return render(useMeetingsPlace(bot, options))
-}

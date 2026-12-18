@@ -938,10 +938,7 @@ export class ChatDriver {
             this.lastEvent = Date.now()
             if (typeof event.seq === "number") lastSeq = event.seq
             if (ENDINGS.includes(event.event)) ended = true
-            if (
-              event.event === "message.delta" ||
-              event.event === "reasoning.available"
-            ) {
+            if (event.event === "message.delta" || event.event === "reasoning.available") {
               this.scheduleDelta({ type: "run", event, at: Date.now() })
             } else {
               this.apply({ type: "run", event, at: Date.now() })

@@ -732,17 +732,3 @@ function namesOf(bots: Bot[]) {
   const names = bots.map((b) => b.name)
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]
 }
-
-export default function ProjectsPlace({
-  bot,
-  bots,
-  options,
-  render,
-}: {
-  bot: Bot
-  bots: Bot[]
-  options: ProjectsPlaceOptions
-  render: (slots: ReturnType<typeof useProjectsPlace>) => import("react").ReactNode
-}) {
-  return render(useProjectsPlace(bot, bots, options))
-}

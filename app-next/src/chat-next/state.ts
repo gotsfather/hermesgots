@@ -459,7 +459,6 @@ const givenAnswer = (answer: Answer): ClarifyResponse => ({
 type FoldInput = Partial<Pick<ThreadState, "archived">> & FoldOptions
 
 interface FoldedCache {
-  length: number
   archived?: Row[]
   partial: boolean
   showReminders: boolean
@@ -467,6 +466,8 @@ interface FoldedCache {
   turns: Turn[]
 }
 
+// `rows` array identity is the invariant: every reducer branch constructs a new array and
+// `foldTurns` never mutates its input.
 const foldedCache = new WeakMap<Row[], FoldedCache>()
 
 export const foldedOf = (
@@ -477,7 +478,6 @@ export const foldedOf = (
   const cached = foldedCache.get(rows)
   if (
     cached &&
-    cached.length === rows.length &&
     cached.archived === archived &&
     cached.partial === isPartial &&
     cached.showReminders === showReminders &&
@@ -491,7 +491,6 @@ export const foldedOf = (
     summaries,
   })
   foldedCache.set(rows, {
-    length: rows.length,
     archived,
     partial: isPartial,
     showReminders,

@@ -7,3 +7,11 @@ export interface PlaceSlots {
   over?: ReactNode
   wide?: "scroll" | "fill"
 }
+
+/** Structural Hub frame metadata reported by the active lazy place. */
+export interface PlaceMeta {
+  forKey: string
+  wide?: PlaceSlots["wide"]
+  hasDock: boolean
+  hasAside: boolean
+}
