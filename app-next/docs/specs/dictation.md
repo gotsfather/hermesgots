@@ -43,9 +43,9 @@ unlike its line here fails the tests.
 - **Smart cleanup off** · `nosmart` · New in the app
   Developer › Dictation › Smart Cleanup is off: Local Transcription on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
 - **Cleaned up** · `changed` · Works today
-  A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium · groq/whisper-large-v3” between them.
+  A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
-  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · Fluid Speech Pro · nothing to change” and no second copy of the words.
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 
 ## Rules
 
@@ -106,10 +106,11 @@ unlike its line here fails the tests.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
   “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
   just its model, “Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
-  title with “<level> · provider/model” as its subtext, then the words that landed when they differ —
-  or, where the cleanup ran and left the words as they were heard, that subtext alone, ending
-  “· nothing to change”, so a take Smart cleaned says so however little it changed; then Delete and
-  Copy. Delete asks “Delete this dictation?” first.
+  title with the level that ran — “Medium”, “Smart”, and never the model that heard the take, which
+  is named under Transcribed — as its subtext, then the words that landed when they differ; or, where
+  the cleanup ran and left the words as they were heard, that subtext alone, ending “· nothing to
+  change”, so a take Smart cleaned says so however little it changed; then Delete and Copy. Delete
+  asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.

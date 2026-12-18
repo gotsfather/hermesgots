@@ -545,10 +545,10 @@ test("a history row opens its sheet with its words, Copy and Delete", async () =
       words.indexOf("hello, there") < words.indexOf("Cleaned up"),
       "Cleaned up follows the transcribed words",
     )
-    assert.ok(words.indexOf("Cleaned up") < words.indexOf("Medium · groq/whisper-large-v3"))
+    assert.ok(words.indexOf("Cleaned up") < words.indexOf("Medium"))
     assert.ok(
-      words.indexOf("Medium · groq/whisper-large-v3") < words.indexOf("Hello there."),
-      "the cleanup level and provider/model are the subtext under the Cleaned up title",
+      words.indexOf("Medium") < words.indexOf("Hello there."),
+      "the cleanup level is the subtext under the Cleaned up title, and names no model",
     )
     assert.match(words, /Hello there\./)
     assert.equal(words.includes("changed the words"), false)
@@ -648,7 +648,7 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
     assert.ok(words.includes("Transcribed"), "the Transcribed block still draws")
     assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Fluid Speech Pro"))
     assert.ok(words.includes("Cleaned up"), "the Cleaned up block still draws")
-    assert.ok(words.includes("Smart · Fluid Speech Pro"), "the Smart level still names itself")
+    assert.ok(words.includes("Smart"), "the Smart level still names itself")
     assert.match(words, /- milk\n- eggs/, "the cleaned words still show")
   })
 })
@@ -690,7 +690,7 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
     const words = sheet?.textContent ?? ""
     assert.ok(words.includes("Cleaned up"), "cleanup that ran and changed nothing still says so")
     assert.ok(
-      words.includes("Smart · Fluid Speech Pro · nothing to change"),
+      words.includes("Smart · nothing to change"),
       "the line names the cleanup and says the words did not move",
     )
     assert.equal(
