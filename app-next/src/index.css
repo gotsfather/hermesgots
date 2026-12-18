@@ -903,8 +903,30 @@
 }
 :root[data-page="top"]::view-transition-new(hub-page),
 :root[data-page="morph"]::view-transition-new(hub-page) {
-  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
-    both;
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
+}
+/* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
+ * travel the page itself, further than a drill-down, so forward and Back read as direction rather
+ * than as a fade. */
+:root[data-page="settings"]::view-transition-old(hub-page) {
+  animation: m-settings-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="settings"]::view-transition-new(hub-page) {
+  /* The incoming page is opaque so the slide reads as one page taking the place of another, not
+   * as two titles cross-fading over each other. */
+  background: var(--background);
+  animation: m-settings-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+@keyframes m-settings-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--page-dir, 1) * -48px));
+  }
+}
+@keyframes m-settings-in {
+  from {
+    transform: translateX(calc(var(--page-dir, 1) * 48px));
+  }
 }
 /* Container transform: a card grows into its detail header only while a morph runs. The root morph
  * flag names the shared part, the tapped card keeps the name so a list's other cards never share

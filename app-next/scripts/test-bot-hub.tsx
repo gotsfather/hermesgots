@@ -924,6 +924,41 @@ test("the phone gear opens Settings as a screen of its own", async () => {
   await db.profiles.clear()
 })
 
+test("Settings list and each option are pages with a directional slide", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/settings"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const appearance = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Appearance"),
+        )
+        await click(appearance ?? null)
+        assert.equal(root.dataset.page, "settings", "Settings opens with its own page pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "1", "forward comes from the right")
+        await vt.endAll()
+
+        await until(() => find("h1")?.textContent === "Appearance", "the option page")
+        await click(find('main [aria-label^="Back"]'))
+        assert.equal(root.dataset.page, "settings", "Back keeps the Settings page pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "Back comes from the left")
+        await vt.endAll()
+      },
+    )
+  } finally {
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+    await db.profiles.clear()
+  }
+})
+
 test("system back from Developer returns to the Settings list", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await saveSettings({ developer: true })
