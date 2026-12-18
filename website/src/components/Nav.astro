@@ -6,7 +6,7 @@ import Mark from "./Mark.astro"
 
 <header class="nav" data-nav>
   <div class="nav-bar">
-    <a class="nav-home" href="/" aria-label="Gots home"><Mark /></a>
+    <a class="nav-home" href="/" aria-label="Gots home"><Mark id="nav-mark" /></a>
     <nav class="nav-links" aria-label="Main">
       <a href="/#features">Features</a>
       <a href="/#bots">Bots</a>
@@ -15,6 +15,6 @@ import Mark from "./Mark.astro"
     </nav>
     <a class="nav-social" href="https://github.com/gotsfather/hermesgots" aria-label="Gots on GitHub" rel="noreferrer"><GitHub /></a>
     <a class="nav-social" href="https://discord.gg/ZfHdrEPVA" aria-label="Gots on Discord" rel="noreferrer"><Discord /></a>
-    <a class="btn btn-ink btn-sm" href="/#waitlist">Join the waiting list</a>
+    <a class="btn btn-ink btn-sm" href="/#waitlist"><span class="long">Join the waiting list</span><span class="short">Waiting list</span></a>
   </div>
 </header>

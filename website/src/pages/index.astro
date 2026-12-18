@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro"
 import Bot from "../components/Bot.astro"
+import Coin from "../components/Coin.astro"
 import GitHub from "../components/GitHub.astro"
 import GotsHero from "../components/hero/GotsHero.tsx"
 
@@ -24,17 +25,19 @@ const I = {
 }
 const ic = (name: keyof typeof I, cls = "") => `<svg class="ai ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`
 
+// The new app's ten ready faces, each said by what it's made of
 const bots = [
-  { id: "byte", name: "Byte", role: "The Engineer" },
-  { id: "pixel", name: "Pixel", role: "The Thinker" },
-  { id: "nova", name: "Nova", role: "The Explorer" },
-  { id: "pip", name: "Pip", role: "The Observer" },
-  { id: "bubble", name: "Bubble", role: "The Optimist" },
-  { id: "lovey", name: "Lovey", role: "The Caretaker" },
-  { id: "sunny", name: "Sunny", role: "The Star Performer" },
-  { id: "wink", name: "Wink", role: "The Maverick" },
-  { id: "crumb", name: "Crumb", role: "The Baker" },
-]
+  { face: "Ember", about: "Chalk, square eyes" },
+  { face: "Copper", about: "Metal, pill eyes" },
+  { face: "Marigold", about: "Clay, oval eyes" },
+  { face: "Pickle", about: "Neon, line eyes" },
+  { face: "Pine", about: "Matte, pill eyes" },
+  { face: "Lagoon", about: "Glass, square eyes" },
+  { face: "Sky", about: "Chalk, dot eyes" },
+  { face: "Cobalt", about: "Metal, visor" },
+  { face: "Plum", about: "Clay, diamond eyes" },
+  { face: "Blush", about: "Glass, dot eyes" },
+] as const
 
 const yours = [
   { title: "Runs on your host", body: "Chats, runs and keys stay with your Hermes agent. Gots is the window onto it." },
@@ -43,15 +46,24 @@ const yours = [
 ]
 
 const coming = [
-  { bot: "lovey", mood: "love", title: "Meetings", body: "Hand over a recording. Get back what was decided, what's yours to do and a timeline to check it against." },
-  { bot: "sunny", mood: "wave", title: "Calling", body: "Ring a bot and talk it through, or let it ring you when something is waiting on you." },
-  { bot: "pip", mood: "excited", title: "iPhone app", body: "Gots as an app on your iPhone, with your chats, pushes and bots in your pocket." },
-  { bot: "bubble", mood: "sleepy", title: "Android assistant", body: "Set Gots as your phone's assistant and ask your bot from anywhere on Android." },
-  { bot: "byte", mood: "happy", title: "Android Auto", body: "Ask your bot from the car's own screen, so a thought on the drive is moving before you park." },
-  { bot: "nova", mood: "curious", title: "Your phone's data", body: "Let your bot read your calendar, contacts and health data from your phone, only when you allow it." },
-  { bot: "wink", mood: "happy", title: "Raycast extension", body: "Ask your bots and check on their work from Raycast on your Mac." },
-  { bot: "crumb", mood: "wave", title: "Gots Charm", body: "Catch a thought through the day. Your bot picks up whatever it can and adds the rest to your todo app." },
-]
+  { face: "Marigold", state: "listening", title: "Calling", body: "Ring a bot and talk it through, or let it ring you when something is waiting on you." },
+  { face: "Pickle", state: "ready", title: "iPhone app", body: "Gots as an app on your iPhone, with your chats, pushes and bots in your pocket." },
+  { face: "Lagoon", state: "thinking", title: "Android assistant", body: "Set Gots as your phone's assistant and ask your bot from anywhere on Android." },
+  { face: "Cobalt", state: "working", title: "Android Auto", body: "Ask your bot from the car's own screen, so a thought on the drive is moving before you park." },
+  { face: "Sky", state: "writing", title: "Your phone's data", body: "Let your bot read your calendar, contacts and health data from your phone, only when you allow it." },
+  { face: "Copper", state: "ready", title: "Raycast extension", body: "Ask your bots and check on their work from Raycast on your Mac." },
+] as const
+
+// The closing crew: a few faces, each at something
+const crew = [
+  { face: "Plum", state: "ready", size: 72 },
+  { face: "Sky", state: "thinking", size: 72 },
+  { face: "Pickle", state: "ready", size: 72 },
+  { face: "Cobalt", state: "done", size: 112 },
+  { face: "Lagoon", state: "writing", size: 72 },
+  { face: "Blush", state: "ready", size: 72 },
+  { face: "Marigold", state: "needs", size: 72 },
+] as const
 
 const faq = [
   {
@@ -68,11 +80,11 @@ const faq = [
   },
   {
     q: "What's a bot?",
-    a: "Each Hermes profile you link becomes a bot, with its own model, skills and character. Link as many as you run.",
+    a: "Each Hermes profile on a host you link becomes a bot, with its own model, skills and face. Link as many hosts as you run.",
   },
   {
     q: "Which features are ready?",
-    a: "Chats, coding sessions, research missions, canvases and their LLM Wiki backups, rooms, dictation and routines work today. Meetings, calling, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data, a Raycast extension and a Gots Charm are coming soon.",
+    a: "Chats, coding sessions, research missions, meetings, canvases and their LLM Wiki backups, rooms, dictation and routines work today. Calling, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data and a Raycast extension are coming soon.",
   },
 ]
 ---
@@ -82,9 +94,8 @@ const faq = [
   description="Gots is the app for your Hermes Agent, on your phone and your laptop. Code, research, canvases, rooms and dictation, running on your own host."
 >
   <main>
-    <!-- Hero: a centred stack over a soft sky, the product drawn underneath it. -->
+    <!-- Hero: a centred stack, the product drawn underneath it. -->
     <section class="home-hero" data-hero>
-      <div class="sky" aria-hidden="true"></div>
       <div class="wrap hero-copy">
         <h1 class="hero-title" data-reveal data-hero-title aria-label="Bots that got your back. Meet Gots.">
           <span class="ht-phrase ht-from" aria-hidden="true"><span class="ht-w" style="--i:0">Bots</span> <span class="ht-w" style="--i:1">that</span> <span class="ht-w" style="--i:2">Got</span> <span class="ht-w" style="--i:3">your</span> <span class="ht-w" style="--i:4">back!</span></span>
@@ -147,12 +158,12 @@ const faq = [
               <div class="app app-list">
                 <div class="app-bar"><b class="app-h">Code</b><span class="app-icon" set:html={ic("search")} /><span class="app-icon" set:html={ic("sort")} /></div>
                 <p class="app-group">Waiting for You <b class="warn">1</b></p>
-                <div class="app-row is-open"><span class="app-roundic warn" set:html={ic("alert")} /><img class="app-face" src="/bots/byte/happy.webp" alt="" /><span class="app-rowtext"><b>Migrate the lights to the new hub</b><small>Home · Plan ready for review</small></span><em>2m</em></div>
+                <div class="app-row is-open"><span class="app-roundic warn" set:html={ic("alert")} /><Coin face="Cobalt" class="app-face" /><span class="app-rowtext"><b>Migrate the lights to the new hub</b><small>Home · Plan ready for review</small></span><em>2m</em></div>
                 <p class="app-group">Working <b>2</b></p>
-                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><img class="app-face" src="/bots/byte/happy.webp" alt="" /><span class="app-rowtext"><b>Add retries to the uploader <i class="app-chip">AFK</i></b><small>hermesgots · Running tests</small></span><em>now</em></div>
-                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><img class="app-face" src="/bots/pip/happy.webp" alt="" /><span class="app-rowtext"><b>Fix the flaky retry test</b><small>hermesgots · Editing retry.test.ts</small></span><em>now</em></div>
+                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><Coin face="Cobalt" state="working" class="app-face" /><span class="app-rowtext"><b>Add retries to the uploader <i class="app-chip">AFK</i></b><small>hermesgots · Running tests</small></span><em>now</em></div>
+                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><Coin face="Pickle" state="working" class="app-face" /><span class="app-rowtext"><b>Fix the flaky retry test</b><small>hermesgots · Editing retry.test.ts</small></span><em>now</em></div>
                 <p class="app-group">Idle <b>1</b></p>
-                <div class="app-row"><span class="app-roundic ok" set:html={ic("pr")} /><img class="app-face" src="/bots/byte/happy.webp" alt="" /><span class="app-rowtext"><b>Dark mode for settings</b><small>hermesgots · Draft #209 · Checks passing</small></span><em>1h</em></div>
+                <div class="app-row"><span class="app-roundic ok" set:html={ic("pr")} /><Coin face="Cobalt" class="app-face" /><span class="app-rowtext"><b>Dark mode for settings</b><small>hermesgots · Draft #209 · Checks passing</small></span><em>1h</em></div>
               </div>
             </div>
             <div class="fc-copy">
@@ -220,11 +231,11 @@ const faq = [
           <article class="fc" data-reveal>
             <div class="fc-visual" aria-hidden="true">
               <div class="app app-room">
-                <div class="app-bar"><span class="rm-faces"><img src="/bots/pixel/happy.webp" alt="" /><img src="/bots/wink/happy.webp" alt="" /><img src="/bots/byte/happy.webp" alt="" /></span><span class="rm-title"><b>Kitchen renovation</b><small>Pixel, Wink and Byte</small></span></div>
+                <div class="app-bar"><span class="rm-faces"><Coin face="Plum" /><Coin face="Copper" /><Coin face="Cobalt" /></span><span class="rm-title"><b>Kitchen renovation</b><small>Pixel, Wink and Byte</small></span></div>
                 <p class="app-mine">Which quote should we take?</p>
-                <div class="rm-msg"><img src="/bots/pixel/happy.webp" alt="" /><span><b>Pixel</b>The second. Same work, £1,400 less.</span></div>
-                <div class="rm-msg"><img src="/bots/wink/happy.webp" alt="" /><span><b>Wink</b>Unless the first can start in May.</span></div>
-                <p class="rm-working"><span class="app-spin"></span>Byte is working</p>
+                <div class="rm-msg"><Coin face="Plum" /><span><b>Pixel</b>The second. Same work, £1,400 less.</span></div>
+                <div class="rm-msg"><Coin face="Copper" /><span><b>Wink</b>Unless the first can start in May.</span></div>
+                <p class="rm-working"><Coin face="Cobalt" state="working" size={16} />Byte is working</p>
               </div>
             </div>
             <div class="fc-copy">
@@ -261,22 +272,40 @@ const faq = [
             </div>
           </article>
         </div>
+        <article class="fc fc-lead" data-reveal>
+          <div class="fc-copy">
+            <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Meetings</h3>
+            <p>Record or upload a meeting. Get back what was decided, what's yours to do and a timeline to check it against.</p>
+          </div>
+          <div class="fc-panel" aria-hidden="true">
+            <div class="app app-mission">
+              <div class="app-bar"><b class="app-t">Kitchen quotes call</b><span class="app-pill">Notes ready</span></div>
+              <p class="ms-meta">32 minutes · Nova</p>
+              <h4>What was decided</h4>
+              <div class="mt-rows">
+                <span><em>04:12</em><span><b>Decided</b>Go with the second quote.</span></span>
+                <span><em>11:40</em><span><b>To-do</b>Ask whether they can start in May.</span></span>
+                <span><em>19:05</em><span><b>Open</b>Who takes the old units away?</span></span>
+              </div>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
 
     <!-- Bots -->
     <section id="bots" class="bots" aria-labelledby="bots-title">
       <div class="wrap">
-        <h2 id="bots-title" class="title" data-reveal>Every profile is a bot.<br /><span class="soft">Every bot has a character.</span></h2>
-        <p class="sub" data-reveal>Link each Hermes profile you run. Give it a face, a model and a voice.</p>
+        <h2 id="bots-title" class="title" data-reveal>Every profile is a bot.<br /><span class="soft">Every bot has a face.</span></h2>
+        <p class="sub" data-reveal>Link your Hermes host and each profile on it becomes a bot. Give it a face, a model and a voice.</p>
       </div>
       <ul class="bot-row" data-reveal>
         {
           bots.map((b) => (
             <li>
-              <Bot id={b.id} hover="excited" size={120} />
-              <b>{b.name}</b>
-              <small>{b.role}</small>
+              <Bot face={b.face} hover="done" size={112} />
+              <b>{b.face}</b>
+              <small>{b.about}</small>
             </li>
           ))
         }
@@ -285,7 +314,7 @@ const faq = [
 
     <!-- Dark band -->
     <section class="band" aria-labelledby="band-title">
-      <div class="streaks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="band-bot" aria-hidden="true"><Bot face="Pine" state="working" size={160} /></div>
       <div class="wrap band-inner">
         <h2 id="band-title" data-reveal>Your phone sleeps.<br />Your bot doesn't.</h2>
         <ul class="yours">
@@ -309,7 +338,7 @@ const faq = [
           {
             coming.map((c, i) => (
               <li data-reveal style={`--d:${(i % 3) * 80}ms`}>
-                <Bot id={c.bot} mood={c.mood} size={64} />
+                <Bot face={c.face} state={c.state} size={64} />
                 <div>
                   <h3>{c.title}</h3>
                   <p>{c.body}</p>
@@ -342,7 +371,7 @@ const faq = [
           </article>
 
           <article id="waitlist" class="plan plan-featured" data-reveal style="--d:100ms">
-            <Bot id="bubble" mood="wave" size={72} class="plan-bot" />
+            <Bot face="Pine" state="done" size={72} class="plan-bot" />
             <h3>Connected</h3>
             <p class="plan-sub">The same app, run for you.</p>
             <p class="price price-word">Waiting list</p>
@@ -384,10 +413,9 @@ const faq = [
 
     <!-- Closing -->
     <section class="closing" aria-labelledby="closing-title">
-      <div class="sky sky-low" aria-hidden="true"></div>
       <div class="wrap">
         <div class="crew" aria-hidden="true" data-reveal>
-          {["pixel", "nova", "pip", "byte", "bubble", "lovey", "sunny"].map((id) => <Bot id={id} mood={id === "byte" ? "wave" : "happy"} size={id === "byte" ? 112 : 72} />)}
+          {crew.map((c) => <Bot face={c.face} state={c.state} size={c.size} />)}
         </div>
         <h2 id="closing-title" class="title" data-reveal>Your bots are waiting.</h2>
         <div class="cta" data-reveal style="--d:80ms">
