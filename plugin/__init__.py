@@ -789,6 +789,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "features": [
                     "cron_runs",
                     *([sync.FEATURE] if _serves_sync(info_home) else []),
+                    # The profiles this host serves, listed to the app that links it (profiles.py).
+                    # A named profile's own info withholds the list, as the route refuses it.
+                    *([profiles.LIST_FEATURE] if info_profile == "default" else []),
                     *browser_features,
                     *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
@@ -6628,7 +6631,28 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(err), err.status, err.code)
         return web.json_response(deleted)
 
+    async def list_host_profiles(request: "web.Request") -> "web.Response":
+        """Every profile this host serves, listed to the app that links it.
+
+        Only the default profile owns the host's address and the list of profiles it serves. A
+        named profile's own key must not learn its siblings, so a request scoped to one is refused.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        home = home_of(store_path())
+        if request.match_info.get("profile") or link.profile_name(home) != "default":
+            return _error(
+                web,
+                "Only the default profile lists this host's profiles.",
+                403,
+                "not_default_profile",
+            )
+        rows = await asyncio.to_thread(profiles.list_profiles, home, adapter=adapter)
+        return web.json_response({"object": "gots.profiles", "profiles": rows})
+
     app.router.add_post(f"{PREFIX}/profiles", create_host_profile)
+    app.router.add_get(f"{PREFIX}/profiles", list_host_profiles)
     app.router.add_post(f"{PREFIX}/profiles/rename", rename_host_profile)
     app.router.add_delete(f"{PREFIX}/profiles/{{name}}", delete_host_profile)
 

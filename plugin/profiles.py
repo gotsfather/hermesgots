@@ -20,6 +20,7 @@ from . import link
 
 logger = logging.getLogger(__name__)
 
+LIST_FEATURE = "profiles_list"
 CREATE_FEATURE = "profiles_create"
 RENAME_FEATURE = "profiles_rename"
 DELETE_FEATURE = "profiles_delete"
@@ -88,6 +89,35 @@ FEATURES = (
 def offered() -> List[str]:
     """Each profile capability whose own Hermes built-in is present, evaluated independently."""
     return [name for name, gate in FEATURES if gate() is None]
+
+
+def list_profiles(home: Path, *, adapter: Any = None) -> List[Dict[str, Any]]:
+    """Every profile this host serves, each with its own address, key and rename history.
+
+    The host's saved address is what the app dialled, so a named profile is listed under its
+    ``/p/<name>`` address. A profile without an ``API_SERVER_KEY`` is given one here, because the
+    app cannot reach it without one; a gateway that read its keys at start picks it up on restart.
+    """
+    homes: List[Path] = []
+    for path in link.served_homes(adapter):
+        if path not in homes:
+            homes.append(path)
+    default_home = next((path for path in homes if link.profile_name(path) == "default"), home)
+    state = link.load_state(default_home)
+    base = str(state.get("url") or "").strip() or link.default_url(default_home, state)
+    rows: List[Dict[str, Any]] = []
+    for path in homes:
+        name = link.profile_name(path)
+        rows.append(
+            {
+                "name": name,
+                "display_name": link.host_name(path),
+                "base_url": link.address_for(path, base),
+                "api_key": _ensure_profile_api_key(path),
+                "previous_names": link.previous_names(path),
+            }
+        )
+    return rows
 
 
 def _ensure_profile_api_key(profile_dir: Path) -> str:

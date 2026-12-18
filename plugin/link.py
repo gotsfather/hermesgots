@@ -227,6 +227,21 @@ def host_name(home: Path) -> str:
     return display_name_of(home) or ("Hermes" if profile == "default" else profile)
 
 
+def previous_names(home: Path) -> List[str]:
+    """The names this profile held before its current one, as Hermes records them."""
+    try:
+        from hermes_cli.profiles import read_profile_meta  # type: ignore[import-not-found]
+    except ImportError:
+        return []
+    try:
+        meta = read_profile_meta(home)
+        held = meta.get("previous_names") if isinstance(meta, dict) else None
+        return [str(name).strip() for name in (held or []) if str(name).strip()]
+    except Exception:
+        logger.debug("gots: couldn't read previous names for %s", home, exc_info=True)
+        return []
+
+
 def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str, Any] | None:
     """What the app needs to talk to this profile, or None when it has no URL or key yet."""
     from . import VERSION

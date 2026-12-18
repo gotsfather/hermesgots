@@ -5,6 +5,7 @@ Run: python3 -m unittest plugin.tests.test_profiles -v
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import tempfile
 import types
@@ -14,7 +15,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from unittest.mock import patch
 
+import plugin
 from plugin import link, profiles
+from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 
 class FakeSettlementPending(RuntimeError):
@@ -416,6 +419,59 @@ class ProfilesTest(unittest.TestCase):
             self.assertEqual(unpub.call_args[0][0]["botId"], "old_coder_bot")
             updated = link.load_state(writer_dir)
             self.assertEqual(updated["url"], "https://hermes.example/p/writer")
+
+
+class ProfilesRouteTest(unittest.TestCase):
+    """The default profile answers every profile the host serves, with its own key and history."""
+
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        link.set_url(self.home, link.load_state(self.home), "https://hermes.example")
+        self.alpha = self.home / "profiles" / "alpha"
+        self.alpha.mkdir(parents=True)
+        link.set_env(self.alpha, "API_SERVER_KEY", "k_alpha_1234567890")
+        self.fake = _install_fake_hermes(self.home)
+        self.fake["meta"][str(self.alpha)] = {"display_name": "Alpha", "previous_names": ["old-alpha"]}
+        self.adapter = RouteAdapter()
+
+    def call(self, *, profile: str | None = None) -> Any:
+        request = FakeWeb.Request()
+        request.query = {}
+        request.headers = {}
+        request.match_info = {"profile": profile} if profile else {}
+        request.body = b""
+        handler = route(self.app, plugin.PREFIX + "/profiles", "GET")
+        answer = asyncio.run(handler(request))
+        if not isinstance(answer, dict):
+            return {"status": answer.status, "payload": answer.body}
+        return answer
+
+    def test_default_profile_lists_every_profile_with_its_previous_names(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha]),
+        ):
+            self.app = wire(self, self.adapter)
+            answer = self.call()
+
+        self.assertEqual(answer["status"], 200)
+        rows = {row["name"]: row for row in answer["payload"]["profiles"]}
+        self.assertEqual(list(rows), ["default", "alpha"])
+        self.assertEqual(rows["default"]["base_url"], "https://hermes.example")
+        self.assertEqual(rows["alpha"]["base_url"], "https://hermes.example/p/alpha")
+        self.assertEqual(rows["alpha"]["display_name"], "Alpha")
+        self.assertEqual(rows["alpha"]["api_key"], "k_alpha_1234567890")
+        self.assertEqual(rows["alpha"]["previous_names"], ["old-alpha"])
+
+    def test_a_profile_scoped_request_lists_nothing(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha]),
+        ):
+            self.app = wire(self, self.adapter)
+            answer = self.call(profile="alpha")
+
+        self.assertEqual(answer["status"], 403)
 
 
 if __name__ == "__main__":
