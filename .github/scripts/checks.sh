@@ -207,7 +207,7 @@ app() {
 
 # The new app (`app-next/`), built beside today's until it replaces it: lint, typecheck, unit and
 # component tests and its build. Its Storybook build is `storybook.yml`'s gate, and its Android
-# project is `android.yml`'s; it has no share page, so none of the app's share or chunk gates.
+# project is `android.yml`'s; it has no share page, so none of the app's share gates.
 app_next() {
   cd app-next
   gate pnpm install --frozen-lockfile
@@ -217,6 +217,11 @@ app_next() {
   start_gate component -- pnpm test:component
   start_gate build -- pnpm exec vite build
   await_gates
+
+  # Mermaid's own tier: every chunk carrying it under its own path, none of them precached, one
+  # route answering that path, and the entry carrying none of it — the same rule today's app is
+  # held to, asked of this build. Reads the build above.
+  gate node scripts/check-mermaid-chunks.mjs
 }
 
 # The share page's staging build, for Deploy's `share-candidate` job: the same two gates as the app

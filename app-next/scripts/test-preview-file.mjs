@@ -13,6 +13,7 @@ import {
   readsText,
   shapeOf,
   stepTo,
+  viewOf,
 } from "../src/lib/preview-file.ts"
 
 test("a file draws as what it is, and what a browser can't draw is a download", () => {
@@ -31,6 +32,13 @@ test("only a note and a page need their words read", () => {
   assert.ok(readsText("page"))
   assert.ok(!readsText("image"))
   assert.ok(!readsText("file"))
+  assert.ok(!readsText("diagram"), "a diagram arrives drawn, so nothing is read")
+})
+
+test("a diagram is drawn as one, since a name cannot say so", () => {
+  assert.equal(viewOf({ view: "diagram", name: "Diagram" }), "diagram")
+  assert.equal(viewOf({ name: "Diagram" }), "file", "a file with no kind of its own is a download")
+  assert.equal(viewOf({ type: "image/png", name: "harbor.png" }), "image", "a file still reads as what it is")
 })
 
 test("the line under a name says where, its shape and its size", () => {

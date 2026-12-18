@@ -24,7 +24,7 @@ import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
-import { Markdown } from "./markdown"
+import { Markdown, ReplyEnd } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
 import { Orb, type OrbLook } from "./ui/thinking-orbs"
@@ -121,17 +121,18 @@ export function MyBubble({
         )
       })}
       {text && (
-        <p
+        <div
+          data-slot="my-bubble"
           className={cn(
             cap,
-            "rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
+            "rounded-[22px] px-4 py-2.5 text-base break-words",
             queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
             failed && "ring-[1.5px] ring-destructive/50 ring-inset",
             queued && "opacity-85",
           )}
         >
-          {text}
-        </p>
+          <Markdown text={text} tone="bubble" />
+        </div>
       )}
       {(queued || failed) && (
         <div className="flex items-center gap-1 text-xs">
@@ -225,18 +226,7 @@ export function BotText({
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
       )}
-      {endsInMedia && end && (
-        <span
-          data-slot="reply-end"
-          aria-hidden
-          className={cn(
-            "inline-block self-start",
-            end === "caret" && "h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse",
-            end === "stopped" &&
-              "text-base leading-relaxed text-muted-foreground after:content-['…']",
-          )}
-        />
-      )}
+      {endsInMedia && end && <ReplyEnd end={end} />}
     </div>
   )
 }

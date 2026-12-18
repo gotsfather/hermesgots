@@ -17,6 +17,7 @@ import {
   MusicIcon,
   QuoteIcon,
   VideoIcon,
+  WorkflowIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -41,9 +42,9 @@ import {
   changedWords,
   NOTE_DRAWN_MAX,
   previewSub,
-  previewView,
   shapeOf,
   stepTo,
+  viewOf,
   type PreviewFile,
   type PreviewView,
 } from "@/lib/preview-file"
@@ -68,6 +69,7 @@ const VIEW_ICON: Record<PreviewView, LucideIcon> = {
   audio: MusicIcon,
   note: FileTextIcon,
   page: GlobeIcon,
+  diagram: WorkflowIcon,
   file: FileIcon,
 }
 
@@ -98,7 +100,7 @@ export function Previewer(props: PreviewerProps) {
   const { files, index, onClose } = props
   const file = files[index]
   const device = useDevice()
-  const view = file ? previewView(file.type, file.name) : "file"
+  const view = file ? viewOf(file) : "file"
   const [note, setNote] = useState<NoteTab>(props.start?.note ?? "read")
   const writing = view === "note" && note === "write" && Boolean(props.onSave)
   const [draft, setDraft] = useState<string | undefined>(props.start?.draft)
@@ -158,8 +160,9 @@ export function Previewer(props: PreviewerProps) {
       width={
         writing && device === "desktop"
           ? "w-[min(880px,72%)]"
-          : view === "image"
-            ? "w-[min(720px,56%)]"
+          : view === "image" || view === "diagram"
+            ? // A drawing wants the room a picture gets: a diagram is read, not skimmed.
+              "w-[min(720px,56%)]"
             : undefined
       }
     >
@@ -200,6 +203,8 @@ export function Previewer(props: PreviewerProps) {
           onPainted={props.onPainted}
           onShape={(w, h) => setMeasured({ key: file.key, w, h })}
         />
+      ) : view === "diagram" ? (
+        <DiagramBody file={file} />
       ) : view === "note" ? (
         <NoteBody
           file={file}
@@ -570,21 +575,21 @@ interface View {
 }
 
 /**
- * A picture drawn whole in a box that takes the room the files leave, never less than half the
+ * What a drawing stands in: a box that takes the room the files leave, never less than half the
  * screen. Ctrl and scroll, or a trackpad pinch, zooms at the pointer; two fingers pinch on a touch
- * screen, a zoomed picture drags around, and a double tap or double click goes in or back to whole.
- * A plain scroll is left to the panel.
+ * screen, a zoomed drawing drags around, and a double tap or double click goes in or back to whole.
+ * A plain scroll is left to the panel. A picture and a diagram zoom the same way, so the diagram is
+ * a child here rather than a second copy of this.
  */
 function ZoomBox({
-  src,
-  name,
-  onShape,
-  onPainted,
+  label,
+  plate = "bg-muted",
+  children,
 }: {
-  src: string
-  name: string
-  onShape: (w: number, h: number) => void
-  onPainted?: () => void
+  label: string
+  /** What the drawing is laid on. */
+  plate?: string
+  children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
@@ -641,9 +646,12 @@ function ZoomBox({
   return (
     <div
       ref={box}
+      role="group"
+      aria-label={label}
       className={cn(
-        "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
-        // Whole, a drag scrolls the panel; zoomed, it moves the picture.
+        "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px]",
+        plate,
+        // Whole, a drag scrolls the panel; zoomed, it moves the drawing.
         zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
       )}
       onDoubleClick={(e) => {
@@ -675,17 +683,12 @@ function ZoomBox({
       onPointerUp={(e) => pointers.current.delete(e.pointerId)}
       onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
     >
-      <img
-        src={src}
-        alt={name}
-        draggable={false}
-        onLoad={(e) => {
-          onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
-          onPainted?.()
-        }}
-        className="absolute inset-0 size-full object-contain select-none"
+      <div
+        className="absolute inset-0 flex items-center justify-center"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-      />
+      >
+        {children}
+      </div>
     </div>
   )
 }
@@ -738,11 +741,19 @@ function Picture({
         <ZoomBox
           // Zoom belongs to the picture it was set on: the next one opens whole.
           key={file.key}
-          src={file.src}
-          name={file.name}
-          onShape={onShape}
-          onPainted={onPainted ? () => onPainted(file) : undefined}
-        />
+          label={file.name}
+        >
+          <img
+            src={file.src}
+            alt={file.name}
+            draggable={false}
+            onLoad={(e) => {
+              onShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+              onPainted?.(file)
+            }}
+            className="max-h-full max-w-full object-contain select-none"
+          />
+        </ZoomBox>
       ) : (
         <div className="flex min-h-[clamp(240px,50dvh,640px)] flex-1 items-center justify-center rounded-[18px] bg-muted">
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
@@ -754,7 +765,7 @@ function Picture({
         className="relative flex shrink-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {files.map((one, at) => {
-          const view = previewView(one.type, one.name)
+          const view = viewOf(one)
           const Icon = VIEW_ICON[view]
           return (
             <li key={one.key} className="shrink-0 snap-start snap-always">
@@ -786,6 +797,25 @@ function Picture({
           )
         })}
       </ul>
+    </div>
+  )
+}
+
+/**
+ * A diagram a reply drew, larger: the svg it already had, in the box a picture is drawn in — so a tap
+ * and two fingers do here what they do to a picture, and a phone and a panel both give it far more
+ * room than the reply did. It is laid on the panel's own card, the colour the drawing's boxes and
+ * words were worked out against.
+ */
+function DiagramBody({ file }: { file: PreviewFile }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-4 pb-3">
+      <ZoomBox label="The drawing" plate="bg-card ring-1 ring-border">
+        <div
+          className="size-full [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+          dangerouslySetInnerHTML={{ __html: file.svg ?? "" }}
+        />
+      </ZoomBox>
     </div>
   )
 }

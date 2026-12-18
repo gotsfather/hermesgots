@@ -52,6 +52,7 @@ export type ChatStart =
   | "actions"
   | "media"
   | "copy"
+  | "diagram"
   | "compacted"
   | "routine"
   | "scrolledup"
@@ -339,6 +340,31 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           },
         ],
         made: "2 files",
+      }
+    case "diagram":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "How does a message get from my phone to the host?" },
+          {
+            k: "bot",
+            t: [
+              "A message goes out over the host's own connection, and the answer comes back the same way:",
+              "",
+              "```mermaid",
+              "sequenceDiagram",
+              "  participant Phone",
+              "  participant Host as Hermes host",
+              "  Phone->>Host: POST /api/sessions/{id}/messages",
+              "  Host-->>Phone: the run's events",
+              "  Note over Phone,Host: one stream, opened when the run starts",
+              "```",
+              "",
+              "Nothing is held on a server in between.",
+            ].join("\n"),
+          },
+        ],
+        made: "1 file",
       }
     case "copy":
       return {

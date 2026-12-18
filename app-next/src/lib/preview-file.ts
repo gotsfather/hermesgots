@@ -6,8 +6,8 @@
 import { formatBytes } from "./attachment-caps.ts"
 import { drawnCell, mediaKind } from "./media-kind.ts"
 
-/** How the panel draws a file: what a browser shows itself, a note, a page, or a row to download. */
-export type PreviewView = "image" | "video" | "audio" | "note" | "page" | "file"
+/** How the panel draws a file: what a browser shows itself, a note, a page, a diagram, or a download. */
+export type PreviewView = "image" | "video" | "audio" | "note" | "page" | "diagram" | "file"
 
 /** One file the Previewer can step to. */
 export interface PreviewFile {
@@ -15,6 +15,11 @@ export interface PreviewFile {
   key: string
   name: string
   type?: string
+  /**
+   * How the panel draws it, where its name cannot say so: a diagram a reply drew is no file the host
+   * serves, and `Diagram` is a name that would otherwise read as a download.
+   */
+  view?: PreviewView
   size?: number
   /** Who sent or made it: You, or the bot's name. */
   from?: string
@@ -28,6 +33,8 @@ export interface PreviewFile {
   src?: string
   /** A note's markdown or a page's markup, once read. */
   text?: string
+  /** A diagram, drawn: the svg the reply already had drawn, under an id of its own. */
+  svg?: string
   /** A page's folder, signed, so its own files load beside it. */
   folder?: string
   /** A picture's own size, where the place it came from knows it. */
@@ -44,6 +51,10 @@ export function previewView(type: string | undefined, name: string): PreviewView
   const cell = drawnCell(type, name)
   return cell === "file" ? "file" : mediaKind(type, name)
 }
+
+/** How the panel draws this file: what it says it is, or what its name says it is. */
+export const viewOf = (file: Pick<PreviewFile, "type" | "name" | "view">): PreviewView =>
+  file.view ?? previewView(file.type, file.name)
 
 /** Whether the panel has to read the file's words, not just point an element at its address. */
 export const readsText = (view: PreviewView) => view === "note" || view === "page"
