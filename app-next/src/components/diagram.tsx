@@ -1,7 +1,9 @@
 import { memo, useEffect, useId, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 
-import { CodeFrame, sourceMeasure } from "@/components/code-block"
+import { CodeFrame, CodeSource } from "@/components/code-block"
+import { Presence } from "@/components/presence"
+import { SheetFrame } from "@/components/sheets"
 import { paletteOf } from "@/lib/diagram-palette"
 import { failureLine, NotLoaded } from "@/lib/mermaid-failure"
 import { mermaidTheme } from "@/lib/mermaid-theme"
@@ -22,6 +24,7 @@ export const Diagram = memo(function Diagram({ source }: { source: string }) {
   const frame = useRef<HTMLDivElement>(null)
   const dark = useTheme().resolvedTheme === "dark"
   const [drawing, setDrawing] = useState<Drawing>(WAITING)
+  const [open, setOpen] = useState(false)
   // mermaid selects the svg it draws by the id it is handed, so the id has to be a plain DOM id —
   // some React versions answer `useId` with `:r0:`.
   const id = `mermaid-${useId().replace(/[^a-zA-Z0-9]/g, "")}`
@@ -44,33 +47,88 @@ export const Diagram = memo(function Diagram({ source }: { source: string }) {
   }, [dark, id, source])
 
   return (
-    <CodeFrame
-      ref={frame}
-      slot="diagram"
-      surface="card"
-      language="mermaid"
-      code={source}
-      className="my-1"
-    >
+    <>
+      <CodeFrame
+        ref={frame}
+        slot="diagram"
+        surface="card"
+        language="mermaid"
+        code={source}
+        className="my-1"
+      >
+        {drawing.kind === "drawn" ? (
+          <button
+            type="button"
+            data-slot="diagram-drawing"
+            aria-label="Open the diagram larger"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+            className="block w-full cursor-zoom-in appearance-none p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <span
+              className="block px-3 py-3 [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
+              dangerouslySetInnerHTML={{ __html: drawing.svg }}
+            />
+          </button>
+        ) : (
+          // The source in the code face, at the measure a code block reads it at, so the drawing's
+          // arrival moves nothing.
+          <CodeSource surface="card">{source}</CodeSource>
+        )}
+        {drawing.kind === "failed" ? (
+          <p data-slot="diagram-line" className="px-3 pb-2.5 text-xs text-muted-foreground">
+            {drawing.line}
+          </p>
+        ) : null}
+      </CodeFrame>
       {drawing.kind === "drawn" ? (
-        <span
-          data-slot="diagram-drawing"
-          className="block px-3 py-3 [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
-          dangerouslySetInnerHTML={{ __html: drawing.svg }}
-        />
-      ) : (
-        // The source in the code face, at the measure a code block reads it at, so the drawing's
-        // arrival moves nothing.
-        <pre className={sourceMeasure("card")}>{source}</pre>
-      )}
-      {drawing.kind === "failed" ? (
-        <p data-slot="diagram-line" className="px-3 pb-2.5 text-xs text-muted-foreground">
-          {drawing.line}
-        </p>
+        <Presence>
+          {open && <DiagramSheet svg={drawing.svg} id={id} onClose={() => setOpen(false)} />}
+        </Presence>
       ) : null}
-    </CodeFrame>
+    </>
   )
 })
+
+/**
+ * The drawing, larger: the app's own sheet (`SheetFrame`), which rises from the bottom edge on a
+ * phone and is a centred card from 1024 px. A diagram wider than the sheet scrolls sideways at its
+ * own width rather than being shrunk to nothing.
+ */
+export function DiagramSheet({
+  svg,
+  id,
+  onClose,
+}: {
+  /** The svg the frame drew, as mermaid answered it. */
+  svg: string
+  /** The id that svg was drawn under, so its copy can be renamed. */
+  id: string
+  onClose: () => void
+}) {
+  const width = widthOf(svg)
+  return (
+    <SheetFrame label="Diagram" onClose={onClose}>
+      <div className="max-h-[80dvh] overflow-auto p-4">
+        <div
+          style={{ width: width || undefined }}
+          className="[&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: sheetCopy(svg, id) }}
+        />
+      </div>
+    </SheetFrame>
+  )
+}
+
+/** The width a drawing was made at, off its own viewBox. */
+function widthOf(svg: string) {
+  const box = /\sviewBox="\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+([\d.]+)/.exec(svg)
+  return box ? Math.round(Number(box[1])) : 0
+}
+
+/** mermaid removes an element by the id it was handed whenever it draws again, so the sheet's copy is renamed. */
+const sheetCopy = (svg: string, id: string) => svg.split(id).join(`${id}-sheet`)
 
 type Drawing =
   | { kind: "waiting" }

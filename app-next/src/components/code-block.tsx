@@ -42,7 +42,7 @@ const PAINT: Record<BlockSurface, { plate: string; chrome: string; body: string;
   }
 
 /** The text inside a React node, so a copied fence carries its source exactly. */
-export function textOf(node: ReactNode): string {
+function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node)
   if (Array.isArray(node)) return node.map(textOf).join("")
   if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children)
@@ -65,13 +65,24 @@ function firstElement(
 }
 
 /** The measure a source is read at, wherever it stands: a code block and a diagram's first paint. */
-export const sourceMeasure = (surface: BlockSurface) =>
+const sourceMeasure = (surface: BlockSurface) =>
   cn(
     "overflow-x-auto px-3 pb-2.5 font-code text-[13px] leading-normal",
     PAINT[surface].body,
     // react-markdown hands a fence's body as a `code` element, which the inline style would tint.
     "[&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit",
   )
+
+/** A source in the frame's body: the measure a fence is read at, where a drawing has yet to land. */
+export function CodeSource({
+  surface = "code",
+  children,
+}: {
+  surface?: BlockSurface
+  children: ReactNode
+}) {
+  return <pre className={sourceMeasure(surface)}>{children}</pre>
+}
 
 /**
  * The frame itself: the plate, the label row and the control that copies the source. A body reads

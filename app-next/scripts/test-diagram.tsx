@@ -11,10 +11,12 @@
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
+import { act } from "react"
 
 import { BotText } from "@/components/chat-parts"
+import { DiagramSheet } from "@/components/diagram"
 import { Markdown } from "@/components/markdown"
-import { absent, click, find, mount, until } from "./component-kit"
+import { absent, click, find, leave, mount, until } from "./component-kit"
 
 const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 
@@ -122,5 +124,32 @@ test("a reply that stops on a diagram ends on its ellipsis", async () => {
 test("your own message draws a diagram too", async () => {
   await mount(<BotText text={REPLY} />, async () => {
     assert.ok(frame(), "one renderer, so a bubble and a reply carry a diagram alike")
+  })
+})
+
+const DRAWN = '<svg id="mermaid-abc" viewBox="0 0 200 100"><g><text>A</text></g></svg>'
+
+test("a drawing opens larger in the app's own sheet", async () => {
+  let closed = 0
+  await mount(<DiagramSheet svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
+    const sheet = document.querySelector('[role="dialog"][aria-label="Diagram"]')
+    if (!sheet) throw new Error("the sheet was not drawn")
+    const drawing = sheet.querySelector("svg")
+    if (!drawing) throw new Error("the sheet holds no drawing")
+    assert.equal(drawing.getAttribute("id"), "mermaid-abc-sheet", "under an id of its own")
+    const held = sheet.querySelector<HTMLElement>("[style]")
+    assert.equal(held?.style.width, "200px", "at the width the drawing was made at")
+    assert.equal(closed, 0, "and nothing closed it")
+  })
+})
+
+test("Escape closes the drawing's sheet", async () => {
+  let closed = 0
+  await mount(<DiagramSheet svg={DRAWN} id="mermaid-abc" onClose={() => (closed += 1)} />, async () => {
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    await leave()
+    assert.ok(closed > 0, "Escape asks the sheet to close")
   })
 })
