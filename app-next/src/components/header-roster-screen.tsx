@@ -60,6 +60,7 @@ export function HeaderRosterScreen({
             query={query}
             onQueryChange={setQuery}
             onPick={pick}
+            onClose={() => setOpen(false)}
             noArrow={device !== "phone"}
             sliding={start === "slide" ? "scout" : undefined}
             superAgent={start === "super"}

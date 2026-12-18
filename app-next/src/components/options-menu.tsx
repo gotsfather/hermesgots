@@ -4,13 +4,14 @@
  * at the sheet's measure on a wide screen; on a desktop it drops from its … button, right-aligned
  * under it. Its rows are `SheetRow`s, which take the `menuitem` role inside it.
  */
+import { Menu } from "@base-ui/react/menu"
 import { EllipsisIcon } from "lucide-react"
-import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
-import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
-import { useClosing } from "@/lib/motion"
+import { cn } from "@/lib/utils"
 import { useDevice } from "./responsive"
-import { InMenu } from "./menu-context"
+import { InBaseMenu, InMenu } from "./menu-context"
+import { useOverlayOpen } from "./overlay"
 import { BottomSheet } from "./sheets"
 
 interface OptionsMenuProps {
@@ -96,48 +97,52 @@ function MenuSheet({ label, title, onClose, children }: OptionsMenuProps) {
 }
 
 function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
-  const menu = useRef<HTMLDivElement>(null)
-  const closing = useClosing()
-  const place = useAnchorPlace(menu, anchor, { side: "below", align: "end" })
-  useAnchoredClose(menu, anchor, onClose, {
-    enabled: !closing,
-    onEscape: () => anchor?.current?.focus({ preventScroll: true }),
-  })
-
-  // Focus starts on the first row and, once the menu goes with focus still in it, returns to the
-  // button; a row that opened a sheet has already taken focus there.
-  useEffect(() => {
-    const el = menu.current
-    el?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
-    const button = anchor?.current
-    return () => {
-      const at = document.activeElement
-      if (button?.isConnected && (!at || at === document.body || el?.contains(at)))
-        button.focus({ preventScroll: true })
-    }
-  }, [anchor])
-
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   return (
-    <div data-closing={closing || undefined} className="contents">
-      <div
-        ref={menu}
-        role="menu"
-        aria-label={label}
-        data-side={place?.up ? "up" : "down"}
-        onKeyDown={(e) => {
-          if (e.key === "Tab") onClose()
-          else moveFocus(e)
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <Menu.Root
+        open={open}
+        modal={false}
+        onOpenChange={(next, details) => {
+          const target = details.event.target
+          if (
+            !next &&
+            details.reason === "outside-press" &&
+            target instanceof Node &&
+            anchor?.current?.contains(target)
+          ) {
+            details.cancel()
+            return
+          }
+          onOpenChange(next)
         }}
-        style={{
-          top: place?.top,
-          right: place?.right,
-          maxHeight: place?.maxHeight,
-          visibility: place ? undefined : "hidden",
-        }}
-        className="m-menu fixed z-40 flex w-60 flex-col overflow-y-auto overscroll-contain rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border"
       >
-        <InMenu.Provider value>{children}</InMenu.Provider>
-      </div>
+        <Menu.Portal container={host} keepMounted className="contents">
+          <Menu.Positioner
+            anchor={anchor}
+            side="bottom"
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+            positionMethod="fixed"
+            className="z-40"
+          >
+            <Menu.Popup
+              aria-label={label}
+              data-side="down"
+              finalFocus={anchor}
+              className={cn(
+                "m-menu relative flex max-h-[var(--available-height)] w-60 flex-col overflow-y-auto",
+                "overscroll-contain rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-xl",
+                "ring-1 ring-border outline-none",
+              )}
+            >
+              <InBaseMenu.Provider value>{children}</InBaseMenu.Provider>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
     </div>
   )
 }

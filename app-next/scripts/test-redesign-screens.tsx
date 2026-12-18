@@ -209,8 +209,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "previewer",
     {
-      image: "Same chat (5)",
-      details: "2048 × 1365",
+      image: "site/assets - 2048 × 1365 - 1.8 MB",
       write: "2 lines changed",
       discard: "Discard changes?",
       file: "The app can’t show this kind of file.",

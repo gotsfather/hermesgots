@@ -301,6 +301,21 @@ test("on a phone the + menu rises from the bottom edge as a sheet", async () => 
   })
 })
 
+test("an open sheet exposes Base UI's open state and closes on Escape", async () => {
+  await mount(<Board device="phone" />, async () => {
+    const sheet = dialog()
+    assert.equal(sheet?.getAttribute("role"), "dialog")
+    assert.equal(sheet?.getAttribute("data-open"), "", "the sheet says it is open")
+    await act(async () => {
+      (document.activeElement ?? sheet)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      )
+    })
+    await settle()
+    assert.equal(dialog(), null, "Escape closes the sheet")
+  })
+})
+
 for (const device of ["tablet", "desktop"] as const)
   test(`on a ${device} the + menu stands beside its button, and leaves on Escape or a press away`, async () => {
     const back = withBox()
@@ -308,15 +323,17 @@ for (const device of ["tablet", "desktop"] as const)
       const keys: string[] = []
       await mount(<Board device={device} onKey={(key) => keys.push(key)} />, async () => {
         const menu = dialog()
-        assert.ok(menu?.classList.contains("fixed"), "a card standing beside its button, not a sheet")
+        const positioner = menu?.parentElement
+        assert.match(
+          positioner?.getAttribute("style") ?? "",
+          /position: fixed/,
+          "a card standing beside its button, not a sheet",
+        )
+        assert.equal(positioner?.getAttribute("data-side"), "top", "it stands above +")
+        assert.equal(positioner?.getAttribute("data-align"), "start", "aligned with +")
         assert.ok(!menu?.classList.contains("m-sheet"))
         assert.match(menu?.className ?? "", /\bw-\[380px\]/, "380 px wide for its one-line subtitles")
-        assert.equal(
-          menu?.getAttribute("style")?.includes("top: 454px"),
-          true,
-          "6px above the button",
-        )
-        assert.equal(menu?.getAttribute("style")?.includes("left: 20px"), true, "aligned with +")
+        assert.equal(menu?.getAttribute("data-open"), "", "the menu says it is open")
         assert.equal(document.activeElement, menu, "focus starts on the menu")
         assert.equal(anchor()?.getAttribute("aria-expanded"), "true", "+ says the menu is open")
 
@@ -339,10 +356,7 @@ for (const device of ["tablet", "desktop"] as const)
         const elsewhere = [...document.querySelectorAll("button")].find(
           (b) => b.textContent === "Elsewhere",
         )
-        await act(async () => {
-          elsewhere?.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }))
-        })
-        await settle()
+        await click(elsewhere ?? null)
         assert.equal(dialog(), null, "a press outside closes it")
 
         await click(anchor())

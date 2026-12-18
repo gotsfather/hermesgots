@@ -820,7 +820,8 @@
 [data-closing] .m-sheet {
   animation: m-sink var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
-[data-closing] .m-card {
+[data-closing] .m-card,
+[data-closing].m-card {
   animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
 [data-closing] .m-menu {
@@ -1108,6 +1109,7 @@
   [data-closing].m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
+  [data-closing].m-card,
   [data-closing] .m-menu,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,

@@ -18,9 +18,13 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { AlertDialog } from "@base-ui/react/alert-dialog"
+import { Dialog } from "@base-ui/react/dialog"
+import { Drawer } from "@base-ui/react/drawer"
+import { Menu } from "@base-ui/react/menu"
+import { Popover } from "@base-ui/react/popover"
+import { useContext, useRef, useState, type ReactNode, type RefObject } from "react"
 
-import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { Spinner } from "@/components/ui/spinner"
 import { Skeleton } from "@/components/skeleton"
 import {
@@ -30,11 +34,11 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
-import { useClosing } from "@/lib/motion"
 import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
-import { InMenu } from "./menu-context"
+import { InBaseMenu, InMenu } from "./menu-context"
 import { ModeLineIcon } from "./mode-badge"
+import { OverlayFrameContext, useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 import { Segmented } from "./segmented"
 
@@ -55,75 +59,67 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
   // Below 1024 px a sheet rises from the bottom edge; from it, a sheet is a centred 520 px card. The
   // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
   const card = useDevice() !== "phone" && !edge
-  const frame = useRef<HTMLDivElement>(null)
-  const closing = useClosing()
-  useModal(frame)
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const outerFrame = useContext(OverlayFrameContext)
+  const frame = outerFrame ?? host
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   return (
-    <div
-      ref={frame}
-      data-closing={closing || undefined}
-      className={cn(
-        // Clipped, so a sheet still below the edge as it rises can't make the page scroll.
-        "absolute inset-0 z-30 flex overflow-clip",
-        card
-          ? "items-start justify-center pt-[calc(var(--safe-top)+3.5rem)]"
-          : "flex-col justify-end",
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      {card ? (
+        <Dialog.Root open={open} modal onOpenChange={onOpenChange}>
+          <Dialog.Portal container={host} keepMounted className="contents">
+            <Dialog.Backdrop
+              forceRender
+              className="m-scrim absolute inset-0 z-30 bg-black/32"
+            />
+            <Dialog.Viewport className="absolute inset-0 z-30 flex items-start justify-center overflow-clip pt-[calc(var(--safe-top)+3.5rem)]">
+              <Dialog.Popup
+                aria-label={label}
+                aria-modal="true"
+                initialFocus={true}
+                className={cn(
+                  // Sized by what it holds, up to the room the screen has; past that its content scrolls.
+                  "m-card relative flex flex-col bg-popover shadow-xl",
+                  "max-h-[calc(100%-var(--safe-top)-4.5rem)] w-[520px] rounded-3xl ring-1 ring-border",
+                  edge && "mx-auto w-full max-w-[560px]",
+                  className,
+                )}
+              >
+                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+              </Dialog.Popup>
+            </Dialog.Viewport>
+          </Dialog.Portal>
+        </Dialog.Root>
+      ) : (
+        <Drawer.Root open={open} swipeDirection="down" onOpenChange={onOpenChange}>
+          <Drawer.Portal container={host} keepMounted className="contents">
+            <Drawer.Backdrop
+              forceRender
+              className="m-scrim absolute inset-0 z-30 bg-black/32"
+            />
+            <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
+              <Drawer.Popup
+                aria-label={label}
+                aria-modal="true"
+                initialFocus={true}
+                className={cn(
+                  // Sized by what it holds, up to the room the screen has; past that its content scrolls.
+                  "m-sheet relative flex flex-col bg-popover shadow-xl",
+                  "max-h-[calc(100%-var(--safe-top)-1rem)] rounded-t-[28px]",
+                  "transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] data-swiping:transition-none",
+                  "[transform:translateY(var(--drawer-swipe-movement-y))]",
+                  edge && "mx-auto w-full max-w-[560px]",
+                  className,
+                )}
+              >
+                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+              </Drawer.Popup>
+            </Drawer.Viewport>
+          </Drawer.Portal>
+        </Drawer.Root>
       )}
-      onKeyDown={(e) => e.key === "Escape" && onClose?.()}
-    >
-      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={onClose} />
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        tabIndex={-1}
-        className={cn(
-          // Sized by what it holds, up to the room the screen has; past that its content scrolls.
-          "relative flex flex-col bg-popover shadow-xl",
-          card
-            ? "m-card max-h-[calc(100%-var(--safe-top)-4.5rem)] w-[520px] rounded-3xl ring-1 ring-border"
-            : "m-sheet max-h-[calc(100%-var(--safe-top)-1rem)] rounded-t-[28px]",
-          edge && "mx-auto w-full max-w-[560px]",
-          className,
-        )}
-      >
-        {children}
-      </section>
     </div>
   )
-}
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
-
-/**
- * While a sheet is open, everything outside it is inert, so Tab and a screen reader stay inside;
- * focus moves into the sheet, and back to where it was once the sheet closes.
- */
-function useModal(frame: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const el = frame.current
-    if (!el) return
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const quieted: Element[] = []
-    for (let node: Element = el; node.parentElement && node !== document.body;) {
-      for (const sibling of node.parentElement.children) {
-        if (sibling === node || sibling.hasAttribute("inert") || sibling.tagName === "SCRIPT")
-          continue
-        sibling.setAttribute("inert", "")
-        quieted.push(sibling)
-      }
-      node = node.parentElement
-    }
-    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')
-    // Without preventScroll the browser scrolls the page to the button while the sheet is still
-    // rising from below the edge, and the page jumps.
-    ;(dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus({ preventScroll: true })
-    return () => {
-      for (const sibling of quieted) sibling.removeAttribute("inert")
-      if (before?.isConnected) before.focus({ preventScroll: true })
-    }
-  }, [frame])
 }
 
 export function BottomSheet({ label, children, onClose, className, edge }: SheetProps) {
@@ -165,16 +161,14 @@ export function SheetRow({
   onClick?: () => void
 }) {
   const inMenu = useContext(InMenu)
-  return (
-    <button
-      type="button"
-      role={role ?? (inMenu ? "menuitem" : undefined)}
-      onClick={onClick}
-      className={cn(
-        "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
-        danger && "text-destructive-ink",
-      )}
-    >
+  const inBaseMenu = useContext(InBaseMenu)
+  const className = cn(
+    "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+    "data-highlighted:bg-accent",
+    danger && "text-destructive-ink",
+  )
+  const content = (
+    <>
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
         <Icon className="size-4" aria-hidden />
       </span>
@@ -183,6 +177,22 @@ export function SheetRow({
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
       </span>
       {end}
+    </>
+  )
+  if (inBaseMenu)
+    return (
+      <Menu.Item onClick={onClick} className={className}>
+        {content}
+      </Menu.Item>
+    )
+  return (
+    <button
+      type="button"
+      role={role ?? (inMenu ? "menuitem" : undefined)}
+      onClick={onClick}
+      className={className}
+    >
+      {content}
     </button>
   )
 }
@@ -416,30 +426,23 @@ function ProjectMenu({
   onClose?: () => void
   children: ReactNode
 }) {
-  useEffect(() => {
-    const button = anchor.current
-    return () => {
-      const at = document.activeElement
-      if (button?.isConnected && (!at || at === document.body)) button.focus({ preventScroll: true })
-    }
-  }, [anchor])
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   return (
-    <DropdownMenu
-      open
-      modal={false}
-      onOpenChange={(open) => {
-        if (!open) onClose?.()
-      }}
-    >
-      <DropdownMenuContent
-        anchor={anchor}
-        aria-label="Select Project"
-        align="start"
-        className="w-60"
-      >
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <DropdownMenu open={open} modal={false} onOpenChange={onOpenChange}>
+        <DropdownMenuContent
+          anchor={anchor}
+          aria-label="Select Project"
+          align="start"
+          className="w-60"
+          finalFocus={anchor}
+          portalProps={{ container: host, keepMounted: true, className: "contents" }}
+        >
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 
@@ -455,38 +458,39 @@ function AnchorDialog({
   onClose?: () => void
   children: ReactNode
 }) {
-  const panel = useRef<HTMLElement>(null)
-  const closing = useClosing()
-  const place = useAnchorPlace(panel, anchor, { side: "above", align: "start" })
-  useAnchoredClose(panel, anchor, () => onClose?.(), { enabled: !closing })
-  useEffect(() => {
-    const el = panel.current
-    el?.focus({ preventScroll: true })
-    const button = anchor.current
-    return () => {
-      const at = document.activeElement
-      if (button?.isConnected && (!at || at === document.body || el?.contains(at)))
-        button.focus({ preventScroll: true })
-    }
-  }, [anchor])
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   return (
-    <div data-closing={closing || undefined} className="contents">
-      <section
-        ref={panel}
-        role="dialog"
-        aria-label={label}
-        tabIndex={-1}
-        data-side={place?.up ? "up" : "down"}
-        style={{
-          top: place?.top,
-          left: place?.left,
-          maxHeight: place?.maxHeight,
-          visibility: place ? undefined : "hidden",
-        }}
-        className="m-menu fixed z-40 flex w-[380px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
-      >
-        {children}
-      </section>
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <Popover.Root open={open} modal={false} onOpenChange={onOpenChange}>
+        <Popover.Portal container={host} keepMounted className="contents">
+          <Popover.Positioner
+            anchor={anchor}
+            side="top"
+            align="start"
+            sideOffset={6}
+            collisionPadding={8}
+            positionMethod="fixed"
+            className="z-40"
+          >
+            <Popover.Popup
+              ref={panel}
+              aria-label={label}
+              initialFocus={panel}
+              finalFocus={anchor}
+              tabIndex={-1}
+              className={cn(
+                "m-card relative flex max-h-[var(--available-height)] w-[380px] max-w-[calc(100vw-16px)] flex-col gap-2",
+                "overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground",
+                "shadow-xl ring-1 ring-border outline-none",
+              )}
+            >
+              {children}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   )
 }
@@ -560,39 +564,58 @@ export function AskOnce({
   /** Off for a question whose yes loses nothing, like ending a recording to write it up. */
   danger?: boolean
 }) {
-  const closing = useClosing()
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const outerFrame = useContext(OverlayFrameContext)
+  const container = outerFrame ?? host
+  const { open, closing, onOpenChange } = useOverlayOpen(onNo)
   return (
-    <div
-      role="alertdialog"
-      aria-label={title}
-      data-closing={closing || undefined}
-      className="m-scrim absolute inset-0 z-30 flex items-center justify-center bg-black/32 p-6"
-    >
-      <div className="m-card w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl">
-        <p className="text-lg font-semibold">{title}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onNo}
-            className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
-          >
-            {no}
-          </button>
-          <button
-            type="button"
-            onClick={onYes}
-            className={cn(
-              "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
-              danger
-                ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
-                : "bg-primary text-primary-foreground hover:bg-primary/90",
-            )}
-          >
-            {yes}
-          </button>
-        </div>
-      </div>
+    <div ref={setHost} data-closing={closing || undefined} className="contents">
+      <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+        <AlertDialog.Portal
+          container={container}
+          keepMounted
+          data-closing={closing || undefined}
+          className="contents"
+        >
+          <AlertDialog.Backdrop
+            forceRender
+            data-closing={closing || undefined}
+            className="m-scrim absolute inset-0 z-30 bg-black/32"
+          />
+          <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center p-6">
+            <AlertDialog.Popup
+              aria-label={title}
+              aria-modal="true"
+              data-closing={closing || undefined}
+              className="m-card relative w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl outline-none"
+            >
+              <p className="text-lg font-semibold">{title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onNo}
+                  className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
+                >
+                  {no}
+                </button>
+                <button
+                  type="button"
+                  onClick={onYes}
+                  className={cn(
+                    "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
+                    danger
+                      ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
+                      : "bg-primary text-primary-foreground hover:bg-primary/90",
+                  )}
+                >
+                  {yes}
+                </button>
+              </div>
+            </AlertDialog.Popup>
+          </AlertDialog.Viewport>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </div>
   )
 }

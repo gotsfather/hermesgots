@@ -50,24 +50,31 @@ export function usePreviewer({
   host,
   hostName,
   others,
-  onAsk,
+  onQuote,
+  closeOnQuote,
+  embedded,
 }: {
   host: HostConnection | undefined
   /** The host's name, for the sentence a failed read says. */
   hostName: string
-  /** The tab beside Details on a picture: Same chat or Same folder. */
+  /** The files around a picture, listed under it: Same chat or Same folder. */
   others: string
-  /** Says whether the chat took the question; the panel closes only when it did. */
-  onAsk?: (file: HostFile, words: string) => boolean
+  /** Drawn inside the work pane it swaps with, rather than a panel or sheet of its own. */
+  embedded?: boolean
+  /** Puts the file in the chat's composer; answers whether it was taken. */
+  onQuote?: (file: HostFile) => boolean
+  /** Closes the Previewer once a file has been quoted, as a phone sheet does for the composer. */
+  closeOnQuote?: boolean
 }): {
   open: (files: HostFile[], index: number) => void
   close: () => void
   node: ReactNode
+  /** Whether a file is open now, so a work pane can swap its list for the Previewer. */
+  showing: boolean
 } {
   const [shown, setShown] = useState<{ files: HostFile[]; index: number }>()
   const [reads, setReads] = useState<Record<string, Read>>({})
   const [again, setAgain] = useState(0)
-  const [now] = useState(() => Date.now())
 
   const file = shown?.files[shown.index]
   const path = file?.path
@@ -174,7 +181,7 @@ export function usePreviewer({
         <Previewer
           files={files}
           index={shown.index}
-          now={now}
+          embedded={embedded}
           others={others}
           onIndex={(index) => setShown({ ...shown, index })}
           onClose={() => setShown(undefined)}
@@ -200,12 +207,10 @@ export function usePreviewer({
                 }
               : undefined
           }
-          onAsk={
-            onAsk && file
-              ? (words) => {
-                  const took = onAsk(file, words)
-                  if (took) setShown(undefined)
-                  return took
+          onQuote={
+            onQuote && file
+              ? () => {
+                  if (onQuote(file) && closeOnQuote) setShown(undefined)
                 }
               : undefined
           }
@@ -220,5 +225,6 @@ export function usePreviewer({
     },
     close: () => setShown(undefined),
     node,
+    showing: Boolean(shown),
   }
 }
