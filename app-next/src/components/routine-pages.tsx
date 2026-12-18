@@ -42,7 +42,7 @@ export interface PageRun {
   dur: string
 }
 
-/** Where its answer goes: the bot's chats, nowhere, or a target named as the host stores it. */
+/** Where its answer goes: the bot's main chat, nowhere, or a target named as the host stores it. */
 export type Landing = { to: "chats" } | { to: "none" } | { to: "other"; name: string }
 
 export function RoutinePage({
@@ -177,7 +177,7 @@ export function RoutinePage({
             <p className={cn("flex items-center gap-2 text-sm font-medium", GREEN_TEXT)}>
               <WorkSpinner />
               {landing.to === "chats"
-                ? `Its answer lands in ${bot}’s chats when it’s done`
+                ? `Its answer lands in ${bot}’s main chat when it’s done`
                 : "Running now"}
             </p>
           )}
@@ -320,14 +320,14 @@ export function RoutinePage({
                     ? "Nowhere"
                     : landing.to === "other"
                       ? landing.name
-                      : `${bot}’s chats`
+                      : `${bot}’s main chat`
                 }
                 note={
                   landing.to === "none"
                     ? "The answer stays in its run history"
                     : landing.to === "other"
                       ? "Set on the host"
-                      : `Each run adds a chat to ${bot}’s list`
+                      : `Each run’s answer lands in ${bot}’s main chat`
                 }
               />
               <RoutineFact
@@ -472,7 +472,7 @@ export function FormSheet({
     ...(f.deliver === "keep" || initial.deliver === "keep"
       ? [["keep", keepName ?? "As it is now", "Where it delivers now"] as const]
       : []),
-    ["chats", `${bot}’s chats`, `Each run adds a chat to ${bot}’s list`] as const,
+    ["chats", `${bot}’s main chat`, `Each run’s answer lands in ${bot}’s main chat`] as const,
     ["none", "Nowhere", "The answer stays in its run history"] as const,
   ]
   const offered = [...new Set([...skills, ...f.skills])]
