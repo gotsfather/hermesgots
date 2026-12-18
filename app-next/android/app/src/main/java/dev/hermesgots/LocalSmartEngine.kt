@@ -62,6 +62,15 @@ object LocalSmartEngine {
             return null
         }
         return try {
+            // The take's words are out before cleanup asks for anything, and this model needs about
+            // 0.9 GB where the transcription model holds 0.6–1.2 GB: a phone already swapping its
+            // native heap fails the load outright (ModelLoadFailed) with both in hand. The caller
+            // releases the other model before calling here; this is the second line of defence, and
+            // it logs so a phone that still cannot fit one model says so.
+            if (LocalSttEngine.loaded()) {
+                Log.i(TAG, "Releasing the transcription model to make room for Smart cleanup.")
+                LocalSttEngine.close()
+            }
             val active = ensureLoaded(context)
             val tokens = LocalSttModels.cleanupTokens(words)
             val reply = runBlocking {

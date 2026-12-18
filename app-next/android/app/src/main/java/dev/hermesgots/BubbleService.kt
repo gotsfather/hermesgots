@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -762,6 +763,13 @@ class BubbleService : Service() {
         val heard: String
         val ms = audio.sumOf { it.second }
         try {
+            // One on-device model at a time. The last take's Smart cleanup model holds about 0.9 GB,
+            // and these transcriptions need 0.6–1.2 GB of their own: a phone already swapping its
+            // native heap cannot hold both, so the cleanup model goes before the first Piece.
+            if (LocalSmartEngine.isLoaded()) {
+                Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
+                LocalSmartEngine.close()
+            }
             val texts = ArrayList<String>()
             for ((wav, _) in audio) {
                 if (take != current) return
