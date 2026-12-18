@@ -164,15 +164,16 @@ export function useCodeSession(
   const threadWork = (
     <WorkList steps={steps} changes={changes} helpers={helpers} onOpenChange={openEdits} />
   )
-  const changeSheet = file !== "" && (
-    <ChangeSheet
-      key="file"
-      changes={changes}
-      path={file}
-      onPath={setFile}
-      onClose={() => setFile("")}
-    />
-  )
+  const editing =
+    file !== "" ? (
+      <ChangeSheet
+        key="file"
+        changes={changes}
+        path={file}
+        onClose={() => setFile("")}
+        embedded={!phone}
+      />
+    ) : null
 
   // A thread outside a project has no session's work, but on a wide screen its steps, changes and
   // sub-agents still sit beside it, once it has any; a phone keeps the to-do pill on the box.
@@ -183,12 +184,12 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          {threadWork}
+          {editing ?? threadWork}
         </WorkAside>
       ),
       mode: undefined,
       slot: null,
-      over: <Presence>{changeSheet}</Presence>,
+      over: null,
     }
 
   if (!on || !row)
@@ -316,8 +317,8 @@ export function useCodeSession(
   )
 
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
-  // Opening a file from the Library swaps the work list for the Previewer in the same pane, so
-  // the two are always the pane's own width.
+  // Opening a file from the Library or a changed file swaps the work list for that viewer in the
+  // same pane, so they are always the pane's own width.
   const work =
     items.length > 0 ||
     changes.length > 0 ||
@@ -325,7 +326,7 @@ export function useCodeSession(
     Boolean(prLook) ||
     made.length > 0
   const aside = !phone && work && (
-    <WorkAside device={device}>{preview.showing ? preview.node : panel}</WorkAside>
+    <WorkAside device={device}>{editing ?? (preview.showing ? preview.node : panel)}</WorkAside>
   )
 
   // The mode sits on the + button as its badge and moves in the + menu.
@@ -418,6 +419,7 @@ export function useCodeSession(
   const over = (
     <>
       {phone && preview.node}
+      {phone && <Presence>{editing}</Presence>}
       <Presence>
         {sheet === "work" && (
           <PageSheet
@@ -431,7 +433,6 @@ export function useCodeSession(
             <div className="overflow-y-auto">{panel}</div>
           </PageSheet>
         )}
-        {changeSheet}
         {sheet === "finish" && (
           <PageSheet
             key="finish"
