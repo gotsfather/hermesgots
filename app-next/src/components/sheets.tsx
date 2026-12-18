@@ -66,7 +66,12 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       {card ? (
         <Dialog.Root open={open} modal onOpenChange={onOpenChange}>
-          <Dialog.Portal container={host} keepMounted className="contents">
+          <Dialog.Portal
+            container={frame}
+            keepMounted
+            data-closing={closing || undefined}
+            className="contents"
+          >
             <Dialog.Backdrop
               forceRender
               className="m-scrim absolute inset-0 z-30 bg-black/32"
@@ -91,7 +96,12 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
         </Dialog.Root>
       ) : (
         <Drawer.Root open={open} swipeDirection="down" onOpenChange={onOpenChange}>
-          <Drawer.Portal container={host} keepMounted className="contents">
+          <Drawer.Portal
+            container={frame}
+            keepMounted
+            data-closing={closing || undefined}
+            className="contents"
+          >
             <Drawer.Backdrop
               forceRender
               className="m-scrim absolute inset-0 z-30 bg-black/32"

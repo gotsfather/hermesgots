@@ -703,7 +703,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   const closeSheet = () => setSheet("")
   const over = (
-    <Presence>
+    <>
+      <Presence>
       {(sheetFor === "new" || (sheetFor === "edit" && current)) && (
         <FormSheet
           key={sheetFor}
@@ -740,6 +741,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           }}
         />
       )}
+      </Presence>
+      <Presence>
       {current && sheetFor === "delete" && (
         <PageSheet key="delete" title={`Delete “${current.name}”?`} onClose={closeSheet}>
           <p className="text-muted-foreground">
@@ -770,6 +773,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           </div>
         </PageSheet>
       )}
+      </Presence>
+      <Presence>
       {current && sheetFor === "menu" && (
         <OptionsMenu
           key="menu"
@@ -789,7 +794,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
         </OptionsMenu>
       )}
-    </Presence>
+      </Presence>
+    </>
   )
 
   const dock =

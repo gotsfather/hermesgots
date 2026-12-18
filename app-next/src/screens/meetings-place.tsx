@@ -1034,6 +1034,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "transcript" && x && (
           <PageSheet key="transcript" title="Transcript" sub={x.title} onClose={closeSheet}>
             <TranscriptBody
@@ -1046,6 +1048,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "ask" && x && (
           <PageSheet key="ask" title="Ask about this meeting" sub={x.title} onClose={closeSheet}>
             {chat.map((line) =>
@@ -1082,6 +1086,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "upload" && (
           <PageSheet
             key="upload"
@@ -1120,6 +1126,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             </p>
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "project" && (
           <PageSheet key="project" title="Which project?" onClose={closeSheet}>
             <PickList
@@ -1137,6 +1145,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "meeting" && (
           <PageSheet key="meeting" title="Which meeting?" onClose={closeSheet}>
             {done.length ? (
@@ -1160,6 +1170,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             )}
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "menu" && x && (
           <OptionsMenu
             key="menu"
