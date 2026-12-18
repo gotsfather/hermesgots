@@ -726,6 +726,14 @@ _Avoid_: polish, post-processing, formatting, correction
 How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** or **High**. **None** makes no call at all — the heard words are what lands. **Light** takes out fillers, false starts and slips, and repairs grammar, punctuation, casing and numbers. **Medium** does Light's work and tightens: wordiness, redundancy and run-ons, without dropping information. **High** does Medium's work and compresses — it may restructure a sentence, drop hedges and low-value words, and reorder within it. No level adds content, answers a question the take asked, or changes a name, a number or what the person asked for. The level is the bot's, kept on its host and read for every take its host hears, and a bot that has never picked runs **Light**. A bot whose takes leave the host keeps its level, unread, for a return to Local.
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
+**Developer settings**:
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default. The unlock and each switch stay on the device and never sync (ADR 0279).
+_Avoid_: labs, experiments, feature toggles
+
+**Smart Cleanup**:
+The local model that tidies a local take's words on the phone. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
+_Avoid_: Smart mode, AI cleanup, local cleaning
+
 **Vocabulary**:
 The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.
 _Avoid_: dictionary, custom words, hint, keyterms

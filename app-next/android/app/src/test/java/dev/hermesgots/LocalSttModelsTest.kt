@@ -51,6 +51,15 @@ class LocalSttModelsTest {
     }
 
     @Test
+    fun smartCleanupRunsOnlyWhenItsFlagIsOnChosenAndReady() {
+        assertEquals("smart", LocalSttModels.cleanupMode(smartCleanup = true, chosen = "smart", ready = true))
+        assertEquals("normal", LocalSttModels.cleanupMode(smartCleanup = false, chosen = "smart", ready = true))
+        assertEquals("normal", LocalSttModels.cleanupMode(smartCleanup = true, chosen = "normal", ready = true))
+        assertEquals("normal", LocalSttModels.cleanupMode(smartCleanup = true, chosen = "smart", ready = false))
+        assertEquals("normal", LocalSttModels.cleanupMode(smartCleanup = false, chosen = "normal", ready = false))
+    }
+
+    @Test
     fun theDownloadUrlPointsAtTheModelsOwnRepository() {
         val encoder = LocalSttModels.model("lite")!!.files.first { it.name.endsWith("20s_i8.tflite") }
         assertEquals(

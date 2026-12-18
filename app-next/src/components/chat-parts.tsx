@@ -23,6 +23,7 @@ import { BlockActions } from "./block-actions"
 import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { FloatButton } from "./float-button"
 import { Markdown } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
@@ -407,6 +408,23 @@ export function WaitLine({ text }: { text: string }) {
     <p className="flex items-center gap-2 text-sm font-medium text-info">
       <ArrowDownIcon className="size-4" aria-hidden /> {text}
     </p>
+  )
+}
+
+/** Scrolled away from a chat's end, a round button floats over it and returns to the newest message. */
+export function ScrollToEnd({ onClick }: { onClick?: () => void }) {
+  return (
+    <div className="pointer-events-none sticky bottom-0 z-10 flex shrink-0 justify-center">
+      <FloatButton
+        aria-label="Scroll to end"
+        data-slot="scroll-to-end"
+        size={24}
+        className="pointer-events-auto relative bg-background after:absolute after:-inset-2.5 [&_svg]:size-3"
+        onClick={onClick}
+      >
+        <ArrowDownIcon aria-hidden />
+      </FloatButton>
+    </div>
   )
 }
 

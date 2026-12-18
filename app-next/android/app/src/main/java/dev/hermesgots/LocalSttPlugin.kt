@@ -105,9 +105,9 @@ class LocalSttPlugin : Plugin() {
     }
 
     /**
-     * Tidies one finished local take's words on the phone: Smart cleanup when it is chosen and its
-     * model is ready, otherwise the words as heard. A failed cleanup answers the heard words so a
-     * take never loses them.
+     * Tidies one finished local take's words on the phone: Smart cleanup when its switch is on, it
+     * is chosen and its model is ready, otherwise the words as heard. A failed cleanup answers the
+     * heard words so a take never loses them.
      */
     @PluginMethod
     fun clean(call: PluginCall) {
@@ -139,7 +139,13 @@ class LocalSttPlugin : Plugin() {
             return
         }
         if (!LocalModelStore.setCleanup(context, mode)) {
-            call.reject("Download Smart first.")
+            call.reject(
+                if (mode == "smart" && !BubbleConfig.smartCleanup(context)) {
+                    "Smart cleanup is off."
+                } else {
+                    "Download Smart first."
+                },
+            )
             return
         }
         call.resolve()

@@ -1,0 +1,33 @@
+/**
+ * The app's developer settings: off on a fresh device until five quick taps on the Settings
+ * version reveal them, and each flag off until turned on from the Developer page. Import-free, so
+ * the unit tier pins the defaults, the tap window and the Smart Cleanup gate without a phone.
+ */
+
+/** Taps on the Settings version that reveal Developer settings. */
+export const DEVELOPER_TAPS = 5
+
+/** Every counted tap has to land inside this many milliseconds. */
+export const DEVELOPER_TAP_WINDOW_MS = 2_000
+
+/** Whether this device has revealed Developer settings. */
+export function developerShown(settings: { developer?: boolean } | null | undefined): boolean {
+  return settings?.developer === true
+}
+
+/** Whether Smart cleanup is shown and runs: Developer settings and its own switch both on. */
+export function smartCleanupShown(
+  settings: { developer?: boolean; smartCleanup?: boolean } | null | undefined,
+): boolean {
+  return developerShown(settings) && settings?.smartCleanup === true
+}
+
+/** Keeps the version taps still inside the window and says whether the latest one unlocks Developer. */
+export function tapUnlock(
+  taps: readonly number[],
+  now: number,
+): { taps: number[]; unlock: boolean } {
+  const recent = [...taps.filter((at) => now - at < DEVELOPER_TAP_WINDOW_MS), now]
+  if (recent.length >= DEVELOPER_TAPS) return { taps: [], unlock: true }
+  return { taps: recent, unlock: false }
+}

@@ -1393,29 +1393,27 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
   const fake = host()
   await longChat(fake)
   const back = tall(4000)
-  const wasScroll = HTMLElement.prototype.scrollIntoView
-  let scrolled = 0
-  HTMLElement.prototype.scrollIntoView = () => {
-    scrolled += 1
-  }
   try {
     await mount(screen, async () => {
       await settle()
       await settle()
       const main = find("main") as HTMLElement
-      let top = 0
+      let top = main.scrollTop
       Object.defineProperty(main, "scrollTop", {
         configurable: true,
         get: () => top,
         set: (to: number) => void (top = to),
       })
       const logBox = find('[role="log"]')
-      const watcher = (
+      const watchers = (
         globalThis as unknown as {
           __resizeObservers: { watching: Element[]; report: () => void }[]
         }
-      ).__resizeObservers.find((one) => one.watching.includes(logBox!))
+      ).__resizeObservers
+      const watcher = watchers.find((one) => one.watching.includes(logBox!))
       assert.ok(watcher, "the log is watched for its own growth")
+      const scrollerWatch = watchers.find((one) => one.watching.includes(main))
+      assert.ok(scrollerWatch, "the scroller is watched for its own box")
       const scrollTo = async (next: number) => {
         top = next
         await act(async () => {
@@ -1429,22 +1427,75 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
       }
 
       await scrollTo(3400)
-      scrolled = 0
       await grow()
-      assert.equal(scrolled, 1, "at the bottom, new content scrolls into view")
+      assert.equal(top, 3400, "at the bottom, new content scrolls to the scroller's end")
+
+      // The scroller's own box changed after the follow ran (a footer or padding moved its end):
+      // its observer follows the true end again.
+      top = 3300
+      await act(async () => scrollerWatch!.report())
+      await settle()
+      assert.equal(top, 3400, "a change to the scroller's box follows its end again")
 
       await scrollTo(3360)
-      scrolled = 0
       await grow()
-      assert.equal(scrolled, 0, "scrolled up, new content leaves the reader where they are")
+      assert.equal(top, 3360, "scrolled up, new content leaves the reader where they are")
 
       await scrollTo(3400)
-      scrolled = 0
       await grow()
-      assert.equal(scrolled, 1, "back at the bottom, it follows again")
+      assert.equal(top, 3400, "back at the bottom, it follows again")
+
+      await scrollTo(2000)
+      await type("Show me the end")
+      await submit()
+      await settle()
+      assert.equal(top, 3400, "sending a message follows the message you sent")
     })
   } finally {
-    HTMLElement.prototype.scrollIntoView = wasScroll
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a chat scrolled away offers Scroll to end, and a tap returns to the end", async () => {
+  const fake = host()
+  await pagedChat(fake)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      let top = main.scrollTop
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "at the end, no control covers the chat")
+      top = 2000
+      await act(async () => {
+        main.dispatchEvent(new Event("scroll"))
+      })
+      await settle()
+      const jump = find('[aria-label="Scroll to end"]') as HTMLElement | null
+      assert.ok(jump, "scrolled away, the control shows")
+      assert.equal(jump!.style.width, "24px", "the control is small, half its former 48 px")
+      assert.ok(
+        jump.parentElement?.classList.contains("bottom-0"),
+        "and sits half the gap above the box",
+      )
+      assert.ok(
+        jump!.classList.contains("bg-background"),
+        "its fill is opaque, not see-through",
+      )
+      await click(jump)
+      await settle()
+      assert.equal(top, 3400, "a tap returns the log to its end")
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "and the control hides at the end")
+    })
+  } finally {
     back()
     await db.conversations.clear()
     await db.profiles.clear()

@@ -105,3 +105,13 @@ export const Smart: Story = {
     </Screen>
   ),
 }
+
+export const NoSmart: Story = {
+  name: "Smart cleanup off",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="nosmart" />
+    </Screen>
+  ),
+}

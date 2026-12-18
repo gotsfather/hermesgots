@@ -18,6 +18,10 @@ export interface DeviceSettings {
   pushCategories?: Partial<Record<string, boolean>>
   /** The Meetings experiment, whose pushes are reachable only while it is on. */
   meetings?: boolean
+  /** Developer settings on this device, off until five quick taps on the Settings version (ADR 0279). */
+  developer?: boolean
+  /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
+  smartCleanup?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
   bubbleProfileId?: string
 }

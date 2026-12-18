@@ -24,6 +24,7 @@ object BubbleConfig {
     private const val LOCAL = "localTranscription"
     private const val LOCAL_MODEL = "localModel"
     private const val LOCAL_CLEANUP = "localCleanup"
+    private const val SMART_CLEANUP = "smartCleanup"
     private const val ENABLED = "enabled"
     private const val KEPT = "kept"
     private const val DOCK_RIGHT = "dockRight"
@@ -265,6 +266,16 @@ object BubbleConfig {
 
     fun setLocalCleanup(context: Context, mode: String) {
         prefs(context).edit().putString(LOCAL_CLEANUP, if (mode == "smart") "smart" else "normal").apply()
+    }
+
+    /**
+     * Whether Developer's Smart Cleanup switch is on: off by default, mirrored from the page so the
+     * Bubble's takes honour it with Gots closed.
+     */
+    fun smartCleanup(context: Context) = prefs(context).getBoolean(SMART_CLEANUP, false)
+
+    fun setSmartCleanup(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(SMART_CLEANUP, on).apply()
     }
 
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)

@@ -162,14 +162,14 @@ export function smartReady(state: LocalModelsState | undefined): boolean {
   return selectableModel(state, SMART_MODEL_ID)
 }
 
-/** What tidies a local take right now: Smart only when it is chosen and its model is on disk. */
-export function chosenCleanup(state?: LocalModelsState): CleanupMode {
-  return state?.cleanup === "smart" && smartReady(state) ? "smart" : "normal"
+/** What tidies a local take right now: Smart only while its developer switch is on, chosen and on disk. */
+export function chosenCleanup(state?: LocalModelsState, smartCleanup = true): CleanupMode {
+  return smartCleanup && state?.cleanup === "smart" && smartReady(state) ? "smart" : "normal"
 }
 
 /** What the Cleanup row reads: Smart when it runs, else Normal. */
-export function cleanupName(state?: LocalModelsState): string {
-  return chosenCleanup(state) === "smart" ? "Smart" : "Normal"
+export function cleanupName(state?: LocalModelsState, smartCleanup = true): string {
+  return chosenCleanup(state, smartCleanup) === "smart" ? "Smart" : "Normal"
 }
 
 /**

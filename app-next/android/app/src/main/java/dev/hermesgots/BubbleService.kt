@@ -777,8 +777,7 @@ class BubbleService : Service() {
             give(current, BubbleText.HEARD_NOTHING, local = true)
             return
         }
-        val smart = BubbleConfig.localCleanup(this) == "smart" &&
-            LocalModelStore.isReady(this, LocalSttModels.SMART_ID)
+        val smart = LocalModelStore.cleanup(this) == "smart"
         val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
         val tidied = cleaned != null && cleaned != heard
         // Who heard the take for its History row: the phone, with the model that ran it; a Smart
