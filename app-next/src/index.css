@@ -653,6 +653,7 @@
   --dur-short4: 200ms;
   --dur-medium1: 250ms;
   --dur-medium2: 300ms;
+  --dur-medium4: 400ms;
   --dur-long2: 500ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
