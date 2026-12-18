@@ -46,6 +46,7 @@ async function flushWhen(check: () => boolean, words: string) {
 
 test("parseReads keeps only valid moments", () => {
   assert.deepEqual(parseReads({ a: 5, b: "later", c: 0, d: -1, e: 2.7, f: null }), { a: 5, e: 2 })
+  assert.deepEqual(parseReads({ tiny: 0.5 }), {}, "a fraction below one is no moment")
   assert.deepEqual(parseReads(null), {})
   assert.deepEqual(parseReads([]), {})
 })
@@ -83,7 +84,8 @@ test("a read reaches its host and the host's answer clears a chat read elsewhere
     await flushWhen(() => posts.length === 1, "the read reaches the chat's host")
     assert.deepEqual(posts, [{ car: 5000 }])
     assert.equal(asks.filter((one) => one === "reads").length, 1)
-    assert.ok((await db.conversations.get("garden"))?.readAt! >= 4000, "the host's status is adopted")
+    const elsewhere = await db.conversations.get("garden")
+    assert.equal(elsewhere?.readAt, 4000, "the host's status is adopted")
     const after = await db.conversations.get("car")
     assert.equal(after?.readAt, 5000, "a read never moves backwards")
   } finally {
@@ -180,12 +182,41 @@ test("a tray press crosses to the chat's host with the moment its notice covered
   }
 })
 
+test("a page closing flushes the queued read with keepalive", async () => {
+  const bot = profile("reads-close")
+  await db.profiles.put(bot)
+  const realFetch = globalThis.fetch
+  const posts: Record<string, number>[] = []
+  const kept: boolean[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/api/plugins/gots/reads")) {
+      posts.push((JSON.parse(String(init?.body)) as { reads: Record<string, number> }).reads)
+      kept.push(Boolean(init?.keepalive))
+      return json({ reads: {} })
+    }
+    return json({})
+  }) as typeof fetch
+  try {
+    sendReads(bot, { car: 5000 })
+    window.dispatchEvent(new Event("pagehide"))
+    for (let i = 0; i < 50 && !posts.length; i++) await new Promise((done) => setTimeout(done, 10))
+    assert.deepEqual(posts, [{ car: 5000 }], "a close within the batch window sends the read")
+    assert.deepEqual(kept, [true], "the read travels keepalive")
+  } finally {
+    globalThis.fetch = realFetch
+    await flushReads()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("chat sync seeds local reads, keeps readAt through the merge, then adopts the host's statuses", async () => {
   const bot = profile("reads-sync")
   await db.profiles.put(bot)
   await db.conversations.bulkPut([
     chat("car", bot.id, { readAt: 3000 }),
     chat("garden", bot.id, { readAt: 2000 }),
+    chat("fraction", bot.id, { readAt: 0.5 }),
   ])
   const realFetch = globalThis.fetch
   const readPosts: Record<string, number>[] = []

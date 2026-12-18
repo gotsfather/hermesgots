@@ -17,7 +17,9 @@ export function parseReads(raw: unknown): Record<string, number> {
   for (const [id, at] of Object.entries(raw)) {
     if (!id || id.length > 256) continue
     if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) continue
-    reads[id] = Math.floor(at)
+    const moment = Math.floor(at)
+    if (moment <= 0) continue
+    reads[id] = moment
   }
   return reads
 }
@@ -30,8 +32,8 @@ export function keepsReads(bot: Profile): Promise<boolean> {
 }
 
 /**
- * Moves one chat's read point forward here — this device's mark or a status the host answered with.
- * A moment that is not later writes nothing, so a re-mounted thread and a repeated pull cost nothing.
+ * Moves one chat's read point forward here, on this device's mark. A moment that is not later or
+ * not a real positive whole moment writes nothing, so a re-mounted thread costs nothing.
  */
 async function moveRead(id: string, at: number): Promise<string | undefined> {
   const moment = Math.floor(at)
@@ -109,6 +111,11 @@ export async function flushReads(): Promise<void> {
   )
 }
 
+/** A page closing inside the batch window still sends what waits, with keepalive outliving it. */
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => void flushReads())
+}
+
 /**
  * Marks one chat read here as of `at`, moving its read point forward, then carries it to the chat's
  * host when that host keeps read statuses. The local write lands first, so the dot clears at once.
@@ -141,7 +148,9 @@ export async function syncReads(bot: Profile): Promise<void> {
   const local: Record<string, number> = {}
   for (const chat of chats) {
     const at = chat.readAt
-    if (typeof at === "number" && Number.isFinite(at) && at > 0) local[chat.id] = Math.floor(at)
+    if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) continue
+    const moment = Math.floor(at)
+    if (moment > 0) local[chat.id] = moment
   }
   try {
     const answer = await pluginCall<{ reads?: unknown }>(hostOf(bot), "/reads", {
