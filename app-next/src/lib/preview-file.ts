@@ -54,12 +54,23 @@ export const readsText = (view: PreviewView) => view === "note" || view === "pag
  */
 export const NOTE_DRAWN_MAX = 300_000
 
-/** The line under a file's name: its size and who it came from, each where it is known. */
-export function previewSub(file: Pick<PreviewFile, "size" | "from" | "line">): string {
+/**
+ * The line under a file's name: where it sits, its shape and its size, each at most once, joined
+ * with “ - ”. A place that says it its own way (`line`) still replaces the whole line.
+ */
+export function previewSub(
+  file: Pick<PreviewFile, "where" | "width" | "height" | "size" | "line">,
+  shape?: string,
+): string {
   if (file.line) return file.line
-  return [file.size !== undefined ? formatBytes(file.size) : "", file.from ?? ""]
+  const look = shape ?? (file.width && file.height ? shapeOf(file.width, file.height) : "")
+  return [
+    file.where ?? "",
+    look,
+    file.size !== undefined ? formatBytes(file.size) : "",
+  ]
     .filter(Boolean)
-    .join(" · ")
+    .join(" - ")
 }
 
 /**
