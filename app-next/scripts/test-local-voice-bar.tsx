@@ -67,7 +67,7 @@ test("a local take's words stream into the Dune transcript with its controls", a
   })
 })
 
-test("while the phone writes the words down Stop and Send wait, and Escape cancels", async () => {
+test("while the phone writes the words down the timer stays in the corner and Stop and Send wait", async () => {
   withoutCanvas()
   let cancelled = 0
   await mount(
@@ -82,10 +82,88 @@ test("while the phone writes the words down Stop and Send wait, and Escape cance
       assert.equal(control("Stop")?.hasAttribute("disabled"), true)
       assert.equal(control("Send")?.hasAttribute("disabled"), true)
       assert.equal(control("Cancel")?.hasAttribute("disabled"), false)
+      const timer = panel()?.querySelector('[data-status="timer"]')
+      const stage = panel()?.querySelector('[data-status="stage"]')
+      assert.equal(
+        timer?.getAttribute("data-on"),
+        "1",
+        "the time stays in the corner while writing",
+      )
+      assert.match(timer?.textContent ?? "", /\d+:\d{2}/, "the corner still reads the elapsed time")
+      assert.equal(stage?.getAttribute("data-on"), "1")
+      assert.match(stage?.textContent ?? "", /Writing down…/)
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       })
       assert.equal(cancelled, 1, "Escape cancels the local take")
     },
   )
+})
+
+test("cleanup with the Smart model says Cleaning up while the elapsed time stays", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="hearing"
+      cleaning
+      words={["hello"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const timer = panel()?.querySelector('[data-status="timer"]')
+      const stage = panel()?.querySelector('[data-status="stage"]')
+      assert.equal(
+        timer?.getAttribute("data-on"),
+        "1",
+        "the time stays in the corner while Smart cleans",
+      )
+      assert.equal(stage?.getAttribute("data-on"), "1")
+      assert.match(stage?.textContent ?? "", /Cleaning up…/)
+    },
+  )
+})
+
+test("the panel opens from the single-line height to the measured Dune box", async () => {
+  withoutCanvas()
+  const real = window.Element.prototype.getBoundingClientRect
+  window.Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (this.getAttribute?.("data-dune") === "box") {
+      return {
+        width: 342,
+        height: 132,
+        top: 0,
+        left: 0,
+        right: 342,
+        bottom: 132,
+        x: 0,
+        y: 0,
+        toJSON() {},
+      } as DOMRect
+    }
+    return real.call(this)
+  }
+  try {
+    await mount(
+      <LocalVoiceBar
+        state="listening"
+        words={[]}
+        onCancel={() => undefined}
+        onStop={() => undefined}
+        onSend={() => undefined}
+      />,
+      async () => {
+        const shell = panel()?.querySelector("[data-grown]") as HTMLElement | null
+        assert.ok(shell, "the expanding shell draws")
+        if (!shell) return
+        await settle()
+        assert.equal(shell.getAttribute("data-grown"), "1", "the panel opens after the first frame")
+        assert.equal(shell.style.height, "132px", "it grows to the Dune box's double-line height")
+        assert.match(shell.className, /transition-\[height\]/, "and the height change is animated")
+      },
+    )
+  } finally {
+    window.Element.prototype.getBoundingClientRect = real
+  }
 })

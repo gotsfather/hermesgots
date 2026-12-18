@@ -167,3 +167,25 @@ export const LocalDictationWriting: Story = {
     </HubScope>
   ),
 }
+
+/** When Smart cleanup has the words, the stage reads Cleaning up while the time stays in the corner. */
+export const LocalDictationCleaning: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value=""
+        voice={
+          <LocalVoiceBar
+            state="hearing"
+            cleaning
+            words={["Pack", "the", "tent", "and", "the", "blue", "kettle"]}
+            onCancel={() => undefined}
+            onStop={() => undefined}
+            onSend={() => undefined}
+          />
+        }
+      />
+    </HubScope>
+  ),
+}

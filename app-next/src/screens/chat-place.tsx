@@ -28,7 +28,7 @@ import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
-import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
+import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
@@ -242,6 +242,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [local, setLocal] = useState(false)
   /** The words the local model has streamed so far for the take in play. */
   const [localWords, setLocalWords] = useState<string[]>([])
+  /** Whether a finishing local take is writing the words down or cleaning them up. */
+  const [localStage, setLocalStage] = useState<LocalTakeStage>("writing")
   const take = useRef<Take | LocalTake>(undefined)
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
@@ -283,6 +285,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setFailure(undefined)
     setLocal(false)
     setLocalWords([])
+    setLocalStage("writing")
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -503,13 +506,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       // sentence says what is missing rather than the mic quietly going to the host.
       if (setup.problem) return void tell(setup.problem)
       if (!canRecord()) return void tell("This device can’t record sound.")
-      next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords)
+      next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords, setLocalStage)
       isLocal = true
       setLocal(true)
       setLocalWords([])
+      setLocalStage("writing")
     } else {
       setLocal(false)
       setLocalWords([])
+      setLocalStage("writing")
       const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
       if (can) setHears(can)
       if (!can?.ready) {
@@ -532,6 +537,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         setMic(undefined)
         setLocal(false)
         setLocalWords([])
+        setLocalStage("writing")
       }
       tell(micError(error))
       return
@@ -541,6 +547,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (isLocal) {
         setLocal(false)
         setLocalWords([])
+        setLocalStage("writing")
       }
       return void next.cancel()
     }
@@ -552,6 +559,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const current = take.current
     if (!current) return
     sendsTake.current = sendIt
+    setLocalStage("writing")
     setMic("hearing")
     try {
       const words = await current.finish()
@@ -560,6 +568,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setMic(undefined)
       setLocal(false)
       setLocalWords([])
+      setLocalStage("writing")
       if (!words) return void tell("Nothing was heard. Try again.")
       const heard = words.trim()
       const typed = textNow.current
@@ -598,6 +607,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setFailure(undefined)
     setLocal(false)
     setLocalWords([])
+    setLocalStage("writing")
     void current?.cancel()
   }
   // Another page drops the take and the reading too: the mic never stays on behind a page.
@@ -703,6 +713,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               state={mic}
               words={localWords}
               levels={levels}
+              cleaning={localStage === "cleaning"}
               onCancel={cancelTake}
               onStop={() => void endTake(false)}
               onSend={() => void endTake(true)}

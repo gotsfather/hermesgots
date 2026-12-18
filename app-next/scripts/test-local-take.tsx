@@ -17,8 +17,12 @@ const READY: LocalModelsState = {
   models: [
     { id: "full", phase: "ready" },
     { id: "lite", phase: "missing" },
+    { id: "smart", phase: "ready" },
   ],
+  cleanup: "smart",
 }
+
+const READY_NORMAL: LocalModelsState = { ...READY, cleanup: "normal" }
 
 const MISSING: LocalModelsState = {
   recommended: "full",
@@ -252,13 +256,19 @@ test("a local take's joined words go through Smart cleanup once", async () => {
     cleaned.push(text)
     return { text: "- milk\n- eggs\n- bread" }
   }
-  const take = new LocalTake(bridge)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
   await take.start()
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
   const words = await take.finish()
   assert.deepEqual(cleaned, ["piece 1"], "the joined words are cleaned in one call")
+  assert.deepEqual(
+    stages,
+    ["writing", "cleaning"],
+    "the panel says it is cleaning up when Smart runs",
+  )
   assert.equal(words, "- milk\n- eggs\n- bread", "the composer lands the cleaned words")
 })
 
@@ -321,14 +331,50 @@ test("Smart Cleanup off leaves a local take's heard words un-cleaned", async () 
     cleaned.push(text)
     return { text: "changed by the phone" }
   }
-  const take = new LocalTake(bridge)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
   await take.start()
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
   const words = await take.finish()
   assert.deepEqual(cleaned, [], "Smart Cleanup off skips the phone's Smart step")
-  assert.equal(words, "piece 1", "the heard words land unchanged")
+  assert.deepEqual(stages, ["writing"], "the panel never says it is cleaning up")
+  assert.equal(words, "piece 1", "the words land as heard")
+})
+
+test("chosen Normal cleanup keeps the status on writing even with the Smart switch on", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, cleaned } = fakeBridge(READY_NORMAL)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
+  await take.start()
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+  })
+  const words = await take.finish()
+  assert.deepEqual(cleaned, [], "Normal cleanup does not load the Smart model")
+  assert.deepEqual(stages, ["writing"], "the panel says writing down, not cleaning up")
+  assert.equal(words, "piece 1")
 })
 
 test("a settings read that fails leaves the heard words rather than losing the take", async () => {
