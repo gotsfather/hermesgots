@@ -4,9 +4,10 @@
  * — its oldest bot's, ties broken by address — so two phones holding the same bots agree.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { localTakeLogBot, logHost, takeLogProfile } from "../src/lib/dictation-log.ts"
+import { localTakeLogBot, logHost, takeLogPlace, takeLogProfile } from "../src/lib/dictation-log.ts"
 
 const SERVER = { url: "https://hermes-ser9.example:8642" }
 const OTHER = "https://hermes.example:8642"
@@ -84,4 +85,38 @@ test("a take a host heard carries the bot it was said in", () => {
   assert.equal(takeLogProfile(true, log, chat), `host:${SERVER.url}`)
   assert.equal(takeLogProfile(false, log, chat), `host:${OTHER}/p/zero`)
   assert.equal(takeLogProfile(true, undefined, chat), chat.id)
+})
+
+test("a take the phone heard is written to the log bot's host, a hosted one to its chat's", () => {
+  const log = localTakeLogBot(phone, SERVER)
+  const chatHost = { baseUrl: `${OTHER}/p/zero/v1`, apiKey: "chat-key" }
+  assert.deepEqual(takeLogPlace(true, log, chatHost), {
+    baseUrl: `${SERVER.url}/v1`,
+    apiKey: "ok-key",
+  })
+  assert.deepEqual(takeLogPlace(false, log, chatHost), chatHost)
+})
+
+test("a take the phone heard keeps its chat's host where the device holds no log bot", () => {
+  const chatHost = { baseUrl: `${OTHER}/p/zero/v1`, apiKey: "chat-key" }
+  assert.deepEqual(takeLogPlace(true, undefined, chatHost), chatHost)
+  assert.equal(takeLogPlace(true, undefined, undefined), undefined)
+})
+
+test("the composer writes a take the phone heard through the rule", () => {
+  // The composer's own take needs a phone's Bubble and mic, so the one line that hands it the rule is
+  // pinned as text, as `push-source.mjs` pins the wiring Capacitor makes unreachable.
+  const page = readFileSync(new URL("../src/screens/chat-place.tsx", import.meta.url), "utf8")
+  assert.match(
+    page,
+    /localTakeLogBot\(await db\.profiles\.toArray\(\), readSyncServer\(\)\)/,
+    "the rule names the log's bot",
+  )
+  assert.match(page, /takeLogPlace\(heardOnPhone, log, host\)/, "the row is written where the rule says")
+  assert.match(page, /profileId: takeLogProfile\(heardOnPhone, log, bot\)/, "the row names the log it went to")
+  assert.match(
+    page,
+    /keepTake\(result, current instanceof LocalTake\)/,
+    "the take's own kind is the flag, not a provider a host could also report",
+  )
 })

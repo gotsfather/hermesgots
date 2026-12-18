@@ -82,9 +82,33 @@ export function localTakeLogBot(
 }
 
 /**
- * The row a take of `results` hands its bot: a take the phone heard carries the log bot's id, so a
- * device reading it back finds the log it went to; any other take carries the bot it was said in.
+ * The row a take hands its bot: a take the phone heard carries the log bot's id, so a device reading
+ * it back finds the log it went to; any other take carries the bot it was said in.
  */
-export function takeLogProfile(heardOnPhone: boolean, logBot: LogBot | undefined, chatBot: LogBot) {
+export function takeLogProfile(
+  heardOnPhone: boolean,
+  logBot: LogBot | undefined,
+  chatBot: { id: string },
+): string {
   return heardOnPhone && logBot ? logBot.id : chatBot.id
+}
+
+/** A host a row can be written to. */
+export interface LogPlace {
+  baseUrl: string
+  apiKey: string
+}
+
+/**
+ * Where a take's row is written: the log bot's own host for a take the phone heard, the chat's host
+ * for a take a host heard. The chat's host stands in where the device holds no log bot, so a take's
+ * row is never lost to a rule that found nowhere to put it.
+ */
+export function takeLogPlace(
+  heardOnPhone: boolean,
+  logBot: LogBot | undefined,
+  chatHost: LogPlace | undefined,
+): LogPlace | undefined {
+  if (!heardOnPhone || !logBot || !reachable(logBot)) return chatHost
+  return { baseUrl: logBot.baseUrl, apiKey: logBot.apiKey }
 }

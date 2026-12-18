@@ -32,7 +32,9 @@ import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { composerTake } from "@/lib/dictation-take"
+import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
+import { readSyncServer } from "@/lib/link-host"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
@@ -592,25 +594,34 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
    * it and what tidied it. The phone's own model names itself; a hosted take carries only what its
    * host answered. A write that fails costs the take nothing — the words are already in the box — and
    * the row's id is the phone's, so a take handed over twice is one row.
+   *
+   * A take the phone heard never reached a bot, so its row goes to the log's own bot — the sync
+   * server's default profile — rather than to the bot whose chat it landed in (ADR 0288).
    */
-  const keepTake = (result: TakeResult) => {
-    if (!host) return
-    const row = composerTake({
-      id: randomId(),
-      // The words were said across the take's own audio, so the row is placed at its start.
-      at: Date.now() - Math.max(0, result.ms),
-      profileId: bot.id,
-      text: result.text,
-      heard: result.heard,
-      ms: result.ms,
-      smart: result.smart,
-      level: result.level,
-      cleaned: result.cleaned,
-      provider: result.provider,
-      model: result.model,
-    })
-    if (!row) return
-    void postDictation(host, row).catch((error: unknown) => {
+  const keepTake = (result: TakeResult, heardOnPhone: boolean) => {
+    void (async () => {
+      const log = heardOnPhone
+        ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
+        : undefined
+      const place = takeLogPlace(heardOnPhone, log, host)
+      if (!place) return
+      const row = composerTake({
+        id: randomId(),
+        // The words were said across the take's own audio, so the row is placed at its start.
+        at: Date.now() - Math.max(0, result.ms),
+        profileId: takeLogProfile(heardOnPhone, log, bot),
+        text: result.text,
+        heard: result.heard,
+        ms: result.ms,
+        smart: result.smart,
+        level: result.level,
+        cleaned: result.cleaned,
+        provider: result.provider,
+        model: result.model,
+      })
+      if (!row) return
+      await postDictation(place, row)
+    })().catch((error: unknown) => {
       console.debug("[gots] writing a take to its bot’s history", error)
     })
   }
@@ -632,7 +643,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setLocalStage("writing")
       if (!result.text) return void tell("Nothing was heard. Try again.")
       const heard = result.text.trim()
-      keepTake(result)
+      keepTake(result, current instanceof LocalTake)
       const typed = textNow.current
       if (sendIt) {
         send(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
