@@ -4,6 +4,10 @@ status: accepted
 
 # Cleanup is Coot Scribe's reply, unchanged
 
+**Superseded on the deterministic pass by [ADR 0286](0286-a-list-and-a-counted-number-are-written-by-the-pass.md)**:
+the model, its prompt, its GGUF and its greedy settings stand, and a list and a counted number are
+written by `SmartPass` before and after the reply. Everything else here stands.
+
 The phone's Smart cleanup model is Coot Scribe 0.8B (`Coot-AI/coot-scribe-0.8b`, Q4_K_M GGUF,
 534,701,696 bytes), not Qwen3.5-0.8B on LiteRT-LM. Its published system prompt is the whole of the
 cleanup instruction, and the model's reply is what reaches the user: no deterministic edit runs

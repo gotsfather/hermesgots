@@ -9,10 +9,12 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 
 /**
- * Smart cleanup on the phone: a local take's words, heard by Fluid Speech Pro, go straight into
- * Coot Scribe 0.8B (its Q4_K_M GGUF run through llama.cpp) with the prompt the model card publishes
- * and the model's reply is returned unchanged. The engine loads once, runs CPU-only with greedy
- * decoding, and each call starts a fresh single turn so one take never sees another's words.
+ * Smart cleanup on the phone: a local take's words, heard by Fluid Speech Pro, go through
+ * [SmartPass] and then into Coot Scribe 0.8B (its Q4_K_M GGUF run through llama.cpp) with the prompt
+ * the model card publishes, and its reply goes back through the pass. The model cleans the words; the
+ * pass writes the shapes it cannot — a list on its own lines, a counted run as digits. The engine
+ * loads once, runs CPU-only with greedy decoding, and each call starts a fresh single turn so one
+ * take never sees another's words.
  *
  * Nothing here is allowed to cost a take its words: a missing model, a failed load or an empty
  * reply answers `null`, and the caller types the words as they were heard.
@@ -61,7 +63,7 @@ object LocalSmartEngine {
     }
 
     /**
-     * Tidies `words` with Coot Scribe. Returns the model's reply exactly as it came back, or `null`
+     * Tidies `words` with Coot Scribe, and the pass around it. Returns the tidied words, or `null`
      * when the model cannot answer or answers nothing. Every `null` says why in the log as it is
      * taken: a take types its heard words either way, and a cleanup that went missing with no line
      * written is the one failure nobody can see.
@@ -91,19 +93,26 @@ object LocalSmartEngine {
                 Log.w(TAG, "Smart cleanup: the CPU-only load failed; trying the default device list.", first)
                 ensureLoaded(context, gpuLayers = 1)
             }
-            val tokens = LocalSttModels.cleanupTokens(words)
+            // The list a take names is written as lines before the model reads it: Coot keeps a
+            // list it is given and never makes one from prose.
+            val shaped = SmartPass.prepare(words)
+            val tokens = LocalSttModels.cleanupTokens(shaped.text)
             val reply = runBlocking {
                 Llama.complete(
                     model = active,
-                    prompt = TRANSCRIPT_OPEN + words + TRANSCRIPT_CLOSE + THINK_OFF,
+                    prompt = TRANSCRIPT_OPEN + shaped.text + TRANSCRIPT_CLOSE + THINK_OFF,
                     systemPrompt = systemPrompt(context),
                     maxTokens = tokens,
                 )
             }
-            reply.text.ifEmpty {
+            val answered = reply.text
+            if (answered.isEmpty()) {
                 Log.w(TAG, "Smart cleanup answered nothing; the take keeps its heard words.")
-                null
+                return null
             }
+            // The digits come last: Coot writes a counted run back to words often enough that a
+            // number written before it does not survive.
+            SmartPass.settle(words, shaped, answered)
         } catch (error: Throwable) {
             // Nothing here may cost a take its words, so the failure is logged and the engine closed:
             // the next take loads the model again rather than reusing one that just failed.
