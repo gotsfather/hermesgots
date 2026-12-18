@@ -354,12 +354,27 @@ test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
           () => Boolean(document.querySelector('[role="dialog"] img[alt="chart.png"]')),
           "a tap opens the Previewer on the picture",
         )
-        assert.match(
-          document.querySelector('[role="dialog"]')?.textContent ?? "",
-          /Same chat \(2\)/,
-          "with both chat files one step away",
+        assert.ok(
+          document.querySelector('[role="dialog"] ul[aria-label="Same chat"]'),
+          "with both chat files in the gallery",
         )
-        await click(find('[role="dialog"] button[aria-label="Close"]'))
+        assert.equal(
+          (document.querySelector('[role="dialog"]')?.textContent ?? "").includes("Same chat"),
+          false,
+          "no Same chat heading above the gallery",
+        )
+        assert.equal(document.querySelector('[role="dialog"] textarea'), null, "no bottom composer")
+        await click(find('[role="dialog"] button[aria-label="Quote in chat"]'))
+        await until(
+          () => Boolean(find('ul[aria-label="Files in your message"]')),
+          "quoting puts the file in the chat composer",
+        )
+        assert.match(
+          find('ul[aria-label="Files in your message"]')?.textContent ?? "",
+          /chart\.png/,
+          "the quoted picture waits in the box",
+        )
+        await until(() => !document.querySelector('[role="dialog"]'), "the sheet closes")
         await leave()
 
         await click(find('[aria-label="Open notes.pdf"]'))

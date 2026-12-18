@@ -50,7 +50,8 @@ export function usePreviewer({
   host,
   hostName,
   others,
-  onAsk,
+  onQuote,
+  closeOnQuote,
   embedded,
 }: {
   host: HostConnection | undefined
@@ -60,8 +61,10 @@ export function usePreviewer({
   others: string
   /** Drawn inside the work pane it swaps with, rather than a panel or sheet of its own. */
   embedded?: boolean
-  /** Says whether the chat took the question; the panel closes only when it did. */
-  onAsk?: (file: HostFile, words: string) => boolean
+  /** Puts the file in the chat's composer; answers whether it was taken. */
+  onQuote?: (file: HostFile) => boolean
+  /** Closes the Previewer once a file has been quoted, as a phone sheet does for the composer. */
+  closeOnQuote?: boolean
 }): {
   open: (files: HostFile[], index: number) => void
   close: () => void
@@ -204,12 +207,10 @@ export function usePreviewer({
                 }
               : undefined
           }
-          onAsk={
-            onAsk && file
-              ? (words) => {
-                  const took = onAsk(file, words)
-                  if (took) setShown(undefined)
-                  return took
+          onQuote={
+            onQuote && file
+              ? () => {
+                  if (onQuote(file) && closeOnQuote) setShown(undefined)
                 }
               : undefined
           }

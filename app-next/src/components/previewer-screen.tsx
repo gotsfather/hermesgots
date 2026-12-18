@@ -193,14 +193,7 @@ export function PreviewerScreen({ start = "image" }: { start?: PreviewerStart })
             onIndex={setIndex}
             onClose={() => setOpen(false)}
             others="Same chat"
-            onAsk={
-              opens.files === CHAT
-                ? () => {
-                    setOpen(false)
-                    return true
-                  }
-                : undefined
-            }
+            onQuote={opens.files === CHAT ? () => setOpen(false) : undefined}
             onSave={saves ? async () => undefined : undefined}
             onRemove={start === "soul" ? async () => undefined : undefined}
             onRetry={start === "failed" ? () => undefined : undefined}

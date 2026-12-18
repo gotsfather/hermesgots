@@ -24,6 +24,7 @@ import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
@@ -37,6 +38,8 @@ import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
+import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
+import type { Attachment } from "@/lib/chat-records"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
@@ -75,6 +78,8 @@ export interface ChatPlace {
   session?: { name?: string }
   /** Sends a message as the box would, such as a plan's go-ahead. */
   say: (words: string) => Promise<void>
+  /** Puts a host file in the box as an attachment for the next message; false when it can't fit. */
+  quote: (file: HostFile) => boolean
   /**
    * The dock with a page's own parts: above the box, before the chat's notes, and in the box's
    * place while nothing waits on an answer (a plan to start). `steps: false` leaves out the to-do
@@ -207,6 +212,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
+  /** Files quoted from an open Previewer, already on the host, for the next message. */
+  const [quoted, setQuoted] = useState<Attachment[]>([])
   // What a share brought that the box can't take is said once, never dropped without a word.
   const toldShare = useRef<File[]>(undefined)
   useEffect(() => {
@@ -256,6 +263,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     token,
     driver?.session_,
   )
+  const device = useDevice()
+  const phone = device === "phone"
   const marks = pickMarks(
     text,
     skillNames,
@@ -272,6 +281,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setSteer(false)
     setPlus(false)
     setStaged(stagedFrom(startFiles))
+    setQuoted([])
     setMentions(sendMentions ?? [])
     setHeld(undefined)
     setMic(undefined)
@@ -290,30 +300,32 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   )
   // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
   const calls = useCallPanel({ onOpen: () => preview.close() })
+  /** Puts a host file in the box for the next message, without uploading it again. */
+  const quote = (file: HostFile) => {
+    if (staged.length + quoted.length >= MAX_ATTACHMENTS) {
+      tell(countRefusal(1).message)
+      return false
+    }
+    const type = file.type ?? ""
+    setQuoted((held) => [
+      ...held,
+      {
+        id: randomId(),
+        name: file.name,
+        type,
+        size: file.size ?? 0,
+        image: type.startsWith("image/"),
+        path: file.path,
+      },
+    ])
+    return true
+  }
   const preview = usePreviewer({
     host,
     hostName: bot.host,
     others: "Same chat",
-    onAsk: (file, words) => {
-      if (!driver) return false
-      if (busy) {
-        tell(`Ask once ${bot.name} finishes.`)
-        return false
-      }
-      void driver.send(words, {
-        held: [
-          {
-            id: randomId(),
-            name: file.name,
-            type: file.type ?? "",
-            size: file.size ?? 0,
-            image: (file.type ?? "").startsWith("image/"),
-            path: file.path,
-          },
-        ],
-      })
-      return true
-    },
+    onQuote: quote,
+    closeOnQuote: phone,
   })
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
@@ -345,13 +357,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const addFiles = (picked: File[]) => {
     setPlus(false)
-    const { staged: next, refusals } = stage(staged, picked)
+    const { staged: next, refusals } = stage(staged, picked, quoted.length)
     setStaged(next)
     for (const refusal of refusals) tell(refusal)
   }
 
   const send = (words: string) => {
-    if (!driver || (!words.trim() && !staged.length)) return
+    if (!driver || (!words.trim() && !staged.length && !quoted.length)) return
     if (own && waiting) {
       setText("")
       void driver
@@ -370,10 +382,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setMentions([])
     if (!busy) {
       const files = staged
+      const held = quoted
       setStaged([])
-      return void driver.send(words, { files, mentions: named })
+      setQuoted([])
+      return void driver.send(words, { files, held, mentions: named })
     }
-    if (staged.length) {
+    if (staged.length || quoted.length) {
       setText(words)
       return void tell(`Files go with your next message, once ${bot.name} finishes.`)
     }
@@ -392,7 +406,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
   }
 
-  const files = staged.length ? (
+  const files = staged.length || quoted.length ? (
     <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
       {staged.map(({ id, file }) => (
         <li
@@ -405,6 +419,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             type="button"
             aria-label={`Take ${file.name} out`}
             onClick={() => setStaged(staged.filter((one) => one.id !== id))}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+          >
+            <XIcon className="size-3.5" aria-hidden />
+          </button>
+        </li>
+      ))}
+      {quoted.map((one) => (
+        <li
+          key={one.id}
+          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
+        >
+          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate">{one.name}</span>
+          <button
+            type="button"
+            aria-label={`Take ${one.name} out`}
+            onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
           >
             <XIcon className="size-3.5" aria-hidden />
@@ -691,7 +722,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         mode={mode?.value}
         menu={menu}
         marks={marks}
-        ready={staged.length > 0}
+        ready={staged.length > 0 || quoted.length > 0}
       />
     )
 
@@ -763,6 +794,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     say: async (words) => {
       if (driver) await driver.send(words, { files: [], mentions: [] })
     },
+    quote,
     dock: dockWith({}),
     dockWith,
     sheet: sheetWith({}),

@@ -114,6 +114,8 @@ export function useCodeSession(
     hostName: bot.host,
     others: "Same folder",
     embedded: !phone,
+    onQuote: chat.quote,
+    closeOnQuote: phone,
   })
   // A plan is saved during a turn, so the workspace is read again whenever a turn ends: that is
   // how a finished plan reaches the box, and how a session opened here learns its branch.

@@ -231,7 +231,7 @@ test("the next picture opens whole", async () => {
   )
 })
 
-test("a picture shows the same-chat files as a strip, with no tabs and a where - shape - size line", async () => {
+test("a picture shows a simple tile gallery, with no tabs, no heading and a where - shape - size line", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <TwoPictures />
@@ -244,13 +244,20 @@ test("a picture shows the same-chat files as a strip, with no tabs and a where -
         head.includes("site/assets - 300 × 200 - 1.8 MB"),
         `the line under the name reads where - shape - size, got “${head}”`,
       )
-      assert.ok((find('[role="dialog"]')?.textContent ?? "").includes("Same chat (2)"))
+      assert.equal(
+        (find('[role="dialog"]')?.textContent ?? "").includes("Same chat"),
+        false,
+        "no Same chat heading above the gallery",
+      )
       const list = find('[role="dialog"] ul') as HTMLUListElement
-      assert.ok(list, "the Same chat strip is drawn")
+      assert.ok(list, "the Same chat gallery is drawn")
+      assert.equal(list.getAttribute("aria-label"), "Same chat")
       assert.match(list.className, /snap-x snap-mandatory/)
       const items = list.querySelectorAll("li")
       assert.equal(items.length, 2)
-      for (const item of items) assert.match(item.className, /w-full shrink-0 snap-start snap-always/)
+      for (const item of items) assert.match(item.className, /shrink-0 snap-start snap-always/)
+      for (const tile of list.querySelectorAll("button"))
+        assert.match(tile.className, /\bsize-28\b/, "every tile is a fixed size")
       assert.ok(list.querySelector('button[aria-label="map.png"]'), "the chat's other picture is listed")
       assert.equal(
         list.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
@@ -262,9 +269,15 @@ test("a picture shows the same-chat files as a strip, with no tabs and a where -
   )
 })
 
-test("the same-chat strip opens on the open picture and steps a whole file at a time", async () => {
-  const was = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")
-  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 400 })
+test("the same chat gallery opens on the open picture and follows the arrows", async () => {
+  const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
+    configurable: true,
+    get() {
+      const parent = this.parentElement
+      return parent?.tagName === "UL" ? [...parent.children].indexOf(this) * 120 : 0
+    },
+  })
   try {
     await mount(
       <DeviceProvider device="desktop">
@@ -272,27 +285,62 @@ test("the same-chat strip opens on the open picture and steps a whole file at a 
       </DeviceProvider>,
       async () => {
         const list = find('[role="dialog"] ul') as HTMLUListElement
-        assert.equal(list.scrollLeft, 400, "the strip starts scrolled to the opened picture")
+        assert.equal(list.scrollLeft, 120, "the gallery starts scrolled to the opened picture")
         await click(find('[role="dialog"] button[aria-label="Previous file"]'))
-        assert.equal(list.scrollLeft, 0, "stepping to the previous file scrolls the strip with it")
+        assert.equal(list.scrollLeft, 0, "stepping to the previous file scrolls the gallery with it")
       },
     )
   } finally {
-    if (was) Object.defineProperty(Element.prototype, "clientWidth", was)
-    else delete (Element.prototype as { clientWidth?: number }).clientWidth
+    if (was) Object.defineProperty(HTMLElement.prototype, "offsetLeft", was)
+    else delete (HTMLElement.prototype as { offsetLeft?: number }).offsetLeft
   }
 })
 
-test("a picture alone shows its where - shape - size line and no strip", async () => {
+test("a picture alone still shows its tile gallery and where - shape - size line", async () => {
   await mount(
     <DeviceProvider device="desktop">
       <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
     </DeviceProvider>,
     async () => {
       assert.equal(find('[role="tab"]'), null, "no tab for one file")
-      assert.equal(find('[role="dialog"] ul'), null, "no strip for one file")
+      const list = find('[role="dialog"] ul') as HTMLUListElement
+      assert.ok(list, "the gallery is drawn for one file too")
+      const tiles = list.querySelectorAll("button")
+      assert.equal(tiles.length, 1)
+      assert.match(tiles[0]?.className ?? "", /\bsize-28\b/, "a single tile stays the fixed size")
+      assert.equal(tiles[0]?.getAttribute("aria-label"), "harbor-sunset.png")
       const head = find('[role="dialog"] header')?.textContent ?? ""
       assert.ok(head.includes("site/assets - 300 × 200 - 1.8 MB"), `got “${head}”`)
+    },
+  )
+})
+
+test("the quote button is in the header only when the screen can take a quoted file", async () => {
+  let quoted = 0
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer
+        files={[files[0]!]}
+        index={0}
+        onIndex={() => {}}
+        onClose={() => {}}
+        onQuote={() => {
+          quoted += 1
+        }}
+      />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('[role="dialog"] textarea'), null, "no bottom composer")
+      await click(find('[role="dialog"] button[aria-label="Quote in chat"]'))
+      assert.equal(quoted, 1)
+    },
+  )
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('button[aria-label="Quote in chat"]'), null)
     },
   )
 })

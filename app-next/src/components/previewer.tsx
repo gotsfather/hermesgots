@@ -15,6 +15,7 @@ import {
   GlobeIcon,
   ImageIcon,
   MusicIcon,
+  QuoteIcon,
   VideoIcon,
   XIcon,
   type LucideIcon,
@@ -47,9 +48,7 @@ import { words as saidBy } from "@/lib/profile-words"
 import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
-import { PromptForm } from "./composer"
 import { Markdown } from "./markdown"
-import { SendButton } from "./page-frame"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AskOnce } from "./sheets"
@@ -77,11 +76,8 @@ export interface PreviewerProps {
   others?: string
   /** Drawn inside a pane it already fills (the work pane), never as a panel or sheet of its own. */
   embedded?: boolean
-  /**
-   * Asks about the file in the same chat, with the file. No box where nothing can be asked. Says
-   * whether the chat took it: one that can't yet keeps the words in the box.
-   */
-  onAsk?: (words: string) => boolean
+  /** Puts the file in the chat's composer as an attachment. No quote button where absent. */
+  onQuote?: () => void
   /** Saves a note's new words. Write shows only where this is given. */
   onSave?: (text: string) => Promise<void>
   /** Deletes a note the host can save, as a bot's own files can be. */
@@ -165,6 +161,7 @@ export function Previewer(props: PreviewerProps) {
         sub={edited ? "Edited · not saved" : previewSub(file, shape)}
         count={files.length}
         index={index}
+        onQuote={props.onQuote && !file.loading && !file.failed ? props.onQuote : undefined}
         onStep={step}
         onClose={leave}
       />
@@ -267,11 +264,7 @@ export function Previewer(props: PreviewerProps) {
           onRemove={props.onRemove}
           name={file.name}
         />
-      ) : (
-        props.onAsk &&
-        !file.loading &&
-        !file.failed && <AskAbout file={file} view={view} onAsk={props.onAsk} />
-      )}
+      ) : null}
       <Presence>
         {leaving !== undefined && (
           <AskOnce
@@ -391,13 +384,14 @@ export function PanelFrame({
   )
 }
 
-/** The panel's head: what the file is, its name, the line under it, the arrows and Close. */
+/** The panel's head: what the file is, its name, the line under it, the actions. */
 function PanelHead({
   file,
   view,
   sub,
   count,
   index,
+  onQuote,
   onStep,
   onClose,
 }: {
@@ -406,6 +400,7 @@ function PanelHead({
   sub: string
   count: number
   index: number
+  onQuote?: () => void
   onStep: (by: -1 | 1) => void
   onClose: () => void
 }) {
@@ -422,6 +417,7 @@ function PanelHead({
         <p className="truncate font-semibold">{file.name}</p>
         {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
       </div>
+      {onQuote && <RoundButton label="Quote in chat" onClick={onQuote} icon={QuoteIcon} />}
       {count > 1 && (
         <>
           <RoundButton
@@ -667,23 +663,24 @@ function Picture({
   onShape: (w: number, h: number) => void
 }) {
   const strip = useRef<HTMLUListElement>(null)
-  const around = files.length > 1
 
-  // The strip opens scrolled to the file being drawn, and follows it as the arrows step along.
+  // The gallery opens scrolled to the file being drawn, and follows it as the arrows step along.
   useLayoutEffect(() => {
     const el = strip.current
-    if (!el) return
-    el.scrollLeft = index * el.clientWidth
-  }, [index, files.length, around])
+    const item = el?.children[index] as HTMLElement | undefined
+    if (!el || !item) return
+    el.scrollLeft = item.offsetLeft
+  }, [index, files.length])
   useEffect(() => {
     const el = strip.current
     if (!el || typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => {
-      el.scrollLeft = index * el.clientWidth
+      const item = el.children[index] as HTMLElement | undefined
+      if (item) el.scrollLeft = item.offsetLeft
     })
     watch.observe(el)
     return () => watch.disconnect()
-  }, [index, around])
+  }, [index, files.length])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
@@ -701,49 +698,44 @@ function Picture({
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
         </div>
       )}
-      {around && (
-        <div className="flex shrink-0 flex-col gap-1.5">
-          <p className="text-xs font-medium text-muted-foreground">{`${others} (${files.length})`}</p>
-          <ul
-            ref={strip}
-            aria-label={others}
-            className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {files.map((one, at) => {
-              const view = previewView(one.type, one.name)
-              const Icon = VIEW_ICON[view]
-              return (
-                <li key={one.key} className="w-full shrink-0 snap-start snap-always">
-                  <button
-                    type="button"
-                    aria-label={one.name}
-                    aria-current={at === index || undefined}
-                    onClick={() => onIndex(at)}
-                    className={cn(
-                      "flex h-28 w-full items-center justify-center overflow-hidden rounded-2xl bg-muted",
-                      at === index && "ring-2 ring-(--hub) ring-inset",
-                    )}
-                  >
-                    {view === "image" && one.src ? (
-                      <img
-                        src={one.src}
-                        alt=""
-                        onLoad={() => onPainted?.(one)}
-                        className="size-full object-contain"
-                      />
-                    ) : (
-                      <span className="flex items-center gap-2 px-4">
-                        <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 truncate text-xs">{one.name}</span>
-                      </span>
-                    )}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
+      <ul
+        ref={strip}
+        aria-label={others}
+        className="relative flex shrink-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {files.map((one, at) => {
+          const view = previewView(one.type, one.name)
+          const Icon = VIEW_ICON[view]
+          return (
+            <li key={one.key} className="shrink-0 snap-start snap-always">
+              <button
+                type="button"
+                aria-label={one.name}
+                aria-current={at === index || undefined}
+                onClick={() => onIndex(at)}
+                className={cn(
+                  "flex size-28 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
+                  at === index && "ring-2 ring-(--hub) ring-inset",
+                )}
+              >
+                {view === "image" && one.src ? (
+                  <img
+                    src={one.src}
+                    alt=""
+                    onLoad={() => onPainted?.(one)}
+                    className="size-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <>
+                    <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                    <span className="w-full truncate text-center text-xs">{one.name}</span>
+                  </>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -947,47 +939,6 @@ function WriteFoot({
           />
         )}
       </Presence>
-    </div>
-  )
-}
-
-/** Ask about this: the words go to the same chat, with the file. */
-function AskAbout({
-  file,
-  view,
-  onAsk,
-}: {
-  file: PreviewFile
-  view: PreviewView
-  onAsk: (words: string) => boolean
-}) {
-  const [words, setWords] = useState("")
-  const Icon = VIEW_ICON[view]
-  return (
-    <div className="shrink-0 px-3 pt-1 pb-[max(1rem,var(--safe-bottom))]">
-      <PromptForm
-        className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
-        inputClassName="px-1"
-        value={words}
-        onChange={setWords}
-        onSend={() => {
-          if (onAsk(words.trim())) setWords("")
-        }}
-        label={view === "note" ? "Ask about this note" : "Ask about this"}
-        before={
-          <span
-            aria-hidden
-            className="inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background"
-          >
-            {view === "image" && file.src ? (
-              <img src={file.src} alt="" className="size-full object-cover" />
-            ) : (
-              <Icon className="size-4 text-muted-foreground" />
-            )}
-          </span>
-        }
-        after={(typed) => <SendButton typed={typed} label="Ask" />}
-      />
     </div>
   )
 }
