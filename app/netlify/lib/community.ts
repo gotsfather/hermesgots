@@ -79,6 +79,8 @@ export interface CommunityContext {
    * caller with no GitHub to hand, which reads as nobody holding it.
    */
   githubHas?: (login: string) => Promise<boolean | null>
+  /** Whether host tokens are refused wholesale; true after the link retirement, false in old tests. */
+  hostsRetired?: boolean
   now?: number
 }
 
@@ -759,6 +761,10 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   }
 
   const { caller } = ctx
+  // Host links are retired with the registry link; an account still reads and joins the board.
+  if (caller?.kind === "host" && (ctx.hostsRetired ?? true)) {
+    return error("Host links are retired", 410)
+  }
 
   if (caller?.kind === "host") {
     const entry = await read<HostEntry>(ctx.registry, `tokens/${await sha256(caller.token)}`)

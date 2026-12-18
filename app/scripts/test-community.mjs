@@ -28,7 +28,14 @@ async function call(env, caller, method, route, body, github = async () => "octo
     method,
     body: body ? JSON.stringify(body) : undefined,
   })
-  const res = await handleCommunity(req, { ...env, caller, github, githubHas, now: NOW })
+  const res = await handleCommunity(req, {
+    ...env,
+    caller,
+    github,
+    githubHas,
+    hostsRetired: false,
+    now: NOW,
+  })
   return { status: res.status, body: await res.json() }
 }
 
