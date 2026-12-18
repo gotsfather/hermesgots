@@ -83,7 +83,8 @@ unlike its line here fails the tests.
   showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
   1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
   20 s encoder and mel files are downloaded for each set; audio over 20 s is cut into consecutive
-  20 s windows and the texts joined.
+  20 s windows and the texts joined. In the composer a local take also ends a piece at a short
+  pause, so each heard phrase streams into the Dune panel while the reader is still talking.
   Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
   words); Smart runs the local cleanup model over the finished words from
   `res/raw/smart_cleanup_prompt.txt`, greedy and thinking off, including spoken formatting directives
