@@ -195,7 +195,7 @@ export class LocalTake {
     if (!smart) return heard
     try {
       const answer = await this.bridge.clean(heard)
-      const cleaned = typeof answer?.text === "string" ? answer.text.trim() : ""
+      const cleaned = typeof answer?.text === "string" ? answer.text : ""
       return cleaned || heard
     } catch {
       return heard
