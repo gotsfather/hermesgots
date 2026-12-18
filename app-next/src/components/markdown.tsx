@@ -1,74 +1,27 @@
-import { CheckIcon, CopyIcon } from "lucide-react"
-import { isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
+import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
-import { Button } from "@/components/ui/button"
-import { copyText, useCopied } from "@/lib/copied"
+import { CodeBlock } from "@/components/code-block"
+import { Diagram } from "@/components/diagram"
+import { mermaidParts } from "@/lib/mermaid-fences"
 import { cn } from "@/lib/utils"
-
-/** The text inside a React node, so a copied fence carries its source exactly. */
-function textOf(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node)
-  if (Array.isArray(node)) return node.map(textOf).join("")
-  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children)
-  return ""
-}
-
-function firstElement(
-  node: ReactNode,
-): ReactElement<{ className?: string; children?: ReactNode }> | undefined {
-  if (Array.isArray(node)) {
-    for (const one of node) {
-      const found = firstElement(one)
-      if (found) return found
-    }
-    return undefined
-  }
-  return isValidElement(node)
-    ? (node as ReactElement<{ className?: string; children?: ReactNode }>)
-    : undefined
-}
-
-/** A fenced code block with its language and its own Copy, so a code-only reply still offers copy. */
-function CodeBlock({ children }: { children: ReactNode }) {
-  const { copied, noteCopied } = useCopied()
-  const node = firstElement(children)
-  const language = /language-([^\s]+)/.exec(node?.props.className ?? "")?.[1]
-  const source = textOf(node ? node.props.children : children).replace(/\n$/, "")
-  return (
-    <div
-      data-slot="code-block"
-      className="overflow-hidden rounded-xl bg-neutral-900 text-neutral-400"
-    >
-      <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-3 text-xs">
-        <span>{language || "code"}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="relative text-neutral-400 after:absolute after:-inset-1.5 after:content-[''] hover:bg-white/10 hover:text-neutral-100"
-          aria-label={copied ? "Copied" : "Copy code"}
-          onClick={() => void copyText(source, noteCopied)}
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-        </Button>
-      </div>
-      <pre className="overflow-x-auto px-3 pb-2.5 font-code text-[13px] leading-normal text-neutral-200 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-inherit">
-        {children}
-      </pre>
-    </div>
-  )
-}
 
 /**
  * A bot's reply as it was written: Hermes answers in Markdown (GitHub's flavour, so tables, task
  * lists and strikethrough too), and a reply drawn as plain text shows its asterisks and pipes. Raw
  * HTML in a reply is never drawn, only its text, and every link opens outside the app.
  *
+ * Your own message is drawn here too, in its bubble (`tone="bubble"`), so the markdown you typed
+ * arrives as what it says rather than its marks.
+ *
  * The parts are styled here rather than by a typography plugin, so a reply reads at the chat's own
  * size and spacing; a code block is the design's dark block (the canvas's chat board).
  */
+
+/** Where the words are drawn: a reply on the page, or your own message in its bubble. */
+export type MarkdownTone = "page" | "bubble"
+
 const PARTS: Components = {
   p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
   h1: ({ children }) => <h3 className="text-lg font-semibold">{children}</h3>,
@@ -140,35 +93,104 @@ const PARTS: Components = {
   img: ({ alt }) => <span className="text-muted-foreground">{alt || "Picture"}</span>,
 }
 
-const PLUGINS = [remarkGfm]
+/**
+ * Your own bubble's parts: the page's, except that the words keep no white space of their own — the
+ * bubble is a normal-classed box, and `pre-wrap` on top of `remarkBreaks` would draw every typed
+ * line twice — and a code span is a chip on the page's colour, since the bubble is `bg-muted`.
+ */
+const BUBBLE_PARTS: Components = {
+  ...PARTS,
+  p: ({ children }) => <p>{children}</p>,
+  code: ({ children, className }) => (
+    <code
+      className={cn(
+        "rounded-md bg-background px-1 py-0.5 font-code text-[0.875em]",
+        className,
+      )}
+    >
+      {children}
+    </code>
+  ),
+}
+
+const PLUGINS = {
+  page: [remarkGfm],
+  // What someone typed on a new line is a new line, where the words are theirs.
+  bubble: [remarkGfm, remarkBreaks],
+} satisfies Record<MarkdownTone, unknown[]>
+
+const COMPONENTS: Record<MarkdownTone, Components> = { page: PARTS, bubble: BUBBLE_PARTS }
 
 /** Ends the reply's last part with a mark of its own, inline after its last words. */
 const END = "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-block"
 
+/**
+ * The caret a reply still being written ends on, or the ellipsis one that stopped ends on. A reply
+ * whose last drawn part is a picture rather than words — a file, a diagram — carries it as its own
+ * element, since there is no word to hang it on.
+ */
+export function ReplyEnd({ end }: { end: "caret" | "stopped" }) {
+  return (
+    <span
+      data-slot="reply-end"
+      aria-hidden
+      className={cn(
+        "inline-block self-start",
+        end === "caret" && "h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse",
+        end === "stopped" && "text-base leading-relaxed text-muted-foreground after:content-['…']",
+      )}
+    />
+  )
+}
+
 export function Markdown({
   text,
   end,
+  tone = "page",
   className,
 }: {
   text: string
   /** What follows the last words: the caret while the reply is written, an ellipsis if it stopped. */
   end?: "caret" | "stopped"
+  tone?: MarkdownTone
   className?: string
 }) {
+  // A closed ```mermaid fence is drawn where it stood, so the renderer is handed the stretches
+  // between them and a picture for each fence (ADR 0146).
+  const parts = mermaidParts(text)
+  // A reply that ends with a fence still holds the newline after its closer as a text part of its own,
+  // and a blank one draws nothing: what the caret hangs on is the last part that draws.
+  const drawn = parts.filter((part) => part.kind === "mermaid" || part.text.trim() !== "")
+  const endsInDiagram = drawn.at(-1)?.kind === "mermaid"
   return (
     <div
+      data-slot="markdown"
+      data-tone={tone}
       className={cn(
         "flex flex-col gap-3 break-words",
-        end && END,
+        end && !endsInDiagram && END,
         end === "caret" &&
+          !endsInDiagram &&
           "[&>:last-child]:after:h-4 [&>:last-child]:after:w-0.5 [&>:last-child]:after:translate-y-0.5 [&>:last-child]:after:bg-foreground [&>:last-child]:after:content-[''] motion-safe:[&>:last-child]:after:animate-pulse",
-        end === "stopped" && "[&>:last-child]:after:content-['…']",
+        end === "stopped" && !endsInDiagram && "[&>:last-child]:after:content-['…']",
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={PLUGINS} components={PARTS} skipHtml>
-        {text}
-      </ReactMarkdown>
+      {parts.map((part) =>
+        part.kind === "mermaid" ? (
+          <Diagram key={`mermaid:${part.at}`} source={part.source} />
+        ) : (
+          <ReactMarkdown
+            key={`text:${part.at}`}
+            remarkPlugins={PLUGINS[tone]}
+            components={COMPONENTS[tone]}
+            skipHtml
+          >
+            {part.text}
+          </ReactMarkdown>
+        ),
+      )}
+      {endsInDiagram && end ? <ReplyEnd end={end} /> : null}
     </div>
   )
 }
