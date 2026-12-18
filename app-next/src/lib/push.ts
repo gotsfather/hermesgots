@@ -13,6 +13,7 @@ import { onAppLink } from "@/lib/native"
 import { keyMoves } from "@/lib/notice-keys"
 import { noteArrivals, readTrayPresses } from "@/lib/notice-news"
 import { isNative } from "@/lib/platform"
+import { pluginFeatures } from "@/lib/plugin-info"
 import {
   PUSH_CATEGORIES,
   PUSH_FEATURES,
@@ -71,6 +72,24 @@ const connectionKey = (bot: Profile) => `${bot.baseUrl.trim()}\n${bot.apiKey}`
 
 const listProfiles = () => db.profiles.toArray()
 const listEnabledProfiles = async () => (await listProfiles()).filter((bot) => !bot.disabled)
+
+/** The feature a host advertises when it can relay an Android push through the registry. */
+const REGISTRY_PUSH = "registry_push"
+
+/**
+ * Whether any linked bot's host can relay an Android push. A host linked by address has no registry
+ * host token, so Firebase would register a phone no bot can ever push to.
+ */
+async function relayAvailable(): Promise<boolean> {
+  for (const bot of await listEnabledProfiles()) {
+    if (!hasServer(bot)) continue
+    const features = await pluginFeatures({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }).catch(
+      () => undefined,
+    )
+    if (features?.includes(REGISTRY_PUSH)) return true
+  }
+  return false
+}
 
 async function chatIdForSession(session: string) {
   return (await db.conversations.where("hermesSessionId").equals(session).first())?.id
@@ -611,6 +630,9 @@ function provisionChannels(push: Push, held: PhoneChannel[], meetings = false) {
 }
 
 async function enableNative(): Promise<PushPermission> {
+  if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
+  if (!(await relayAvailable()))
+    throw new AppWords("Android notifications need a host linked to your Gots account")
   const { push } = await step("Loading notifications", plugin())
   let status = await step("Checking the permission", push.checkPermissions())
   if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
@@ -619,7 +641,6 @@ async function enableNative(): Promise<PushPermission> {
   if (status.receive !== "granted") return "denied"
   const settings = await getSettings()
   const device = settings.fcm?.device ?? crypto.randomUUID()
-  if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
   try {
     await listen(push)
     // The switch's own pass: the channels first, then the token, so a push never names a channel the
@@ -700,6 +721,10 @@ async function syncNative() {
     return
   }
   if (!fcm?.on || !nativeConfigured || (await currentTransport()) !== "firebase") return
+  if (!(await relayAvailable())) {
+    await saveSettings({ fcm: { device: fcm.device, on: false } })
+    return
+  }
   const { push } = await plugin()
   await listen(push)
   const read = await readPhone(push)

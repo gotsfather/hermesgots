@@ -964,6 +964,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A phone's key, which a press of a link the relay carried is signed with
                     # (device_keys.py, ADR 0168): an app that sees it hands its key over.
                     "push_keys",
+                    # Whether this profile can relay an Android push through the registry: it needs
+                    # the host token an older link wrote. A host linked by address has none, so the
+                    # app leaves Firebase alone and offers ntfy or Web Push instead.
+                    *(
+                        ["registry_push"]
+                        if await asyncio.to_thread(push.registry_ready, store_path())
+                        else []
+                    ),
                     "host_model",
                     "fallbacks",
                     "delegation_model",
@@ -3583,9 +3591,17 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         body = await json_body(request)
         if body is None:
             return _error(web, "Body must be a JSON object", 400)
+        path = store_path()
+        if not await asyncio.to_thread(push.registry_ready, path):
+            return _error(
+                web,
+                "Android notifications need a host linked through the Gots account.",
+                409,
+                "registry_push_unavailable",
+            )
         try:
             found = await asyncio.to_thread(
-                device_keys.register, store_path(), body.get("device"), body.get("key")
+                device_keys.register, path, body.get("device"), body.get("key")
             )
         except device_keys.DeviceKeyError as exc:
             return _error(web, str(exc), 400)

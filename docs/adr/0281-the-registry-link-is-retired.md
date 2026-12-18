@@ -22,9 +22,11 @@ loop's writes are what kept recreating `link.json` in profiles that need no link
   after a rename, rather than a registry bot id in `link.json`. The token keeps its own store row.
 - The community leaderboard's upload and the old **Sync now** were made by the check-in loop, so
   both stop now. They come back later with a new flow; this ADR does not decide it.
-- Android's Firebase push still posts through the registry relay where an older `link.json` holds
-  a host token. A host linked fresh has no such token, so its Android push already did not exist;
-  this change removes no working path for it and gives it none.
+- Android's Firebase push posts through the registry relay only where an older `link.json` holds a
+  host token. A host linked fresh has none, so `info` withholds the new `registry_push` feature,
+  `POST push/key` refuses 409 `registry_push_unavailable`, and the app leaves Firebase off and
+  offers ntfy or Web Push instead. A host carrying an older token keeps the relay. No working path
+  is removed, and none is added until the new account flow lands.
 - Existing `link.json` files are left where they are. The plugin reads only their address and
   origins; a legacy token in one is not deleted. The deprecated app keeps its code and its registry
   functions but can no longer link a host or hear that a bot changed.

@@ -242,6 +242,25 @@ class TheKeyRoute(Tray):
         self.assertEqual(self.post("/push/key/remove", {"device": "phone-2"}, auth)["status"], 200)
         self.assertEqual(self.press(self.reply_of(), phone=phone)["status"], 403)
 
+    def test_a_key_is_refused_until_the_host_can_relay_an_android_push(self) -> None:
+        self.state.clear()
+        answer = self.post("/push/key", {"device": "phone-2", "key": Phone().key}, {"Host": "bot.example"})
+        self.assertEqual(answer["status"], 409, answer)
+        self.assertEqual(answer["payload"]["error"]["code"], "registry_push_unavailable")
+
+    def test_info_advertises_the_registry_push_only_with_a_live_link(self) -> None:
+        request = FakeWeb.Request()
+        request.match_info, request.headers, request.query = {}, {}, {}
+        request.path = plugin.PREFIX + "/info"
+
+        def features() -> Any:
+            answer = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(request))
+            return answer["payload"]["features"]
+
+        self.assertIn("registry_push", features())
+        self.state.clear()
+        self.assertNotIn("registry_push", features())
+
     def test_a_key_is_refused_without_the_bots_key(self) -> None:
         self.adapter.denied = FakeWeb.json_response({"error": "no"}, 401)
         answer = self.post("/push/key", {"device": "phone-2", "key": Phone().key}, {})
