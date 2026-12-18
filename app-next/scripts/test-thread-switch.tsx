@@ -53,6 +53,11 @@ test("the sidebar mounts the incoming view for the slide, then drops the outgoin
     async () => {
       const track = document.querySelector("[data-thread-track]")
       assert.ok(track, "the sidebar draws a sliding track")
+      assert.match(
+        document.querySelector(".m-side")?.className ?? "",
+        /\[scrollbar-gutter:stable\]/,
+        "the sidebar reserves its scrollbar gutter",
+      )
       assert.ok(document.querySelector('[data-thread-pane="today"]'), "Today rests in the track")
       assert.equal(
         document.querySelector('[data-thread-pane="all"]'),

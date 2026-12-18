@@ -72,7 +72,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
 - The sidebar's Today and All threads are two real lists in one clipped track: the incoming list is mounted offscreen and inert for the 300 ms slide, then the outgoing list is removed so one list rests in the sidebar. The wrapper follows the visible list's height so the shorter one leaves no gap. Nothing fades.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The Today or All threads switch is 44 px, the same sliding pill the Threads screen draws.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The Today or All threads switch is 44 px, the same sliding pill the Threads screen draws. The scroll area reserves a stable scrollbar gutter, so opening All's longer list never narrows search or the rows.
 - Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
