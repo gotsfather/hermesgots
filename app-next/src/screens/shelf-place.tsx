@@ -16,6 +16,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { BOTS, type Bot } from "@/components/bots"
 import { HeadAction, INPUT, PageSheet, PillButton } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
+import { setShelfUnread } from "@/lib/shelf-unread"
 import {
   fits,
   filtered,
@@ -285,6 +286,10 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   // --- the home -------------------------------------------------------------------------------
   const { ready, unread } = shelfCounts(items)
+  const hasItems = read.items !== undefined
+  useEffect(() => {
+    if (hasItems) setShelfUnread(bot.id, unread)
+  }, [bot.id, hasItems, unread])
   const fit = time === null ? [] : fits(items, time, later)
   const picked = fit.length ? fit[turn % fit.length] : undefined
   // Still reading, couldn't be read, or saved in the last day: the newest three.

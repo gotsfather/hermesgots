@@ -13,9 +13,10 @@ import {
   LayersIcon,
   XIcon,
 } from "lucide-react"
-import { useId } from "react"
+import { memo, useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
+import { equal } from "@/lib/equal"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
@@ -49,19 +50,19 @@ function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; s
 }
 
 /** Where the day changes, and where the news since you last looked starts. */
-export function DayLine({ label, news }: { label: string; news?: boolean }) {
+export const DayLine = memo(function DayLine({ label, news }: { label: string; news?: boolean }) {
   return <SeparatorLine label={label} news={news} />
-}
+})
 
 /** Where the host compacted the conversation; the rows above are summarised in what follows. */
-export function CompactionLine() {
+export const CompactionLine = memo(function CompactionLine() {
   return <SeparatorLine label="Compaction" slot="compaction" />
-}
+})
 
 export type SendState = "sent" | "queued" | "failed" | "steer"
 
 /** Your message. Queued ones wait outlined with Send now and Remove; failed ones keep Retry. */
-export function MyBubble({
+export const MyBubble = memo(function MyBubble({
   text,
   state = "sent",
   botName,
@@ -162,10 +163,20 @@ export function MyBubble({
       )}
     </div>
   )
-}
+}, (a, b) =>
+  a.text === b.text &&
+  a.state === b.state &&
+  a.botName === b.botName &&
+  a.waiting === b.waiting &&
+  Boolean(a.onOpenFile) === Boolean(b.onOpenFile) &&
+  Boolean(a.onAgain) === Boolean(b.onAgain) &&
+  Boolean(a.onRemove) === Boolean(b.onRemove) &&
+  (a.files === b.files || equal(a.files, b.files)) &&
+  (a.opens === b.opens || equal(a.opens, b.opens)),
+)
 
 /** The bot's words, full width. A super agent's members sign theirs with a 20 px face. */
-export function BotText({
+export const BotText = memo(function BotText({
   text,
   by,
   caret,
@@ -229,7 +240,7 @@ export function BotText({
       {endsInMedia && end && <ReplyEnd end={end} />}
     </div>
   )
-}
+})
 
 export type { Step }
 
@@ -312,7 +323,7 @@ export function RoutineLine({
 }
 
 /** The bot's words in a routine's answer: its line above them, the words alone for hold and copy. */
-export function RoutineMessage({
+export const RoutineMessage = memo(function RoutineMessage({
   text,
   routine,
   by,
@@ -345,12 +356,27 @@ export function RoutineMessage({
       />
     </div>
   )
-}
+}, (a, b) =>
+  a.text === b.text &&
+  a.by === b.by &&
+  a.caret === b.caret &&
+  a.stopped === b.stopped &&
+  a.onHold === b.onHold &&
+  a.host === b.host &&
+  a.onOpenMedia === b.onOpenMedia &&
+  a.routine?.name === b.routine?.name &&
+  a.routine?.when === b.routine?.when &&
+  a.routine?.runId === b.routine?.runId &&
+  a.routine?.jobId === b.routine?.jobId &&
+  a.routine?.pressed === b.routine?.pressed &&
+  a.routine?.focused === b.routine?.focused &&
+  Boolean(a.routine?.onOpen) === Boolean(b.routine?.onOpen),
+)
 
 export { WorkRow } from "./work-row"
 
 /** A sub-agent's own work, or a thread made from a message: a card that opens it. */
-export function ThreadCard({
+export const ThreadCard = memo(function ThreadCard({
   title,
   sub,
   onOpen,
@@ -377,7 +403,7 @@ export function ThreadCard({
       <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
     </button>
   )
-}
+})
 
 /** Another bot asked for a one-off answer (agent_ask): its face, what was asked, and that it answered. */
 export function HandoffCard({ bot, title, sub }: { bot: Bot; title: string; sub: string }) {
@@ -419,7 +445,13 @@ export function ScrollToEnd({ onClick }: { onClick?: () => void }) {
 }
 
 /** The quiet record of what you answered. */
-export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
+export const AnswerLine = memo(function AnswerLine({
+  text,
+  deny,
+}: {
+  text: string
+  deny?: boolean
+}) {
   return (
     <p
       className={cn(
@@ -435,7 +467,7 @@ export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
       {text}
     </p>
   )
-}
+})
 
 /** Under your message while the bot thinks: its orb and one of the app's rotating words. */
 export function StatusLine({ look, word }: { look: OrbLook; word: string }) {
