@@ -52,7 +52,7 @@ const json = (body: unknown, status = 200) =>
 
 function fakeHost(
   initial: Record<string, Record<string, unknown>> = {},
-  options: { features?: string[]; profileFeatures?: string[]; profiles?: unknown[] } = {},
+  options: { features?: string[]; profileFeatures?: string[]; rootKey?: string; profiles?: unknown[] } = {},
 ) {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>(
     Object.entries(initial).map(([doc, data]) => [doc, { etag: `e0-${doc}`, data }]),
@@ -69,6 +69,10 @@ function fakeHost(
     }
     if (url.endsWith("/info")) {
       const named = /\/p\/[^/]+\/info$/.test(url)
+      const authorization = new Headers(init?.headers).get("authorization")
+      if (!named && options.rootKey && authorization !== `Bearer ${options.rootKey}`) {
+        return new Response(null, { status: 401 })
+      }
       return json({
         name: "gots",
         profile: named ? "zero" : "default",
@@ -766,6 +770,7 @@ test("a host with no default row is still listed through a named row's shared ke
     {
       features: ["sync_host", "profiles_list"],
       profileFeatures: [],
+      rootKey: shared,
       profiles: [
         { name: "default", display_name: "Hermes", base_url: "https://nodefault.example", api_key: shared, previous_names: [] },
         { name: "zero", display_name: "Zero", base_url: "https://nodefault.example/p/zero", api_key: shared, previous_names: [] },
@@ -788,6 +793,45 @@ test("a host with no default row is still listed through a named row's shared ke
     assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
     assert.equal((await db.profiles.get(zero))?.name, "Zero")
     assert.equal((await db.profiles.get(root))?.name, "Hermes")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("a named row with its own key does not hide another row's shared key", async () => {
+  await clearDevice()
+  useSyncServer()
+  const shared = "k-shared-root"
+  const own = "k-own-key"
+  const lobster = hostBotId("https://many.example/p/lobster")
+  const zero = hostBotId("https://many.example/p/zero")
+  const root = hostBotId("https://many.example")
+  const host = fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      profileFeatures: [],
+      rootKey: shared,
+      profiles: [
+        { name: "default", display_name: "Hermes", base_url: "https://many.example", api_key: shared, previous_names: [] },
+        { name: "lobster", display_name: "Lobster", base_url: "https://many.example/p/lobster", api_key: own, previous_names: [] },
+        { name: "zero", display_name: "Zero", base_url: "https://many.example/p/zero", api_key: shared, previous_names: [] },
+      ],
+    },
+  )
+  const realFetch = globalThis.fetch
+  try {
+    await db.profiles.bulkPut([
+      { ...profile(lobster, "Lobster", "host-r"), baseUrl: "https://many.example/p/lobster/v1", apiKey: own, hermesProfile: "lobster" },
+      { ...profile(zero, "Zero", "host-r"), baseUrl: "https://many.example/p/zero/v1", apiKey: shared, hermesProfile: "zero" },
+    ])
+
+    await syncNow()
+
+    assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
+    assert.equal((await db.profiles.get(lobster))?.name, "Lobster")
+    assert.equal((await db.profiles.get(zero))?.name, "Zero")
   } finally {
     globalThis.fetch = realFetch
     await clearDevice()

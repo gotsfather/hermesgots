@@ -182,19 +182,23 @@ export async function discoverProfiles(): Promise<boolean> {
     hosts.set(host, rows)
   }
   for (const [host, rows] of hosts) {
-    const representative =
-      rows.find((profile) => isDefaultProfile(profile)) ??
-      rows.find((profile) => profile.id === hostBotId(host)) ??
-      rows[0]
-    // Ask the host root, not the representative row's `/p/<name>`: only the default profile
-    // advertises `profiles_list`, and a named row can still carry the shared default key that
-    // reaches it. A named profile's own key is refused at the root, so the pass skips that host.
-    const connection: HostConnection = {
-      baseUrl: `${host}/v1`,
-      apiKey: representative.apiKey,
+    const ordered = [
+      ...rows.filter((profile) => isDefaultProfile(profile) || profile.id === hostBotId(host)),
+      ...rows.filter((profile) => !isDefaultProfile(profile) && profile.id !== hostBotId(host)),
+    ]
+    // Ask the host root, not a row's `/p/<name>`: only the default profile advertises
+    // `profiles_list`, and a named row can still carry the shared default key that reaches it.
+    // Try each row's key before giving up, since a row with its own key is refused at the root.
+    let connection: HostConnection | undefined
+    for (const candidate of ordered) {
+      const probe: HostConnection = { baseUrl: `${host}/v1`, apiKey: candidate.apiKey }
+      const features = await pluginFeatures(probe).catch(() => undefined)
+      if (features?.includes(PROFILES_LIST_FEATURE)) {
+        connection = probe
+        break
+      }
     }
-    const features = await pluginFeatures(connection).catch(() => undefined)
-    if (!features?.includes(PROFILES_LIST_FEATURE)) continue
+    if (!connection) continue
     const answer = await pluginCall<{ profiles?: unknown }>(connection, "/profiles").catch(
       () => undefined,
     )
@@ -202,7 +206,7 @@ export async function discoverProfiles(): Promise<boolean> {
     const listedNames = new Set(served.map((one) => one.name.toLowerCase()))
     const claimed = new Set<string>()
     for (const one of served) {
-      if (await apply(one, host, representative.hostId, claimed, listedNames)) wrote = true
+      if (await apply(one, host, ordered[0]?.hostId, claimed, listedNames)) wrote = true
     }
   }
   return wrote
