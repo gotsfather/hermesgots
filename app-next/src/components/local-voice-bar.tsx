@@ -116,7 +116,7 @@ export function LocalVoiceBar({
             level={level}
             placeholder="Go ahead…"
             listeningLabel="Go ahead…"
-            processingLabel={cleaning ? "Cleaning up…" : "Writing down…"}
+            processingLabel={cleaning ? "Tidying" : "Writing"}
             ariaLabel="Local dictation"
             showButton={false}
             color={tokens.color}

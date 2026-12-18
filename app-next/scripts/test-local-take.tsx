@@ -264,11 +264,7 @@ test("a local take's joined words go through Smart cleanup once", async () => {
   })
   const words = await take.finish()
   assert.deepEqual(cleaned, ["piece 1"], "the joined words are cleaned in one call")
-  assert.deepEqual(
-    stages,
-    ["writing", "cleaning"],
-    "the panel says it is cleaning up when Smart runs",
-  )
+  assert.deepEqual(stages, ["writing", "cleaning"], "the panel reads Tidying when Smart runs")
   assert.equal(words, "- milk\n- eggs\n- bread", "the composer lands the cleaned words")
 })
 

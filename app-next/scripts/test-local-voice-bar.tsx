@@ -67,7 +67,7 @@ test("a local take's words stream into the Dune transcript with its controls", a
   })
 })
 
-test("while the phone writes the words down the timer stays in the corner and Stop and Send wait", async () => {
+test("while the phone writes the words down the corner reads Writing and Stop and Send wait", async () => {
   withoutCanvas()
   let cancelled = 0
   await mount(
@@ -84,14 +84,9 @@ test("while the phone writes the words down the timer stays in the corner and St
       assert.equal(control("Cancel")?.hasAttribute("disabled"), false)
       const timer = panel()?.querySelector('[data-status="timer"]')
       const stage = panel()?.querySelector('[data-status="stage"]')
-      assert.equal(
-        timer?.getAttribute("data-on"),
-        "1",
-        "the time stays in the corner while writing",
-      )
-      assert.match(timer?.textContent ?? "", /\d+:\d{2}/, "the corner still reads the elapsed time")
+      assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
-      assert.match(stage?.textContent ?? "", /Writing down…/)
+      assert.equal(stage?.textContent?.trim(), "Writing", "the stage is one small word")
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       })
@@ -100,7 +95,27 @@ test("while the phone writes the words down the timer stays in the corner and St
   )
 })
 
-test("cleanup with the Smart model says Cleaning up while the elapsed time stays", async () => {
+test("the timer shows in the corner while listening", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="listening"
+      words={["hello"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const timer = panel()?.querySelector('[data-status="timer"]')
+      const stage = panel()?.querySelector('[data-status="stage"]')
+      assert.equal(timer?.getAttribute("data-on"), "1")
+      assert.match(timer?.textContent ?? "", /\d+:\d{2}/)
+      assert.equal(stage?.getAttribute("data-on"), "0", "no stage shows while listening")
+    },
+  )
+})
+
+test("cleanup with the Smart model reads Tidying and hides the time", async () => {
   withoutCanvas()
   await mount(
     <LocalVoiceBar
@@ -114,13 +129,9 @@ test("cleanup with the Smart model says Cleaning up while the elapsed time stays
     async () => {
       const timer = panel()?.querySelector('[data-status="timer"]')
       const stage = panel()?.querySelector('[data-status="stage"]')
-      assert.equal(
-        timer?.getAttribute("data-on"),
-        "1",
-        "the time stays in the corner while Smart cleans",
-      )
+      assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
-      assert.match(stage?.textContent ?? "", /Cleaning up…/)
+      assert.equal(stage?.textContent?.trim(), "Tidying", "one small word for Smart cleanup")
     },
   )
 })

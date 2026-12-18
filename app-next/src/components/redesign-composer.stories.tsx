@@ -168,7 +168,7 @@ export const LocalDictationWriting: Story = {
   ),
 }
 
-/** When Smart cleanup has the words, the stage reads Cleaning up while the time stays in the corner. */
+/** When Smart cleanup has the words, the stage reads Tidying while the time hides. */
 export const LocalDictationCleaning: Story = {
   render: () => (
     <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">

@@ -800,8 +800,9 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       function drawGrains(p: typeof P.current) {
         const s = E.s,
           T = E.T
-        ctx!.fillStyle = p.color
-        ctx!.strokeStyle = p.color
+        const grain = moundOf(p)
+        ctx!.fillStyle = grain
+        ctx!.strokeStyle = grain
         ctx!.lineWidth = Math.max(0.8, 1.15 * s)
         ctx!.lineCap = "round"
         for (let wi = E.anims.length - 1; wi >= 0; wi--) {
@@ -1331,14 +1332,13 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 .${c}-box{position:relative;flex:none;border-radius:calc(var(--s)*23px);overflow:hidden;box-shadow:0 calc(var(--s)*8px) calc(var(--s)*20px) rgba(0,0,0,0.14),0 calc(var(--s)*1px) calc(var(--s)*3px) rgba(0,0,0,0.08)}
 .${c}-cv{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .${c}-glow{position:absolute;pointer-events:none;z-index:0;opacity:0.5;filter:blur(calc(var(--s)*4.5px))}
-.${c}-text{position:absolute;z-index:1;left:calc(var(--s)*18px);top:calc(var(--s)*15.75px);right:calc(var(--s)*100px);bottom:calc(var(--s)*48px);margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;font-size:calc(var(--s)*16px);line-height:calc(var(--s)*20.5px);font-weight:400;letter-spacing:0;white-space:normal;overflow-wrap:break-word;-webkit-user-select:text;user-select:text;cursor:text}
+.${c}-text{position:absolute;z-index:1;left:calc(var(--s)*18px);top:calc(var(--s)*15.75px);right:calc(var(--s)*86px);bottom:calc(var(--s)*48px);margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;font-size:calc(var(--s)*16px);line-height:calc(var(--s)*20.5px);font-weight:400;letter-spacing:0;white-space:normal;overflow-wrap:break-word;-webkit-user-select:text;user-select:text;cursor:text}
 .${c}-text::-webkit-scrollbar{display:none}
 .${c}-w{display:inline-block;white-space:pre;will-change:opacity,filter}
-.${c}-ph{position:absolute;z-index:1;left:calc(var(--s)*18px);top:calc(var(--s)*15.75px);right:calc(var(--s)*100px);font-size:calc(var(--s)*16px);line-height:calc(var(--s)*20.5px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .14s linear}
+.${c}-ph{position:absolute;z-index:1;left:calc(var(--s)*18px);top:calc(var(--s)*15.75px);right:calc(var(--s)*86px);font-size:calc(var(--s)*16px);line-height:calc(var(--s)*20.5px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .14s linear}
 .${c}-ph[data-on="1"]{opacity:1;transition:opacity .32s ease .5s}
 .${c}-st{position:absolute;z-index:3;right:calc(var(--s)*18px);top:calc(var(--s)*15.75px);height:calc(var(--s)*20.5px);display:flex;align-items:center;gap:calc(var(--s)*7px);font-size:calc(var(--s)*11px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s ease}
 .${c}-st[data-on="1"]{opacity:1}
-.${c}-stage{top:calc(var(--s)*36px);height:calc(var(--s)*15px);justify-content:flex-end}
 .${c}-dot{width:calc(var(--s)*4.2px);height:calc(var(--s)*4.2px);border-radius:50%;flex:none}
 .${c}-btn{position:absolute;z-index:3;right:calc(var(--s)*14px);bottom:calc(var(--s)*20px);width:calc(var(--s)*41px);height:calc(var(--s)*41px);border-radius:50%;padding:0;margin:0;border:1px solid rgba(255,255,255,0.07);cursor:pointer;display:grid;place-items:center;-webkit-appearance:none;appearance:none;touch-action:manipulation;transition:filter .18s ease;outline:none}
 .${c}-btn:hover{filter:brightness(1.14)}
@@ -1414,7 +1414,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           <div
             className={`${c}-st`}
             data-status="timer"
-            data-on={mode === "listening" || mode === "processing" ? "1" : "0"}
+            data-on={mode === "listening" ? "1" : "0"}
             style={{ color: muted }}
             aria-hidden="true"
           >
@@ -1425,7 +1425,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             </span>
           </div>
           <div
-            className={`${c}-st ${c}-stage`}
+            className={`${c}-st`}
             data-status="stage"
             data-on={mode === "processing" ? "1" : "0"}
             style={{ color: muted }}
