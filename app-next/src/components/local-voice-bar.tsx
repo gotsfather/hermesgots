@@ -1,0 +1,178 @@
+/**
+ * The composer while a local take runs: the Dictation Dune animation draws the mound heaving with
+ * the mic and carries each recognised word into the transcript as it streams in. Cancel, Stop and
+ * Send stay the same 44 px controls as the hosted voice bar, and a failed take falls back to that
+ * bar's sentence and Retry. The colours come from the app's theme tokens, read off the root.
+ */
+import { ArrowUpIcon, SquareIcon, XIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
+
+import { DictationDune } from "@/components/ui/dictation-dune"
+import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
+import { keyboardClick } from "@/lib/keyboard-click"
+import { useDuneTokens } from "@/lib/dune-tokens"
+import { cn } from "@/lib/utils"
+
+import type { VoiceState } from "./voice-bar"
+
+const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+
+export function LocalVoiceBar({
+  state,
+  words,
+  levels,
+  cleaning = false,
+  onCancel,
+  onStop,
+  onSend,
+}: {
+  state: Exclude<VoiceState, "failed">
+  /** The recognised words so far, in order. */
+  words: string[]
+  levels?: number[]
+  /** Whether the Smart cleanup model is cleaning the finished words up. */
+  cleaning?: boolean
+  onCancel: () => void
+  onStop: () => void
+  onSend: () => void
+}) {
+  // Escape cancels the take, read before anything else that listens for it.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
+  }, [onCancel])
+
+  // The bar takes the mic's place under the finger, so only a press that began here counts.
+  const pressed = useRef(false)
+  const here = (action: () => void) => (event: MouseEvent) => {
+    if (pressed.current || keyboardClick(event)) action()
+  }
+  const tokens = useDuneTokens()
+  const hearing = state === "hearing"
+  const level = levels?.length ? Math.min(1, Math.max(...levels.slice(-3))) : undefined
+
+  // The composer starts as one 52 px line: the panel opens from that height to the Dune box's
+  // own two-line height, bottom-aligned so the controls stay under the finger while the transcript
+  // unfolds above them. A resize of the box (phone to tablet) feeds the same transition.
+  const shell = useRef<HTMLDivElement>(null)
+  const [panelHeight, setPanelHeight] = useState(0)
+  const [grown, setGrown] = useState(false)
+  useLayoutEffect(() => {
+    const box = shell.current?.querySelector('[data-dune="box"]') as HTMLElement | null
+    if (!box) return
+    const measure = () => {
+      const height = Math.round(box.getBoundingClientRect().height)
+      if (height > 0) setPanelHeight(height)
+    }
+    measure()
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null
+    observer?.observe(box)
+    let inner = 0
+    const frame =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(() => {
+            measure()
+            inner =
+              typeof requestAnimationFrame === "function"
+                ? requestAnimationFrame(() => setGrown(true))
+                : 0
+          })
+        : 0
+    if (typeof requestAnimationFrame !== "function") setGrown(true)
+    return () => {
+      if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frame)
+        cancelAnimationFrame(inner)
+      }
+      observer?.disconnect()
+    }
+  }, [])
+
+  return (
+    <div
+      role="group"
+      aria-label="Talking to the bot"
+      data-slot="local-dictation"
+      onPointerDownCapture={() => (pressed.current = true)}
+      className="m-fade"
+    >
+      <div
+        ref={shell}
+        data-grown={grown ? "1" : "0"}
+        style={{ height: grown && panelHeight > 0 ? panelHeight : 52 }}
+        className="flex w-full items-end overflow-hidden transition-[height] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+      >
+        <div className="w-full">
+          <DictationDune
+            look="glyphs"
+            words={words}
+            listening={!hearing}
+            processing={hearing}
+            level={level}
+            placeholder="Go ahead…"
+            listeningLabel="Go ahead…"
+            processingLabel={cleaning ? "Tidying" : "Writing"}
+            ariaLabel="Local dictation"
+            showButton={false}
+            footerInset={DICTATION_FOOTER_INSET}
+            color={tokens.color}
+            moundColor="var(--hub)"
+            glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"
+            muted={tokens.muted}
+            surface={tokens.surface}
+            border={tokens.border}
+            buttonColor={tokens.buttonColor}
+            font={tokens.font}
+            footer={
+              <div className="pointer-events-none absolute inset-0 z-[4] flex items-end justify-between p-2">
+                <button
+                  type="button"
+                  aria-label="Cancel"
+                  onClick={here(onCancel)}
+                  className={cn(
+                    ROUND,
+                    "pointer-events-auto bg-secondary text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  <XIcon className="size-5" />
+                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Stop"
+                    disabled={hearing}
+                    onClick={here(onStop)}
+                    className={cn(
+                      ROUND,
+                      "pointer-events-auto bg-secondary text-foreground hover:bg-accent disabled:opacity-50",
+                    )}
+                  >
+                    <SquareIcon className="size-3.5 fill-current" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Send"
+                    disabled={hearing}
+                    onClick={here(onSend)}
+                    className={cn(
+                      ROUND,
+                      "pointer-events-auto bg-(--hub) text-primary-foreground disabled:opacity-50",
+                    )}
+                  >
+                    <ArrowUpIcon className="size-5" />
+                  </button>
+                </div>
+              </div>
+            }
+          />
+        </div>
+      </div>
+    </div>
+  )
+}

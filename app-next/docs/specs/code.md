@@ -27,7 +27,7 @@ unlike its line here fails the tests.
 - **A sub-agent reading** · `agent` · New in the app · phone
   A sub-agent’s own transcript while its host read is pending: skeleton rows in its sheet, then the transcript fades in.
 - **A changed file** · `file` · New in the app · phone
-  A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
+  A file under Changes opens a sheet with all its edits drawn together as one diff. Its icon, name, folder and line counts lead the sheet's own header; the code below is a square, full-width block with the file's own line numbers.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
 
@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 - **Code** · `home` · New in the app · desktop
   Bands across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
 - **A session at work** · `session` · New in the app · desktop
-  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list read off the chat’s transcript.
+  The chat on the left and the work on the right. Tap a file to swap the work list for its edits in the same pane. The ring and the steps come from the to-do list read off the chat’s transcript.
 
 ### When a session waits on you
 
@@ -76,7 +76,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A Library file swaps the panel for the Previewer at the same width, and closing it brings the work list back. A sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A Library file swaps the panel for the Previewer at the same width, and a changed file swaps it for the file change viewer at the same width; closing either brings the work list back. A sheet on a phone.
+- A changed file's viewer: the frame's own header holds a 40 px format icon, the file name over its folder and added/removed counts in the code font, then Close on a wide screen. The code below is one square block at full width, with a line-number column and rows tinted and edged for added and removed lines. A phone sheet is dismissed by its scrim, Escape or back, so it leaves Close off.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
@@ -86,7 +87,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The box: + with the session's mode badge and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, centred under the switch with room above and below it; the line keeps two lines of height so switching modes never moves the menu, and when the words outgrow the row they move to the line above, leaving the gap between + and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
 - Beside it: Pull requests, Steps, Changes, Sub-agents and Library, one list with no boxes. A section with nothing in it is left out. Done steps fold in place and every remaining step is listed below, with the step in progress highlighted; finished pull requests fold when a live one sits beside them; every step row shares the same horizontal padding so its icon stays lined up; rows stack 2px apart so a hovered row and the step in progress never meet; and changed files show a format icon, their file name and the line counts, sorted by name, with the full path as the hover tooltip. A file in Library opens the Previewer in the pane's place, at the pane's width; closing it brings the list back.
-- A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
+- A file under Changes opens the file change viewer: the work pane's list swaps for it at the pane's width on a tablet or desktop, and a phone keeps its sheet. The viewer draws all of that file's edits together as one diff, never one card or one picker per edit, and it holds only that file. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
 

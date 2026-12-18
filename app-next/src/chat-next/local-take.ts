@@ -1,14 +1,16 @@
 /**
  * Dictation into the composer on the phone: when Local Transcription is on in Settings and a model
- * is ready, the mic records 16 kHz mono PCM, cuts it into 20 s pieces and has the phone's LocalStt
- * plugin transcribe each piece. The joined words then go through the phone's Smart cleanup once,
- * when it is chosen and Developer's Smart Cleanup switch is on. The words reach the box the same
- * way a hosted take's do, and a failed piece is asked for again on Retry.
+ * is ready, the mic records 16 kHz mono PCM, cuts it into pieces and has the phone's LocalStt
+ * plugin transcribe each piece. A piece ends at the 20 s window or after a short pause, so words
+ * are heard and streamed into the composer while the reader is still talking. The joined words
+ * then go through the phone's Smart cleanup once, when it is chosen and Developer's Smart Cleanup
+ * switch is on. The words reach the box the same way a hosted take's do, and a failed piece is
+ * asked for again on Retry.
  */
 import { bubbleState } from "@/lib/bubble"
 import { getSettings } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
-import { chosenModelId } from "@/lib/local-model"
+import { chosenCleanup, chosenModelId, localModel } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 
 import {
@@ -20,13 +22,23 @@ import {
   wavBytes,
   type Resampler,
 } from "./local-audio"
-import { BARS } from "./take"
+import { BARS, NO_TAKE, type TakeResult } from "./take"
 import { prefersReducedMotion } from "@/lib/media"
 
 interface Piece {
   samples: Float32Array
   text?: string
 }
+
+/** What a finishing local take is doing: hearing the tail, or running the Smart cleanup model. */
+export type LocalTakeStage = "writing" | "cleaning"
+
+/** The shortest piece a pause may cut: enough audio to be words. */
+const STREAM_MIN_SAMPLES = Math.round(1.0 * LOCAL_RATE)
+/** How long the signal must be quiet at the tail of a piece before the pause ends it. */
+const STREAM_GAP_SAMPLES = Math.round(0.22 * LOCAL_RATE)
+/** A chunk quieter than this counts as a pause; room hiss and a phone's own noise floor sit below. */
+const STREAM_QUIET_RMS = 0.015
 
 /** Whether Settings' Local Transcription switch is on for this device. */
 export async function localTranscriptionOn(): Promise<boolean> {
@@ -64,10 +76,25 @@ export class LocalTake {
   private work: Promise<void> = Promise.resolve()
   private stopped = false
   private cancelled = false
+  /** Quiet samples sitting at the end of the open piece. */
+  private quiet = 0
+  /** The words last handed to `onWords`, so an unchanged join is not sent twice. */
+  private lastWords = ""
+  /** The words heard so far, in order, each time a piece comes back. */
+  private readonly onWords?: (words: string[]) => void
+  /** What `finish` is doing: writing down the heard words, then cleaning them with the Smart model. */
+  private readonly onStage?: (stage: LocalTakeStage) => void
 
-  constructor(bridge: LocalModelBridge, onLevels?: (levels: number[]) => void) {
+  constructor(
+    bridge: LocalModelBridge,
+    onLevels?: (levels: number[]) => void,
+    onWords?: (words: string[]) => void,
+    onStage?: (stage: LocalTakeStage) => void,
+  ) {
     this.bridge = bridge
     this.onLevels = onLevels
+    this.onWords = onWords
+    this.onStage = onStage
   }
 
   /** Asks for the mic and starts listening; throws when the mic can't be had. */
@@ -104,21 +131,33 @@ export class LocalTake {
     }
   }
 
-  /** One chunk of the mic: resampled to 16 kHz, metered for the bars, cut into pieces at 20 s. */
+  /**
+   * One chunk of the mic: resampled to 16 kHz, metered for the bars, cut at the 20 s window or
+   * after a pause so the words heard so far stream out while the reader is still talking.
+   */
   private take(chunk: Float32Array) {
     if (this.stopped || this.cancelled || !this.resampler) return
     const samples = resample(chunk, this.resampler)
     if (!samples.length) return
+    let sum = 0
+    for (const one of samples) sum += one * one
+    const rms = Math.sqrt(sum / samples.length)
     if (!prefersReducedMotion()) {
-      let sum = 0
-      for (const one of samples) sum += one * one
-      const level = Math.min(1, Math.sqrt(sum / samples.length) * 5)
+      const level = Math.min(1, rms * 5)
       this.levels = [...this.levels.slice(1), level]
       this.onLevels?.(this.levels)
     }
     this.chunks.push(samples)
     this.held += samples.length
+    this.quiet = rms < STREAM_QUIET_RMS ? this.quiet + samples.length : 0
     while (this.held >= LOCAL_PIECE_SAMPLES) this.cut(LOCAL_PIECE_SAMPLES)
+    if (
+      this.held >= STREAM_MIN_SAMPLES &&
+      this.quiet >= STREAM_GAP_SAMPLES &&
+      this.quiet < this.held
+    ) {
+      this.cut(this.held)
+    }
   }
 
   /**
@@ -145,6 +184,7 @@ export class LocalTake {
       }
     }
     this.held -= length
+    this.quiet = 0
     const piece: Piece = { samples }
     this.pieces.push(piece)
     this.work = this.work.then(() => this.ask(piece).catch(() => {}))
@@ -154,6 +194,19 @@ export class LocalTake {
     if (piece.text !== undefined || this.cancelled) return
     const answer = await this.bridge.transcribe(base64Of(wavBytes(piece.samples)))
     piece.text = typeof answer?.text === "string" ? answer.text : ""
+    this.emit()
+  }
+
+  /** Hands the pieces heard so far to the reader as words, as soon as each piece comes back. */
+  private emit() {
+    if (!this.onWords) return
+    const words = this.pieces.flatMap((piece) =>
+      (piece.text ?? "").trim().split(/\s+/).filter(Boolean),
+    )
+    const joined = words.join(" ")
+    if (joined === this.lastWords) return
+    this.lastWords = joined
+    this.onWords(words)
   }
 
   private async stopCapture() {
@@ -169,9 +222,15 @@ export class LocalTake {
     this.stopped = true
   }
 
-  /** Stops and answers the words; a piece that failed is asked for again here (that is Retry). */
-  async finish(): Promise<string> {
-    if (this.cancelled) return ""
+  /**
+   * Stops and answers the words with what its History row says about them: the words heard, how long
+   * the audio ran, and whether the Smart model answered (so a reply that changed nothing still says
+   * who cleaned the take). A failed cleanup costs the take no words. A piece that failed is asked for
+   * again here — that is Retry.
+   */
+  async finish(): Promise<TakeResult> {
+    if (this.cancelled) return NO_TAKE
+    this.onStage?.("writing")
     if (!this.stopped) {
       await this.stopCapture()
       this.cut()
@@ -181,24 +240,48 @@ export class LocalTake {
       if (piece.text !== undefined) continue
       await this.ask(piece)
     }
+    this.emit()
     const heard = this.pieces
       .map((piece) => (piece.text ?? "").trim())
       .filter(Boolean)
       .join(" ")
-    if (!heard) return ""
+    if (!heard) return NO_TAKE
+    const ms = Math.round(
+      (this.pieces.reduce((sum, piece) => sum + piece.samples.length, 0) / LOCAL_RATE) * 1000,
+    )
     let smart = false
+    let model: string | undefined
     try {
-      smart = smartCleanupShown(await getSettings())
+      const settings = await getSettings()
+      const state = await this.bridge.state()
+      // Smart cleanup runs only when the Smart switch is shown, its mode is chosen and the model
+      // is ready: the same rule the phone's plugin applies before it loads that model.
+      smart = chosenCleanup(state, smartCleanupShown(settings)) === "smart"
+      model = localModel(chosenModelId(state) ?? undefined)?.title
     } catch {
-      // A settings read that fails turns Smart cleanup off rather than losing the take's words.
+      // A settings or model read that fails leaves the words as heard rather than losing the take.
     }
-    if (!smart) return heard
+    const heardRow = {
+      heard,
+      ms,
+      provider: "Local",
+      // Nothing has answered yet: a reply below is what turns this into cleanup having run.
+      smart: false,
+      ...(model ? { model } : {}),
+    }
+    if (!smart) return { text: heard, ...heardRow }
+    this.onStage?.("cleaning")
     try {
       const answer = await this.bridge.clean(heard)
-      const cleaned = typeof answer?.text === "string" ? answer.text.trim() : ""
-      return cleaned || heard
+      const cleaned = typeof answer?.text === "string" ? answer.text : ""
+      return {
+        text: cleaned || heard,
+        ...heardRow,
+        // The phone's model answered: cleanup ran, even where its reply is the words it was given.
+        smart: answer?.smart === true,
+      }
     } catch {
-      return heard
+      return { text: heard, ...heardRow }
     }
   }
 
@@ -208,6 +291,11 @@ export class LocalTake {
     await this.stopCapture()
     this.chunks = []
     this.held = 0
+    this.quiet = 0
     this.pieces = []
+    if (this.lastWords) {
+      this.lastWords = ""
+      this.onWords?.([])
+    }
   }
 }

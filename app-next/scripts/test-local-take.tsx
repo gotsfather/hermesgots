@@ -17,8 +17,12 @@ const READY: LocalModelsState = {
   models: [
     { id: "full", phase: "ready" },
     { id: "lite", phase: "missing" },
+    { id: "smart", phase: "ready" },
   ],
+  cleanup: "smart",
 }
+
+const READY_NORMAL: LocalModelsState = { ...READY, cleanup: "normal" }
 
 const MISSING: LocalModelsState = {
   recommended: "full",
@@ -44,7 +48,7 @@ function fakeBridge(state: LocalModelsState, available = true) {
     },
     clean: async (text: string) => {
       cleaned.push(text)
-      return { text }
+      return { text, smart: true }
     },
   }
   return { bridge, heard, cleaned }
@@ -133,13 +137,13 @@ test("a local take sends each piece to the phone and answers the joined words", 
     inputBuffer: { getChannelData: () => new Float32Array(8192).fill(0.1) },
   })
 
-  const words = await take.finish()
+  const result = await take.finish()
   assert.equal(heard.length, 2, "one piece per 20 s of audio plus the tail")
   const bytes = new Uint8Array(Buffer.from(heard[0], "base64"))
   assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), "RIFF")
   assert.equal(String.fromCharCode(...bytes.subarray(8, 12)), "WAVE")
   assert.equal(heard[0].length > 1000, true, "the piece is the recorded audio, not a stub")
-  assert.equal(words, "hello there")
+  assert.equal(result.text, "hello there")
   assert.deepEqual(stopped, ["track"], "finishing releases the microphone")
 })
 
@@ -173,12 +177,57 @@ test("a chunk that crosses the 20 s mark is split so no piece is over one model 
   // 19.94 s across the page's 4096-sample chunks, then one chunk that runs past 20 s.
   for (let left = 20 * 16_000 - 1000; left > 0; left -= 4096) push(Math.min(4096, left))
   push(4096)
-  const words = await take.finish()
+  const result = await take.finish()
   assert.equal(heard.length, 2)
   const samplesOf = (wav: string) => (new Uint8Array(Buffer.from(wav, "base64")).length - 44) / 2
   assert.equal(samplesOf(heard[0]), 20 * 16_000, "the first piece is exactly one 20 s window")
   assert.equal(samplesOf(heard[1]), 3096, "the crossing chunk's rest opens the next piece")
-  assert.equal(words, "piece 1 piece 2")
+  assert.equal(result.text, "piece 1 piece 2")
+})
+
+test("a local take streams words as a pause ends a piece before the reader stops", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, heard } = fakeBridge(READY)
+  bridge.transcribe = async (wav: string) => {
+    heard.push(wav)
+    return { text: heard.length === 1 ? "hello there" : "general" }
+  }
+  const streamed: string[][] = []
+  const take = new LocalTake(bridge, undefined, (words: string[]) => streamed.push(words))
+  await take.start()
+  const push = (value: number) =>
+    processor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(value) },
+    })
+  // A little over a second of speech, then a quiet chunk: the pause cuts a piece while recording.
+  for (let i = 0; i < 5; i += 1) push(0.1)
+  assert.equal(heard.length, 0, "nothing is asked for the 20 s window yet")
+  push(0)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(heard.length, 1, "the pause cuts a piece before finish")
+  assert.deepEqual(streamed.at(-1), ["hello", "there"], "the heard words stream while talking")
+
+  push(0.1)
+  const result = await take.finish()
+  assert.equal(result.text, "hello there general", "the final tail joins the streamed words")
 })
 
 test("a local take's joined words go through Smart cleanup once", async () => {
@@ -205,16 +254,27 @@ test("a local take's joined words go through Smart cleanup once", async () => {
   const { bridge, cleaned } = fakeBridge(READY)
   bridge.clean = async (text: string) => {
     cleaned.push(text)
-    return { text: "- milk\n- eggs\n- bread" }
+    return { text: "  - milk\n- eggs\n- bread  ", smart: true }
   }
-  const take = new LocalTake(bridge)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
   await take.start()
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
-  const words = await take.finish()
+  const result = await take.finish()
   assert.deepEqual(cleaned, ["piece 1"], "the joined words are cleaned in one call")
-  assert.equal(words, "- milk\n- eggs\n- bread", "the composer lands the cleaned words")
+  assert.deepEqual(stages, ["writing", "cleaning"], "the panel reads Tidying when Smart runs")
+  assert.equal(
+    result.text,
+    "  - milk\n- eggs\n- bread  ",
+    "the composer lands the cleanup model's reply exactly as it came back",
+  )
+  assert.equal(result.smart, true, "the take's row says Smart cleanup ran")
+  assert.equal(result.heard, "piece 1", "the row keeps the words as they were heard")
+  assert.equal(result.provider, "Local", "the row names the phone as what heard it")
+  assert.equal(result.model, "Fluid Speech Pro", "the row names the model that heard it")
+  assert.ok(result.ms > 0, "the row keeps how long the take's audio ran")
 })
 
 test("a local take keeps its heard words when Smart cleanup fails", async () => {
@@ -247,7 +307,7 @@ test("a local take keeps its heard words when Smart cleanup fails", async () => 
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
-  assert.equal(await take.finish(), "piece 1", "a failed cleanup costs the take no words")
+  assert.equal((await take.finish()).text, "piece 1", "a failed cleanup costs the take no words")
 })
 
 test("Smart Cleanup off leaves a local take's heard words un-cleaned", async () => {
@@ -276,14 +336,51 @@ test("Smart Cleanup off leaves a local take's heard words un-cleaned", async () 
     cleaned.push(text)
     return { text: "changed by the phone" }
   }
-  const take = new LocalTake(bridge)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
   await take.start()
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
-  const words = await take.finish()
+  const result = await take.finish()
   assert.deepEqual(cleaned, [], "Smart Cleanup off skips the phone's Smart step")
-  assert.equal(words, "piece 1", "the heard words land unchanged")
+  assert.deepEqual(stages, ["writing"], "the panel never says it is cleaning up")
+  assert.equal(result.text, "piece 1", "the words land as heard")
+  assert.equal(result.smart, false, "the row does not claim a cleanup that never ran")
+})
+
+test("chosen Normal cleanup keeps the status on writing even with the Smart switch on", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, cleaned } = fakeBridge(READY_NORMAL)
+  const stages: string[] = []
+  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
+  await take.start()
+  processor?.onaudioprocess?.({
+    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+  })
+  const result = await take.finish()
+  assert.deepEqual(cleaned, [], "Normal cleanup does not load the Smart model")
+  assert.deepEqual(stages, ["writing"], "the panel says writing down, not cleaning up")
+  assert.equal(result.text, "piece 1")
 })
 
 test("a settings read that fails leaves the heard words rather than losing the take", async () => {
@@ -317,8 +414,8 @@ test("a settings read that fails leaves the heard words rather than losing the t
     processor?.onaudioprocess?.({
       inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
     })
-    const words = await take.finish()
-    assert.equal(words, "piece 1", "a failed settings read costs the take no words")
+    const result = await take.finish()
+    assert.equal(result.text, "piece 1", "a failed settings read costs the take no words")
     assert.deepEqual(cleaned, [], "no Smart step is asked for when the switch cannot be read")
   } finally {
     db.settings.get = realGet
@@ -389,7 +486,7 @@ test("a cancelled take asks the phone for no piece it already cut", async () => 
   await take.cancel()
   await new Promise((done) => setTimeout(done, 10))
   assert.equal(heard.length, 0, "the queued piece never reaches the phone's model")
-  assert.equal(await take.finish(), "")
+  assert.equal((await take.finish()).text, "")
 })
 
 test("a cancelled local take asks the phone for nothing", async () => {
@@ -421,6 +518,6 @@ test("a cancelled local take asks the phone for nothing", async () => {
     inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
   })
   await take.cancel()
-  assert.equal(await take.finish(), "", "a dropped take has nothing to say")
+  assert.equal((await take.finish()).text, "", "a dropped take has nothing to say")
   assert.equal(heard.length, 0, "nothing was sent to the phone's model")
 })

@@ -46,8 +46,37 @@ class LocalSttModelsTest {
         assertTrue(LocalSttModels.totalBytes(lite) < LocalSttModels.totalBytes(full))
         assertEquals("cleanup", smart!!.kind)
         assertEquals("Smart", smart.title)
-        assertEquals(486_539_264L, LocalSttModels.totalBytes(smart))
+        assertEquals(534_701_696L, LocalSttModels.totalBytes(smart))
         assertTrue(smart.files.all { it.repo == LocalSttModels.SMART_REPO })
+        assertEquals("coot-scribe-0.8b-Q4_K_M.gguf", smart.files.single().name)
+    }
+
+    @Test
+    fun cleanupKeepsRoomForALongTake() {
+        val long = List(1362) { "word" }.joinToString(" ")
+        assertTrue(LocalSttModels.cleanupTokens(long) > 1024)
+        assertEquals(
+            LocalSttModels.CLEANUP_MAX_TOKENS,
+            LocalSttModels.cleanupTokens(List(3000) { "word" }.joinToString(" ")),
+        )
+        assertTrue(LocalSttModels.cleanupTokens("hi") >= 64)
+    }
+
+    @Test
+    fun staleFilesFromAnOlderSmartModelArePruned() {
+        val smart = LocalSttModels.model("smart")!!
+        assertEquals(
+            listOf("Qwen3.5-0.8B_mixed48_h1024.litertlm", "orphan.bin"),
+            LocalSttModels.staleModelFiles(
+                smart,
+                listOf(
+                    "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+                    "coot-scribe-0.8b-Q4_K_M.gguf",
+                    "coot-scribe-0.8b-Q4_K_M.gguf.part",
+                    "orphan.bin",
+                ),
+            ),
+        )
     }
 
     @Test
@@ -60,6 +89,40 @@ class LocalSttModelsTest {
     }
 
     @Test
+    fun aFinishedTakeKeepsCleanupAsItsLevelEvenWhereTheReplyChangedNothing() {
+        // Coot Scribe answers an already-clean take with the words it was given: that is cleanup
+        // having run, so the row names Smart and says only that the words did not move.
+        val same = LocalSttModels.recordedTake(
+            "Remind me to call the dentist on Thursday morning.",
+            "Remind me to call the dentist on Thursday morning.",
+        )
+        assertEquals("Remind me to call the dentist on Thursday morning.", same.text)
+        assertEquals("smart", same.level)
+        assertFalse(same.cleaned)
+
+        val changed = LocalSttModels.recordedTake(
+            "I need you to call the dentist tomorrow.",
+            "um so I need you to uh call the dentist tomorrow",
+        )
+        assertEquals("I need you to call the dentist tomorrow.", changed.text)
+        assertEquals("smart", changed.level)
+        assertTrue(changed.cleaned)
+    }
+
+    @Test
+    fun aTakeCleanupNeverAnsweredKeepsItsHeardWordsAndNoLevel() {
+        val unanswered = LocalSttModels.recordedTake(null, "piece one")
+        assertEquals("piece one", unanswered.text)
+        assertNull(unanswered.level)
+        assertFalse(unanswered.cleaned)
+
+        // An empty reply is no reply: the take still lands the words it heard.
+        val blank = LocalSttModels.recordedTake("   ", "piece one")
+        assertEquals("piece one", blank.text)
+        assertNull(blank.level)
+    }
+
+    @Test
     fun theDownloadUrlPointsAtTheModelsOwnRepository() {
         val encoder = LocalSttModels.model("lite")!!.files.first { it.name.endsWith("20s_i8.tflite") }
         assertEquals(
@@ -68,7 +131,7 @@ class LocalSttModelsTest {
         )
         val smart = LocalSttModels.model("smart")!!.files.single()
         assertEquals(
-            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_mixed48_h1024.litertlm",
+            "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf",
             LocalSttModels.url(smart),
         )
     }

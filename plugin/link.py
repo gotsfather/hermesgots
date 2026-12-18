@@ -1,22 +1,16 @@
-"""Links a Hermes profile to Gots, by host QR or by the legacy registry code.
+"""Links a Hermes host to Gots.
 
 ``hermes gots link`` configures the default profile's ``.env`` and prints a ``gots://link`` deep
-link and QR code for the app. The deprecated app still uses ``hermes gots link <code> --site <app
-URL>``, which claims a link code the app minted and gives this profile a host token. The profile's
-bot record (name, URL, API key) is sealed to the account's inbox key before it leaves (ECIES on
-P-256, the same scheme as ``openFromInbox`` in the app's ``vault.ts``), so the registry passes it
-along without being able to read it. The gateway then re-publishes the record when it changes and
-checks in every 10 minutes (``run``). Everything is best effort: a registry that can't be reached
-only means the app's copy is a little stale.
+link and QR code for the app. The host keeps no account token: the app holds the sync server's key,
+and the plugin lists every profile the host serves so the app can link each one as a bot. The old
+``hermes gots link <code> --site <url>`` registry path is retired and refused.
 
-State lives in ``$HERMES_HOME/plugin-data/gots/link.json`` (0600), per profile.
+State lives in ``$HERMES_HOME/plugin-data/gots/link.json`` (0600), per profile. It holds the
+address the app dialled and the origins it allows, never an account credential.
 """
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import hashlib
 import json
 import logging
 import os
@@ -25,9 +19,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from . import migrate, store, ticker
+from . import migrate, store
 from .host_env import (
     address_for,
     apply_env,
@@ -40,32 +34,17 @@ from .host_env import (
     read_env,
     root_home,
     set_env,
-    split_profile_url,
 )
 
 logger = logging.getLogger(__name__)
-
-HEARTBEAT_SECONDS = 600
-TIMEOUT_SECONDS = 15
-CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
-INFO = b"gots-inbox-v1"
-# What a second profile home needs to be the same host's bot: the account's own record, and the
-# token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
-# or `url`, which are the profile's own.
-HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
-LINK_SYNC_FEATURE = "link_sync"
 
 DEFAULT_PROFILE_ONLY = (
     "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
 )
 APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost")
 DEEP_LINK = "gots://link"
+TIMEOUT_SECONDS = 15
 RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"
-
-# `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
-_ticker = ticker.Ticker("link")
-_running = False
 
 
 class LinkError(Exception):
@@ -74,64 +53,7 @@ class LinkError(Exception):
         self.status = status
 
 
-# Codes and keys
-
-
-def to_base32(data: bytes, length: int | None = None) -> str:
-    """Crockford base32, most significant bit first, like ``toBase32`` in the app."""
-    length = length if length is not None else -(-len(data) * 8 // 5)
-    bits = value = 0
-    out = ""
-    for byte in data:
-        value = ((value << 8) | byte) & 0xFFFF
-        bits += 8
-        while bits >= 5 and len(out) < length:
-            out += CROCKFORD[(value >> (bits - 5)) & 31]
-            bits -= 5
-    if bits > 0 and len(out) < length:
-        out += CROCKFORD[(value << (5 - bits)) & 31]
-    return out
-
-
-def parse_code(code: str) -> Tuple[str, str, str]:
-    """``(code_id, secret, fingerprint)`` from a link code, however it was copied."""
-    normalized = code.strip().upper().replace("O", "0").replace("I", "1").replace("L", "1")
-    match = CODE.match(normalized)
-    if not match:
-        raise LinkError("That isn't a Gots link code. Copy the command from the app again.")
-    return match.group(1), match.group(2), match.group(3)
-
-
-def fingerprint(public_key: str) -> bytes:
-    return hashlib.sha256(base64.b64decode(public_key)).digest()[:8]
-
-
-def seal(public_key: str, value: Any, aad: str) -> Dict[str, Any]:
-    """Seals ``value`` so only the holder of the inbox's private key can open it."""
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-    recipient = serialization.load_der_public_key(base64.b64decode(public_key))
-    if not isinstance(recipient, ec.EllipticCurvePublicKey) or recipient.curve.name != "secp256r1":
-        raise LinkError("The account's inbox key isn't a P-256 key.")
-    ephemeral = ec.generate_private_key(ec.SECP256R1())
-    shared = ephemeral.exchange(ec.ECDH(), recipient)
-    epk = ephemeral.public_key().public_bytes(
-        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
-    )
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=epk, info=INFO).derive(shared)
-    iv = os.urandom(12)
-    plain = json.dumps(value, separators=(",", ":")).encode()
-    ct = AESGCM(key).encrypt(iv, plain, aad.encode())
-    b64 = lambda raw: base64.b64encode(raw).decode()  # noqa: E731
-    return {"v": 1, "epk": b64(epk), "iv": b64(iv), "ct": b64(ct)}
-
-
-# The registry
-
-
+# The registry relay that Android push still posts through.
 def call(
     site: str,
     method: str,
@@ -183,7 +105,7 @@ def save_state(home: Path, state: Dict[str, Any]) -> None:
     path = state_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
-    # The host token is a credential: owner-only from the first byte.
+    # A legacy host token may sit in it: owner-only from the first byte.
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(state, handle, indent=2)
@@ -200,12 +122,6 @@ def authorization(home: Path) -> Optional[str]:
     """
     key = env_value(home, "API_SERVER_KEY")
     return f"Bearer {key}" if key else None
-
-
-def bot_id(state: Dict[str, Any], profile: str) -> str:
-    return hashlib.sha256(f"{state['hostId']}:{profile}".encode()).hexdigest()[:16]
-
-
 def display_name_of(home: Path) -> str:
     """Presentation name from Hermes's profile metadata, or empty when unset or unreadable."""
     try:
@@ -227,145 +143,19 @@ def host_name(home: Path) -> str:
     return display_name_of(home) or ("Hermes" if profile == "default" else profile)
 
 
-def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str, Any] | None:
-    """What the app needs to talk to this profile, or None when it has no URL or key yet."""
-    from . import VERSION
-
-    profile = profile_name(home)
-    api_key = env_value(home, "API_SERVER_KEY", process=process_env)
-    url = state.get("url")
-    if not api_key or not url:
-        return None
-    return {
-        "name": host_name(home),
-        "profile": profile,
-        "baseUrl": url,
-        "apiKey": api_key,
-        "pluginVersion": VERSION,
-    }
-
-
-def digest(value: Any, key_id: str) -> str:
-    return hashlib.sha256(json.dumps([value, key_id], sort_keys=True).encode()).hexdigest()
-
-
-def publish(
-    home: Path,
-    state: Dict[str, Any],
-    *,
-    process_env: bool,
-    force: bool = False,
-    adopts: Optional[str] = None,
-) -> bool:
-    """Seals and uploads the bot record when it changed since the last upload. True when sent."""
-    value = record(home, state, process_env=process_env)
-    if value is None:
-        return False
-    inbox = state["inbox"]
-    current = digest(value, inbox["keyId"])
-    if not force and state.get("published") == current:
-        return False
-    bot = bot_id(state, value["profile"])
-    adopted = str(adopts or state.get("adopts") or "").strip()
-    if adopted == bot:
-        adopted = ""
-    sealed = seal(inbox["publicKey"], value, f"gots:{state['userId']}:bot:{bot}")
-    payload: Dict[str, Any] = {"keyId": inbox["keyId"], "sealed": sealed}
-    if adopted:
-        payload["adopts"] = adopted
-    call(
-        state["site"],
-        "PUT",
-        "bots",
-        token=state["token"],
-        bot_id=bot,
-        body=payload,
-    )
-    state["published"] = current
-    state["botId"] = bot
-    if adopted:
-        state["adopts"] = adopted
-    save_state(home, state)
-    return True
-
-
-def unpublish_bot(state: Dict[str, Any]) -> bool:
-    """Deletes one bot record from the registry without revoking its host. Best effort."""
-    if not live(state):
-        return False
-    bot = str(state.get("botId") or "").strip()
-    site = str(state.get("site") or "").strip()
-    if not bot or not site:
-        return False
+def previous_names(home: Path) -> List[str]:
+    """The names this profile held before its current one, as Hermes records them."""
     try:
-        call(site, "DELETE", "bots", token=state["token"], bot_id=bot)
-        return True
-    except LinkError as error:
-        if error.status == 404:
-            return True
-        logger.debug("gots: couldn't unpublish bot %s: %s", bot, error)
-        return False
-
-
-def check_in(home: Path, *, process_env: bool) -> Optional[str]:
-    """One heartbeat for a linked profile: re-seal after an inbox change, re-publish what changed or
-    went missing. Returns a short status, or None when the profile isn't linked."""
-    state = load_state(home)
-    if not state.get("token") or state.get("revoked"):
-        return None
+        from hermes_cli.profiles import read_profile_meta  # type: ignore[import-not-found]
+    except ImportError:
+        return []
     try:
-        profile = profile_name(home)
-        previous_bot_id = state.get("botId")
-        previous_state = dict(state)
-        url = str(state.get("url") or "")
-        adopts: Optional[str] = None
-        if profile != "default" and url:
-            base, url_profile = split_profile_url(url)
-            if url_profile and url_profile != profile:
-                state["url"] = address_for(home, base)
-                state.pop("published", None)
-                adopts = str(state.get("adopts") or previous_bot_id or "").strip() or None
-        publish(home, state, process_env=process_env, adopts=adopts)
-        bot = state.get("botId")
-        if not bot:
-            return "no URL or API key yet"
-        if previous_bot_id and previous_bot_id != bot:
-            unpublish_bot(previous_state)
-        from . import VERSION
-
-        answer = call(
-            state["site"],
-            "POST",
-            "seen",
-            token=state["token"],
-            body={"bots": [bot], "pluginVersion": VERSION},
-        )
-        key_id = answer.get("keyId")
-        if key_id and key_id != state["inbox"]["keyId"]:
-            # The account reset its vault; its devices can only open records sealed to the new key.
-            fresh = call(state["site"], "GET", "inbox", token=state["token"])
-            state["inbox"] = fresh["inbox"]
-            save_state(home, state)
-            publish(home, state, process_env=process_env, force=True)
-        elif (answer.get("bots") or {}).get(bot) is None:
-            publish(home, state, process_env=process_env, force=True)
-        from . import community
-
-        before = state.get("community")
-        community.sync(home, state, call)
-        if state.get("community") != before:
-            save_state(home, state)
-        return "linked"
-    except LinkError as error:
-        if error.status == 401:
-            # Removed from the account in the app: stop until linked again.
-            state["revoked"] = True
-            save_state(home, state)
-            return "removed in Gots"
-        logger.debug("gots: check-in failed for %s: %s", home, error)
-        return str(error)
-
-
+        meta = read_profile_meta(home)
+        held = meta.get("previous_names") if isinstance(meta, dict) else None
+        return [str(name).strip() for name in (held or []) if str(name).strip()]
+    except Exception:
+        logger.debug("gots: couldn't read previous names for %s", home, exc_info=True)
+        return []
 def served_homes(adapter: Any = None, *, multiplex: Optional[bool] = None) -> List[Path]:
     """The profile homes this host serves: the process's own, and the multiplexer's answer.
 
@@ -393,7 +183,7 @@ def served_homes(adapter: Any = None, *, multiplex: Optional[bool] = None) -> Li
 def profile_homes(home: Path) -> List[Path]:
     """Every profile home this host keeps on disk: this one, and the profiles beside it.
 
-    Read where forgetting a link is harmless for a profile the gateway does not serve — an unlink.
+    Read where forgetting a link is harmless for a profile the gateway does not serve — a profile listing.
     What a host *serves* is Hermes's answer (``served_homes``), never this listing.
     """
     root = root_home(home)
@@ -406,71 +196,6 @@ def profile_homes(home: Path) -> List[Path]:
     except OSError:
         pass
     return homes
-
-
-def linked_homes(home: Path) -> List[Path]:
-    """Every profile home a link could be held in: what the host serves, and what it keeps on disk.
-
-    The link walks the multiplexer's list, which a home outside ``root/profiles`` may not appear in.
-    Forgetting a link is harmless for a profile that is not served, so the two lists are taken
-    together rather than leaving a dead token behind.
-    """
-    homes = profile_homes(home)
-    try:
-        homes += served_homes(multiplex=multiplexes(home))
-    except Exception:
-        logger.debug("gots: couldn't list this host's profiles", exc_info=True)
-    seen: set[Path] = set()
-    return [path for path in homes if not (path.resolve() in seen or seen.add(path.resolve()))]
-
-
-def live(state: Dict[str, Any]) -> bool:
-    """Whether a state holds a token this host has not been told is dead.
-
-    The local half of ``is_linked`` and nothing more: that one asks the registry, which is a round
-    trip per profile and not something a check-in pass or an adoption may spend.
-    """
-    return bool(state.get("token")) and not state.get("revoked")
-
-
-def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
-    """Links one more profile home to the host's own account. True when it was linked.
-
-    A profile holding a live token is left alone: it is linked to this host, or to another account,
-    and which one is the user's to change. A profile the user unlinked stays unlinked, whatever its
-    siblings did — a link the user took away is not another profile's to give back. A revoked token
-    is no link, but it is linked again only into the account it was revoked from, never carried into
-    a different one. The token is the host's, so the record it seals is a bot of the same account,
-    at the profile's own address.
-    """
-    held = load_state(home)
-    if live(held) or held.get("unlinked"):
-        return False
-    if held.get("revoked") and str(held.get("site") or "") != str(state.get("site") or ""):
-        return False
-    fresh = {key: state[key] for key in HOST_KEYS if key in state}
-    fresh["url"] = address_for(home, base)
-    apply_env(
-        home,
-        env_changes(home, fresh["url"], state.get("origins") or [], process_env=process_env),
-    )
-    # `publish` is what saves the state, so a profile with no key or no address to publish keeps no
-    # token: it is not linked, and the next pass tries it again rather than leaving a bot the app
-    # never saw standing as if it had.
-    if not publish(home, fresh, process_env=process_env, force=True):
-        return False
-    enable_platform(home)
-    return True
-
-
-def holder(homes: List[Path]) -> Optional[Path]:
-    """The home holding this host's link: a token the account still honours."""
-    for home in homes:
-        if live(load_state(home)):
-            return home
-    return None
-
-
 def multiplexes(home: Path) -> bool:
     """Whether this host's gateway serves more than one profile, as its own config says.
 
@@ -487,103 +212,6 @@ def multiplexes(home: Path) -> bool:
     except Exception:
         logger.debug("gots: couldn't read whether %s multiplexes", home, exc_info=True)
         return True
-
-
-def link_host(
-    home: Path,
-    state: Dict[str, Any],
-    *,
-    url: str,
-    homes: Optional[List[Path]] = None,
-    launch: Optional[Path] = None,
-) -> List[Path]:
-    """Links every other profile home the host serves, from the one that claimed the code.
-
-    Answers the homes it linked, and only those: the caller already holds the one it ran in. A
-    sibling is never read through the process environment — that is the launch profile's key, and
-    handing it to another home is the cross-profile leak the plugin exists to avoid. The one
-    exception is the profile the process runs as (``launch``), whose environment does hold its key.
-    """
-    adopted: List[Path] = []
-    base = host_base(home, url)
-    if not base:
-        # A profile reached at an address of its own: nothing of this host stands behind it.
-        return adopted
-    if homes is None:
-        try:
-            homes = served_homes(multiplex=multiplexes(home))
-        except Exception:
-            logger.debug("gots: couldn't list this host's profiles", exc_info=True)
-            homes = []
-    for other in homes:
-        if other.resolve() == home.resolve():
-            continue
-        try:
-            own = launch is not None and other.resolve() == launch.resolve()
-            if adopt(other, state, base, process_env=own):
-                adopted.append(other)
-        except Exception:
-            # One profile the registry refused leaves the rest of the host linked, and is tried again
-            # by the check-in loop.
-            logger.debug("gots: couldn't link %s", other, exc_info=True)
-    return adopted
-
-
-async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes, or sooner when `wake` asks.
-
-    The host is linked once, by whichever profile claimed the code, so the profile holding its token
-    is the one the others follow: a profile with no token of its own is adopted here, which is how a
-    profile added to the host later arrives in the app with no second ``hermes gots link``.
-    """
-    global _running
-    _running = True
-    try:
-        await _ticker.run(HEARTBEAT_SECONDS, lambda: _pass(adapter), before=lambda: _pass(adapter))
-    finally:
-        _running = False
-
-
-async def _pass(adapter: Any) -> None:
-    """One pass of the loop: adopt, publish and check in every profile the host serves."""
-    homes = served_homes(adapter)
-    first = homes[0] if homes else None
-    linked = holder(homes)
-    adopted: List[Path] = []
-    if linked:
-        linked_state = load_state(linked)
-        if linked_state.get("url"):
-            adopted = await asyncio.to_thread(
-                link_host,
-                linked,
-                linked_state,
-                url=linked_state["url"],
-                homes=homes,
-                launch=first,
-            )
-    taken = {path.resolve() for path in adopted}
-    for home in homes:
-        try:
-            if home.resolve() in taken:
-                continue
-            # Only the process's own profile may fall back to the process environment.
-            await asyncio.to_thread(check_in, home, process_env=home == first)
-        except Exception:
-            logger.debug("gots: check-in crashed for %s", home, exc_info=True)
-
-
-def wake() -> bool:
-    """Runs the check-in loop's next pass now, on the gateway's own loop, so it finishes whether or not
-    the app that asked stays open. Answers whether a loop was there to wake."""
-    if not _running:
-        return False
-    _ticker.wake()
-    return True
-
-
-# The CLI
-
-
 def _ask(question: str, default: str, assume: bool) -> str:
     if assume:
         return default
@@ -601,54 +229,6 @@ def _confirm(question: str, assume: bool) -> bool:
         return input(f"{question} [Y/n]: ").strip().lower() in ("", "y", "yes")
     except EOFError:
         return False
-
-
-def is_linked(state: Dict[str, Any], site: str = "") -> bool:
-    """Linked, and the registry still knows this host's token. Linked to another site than `site`
-    is not linked here: a state copied over by `migrate` names the site it was claimed at, and
-    answering for that one would skip the claim the new site is waiting on."""
-    if not state.get("token") or state.get("revoked"):
-        return False
-    if site and str(state.get("site") or "").rstrip("/") != site:
-        return False
-    try:
-        call(state["site"], "GET", "inbox", token=state["token"])
-    except LinkError as error:
-        if error.status != 401:
-            raise
-        return False
-    return True
-
-
-def claim(home: Path, state: Dict[str, Any], code: str, site: str) -> Dict[str, Any]:
-    """Claims a link code, checks the account's key against it and saves the host token."""
-    code_id, secret, expected = parse_code(code)
-    answer = call(site, "POST", "claim", body={"codeId": code_id, "secret": secret})
-    inbox = answer["inbox"]
-    # The code came from the app, not the registry: a registry that swapped in its own key would
-    # get every API key sealed to it.
-    if to_base32(fingerprint(inbox["publicKey"]), 13) != expected:
-        try:
-            call(site, "DELETE", "host", token=answer["token"])
-        except LinkError:
-            pass
-        raise LinkError(
-            "The account's key doesn't match the link code, so nothing was sent. "
-            "Copy a new command from the app."
-        )
-    state = {
-        "site": site,
-        "userId": answer["userId"],
-        "hostId": answer["hostId"],
-        "token": answer["token"],
-        "inbox": inbox,
-        "origins": answer.get("origins") or [],
-        **({"url": state["url"]} if state.get("url") else {}),
-    }
-    save_state(home, state)
-    return state
-
-
 def set_url(home: Path, state: Dict[str, Any], url: str) -> str:
     url = url.strip().rstrip("/")
     if not re.match(r"^https?://[^\s/]+", url):
@@ -753,140 +333,39 @@ def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
         return 1
 
 
-def _cmd_link_legacy(home: Path, state: Dict[str, Any], args: Any) -> int:
-    site = (args.site or state.get("site") or "").rstrip("/")
-    if not site:
-        print("Add --site with the address you open Gots at, as the app's command does.")
-        return 2
-    assume = bool(args.yes)
-
-    try:
-        if is_linked(state, site):
-            print("This profile is already linked. To link it to another account, run "
-                  "`hermes gots unlink` first.")
-        else:
-            if not args.code:
-                print("Paste the link code from Gots: hermes gots link <code> --site <url>")
-                return 2
-            state = claim(home, state, args.code, site)
-
-        url = set_url(home, state, args.url or _ask(
-            "The URL your phone reaches this profile's API server at", default_url(home, state), assume
-        ))
-
-        changes = env_changes(home, url, state.get("origins") or [])
-        restart = False
-        if changes:
-            print(f"Gots needs these lines in {home / '.env'}:")
-            for key, value in changes.items():
-                print(f"  {key}={shown_env(key, value)}")
-            if _confirm("Add them?", assume):
-                apply_env(home, changes)
-                restart = True
-            else:
-                print("Skipped. The app can't reach this profile until they're set.")
-
-        if publish(home, state, process_env=True, force=True):
-            check_in(home, process_env=True)
-            adopted = link_host(home, state, url=state.get("url") or url)
-            print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
-            if adopted:
-                others = ", ".join(profile_name(path) for path in adopted)
-                print(f"This host serves {others} too, so they arrive as bots of their own.")
-                restart = True
-        else:
-            print("Linked, but this profile has no API_SERVER_KEY yet, so the app can't use it.")
-        if enable_platform(home):
-            restart = True
-            print("Turned Gots on as a delivery platform, so a routine's answer can arrive in a chat.")
-        if restart:
-            print(RESTART_HINT)
-        warning = http_warning(url)
-        if warning:
-            print(f"Note: {warning}")
-        return 0
-    except LinkError as error:
-        print(str(error))
-        return 1
-
-
 def cmd_link(args: Any) -> int:
+    if getattr(args, "code", None) or getattr(args, "site", None):
+        print("The code link path is retired. Run `hermes gots link` on the default profile.")
+        return 2
     from hermes_constants import get_hermes_home
 
     home = Path(get_hermes_home())
-    state = load_state(home)
-    if not args.code and not args.site:
-        return _cmd_link_host(home, state, args)
-    return _cmd_link_legacy(home, state, args)
-
-
-def shown_env(key: str, value: str) -> str:
-    return value if key != "API_SERVER_KEY" else value[:6] + "…"
-
-
-def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
-    """Drops the link, here and at the registry. Returns a problem worth showing, if any.
-
-    Every profile home this host linked forgets it, and keeps a mark saying so: a sibling is still
-    linked to this account, so the check-in loop would otherwise hand the link back and seal this
-    profile's key into it again.
-    """
-    state = load_state(home)
-    problem = None
-    try:
-        call(state["site"], "DELETE", "host", token=state["token"])
-    except LinkError as error:
-        if error.status != 401:
-            problem = f"{error} The link is forgotten here anyway; remove the bot in Gots too."
-    # The next link to another account reuses the site and the address as its defaults.
-    for other in homes if homes is not None else linked_homes(home):
-        held = load_state(other)
-        same = held.get("token") == state.get("token") or (
-            held.get("hostId") and held.get("hostId") == state.get("hostId")
-        )
-        if held.get("token") and same:
-            kept = {key: held[key] for key in ("site", "url") if held.get(key)}
-            save_state(other, {**kept, "unlinked": True})
-    return problem
-
-
-def cmd_unlink(args: Any) -> int:
-    from hermes_constants import get_hermes_home
-
-    home = Path(get_hermes_home())
-    if not load_state(home).get("token"):
-        print("This profile isn't linked.")
-        return 0
-    problem = unlink(home)
-    if problem:
-        print(problem)
-    print("Unlinked. The bot is gone from Gots.")
-    return 0
+    return _cmd_link_host(home, load_state(home), args)
 
 
 def cmd_status(args: Any) -> int:
+    """Show where this host is reached and which profiles it serves."""
     from hermes_constants import get_hermes_home
 
     home = Path(get_hermes_home())
-    state = load_state(home)
-    if not state.get("token"):
-        print("Not linked. Copy the command from Gots's Link your bots screen.")
+    if profile_name(home) != "default":
+        print("Only the default profile holds the host link. Run this from there.")
         return 1
-    if state.get("revoked"):
-        print("Removed in Gots. Link again with a new code.")
+    url = str(load_state(home).get("url") or "").strip()
+    if not url:
+        print("This host isn't linked. Run `hermes gots link`.")
         return 1
-    print(f"Profile {profile_name(home)} is linked to {state['site']}")
-    print(f"URL: {state.get('url') or 'not set'}")
-    result = check_in(home, process_env=True)
-    print(f"Check-in: {result}")
-    return 0 if result == "linked" else 1
+    print(f"Host address: {url}")
+    names = [profile_name(path) for path in served_homes(None, multiplex=True)]
+    print("Profiles: " + (", ".join(names) if names else "default"))
+    return 0
 
 
 def setup_cli(parser: Any) -> None:
     commands = parser.add_subparsers(dest="gots_command")
     link = commands.add_parser("link", help="Link this profile to your Gots account")
-    link.add_argument("code", nargs="?", help="The link code from the deprecated app")
-    link.add_argument("--site", help="The address you open Gots at (deprecated app link)")
+    link.add_argument("code", nargs="?", help="Retired; the code link path is refused")
+    link.add_argument("--site", help="Retired; the code link path is refused")
     link.add_argument("--url", help="The URL the app reaches this profile's API server at")
     link.add_argument(
         "--origin",
@@ -895,9 +374,7 @@ def setup_cli(parser: Any) -> None:
     )
     link.add_argument("--yes", "-y", action="store_true", help="Accept the defaults")
     link.set_defaults(func=cmd_link)
-    unlink = commands.add_parser("unlink", help="Remove this profile from your Gots account")
-    unlink.set_defaults(func=cmd_unlink)
-    status = commands.add_parser("status", help="Show whether this profile is linked")
+    status = commands.add_parser("status", help="Show the host address and its profiles")
     status.set_defaults(func=cmd_status)
     migrate.setup_cli(commands)
     parser.set_defaults(func=lambda args: (parser.print_help(), 2)[1])

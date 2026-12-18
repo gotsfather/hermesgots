@@ -115,3 +115,23 @@ export const NoSmart: Story = {
     </Screen>
   ),
 }
+
+export const Cleaned: Story = {
+  name: "Cleaned up",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="changed" />
+    </Screen>
+  ),
+}
+
+export const Unchanged: Story = {
+  name: "Cleaned up, nothing to change",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="unchanged" />
+    </Screen>
+  ),
+}

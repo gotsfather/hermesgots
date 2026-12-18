@@ -56,6 +56,10 @@ _Avoid_: account, workspace, organisation
 A host linked in a sync group after the sync server: it keeps its own bots' chats, sessions and work, and adds its bot to the group's documents.
 _Avoid_: secondary server, worker, replica
 
+**Profile list**:
+The profiles a linked host serves, read by the app from `GET profiles` as bots: each one's address, key and previous names, so a rename follows its bot.
+_Avoid_: registry bots, adopted profiles
+
 **Setup**:
 The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `setupDone`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
 _Avoid_: onboarding, wizard, first-run flow

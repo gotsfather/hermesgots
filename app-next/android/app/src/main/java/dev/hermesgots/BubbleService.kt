@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -748,8 +749,9 @@ class BubbleService : Service() {
     }
 
     /**
-     * A take heard on the phone: every Piece's audio runs through the local model in clean mode,
-     * and the words are typed as they are. Nothing goes to a host model for tidying.
+     * A take heard on the phone: every Piece's audio runs through the local transcription model, and
+     * the joined words go straight into the cleanup model when Smart is chosen, with its reply typed
+     * exactly as it came back. Nothing goes to a host model for tidying.
      */
     private fun finishLocal(current: String) {
         if (take != current) return
@@ -761,6 +763,13 @@ class BubbleService : Service() {
         val heard: String
         val ms = audio.sumOf { it.second }
         try {
+            // One on-device model at a time. The last take's Smart cleanup model holds about 0.9 GB,
+            // and these transcriptions need 0.6–1.2 GB of their own: a phone already swapping its
+            // native heap cannot hold both, so the cleanup model goes before the first Piece.
+            if (LocalSmartEngine.isLoaded()) {
+                Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
+                LocalSmartEngine.close()
+            }
             val texts = ArrayList<String>()
             for ((wav, _) in audio) {
                 if (take != current) return
@@ -779,15 +788,17 @@ class BubbleService : Service() {
         }
         val smart = LocalModelStore.cleanup(this) == "smart"
         val cleaned = if (smart) runCatching { LocalSmartEngine.clean(this, heard) }.getOrNull() else null
-        val tidied = cleaned != null && cleaned != heard
+        // A reply that is the words it was given is cleanup having run, not cleanup that never did:
+        // the row keeps `smart` as its level and says the words did not change.
+        val recorded = LocalSttModels.recordedTake(cleaned, heard)
         // Who heard the take for its History row: the phone, with the model that ran it; a Smart
         // cleanup is named on the level, so the transcription model stays the provider/model.
         val answer = BubbleNet.Answer(
-            text = cleaned ?: heard,
+            text = recorded.text,
             heard = heard,
             ms = ms,
-            level = if (tidied) "smart" else null,
-            cleaned = tidied,
+            level = recorded.level,
+            cleaned = recorded.cleaned,
             provider = "Local",
             model = LocalSttModels.model(LocalModelStore.selected(this))?.title,
         )

@@ -84,7 +84,7 @@ class Tokens(unittest.TestCase):
         self.assertFalse(talk_tokens.verify(self.path, BOT, "0" * 64))
 
     def test_a_bot_id_that_is_not_one_is_refused(self) -> None:
-        for value in ("", "a bot", "a" * 65, None, 7):
+        for value in ("", "a bot", "a" * 201, None, 7):
             with self.subTest(value=value):
                 with self.assertRaises(talk_tokens.TalkTokenError):
                     talk_tokens.mint(self.path, value)
@@ -97,7 +97,7 @@ class Tokens(unittest.TestCase):
 
     def test_a_bot_id_is_judged_by_one_predicate(self) -> None:
         self.assertTrue(talk_tokens.valid_bot(BOT))
-        for value in ("", "a bot", "a" * 65, None, 7):
+        for value in ("", "a bot", "a" * 201, None, 7):
             with self.subTest(value=value):
                 self.assertFalse(talk_tokens.valid_bot(value))
 

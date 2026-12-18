@@ -42,6 +42,10 @@ unlike its line here fails the tests.
   The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
 - **Smart cleanup off** · `nosmart` · New in the app
   Developer › Dictation › Smart Cleanup is off: Local Transcription on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
+- **Cleaned up** · `changed` · Works today
+  A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
+- **Cleaned up, nothing to change** · `unchanged` · New in the app
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 
 ## Rules
 
@@ -75,27 +79,28 @@ unlike its line here fails the tests.
   Model row reads “Not selected” until a downloaded model is chosen, and only a downloaded (ready)
   model can be chosen on the sheet — a missing or downloading row takes no press. Normal is the
   default cleanup; Smart can be chosen only once its model is downloaded, and deleting Smart
-  returns the choice to Normal. The Smart model is Qwen3.5-0.8B packed for LiteRT-LM (0.5 GB, the
-  base of FluidVoice's Fluid-1 Pico), a separate cleanup step from the transcription model. The
-  Smart Cleanup switch lives under Developer settings' Dictation group, off by default
-  (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it on returns
-  every surface as it was. Downloads continue in the background with an ongoing notification
-  showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro (Full,
-  1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
+  returns the choice to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
+  `Coot-AI/coot-scribe-0.8b`), run on the phone through llama.cpp and a separate cleanup step from
+  the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
+  off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
+  on returns every surface as it was. Downloads continue in the background with an ongoing
+  notification showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro
+  (Full, 1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
   20 s encoder and mel files are downloaded for each set; audio over 20 s is cut into consecutive
-  20 s windows and the texts joined.
-  Normal types Fluid Speech Pro's words with its clean-mode edits on the phone (repeated and filler
-  words); Smart runs the local cleanup model over the finished words from
-  `res/raw/smart_cleanup_prompt.txt`, greedy and thinking off, including spoken formatting directives
-  (punctuation names, new line, bullet point, quantities and named emojis). The same Smart step runs
-  on the composer's local takes and on the Bubble's, once over the joined words. A spoken list keeps
-  one `- ` item per line, and the reply filter keeps those line breaks while counting words without
-  the list markers. `SmartText.prepare` expands spoken directives, self-corrections and number words
-  before the model runs, and `SmartText.settle` restores list shapes, request prefixes and safe
-  fallbacks after it. Both accept the transcription model's punctuation and capitals, so “No, wait”
-  and “Milk, eggs, bread.” still correct and list. It falls back to the words as heard when the reply
-  fails or falls outside the take's bounds. Before release, `python3 -m bench.smart_cleanup` runs the
-  same prompt, layer and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`.
+  20 s windows and the texts joined. In the composer a local take also ends a piece at a short
+  pause, so each heard phrase streams into the Dune panel while the reader is still talking.
+  Normal types Fluid Speech Pro's words as heard. Smart sends the finished words straight into the
+  cleanup model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the
+  model card's `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off; the
+  model's reply is returned exactly as it came back, with no static cleanup layer before or after
+  it. The same Smart step runs on the composer's local takes and on the Bubble's, once over the
+  joined words. It falls back to the words as heard when the model is missing, fails or answers
+  nothing; the bundled llama.cpp runtime ships for arm64-v8a, so another ABI takes that fallback.
+  A phone holds one on-device model at a time: the cleanup model is released before the next take is
+  transcribed, and the transcription model is released before the cleanup model loads, so neither
+  load has to find room beside the other (ADR 0284).
+  Before release, `python3 -m bench.smart_cleanup` runs the same prompt and model over the
+  fixtures and `--eval` suite in `bench/smart_cleanup/`.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
@@ -104,8 +109,11 @@ unlike its line here fails the tests.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
   “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
   just its model, “Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
-  title with “<level> · provider/model” as its subtext, then the words that landed when they differ;
-  then Delete and Copy. Delete asks “Delete this dictation?” first.
+  title with the level that ran — “Medium”, “Smart”, and never the model that heard the take, which
+  is named under Transcribed — as its subtext, then the words that landed when they differ; or, where
+  the cleanup ran and left the words as they were heard, that subtext alone, ending “· nothing to
+  change”, so a take Smart cleaned says so however little it changed; then Delete and Copy. Delete
+  asks “Delete this dictation?” first.
 - The Bot for the Bubble sheet says “This phone only. Switching chats won’t change it.”, a host
   heading over its bots, and a 36 px coin by each name; the chosen bot wears a tick.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.
@@ -141,6 +149,8 @@ unlike its line here fails the tests.
   waveform, the pill drops the coin and the local wait is the app's working orb.
 - The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
   model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
+  A take that finishes in the composer is a row in History either way: its words as heard, what
+  tidied them, and, where the cleanup ran and changed nothing, a Cleaned up line saying so.
 - A clock in the pill, a smile when words land, and a one-time tip.
 - Settings shows the four Android grants and asks for one at a time.
 - The battery exemption keeps Android from stopping the Bubble in the background.

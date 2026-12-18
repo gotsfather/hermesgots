@@ -118,7 +118,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Settings, notifications and shares in this build
 
-- The gear opens Settings as a screen of its own on every width; a section's Back returns to its list, and the list's Back returns to the hub.
+- The gear opens Settings as a screen of its own on every width; a section's Back returns to its list, and the list's Back returns to the hub. The system back follows the same steps, and a section opened from the list pushes a history entry the system back can pop.
+- An open sheet, drawer, menu or dialog takes a history entry and sits on the shared overlay back stack, so a scrim press, Escape, browser back or Android back closes the frontmost overlay before the page steps anywhere. At the app's first entry Android back arms the exit with a toast and the next press within two seconds minimizes the app. On Android 14+ the predictive back gesture drags the open bottom sheet or side drawer with the finger and settles it on cancel or commit.
 - Settings has Account (sign out), Appearance, Notifications, and Dictation on Android, where the Bubble floats over apps. Hosts come with the bot's profile and settings. Five quick taps on its version reveal a Developer group whose Dictation group holds the Smart Cleanup switch (ADR 0279, off by default). Its foot carries this build's version and build time, as today's app does.
 - Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy. Each bot's ntfy target is set on its profile's ntfy page; with ntfy on, Bots on ntfy says where each one stands.
 - A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.

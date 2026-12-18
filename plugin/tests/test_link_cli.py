@@ -71,10 +71,7 @@ class LinkCliTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_link_prints_a_qr_deep_link_and_configures_the_default_profile(self) -> None:
-        with mock.patch.object(
-            link, "call", side_effect=AssertionError("the no-code path calls no registry")
-        ):
-            code, output = run("--url", self.URL, "--yes")
+        code, output = run("--url", self.URL, "--yes")
 
         self.assertEqual(code, 0, output)
         env = link.read_env(self.home)
@@ -96,6 +93,19 @@ class LinkCliTest(unittest.TestCase):
         else:
             self.assertIn(f"Address: {self.URL}", output)
         self.assertIn("hermes gateway restart", output)
+
+    def test_the_cli_refuses_the_code_link_path(self) -> None:
+        code, output = run(
+            "MK_AAAAAAAA-BBBBBBBBBBBBBBBB-CCCCCCCCCCCCC",
+            "--site",
+            "https://gots.example",
+            "--url",
+            self.URL,
+            "--yes",
+        )
+        self.assertEqual(code, 2, output)
+        self.assertIn("retired", output.lower())
+        self.assertFalse(link.load_state(self.home).get("token"), "no host token is written")
 
     @staticmethod
     def qrcode_available() -> bool:
@@ -141,28 +151,6 @@ class LinkCliTest(unittest.TestCase):
         self.assertEqual(values.get("Address"), self.URL)
         self.assertEqual(values.get("Key"), key)
 
-    def test_legacy_code_site_path_still_claims(self) -> None:
-        code_value = "MK_01234567-0123456789ABCDEF-0123456789ABC"
-        site = "https://gots.example"
-        claimed = {}
-
-        def claim(home: Path, state: dict, code: str, url: str) -> dict:
-            claimed.update(home=home, code=code, site=url)
-            fresh = {"site": url, "origins": []}
-            link.save_state(home, fresh)
-            return fresh
-
-        with (
-            mock.patch.object(link, "is_linked", return_value=False),
-            mock.patch.object(link, "claim", side_effect=claim),
-            mock.patch.object(link, "publish", return_value=False),
-            mock.patch.object(link, "enable_platform", return_value=False),
-        ):
-            code, output = run(code_value, "--site", site, "--url", self.URL, "--yes")
-        self.assertEqual(code, 0, output)
-        self.assertEqual(
-            claimed, {"home": self.home, "code": code_value, "site": site}
-        )
 
 
 if __name__ == "__main__":

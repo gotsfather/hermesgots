@@ -6,7 +6,7 @@ import { Toaster } from "sonner"
 
 import App from "@/App"
 import { LOCAL_PREFIX } from "@/lib/local"
-import { handBackNativeSignIn } from "@/lib/native"
+import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { markNativeScrollbars } from "@/lib/platform"
 import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
@@ -20,6 +20,7 @@ applyStoredTheme()
 // A sign-in that Identity returned to the site root moves on to `/auth/native.html`, so this page
 // never draws.
 if (!handBackNativeSignIn()) {
+  handleBackButton()
   void startSync()
   startChatSync()
   startPush()

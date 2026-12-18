@@ -787,6 +787,11 @@
 .m-panel {
   animation: m-panel-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
+/* Android's predictive back gesture drives the sheet or drawer with the finger: no easing while
+ * it moves, until the gesture commits or cancels. */
+[data-back-gesture] {
+  transition: none !important;
+}
 /* The work panel beside a chat slides in from the right: Material's shared-axis X enter (30px in
  * from the right on the emphasized decelerate curve) with transitions.dev's panel-reveal fade and
  * 2px cross-blur over its 400ms open duration. */

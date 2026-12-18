@@ -126,9 +126,16 @@ export async function pluginFetch(
     type,
     method,
     signal,
-  }: { body?: BodyInit; type?: string; method?: string; signal?: AbortSignal } = {},
+    keepalive,
+  }: {
+    body?: BodyInit
+    type?: string
+    method?: string
+    signal?: AbortSignal
+    keepalive?: boolean
+  } = {},
 ): Promise<Response> {
-  const response = await pluginRequest(host, path, { body, type, method, signal })
+  const response = await pluginRequest(host, path, { body, type, method, signal, keepalive })
   if (!response.ok) {
     const { message, code, syncServer } = await readRefusal(response)
     throw new PluginRefused(
@@ -145,11 +152,17 @@ export async function pluginFetch(
 export async function pluginCall<T = unknown>(
   host: HostConnection,
   path: string,
-  { body, method, signal }: { body?: unknown; method?: string; signal?: AbortSignal } = {},
+  {
+    body,
+    method,
+    signal,
+    keepalive,
+  }: { body?: unknown; method?: string; signal?: AbortSignal; keepalive?: boolean } = {},
 ): Promise<T> {
   const response = await pluginFetch(host, path, {
     method,
     signal,
+    keepalive,
     ...(body === undefined ? {} : { body: JSON.stringify(body), type: "application/json" }),
   })
   return (await response.json().catch(() => ({}))) as T

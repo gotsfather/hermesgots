@@ -6,6 +6,7 @@
  */
 import { dropChats, markChat, syncChats, writeMarks } from "@/lib/chat-sync"
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { recordRead } from "@/lib/read-sync"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { hasFeature, pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { kindOf, PIN_FULL, PIN_LIMIT } from "@/lib/threads"
@@ -182,7 +183,7 @@ function startBatch(host: HostConnection, verb: "archive" | "delete", chats: Con
   })
 }
 
-/** Marks a thread read up to now, so its dot goes until its run ends again. */
+/** Marks a thread read up to now here and on the chat's host, so its dot goes on every device. */
 export async function markRead(id: string) {
-  await db.conversations.update(id, { readAt: Date.now() })
+  await recordRead(id, Date.now())
 }

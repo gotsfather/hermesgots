@@ -611,7 +611,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onCancel={close}
               onSave={(face) => {
                 close()
-                void updateProfile(bot.id, { face })
+                void updateProfile(bot.id, { face }).then(() => syncNow())
               }}
             />
           </BottomSheet>

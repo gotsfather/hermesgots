@@ -1,7 +1,7 @@
 /**
  * The on-device models Settings › Dictation offers: Fluid Speech Pro files from
- * `litert-community/fluid-speech-pro` that transcribe a take, and the Smart cleanup model from
- * `litert-community/Qwen3.5-0.8B` that tidies its words, with their sizes and SHA-256 checksums
+ * `litert-community/fluid-speech-pro` that transcribe a take, and Coot Scribe 0.8B from
+ * `Coot-AI/coot-scribe-0.8b` that tidies its words, with their sizes and SHA-256 checksums
  * and which transcription set this phone should download. Import-free so the unit tier pins the
  * choice without a phone.
  */
@@ -58,15 +58,15 @@ export const ENCODER_F16_20S: LocalModelFile = {
   sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
 }
 
-/** The Smart cleanup weights: Qwen3.5-0.8B packed for LiteRT-LM, the base Fluid-1 Pico builds on. */
+/** The Smart cleanup weights: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
 export const SMART_MODEL_FILE: LocalModelFile = {
-  name: "Qwen3.5-0.8B_mixed48_h1024.litertlm",
-  bytes: 486_539_264,
-  sha256: "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+  name: "coot-scribe-0.8b-Q4_K_M.gguf",
+  bytes: 534_701_696,
+  sha256: "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
 }
 
 const SPEECH_REPO = "litert-community/fluid-speech-pro"
-const SMART_REPO = "litert-community/Qwen3.5-0.8B"
+const SMART_REPO = "Coot-AI/coot-scribe-0.8b"
 
 /** The speech model sets and the Smart cleanup model this phone can download. */
 export const LOCAL_MODELS: LocalModel[] = [

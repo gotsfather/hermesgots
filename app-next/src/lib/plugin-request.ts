@@ -16,13 +16,14 @@ export interface PluginRequestOptions {
   type?: string
   method?: string
   signal?: AbortSignal
+  keepalive?: boolean
 }
 
 /** One request to a bot's plugin, returning the response whether it is ok or not. */
 export function pluginRequest(
   host: PluginHost,
   path: string,
-  { body, type, method, signal }: PluginRequestOptions = {},
+  { body, type, method, signal, keepalive }: PluginRequestOptions = {},
 ): Promise<Response> {
   return ask(`${pluginRoot(host.baseUrl)}${path}`, {
     method: method ?? (body === undefined ? "GET" : "POST"),
@@ -31,6 +32,7 @@ export function pluginRequest(
       ...(type ? { "Content-Type": type } : {}),
     },
     ...(body === undefined ? {} : { body }),
+    ...(keepalive ? { keepalive: true } : {}),
     signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
 }

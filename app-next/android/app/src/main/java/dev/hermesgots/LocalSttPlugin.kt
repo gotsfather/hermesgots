@@ -3,6 +3,7 @@ package dev.hermesgots
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -91,6 +92,12 @@ class LocalSttPlugin : Plugin() {
         Thread(
             {
                 try {
+                    // One on-device model at a time: Coot Scribe holds about 0.9 GB after a cleaned
+                    // take, and this transcription needs 0.6–1.2 GB of its own (see LocalSmartEngine).
+                    if (LocalSmartEngine.isLoaded()) {
+                        Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
+                        LocalSmartEngine.close()
+                    }
                     val bytes = Base64.decode(wav, Base64.DEFAULT)
                     val text = LocalSttEngine.transcribeWav(context, bytes).text
                     Handler(Looper.getMainLooper()).post { call.resolve(JSObject().put("text", text)) }
@@ -105,15 +112,17 @@ class LocalSttPlugin : Plugin() {
     }
 
     /**
-     * Tidies one finished local take's words on the phone: Smart cleanup when its switch is on, it
-     * is chosen and its model is ready, otherwise the words as heard. A failed cleanup answers the
-     * heard words so a take never loses them.
+     * Tidies one finished local take's words on the phone with Coot Scribe when Smart cleanup's
+     * switch is on, it is chosen and its model is ready, otherwise the words as heard. The model's
+     * reply is answered exactly as it came back, and `smart` says whether the model answered at all:
+     * a reply that is the words it was given is cleanup having run, not cleanup having failed. A
+     * failed cleanup answers the heard words so a take never loses them.
      */
     @PluginMethod
     fun clean(call: PluginCall) {
         val text = call.getString("text").orEmpty()
         if (text.isBlank()) {
-            call.resolve(JSObject().put("text", text))
+            call.resolve(JSObject().put("text", text).put("smart", false))
             return
         }
         Thread(
@@ -124,7 +133,7 @@ class LocalSttPlugin : Plugin() {
                     null
                 }
                 Handler(Looper.getMainLooper()).post {
-                    call.resolve(JSObject().put("text", cleaned ?: text))
+                    call.resolve(JSObject().put("text", cleaned ?: text).put("smart", cleaned != null))
                 }
             },
             "gots-local-smart",

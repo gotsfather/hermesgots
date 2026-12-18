@@ -52,7 +52,7 @@ import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 import { Markdown } from "./markdown"
-import { OverlayFrameContext } from "./overlay"
+import { OverlayFrameContext, useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AskOnce } from "./sheets"
@@ -340,6 +340,8 @@ export function PanelFrame({
   const onOpenChange = (next: boolean) => {
     if (!next) onClose()
   }
+  // The frame takes a history entry like a sheet: browser and Android back ask its own close first.
+  useOverlayLayer(open && !embedded, onClose)
 
   // Keys reach an embedded pane only from inside it, so it takes focus as it opens and gives it
   // back to what had it as it goes. This runs before Write's box takes focus, so the box keeps it.

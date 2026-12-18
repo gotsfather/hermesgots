@@ -29,3 +29,17 @@ test("every local Capacitor plugin is registered in MainActivity", () => {
     )
   }
 })
+
+test("Android's predictive back callback is opted in and sends progress, cancel and commit", () => {
+  const manifest = readFileSync(
+    new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url),
+    "utf8",
+  )
+  assert.match(manifest, /android:enableOnBackInvokedCallback="true"/, "the app opts in")
+  const plugin = readFileSync(new URL("PredictiveBackPlugin.kt", PLUGINS), "utf8")
+  assert.match(plugin, /handleOnBackStarted/, "progress starts with the gesture")
+  assert.match(plugin, /handleOnBackProgressed/, "progress follows the finger")
+  assert.match(plugin, /handleOnBackCancelled/, "a cancelled gesture clears the sheet")
+  assert.match(plugin, /handleOnBackPressed/, "the committed press answers the back")
+  assert.match(plugin, /notifyListeners\("commit"/, "and hands the commit to the page")
+})
