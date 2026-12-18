@@ -121,6 +121,7 @@ export function LocalVoiceBar({
             showButton={false}
             color={tokens.color}
             moundColor="var(--hub)"
+            glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"
             muted={tokens.muted}
             surface={tokens.surface}
             border={tokens.border}

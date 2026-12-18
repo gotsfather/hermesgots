@@ -74,6 +74,8 @@ export interface DictationDuneProps {
   color?: string
   /** Colour of the glyph mound at the bottom; it can be a CSS variable such as `var(--hub)`. Defaults to `color`. */
   moundColor?: string
+  /** Colour of the letters that build the mound, over the glow; can be any CSS colour or variable. Defaults to `moundColor`. */
+  glyphColor?: string
   /** Colour of the hint and status text. */
   muted?: string
   /** Fill of the input box. */
@@ -204,6 +206,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       size,
       color = "#ededed",
       moundColor,
+      glyphColor,
       muted = "#7d7d83",
       surface = "#1e1e1e",
       border = "#292929",
@@ -259,6 +262,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       glyphs,
       color,
       moundColor,
+      glyphColor,
       controlledText,
       isListening,
       isProcessing,
@@ -421,6 +425,8 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         rgbKey: "",
         moundKey: "",
         moundVal: "",
+        glyphKey: "",
+        glyphVal: "",
         gw: 0,
         gh: 0,
         gimg: null as ImageData | null,
@@ -508,17 +514,41 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       }
 
       // -- the mound: one height profile, read by both looks --
+      // A probe inside the root resolves variables and color-mix the way the page does; canvas
+      // needs a concrete colour, not the CSS expression.
+      let probe: HTMLSpanElement | null = null
+      function resolveColor(value: string) {
+        if (!value) return ""
+        if (!probe) {
+          probe = document.createElement("span")
+          probe.style.position = "absolute"
+          probe.style.width = "0"
+          probe.style.height = "0"
+          probe.style.overflow = "hidden"
+          probe.style.pointerEvents = "none"
+          root!.appendChild(probe)
+        }
+        probe.style.color = value
+        const color = getComputedStyle(probe).color
+        return color && color !== "rgba(0, 0, 0, 0)" ? color : ""
+      }
       function moundOf(p: typeof P.current) {
         const raw = p.moundColor || p.color
         if (E.moundKey !== raw) {
           E.moundKey = raw
-          const variable = /^var\(\s*(--[^)\s]+)\s*\)$/.exec(raw.trim())
-          const resolved = variable
-            ? getComputedStyle(root!).getPropertyValue(variable[1]).trim()
-            : raw
+          const resolved = resolveColor(raw)
           E.moundVal = resolved && !resolved.includes("var(") ? resolved : p.color
         }
         return E.moundVal || p.color
+      }
+      function glyphOf(p: typeof P.current) {
+        const raw = p.glyphColor || p.moundColor || p.color
+        if (E.glyphKey !== raw) {
+          E.glyphKey = raw
+          const resolved = resolveColor(raw)
+          E.glyphVal = resolved && !resolved.includes("var(") ? resolved : moundOf(p)
+        }
+        return E.glyphVal || moundOf(p)
       }
       function moundParams() {
         const W = E.W,
@@ -581,13 +611,14 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         }
         gd.fill(0)
         const mound = moundOf(p)
+        const ink = glyphOf(p)
         const rgb = colorRgb(mound)
         const m = moundParams()
         const fade = E.listening || E.processing ? smooth(0, 0.8, E.rise) : smooth(0, 0.3, E.rise)
         const floorHalf = W * (dots ? 0.405 : 0.375) * E.floorW
         const tz = E.reduced ? 0 : E.T * 1.5
         const N = Math.max(2, p.glyphs.length)
-        if (!dots) buildAtlas(p.glyphs + DUST, cw, ch, mound)
+        if (!dots) buildAtlas(p.glyphs + DUST, cw, ch, ink)
         const atlas = E.atlas!,
           dpr = E.dpr,
           acw = E.acw,
@@ -672,7 +703,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           }
         }
         if (dots) {
-          ctx!.fillStyle = mound
+          ctx!.fillStyle = ink
           const TAU = Math.PI * 2
           ctx!.globalAlpha = fade
           ctx!.beginPath()
@@ -1284,6 +1315,8 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         box.removeEventListener("pointermove", onMove)
         micStop()
         rec.current.mounted = false
+        probe?.remove()
+        probe = null
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
