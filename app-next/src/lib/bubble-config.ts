@@ -3,6 +3,7 @@
  * the one bot block mirrored to native storage, and the speech model line under a bot's name.
  * Import-free but for the host's route rule, so the unit tier pins both without a phone.
  */
+import { localTakeLogBot, type LogBot } from "./dictation-log.ts"
 import { faceOf } from "./face.ts"
 import { pluginRoot } from "./host-url.ts"
 
@@ -52,6 +53,39 @@ export interface BubbleBot {
   apiKey: string
   vocabulary?: string[]
   face?: BubbleBlock["face"]
+}
+
+/** What the phone's block is mirrored on: the bot it dictates with, and the bots a log is chosen from. */
+export interface MirrorBot {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+  vocabulary?: string[]
+  face?: unknown
+}
+
+/**
+ * The key the block is mirrored on. The bot's own fields are most of it, but a take the phone heard is
+ * logged to a bot chosen from every bot this device holds and the sync server it linked, so those are
+ * the rest: a bot arriving from a sync, or a server linked while Gots was closed, moves a local take's
+ * row without moving the coin, and the block has to be written again for the phone to know where the
+ * row goes (ADR 0288).
+ */
+export function bubbleMirrorKey(
+  bot: MirrorBot | undefined,
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): string {
+  return [
+    bot?.id ?? "",
+    bot?.baseUrl ?? "",
+    bot?.apiKey ?? "",
+    (bot?.vocabulary ?? []).join(","),
+    bot?.name ?? "",
+    bot?.face ? JSON.stringify(bot.face) : "",
+    localTakeLogBot(bots, server)?.id ?? "",
+  ].join("\u0000")
 }
 
 /**

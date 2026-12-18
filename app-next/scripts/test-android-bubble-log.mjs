@@ -18,7 +18,11 @@ const read = (base, name) => readFileSync(new URL(name, base), "utf8")
 
 test("the page names the log's bot only while the phone hears takes itself", () => {
   const page = read(SRC, "bubble.ts")
-  assert.match(page, /if \(state\?\.localTranscription !== true\) return undefined/, "the switch gates it")
+  assert.match(
+    page,
+    /if \(state\?\.localTranscription !== true\) return undefined/,
+    "the switch gates it",
+  )
   assert.match(
     page,
     /localTakeLogBot\(await db\.profiles\.toArray\(\), readSyncServer\(\)\)/,
@@ -27,8 +31,13 @@ test("the page names the log's bot only while the phone hears takes itself", () 
   assert.match(page, /bubbleBlock\(bot, info, await logTargetNow\(\)/, "the mirror fills it in")
   assert.match(
     page,
-    /setBubbleLocalTranscription[\s\S]{0,400}await mirrorBubble\(\)/,
-    "turning the switch mirrors the block again, so the target changes with it",
+    /const mirror = useMemo\(\(\) => bubbleMirrorKey\(active, bots \?\? \[\], server\), \[active, bots, server\]\)/,
+    "the block is mirrored on the bots and the sync server, not on the picked bot alone",
+  )
+  assert.match(
+    page,
+    /void mirrorBubble\(\)\.catch\(\(\) => undefined\)[\s\S]{0,40}\}/,
+    "turning the switch mirrors behind its own answer rather than waiting on the bot's host",
   )
 })
 
@@ -60,8 +69,16 @@ test("the service writes the row through the log target and keeps a take under i
     /val log = client\?\.let \{ BubbleNet\(it\.bot\.logTarget\(\)\) \}/,
     "the row's client is the log target",
   )
-  assert.match(service, /if \(!log\.record\(id, answer\)\) keep\(log\.bot, id, answer\)/, "a row that fails is kept under the log's bot")
-  assert.match(service, /if \(log != null\) keep\(log\.bot, id, answer\)/, "a take that never landed is kept under the log's bot")
+  assert.match(
+    service,
+    /if \(!log\.record\(id, answer\)\) keep\(log\.bot, id, answer\)/,
+    "a row that fails is kept under the log's bot",
+  )
+  assert.match(
+    service,
+    /if \(log != null\) keep\(log\.bot, id, answer\)/,
+    "a take that never landed is kept under the log's bot",
+  )
   assert.doesNotMatch(
     service,
     /client\.record\(|keep\(client\.bot,/,

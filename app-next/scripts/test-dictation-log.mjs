@@ -112,8 +112,16 @@ test("the composer writes a take the phone heard through the rule", () => {
     /localTakeLogBot\(await db\.profiles\.toArray\(\), readSyncServer\(\)\)/,
     "the rule names the log's bot",
   )
-  assert.match(page, /takeLogPlace\(heardOnPhone, log, host\)/, "the row is written where the rule says")
-  assert.match(page, /profileId: takeLogProfile\(heardOnPhone, log, bot\)/, "the row names the log it went to")
+  assert.match(
+    page,
+    /takeLogPlace\(heardOnPhone, log, host\)/,
+    "the row is written where the rule says",
+  )
+  assert.match(
+    page,
+    /profileId: takeLogProfile\(heardOnPhone, log, bot\)/,
+    "the row names the log it went to",
+  )
   assert.match(
     page,
     /keepTake\(result, current instanceof LocalTake\)/,

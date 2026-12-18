@@ -12,6 +12,7 @@ import {
 } from "../src/lib/bubble-setup.ts"
 import {
   bubbleBlock,
+  bubbleMirrorKey,
   dictationInfoOf,
   hasBubbleHost,
   speechLineFromInfo,
@@ -272,6 +273,45 @@ test("a block whose log bot is itself or cannot be reached carries no log target
   assert.equal("logRoot" in bubbleBlock(bot, undefined, bot), false)
   const keyless = { id: "p2", name: "zero", baseUrl: "https://h.example/p/zero/v1", apiKey: "" }
   assert.equal("logRoot" in bubbleBlock(bot, undefined, keyless), false)
+})
+
+test("the mirror's key moves when the log a local take is written to moves", () => {
+  const picked = {
+    id: "p1",
+    name: "zero",
+    baseUrl: "https://other.example:8642/p/zero/v1",
+    apiKey: "k1",
+    vocabulary: [],
+    face: { hue: 180, tone: "solid", lobes: 0, turn: 0, eyes: "square", finish: "glass" },
+  }
+  const at = (createdAt, host, profile, key) => ({
+    id: profile === "default" ? `host:${host}` : `host:${host}/p/${profile}`,
+    name: profile,
+    baseUrl: profile === "default" ? `${host}/v1` : `${host}/p/${profile}/v1`,
+    apiKey: key,
+    hermesProfile: profile,
+    createdAt,
+  })
+  const server = "https://server.example:8642"
+  const zero = at(1, "https://other.example:8642", "zero", "k0")
+  const gotsfather = at(5, server, "default", "k2")
+  const settled = bubbleMirrorKey(picked, [zero, gotsfather], null)
+  assert.equal(
+    bubbleMirrorKey(picked, [zero, gotsfather], null),
+    settled,
+    "nothing moved, the block stays",
+  )
+  assert.notEqual(
+    bubbleMirrorKey(picked, [zero, gotsfather], { url: server }),
+    settled,
+    "a sync server linked while Gots was closed moves the row's log",
+  )
+  const arrived = at(0, "https://third.example:8642", "default", "k3")
+  assert.notEqual(
+    bubbleMirrorKey(picked, [arrived, zero], null),
+    bubbleMirrorKey(picked, [zero], null),
+    "a bot a sync brought in, older than the rest, moves the row's log",
+  )
 })
 
 test("a host's info block names its bound, cloud provider and model", () => {

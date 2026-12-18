@@ -13,7 +13,7 @@
 import { db, rekeyProfile, saveProfile, updateProfile, type Profile } from "@/lib/db"
 import { isDefaultProfile } from "@/lib/hermes"
 import { hostBotId } from "@/lib/link-host"
-import { hostOriginUrl, multiplexedProfile, serverRoot } from "@/lib/host-url"
+import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
 import { pluginCall, pluginFeatures, type HostConnection } from "@/lib/plugin-info"
 
 /** The feature the host advertises when it can list the profiles it serves. */
@@ -64,11 +64,6 @@ function addressFor(host: string, name: string): string {
     : `${host}/p/${encodeURIComponent(clean)}/v1`
 }
 
-/** The profile a row belongs to, as its local field or its own address says. */
-function slugOf(profile: Profile): string {
-  return (profile.hermesProfile || "").trim() || multiplexedProfile(profile.baseUrl) || "default"
-}
-
 function botRow(one: ListedProfile, host: string, hostId: string | undefined): Profile {
   const base = serverRoot(addressFor(host, one.name))
   const now = Date.now()
@@ -114,7 +109,8 @@ function heldRow(
   const keyed = onHost.filter(
     (profile) =>
       profile.apiKey === one.apiKey &&
-      (slugOf(profile).toLowerCase() === name || !listedNames.has(slugOf(profile).toLowerCase())),
+      (profileSlugOf(profile).toLowerCase() === name ||
+        !listedNames.has(profileSlugOf(profile).toLowerCase())),
   )
   return keyed.length === 1 ? keyed[0] : undefined
 }
@@ -158,9 +154,10 @@ async function repairRootRows(): Promise<boolean> {
   for (const profile of await db.profiles.toArray()) {
     const host = hostOriginUrl(profile.baseUrl)
     if (!host || profile.id !== hostBotId(host) || isDefaultProfile(profile)) continue
-    const target = hostBotId(serverRoot(addressFor(host, slugOf(profile))))
+    const target = hostBotId(serverRoot(addressFor(host, profileSlugOf(profile))))
     if (target === profile.id) continue
-    if (await rekeyProfile(profile.id, target, addressFor(host, slugOf(profile)))) wrote = true
+    if (await rekeyProfile(profile.id, target, addressFor(host, profileSlugOf(profile))))
+      wrote = true
   }
   return wrote
 }

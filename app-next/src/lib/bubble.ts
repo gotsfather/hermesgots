@@ -9,10 +9,11 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
 import { App } from "@capacitor/app"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect } from "react"
+import { useEffect, useMemo, useSyncExternalStore } from "react"
 
 import {
   bubbleBlock,
+  bubbleMirrorKey,
   dictationInfoOf,
   hasBubbleHost,
   speechLineFromInfo,
@@ -27,7 +28,7 @@ import { smartCleanupShown } from "@/lib/developer-settings"
 import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
-import { readSyncServer } from "@/lib/link-host"
+import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
 import { isNative } from "@/lib/platform"
 import { pluginCall, pluginInfo } from "@/lib/plugin-info"
 
@@ -139,7 +140,9 @@ export async function setBubbleLocalTranscription(on: boolean) {
     console.debug("[gots] setting local transcription", error),
   )
   // The switch decides where a take the phone heard is logged, so the block is mirrored again with it.
-  await mirrorBubble()
+  // Mirroring reads the bot's host, so it runs behind the answer: the switch turns at once and the
+  // block catches up.
+  void mirrorBubble().catch(() => undefined)
 }
 
 /** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
@@ -291,14 +294,11 @@ export function useBubbleMirror() {
     if (smartCleanup === undefined) return
     void setBubbleSmartCleanup(smartCleanup)
   }, [smartCleanup])
-  const mirror = [
-    active?.id ?? "",
-    active?.baseUrl ?? "",
-    active?.apiKey ?? "",
-    (active?.vocabulary ?? []).join(","),
-    active?.name ?? "",
-    active?.face ? JSON.stringify(active.face) : "",
-  ].join("\u0000")
+  const bots = useLiveQuery(() => db.profiles.toArray(), [])
+  const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)
+  // The block is written for the bot it dictates with and for the log a local take's row goes to, which
+  // moves with the bots and the sync server rather than with the picked bot alone (ADR 0288).
+  const mirror = useMemo(() => bubbleMirrorKey(active, bots ?? [], server), [active, bots, server])
   useEffect(() => {
     void mirrorBubble()
   }, [mirror])
