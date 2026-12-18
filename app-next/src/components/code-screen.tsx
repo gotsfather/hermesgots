@@ -62,6 +62,7 @@ import {
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass } from "./thread-bar"
+import { SubAgentSheet } from "@/screens/sub-agent-sheet"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -76,6 +77,7 @@ import {
 export type CodeStart =
   | "home"
   | "session"
+  | "agent"
   | "plan"
   | "approval"
   | "question"
@@ -89,6 +91,7 @@ export type CodeStart =
 
 const OPEN: Partial<Record<CodeStart, string>> = {
   session: "storybook",
+  agent: "storybook",
   plan: "drawer",
   approval: "sync",
   question: "faces",
@@ -497,6 +500,18 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       foot={box}
       over={
         <>
+          {start === "agent" && s && (
+            <SubAgentSheet
+              bot={BOTS[0]}
+              connection={{ server: "host.invalid", key: "story" }}
+              session="sub-1"
+              title="Read the diff"
+              sub="Sub-agent at work"
+              working
+              start="reading"
+              onClose={() => undefined}
+            />
+          )}
           {s && sheet === "work" && (
             <PageSheet
               title="The work"

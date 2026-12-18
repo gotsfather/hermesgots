@@ -130,9 +130,10 @@ function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
           >
             <Menu.Popup
               aria-label={label}
+              data-side="down"
               finalFocus={anchor}
               className={cn(
-                "m-card relative flex max-h-[var(--available-height)] w-60 flex-col overflow-y-auto",
+                "m-menu relative flex max-h-[var(--available-height)] w-60 flex-col overflow-y-auto",
                 "overscroll-contain rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-xl",
                 "ring-1 ring-border outline-none",
               )}

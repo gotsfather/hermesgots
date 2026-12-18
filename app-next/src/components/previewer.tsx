@@ -34,8 +34,8 @@ import {
 
 import { Dialog } from "@base-ui/react/dialog"
 import { Drawer } from "@base-ui/react/drawer"
-import { Spinner } from "@/components/ui/spinner"
-import { useClosing } from "@/lib/motion"
+import { swapTabs, swapTabsAcross, useClosing } from "@/lib/motion"
+import { Skeleton } from "@/components/skeleton"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -62,6 +62,8 @@ export type { PreviewFile } from "@/lib/preview-file"
 
 /** A note's two tabs. Write shows only where the host can save the note. */
 export type NoteTab = "read" | "write"
+
+const NOTE_TABS: readonly NoteTab[] = ["read", "write"]
 
 const VIEW_ICON: Record<PreviewView, LucideIcon> = {
   image: ImageIcon,
@@ -106,6 +108,7 @@ export function Previewer(props: PreviewerProps) {
   const [draft, setDraft] = useState<string | undefined>(props.start?.draft)
   // What the host holds once a save is through, ahead of the caller reading it back.
   const [saved, setSaved] = useState<string>()
+  const content = useRef<HTMLDivElement>(null)
   const base = saved ?? file?.text ?? ""
   const words = draft ?? base
   const edited = draft !== undefined && draft !== base
@@ -136,11 +139,15 @@ export function Previewer(props: PreviewerProps) {
       : measured?.key === file.key
         ? shapeOf(measured.w, measured.h)
         : undefined
+  const goTo = (next: number, from: number) => {
+    const dir: 1 | -1 = next > from ? 1 : -1
+    swapTabs(() => props.onIndex(next), dir, content.current)
+  }
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
     if (edited) setLeaving(next)
-    else props.onIndex(next)
+    else goTo(next, index)
   }
 
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head
@@ -176,9 +183,13 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={sheet ? undefined : leave}
       />
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+        <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
       {file.loading ? (
         <Middle>
-          <Spinner className="size-6 text-muted-foreground" />
+          <div className="w-full">
+            <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
+          </div>
         </Middle>
       ) : file.failed ? (
         <Middle>
@@ -199,7 +210,7 @@ export function Previewer(props: PreviewerProps) {
           files={files}
           index={index}
           others={props.others}
-          onIndex={props.onIndex}
+          onIndex={(next) => next !== index && goTo(next, index)}
           onPainted={props.onPainted}
           onShape={(w, h) => setMeasured({ key: file.key, w, h })}
         />
@@ -260,6 +271,8 @@ export function Previewer(props: PreviewerProps) {
           )}
         </Middle>
       )}
+        </div>
+      </div>
       {writing ? (
         <WriteFoot
           lines={edited ? changedLines(base, words) : 0}
@@ -289,7 +302,7 @@ export function Previewer(props: PreviewerProps) {
               setLeaving(undefined)
               setDraft(undefined)
               if (leaving === "close") onClose()
-              else props.onIndex(leaving)
+              else goTo(leaving, index)
             }}
             onNo={() => setLeaving(undefined)}
           />
@@ -425,7 +438,7 @@ export function PanelFrame({
               onKeyDown={keys}
               className={cn(
                 surface,
-                "transition-transform duration-[var(--leave)] ease-[var(--ease-glide)] data-swiping:transition-none",
+                "transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] data-swiping:transition-none",
                 "[transform:translateY(var(--drawer-swipe-movement-y))]",
               )}
             >
@@ -837,6 +850,11 @@ function NoteBody({
   split: boolean
 }) {
   const phone = useDevice() === "phone"
+  const body = useRef<HTMLDivElement>(null)
+  const pickTab = (next: NoteTab) => {
+    if (!onTab || next === tab) return
+    swapTabsAcross(NOTE_TABS, tab, next, () => onTab(next), body.current)
+  }
   const read =
     words.length > NOTE_DRAWN_MAX ? (
       <pre className="font-sans text-base whitespace-pre-wrap">{words}</pre>
@@ -851,28 +869,30 @@ function NoteBody({
         <Tabs
           label={file.name}
           value={tab}
-          onChange={onTab}
+          onChange={pickTab}
           tabs={[
             { id: "read", label: "Read" },
             { id: "write", label: "Write" },
           ]}
         />
       )}
-      {tab === "read" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
-      ) : (
-        <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
-          <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
-          {split && (
-            <div
-              aria-label="Preview"
-              className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
-            >
-              {read}
-            </div>
-          )}
-        </div>
-      )}
+      <div ref={body} className="flex min-h-0 flex-1 flex-col gap-3">
+        {tab === "read" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
+        ) : (
+          <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
+            <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
+            {split && (
+              <div
+                aria-label="Preview"
+                className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
+              >
+                {read}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

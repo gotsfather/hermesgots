@@ -11,6 +11,7 @@ import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { UseRow } from "@/components/use-row"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -93,7 +94,7 @@ export function SkillsPage({
   }
 
   if (read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s skills…</p>
+    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s skills…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => list.again()} />}>{read.said}</Banner>
   if (!read.value.length)
@@ -102,7 +103,7 @@ export function SkillsPage({
   const switches = has(SKILL_FEATURES.write)
   const opens = has(SKILL_FEATURES.view)
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {read.value.length >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label={`Search ${name}’s skills`} />
       )}
@@ -160,7 +161,7 @@ export function SkillsPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 
@@ -196,9 +197,13 @@ function SkillSheet({
     <>
       <BottomSheet label={skill} onClose={onClose} className="max-h-[90dvh]">
         <SheetHead title={skill} sub="SKILL.md" onClose={onClose} />
-        <pre className="min-h-40 flex-1 overflow-auto rounded-2xl bg-muted p-3 font-mono text-sm whitespace-pre-wrap">
-          {failed ?? view?.content ?? "Reading…"}
-        </pre>
+        {!failed && view?.content === undefined ? (
+          <Skeleton shape="rows" count={4} label={`Reading ${skill}`} className="min-h-40 flex-1" />
+        ) : (
+          <pre className="m-loaded min-h-40 flex-1 overflow-auto rounded-2xl bg-muted p-3 font-mono text-sm whitespace-pre-wrap">
+            {failed ?? view?.content}
+          </pre>
+        )}
         {onRemove && (
           <div className="flex pt-1">
             <button

@@ -30,6 +30,7 @@ import { samePick } from "@/lib/model-pick"
 import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
 import { benchScore, rankedOn } from "@/lib/rankings"
 import { cn } from "@/lib/utils"
+import { Skeleton } from "@/components/skeleton"
 
 /** The pill: the model this chat runs on, and its BenchLM score where BenchLM ranks it. */
 export function ModelPill({
@@ -217,11 +218,11 @@ export function ModelChooser({
       <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
         <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
           {menu === undefined ? (
-            <Note>Reading {botName}’s models…</Note>
+            <Skeleton shape="rows" count={5} label={`Reading ${botName}’s models…`} />
           ) : menu === null ? (
             <Note>Couldn’t read {botName}’s models.</Note>
           ) : (
-            <>
+            <div className="m-loaded flex flex-col gap-1">
               {!flat && (
                 <>
                   {none !== null && (
@@ -287,7 +288,7 @@ export function ModelChooser({
                   Scores: BenchLM overall, {date}
                 </p>
               )}
-            </>
+            </div>
           )}
         </div>
         {sortOpen && (

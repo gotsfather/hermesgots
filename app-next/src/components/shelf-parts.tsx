@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -40,6 +41,7 @@ import {
   type ShelfKind,
 } from "./shelf-data"
 import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
+import { Skeleton } from "./skeleton"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -78,8 +80,8 @@ export function ShelfCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
-      className="flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      onClick={morphOnClick(onOpen)}
+      className="m-morph flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex items-center gap-2">
         <KindChip kind={item.kind} />
@@ -181,8 +183,8 @@ export function PickCard({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={onStart}
-                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground"
+                onClick={morphOnClick(onStart)}
+                className="m-morph inline-flex h-11 items-center gap-1.5 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground"
               >
                 {item.kind === "watch"
                   ? "Watch now"
@@ -213,8 +215,8 @@ export function JustSaved({ items, onOpen }: { items: ShelfItem[]; onOpen: (id: 
           <li key={x.id}>
             <button
               type="button"
-              onClick={() => onOpen(x.id)}
-              className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-muted"
+              onClick={morphOnClick(() => onOpen(x.id))}
+              className="m-morph flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-muted"
             >
               <KindChip kind={x.kind} />
               <span className="min-w-0 flex-1">
@@ -280,7 +282,9 @@ export function EmptyWays({ botName }: { botName: string }) {
 export function ShelfPageHead({ onBack, children }: { onBack: () => void; children?: ReactNode }) {
   const phone = useDevice() === "phone"
   return (
-    <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+    <header
+      className={cn("m-morph flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
+    >
       <BackButton to="Shelf" onClick={onBack} />
       <span className="flex-1" />
       {children}
@@ -623,11 +627,9 @@ export function AnswerPage({
         )}
       </div>
       {waiting ? (
-        <p className="flex items-center gap-2 text-muted-foreground">
-          <WorkSpinner /> Searching your shelf…
-        </p>
+        <Skeleton shape="rows" count={3} label="Searching your shelf…" />
       ) : (
-        <>
+        <div className="m-loaded flex flex-col gap-5">
           <p className="text-lg text-pretty">{answer.text}</p>
           {answer.used.length > 0 && (
             <section aria-label="Sources" className="flex flex-col gap-2">
@@ -656,7 +658,7 @@ export function AnswerPage({
               </ol>
             </section>
           )}
-        </>
+        </div>
       )}
     </article>
   )
@@ -690,6 +692,7 @@ export function ShelfHome({
   empty,
   botName,
   inHub,
+  loading,
 }: {
   title: string
   lead: ReactNode
@@ -701,39 +704,50 @@ export function ShelfHome({
   botName: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
+  /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
+  loading?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >
       {phone && !inHub && <PhoneTop search="Search your shelf" />}
-      <HomeTitle title={title}>{!empty && lead}</HomeTitle>
-      {empty ? (
-        <EmptyWays botName={botName} />
+      {loading ? (
+        <>
+          <HomeTitle title={title} />
+          <Skeleton shape="cards" count={6} label="Reading your shelf…" />
+        </>
       ) : (
         <>
-          <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
-          {just}
-          <section aria-label="Everything saved" className="flex flex-col gap-3">
-            {filters}
-            {cards.length ? (
-              <div
-                className={cn(
-                  "grid gap-3",
-                  device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+          <HomeTitle title={title}>{!empty && lead}</HomeTitle>
+          {empty ? (
+            <EmptyWays botName={botName} />
+          ) : (
+            <>
+              <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
+              {just}
+              <section aria-label="Everything saved" className="flex flex-col gap-3">
+                {filters}
+                {cards.length ? (
+                  <div
+                    className={cn(
+                      "grid gap-3",
+                      device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+                    )}
+                  >
+                    {cards}
+                  </div>
+                ) : (
+                  <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
                 )}
-              >
-                {cards}
-              </div>
-            ) : (
-              <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
-            )}
-          </section>
+              </section>
+            </>
+          )}
         </>
       )}
     </div>

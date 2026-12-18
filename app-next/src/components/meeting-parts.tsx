@@ -6,6 +6,7 @@
 import { CheckIcon, LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
 import {
@@ -63,7 +64,11 @@ export function WorkCard({
         failed ? "bg-destructive/5 ring-[1.5px] ring-destructive/35" : "bg-card ring-1 ring-border",
       )}
     >
-      <button type="button" onClick={onOpen} className="flex flex-col gap-0.5 text-left">
+      <button
+        type="button"
+        onClick={morphOnClick(onOpen)}
+        className="m-morph flex flex-col gap-0.5 text-left"
+      >
         <span className="font-semibold">{title}</span>
         <span className="text-sm text-muted-foreground">{sub}</span>
       </button>
@@ -155,8 +160,8 @@ export function TodoRow({
           </span>
           <button
             type="button"
-            onClick={onOpen}
-            className="group/chip -my-2 inline-flex h-11 max-w-full items-center"
+            onClick={morphOnClick(onOpen)}
+            className="m-morph group/chip -my-2 inline-flex h-11 max-w-full items-center"
           >
             <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] group-hover/chip:bg-accent">
               <span className="truncate">{from}</span>
@@ -242,9 +247,9 @@ export function MeetingCard({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={morphOnClick(onOpen)}
       className={cn(
-        "flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
+        "m-morph flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
         fresh && "motion-safe:animate-in motion-safe:fade-in",
       )}
     >

@@ -10,6 +10,7 @@ import { useState } from "react"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import type { Profile } from "@/lib/db"
 import { words } from "@/lib/profile-words"
@@ -48,7 +49,7 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
   const [removing, setRemoving] = useState(false)
 
   if (state === undefined)
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s ntfy…</p>
+    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s ntfy…`} />
   if (state === null)
     return <p className="py-12 text-center text-muted-foreground">{name}’s host didn’t answer.</p>
   const row = (field: NtfyField) => (
@@ -61,7 +62,7 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
     />
   )
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       <SettingsSection title="Gots">{row("topic")}</SettingsSection>
       <SettingsSection title="Hermes">
         {row("server")}
@@ -109,7 +110,7 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

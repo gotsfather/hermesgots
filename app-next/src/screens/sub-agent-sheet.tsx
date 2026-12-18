@@ -12,6 +12,7 @@ import { chatRows } from "@/chat-next/rows"
 import type { Bot } from "@/components/bots"
 import { BotText, MyBubble, WorkRow } from "@/components/chat-parts"
 import { PageSheet } from "@/components/page-frame"
+import { Skeleton } from "@/components/skeleton"
 
 /** The most pages read: a sub-agent's work is short, and a sheet isn't the place for a long one. */
 const MAX_PAGES = 6
@@ -25,6 +26,7 @@ export function SubAgentSheet({
   title,
   sub,
   working,
+  start,
   onClose,
 }: {
   bot: Bot
@@ -35,11 +37,14 @@ export function SubAgentSheet({
   /** Where it stands: at work, finished or stopped. */
   sub: string
   working: boolean
+  /** Storybook's loading frame: the transcript stays pending. */
+  start?: "reading"
   onClose: () => void
 }) {
   const [read, setRead] = useState<{ rows: Row[]; more: boolean } | "failed">()
   const { server, key } = connection
   useEffect(() => {
+    if (start === "reading") return
     const controller = new AbortController()
     const host = { server, key }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,7 +69,7 @@ export function SubAgentSheet({
       controller.abort()
       clearTimeout(timer)
     }
-  }, [server, key, session, working])
+  }, [server, key, session, working, start])
 
   const rows = useMemo(
     () =>
@@ -77,13 +82,13 @@ export function SubAgentSheet({
   return (
     <PageSheet title={title} sub={sub} onClose={onClose}>
       {read === undefined ? (
-        <p className="text-sm text-muted-foreground">Reading what it did…</p>
+        <Skeleton shape="rows" count={4} label="Reading what it did…" />
       ) : read === "failed" ? (
         <p className="text-sm text-muted-foreground">Couldn’t reach {bot.host} to read it.</p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing written yet.</p>
       ) : (
-        <div role="log" className="flex flex-col gap-4 pb-2">
+        <div role="log" className="m-loaded flex flex-col gap-4 pb-2">
           {read.more && (
             <p className="text-xs text-muted-foreground">Its earliest steps aren’t shown.</p>
           )}

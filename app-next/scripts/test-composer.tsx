@@ -288,6 +288,9 @@ test("the move to the line above animates the box and controls, unless motion is
   const back = withLayout(360)
   const anim = withAnimations()
   const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  const root = document.documentElement
+  root.style.setProperty("--dur-medium2", "300ms")
+  root.style.setProperty("--ease-emphasized-decelerate", "cubic-bezier(0.05, 0.7, 0.1, 1)")
   try {
     await mount(<Box />, async () => {
       const field = find("form textarea") as HTMLTextAreaElement
@@ -307,8 +310,14 @@ test("the move to the line above animates the box and controls, unless motion is
         (one) => one.el.getAttribute("aria-label") === "Add a photo, file or skill. Mode: Auto",
       )
       assert.equal(plus?.frames[0].transform, "translate(0px, -48px)", "the controls step down")
-      for (const one of anim.calls)
-        assert.equal(one.timing.easing, "cubic-bezier(0.22, 1, 0.36, 1)")
+      for (const one of anim.calls) {
+        assert.equal(one.timing.duration, 300, "the wrap uses the M3 medium2 duration")
+        assert.equal(
+          one.timing.easing,
+          "cubic-bezier(0.05, 0.7, 0.1, 1)",
+          "and the M3 emphasized decelerate ease",
+        )
+      }
       ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
       anim.calls.length = 0
       await type("short")
@@ -320,6 +329,8 @@ test("the move to the line above animates the box and controls, unless motion is
     if (wasReduced === undefined)
       delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
     else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+    root.style.removeProperty("--dur-medium2")
+    root.style.removeProperty("--ease-emphasized-decelerate")
     anim.restore()
     back()
   }
@@ -394,7 +405,10 @@ test("matched tokens are accented in the field while normal words stay plain", a
     </HubScope>,
     async () => {
       const field = find("form textarea") as HTMLTextAreaElement
-      assert.ok(field.classList.contains("text-transparent"), "the typed words sit under the mirror")
+      assert.ok(
+        field.classList.contains("text-transparent"),
+        "the typed words sit under the mirror",
+      )
       assert.ok(field.classList.contains("caret-foreground"), "the caret stays visible")
       const mirror = find('[data-slot="composer-marks"]')
       assert.equal(mirror?.getAttribute("aria-hidden"), "true", "the mirror is not read twice")
@@ -468,7 +482,11 @@ test("a switched bot's skills replace the ones read for the first bot", async ()
   function Probe() {
     const [botId, setBotId] = useState("p1")
     const [text, setText] = useState("/")
-    const { skillNames } = usePicks(botId, { server: "https://h.invalid", key: "k" }, pickToken(text))
+    const { skillNames } = usePicks(
+      botId,
+      { server: "https://h.invalid", key: "k" },
+      pickToken(text),
+    )
     const marks = pickMarks(text, skillNames, [])
     return (
       <div>

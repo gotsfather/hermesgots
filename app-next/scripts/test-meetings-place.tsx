@@ -350,6 +350,43 @@ test("a meeting's page leads with its summary, and asks about it", async () => {
   })
 })
 
+test("a meeting whose notes couldn't be read says so instead of staying on the skeleton", async () => {
+  await withHost(
+    "readfail",
+    ["meetings"],
+    async () => {
+      await on("/bot/p1/meetings/m1", async () => {
+        await settled()
+        assert.match(main(), /Couldn’t read this meeting from/)
+        assert.ok(button("Try again"), "it offers a retry")
+        assert.equal(main().includes("Reading the notes…"), false, "the skeleton is gone")
+        assert.equal(find('[data-skeleton="rows"]'), null, "no loading blocks remain")
+      })
+    },
+    (path) => (path === "/meetings/m1" ? new Response("{}", { status: 500 }) : undefined),
+  )
+})
+
+test("a meeting whose host returned no notes says so instead of staying on the skeleton", async () => {
+  await withHost(
+    "nonotes",
+    ["meetings"],
+    async () => {
+      await on("/bot/p1/meetings/m1", async () => {
+        await settled()
+        assert.match(main(), /No notes were written for this meeting\./)
+        assert.equal(main().includes("Reading the notes…"), false, "the skeleton is gone")
+        assert.equal(find('[data-skeleton="rows"]'), null, "no loading blocks remain")
+        assert.equal(find('section[aria-label="Summary"]'), null, "there is no summary card")
+      })
+    },
+    (path) =>
+      path === "/meetings/m1"
+        ? new Response(JSON.stringify({ meeting: { ...DETAIL, notes: null } }))
+        : undefined,
+  )
+})
+
 const refused = () =>
   new Response(JSON.stringify({ error: "Host refused: no done mark" }), { status: 500 })
 

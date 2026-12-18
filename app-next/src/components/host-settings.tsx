@@ -21,6 +21,7 @@ import { Presence } from "@/components/presence"
 import { SearchField } from "@/components/search-field"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { BottomSheet } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   draftOf,
@@ -154,9 +155,11 @@ export function HostSettingsView({
   const [open, setOpen] = useState<string | undefined>(opened)
   if (read.state === "reading")
     return (
-      <p className="py-12 text-center text-muted-foreground">
-        Reading {name}’s {title.toLowerCase()} settings…
-      </p>
+      <Skeleton
+        shape="rows"
+        count={4}
+        label={`Reading ${name}’s ${title.toLowerCase()} settings…`}
+      />
     )
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => onRetry()} />}>{read.said}</Banner>
@@ -170,7 +173,7 @@ export function HostSettingsView({
   const { block } = read
   const held = open ? block.fields.find((f) => f.key === open) : undefined
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {lead}
       {generalGroups(block.fields).map((group) => (
         <SettingsSection key={group.section || "page"} title={group.title}>
@@ -209,7 +212,7 @@ export function HostSettingsView({
           />
         ) : undefined}
       </Presence>
-    </>
+    </div>
   )
 }
 

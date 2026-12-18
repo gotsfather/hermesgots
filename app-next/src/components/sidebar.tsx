@@ -13,7 +13,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
@@ -168,6 +168,131 @@ export function PlaceList({
 }
 
 /**
+ * Today and All as a real two-list slide, but only while it runs: the incoming list is mounted
+ * offscreen for the 300ms slide, then the outgoing one is dropped and the sidebar rests with one
+ * list. The wrapper follows the visible list's height so a shorter list never leaves the other's
+ * empty space under it. The moving-in pane is inert until it is the one landing.
+ */
+const THREAD_SLIDE_MS = 300
+
+export function ThreadSlide({
+  view,
+  today,
+  all,
+}: {
+  view: "today" | "all"
+  today: ReactNode
+  all: ReactNode
+}) {
+  const todayRef = useRef<HTMLDivElement>(null)
+  const allRef = useRef<HTMLDivElement>(null)
+  const [heights, setHeights] = useState({ today: 0, all: 0 })
+  const [shown, setShown] = useState<"today" | "all">(view)
+  const [pair, setPair] = useState<{ from: "today" | "all"; to: "today" | "all" } | null>(null)
+  const [sliding, setSliding] = useState(false)
+  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
+  // unmounted at the transform's landing position, so the reset is a snap under the new list.
+  const land = () => {
+    if (!pair) return
+    setShown(pair.to)
+    setPair(null)
+    setSliding(false)
+  }
+
+  const measure = () => {
+    setHeights((prev) => {
+      const next = { ...prev }
+      if (todayRef.current) next.today = todayRef.current.offsetHeight
+      if (allRef.current) next.all = allRef.current.offsetHeight
+      return prev.today === next.today && prev.all === next.all ? prev : next
+    })
+  }
+  // Rows can arrive after the first paint (and "Show more" changes them later), so measure when the
+  // pane pair or view changes, and let the observer catch later content height changes. Measuring on
+  // every render would force layout again halfway through the slide, when the sliding state flips.
+  useLayoutEffect(measure, [pair, shown])
+  useLayoutEffect(() => {
+    const panes = [todayRef.current, allRef.current].filter(Boolean)
+    const observer = new ResizeObserver(measure)
+    for (const pane of panes) if (pane) observer.observe(pane)
+    return () => observer.disconnect()
+  }, [pair, shown])
+
+  // Start a slide when the local view changes; a change that lands mid-slide waits for the next
+  // one rather than cutting the current transition short.
+  useEffect(() => {
+    if (!pair && view !== shown) setPair({ from: shown, to: view })
+  }, [view, shown, pair])
+  // The pair is painted at its start position first, then the transform target changes on the next
+  // frame so the track actually transitions instead of jumping.
+  useEffect(() => {
+    if (!pair) return
+    setSliding(false)
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setSliding(true))
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      if (inner) cancelAnimationFrame(inner)
+    }
+  }, [pair])
+
+  // The transform's `transitionend` lands the pair; this timer only covers a browser that never
+  // fires it (or reduced motion's disabled transition).
+  useEffect(() => {
+    if (!pair || !sliding) return
+    const timer = setTimeout(land, THREAD_SLIDE_MS + 80)
+    return () => clearTimeout(timer)
+  }, [pair, sliding])
+
+  const forward = pair ? pair.to === "all" && pair.from === "today" : true
+  const panes = pair ? (forward ? [pair.from, pair.to] : [pair.to, pair.from]) : [shown]
+  const active = pair ? (sliding ? pair.to : pair.from) : shown
+  const heightView = pair ? (sliding ? pair.to : pair.from) : shown
+  const transform = pair
+    ? forward
+      ? sliding
+        ? "translateX(-50%)"
+        : "translateX(0)"
+      : sliding
+        ? "translateX(0)"
+        : "translateX(-50%)"
+    : "translateX(0)"
+  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
+  // unmounted at the transform's landing position, so the reset is a snap under the new list.
+  return (
+    <div
+      data-thread-track
+      className="relative shrink-0 overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
+      style={{ height: heights[heightView] ? `${heights[heightView]}px` : undefined }}
+    >
+      <div
+        className="absolute top-0 left-0 flex w-[200%] items-start transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
+        style={{ transform, transition: sliding ? undefined : "none" }}
+        onTransitionEnd={(event) => {
+          if (event.target !== event.currentTarget || event.propertyName !== "transform") return
+          land()
+        }}
+      >
+        {panes.map((pane) => (
+          <div
+            key={pane}
+            ref={pane === "today" ? todayRef : allRef}
+            data-thread-pane={pane}
+            aria-hidden={pane !== active ? true : undefined}
+            inert={pane !== active ? true : undefined}
+            className="w-1/2 shrink-0"
+          >
+            {pane === "today" ? today : all}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
  * Today or All threads: the one switch both the Threads list and the sidebar draw, so its height,
  * gutter and sliding pill stay in step.
  */
@@ -178,6 +303,10 @@ export function ViewSwitch({
   view: "today" | "all"
   onView?: (v: "today" | "all") => void
 }) {
+  const pick = (next: "today" | "all") => {
+    if (next === view) return
+    onView?.(next)
+  }
   return (
     <Segmented
       label="Which threads"
@@ -186,7 +315,7 @@ export function ViewSwitch({
         { value: "all", label: "All threads" },
       ]}
       value={view}
-      onChange={onView}
+      onChange={pick}
       className="shrink-0"
     />
   )
@@ -208,8 +337,7 @@ export function ThreadGroups({
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g) => {
-        const rows =
-          g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
+        const rows = g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
         return (
           <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
             <h3
@@ -459,16 +587,32 @@ export function SidebarThreads({
   const [view, setView] = useState<"today" | "all">("today")
   // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
   const todayEmpty = todayIsEmpty(rows, later ?? [])
+  const shownView = todayEmpty ? "all" : view
   return (
     <>
-      {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
-      <ThreadSideList
-        rows={rows}
-        later={later}
-        view={todayEmpty ? "all" : view}
-        current={current}
-        onOpen={onOpen}
-        onLater={onLater}
+      {!todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
+      <ThreadSlide
+        view={shownView}
+        today={
+          <ThreadSideList
+            rows={rows}
+            later={later}
+            view="today"
+            current={current}
+            onOpen={onOpen}
+            onLater={onLater}
+          />
+        }
+        all={
+          <ThreadSideList
+            rows={rows}
+            later={later}
+            view="all"
+            current={current}
+            onOpen={onOpen}
+            onLater={onLater}
+          />
+        }
       />
     </>
   )
@@ -497,7 +641,7 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         {children}
       </div>
       <SidebarFoot workshop={workshop} you={you} collapse onCollapse={onCollapse} />
@@ -537,9 +681,9 @@ export function DockedSidebar({
   view?: "today" | "all"
 }) {
   const [view, setView] = useState(firstView)
-  // A bot that is away has only its last day to show, whichever list is picked.
+  // A bot that's away has only its last day to show, whichever list is picked.
   const away = bot.presence === "offline"
-  const groups = away ? AWAY : view === "all" ? ALL : TODAY
+  const groupsFor = (which: "today" | "all") => (away ? AWAY : which === "all" ? ALL : TODAY)
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
@@ -547,7 +691,11 @@ export function DockedSidebar({
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
       <ViewSwitch view={view} onView={setView} />
-      <ThreadGroups groups={groups} superAgent={superAgent} />
+      <ThreadSlide
+        view={view}
+        today={<ThreadGroups groups={groupsFor("today")} superAgent={superAgent} />}
+        all={<ThreadGroups groups={groupsFor("all")} superAgent={superAgent} />}
+      />
     </SidebarFrame>
   )
 }

@@ -1,13 +1,14 @@
 /**
  * A bot switch keeps its flag while it runs: an earlier switch that ends after a newer one began
- * leaves the flag in place, so the switch that lands still slides.
+ * leaves the flag in place, so the switch that lands still fades.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { morphFace, swapBot } from "@/lib/motion"
+import { changePage, morphFace, swapBot } from "@/lib/motion"
 
-test("an earlier bot switch ending late leaves the newer switch its slide", async () => {
+test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
   doc.startViewTransition = (update: () => void) => {
@@ -19,6 +20,7 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
     swapBot(() => undefined)
     swapBot(() => undefined)
     assert.equal(root.dataset.swap, "bot")
+    assert.equal(root.style.getPropertyValue("--swap-dir"), "", "no lateral direction")
     ends[0]()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(root.dataset.swap, "bot", "the first switch ending leaves the second its flag")
@@ -28,6 +30,7 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
   } finally {
     delete doc.startViewTransition
     delete root.dataset.swap
+    root.style.removeProperty("--swap-dir")
   }
 })
 
@@ -83,4 +86,190 @@ test("a face morph that does not run leaves the running morph its flag", async (
     delete doc.startViewTransition
     delete root.dataset.morph
   }
+})
+
+test("reduced motion fades a page briefly", () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const root = document.documentElement
+  const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  let started = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    started += 1
+    void update()
+    return { finished: Promise.resolve() }
+  }
+  ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+  try {
+    changePage(() => undefined, "back", -1)
+    assert.equal(started, 1, "reduced motion still starts a view transition for the CSS fade")
+    assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "the page keeps its direction")
+  } finally {
+    delete doc.startViewTransition
+    root.style.removeProperty("--page-dir")
+    if (wasReduced === undefined)
+      delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+  }
+})
+
+test("the motion tokens are the M3 easing and duration values", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const tokens: Record<string, string> = {
+    "dur-short2": "100ms",
+    "dur-short3": "150ms",
+    "dur-short4": "200ms",
+    "dur-medium1": "250ms",
+    "dur-medium2": "300ms",
+    "dur-medium4": "400ms",
+    "dur-long2": "500ms",
+    "ease-standard": "cubic-bezier(0.2, 0, 0, 1)",
+    "ease-standard-decelerate": "cubic-bezier(0, 0, 0, 1)",
+    "ease-standard-accelerate": "cubic-bezier(0.3, 0, 1, 1)",
+    "ease-emphasized-decelerate": "cubic-bezier(0.05, 0.7, 0.1, 1)",
+    "ease-emphasized-accelerate": "cubic-bezier(0.3, 0, 0.8, 0.15)",
+  }
+  for (const [name, value] of Object.entries(tokens)) {
+    const found = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim()
+    assert.equal(found, value, `--${name} is the M3 value`)
+  }
+  assert.ok(!css.includes("--ease-glide"), "the old glide curve is gone")
+})
+
+test("Roster expands from the face and keeps its 200ms stagger", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const block = (selector: string) => {
+    const start = css.indexOf(selector)
+    assert.notEqual(start, -1, `${selector} is missing`)
+    let depth = 0
+    for (let i = css.indexOf("{", start); i < css.length; i++) {
+      if (css[i] === "{") depth++
+      else if (css[i] === "}" && --depth === 0) return css.slice(start, i + 1)
+    }
+    assert.fail(`${selector} has no closing brace`)
+  }
+  const grow = block("@keyframes m-grow")
+  const shrink = block("@keyframes m-shrink")
+  assert.ok(!/\bscale\w*\b/.test(grow), "Roster grows without scaling")
+  assert.ok(!/\bscale\w*\b/.test(shrink), "Roster shrinks without scaling")
+  assert.ok(grow.includes("clip-path"), "Roster expands along y from the face")
+  assert.ok(shrink.includes("clip-path"), "Roster collapses along y back to the face")
+  const roster = block(".m-roster {")
+  assert.ok(roster.includes("transform-origin: top center"), "Roster expands from the face")
+  assert.match(
+    roster,
+    /animation:\s*m-grow\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
+    "Roster keeps its 200ms enter duration and decelerate ease",
+  )
+  const row = block(".m-roster-row {")
+  assert.match(
+    row,
+    /animation:\s*m-row-in\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)/,
+    "Roster rows keep the enter duration and decelerate ease",
+  )
+  assert.match(
+    row,
+    /animation-delay:\s*calc\(var\(--i,\s*0\)\s*\*\s*24ms\)/,
+    "Roster rows stay 24ms apart",
+  )
+  const closing = block("[data-closing] .m-roster,\n[data-closing].m-roster {")
+  assert.match(
+    closing,
+    /animation:\s*m-shrink\s+var\(--dur-short4\)\s+var\(--ease-emphasized-accelerate\)/,
+    "Roster leaves on the M3 exit duration and accelerate ease",
+  )
+})
+
+test("a tab swap slides the old body out and the new one in sideways while fading", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
+  assert.notEqual(start, -1, "the tabs swap suppresses hub-page")
+  const rule = css.slice(start, css.indexOf("}", start) + 1)
+  for (const part of ["group", "old", "new"])
+    assert.ok(
+      rule.includes(`:root[data-swap="tabs"]::view-transition-${part}(hub-page)`),
+      `the ${part} hub-page snapshot is still during a tab swap`,
+    )
+  assert.match(rule, /animation:\s*none;/, "the page has no animation during a tab swap")
+  for (const name of ["hub-tab", "root"]) {
+    const group = css.indexOf(`:root[data-swap="tabs"]::view-transition-group(${name})`)
+    assert.notEqual(group, -1, `the tab swap stills the ${name} group`)
+    assert.match(
+      css.slice(group, css.indexOf("}", group) + 1),
+      /animation:\s*none/,
+      `the ${name} group never stretches between tab heights`,
+    )
+  }
+  const oldRule = css.indexOf(':root[data-swap="tabs"]::view-transition-old(hub-tab) {')
+  assert.match(
+    css.slice(oldRule, css.indexOf("}", oldRule) + 1),
+    /m-tab-slide-out var\(--dur-short4\) linear both,\s*m-tab-fade-out var\(--dur-short3\) var\(--ease-standard\) both/,
+    "the old tab body slides out linearly while fading out",
+  )
+  const newRule = css.indexOf(':root[data-swap="tabs"]::view-transition-new(hub-tab) {')
+  assert.match(
+    css.slice(newRule, css.indexOf("}", newRule) + 1),
+    /m-tab-slide-in var\(--dur-short4\) linear var\(--dur-short2\) both,\s*m-tab-fade-in var\(--dur-short3\) var\(--ease-standard\) var\(--dur-short2\) both/,
+    "the new tab body slides in from the other side after a short delay",
+  )
+  for (const key of ["m-tab-slide-out", "m-tab-slide-in", "m-tab-fade-out", "m-tab-fade-in"]) {
+    assert.notEqual(css.indexOf(`@keyframes ${key}`), -1, `${key} keyframes exist`)
+  }
+  assert.ok(
+    css.includes("translateX(calc(var(--swap-dir, 1) * -64px))") &&
+      css.includes("translateX(calc(var(--swap-dir, 1) * 64px))"),
+    "both tab snapshots travel 64px in the tabs' direction",
+  )
+  assert.match(
+    css,
+    /:root\[data-swap="tabs"\]::view-transition-group\(hub-tab\)\s*\{\s*clip-path:\s*inset\(-100vh 0 -100vh 0\);\s*\}/,
+    "the sliding tab bodies stay clipped horizontally to the tab's own box",
+  )
+})
+
+test("a bot swap fades its sidebar list and page through, out then in", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const rule = (selector: string, name: string) => {
+    const at = css.indexOf(selector)
+    assert.notEqual(at, -1, `the bot swap names ${name}`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  for (const name of ["hub-page", "hub-side"]) {
+    assert.match(
+      rule(`:root[data-swap="bot"]::view-transition-old(${name})`, name),
+      /animation:\s*m-page-top-out var\(--dur-short3\) var\(--ease-emphasized-accelerate\)/,
+      `the old ${name} fades out first`,
+    )
+    assert.match(
+      rule(`:root[data-swap="bot"]::view-transition-new(${name})`, name),
+      /animation:\s*m-page-top-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
+      `the new ${name} fades in after it`,
+    )
+    assert.match(
+      rule(`:root[data-swap="bot"]::view-transition-group(${name})`, name),
+      /animation:\s*none/,
+      `the ${name} group never moves or stretches`,
+    )
+  }
+})
+
+test("reduced motion fades a closing scrim or Roster on the same element", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const blocks: string[] = []
+  let at = 0
+  while ((at = css.indexOf("@media (prefers-reduced-motion: reduce) {", at)) !== -1) {
+    let depth = 0
+    for (let i = css.indexOf("{", at); i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1
+      else if (css[i] === "}" && --depth === 0) {
+        blocks.push(css.slice(at, i + 1))
+        at = i + 1
+        break
+      }
+    }
+  }
+  const closing = blocks.find((block) => block.includes("[data-closing] .m-scrim"))
+  assert.ok(closing, "there is a reduced-motion closing block")
+  if (!closing) return
+  assert.ok(closing.includes("[data-closing].m-scrim"), "a closing scrim fades out on itself")
+  assert.ok(closing.includes("[data-closing].m-roster"), "a closing Roster fades out on itself")
 })

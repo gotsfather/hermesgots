@@ -109,6 +109,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A bot’s own to-do list in a chat is already in its transcript, from its todo_list tool.
 - A tasks place across every project and chat stays for later, as you said.
 
+### Motion
+
+- Opening a card is a container transform: the card grows into the project’s header on `--dur-long2`
+  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
+  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
+  in.
+- Back from a project uses the backward slide.
+
 ### What this needs, honestly
 
 - Works today: projects, cloning, Library, Usage, pull request states, the … menu, action items, auto-closing when its pull request merges.

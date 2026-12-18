@@ -57,7 +57,8 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { morphFace, slidePage, swapBot } from "@/lib/motion"
+import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
@@ -75,6 +76,7 @@ import { useCodeSession } from "./code-session"
 import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
+import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /**
@@ -226,6 +228,8 @@ function BotHubFor({
   useBubbleTakeaways()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
+  /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
+  const [rosterEpoch, setRosterEpoch] = useState(0)
   /** Where Roster opens: under the face that opened it, or beside the sidebar that did. */
   const [rosterAnchor, setRosterAnchor] = useState<"face" | "side">("face")
   const [query, setQuery] = useState("")
@@ -234,12 +238,16 @@ function BotHubFor({
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
   /**
-   * Changes the page, sliding it unless the phone's menu covers the move. The sliding page is drawn
-   * over everything while it moves, so a menu sliding in or out at the same time showed the page
-   * through it: with the menu over it, the page just changes underneath.
+   * Changes the page with its M3 pattern unless the phone's menu covers the move. A transitioning
+   * page is drawn over everything while it moves, so a menu sliding in or out at the same time
+   * showed the page through it: with the menu over it, the page just changes underneath.
    */
-  const turnPage = (change: () => void, dir: 1 | -1, still = drawer) =>
-    still ? change() : slidePage(change, dir)
+  const turnPage = (
+    change: () => void | Promise<void>,
+    pattern: PagePattern,
+    dir: 1 | -1 = 1,
+    still = drawer,
+  ) => (still ? change() : changePage(change, pattern, dir))
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
@@ -296,7 +304,11 @@ function BotHubFor({
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
     // From Chat a thread is pushed over it, as any page is; from the list, it is a step in.
-    turnPage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
+    turnPage(
+      () => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }),
+      "forward",
+      1,
+    )
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
@@ -333,7 +345,7 @@ function BotHubFor({
   const leaveThread = () => {
     if (!fromBoard) return go("threads")
     setFromBoard(null)
-    slidePage(goBack, -1)
+    changePage(goBack, "back", -1)
   }
   const codeSession = useCodeSession(bot, chat, {
     chatId: opens ?? undefined,
@@ -342,19 +354,20 @@ function BotHubFor({
   })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
   const boardPushed = useRef(false)
+  const boardOpener = (path: string) => (id?: string) => {
+    if (id) {
+      boardPushed.current = true
+      changePage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "morph", 1)
+    } else if (boardPushed.current) {
+      boardPushed.current = false
+      changePage(goBack, "back", -1)
+    } else changePage(() => void navigate(path, { replace: true }), "back", -1)
+  }
   const projectsPath = botPath(bot.id, "projects")
   const projectsPage = useProjectsPlace(bot, bots, {
     onScreen: page === "projects",
     open: page === "projects" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(projectsPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(projectsPath),
     onThread: (id) => {
       setFromBoard("Projects")
       openThread(id)
@@ -381,15 +394,7 @@ function BotHubFor({
     onScreen: page === "routines",
     open: page === "routines" ? thread : undefined,
     openRun: page === "routines" ? runId : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(routinesPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(routinesPath),
     onThread: (id) => {
       setFromBoard("Routines")
       openThread(id)
@@ -405,15 +410,7 @@ function BotHubFor({
   const meetingsPage = useMeetingsPlace(bot, {
     onScreen: page === "meetings",
     open: page === "meetings" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${meetingsPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(meetingsPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(meetingsPath),
     onStart: (projectId, words) => {
       setFromBoard("Meetings")
       openThread("new", { quote: words, projectId })
@@ -423,15 +420,7 @@ function BotHubFor({
   const researchPage = useResearchPlace(bot, {
     onScreen: page === "research",
     open: page === "research" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${researchPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(researchPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(researchPath),
     onProfile: () => go("profile"),
     fill: researchFill,
   })
@@ -439,15 +428,7 @@ function BotHubFor({
   const canvasPage = useCanvasPlace(bot, {
     onScreen: page === "canvas",
     open: page === "canvas" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${canvasPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(canvasPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(canvasPath),
     onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
     bots,
   })
@@ -455,15 +436,7 @@ function BotHubFor({
   const shelfPage = useShelfPlace(bot, {
     onScreen: page === "shelf",
     open: page === "shelf" ? thread : undefined,
-    onOpen: (id) => {
-      if (id) {
-        boardPushed.current = true
-        slidePage(() => void navigate(`${shelfPath}/${encodeURIComponent(id)}`), 1)
-      } else if (boardPushed.current) {
-        boardPushed.current = false
-        slidePage(goBack, -1)
-      } else slidePage(() => void navigate(shelfPath, { replace: true }), -1)
-    },
+    onOpen: boardOpener(shelfPath),
     onChat: (words) => {
       setFromBoard("Shelf")
       openThread("new", { quote: words })
@@ -497,9 +470,14 @@ function BotHubFor({
     onSettings: (next) => {
       const current = page === "profile" ? subpageAt(thread) : undefined
       if (next) {
-        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
-          state: { profileStep: true },
-        })
+        changePage(
+          () =>
+            void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
+              state: { profileStep: true },
+            }),
+          "forward",
+          1,
+        )
         return
       }
       const parent = current ? subpageBack(current) : undefined
@@ -507,14 +485,14 @@ function BotHubFor({
         ? `${botPath(bot.id, "profile")}/${subpageSegment(parent)}`
         : botPath(bot.id, "profile")
       const stepped = Boolean((location.state as { profileStep?: boolean } | null)?.profileStep)
-      if (stepped) void navigate(-1)
-      else void navigate(to, { replace: true })
+      if (stepped) changePage(() => void navigate(-1), "back", -1)
+      else changePage(() => void navigate(to, { replace: true }), "back", -1)
     },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
     onRoutine: (id) => {
       boardPushed.current = true
-      slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
+      changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
     },
     onLeave: (next) =>
       new Promise<void>((resolve) => {
@@ -535,6 +513,7 @@ function BotHubFor({
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
+      setRosterEpoch((n) => n + 1)
       // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
       const to = botPath(next.id)
       if (overChat.current.length) {
@@ -543,44 +522,44 @@ function BotHubFor({
         void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
       } else swapBot(() => void navigate(to, { replace: true }))
     },
-    [bot.id, navigate],
+    [bot.id, bots, navigate],
   )
 
-  /**
-   * Opens a page of this bot's hub, sliding it in from the side it sits on, except the profile,
-   * which the bot's face morphs into.
-   */
-  /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
+  /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
     closeRoster()
+    if (rosterOpen) setRosterEpoch((n) => n + 1)
     const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
     if (next === page) {
       // Another tab of the page on screen is a place on the same page, as its own tabs are.
-      if (tab && tab !== thread && next === "profile") void navigate(to, { replace: true })
+      if (tab && tab !== thread && next === "profile") {
+        const dir = PROFILE_TAB_ORDER.indexOf(tab) > PROFILE_TAB_ORDER.indexOf(profileTab) ? 1 : -1
+        swapTabs(() => void navigate(to, { replace: true }), dir, profilePage.tabBody.current)
+      }
       // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)
         turnPage(
           () => void navigate(botPath(bot.id, next), { replace: overChat.current.length > 0 }),
+          "back",
           -1,
           still,
         )
       return
     }
-    const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
     if (next === "chat" && overChat.current.length) {
       const steps = overChat.current.length
       overChat.current = []
       if (page === "profile" && !still) morphFace(() => goBack(steps))
-      else turnPage(() => goBack(steps), dir, still)
+      else turnPage(() => goBack(steps), "top", 1, still)
       return
     }
     const push = page === "chat"
     const change = () => void navigate(to, { replace: !push })
     // The bot's face grows into its profile and back: Material's container transform.
     if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
-    else turnPage(change, dir, still)
+    else turnPage(change, "top", 1, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -640,7 +619,7 @@ function BotHubFor({
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
-    const next = n ? bots[Number(n) - 1] : undefined
+    const next = n ? rosterOrder(bots, bot.id, recent)[Number(n) - 1] : undefined
     if (!next) return
     e.preventDefault()
     open(next)
@@ -708,6 +687,7 @@ function BotHubFor({
     turnPage(
       () =>
         void navigate(`${botPath(bot.id, "settings")}/${id}`, { state: { settingsStep: true } }),
+      "settings",
       1,
     )
   }
@@ -715,11 +695,11 @@ function BotHubFor({
   const leaveSettings = () => {
     if (section) {
       const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
-      if (stepped) slidePage(() => void navigate(-1), -1)
-      else slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
+      if (stepped) changePage(() => void navigate(-1), "settings", -1)
+      else changePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), "settings", -1)
       return
     }
-    go("chat")
+    changePage(() => go("chat", undefined, true), "top", -1)
   }
   const you = (
     <You
@@ -899,7 +879,7 @@ function BotHubFor({
       onFaceHold={faceHold}
       onMenu={() => setDrawer(true)}
       roster={
-        <Presence>
+        <Presence key={rosterEpoch}>
           {rosterOpen && (
             <Roster
               bots={bots}
@@ -1069,7 +1049,7 @@ function Drawer({
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         <BotCard bot={bot} others={others} onClick={onBot} />
         <SearchAnywhere bot={bot} phone onClick={onSearch} />
         {places}

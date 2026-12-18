@@ -4,9 +4,11 @@
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
 import { PencilIcon, type LucideIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { Switch } from "@/components/ui/switch"
+import { swapTabsAcross } from "@/lib/motion"
+import { PROFILE_TABS, type ProfileTab } from "@/lib/profile-tabs"
 import { cn } from "@/lib/utils"
 import { faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -105,24 +107,32 @@ export function ProfileTop({
   )
 }
 
-export type ProfileTab = "profile" | "upcoming" | "browser"
+export type { ProfileTab }
+const TAB_LABELS: Record<ProfileTab, string> = {
+  profile: "Profile",
+  upcoming: "Upcoming",
+  browser: "Browser",
+}
 
 /** One pill with three labelled choices and a sliding thumb, in place of today's five icons. */
 export function ProfileTabs({
   tab,
   upcoming,
   onTab,
+  body,
 }: {
   tab: ProfileTab
   upcoming?: number
   onTab?: (t: ProfileTab) => void
+  /** The tab body that swaps when the pill moves. */
+  body?: RefObject<HTMLElement | null>
 }) {
-  const tabs: [ProfileTab, string][] = [
-    ["profile", "Profile"],
-    ["upcoming", "Upcoming"],
-    ["browser", "Browser"],
-  ]
+  const tabs = PROFILE_TABS.map((k) => [k, TAB_LABELS[k]] as const)
   const at = tabs.findIndex(([k]) => k === tab)
+  const pick = (next: ProfileTab) => {
+    if (next === tab) return
+    swapTabsAcross(PROFILE_TABS, tab, next, () => onTab?.(next), body?.current)
+  }
   return (
     <div
       role="tablist"
@@ -140,7 +150,7 @@ export function ProfileTabs({
           type="button"
           role="tab"
           aria-selected={k === tab}
-          onClick={() => onTab?.(k)}
+          onClick={() => pick(k)}
           className={cn(
             "relative rounded-full text-[15px]",
             k === tab ? "font-semibold" : "font-medium text-muted-foreground",

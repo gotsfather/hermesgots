@@ -23,6 +23,7 @@ import { FloatButton } from "@/components/float-button"
 import { BackButton } from "@/components/page-frame"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { useDevice } from "@/components/responsive"
+import { Skeleton } from "@/components/skeleton"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { BROWSER_SESSIONS_MS } from "@/lib/freshness"
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
@@ -164,10 +165,11 @@ export function Upcoming({
     () => routineGroups(cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled)),
     [jobs],
   )
-  if (jobs === undefined) return <Quiet>Reading {name}’s routines…</Quiet>
+  if (jobs === undefined)
+    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s routines…`} />
   if (!groups.length) return <Quiet>{name} has no routines yet.</Quiet>
   return (
-    <div className="flex flex-col gap-4">
+    <div className="m-loaded flex flex-col gap-4">
       {groups.map((group) => (
         <SettingsSection key={group.key} title={group.label}>
           {group.items.map((job) => (
@@ -235,7 +237,8 @@ export function BrowserTab({
     }
   }, [host, key, lists])
 
-  if (info === undefined) return <Quiet>Asking {name}’s host…</Quiet>
+  if (info === undefined)
+    return <Skeleton shape="rows" count={3} label={`Asking ${name}’s host…`} />
   if (info === null)
     return <Quiet>{name}’s host didn’t answer whether it can show a browser.</Quiet>
   if (!browses)
@@ -249,10 +252,15 @@ export function BrowserTab({
     )
   if (!lists) return <Quiet>{name}’s host doesn’t list its browser sessions.</Quiet>
   const rows = sessions?.key === key ? sessions.rows : undefined
-  if (!rows) return <Quiet>{failed ?? `Reading ${name}’s browser sessions…`}</Quiet>
+  if (!rows)
+    return failed ? (
+      <Quiet>{failed}</Quiet>
+    ) : (
+      <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser sessions…`} />
+    )
   if (!rows.length) return <Quiet>{failed ?? `${name} hasn’t browsed yet.`}</Quiet>
   return (
-    <div className="flex flex-col gap-2">
+    <div className="m-loaded flex flex-col gap-2">
       <SettingsSection title="Visits">
         {rows.map((session) => {
           const page = session.title || session.url || "Untitled page"

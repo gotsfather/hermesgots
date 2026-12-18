@@ -15,6 +15,7 @@ import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import { UseRow } from "@/components/use-row"
 import {
@@ -57,7 +58,7 @@ export function McpPage({
   const close = () => setSheet(undefined)
 
   if (servers.read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s tools…</p>
+    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s tools…`} />
   if (servers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => servers.again()} />}>{servers.read.said}</Banner>
@@ -97,7 +98,7 @@ export function McpPage({
   const open = sheet?.kind === "server" ? list.find((s) => s.name === sheet.name) : undefined
 
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {adds && (
         <div className="flex px-1">
           <button
@@ -159,7 +160,7 @@ export function McpPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 
@@ -267,7 +268,7 @@ function CatalogueSheet({
     <BottomSheet label="Add a server" onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title="Add a server" sub="From Hermes’s Catalogue" onClose={onClose} />
       {entries.read.state === "reading" && (
-        <p className="py-8 text-center text-muted-foreground">Reading the Catalogue…</p>
+        <Skeleton shape="rows" count={5} label="Reading the Catalogue…" />
       )}
       {entries.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => entries.again()} />}>
@@ -275,7 +276,7 @@ function CatalogueSheet({
         </Banner>
       )}
       {entries.read.state === "read" && (
-        <>
+        <div className="m-loaded flex min-h-0 flex-1 flex-col gap-2">
           <SearchField value={query} onChange={setQuery} label="Search the Catalogue" />
           <div className="-mx-1 flex-1 overflow-y-auto">
             {shown.map((entry) => (
@@ -306,7 +307,7 @@ function CatalogueSheet({
               <p className="py-8 text-center text-muted-foreground">Nothing matches that.</p>
             )}
           </div>
-        </>
+        </div>
       )}
     </BottomSheet>
   )
@@ -350,14 +351,14 @@ function AddSheet({
     <BottomSheet label={`Add ${entry}`} onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title={`Add ${entry}`} onClose={onClose} />
       {values.read.state === "reading" && (
-        <p className="py-8 text-center text-muted-foreground">Reading what it needs…</p>
+        <Skeleton shape="rows" count={3} label="Reading what it needs…" />
       )}
       {values.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => values.again()} />}>{values.read.said}</Banner>
       )}
       {values.read.state === "read" && (
         <form
-          className="flex flex-col gap-3 overflow-y-auto"
+          className="m-loaded flex flex-col gap-3 overflow-y-auto"
           onSubmit={(event) => {
             event.preventDefault()
             if (!missing && !busy) void add()

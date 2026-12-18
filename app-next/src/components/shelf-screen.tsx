@@ -50,6 +50,7 @@ export type ShelfStart =
   | "shared"
   | "ask"
   | "reading"
+  | "loading"
   | "failed"
   | "empty"
   | "super"
@@ -189,6 +190,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
   const home = (
     <ShelfHome
       title={everyone ? "Everyone’s shelf" : "Shelf"}
+      loading={start === "loading"}
       botName={bot.name}
       empty={!shown.length}
       lead={

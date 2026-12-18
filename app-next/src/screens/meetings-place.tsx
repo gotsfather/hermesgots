@@ -69,6 +69,7 @@ import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { Skeleton } from "@/components/skeleton"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -648,6 +649,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
 
   // --- one meeting --------------------------------------------------------------------------
   const x = current
+  const detail = open ? read.details[open] : undefined
+  const notes = x?.notes ?? null
+  const detailPending = Boolean(x && isReady(x) && !detail && !read.unread.includes(x.id))
+  const detailFailed = Boolean(x && isReady(x) && !detail && read.unread.includes(x.id))
   const topics: PlanTopic[] = x && x.transcript ? topicsOf(x) : []
   const moments = x ? momentsOf(x) : []
   const page =
@@ -672,17 +677,42 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             setSheet("")
             onOpen(undefined)
           }}
-          onCopy={x.notes ? () => copy(x) : undefined}
+          onCopy={notes ? () => copy(x) : undefined}
           onMenu={openMenu}
         />
-        {!x.notes ? (
-          <p className={cn("text-muted-foreground", phone ? "p-4" : "px-7 py-6")}>
-            Reading the notes…
-          </p>
+        {detailFailed ? (
+          <EmptyState
+            className="pt-12"
+            icon={<FileTextIcon aria-hidden />}
+            action={
+              <div className="flex gap-2">
+                <PillButton size={44} onClick={read.reread}>
+                  Try again
+                </PillButton>
+                <PillButton size={44} onClick={() => onOpen(undefined)}>
+                  Back to Meetings
+                </PillButton>
+              </div>
+            }
+          >
+            {`Couldn’t read this meeting from ${bot.host}`}
+          </EmptyState>
+        ) : detailPending ? (
+          <Skeleton
+            shape="rows"
+            count={4}
+            label="Reading the notes…"
+            className={cn(phone ? "p-4" : "px-7 py-6")}
+          />
+        ) : !notes ? (
+          <EmptyState className="pt-12" icon={<FileTextIcon aria-hidden />}>
+            <span className="block text-lg font-semibold text-foreground">No notes yet</span>
+            No notes were written for this meeting.
+          </EmptyState>
         ) : (
           <div
             className={cn(
-              "grid gap-5",
+              "m-loaded grid gap-5",
               phone ? "grid-cols-1 p-4" : "px-7 py-6",
               device === "tablet"
                 ? "grid-cols-[1fr_300px]"
@@ -700,7 +730,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                   {bot.name} wrote this up · {x.kind === "transcript" ? "Transcript" : "Recording"}
                 </span>
                 <p className={cn("leading-relaxed", phone ? "text-lg" : "text-[21px]")}>
-                  {x.notes.summary || "No summary was written."}
+                  {notes.summary || "No summary was written."}
                 </p>
                 <Tally moments={tallyOf(x)} />
               </section>
@@ -763,7 +793,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               ))}
             </div>
             <div className="flex min-w-0 flex-col gap-5">
-              {x.notes.topics.length > 0 && (
+              {notes.topics.length > 0 && (
                 <section aria-label="Topics" className="flex flex-col gap-1">
                   <h2 className="pb-1 font-semibold">Topics</h2>
                   {topics.map((tp, i) => (
@@ -1292,16 +1322,22 @@ function useMeetings(
           (details[m.id]?.updatedAt !== m.updatedAt ||
             (m.id === open && details[m.id] && isAsking(details[m.id]))),
       )
-      const read = await readEach(stale, (m) =>
-        readMeeting(host, m.id, AbortSignal.timeout(READ_TIMEOUT_MS)),
-      )
-      const fresh = Object.fromEntries(read.map((m) => [m.id, m]))
+      const fresh: Record<string, HostMeeting> = {}
+      await readEach(stale, async (m) => {
+        try {
+          fresh[m.id] = await readMeeting(host, m.id, AbortSignal.timeout(READ_TIMEOUT_MS))
+        } catch {
+          // The page says it couldn't be read.
+        }
+      })
+      const unread = stale.filter((m) => !fresh[m.id]).map((m) => m.id)
       return (was) => ({
         ...was,
         items: list.meetings,
         unavailable: list.unavailable,
         details: { ...was.details, ...fresh },
         failed: false,
+        unread,
       })
     },
   })
@@ -1310,6 +1346,7 @@ function useMeetings(
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
+    unread: mine?.unread ?? [],
     reread,
     /** A meeting as the host just answered with it. */
     put: (m: HostMeeting) =>

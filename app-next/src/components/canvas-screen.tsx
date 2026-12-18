@@ -79,6 +79,7 @@ export type CanvasStart =
   | "picker"
   | "changes"
   | "building"
+  | "loading"
   | "foreign"
   | "everyone"
 
@@ -396,6 +397,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const home = (
     <CanvasHome
       title={everyone ? "Every bot’s canvases" : "Canvas"}
+      loading={start === "loading"}
       lead={lead}
       board={boardView}
       filter={filter}
