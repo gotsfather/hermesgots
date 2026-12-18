@@ -207,9 +207,10 @@ export function ThreadSlide({
       return prev.today === next.today && prev.all === next.all ? prev : next
     })
   }
-  // Rows can arrive after the first paint (and "Show more" changes them later), so measure after
-  // every render as well as on resize; the functional update keeps this from looping.
-  useLayoutEffect(measure)
+  // Rows can arrive after the first paint (and "Show more" changes them later), so measure when the
+  // pane pair or view changes, and let the observer catch later content height changes. Measuring on
+  // every render would force layout again halfway through the slide, when the sliding state flips.
+  useLayoutEffect(measure, [pair, shown])
   useLayoutEffect(() => {
     const panes = [todayRef.current, allRef.current].filter(Boolean)
     const observer = new ResizeObserver(measure)

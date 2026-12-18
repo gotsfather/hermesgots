@@ -64,6 +64,13 @@ const scenarios = [
     list: "first",
     label: "Appearance",
   },
+  {
+    id: "top-level",
+    kind: "top-level",
+    title: "Sidebar places and Settings",
+    path: "/bot/p1/chat",
+    list: "first",
+  },
 ]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -301,7 +308,7 @@ async function measureSettingsBack(cdp) {
   return stopFrames(cdp)
 }
 
-const settingsState = `(() => {
+const pageState = `(() => {
   const rules = [...document.styleSheets].flatMap((sheet) => {
     try { return [...sheet.cssRules] } catch { return [] }
   });
@@ -314,6 +321,34 @@ const settingsState = `(() => {
     clip,
   };
 })()`
+
+const placeExpr = (name) =>
+  `([...document.querySelectorAll('nav[aria-label="Places"] button')].find((one) => (one.getAttribute('aria-label') || one.textContent || '').includes(${JSON.stringify(name)})))`
+
+const topLevelActions = [
+  { label: "Threads", click: placeExpr("Threads"), path: "/bot/p1/threads" },
+  { label: "Canvas", click: placeExpr("Canvas"), path: "/bot/p1/canvas" },
+  {
+    label: "Settings",
+    click: `document.querySelector('aside[aria-label="Sidebar"] button[aria-label="Settings"]')`,
+    path: "/bot/p1/settings",
+  },
+  {
+    label: "Chat",
+    click: `document.querySelector('main [aria-label^="Back"]')`,
+    path: "/bot/p1/chat",
+  },
+]
+
+async function measureTopLevel(cdp, action) {
+  await startFrames(cdp, "first")
+  await cdp.evaluate(
+    `(() => { const target = ${action.click}; if (!target) throw new Error("no ${action.label} destination"); target.click(); return true })()`,
+  )
+  await until(cdp, `location.pathname === ${JSON.stringify(action.path)}`, `the ${action.label} page`)
+  await sleep(700)
+  return stopFrames(cdp)
+}
 
 function frameStats(frames) {
   const dts = frames.map((one) => one.dt).filter((dt) => dt > 0)
@@ -343,6 +378,8 @@ async function runScenario(cdp, scenario) {
     await waitForSettingsList(cdp, scenario.label)
     await measureSettingsForward(cdp, scenario.label)
     await measureSettingsBack(cdp)
+  } else if (scenario.kind === "top-level") {
+    for (const action of topLevelActions) await measureTopLevel(cdp, action)
   } else {
     await cdp.evaluate(clickExpr(scenario.list, "All threads"))
     await sleep(500)
@@ -363,10 +400,17 @@ async function runScenario(cdp, scenario) {
             ...(await measureSettingsForward(cdp, scenario.label)),
             ...(await measureSettingsBack(cdp)),
           ]
-        : [
-            ...(await measureSwitch(cdp, scenario.list, "All threads")),
-            ...(await measureSwitch(cdp, scenario.list, "Today")),
-          ]
+        : scenario.kind === "top-level"
+          ? [
+              ...(await measureTopLevel(cdp, topLevelActions[0])),
+              ...(await measureTopLevel(cdp, topLevelActions[1])),
+              ...(await measureTopLevel(cdp, topLevelActions[2])),
+              ...(await measureTopLevel(cdp, topLevelActions[3])),
+            ]
+          : [
+              ...(await measureSwitch(cdp, scenario.list, "All threads")),
+              ...(await measureSwitch(cdp, scenario.list, "Today")),
+            ]
   const frames = frameStats(allFrames)
   const after = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfter = after.nodes
@@ -380,6 +424,9 @@ async function runScenario(cdp, scenario) {
       await measureSettingsForward(cdp, scenario.label)
       await measureSettingsBack(cdp)
     }
+  } else if (scenario.kind === "top-level") {
+    for (let i = 0; i < CYCLES; i += 1)
+      for (const action of topLevelActions) await measureTopLevel(cdp, action)
   } else {
     for (let i = 0; i < CYCLES; i += 1) {
       await cdp.evaluate(clickExpr(scenario.list, i % 2 === 0 ? "All threads" : "Today"))
@@ -391,7 +438,10 @@ async function runScenario(cdp, scenario) {
   const cyclic = await cdp.evaluate(paneStats(scenario.list))
   const nodesAfterCycles = cyclic.nodes
   const heapAfterCycles = await heap(cdp)
-  const settings = scenario.kind === "settings" ? await cdp.evaluate(settingsState) : null
+  const page =
+    scenario.kind === "settings" || scenario.kind === "top-level"
+      ? await cdp.evaluate(pageState)
+      : null
 
   return {
     kind: scenario.kind,
@@ -410,9 +460,7 @@ async function runScenario(cdp, scenario) {
     panesMax: frames.panesMax,
     panesAfter: cyclic.panes,
     trackAfter: cyclic.track,
-    ...(settings
-      ? { settingsPath: settings.path, sidebar: settings.sidebar, sidebarClip: settings.clip }
-      : {}),
+    ...(page ? { pagePath: page.path, sidebar: page.sidebar, sidebarClip: page.clip } : {}),
   }
 }
 
@@ -429,8 +477,13 @@ function check(baseline, results) {
     if (run.kind === "settings") {
       if (!run.sidebar) failures.push(`${id}: the Settings page lost its sidebar`)
       if (!run.sidebarClip) failures.push(`${id}: the Settings page snapshots are not clipped to the page`)
-      if (run.settingsPath !== "/bot/p1/settings")
-        failures.push(`${id}: ended on ${run.settingsPath}, expected the Settings list`)
+      if (run.pagePath !== "/bot/p1/settings")
+        failures.push(`${id}: ended on ${run.pagePath}, expected the Settings list`)
+    }
+    if (run.kind === "top-level") {
+      if (!run.sidebar) failures.push(`${id}: a top-level page lost the sidebar`)
+      if (run.pagePath !== "/bot/p1/chat")
+        failures.push(`${id}: ended on ${run.pagePath}, expected Chat`)
     }
     if (run.panesAfter !== 1 || run.trackAfter !== 1)
       failures.push(`${id}: expected one resting pane and one track, got ${run.panesAfter}/${run.trackAfter}`)
@@ -511,7 +564,8 @@ async function main() {
     cdp?.ws.close()
     chrome.child.kill()
     server.close()
-    rmSync(chrome.profile, { recursive: true, force: true })
+    await sleep(250)
+    rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 }
 
