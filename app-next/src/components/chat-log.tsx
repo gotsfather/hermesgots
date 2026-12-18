@@ -145,6 +145,8 @@ export function ChatLog({
   const pinned = useRef(true)
   /** Whether the end of the log is in view, for the Scroll to end control. */
   const [atEnd, setAtEnd] = useState(true)
+  /** Last observed scrollTop, so growth or a queued follow() scroll never reads as scrolling up. */
+  const lastTop = useRef(0)
   /** How far the log's end sits below the scroller's top, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
   /**
@@ -160,15 +162,33 @@ export function ChatLog({
   }
   const drawn = rows.length > 0
   const follow = (scroller: HTMLElement) => {
-    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
+    const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    if (Math.abs(scroller.scrollTop - max) < 0.5) {
+      lastTop.current = scroller.scrollTop
+      return
+    }
+    scroller.scrollTop = max
+    lastTop.current = scroller.scrollTop
   }
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
-      const at = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
-      pinned.current = at
-      setAtEnd(at)
+      const top = scroller.scrollTop
+      const at = scroller.scrollHeight - top - scroller.clientHeight < 8
+      if (at) {
+        lastTop.current = top
+        pinned.current = true
+        setAtEnd(true)
+      } else if (pinned.current && Math.abs(top - lastTop.current) < 0.5) {
+        // A programmatic follow() queues an asynchronous scroll event; if new content arrived
+        // before it fired (or the viewport shrank while pinned), scrollTop itself did not move.
+        follow(scroller)
+      } else {
+        lastTop.current = top
+        pinned.current = false
+        setAtEnd(false)
+      }
       fromBottom.current = logEnd() ?? fromBottom.current
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -204,6 +224,14 @@ export function ChatLog({
     setAtEnd(true)
     follow(scroller)
   }, [lastId, rows])
+
+  // Keep the end pinned synchronously when rows or the status line commit, before paint and before
+  // any pending scroll event can observe a taller log at the old scrollTop.
+  useLayoutEffect(() => {
+    const scroller = end.current?.closest<HTMLElement>("main")
+    if (!drawn || !scroller || !pinned.current) return
+    follow(scroller)
+  }, [drawn, rows, working, waiting])
 
   /** Returns a chat scrolled away to its newest message, and follows it again. */
   const jumpToEnd = () => {
