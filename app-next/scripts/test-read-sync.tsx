@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { syncChats } from "@/lib/chat-sync"
 import { readTrayPresses } from "@/lib/notice-news"
 import { flushReads, keepsReads, parseReads, recordRead, sendReads } from "@/lib/read-sync"
 
@@ -34,6 +35,14 @@ const json = (body: unknown) =>
     status: 200,
     headers: { "content-type": "application/json" },
   })
+
+async function flushWhen(check: () => boolean, words: string) {
+  for (let i = 0; i < 100 && !check(); i++) {
+    await new Promise((done) => setTimeout(done, 10))
+    await flushReads()
+  }
+  assert.ok(check(), words)
+}
 
 test("parseReads keeps only valid moments", () => {
   assert.deepEqual(parseReads({ a: 5, b: "later", c: 0, d: -1, e: 2.7, f: null }), { a: 5, e: 2 })
@@ -71,8 +80,7 @@ test("a read reaches its host and the host's answer clears a chat read elsewhere
     const here = await db.conversations.get("car")
     assert.equal(here?.readAt, 5000, "the dot clears here at once")
     assert.equal(here?.changedAt, 2, "a read never moves the chat-list merge clock")
-    await new Promise((done) => setTimeout(done, 30))
-    await flushReads()
+    await flushWhen(() => posts.length === 1, "the read reaches the chat's host")
     assert.deepEqual(posts, [{ car: 5000 }])
     assert.equal(asks.filter((one) => one === "reads").length, 1)
     assert.ok((await db.conversations.get("garden"))?.readAt! >= 4000, "the host's status is adopted")
@@ -161,13 +169,107 @@ test("a tray press crosses to the chat's host with the moment its notice covered
   try {
     await keepsReads(bot)
     await readTrayPresses([{ chat: "car", at: 1500, through: 2500 }])
-    await new Promise((done) => setTimeout(done, 30))
-    await flushReads()
+    await flushWhen(() => posts.length === 1, "the tray read reaches the host")
     assert.equal((await db.conversations.get("car"))?.readAt, 2500)
     assert.deepEqual(posts, [{ car: 2500 }])
   } finally {
     globalThis.fetch = realFetch
     await flushReads()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("chat sync seeds local reads, keeps readAt through the merge, then adopts the host's statuses", async () => {
+  const bot = profile("reads-sync")
+  await db.profiles.put(bot)
+  await db.conversations.bulkPut([
+    chat("car", bot.id, { readAt: 3000 }),
+    chat("garden", bot.id, { readAt: 2000 }),
+  ])
+  const realFetch = globalThis.fetch
+  const readPosts: Record<string, number>[] = []
+  let chats = 0
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info")) return json({ features: ["read_sync"] })
+    if (url.includes("/api/plugins/gots/chats")) {
+      chats += 1
+      return json({
+        object: "gots.chats",
+        chats: {
+          car: {
+            at: 10,
+            value: {
+              title: "Car new",
+              hermesSessionId: "s-car",
+              createdAt: 1,
+              updatedAt: 10,
+              changedAt: 10,
+            },
+          },
+          fresh: {
+            at: 5,
+            value: {
+              title: "Fresh",
+              hermesSessionId: "s-fresh",
+              createdAt: 1,
+              updatedAt: 5,
+              changedAt: 5,
+            },
+          },
+        },
+      })
+    }
+    if (url.includes("/api/plugins/gots/reads")) {
+      readPosts.push((JSON.parse(String(init?.body)) as { reads: Record<string, number> }).reads)
+      return json({ reads: { car: 2500, garden: 9000, fresh: 7000 } })
+    }
+    return json({})
+  }) as typeof fetch
+  try {
+    await syncChats([bot.id])
+    assert.equal(chats, 1)
+    assert.deepEqual(readPosts, [{ car: 3000, garden: 2000 }], "local chat moments are seeded")
+    const car = await db.conversations.get("car")
+    const garden = await db.conversations.get("garden")
+    const fresh = await db.conversations.get("fresh")
+    assert.equal(car?.title, "Car new", "the chat list merged")
+    assert.equal(car?.readAt, 3000, "the merge keeps readAt and a lower status never takes it back")
+    assert.equal(garden?.readAt, 9000, "the host's later status is adopted")
+    assert.equal(fresh?.readAt, 7000, "a chat that arrived with the list takes its status")
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("chat sync asks a host without read_sync for no read statuses", async () => {
+  const bot = profile("reads-sync-old")
+  await db.profiles.put(bot)
+  await db.conversations.put(chat("car", bot.id, { readAt: 3000 }))
+  const realFetch = globalThis.fetch
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info")) return json({ features: [] })
+    if (url.includes("/api/plugins/gots/chats")) {
+      asked.push("chats")
+      return json({ chats: {} })
+    }
+    if (url.includes("/api/plugins/gots/reads")) {
+      asked.push("reads")
+      return json({ reads: {} })
+    }
+    return json({})
+  }) as typeof fetch
+  try {
+    await syncChats([bot.id])
+    assert.deepEqual(asked, ["chats"], "no reads route is asked")
+    assert.equal((await db.conversations.get("car"))?.readAt, 3000, "the local marker stands")
+  } finally {
+    globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
   }
