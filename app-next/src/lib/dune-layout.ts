@@ -51,3 +51,12 @@ export function duneLayout(s: number, w: number, footerInset = 0): DuneLayout {
   const textHeight = lines * lineHeight
   return { h, textTop, textHeight, textBottom, lines, lineHeight }
 }
+
+/**
+ * The dune's mound height at a listening `level`, before it rises in (`rise`): the heap the level
+ * gives, one text line shorter so its peak keeps space below the transcript's last line.
+ */
+export function duneMoundHeight(s: number, h: number, level: number, rise: number): number {
+  const l = level < 0 ? 0 : level > 1 ? 1 : level
+  return Math.max(0, h * (0.085 + 0.43 * l) - LINE * s) * rise
+}

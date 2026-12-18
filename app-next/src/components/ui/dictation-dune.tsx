@@ -14,7 +14,7 @@ import {
   type DuneWordItem as Item,
   type DuneWords,
 } from "@/lib/dune-words"
-import { duneLayout } from "@/lib/dune-layout"
+import { duneLayout, duneMoundHeight } from "@/lib/dune-layout"
 
 export type DictationDuneLook = "glyphs" | "dots"
 
@@ -550,7 +550,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       function moundParams() {
         const W = E.W,
           H = E.H
-        const Hm = H * E.rise * (0.085 + 0.43 * clamp01(E.L))
+        const Hm = duneMoundHeight(E.s, H, E.L, E.rise)
         const Wm = W * (0.225 + 0.03 * clamp01(E.L))
         const cx = W / 2 + E.lean * W
         return { Hm, Wm, cx }
