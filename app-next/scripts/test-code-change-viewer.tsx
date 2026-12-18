@@ -183,18 +183,15 @@ test("a changed file opens in the work pane with all edits together and closes b
         assert.equal(aside.querySelector('[role="tab"]'), null, "no edit picker sits in the pane")
         assert.equal(dialog.querySelector("footer"), null, "the code block has no footer under it")
         assert.ok(dialog.querySelector(":scope > header"), "the viewer's header heads the pane")
+        assert.equal(
+          dialog.querySelector('button[aria-label="Previous file"]'),
+          null,
+          "a changed file does not step to another file",
+        )
+        assert.equal(dialog.querySelector('button[aria-label="Next file"]'), null)
         assert.equal(find('aside[aria-label="The work"] section[aria-label="Changes"]'), null)
 
-        await click(dialog.querySelector('button[aria-label="Next file"]'))
-        await until(
-          () => Boolean(aside.querySelector('[role="dialog"][aria-label="notes.md"]')),
-          "Next file steps to the next changed file in the same pane",
-        )
-        const next = aside.querySelector('[role="dialog"][aria-label="notes.md"]')!
-        assert.match(next.textContent ?? "", /New note/)
-        assert.doesNotMatch(next.textContent ?? "", /\b\d+ edits?\b/)
-
-        await click(next.querySelector('button[aria-label="Close"]'))
+        await click(dialog.querySelector('button[aria-label="Close"]'))
         await until(
           () => Boolean(find('aside[aria-label="The work"] section[aria-label="Changes"]')),
           "closing the viewer brings the work list back",

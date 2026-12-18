@@ -1,12 +1,11 @@
 /**
  * A changed file's viewer: every edit the session made to it, oldest first, drawn together as one
  * diff. It shows when a row under a session's Changes is pressed, embedded in the work pane on a
- * tablet or desktop and as a sheet on a phone; Previous and Next step through the other changed
- * files. The header is the frame's own, as the Previewer's is, and only the code is a block of its
- * own, square and full width. Only the edits the chat holds: a file changed by a command, or the
- * branch's whole diff, is the host's to show.
+ * tablet or desktop and as a sheet on a phone. The header is the frame's own, as the Previewer's
+ * is, and only the code is a block of its own, square and full width. Only the edits the chat holds:
+ * a file changed by a command, or the branch's whole diff, is the host's to show.
  */
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
+import { XIcon } from "lucide-react"
 
 import { editDiffOf, type DiffLine } from "@/chat-next/steps"
 import { cn } from "@/lib/utils"
@@ -35,13 +34,11 @@ function combined(edits: DiffLine[][]): DiffLine[] {
 export function ChangeSheet({
   changes,
   path,
-  onPath,
   onClose,
   embedded,
 }: {
   changes: FileChange[]
   path: string
-  onPath: (path: string) => void
   onClose: () => void
   /** Drawn inside a pane it already fills (the work pane), never as a panel or sheet of its own. */
   embedded?: boolean
@@ -57,22 +54,8 @@ export function ChangeSheet({
   const Icon = fileIconOf(change.path)
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head.
   const sheet = device === "phone" && !embedded
-  const stepping = changes.length > 1
-  const go = (step: -1 | 1) => {
-    const next = changes[at + step]
-    if (next) onPath(next.path)
-  }
   return (
-    <PanelFrame
-      label={name}
-      embedded={embedded}
-      onClose={onClose}
-      onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("input, textarea")) return
-        if (e.key === "ArrowLeft") go(-1)
-        if (e.key === "ArrowRight") go(1)
-      }}
-    >
+    <PanelFrame label={name} embedded={embedded} onClose={onClose}>
       <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-3">
         <span
           aria-hidden
@@ -96,22 +79,6 @@ export function ChangeSheet({
             <LineDiff add={change.add} rem={change.rem} className="shrink-0" />
           </div>
         </div>
-        {stepping && (
-          <>
-            <RoundButton
-              label="Previous file"
-              disabled={at === 0}
-              onClick={() => go(-1)}
-              icon={ChevronLeftIcon}
-            />
-            <RoundButton
-              label="Next file"
-              disabled={at === changes.length - 1}
-              onClick={() => go(1)}
-              icon={ChevronRightIcon}
-            />
-          </>
-        )}
         {!sheet && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
       </header>
       {lines.length ? (

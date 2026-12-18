@@ -1,16 +1,15 @@
 /**
- * A changed file's viewer: its edits together in one diff card, stepped through the other changed
- * files, as a sheet on a phone and embedded in the work pane on a wider screen.
+ * A changed file's viewer: its edits together in one diff, as a sheet on a phone and embedded in
+ * the work pane on a wider screen.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { useState } from "react"
 
 import { editDiffOf } from "@/chat-next/steps"
 import { changesOf } from "@/lib/session-work"
 import { ChangeSheet } from "@/components/change-sheet"
 import { DeviceProvider } from "@/components/responsive"
-import { click, find, mount, settle } from "./component-kit"
+import { find, mount, settle } from "./component-kit"
 
 const patch = (path: string, from: string, to: string, at = 1) => ({
   name: "patch",
@@ -41,13 +40,11 @@ const turns = [
 
 function Sheet({ embedded }: { embedded?: boolean }) {
   const changes = changesOf(turns)
-  const [path, setPath] = useState(changes[0].path)
   return (
     <DeviceProvider device={embedded ? "desktop" : "phone"}>
       <ChangeSheet
         changes={changes}
-        path={path}
-        onPath={setPath}
+        path={changes[0].path}
         onClose={() => undefined}
         embedded={embedded}
       />
@@ -55,7 +52,7 @@ function Sheet({ embedded }: { embedded?: boolean }) {
   )
 }
 
-test("a changed file's sheet shows all its edits together and steps to the next file", async () => {
+test("a changed file's sheet shows all its edits together", async () => {
   await mount(<Sheet />, async () => {
     await settle()
     const dialog = find('[role="dialog"]')
@@ -70,6 +67,13 @@ test("a changed file's sheet shows all its edits together and steps to the next 
     assert.ok(dialog?.querySelector(":scope > header"), "the viewer's header heads the sheet")
     assert.equal(find('[role="tab"]'), null, "no per-edit picker is drawn")
     assert.doesNotMatch(sheet(), /Edit 1|Edit 2/, "the edits are not split into cards")
+    assert.equal(
+      find('button[aria-label="Previous file"]'),
+      null,
+      "a changed file does not step to another file",
+    )
+    assert.equal(find('button[aria-label="Next file"]'), null)
+    assert.doesNotMatch(sheet(), /notes\.md/, "the viewer stays on the file that was opened")
     const body = find('[role="group"][aria-label="Changes"]')
     assert.match(body?.textContent ?? "", /width: 320/)
     assert.match(
@@ -84,23 +88,6 @@ test("a changed file's sheet shows all its edits together and steps to the next 
       dialog,
       "only the code block is bordered, not a card around all",
     )
-    assert.equal(
-      (find('button[aria-label="Previous file"]') as HTMLButtonElement | null)?.disabled,
-      true,
-      "the first file has no earlier file",
-    )
-
-    await click(find('button[aria-label="Next file"]'))
-    assert.match(sheet(), /notes\.md/)
-    assert.match(sheet(), /src\/app/)
-    assert.doesNotMatch(sheet(), /\b\d+ edits?\b/)
-    assert.equal(find('[role="tab"]'), null, "no picks for a single edit either")
-    assert.match(find('[role="group"][aria-label="Changes"]')?.textContent ?? "", /Two/)
-    assert.equal(
-      (find('button[aria-label="Next file"]') as HTMLButtonElement | null)?.disabled,
-      true,
-      "the last file has no later file",
-    )
   })
 })
 
@@ -112,8 +99,7 @@ test("an embedded viewer fills its pane and keeps Close", async () => {
     assert.match(dialog?.getAttribute("class") ?? "", /\bw-full\b/)
     assert.ok(dialog?.querySelector(":scope > header"), "the header heads the pane")
     assert.ok(find('button[aria-label="Close"]'), "the wide pane keeps Close")
-    await click(find('button[aria-label="Next file"]'))
-    assert.match(dialog?.textContent ?? "", /notes\.md/)
+    assert.equal(find('button[aria-label="Next file"]'), null, "the pane has no file arrows")
   })
 })
 

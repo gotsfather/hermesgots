@@ -328,7 +328,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onGithub={github}
       onSay={say}
       file={file}
-      onPath={setFile}
       onCloseFile={() => setFile("")}
     />
   )
@@ -518,7 +517,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             <ChangeSheet
               changes={editedOf(s)}
               path={file}
-              onPath={setFile}
               onClose={() => {
                 setFile("")
                 setSheet("")
@@ -688,7 +686,6 @@ function SessionPage({
   onGithub,
   onSay,
   file,
-  onPath,
   onCloseFile,
 }: {
   session: Session
@@ -701,7 +698,6 @@ function SessionPage({
   onGithub: (n: number) => void
   onSay: (t: string) => void
   file: string
-  onPath: (path: string) => void
   onCloseFile: () => void
 }) {
   const device = useDevice()
@@ -713,7 +709,6 @@ function SessionPage({
       key="file"
       changes={editedOf(s)}
       path={file}
-      onPath={onPath}
       onClose={onCloseFile}
       embedded
     />

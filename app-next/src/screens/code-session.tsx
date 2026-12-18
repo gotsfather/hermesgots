@@ -170,7 +170,6 @@ export function useCodeSession(
         key="file"
         changes={changes}
         path={file}
-        onPath={setFile}
         onClose={() => setFile("")}
         embedded={!phone}
       />
