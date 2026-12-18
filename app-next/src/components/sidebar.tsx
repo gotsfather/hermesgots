@@ -186,14 +186,20 @@ function ThreadSlide({
   const todayRef = useRef<HTMLDivElement>(null)
   const allRef = useRef<HTMLDivElement>(null)
   const [heights, setHeights] = useState({ today: 0, all: 0 })
+  const measure = () => {
+    const next = {
+      today: todayRef.current?.offsetHeight ?? 0,
+      all: allRef.current?.offsetHeight ?? 0,
+    }
+    setHeights((prev) =>
+      prev.today === next.today && prev.all === next.all ? prev : next,
+    )
+  }
+  // Rows can arrive after the first paint (and "Show more" changes them later), so measure after
+  // every render as well as on resize; the functional update keeps this from looping.
+  useLayoutEffect(measure)
   useLayoutEffect(() => {
     const panes = [todayRef.current, allRef.current]
-    const measure = () =>
-      setHeights({
-        today: todayRef.current?.offsetHeight ?? 0,
-        all: allRef.current?.offsetHeight ?? 0,
-      })
-    measure()
     const observer = new ResizeObserver(measure)
     for (const pane of panes) if (pane) observer.observe(pane)
     return () => observer.disconnect()
@@ -201,11 +207,11 @@ function ThreadSlide({
   return (
     <div
       data-thread-track
-      className="relative overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
+      className="relative shrink-0 overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
       style={{ height: heights[view] ? `${heights[view]}px` : undefined }}
     >
       <div
-        className="absolute top-0 left-0 flex w-[200%] transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
+        className="absolute top-0 left-0 flex w-[200%] items-start transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
         style={{ transform: view === "all" ? "translateX(-50%)" : "translateX(0)" }}
       >
         <div
