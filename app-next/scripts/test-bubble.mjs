@@ -242,6 +242,38 @@ test("the block carries the profile's own root, the host's bound and the bot's f
   assert.equal(hasBubbleHost({ baseUrl: "https://h/v1", apiKey: "" }), false)
 })
 
+test("a block carries the bot a local take is logged to beside the bot it dictates with", () => {
+  const bot = {
+    id: "p1",
+    name: "zero",
+    baseUrl: "https://other.example/p/zero/v1",
+    apiKey: "k1",
+    vocabulary: [],
+    face: { hue: 180, tone: "solid", lobes: 0, turn: 0, eyes: "square", finish: "glass" },
+  }
+  const log = {
+    id: "host:https://server.example:8642",
+    name: "gotsfather",
+    baseUrl: "https://server.example:8642/v1",
+    apiKey: "k2",
+  }
+  const block = bubbleBlock(bot, { ready: true }, log)
+  assert.equal(block.profileId, "p1", "the block is still the bot it dictates with")
+  assert.equal(block.root, "https://other.example/api/plugins/gots/p/zero")
+  assert.equal(block.name, "zero")
+  assert.deepEqual(block.face, faceOf(bot.face, "p1"), "the coin keeps the bot's own face")
+  assert.equal(block.logRoot, "https://server.example:8642/api/plugins/gots")
+  assert.equal(block.logKey, "k2")
+  assert.equal(block.logProfileId, "host:https://server.example:8642")
+})
+
+test("a block whose log bot is itself or cannot be reached carries no log target", () => {
+  const bot = { id: "p1", name: "Hermes", baseUrl: "https://h.example/v1", apiKey: "k1" }
+  assert.equal("logRoot" in bubbleBlock(bot, undefined, bot), false)
+  const keyless = { id: "p2", name: "zero", baseUrl: "https://h.example/p/zero/v1", apiKey: "" }
+  assert.equal("logRoot" in bubbleBlock(bot, undefined, keyless), false)
+})
+
 test("a host's info block names its bound, cloud provider and model", () => {
   const info = dictationInfoOf({
     dictation: {

@@ -33,6 +33,15 @@ export interface BubbleBlock {
     eyes: string
     finish: string
   }
+  /**
+   * Where a take the phone heard is logged, when that is not this bot: the sync server's default
+   * profile. The block's own bot stays what it is — the coin over other apps, the name a notice
+   * says, the host that hears a hosted take — so a local take's row lands on the one log every
+   * device in the group reads without moving the coin (ADR 0288).
+   */
+  logRoot?: string
+  logKey?: string
+  logProfileId?: string
 }
 
 /** One bot's stored connection and face, as the block is built from it. */
@@ -47,9 +56,14 @@ export interface BubbleBot {
 
 /**
  * The block the phone holds. A bot with no address or key cannot hear a take, so the caller forgets
- * the block instead of writing a half one; `root` already carries the profile's own path.
+ * the block instead of writing a half one; `root` already carries the profile's own path. `log` is
+ * the bot a take the phone heard is logged to, where that is not this one.
  */
-export function bubbleBlock(bot: BubbleBot, info?: Partial<BubbleHostInfo>): BubbleBlock {
+export function bubbleBlock(
+  bot: BubbleBot,
+  info?: Partial<BubbleHostInfo>,
+  log?: Pick<BubbleBot, "id" | "baseUrl" | "apiKey">,
+): BubbleBlock {
   const waitMs = info?.waitMs && info.waitMs > 0 ? info.waitMs : -1
   return {
     profileId: bot.id,
@@ -60,6 +74,9 @@ export function bubbleBlock(bot: BubbleBot, info?: Partial<BubbleHostInfo>): Bub
     waitMs,
     cloud: info?.cloud === true,
     face: faceOf(bot.face, bot.id),
+    ...(log && log.id !== bot.id && hasBubbleHost(log)
+      ? { logRoot: pluginRoot(log.baseUrl), logKey: log.apiKey, logProfileId: log.id }
+      : {}),
   }
 }
 

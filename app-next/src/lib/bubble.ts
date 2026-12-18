@@ -24,8 +24,10 @@ import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
 import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
+import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
+import { readSyncServer } from "@/lib/link-host"
 import { isNative } from "@/lib/platform"
 import { pluginCall, pluginInfo } from "@/lib/plugin-info"
 
@@ -88,6 +90,17 @@ async function hostInfo(bot: Profile): Promise<BubbleHostInfo | undefined> {
 }
 
 /**
+ * The bot a take the phone heard is logged to, while this phone hears takes itself and has such a
+ * bot: the sync server's default profile, so the row lands on the one log every device in the group
+ * reads while the coin keeps drawing the bot the phone dictates with (ADR 0288).
+ */
+async function logTargetNow(): Promise<LogBot | undefined> {
+  const state = await bubbleState()
+  if (state?.localTranscription !== true) return undefined
+  return localTakeLogBot(await db.profiles.toArray(), readSyncServer())
+}
+
+/**
  * Writes the bot a take would be heard by. With no bot this phone can call, the phone is told to
  * forget the one it held so nothing it shows names a bot that is gone. A failed write is tried
  * again and then left to the next change rather than swallowing the phone's copy forever.
@@ -97,7 +110,7 @@ export async function mirrorBubble(profile?: Profile) {
   const bot = profile ?? (await getBubbleProfile())
   if (!bot || !hasBubbleHost(bot)) return forgetBubble()
   const info = await hostInfo(bot)
-  const block = bubbleBlock(bot, info)
+  const block = bubbleBlock(bot, info, await logTargetNow().catch(() => undefined))
   for (const attempt of [1, 2]) {
     try {
       await Bubble.configure(block)
@@ -125,6 +138,8 @@ export async function setBubbleLocalTranscription(on: boolean) {
   await Bubble.setLocalTranscription({ on }).catch((error: unknown) =>
     console.debug("[gots] setting local transcription", error),
   )
+  // The switch decides where a take the phone heard is logged, so the block is mirrored again with it.
+  await mirrorBubble()
 }
 
 /** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
