@@ -258,6 +258,56 @@ test("a failing old Netlify session never blocks host sync or shows an error", a
   }
 })
 
+test("linking a host refuses when its synced bots cannot be read, leaving the saved bot untouched", async () => {
+  await clearDevice()
+  const realFetch = globalThis.fetch
+  const id = hostBotId("https://sync.example")
+  const face = readyFace(2)
+  const host = fakeHost({
+    bots: {
+      [id]: {
+        at: 100,
+        value: {
+          name: "Scout",
+          baseUrl: "https://sync.example/v1",
+          apiKey: "host-key",
+          model: "hermes-agent",
+          botId: "bubble",
+          hostId: "host-r",
+          face,
+          vocabulary: ["Gots"],
+          createdAt: 100,
+        },
+      },
+    },
+  })
+  const baseFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if ((init?.method ?? "GET") === "GET" && url.includes("/sync/docs/bots")) {
+      return json({ error: { message: "Host is busy" } }, 503)
+    }
+    return baseFetch(input, init)
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      linkHostFromInput({ url: "https://sync.example", key: "host-key" }),
+      /Couldn't read this host's synced bots/,
+    )
+    assert.equal(
+      await db.profiles.get(id),
+      undefined,
+      "no bare bot row is saved over the synced one",
+    )
+    const kept = host.docs.get("bots")?.data as
+      Record<string, { value?: { name?: string } }> | undefined
+    assert.equal(kept?.[id]?.value?.name, "Scout", "the synced bot row keeps its name")
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
 test("a new device linking the sync host keeps the bot's name, coin and vocabulary another device saved", async () => {
   await clearDevice()
   const id = hostBotId("https://sync.example")

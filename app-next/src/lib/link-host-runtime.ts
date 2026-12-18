@@ -38,8 +38,12 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
     connect,
     saveBot: async (bot) => {
       // Pull the synced bots first: on a new device, the bot this link is adding may already have
-      // a name, coin face and preferences saved on the sync host, and the link must keep them.
-      await syncNow()
+      // a name, coin face and preferences saved on the sync host, and the link must keep them. A
+      // failed pull refuses the link rather than saving a bare row that would wipe them.
+      if (!(await syncNow()))
+        throw new HostLinkError("Couldn't read this host's synced bots. Try again.", {
+          code: "sync_failed",
+        })
       await saveProfile(mergeLinkedBot(bot, await db.profiles.get(bot.id)))
     },
   })
