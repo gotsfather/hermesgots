@@ -73,6 +73,11 @@ export interface Conversation {
   updatedAt: number
   /** Last change to anything sync carries, the clock it merges on. */
   changedAt: number
+  /**
+   * The moment this chat was last read, on this device or any other: the local mark and its host's
+   * read status merged forward-only (`read-sync.ts`, ADR 0254). Local only; never in `CHAT_FIELDS`.
+   */
+  readAt?: number
   [field: string]: unknown
 }
 

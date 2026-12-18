@@ -29,9 +29,10 @@ import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
-import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
+import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
+import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { speakBlock, stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -244,6 +245,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [levels, setLevels] = useState<number[]>()
   const [startedAt, setStartedAt] = useState<number>()
   const [failure, setFailure] = useState<string>()
+  /** Whether the take in play is the phone's own model, so the composer draws the dune animation. */
+  const [local, setLocal] = useState(false)
+  /** The words the local model has streamed so far for the take in play. */
+  const [localWords, setLocalWords] = useState<string[]>([])
+  /** Whether a finishing local take is writing the words down or cleaning them up. */
+  const [localStage, setLocalStage] = useState<LocalTakeStage>("writing")
   const take = useRef<Take | LocalTake>(undefined)
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
@@ -286,6 +293,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setHeld(undefined)
     setMic(undefined)
     setFailure(undefined)
+    setLocal(false)
+    setLocalWords([])
+    setLocalStage("writing")
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -521,13 +531,21 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     dictationAt.current = fieldRef.current?.selectionStart ?? null
     const setup = await localTakeSetup()
     let next: Take | LocalTake
+    let isLocal = false
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
       if (setup.problem) return void tell(setup.problem)
       if (!canRecord()) return void tell("This device can’t record sound.")
-      next = new LocalTake(liveLocalModelBridge, setLevels)
+      next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords, setLocalStage)
+      isLocal = true
+      setLocal(true)
+      setLocalWords([])
+      setLocalStage("writing")
     } else {
+      setLocal(false)
+      setLocalWords([])
+      setLocalStage("writing")
       const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
       if (can) setHears(can)
       if (!can?.ready) {
@@ -548,12 +566,22 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (take.current === next) {
         take.current = undefined
         setMic(undefined)
+        setLocal(false)
+        setLocalWords([])
+        setLocalStage("writing")
       }
       tell(micError(error))
       return
     }
     // Cancelled while the mic was being asked for.
-    if (take.current !== next) return void next.cancel()
+    if (take.current !== next) {
+      if (isLocal) {
+        setLocal(false)
+        setLocalWords([])
+        setLocalStage("writing")
+      }
+      return void next.cancel()
+    }
     setStartedAt(Date.now())
   }
 
@@ -562,12 +590,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const current = take.current
     if (!current) return
     sendsTake.current = sendIt
+    setLocalStage("writing")
     setMic("hearing")
     try {
       const words = await current.finish()
       if (take.current !== current) return
       take.current = undefined
       setMic(undefined)
+      setLocal(false)
+      setLocalWords([])
+      setLocalStage("writing")
       if (!words) return void tell("Nothing was heard. Try again.")
       const heard = words.trim()
       const typed = textNow.current
@@ -604,6 +636,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     take.current = undefined
     setMic(undefined)
     setFailure(undefined)
+    setLocal(false)
+    setLocalWords([])
+    setLocalStage("writing")
     void current?.cancel()
   }
   // Another page drops the take and the reading too: the mic never stays on behind a page.
@@ -703,7 +738,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onTalkPress={pressMic}
         micOff={hears !== undefined && !hears.ready}
         voice={
-          mic && (
+          mic &&
+          (local && mic !== "failed" ? (
+            <LocalVoiceBar
+              state={mic}
+              words={localWords}
+              levels={levels}
+              cleaning={localStage === "cleaning"}
+              onCancel={cancelTake}
+              onStop={() => void endTake(false)}
+              onSend={() => void endTake(true)}
+            />
+          ) : (
             <VoiceBar
               state={mic}
               levels={levels}
@@ -714,7 +760,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               onSend={() => void endTake(true)}
               onRetry={() => void endTake(sendsTake.current)}
             />
-          )
+          ))
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         edge={edgeWith(steps)}
