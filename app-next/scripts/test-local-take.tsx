@@ -181,6 +181,51 @@ test("a chunk that crosses the 20 s mark is split so no piece is over one model 
   assert.equal(words, "piece 1 piece 2")
 })
 
+test("a local take streams words as a pause ends a piece before the reader stops", async () => {
+  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
+  class FakeAudioContext {
+    sampleRate = 16_000
+    destination = {}
+    async resume() {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      processor = { onaudioprocess: null }
+      return Object.assign(processor, { connect() {}, disconnect() {} })
+    }
+    async close() {}
+  }
+  Object.defineProperty(globalThis.navigator, "mediaDevices", {
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
+    configurable: true,
+  })
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
+  const { bridge, heard } = fakeBridge(READY)
+  bridge.transcribe = async (wav: string) => {
+    heard.push(wav)
+    return { text: heard.length === 1 ? "hello there" : "general" }
+  }
+  const streamed: string[][] = []
+  const take = new LocalTake(bridge, undefined, (words: string[]) => streamed.push(words))
+  await take.start()
+  const push = (value: number) =>
+    processor?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(value) },
+    })
+  // A little over a second of speech, then a quiet chunk: the pause cuts a piece while recording.
+  for (let i = 0; i < 5; i += 1) push(0.1)
+  assert.equal(heard.length, 0, "nothing is asked for the 20 s window yet")
+  push(0)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(heard.length, 1, "the pause cuts a piece before finish")
+  assert.deepEqual(streamed.at(-1), ["hello", "there"], "the heard words stream while talking")
+
+  push(0.1)
+  const words = await take.finish()
+  assert.equal(words, "hello there general", "the final tail joins the streamed words")
+})
+
 test("a local take's joined words go through Smart cleanup once", async () => {
   await saveSettings({ developer: true, smartCleanup: true })
   let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined

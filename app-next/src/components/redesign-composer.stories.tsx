@@ -5,6 +5,7 @@ import { useState } from "react"
 import { BOTS } from "./bots"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { HubScope } from "./hub-scope"
+import { LocalVoiceBar } from "./local-voice-bar"
 import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
@@ -122,4 +123,47 @@ function SkillsDemo() {
       />
     </div>
   )
+}
+
+/** With Local Transcription on in Settings, the composer's take is the Dune animation. */
+export const LocalDictation: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value=""
+        voice={
+          <LocalVoiceBar
+            state="listening"
+            words={["Pack", "the", "tent", "and", "the", "blue"]}
+            levels={[0.35, 0.7]}
+            onCancel={() => undefined}
+            onStop={() => undefined}
+            onSend={() => undefined}
+          />
+        }
+      />
+    </HubScope>
+  ),
+}
+
+/** While the phone writes a local take down the same box says so, its controls waiting. */
+export const LocalDictationWriting: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer
+        botName="Hermes"
+        value=""
+        voice={
+          <LocalVoiceBar
+            state="hearing"
+            words={["Pack", "the", "tent", "and", "the", "blue", "kettle"]}
+            onCancel={() => undefined}
+            onStop={() => undefined}
+            onSend={() => undefined}
+          />
+        }
+      />
+    </HubScope>
+  ),
 }
