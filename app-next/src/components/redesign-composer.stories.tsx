@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { BotIcon, SparklesIcon } from "lucide-react"
+import { BotIcon, FileIcon, SparklesIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 
 import { BOTS } from "./bots"
@@ -32,6 +32,10 @@ export const Empty: Story = {
 export const WithFiles: Story = {
   render: () => <Composer botName="Hermes" value="" edge={<MadeChip label="2 files" />} />,
 }
+/** A message's files stand inside the box, above the words: one surface holds what is sent. */
+export const Staged: Story = {
+  render: () => <StagedDemo />,
+}
 /** While the bot works the right button is Stop, and the edge asks whether a message goes next or right now. */
 export const Busy: Story = {
   render: () => <BusyDemo />,
@@ -63,6 +67,40 @@ export const Skills: Story = {
 function EmptyDemo() {
   const [text, setText] = useState("")
   return <Composer botName="Hermes" value={text} onChange={setText} />
+}
+
+function StagedDemo() {
+  const [text, setText] = useState("")
+  const [held, setHeld] = useState(["brief.pdf", "pricing-hero.png"])
+  return (
+    <Composer
+      botName="Hermes"
+      value={text}
+      onChange={setText}
+      ready={held.length > 0}
+      files={
+        <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
+          {held.map((name) => (
+            <li
+              key={name}
+              className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
+            >
+              <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{name}</span>
+              <button
+                type="button"
+                aria-label={`Take ${name} out`}
+                onClick={() => setHeld(held.filter((one) => one !== name))}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+              >
+                <XIcon className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      }
+    />
+  )
 }
 
 function BusyDemo() {

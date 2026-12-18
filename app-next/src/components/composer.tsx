@@ -49,8 +49,14 @@ interface ComposerProps {
   /** Takes the box's place while you talk: the voice bar. */
   voice?: ReactNode
   placeholder?: string
-  /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
+  /** What sits on the box's top edge: the busy choice, or a note the app has for you. */
   edge?: ReactNode
+  /**
+   * What a message carries, inside the box above the words: the staged files and the host files it
+   * quotes. A chip stands on the box's own top edge rather than a row above it, so the surface that
+   * sends a message is the surface that holds it.
+   */
+  files?: ReactNode
   /** What sits inside the box beside +, such as a coding session's mode. */
   tools?: ReactNode
   /** A coding session's mode: drawn as a badge on + and spoken in its label. */
@@ -265,12 +271,7 @@ export function PromptForm({
               }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") onEscape?.(typed)
-                if (
-                  e.key !== "Enter" ||
-                  e.shiftKey ||
-                  e.nativeEvent.isComposing ||
-                  !enterSends()
-                )
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
                   return
                 e.preventDefault()
                 if (typed) onSend?.()
@@ -289,7 +290,7 @@ export function PromptForm({
                 aria-hidden="true"
                 data-slot="composer-marks"
                 className={cn(
-                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 whitespace-pre-wrap break-words",
+                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 break-words whitespace-pre-wrap",
                   inputClassName,
                 )}
               >
@@ -467,6 +468,7 @@ export function Composer({
   voice,
   placeholder,
   edge,
+  files,
   tools,
   mode,
   menu,
@@ -510,62 +512,76 @@ export function Composer({
       </Presence>
       {edge}
       {voice ?? (
-        <PromptForm
-          multiline
-          fieldRef={fieldRef}
-          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
-          value={value}
-          onChange={onChange}
-          onSend={onSend}
-          ready={ready}
-          marks={marks}
-          onEscape={() => busy && onStop?.()}
-          label={words}
-          before={
-            <>
-              <button
-                ref={plusAnchor}
-                type="button"
-                aria-label={
-                  mode
-                    ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                    : "Add a photo, file or skill"
-                }
-                aria-haspopup="dialog"
-                aria-expanded={plusOpen ?? undefined}
-                onClick={onPlus}
-                className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-              >
-                <PlusIcon className="size-5" />
-                {mode && <ModeBadge mode={mode} />}
-              </button>
-              {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
-            </>
-          }
-          after={(typed) => (
-            <>
-              {micButton}
-              {typed ? (
-                <button
-                  type="submit"
-                  aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-                >
-                  <ArrowUpIcon className="size-5" />
-                </button>
-              ) : busy ? (
-                <button
-                  type="button"
-                  aria-label={`Stop ${botName}`}
-                  onClick={onStop}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
-                >
-                  <SquareIcon className="size-3.5 fill-current" />
-                </button>
-              ) : null}
-            </>
+        <div
+          data-slot="composer-box"
+          className={cn(
+            "flex flex-col rounded-[26px] bg-muted",
+            // A box holding files pads its top so the chips sit on its own edge, not on its rim.
+            files && "pt-2",
           )}
-        />
+        >
+          {files && (
+            <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
+              {files}
+            </div>
+          )}
+          <PromptForm
+            multiline
+            fieldRef={fieldRef}
+            className="flex min-h-[52px] items-end gap-1 py-1 pr-1.5 pl-1"
+            value={value}
+            onChange={onChange}
+            onSend={onSend}
+            ready={ready}
+            marks={marks}
+            onEscape={() => busy && onStop?.()}
+            label={words}
+            before={
+              <>
+                <button
+                  ref={plusAnchor}
+                  type="button"
+                  aria-label={
+                    mode
+                      ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                      : "Add a photo, file or skill"
+                  }
+                  aria-haspopup="dialog"
+                  aria-expanded={plusOpen ?? undefined}
+                  onClick={onPlus}
+                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <PlusIcon className="size-5" />
+                  {mode && <ModeBadge mode={mode} />}
+                </button>
+                {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
+              </>
+            }
+            after={(typed) => (
+              <>
+                {micButton}
+                {typed ? (
+                  <button
+                    type="submit"
+                    aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+                  >
+                    <ArrowUpIcon className="size-5" />
+                  </button>
+                ) : busy ? (
+                  <button
+                    type="button"
+                    aria-label={`Stop ${botName}`}
+                    onClick={onStop}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                  >
+                    <SquareIcon className="size-3.5 fill-current" />
+                  </button>
+                ) : null}
+              </>
+            )}
+          />
+        </div>
       )}
     </div>
   )

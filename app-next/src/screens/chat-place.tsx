@@ -420,44 +420,45 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
   }
 
-  const files = staged.length || quoted.length ? (
-    <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
-      {staged.map(({ id, file }) => (
-        <li
-          key={id}
-          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
-        >
-          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{file.name}</span>
-          <button
-            type="button"
-            aria-label={`Take ${file.name} out`}
-            onClick={() => setStaged(staged.filter((one) => one.id !== id))}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+  const files =
+    staged.length || quoted.length ? (
+      <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
+        {staged.map(({ id, file }) => (
+          <li
+            key={id}
+            className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
           >
-            <XIcon className="size-3.5" aria-hidden />
-          </button>
-        </li>
-      ))}
-      {quoted.map((one) => (
-        <li
-          key={one.id}
-          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
-        >
-          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{one.name}</span>
-          <button
-            type="button"
-            aria-label={`Take ${one.name} out`}
-            onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{file.name}</span>
+            <button
+              type="button"
+              aria-label={`Take ${file.name} out`}
+              onClick={() => setStaged(staged.filter((one) => one.id !== id))}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          </li>
+        ))}
+        {quoted.map((one) => (
+          <li
+            key={one.id}
+            className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
           >
-            <XIcon className="size-3.5" aria-hidden />
-          </button>
-        </li>
-      ))}
-    </ul>
-  ) : null
+            <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{one.name}</span>
+            <button
+              type="button"
+              aria-label={`Take ${one.name} out`}
+              onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : null
 
   const menu =
     picks && token ? (
@@ -734,9 +735,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const edgeWith = (steps = true) =>
-    files || note || (steps && todos) ? (
+    note || (steps && todos) ? (
       <>
-        {files}
         {note}
         {steps && todos}
       </>
@@ -805,6 +805,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           ))
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        files={files}
         edge={edgeWith(steps)}
         tools={tools}
         mode={mode?.value}
