@@ -10,6 +10,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { db } from "@/lib/db"
+import { recordRead } from "@/lib/read-sync"
 import { ARRIVAL_MS, type Arrival, type TrayRead } from "@/lib/tray-reads"
 
 const KEY = "notice-news"
@@ -38,15 +39,12 @@ export async function noteArrivals(arrivals: readonly Arrival[], now = Date.now(
   })
 }
 
-/** Reads each tray press's chat through the moment it covered, so its dot goes. */
+/** Reads each tray press's chat through the moment it covered, here and on the chat's host. */
 export async function readTrayPresses(reads: readonly TrayRead[]) {
   await Promise.all(
     reads.map(async (press) => {
-      const chat = await db.conversations.get(press.chat)
-      if (!chat) return
       const through = Math.max(press.at, press.through ?? 0)
-      if (((chat.readAt as number | undefined) ?? 0) < through)
-        await db.conversations.update(chat.id, { readAt: through })
+      await recordRead(press.chat, through)
     }),
   )
 }
