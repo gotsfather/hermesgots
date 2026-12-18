@@ -24,16 +24,21 @@ export interface Staged {
 
 /**
  * Takes picked files into the message: those over the size cap, and those past the count, stay out,
- * with the words that say why.
+ * with the words that say why. `extra` is how many files the message already holds elsewhere, such
+ * as quoted from the Previewer.
  */
-export function stage(held: Staged[], picked: File[]): { staged: Staged[]; refusals: string[] } {
+export function stage(
+  held: Staged[],
+  picked: File[],
+  extra = 0,
+): { staged: Staged[]; refusals: string[] } {
   const refusals: string[] = []
   const fits = picked.filter((file) => {
     if (file.size <= MAX_FILE_BYTES) return true
     refusals.push(sizeRefusal(file.name).message)
     return false
   })
-  const room = Math.max(0, MAX_ATTACHMENTS - held.length)
+  const room = Math.max(0, MAX_ATTACHMENTS - held.length - extra)
   if (fits.length > room) refusals.push(countRefusal(fits.length - room).message)
   return {
     staged: [...held, ...fits.slice(0, room).map((file) => ({ id: randomId(), file }))],

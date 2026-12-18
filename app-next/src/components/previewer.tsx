@@ -2,7 +2,7 @@
  * The Previewer, as Panel draws it: a file opens beside what you were doing rather than over it. On
  * a phone it is a sheet that leaves the top of the screen showing; from 1024 px it is a panel at the
  * right edge, with the screen still there to its left. A picture is drawn whole, double tap to zoom,
- * with its details and the other files it came with. A note reads as the chat draws a reply, and
+ * with the files it came with in a strip under it. A note reads as the chat draws a reply, and
  * where the host can save it, Write edits its markdown, beside a live preview on a desktop. Any file
  * can be asked about, in the same chat, with the file.
  */
@@ -15,6 +15,7 @@ import {
   GlobeIcon,
   ImageIcon,
   MusicIcon,
+  QuoteIcon,
   VideoIcon,
   XIcon,
   type LucideIcon,
@@ -49,20 +50,15 @@ import {
 import { words as saidBy } from "@/lib/profile-words"
 import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
-import { whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { PromptForm } from "./composer"
 import { Markdown } from "./markdown"
 import { OverlayFrameContext } from "./overlay"
-import { SendButton } from "./page-frame"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AskOnce } from "./sheets"
 
 export type { PreviewFile } from "@/lib/preview-file"
 
-/** A picture's two tabs: its details, and the files it came with. */
-export type PictureTab = "details" | "others"
 /** A note's two tabs. Write shows only where the host can save the note. */
 export type NoteTab = "read" | "write"
 
@@ -80,13 +76,12 @@ export interface PreviewerProps {
   index: number
   onIndex: (index: number) => void
   onClose: () => void
-  /** The tab beside Details on a picture, which lists the files around it: Same chat, Same folder. */
+  /** The files around a picture, listed under it: Same chat, Same folder. */
   others?: string
-  /**
-   * Asks about the file in the same chat, with the file. No box where nothing can be asked. Says
-   * whether the chat took it: one that can't yet keeps the words in the box.
-   */
-  onAsk?: (words: string) => boolean
+  /** Drawn inside a pane it already fills (the work pane), never as a panel or sheet of its own. */
+  embedded?: boolean
+  /** Puts the file in the chat's composer as an attachment. No quote button where absent. */
+  onQuote?: () => void
   /** Saves a note's new words. Write shows only where this is given. */
   onSave?: (text: string) => Promise<void>
   /** Deletes a note the host can save, as a bot's own files can be. */
@@ -95,10 +90,8 @@ export interface PreviewerProps {
   onRetry?: () => void
   /** A picture has painted, so the screen can keep a copy of it on this device. */
   onPainted?: (file: PreviewFile) => void
-  /** Now, for the times the details print. */
-  now?: number
-  /** Where a moment opens: the tab, Write, its words typed, and Discard changes asked. */
-  start?: { tab?: PictureTab; note?: NoteTab; draft?: string; leaving?: boolean }
+  /** Where a moment opens: Write, its words typed, and Discard changes asked. */
+  start?: { note?: NoteTab; draft?: string; leaving?: boolean }
 }
 
 export function Previewer(props: PreviewerProps) {
@@ -130,7 +123,17 @@ export function Previewer(props: PreviewerProps) {
     setNote("read")
   }
 
+  // A picture's measured shape, for a file whose place knew none, so the line under the name can
+  // still say it once the picture has loaded.
+  const [measured, setMeasured] = useState<{ key: string; w: number; h: number }>()
+
   if (!file) return null
+  const shape =
+    file.width && file.height
+      ? shapeOf(file.width, file.height)
+      : measured?.key === file.key
+        ? shapeOf(measured.w, measured.h)
+        : undefined
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
@@ -138,9 +141,14 @@ export function Previewer(props: PreviewerProps) {
     else props.onIndex(next)
   }
 
+  // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head
+  // and keeps that room for the quote button and arrows. A panel beside the screen keeps Close.
+  const sheet = device === "phone" && !props.embedded
+
   return (
     <PanelFrame
       label={file.name}
+      embedded={props.embedded}
       onClose={leave}
       onKeyDown={(e) => {
         if (writing || (e.target as HTMLElement).closest("input, textarea")) return
@@ -158,11 +166,12 @@ export function Previewer(props: PreviewerProps) {
       <PanelHead
         file={file}
         view={view}
-        sub={edited ? "Edited · not saved" : previewSub(file)}
+        sub={edited ? "Edited · not saved" : previewSub(file, shape)}
         count={files.length}
         index={index}
+        onQuote={props.onQuote && !file.loading && !file.failed ? props.onQuote : undefined}
         onStep={step}
-        onClose={leave}
+        onClose={sheet ? undefined : leave}
       />
       {file.loading ? (
         <Middle>
@@ -187,10 +196,9 @@ export function Previewer(props: PreviewerProps) {
           files={files}
           index={index}
           others={props.others}
-          start={props.start?.tab}
-          now={props.now}
           onIndex={props.onIndex}
           onPainted={props.onPainted}
+          onShape={(w, h) => setMeasured({ key: file.key, w, h })}
         />
       ) : view === "note" ? (
         <NoteBody
@@ -264,11 +272,7 @@ export function Previewer(props: PreviewerProps) {
           onRemove={props.onRemove}
           name={file.name}
         />
-      ) : (
-        props.onAsk &&
-        !file.loading &&
-        !file.failed && <AskAbout file={file} view={view} onAsk={props.onAsk} />
-      )}
+      ) : null}
       <Presence>
         {leaving !== undefined && (
           <AskOnce
@@ -296,12 +300,15 @@ export function Previewer(props: PreviewerProps) {
  */
 export function PanelFrame({
   label,
+  embedded,
   onClose,
   onKeyDown,
   width,
   children,
 }: {
   label: string
+  /** Drawn inside a pane it already fills, with no panel or sheet around it. */
+  embedded?: boolean
   onClose: () => void
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
   /** The panel's width from 1024 px, 460 px unless given. */
@@ -311,14 +318,44 @@ export function PanelFrame({
   const wide = useDevice() !== "phone"
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const embeddedFrame = useRef<HTMLElement>(null)
   const outerFrame = useContext(OverlayFrameContext)
-  const frame = outerFrame ?? host
+  const frameHost = outerFrame ?? host
   const closing = useClosing()
   const open = !closing
   // Escape asks to close; a guarded close (an edited note) keeps the frame open for its question.
   const onOpenChange = (next: boolean) => {
     if (!next) onClose()
   }
+
+  // Keys reach an embedded pane only from inside it, so it takes focus as it opens and gives it
+  // back to what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
+  useLayoutEffect(() => {
+    if (!embedded) return
+    const before = document.activeElement as HTMLElement | null
+    embeddedFrame.current?.focus({ preventScroll: true })
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [embedded])
+
+  if (embedded)
+    return (
+      <section
+        ref={embeddedFrame}
+        role="dialog"
+        aria-label={label}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose()
+          else onKeyDown?.(e)
+        }}
+        className="relative flex h-full min-h-0 w-full flex-col bg-popover text-popover-foreground outline-none"
+      >
+        <OverlayFrameContext.Provider value={outerFrame}>{children}</OverlayFrameContext.Provider>
+      </section>
+    )
+
   const surface = cn(
     "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
     wide
@@ -335,7 +372,7 @@ export function PanelFrame({
       {!wide && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
-      <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+      <OverlayFrameContext.Provider value={frameHost}>{children}</OverlayFrameContext.Provider>
     </>
   )
   return wide ? (
@@ -394,13 +431,14 @@ export function PanelFrame({
   )
 }
 
-/** The panel's head: what the file is, its name, the line under it, the arrows and Close. */
+/** The panel's head: what the file is, its name, the line under it, the actions. */
 function PanelHead({
   file,
   view,
   sub,
   count,
   index,
+  onQuote,
   onStep,
   onClose,
 }: {
@@ -409,8 +447,10 @@ function PanelHead({
   sub: string
   count: number
   index: number
+  onQuote?: () => void
   onStep: (by: -1 | 1) => void
-  onClose: () => void
+  /** Left out on a phone sheet, which dismisses by scrim, Escape or back. */
+  onClose?: () => void
 }) {
   const Icon = VIEW_ICON[view]
   return (
@@ -425,6 +465,7 @@ function PanelHead({
         <p className="truncate font-semibold">{file.name}</p>
         {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
       </div>
+      {onQuote && <RoundButton label="Quote in chat" onClick={onQuote} icon={QuoteIcon} />}
       {count > 1 && (
         <>
           <RoundButton
@@ -441,7 +482,7 @@ function PanelHead({
           />
         </>
       )}
-      <RoundButton label="Close" onClick={onClose} icon={XIcon} />
+      {onClose && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
     </header>
   )
 }
@@ -479,7 +520,7 @@ function Middle({ children }: { children: ReactNode }) {
   )
 }
 
-/** Two or three tabs in one pill: the picture's, or the note's Read and Write. */
+/** A note's two tabs in one pill: Read and Write. */
 function Tabs<T extends string>({
   label,
   tabs,
@@ -527,9 +568,10 @@ interface View {
 }
 
 /**
- * A picture drawn whole in a box that takes the room the details leave, never less than half the
- * screen. A wheel or a trackpad pinch zooms at the pointer, two fingers pinch on a touch screen,
- * a zoomed picture drags around, and a double tap or double click goes in or back to whole.
+ * A picture drawn whole in a box that takes the room the files leave, never less than half the
+ * screen. Ctrl and scroll, or a trackpad pinch, zooms at the pointer; two fingers pinch on a touch
+ * screen, a zoomed picture drags around, and a double tap or double click goes in or back to whole.
+ * A plain scroll is left to the panel.
  */
 function ZoomBox({
   src,
@@ -577,10 +619,10 @@ function ZoomBox({
 
   // The wheel has to be held from the page, which React's own listener can't do.
   const wheel = useEffectEvent((e: WheelEvent) => {
-    // A trackpad pinch comes as a wheel with Ctrl held, in smaller steps.
-    const by = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
-    // Whole, a wheel down has nothing to zoom out of: let the details below scroll.
-    if (!e.ctrlKey && now.current.scale <= 1 && by <= 1) return
+    // A plain wheel scrolls the panel. Ctrl + wheel (and a trackpad pinch, which arrives as a
+    // wheel with Ctrl held) zooms at the pointer.
+    if (!e.ctrlKey) return
+    const by = Math.exp(-e.deltaY * 0.01)
     e.preventDefault()
     const at = fromCentre(e.clientX, e.clientY)
     zoomAt(by, at.x, at.y)
@@ -599,7 +641,7 @@ function ZoomBox({
       ref={box}
       className={cn(
         "relative min-h-[clamp(240px,50dvh,640px)] flex-1 overflow-hidden rounded-[18px] bg-muted",
-        // Whole, a drag scrolls the details; zoomed, it moves the picture.
+        // Whole, a drag scrolls the panel; zoomed, it moves the picture.
         zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "touch-pan-y",
       )}
       onDoubleClick={(e) => {
@@ -646,40 +688,48 @@ function ZoomBox({
   )
 }
 
-/** A picture, whole, then its details or the files it came with. Double tap zooms in, or back to whole. */
+/**
+ * A picture, whole, with the files it came with in a snap-scrolling strip under it. The strip
+ * always moves a whole file at a time and opens on the one being drawn. Double tap zooms in, or
+ * back to whole.
+ */
 function Picture({
   file,
   files,
   index,
   others = "Same chat",
-  start,
-  now,
   onIndex,
   onPainted,
+  onShape,
 }: {
   file: PreviewFile
   files: PreviewFile[]
   index: number
   others?: string
-  start?: PictureTab
-  now?: number
   onIndex: (index: number) => void
   onPainted?: (file: PreviewFile) => void
+  onShape: (w: number, h: number) => void
 }) {
-  const [tab, setTab] = useState<PictureTab>(start ?? "others")
-  const [shape, setShape] = useState<{ key: string; w: number; h: number }>()
-  const around = files.length > 1
-  const rows: [string, string][] = [
-    ...(file.width && file.height
-      ? [["Shape", shapeOf(file.width, file.height)] as [string, string]]
-      : shape?.key === file.key
-        ? [["Shape", shapeOf(shape.w, shape.h)] as [string, string]]
-        : []),
-    ...(file.at !== undefined && now !== undefined
-      ? [["When", whenOf(file.at, now)] as [string, string]]
-      : []),
-    ...(file.where ? [["Where", file.where] as [string, string]] : []),
-  ]
+  const strip = useRef<HTMLUListElement>(null)
+
+  // The gallery opens scrolled to the file being drawn, and follows it as the arrows step along.
+  useLayoutEffect(() => {
+    const el = strip.current
+    const item = el?.children[index] as HTMLElement | undefined
+    if (!el || !item) return
+    el.scrollLeft = item.offsetLeft
+  }, [index, files.length])
+  useEffect(() => {
+    const el = strip.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() => {
+      const item = el.children[index] as HTMLElement | undefined
+      if (item) el.scrollLeft = item.offsetLeft
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [index, files.length])
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
       {file.src ? (
@@ -688,7 +738,7 @@ function Picture({
           key={file.key}
           src={file.src}
           name={file.name}
-          onShape={(w, h) => setShape({ key: file.key, w, h })}
+          onShape={onShape}
           onPainted={onPainted ? () => onPainted(file) : undefined}
         />
       ) : (
@@ -696,67 +746,44 @@ function Picture({
           <ImageIcon aria-hidden className="size-10 text-muted-foreground" />
         </div>
       )}
-      {around && (
-        <Tabs
-          label={file.name}
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "others", label: `${others} (${files.length})` },
-            { id: "details", label: "Details" },
-          ]}
-        />
-      )}
-      {tab === "details" || !around ? (
-        rows.length > 0 && (
-          <dl className="flex flex-col">
-            {rows.map(([term, value]) => (
-              <div
-                key={term}
-                className="flex min-h-11 items-center justify-between gap-4 border-b border-border text-sm last:border-b-0"
+      <ul
+        ref={strip}
+        aria-label={others}
+        className="relative flex shrink-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {files.map((one, at) => {
+          const view = previewView(one.type, one.name)
+          const Icon = VIEW_ICON[view]
+          return (
+            <li key={one.key} className="shrink-0 snap-start snap-always">
+              <button
+                type="button"
+                aria-label={one.name}
+                aria-current={at === index || undefined}
+                onClick={() => onIndex(at)}
+                className={cn(
+                  "flex size-28 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
+                  at === index && "ring-2 ring-(--hub) ring-inset",
+                )}
               >
-                <dt className="text-muted-foreground">{term}</dt>
-                <dd className="truncate font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )
-      ) : (
-        <ul className="grid grid-cols-3 gap-2">
-          {files.map((one, at) => {
-            const view = previewView(one.type, one.name)
-            const Icon = VIEW_ICON[view]
-            return (
-              <li key={one.key}>
-                <button
-                  type="button"
-                  aria-label={one.name}
-                  aria-current={at === index || undefined}
-                  onClick={() => onIndex(at)}
-                  className={cn(
-                    "flex aspect-square w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-muted p-2",
-                    at === index && "ring-2 ring-(--hub) ring-offset-2 ring-offset-popover",
-                  )}
-                >
-                  {view === "image" && one.src ? (
-                    <img
-                      src={one.src}
-                      alt=""
-                      onLoad={() => onPainted?.(one)}
-                      className="size-full rounded-xl object-cover"
-                    />
-                  ) : (
-                    <>
-                      <Icon aria-hidden className="size-5 text-muted-foreground" />
-                      <span className="w-full truncate text-center text-xs">{one.name}</span>
-                    </>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                {view === "image" && one.src ? (
+                  <img
+                    src={one.src}
+                    alt=""
+                    onLoad={() => onPainted?.(one)}
+                    className="size-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <>
+                    <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                    <span className="w-full truncate text-center text-xs">{one.name}</span>
+                  </>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -960,47 +987,6 @@ function WriteFoot({
           />
         )}
       </Presence>
-    </div>
-  )
-}
-
-/** Ask about this: the words go to the same chat, with the file. */
-function AskAbout({
-  file,
-  view,
-  onAsk,
-}: {
-  file: PreviewFile
-  view: PreviewView
-  onAsk: (words: string) => boolean
-}) {
-  const [words, setWords] = useState("")
-  const Icon = VIEW_ICON[view]
-  return (
-    <div className="shrink-0 px-3 pt-1 pb-[max(1rem,var(--safe-bottom))]">
-      <PromptForm
-        className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
-        inputClassName="px-1"
-        value={words}
-        onChange={setWords}
-        onSend={() => {
-          if (onAsk(words.trim())) setWords("")
-        }}
-        label={view === "note" ? "Ask about this note" : "Ask about this"}
-        before={
-          <span
-            aria-hidden
-            className="inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background"
-          >
-            {view === "image" && file.src ? (
-              <img src={file.src} alt="" className="size-full object-cover" />
-            ) : (
-              <Icon className="size-4 text-muted-foreground" />
-            )}
-          </span>
-        }
-        after={(typed) => <SendButton typed={typed} label="Ask" />}
-      />
     </div>
   )
 }

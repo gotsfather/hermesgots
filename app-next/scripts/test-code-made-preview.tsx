@@ -125,11 +125,42 @@ test("a Library file opens in the Previewer", async () => {
           () => Boolean(document.querySelector('[role="dialog"] img[alt="chart.png"]')),
           "the Previewer opens the Library file",
         )
-        assert.match(
-          document.querySelector('[role="dialog"]')?.textContent ?? "",
-          /Same folder \(2\)/,
-          "beside the folder's other files",
+        const dialog = document.querySelector('[role="dialog"]')!
+        const aside = find('aside[aria-label="The work"]')
+        assert.ok(aside, "the work pane stays in place")
+        assert.equal(dialog.parentElement, aside, "the Previewer swaps into the work pane, not a new drawer")
+        assert.match(dialog.getAttribute("class") ?? "", /\bw-full\b/, "and fills the pane's own width")
+        assert.doesNotMatch(dialog.getAttribute("class") ?? "", /w-\[min\(720px,56%\)\]/)
+        assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, "no second panel opens")
+        assert.ok(
+          dialog.querySelector('ul[aria-label="Same folder"]'),
+          "beside the folder's other files in the gallery",
         )
+        assert.equal(
+          (dialog.textContent ?? "").includes("Same folder"),
+          false,
+          "no Same folder heading",
+        )
+        assert.equal(dialog.querySelector("textarea"), null, "no bottom composer")
+        assert.equal(find('aside[aria-label="The work"] section[aria-label="Library"]'), null)
+        await click(dialog.querySelector('button[aria-label="Quote in chat"]'))
+        await until(
+          () => Boolean(find('ul[aria-label="Files in your message"]')),
+          "quoting puts the file in the chat composer",
+        )
+        assert.match(
+          find('ul[aria-label="Files in your message"]')?.textContent ?? "",
+          /chart\.png/,
+          "the quoted library image waits in the box",
+        )
+        assert.ok(document.querySelector('[role="dialog"]'), "the wide Previewer stays open")
+
+        await click(dialog.querySelector('button[aria-label="Close"]'))
+        await until(
+          () => Boolean(find('aside[aria-label="The work"] section[aria-label="Library"]')),
+          "closing the Previewer brings the work list back",
+        )
+        assert.equal(document.querySelector('[role="dialog"]'), null)
       },
     )
   } finally {

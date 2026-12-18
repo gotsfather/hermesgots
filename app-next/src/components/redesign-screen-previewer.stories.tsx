@@ -26,16 +26,6 @@ export const Image: Story = {
   ),
 }
 
-export const Details: Story = {
-  name: "Details",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <PreviewerScreen start="details" />
-    </Screen>
-  ),
-}
-
 export const Note: Story = {
   name: "A note",
   tags: ["new-in-the-app"],
