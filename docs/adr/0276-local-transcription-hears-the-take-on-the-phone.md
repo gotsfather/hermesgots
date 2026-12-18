@@ -4,6 +4,8 @@ status: accepted
 
 **Superseded on one point by [ADR 0277](0277-local-transcription-looks-neutral-names-itself-and-hears-the-composer.md)**: the Model sheet no longer says Recommended or names older and newer phones — each model carries one static line (Lite “Faster, good for everyday use”, Pro “Slower, more accurate transcription”). Everything else here stands.
 
+**Superseded on the cleanup model, its prompt and the removal of the static text layer by [ADR 0280](0280-cleanup-is-coot-scribes-reply-unchanged.md)**: Smart cleanup is Coot Scribe 0.8B through llama.cpp with its own prompt, Normal types the words as heard, and neither runs a static cleanup edit around the model. Everything else here stands.
+
 # Local transcription hears the take on the phone
 
 Settings › Dictation gains a **Local Transcription** switch. When it is on, the Bubble's takes are
@@ -33,7 +35,8 @@ and Pro is the Pro model for newer phones.
   LiteRT `CompiledModel` graphs; the Full set tries the Qualcomm NPU, then the GPU, then the CPU,
   and the Lite set runs on the CPU. The decoder is always CPU. The Kotlin plugin needed Kotlin
   2.4.0 to read the LiteRT API's metadata.
-- **Clean mode lives on the phone; Smart cleanup is an optional second step.** A local take's words
+- **Clean mode lives on the phone; Smart cleanup is an optional second step.** (Cleanup's model,
+  prompt and removal of static edits are superseded by [ADR 0280](0280-cleanup-is-coot-scribes-reply-unchanged.md).) A local take's words
   are never sent to a host model for tidying and the host has no cleanup route for them. Fluid
   Speech Pro's clean mode edits repeated words and filler words; the published LiteRT files omit
   the publisher's learned clean-mode adapter, so the engine applies the same text edits locally
