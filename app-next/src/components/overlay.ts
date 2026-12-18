@@ -16,7 +16,9 @@ export const OverlayFrameContext = createContext<HTMLElement | null>(null)
 
 export function useOverlayLayer(open: boolean, close: () => void) {
   const closeRef = useRef(close)
-  closeRef.current = close
+  useEffect(() => {
+    closeRef.current = close
+  })
   useEffect(() => {
     if (!open) return
     const layer = registerOverlay(() => closeRef.current())
@@ -29,7 +31,9 @@ export function useOverlayOpen(onClose?: () => void) {
   const [dismissed, setDismissed] = useState(false)
   const dismissedRef = useRef(false)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
   const open = !closing && !dismissed
   const dismiss = useCallback(() => {
     if (dismissedRef.current) return
