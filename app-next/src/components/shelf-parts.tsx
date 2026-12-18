@@ -279,11 +279,21 @@ export function EmptyWays({ botName }: { botName: string }) {
 }
 
 /** A page's head: back to the shelf, and anything the page adds on the right. */
-export function ShelfPageHead({ onBack, children }: { onBack: () => void; children?: ReactNode }) {
+export function ShelfPageHead({
+  onBack,
+  coin,
+  children,
+}: {
+  onBack: () => void
+  coin?: Bot
+  children?: ReactNode
+}) {
   const phone = useDevice() === "phone"
   return (
     <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
       <BackButton to="Shelf" onClick={onBack} />
+      <span className="flex-1" />
+      {phone && coin && <CoinFace coin={coin} size={32} />}
       <span className="flex-1" />
       {children}
     </header>
@@ -347,6 +357,7 @@ function Fix({
 export function ItemPage({
   item,
   saver,
+  coin,
   why,
   onWhy,
   onUse,
@@ -359,6 +370,8 @@ export function ItemPage({
   item: ShelfItem
   /** The bot that saved or reads it. */
   saver: string
+  /** The saving bot's face, where more than one bot saves here. */
+  coin?: Bot
   /** The why being written, or null while it shows. */
   why: string | null
   onWhy: (v: string | null, save?: boolean) => void
@@ -373,12 +386,13 @@ export function ItemPage({
   return (
     <article
       className={cn(
-        "mx-auto flex w-full max-w-[720px] flex-col gap-6",
+        "m-morph-page mx-auto flex w-full max-w-[720px] flex-col gap-6",
         phone ? "px-4 pb-10" : "px-7 pt-2 pb-10",
       )}
     >
       <div className="m-morph flex flex-col gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          {item.who === "bot" && coin && <CoinFace coin={coin} size={20} label={saver} />}
           <KindChip kind={item.kind} />
           <span className="truncate">{item.source}</span>
         </span>

@@ -932,6 +932,14 @@
   :root[data-page="morph"]::view-transition-new(hub-page) {
     animation: none;
   }
+  :root[data-page="morph"]::view-transition-group(hub-morph) {
+    animation-duration: 650ms;
+  }
+  :root[data-page="morph"] .m-morph-page > :not(.m-morph) {
+    /* Hold the body until the title container is nearly in place; showing it earlier makes it sit
+     * under the travelling title and get covered. */
+    animation: m-fade-in var(--dur-medium1) var(--ease-emphasized-decelerate) 250ms both;
+  }
 }
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
  * travel the page itself, further than a drill-down, so forward and Back read as direction rather
@@ -975,7 +983,10 @@
   animation-timing-function: var(--ease-emphasized-decelerate);
 }
 :root[data-page="morph"]::view-transition-old(hub-morph) {
-  animation: m-fade-out var(--dur-medium1) var(--ease-emphasized-accelerate) both;
+  /* The card snapshot is not the destination. Hide it and let the destination title container
+   * travel from the card's box; otherwise its old words linger over the new page. */
+  animation: none;
+  opacity: 0;
 }
 :root[data-page="morph"]::view-transition-new(hub-morph) {
   /* The shared box carries the motion; a second opacity ramp made the header read as a fade

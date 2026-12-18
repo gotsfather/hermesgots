@@ -433,7 +433,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const itemPage = current && host && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)}>
+      <ShelfPageHead onBack={() => onOpen(undefined)} coin={bot}>
         <HeadAction icon={Trash2Icon} danger onClick={() => setSheet("remove")}>
           Remove
         </HeadAction>
@@ -441,6 +441,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       <ItemPage
         item={current}
         saver={nameOf(current)}
+        coin={coinOf(current)}
         why={why}
         onWhy={(v, save) => {
           if (!save) return setWhy(v)
