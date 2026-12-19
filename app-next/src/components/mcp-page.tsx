@@ -53,20 +53,17 @@ function ToolsSkeleton({ label }: { label: string }) {
           Add a server
         </button>
       </div>
-      {["Its servers", "From Hermes plugins"].map((section) => (
-        <SettingsSection key={section} title={section}>
-          {[0, 1, 2].map((row) => (
-            <div key={row} aria-hidden className="flex min-h-[64px] items-center gap-3 px-5 py-3">
-              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
-                <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
-              </span>
-              <span className="m-skeleton-block h-6 w-10 shrink-0 rounded-full" />
-            </div>
-          ))}
-        </SettingsSection>
-      ))}
+      <SettingsSection title="Its servers">
+        {[0, 1].map((row) => (
+          <div key={row} aria-hidden className="flex min-h-[64px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </SettingsSection>
     </div>
   )
 }
