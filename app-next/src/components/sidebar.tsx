@@ -17,8 +17,14 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
@@ -268,11 +274,14 @@ export function ThreadSideList({
   /** A routine still to run: opens that routine's own page. */
   onLater?: (r: LaterRow) => void
 }) {
-  const { live, need, working, idle, done } = todayGroups(rows)
+  // A pinned thread stands in its own group: the day's groups leave it out, so no thread is drawn twice.
+  const unpinned = rows.filter((r) => !r.pinned)
+  const { need, working, idle, done } = todayGroups(unpinned)
+  const pinnedRows = rows.filter((r) => r.pinned)
   const [allDone, setAllDone] = useState(false)
   // Each group's place in the list: Pinned first, then Later between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] = [
-    { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+    { id: "pinned", name: "Pinned", rows: pinnedRows },
     { id: "need", name: "Needs you", urgent: true, rows: need },
     {
       id: "working",
@@ -292,9 +301,14 @@ export function ThreadSideList({
   const laterShown = later
   if (!shown.length && !laterShown.length)
     return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+  const pinned = shown.filter((g) => g.id === "pinned")
   return (
     <div className="flex flex-col gap-2">
-      {shown.map((g) => (
+      {shown.map((g, at) => (
+        <Fragment key={g.id}>
+          {at === pinned.length && (
+            <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
+          )}
         <section
           key={g.id}
           aria-label={g.name}
@@ -373,7 +387,11 @@ export function ThreadSideList({
             </button>
           )}
         </section>
+        </Fragment>
       ))}
+      {shown.every((g) => g.id === "pinned") && (
+        <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
+      )}
       {laterShown.length > 0 && (
         <section aria-label="Later" className="flex flex-col gap-1" style={{ order: 1 }}>
           <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
@@ -564,61 +582,40 @@ export function SidebarFoot({
   /** Draws the button that folds the sidebar, as a desktop does. */
   collapse?: boolean
   onCollapse?: () => void
+  /** A phone's New chat asks the page for its sheet, which lives outside the drawer. */
+  onStartNew?: () => void
 }) {
-  const [menu, setMenu] = useState(false)
-  const pick = (then: () => void) => () => {
-    setMenu(false)
-    then()
-  }
+  // New chat drops the app's own menu from the pill, at every width.
   return (
     <div className="relative shrink-0">
       {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
-      <div className="border-t border-border px-3 py-2">
-        {menu && (
-          <div
-            role="menu"
-            aria-label="Start new"
-            className="absolute right-3 bottom-full left-3 mb-1 z-30 rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={pick(() => onNewThread?.())}
-              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
-            >
-              <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">New thread</span>
-                <span className="block truncate text-xs text-muted-foreground">Calm side chat</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={pick(() => onNewCode?.())}
-              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
-            >
-              <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">New code session</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  Project, branch &amp; diffs
-                </span>
-              </span>
-            </button>
-          </div>
-        )}
+      <div className="relative border-t border-border px-3 py-2">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-expanded={menu}
-            aria-label="New thread or code session"
-            onClick={() => setMenu((open) => !open)}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90"
-          >
-            <PlusIcon className="size-4 shrink-0" aria-hidden />
-            New chat
-          </button>
+          <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="New thread or code session"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90 data-[popup-open]:opacity-90"
+              >
+                <PlusIcon className="size-4 shrink-0" aria-hidden />
+                New chat
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" sideOffset={6} className="p-1.5">
+                <DropdownMenuItem
+                  onClick={() => onNewThread?.()}
+                  className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
+                >
+                  <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+                  New thread
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => onNewCode?.()}
+                  className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
+                >
+                  <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+                  New code session
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             aria-label="Settings"
