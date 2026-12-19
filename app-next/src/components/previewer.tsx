@@ -35,7 +35,6 @@ import {
 import { Dialog } from "@base-ui/react/dialog"
 import { Drawer } from "@base-ui/react/drawer"
 import { swapTabs, swapTabsAcross, useClosing } from "@/lib/motion"
-import { Skeleton } from "@/components/skeleton"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -96,6 +95,34 @@ export interface PreviewerProps {
   onPainted?: (file: PreviewFile) => void
   /** Where a moment opens: Write, its words typed, and Discard changes asked. */
   start?: { note?: NoteTab; draft?: string; leaving?: boolean }
+}
+
+/** The file body while it opens: a page of lines, or the room a picture takes. */
+function PreviewSkeleton({ name, view }: { name: string; view: PreviewView }) {
+  if (view === "image" || view === "diagram") {
+    return (
+      <div role="status" data-skeleton="preview" className="m-skeleton w-full max-w-[640px] px-6">
+        <span className="sr-only">{`Opening ${name}…`}</span>
+        <span aria-hidden className="m-skeleton-block block h-64 w-full rounded-2xl" />
+      </div>
+    )
+  }
+  return (
+    <div role="status" data-skeleton="preview" className="m-skeleton w-full max-w-[720px] p-6">
+      <span className="sr-only">{`Opening ${name}…`}</span>
+      <div
+        aria-hidden
+        className="flex flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
+      >
+        <span className="m-skeleton-block h-5 w-1/2 rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-full rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-11/12 rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-4/5 rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-full rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-3/4 rounded-full" />
+      </div>
+    </div>
+  )
 }
 
 export function Previewer(props: PreviewerProps) {
@@ -187,9 +214,7 @@ export function Previewer(props: PreviewerProps) {
         <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
       {file.loading ? (
         <Middle>
-          <div className="w-full">
-            <Skeleton shape="rows" count={4} label={`Opening ${file.name}…`} />
-          </div>
+          <PreviewSkeleton name={file.name} view={view} />
         </Middle>
       ) : file.failed ? (
         <Middle>
