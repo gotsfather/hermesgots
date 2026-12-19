@@ -1,5 +1,7 @@
 import { hostOriginUrl, pluginRoot, serverRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
+import { hostRequest } from "@/lib/plugin-request"
+import { NoNetwork } from "@/lib/reach"
 
 /**
  * The few calls to a bot's own Hermes host that setup needs: whether it answers, and renaming its
@@ -40,13 +42,16 @@ function networkHint(url: string) {
   return "Can’t reach Hermes. Check it’s running."
 }
 
-async function request(url: string, init: RequestInit) {
+async function request(config: HermesConfig, url: string, init: RequestInit) {
   let response: Response
   try {
-    response = await fetch(url, init)
+    // The one host request the app makes, so a device with no network is refused before anything is
+    // sent and this host is marked away or back by what came of it (`reach.ts`, ADR 0291).
+    response = await hostRequest(config, url, init)
   } catch (error) {
     if (error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name))
       throw error
+    if (error instanceof NoNetwork) throw error
     throw new HermesError(networkHint(url))
   }
   if (!response.ok) {
@@ -71,7 +76,7 @@ async function request(url: string, init: RequestInit) {
 }
 
 export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
-  const response = await request(`${serverRoot(config.baseUrl)}/health`, {
+  const response = await request(config, `${serverRoot(config.baseUrl)}/health`, {
     headers: headers(config),
     signal,
   })
@@ -104,7 +109,7 @@ export async function renameHostProfile(
   config: HermesConfig,
   input: { name?: string; newName: string },
 ): Promise<HostProfileRenamed> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/profiles/rename`, {
+  const response = await request(config, `${pluginRoot(config.baseUrl)}/profiles/rename`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify({
@@ -129,7 +134,7 @@ export async function createHostProfile(
   config: HermesConfig,
   input: { name: string; description?: string },
 ): Promise<HostProfileCreated> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/profiles`, {
+  const response = await request(config, `${pluginRoot(config.baseUrl)}/profiles`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify({

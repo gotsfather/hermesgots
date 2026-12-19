@@ -108,6 +108,7 @@ export function useCodeSession(
     on && has(F.library),
     (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
     `made:${row?.hermesSessionId}:${turns}`,
+    { kind: "session-library", item: row?.hermesSessionId ?? "" },
   )
   const preview = usePreviewer({
     host,

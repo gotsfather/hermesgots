@@ -7,6 +7,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { onReconnect } from "@/lib/reach"
+import { useOnline } from "@/lib/use-reach"
 import type { HostConnection } from "@/lib/plugin-info"
 
 export interface Listed<T, D> {
@@ -95,7 +97,12 @@ export function useHostList<T, D>(
     }
   })
 
-  // A new host, a return to the place or a reread reads now; a change of pace waits it out.
+  // A new host, a return to the place or a reread reads now; a change of pace waits it out. The read
+  // as the place opens is answered from the device's own copy when nothing can be asked, so only the
+  // next round waits for a network; the round after the network returns is made at once.
+  const online = useOnline()
+  const [back, setBack] = useState(0)
+  useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   const started = useRef("")
   useEffect(() => {
     if (!host || !onScreen) {
@@ -106,18 +113,18 @@ export function useHostList<T, D>(
     let timer: number | undefined
     const tick = async () => {
       if (document.visibilityState === "visible") await step(stop.signal)
-      if (!stop.signal.aborted) timer = window.setTimeout(() => void tick(), pace)
+      if (!stop.signal.aborted && online) timer = window.setTimeout(() => void tick(), pace)
     }
     const mark = `${key}\n${round}`
     if (started.current !== mark) {
       started.current = mark
       void tick()
-    } else timer = window.setTimeout(() => void tick(), pace)
+    } else if (online) timer = window.setTimeout(() => void tick(), pace)
     return () => {
       stop.abort()
       window.clearTimeout(timer)
     }
-  }, [host, key, onScreen, pace, round])
+  }, [host, key, onScreen, pace, round, online, back])
 
   // The item opened is read at once, not at the next round.
   const keepOne = useEffectEvent((id: string, detail: D) =>

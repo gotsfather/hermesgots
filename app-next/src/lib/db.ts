@@ -148,6 +148,27 @@ export interface MediaCacheRow {
   at: number
 }
 
+/**
+ * A host's answer, kept on the device so its screen opens with the host away (ADR 0292). One row an
+ * answer, named by the bot's address, the kind of read and the item's own id, so a list of meetings
+ * is one row per page of it and a single meeting is its own. `at` is when the host answered and
+ * `usedAt` the clock the budget drops by, since an answer read again is worth more than one that
+ * merely arrived beside it.
+ */
+export interface HostAnswer {
+  key: string
+  /** The bot's address: what a removed bot or host deletes by. */
+  host: string
+  kind: string
+  item: string
+  /** The answer as the host gave it, read back into the shape the caller asked for. */
+  body: unknown
+  /** What the row costs the budget, in bytes. */
+  size: number
+  at: number
+  usedAt: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -158,6 +179,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   missionShares: EntityTable<MissionShare, "id">
   meetingChunks: Table<MeetingChunk, [string, number]>
   mediaCache: EntityTable<MediaCacheRow, "key">
+  hostAnswers: EntityTable<HostAnswer, "key">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -208,6 +230,10 @@ db.version(8)
         else delete row._pinned
       })
   })
+
+// A host's answers kept on the device, so a visited screen opens with its host away (ADR 0292).
+// Nothing already stored moves: the upgrade is the new table and no more.
+db.version(9).stores({ hostAnswers: "key, host, usedAt, [host+kind]" })
 
 db.conversations.hook("creating", (_primKey, obj) => {
   if (obj.room) obj._isRoom = 1
@@ -288,22 +314,12 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
  * Moves a bot row to a different id, carrying what this device holds for it. Discovery uses it when
  * an older collision left a named profile sitting on the default profile's root id.
  */
-export async function rekeyProfile(
-  from: string,
-  to: string,
-  baseUrl?: string,
-): Promise<boolean> {
+export async function rekeyProfile(from: string, to: string, baseUrl?: string): Promise<boolean> {
   if (from === to) return false
   let moved = false
   await db.transaction(
     "rw",
-    [
-      db.profiles,
-      db.conversations,
-      db.tombstones,
-      db.meetingRecordings,
-      db.missionShares,
-    ],
+    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.missionShares],
     async () => {
       const row = await db.profiles.get(from)
       if (!row) return
@@ -338,6 +354,18 @@ export async function rekeyProfile(
   return moved
 }
 
+/** Heard once this device's own rows are gone, for what a module keeps beside them in memory: Dexie
+ *  clears a table without firing a row's deleting hook, so a count or a map built from it is told. */
+const cleared = new Set<() => void>()
+
+/** Registers a listener for this device being forgotten. */
+export function onDeviceCleared(listener: () => void) {
+  cleared.add(listener)
+  return () => {
+    cleared.delete(listener)
+  }
+}
+
 /**
  * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
  * to every device; one that came from sync (`remote`) needs none.
@@ -353,6 +381,7 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       db.meetingChunks,
       db.missionShares,
       db.mediaCache,
+      db.hostAnswers,
     ],
     async () => {
       const profile = await db.profiles.get(id)
@@ -362,8 +391,18 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       )
       // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
       await db.missionShares.where("profileId").equals(id).delete()
-      if (profile)
-        await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
+      // What its host answered, and the pictures it painted, are keyed by the host's address rather
+      // than by the bot: another bot on the same host still reads them, so they go with the last bot
+      // that host has.
+      if (profile) {
+        const shared = await db.profiles
+          .filter((one) => one.id !== id && one.baseUrl === profile.baseUrl)
+          .count()
+        if (!shared) {
+          await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
+          await db.hostAnswers.where("host").equals(profile.baseUrl).delete()
+        }
+      }
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -393,6 +432,7 @@ export async function clearDeviceData() {
       db.missionShares,
       db.meetingChunks,
       db.mediaCache,
+      db.hostAnswers,
     ],
     async () => {
       await Promise.all([
@@ -405,9 +445,12 @@ export async function clearDeviceData() {
         db.missionShares.clear(),
         db.meetingChunks.clear(),
         db.mediaCache.clear(),
+        db.hostAnswers.clear(),
       ])
     },
   )
+  // What a module counted from those rows is no longer true.
+  for (const listener of [...cleared]) listener()
 }
 
 export type * from "./chat-records.ts"

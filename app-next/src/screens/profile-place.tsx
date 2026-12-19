@@ -194,6 +194,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     has("profile_files"),
     (h, signal) => readProfileFiles(h, signal),
     `files:${bot.id}`,
+    { kind: "profile-files", item: bot.id },
   )
   const [savedFiles, setSavedFiles] = useState<{ key: string; files: ProfileFile[] }>()
   const shownFiles = savedFiles?.key === bot.id ? savedFiles.files : files.value
@@ -203,6 +204,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     has("fallbacks"),
     (h, signal) => readFallbacks(h, signal),
     `fallbacks:${bot.id}`,
+    { kind: "fallbacks", item: bot.id },
   )
   const [chain, setChain] = useState<{ key: string; picks: ModelChoice[] }>()
   const shownChain = chain?.key === bot.id ? chain.picks : fallbacks.value
@@ -214,6 +216,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     subagentOffered,
     (h, signal) => readDelegation(h, signal),
     `delegation:${bot.id}`,
+    { kind: "delegation", item: bot.id },
   )
   const [subagent, setSubagent] = useState<{ key: string; pick?: ModelChoice }>()
   const shownSubagent =
