@@ -6,8 +6,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { Composer } from "@/components/composer"
-import { act } from "react"
-import { click, find, mount, settle } from "./component-kit.tsx"
+import { useState } from "react"
+import { click, find, mount } from "./component-kit.tsx"
 
 const chip = (name: string) => document.querySelector(`button[aria-label="Take ${name} out"]`)
 
@@ -46,27 +46,47 @@ test("taking a file out of the box is still its own press", async () => {
   })
 })
 
-test("the box opens into two rows the moment the field is used", async () => {
+test("the box is always two rows: the files on top, then the words, then the controls", async () => {
   await mount(<Composer botName="Hermes" value="" files={files()} />, async () => {
-    const form = find("[data-slot='composer-field']")?.closest("form")
-    assert.ok(form, "the box's form")
-    assert.equal(form.className.includes("flex-wrap"), false, "one row until the field is used")
-
-    const field = find("[data-slot='composer-field'] textarea")
-    assert.ok(field, "the words field")
-    await act(async () => {
-      field.dispatchEvent(new Event("focusin", { bubbles: true }))
-    })
-    await settle()
-    assert.ok(
-      (find("[data-slot='composer-field']")?.closest("form")?.className ?? "").includes(
-        "flex-wrap",
-      ),
-      "two rows: the words on their own line, the controls under them",
+    const box = find("[data-slot='composer-box']")
+    assert.ok(box, "the box")
+    const field = find("[data-slot='composer-field']")
+    const controls = find("[data-slot='composer-controls']")
+    assert.ok(field && controls, "the words' row and the controls' row, before the field is used")
+    assert.ok(box.contains(chip("chart.png")), "the files ride inside the box")
+    const order = [chip("chart.png"), field, controls].map((node) =>
+      [...box.querySelectorAll("*")].indexOf(node as Element),
     )
-    assert.ok(
-      (find("[data-slot='composer-field']")?.className ?? "").includes("order-first"),
-      "and the words above the controls",
-    )
+    assert.deepEqual([...order].sort((x, y) => x - y), order, "files, then words, then controls")
   })
 })
+
+function Talking() {
+  const [on, setOn] = useState(false)
+  return (
+    <>
+      <button type="button" aria-label="Toggle voice" onClick={() => setOn((was) => !was)} />
+      <Composer
+        botName="Hermes"
+        value=""
+        files={files()}
+        voice={on ? <div data-slot="voice-bar">listening</div> : undefined}
+      />
+    </>
+  )
+}
+
+test("the box stays the same box while the voice bar stands in it", async () => {
+  await mount(<Talking />, async () => {
+    const box = find("[data-slot='composer-box']")
+    assert.ok(box, "the box")
+    await click(find('button[aria-label="Toggle voice"]'))
+    assert.equal(find("[data-slot='composer-box']"), box, "the box is not drawn afresh")
+    assert.ok(box.contains(find("[data-slot='voice-bar']")), "the voice bar stands inside it")
+    assert.ok(box.contains(chip("chart.png")), "and the files stay in it")
+    await click(find('button[aria-label="Toggle voice"]'))
+    assert.equal(find("[data-slot='composer-box']"), box, "back to the words in the same box")
+    assert.ok(find("[data-slot='composer-field'] textarea"), "with the words' field")
+  })
+})
+

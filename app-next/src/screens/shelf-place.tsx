@@ -10,7 +10,13 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import {
+  BookmarkIcon,
+  LibraryBigIcon,
+  MessageCircleIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
@@ -38,7 +44,7 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "@/components/shelf-parts"
-import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { StartBox, StartButton, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
@@ -322,9 +328,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     ) : undefined
 
   const startChoices = [
-    ...(has(F.ask)
-      ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }]
-      : []),
+    ...(has(F.ask) ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }] : []),
     { id: "save" as const, label: "Save", icon: BookmarkIcon },
     { id: "upload" as const, label: "Upload", icon: UploadIcon },
   ]
@@ -520,14 +524,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                 </StartButton>
               )
             if (choice === "ask")
-              return typed && has(F.ask) ? (
-                <StartButton type="submit">Ask</StartButton>
-              ) : null
-            return typed ? (
-              <StartButton type="submit" disabled={busy}>
-                {busy ? "Saving" : "Save"}
-              </StartButton>
-            ) : null
+              return <StartSend label="Ask your shelf" typed={typed && has(F.ask)} />
+            return <StartSend label={busy ? "Saving" : "Save to Shelf"} typed={typed && !busy} />
           }}
         />
         <input

@@ -38,7 +38,7 @@ import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
 import { MoreButton } from "./options-menu"
 import { HeadAction, PillButton, SendButton } from "./page-frame"
-import { PromptForm } from "./composer"
+import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
 
@@ -677,24 +677,26 @@ export function ChangeBox({
   onUnpoint?: () => void
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      {pointAt && (
-        <span className="inline-flex h-8 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-sm font-medium text-info-ink">
-          <CrosshairIcon aria-hidden className="size-3.5" />
-          <span className="truncate">{pointAt}</span>
-          <button
-            type="button"
-            aria-label="Stop pointing"
-            onClick={onUnpoint}
-            className="inline-flex size-6 items-center justify-center rounded-full hover:bg-info/20"
-          >
-            <XIcon aria-hidden className="size-3.5" />
-          </button>
-        </span>
-      )}
+    <ComposerBox
+      files={
+        pointAt ? (
+          <span className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-xs font-medium text-info-ink">
+            <CrosshairIcon aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{pointAt}</span>
+            <button
+              type="button"
+              aria-label="Stop pointing"
+              onClick={onUnpoint}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-info/20"
+            >
+              <XIcon aria-hidden className="size-3.5" />
+            </button>
+          </span>
+        ) : undefined
+      }
+    >
       <PromptForm
-        className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 ring-1 ring-border"
-        inputClassName="px-2"
+        multiline
         value={value}
         onChange={onChange}
         onSend={onSend}
@@ -705,7 +707,7 @@ export function ChangeBox({
               type="button"
               aria-label="Point at a part of the page"
               onClick={onPoint}
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
               <CrosshairIcon aria-hidden className="size-5" />
             </button>
@@ -713,7 +715,7 @@ export function ChangeBox({
         }
         after={(typed) => <SendButton typed={typed} />}
       />
-    </div>
+    </ComposerBox>
   )
 }
 

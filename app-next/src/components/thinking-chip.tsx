@@ -28,14 +28,33 @@ import {
 import { cn } from "@/lib/utils"
 
 export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: string }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const card = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
   const offered = useOffered(server, apiKey)
   const picked = thinkingOf(useLiveQuery(async () => (await getSettings()).thinking, []))
   const botLevel = useBotLevel(server, apiKey)
   // What the next message is thought at: this device's pick, or the bot's own until one is made.
   const level = picked ?? botLevel
+  if (!offered) return null
+  return (
+    <ThinkingPicker
+      level={level}
+      onPick={(one) => {
+        if (one !== picked) void saveSettings({ thinking: one })
+      }}
+    />
+  )
+}
+
+/** Interactive thinking chip and card backed by caller state, for stories and prototype screens. */
+export function ThinkingPicker({
+  level,
+  onPick,
+}: {
+  level: Thinking
+  onPick: (level: Thinking) => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
     const away = (event: PointerEvent) => {
@@ -55,10 +74,8 @@ export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: str
       window.removeEventListener("keydown", escape)
     }
   }, [open])
-  if (!offered) return null
   return (
-    // The card stands above the chip, inside the box's own tree — the shape the + menu takes — so a
-    // press on the levels keeps the box in use rather than folding it under the finger.
+    // The card stands above the chip, inside the box's own tree — the shape the + menu takes.
     <span className="relative flex shrink-0 items-center">
       <ThinkingButton
         ref={button}
@@ -85,7 +102,7 @@ export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: str
               onClick={() => {
                 setOpen(false)
                 button.current?.focus()
-                if (one !== picked) void saveSettings({ thinking: one })
+                onPick(one)
               }}
               className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left hover:bg-accent"
             >

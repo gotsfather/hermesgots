@@ -38,7 +38,7 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "./shelf-parts"
-import { StartBox, StartButton, useStartChoice } from "./start-box"
+import { StartBox, StartButton, StartSend, useStartChoice } from "./start-box"
 import { LeadLine } from "./work-marks"
 
 export type ShelfStart =
@@ -331,7 +331,11 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
               : "Paste a link or some words"
         }
         label={
-          choice === "ask" ? "Ask your shelf" : choice === "upload" ? "Upload to Shelf" : "Save to Shelf"
+          choice === "ask"
+            ? "Ask your shelf"
+            : choice === "upload"
+              ? "Upload to Shelf"
+              : "Save to Shelf"
         }
         after={(typed) =>
           choice === "upload" ? (
@@ -339,12 +343,10 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
               Choose
             </StartButton>
           ) : choice === "save" ? (
-            typed ? (
-              <StartButton type="submit">Save</StartButton>
-            ) : null
-          ) : typed ? (
-            <StartButton type="submit">Ask</StartButton>
-          ) : null
+            <StartSend label="Save to Shelf" typed={typed} />
+          ) : (
+            <StartSend label="Ask your shelf" typed={typed} />
+          )
         }
       />
     </FootSlot>
