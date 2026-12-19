@@ -1,8 +1,8 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
- * bots and stays one length whether you have 3 or 30. Under it: search, the places with a live
- * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
- * the foot, above you, and never scrolls away. A phone gets the same thing minus the five places
+ * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
+ * and this bot's threads by what you do next, scrolling under them. Workshop is pinned at the foot,
+ * above Settings, Search and the plus, and never scrolls away. A phone gets the same thing minus the five places
  * in the row under its composer.
  */
 import {
@@ -530,7 +530,7 @@ export function SidebarFrame({
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the places, then Today. The hub and the menu board
+ * the screen opens it there), the places, then Pinned and Today. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({

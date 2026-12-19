@@ -5,7 +5,7 @@ import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { Place } from "./places"
-import { BotCard, PlaceList, Rail, SearchAnywhere, ThreadGroups } from "./sidebar"
+import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
 
 const hermes = BOTS[0]
@@ -36,6 +36,13 @@ export const CardOffline: Story = {
 }
 export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} superAgent /> }
 export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
+export const Foot: Story = { render: () => <SidebarFoot workshop={false} /> }
+export const FootNewMenu: Story = {
+  render: () => <SidebarFoot workshop={false} />,
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[aria-label="New thread or code session"]')?.click()
+  },
+}
 export const Places: Story = {
   render: () => <PlacesDemo />,
 }

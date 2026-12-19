@@ -76,9 +76,6 @@ interface FrameProps {
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
-  /** A desktop folded to the rail, and the buttons that fold and unfold it. */
-  collapsed?: boolean
-  onExpand?: () => void
   /**
    * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or
    * one that fills the pane and scrolls its own parts. It lays out its own gutters.
@@ -120,7 +117,7 @@ export function Hub(props: HubProps) {
   return device === "phone" ? (
     <PhoneHub {...props} />
   ) : (
-    <WideHub {...props} rail={props.collapsed ?? device === "tablet"} />
+    <WideHub {...props} rail={device === "tablet"} />
   )
 }
 

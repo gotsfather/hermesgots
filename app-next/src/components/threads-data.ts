@@ -362,8 +362,3 @@ export function todayGroups(rows: Thread[]) {
   return { live, need, working, idle, done }
 }
 
-/** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
-export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
-  const { need, working, idle, done } = todayGroups(rows)
-  return !need.length && !working.length && !idle.length && !done.length && !later.length
-}

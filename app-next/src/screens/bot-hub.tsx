@@ -826,7 +826,6 @@ function BotHubFor({
       onNewThread={() => openThread("new")}
       onNewCode={startCode}
       onSettings={() => go("settings")}
-      collapsed={device === "tablet" ? true : undefined}
       dock={
         page === "chat" || opens !== undefined ? (
           openChat?.state === "resolved" ? (
