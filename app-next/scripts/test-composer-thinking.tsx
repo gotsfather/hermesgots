@@ -10,10 +10,10 @@ import test from "node:test"
 
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { Composer } from "@/components/composer"
-import { ThinkingChip } from "@/components/thinking-chip"
+import { DeviceProvider } from "@/components/responsive"
+import { ThinkingChip, ThinkingPicker } from "@/components/thinking-chip"
 
-import { act } from "react"
-import { click, find, mount, settle, until } from "./component-kit.tsx"
+import { click, find, mount, until } from "./component-kit.tsx"
 
 const CHIP = 'button[aria-label^="How hard it thinks"]'
 const ROW = '[role="menuitemradio"]'
@@ -127,6 +127,31 @@ test("the level chip stands on the controls' row before a word is typed", async 
         "on the row under the words",
       )
       assert.equal(document.querySelectorAll(CHIP).length, 1, "and one chip, not two")
+    },
+  )
+})
+
+test("the thinking picker opens a bottom sheet on a phone and a dropdown on desktop", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <Composer botName="Hermes" value="" tools={<ThinkingPicker level="medium" onPick={() => undefined} />} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find(CHIP)?.getAttribute("aria-haspopup"), "dialog", "phone opens a sheet")
+      await click(find(CHIP))
+      await until(() => find(ROW) !== null, "the sheet renders the levels")
+      assert.ok(find('[role="dialog"][aria-label="How hard it thinks"]'), "in a bottom sheet dialog")
+    },
+  )
+  await mount(
+    <DeviceProvider device="desktop">
+      <Composer botName="Hermes" value="" tools={<ThinkingPicker level="medium" onPick={() => undefined} />} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find(CHIP)?.getAttribute("aria-haspopup"), "menu", "desktop opens a dropdown")
+      await click(find(CHIP))
+      await until(() => find(ROW) !== null, "the dropdown renders the levels")
+      assert.equal(find('[role="dialog"]'), null, "no dialog on desktop")
     },
   )
 })

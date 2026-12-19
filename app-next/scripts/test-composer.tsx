@@ -8,7 +8,7 @@ import { act, useState } from "react"
 import { BotIcon, SparklesIcon } from "lucide-react"
 
 import { BOTS } from "@/components/bots"
-import { Composer } from "@/components/composer"
+import { Composer, PromptForm } from "@/components/composer"
 import { HubScope } from "@/components/hub-scope"
 import { PickMenu } from "@/components/pick-menu"
 import { pickMarks, pickToken } from "@/chat-next/pick-token"
@@ -361,4 +361,44 @@ test("Send stands in the row before there is anything to send, and does nothing 
       assert.ok(send.className.includes("bg-(--hub)"), "and the bot's colour")
     },
   )
+})
+
+function CompactBox() {
+  const [value, setValue] = useState("")
+  return (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <PromptForm
+        multiline
+        value={value}
+        onChange={setValue}
+        label="Ask something"
+        after={(typed) => (
+          <button type="submit" aria-label="Send" disabled={!typed}>
+            Send
+          </button>
+        )}
+      />
+    </HubScope>
+  )
+}
+
+test("a box with only a trailing button stays single-row until the words become multiline", async () => {
+  await mount(<CompactBox />, async () => {
+    const form = () => find("form") as HTMLFormElement
+    const field = find("form textarea") as HTMLTextAreaElement
+    await act(async () => field.focus())
+    await settle()
+    assert.equal(form().getAttribute("data-layout"), "single-row", "starts on one row")
+    await type("short question")
+    assert.equal(form().getAttribute("data-layout"), "single-row", "single-line text stays on one row")
+    assert.equal(find("form textarea"), field, "same textarea")
+    assert.equal(document.activeElement, field, "keeps focus")
+    await type("first line\nsecond line")
+    assert.equal(form().getAttribute("data-layout"), "two-row", "multiline expands to two rows")
+    assert.equal(find("form textarea"), field, "textarea is not remounted")
+    assert.equal(document.activeElement, field, "and keeps focus")
+    await type("")
+    assert.equal(form().getAttribute("data-layout"), "single-row", "folds back to one row when cleared")
+    assert.equal(document.activeElement, field, "and still keeps focus")
+  })
 })

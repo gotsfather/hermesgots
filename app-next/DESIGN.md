@@ -761,7 +761,9 @@ holds words or not; what the mic hears lands at the caret the take started from.
 mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
 and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
 above and below it. The words stay full width in the top row and the controls stay on the row under
-them with the gap between them empty, with no one-row form and no move between forms. On a
+them with the gap between them empty, with no one-row form and no move between forms; boxes with no
+leading controls (only a trailing action button) start on one 52px row and expand to two rows as
+soon as the words become multiline. On a
 phone it and the row of places
 float over the chat's end with a fade, as the header floats over its top. An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
