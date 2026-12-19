@@ -22,6 +22,7 @@ import test from "node:test"
 import type { ReactNode } from "react"
 
 import { ChatScreen } from "@/components/chat-screen"
+import { chatSeed } from "@/components/chat-seed"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
 import { DictationScreen } from "@/components/dictation-screen"
@@ -250,6 +251,19 @@ const SAYS = new Map<string, Record<string, string>>([
     },
   ],
 ])
+
+test("a board's ages are distances back from the moment it is drawn, never a fixed hour", () => {
+  // A story sits open on a desk for hours: an age seeded as an absolute time reads "12h ago" there,
+  // while the moment it names says five minutes.
+  const items = chatSeed("copy", "Hermes").items
+  const ages = items.flatMap((item) => ("ago" in item && item.ago !== undefined ? [item.ago] : []))
+  assert.deepEqual(ages, [6 * 60_000, 5 * 60_000], "the moment's two messages stay six and five minutes old")
+  assert.deepEqual(
+    items.filter((item) => "at" in item),
+    [],
+    "no seed pins a moment to an absolute time",
+  )
+})
 
 /** The drawn screen with React's generated ids taken out, so two mounts of one state compare equal. */
 const drawn = () =>

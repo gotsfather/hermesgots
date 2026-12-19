@@ -52,7 +52,14 @@ export interface ToolCall {
 
 /** A reply in the order the host wrote it: its words, then the run of calls it made, then more words. */
 export type Part =
-  | { kind: "text"; text: string; thought?: string; thoughtSpanMs?: number }
+  | {
+      kind: "text"
+      text: string
+      thought?: string
+      thoughtSpanMs?: number
+      /** When the host wrote this block, in ms, where its transcript row says. */
+      at?: number
+    }
   | { kind: "tools"; calls: ToolCall[] }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { kind: "compaction"; row?: number; at?: number }
@@ -61,6 +68,8 @@ export type Part =
       kind: "steer"
       text: string
       files?: SentFile[]
+      /** When the host wrote the steer's own row, in ms, where its transcript row says. */
+      at?: number
       /** The send this device drew it for, which the host's answer settles it by; one folded from the transcript has none. */
       send?: string
     }
@@ -378,10 +387,12 @@ export function foldTurns(
     if (row.role === "user") {
       // A steer is the user's, but it goes on the reply it steered rather than opening a turn.
       if (row.display_kind === "steer") {
+        const at = msOf(row)
         turns.at(-1)?.parts.push({
           kind: "steer",
           text: steerWords(row.content),
           files: requestOf(row.content).files,
+          ...(at !== undefined ? { at } : {}),
         })
         continue
       }
@@ -400,7 +411,14 @@ export function foldTurns(
           ...(note.name ? { routineName: note.name } : {}),
           ...(note.jobId ? { routineJobId: note.jobId } : {}),
         })
-        if (note.text) turn.parts.push({ kind: "text", text: note.text })
+        if (note.text) {
+          const wrote = msOf(row)
+          turn.parts.push({
+            kind: "text",
+            text: note.text,
+            ...(wrote !== undefined ? { at: wrote } : {}),
+          })
+        }
         continue
       }
       if (DELIVERY.test(content)) {
@@ -476,7 +494,13 @@ export function foldTurns(
     // before it and is read with the words or the call it led to.
     let thought = row.reasoning ?? row.reasoning_content ?? undefined
     if (row.content || (thought && !drawn.length)) {
-      turn.parts.push({ kind: "text", text: row.content, ...(thought ? { thought } : {}) })
+      const wrote = msOf(row)
+      turn.parts.push({
+        kind: "text",
+        text: row.content,
+        ...(thought ? { thought } : {}),
+        ...(wrote !== undefined ? { at: wrote } : {}),
+      })
       thought = undefined
     }
     const callAt = msOf(row)
@@ -646,7 +670,13 @@ export function withSteer(
 ): Turn {
   const said = text.trim()
   if (!said || steerAt(live.parts, send) >= 0) return live
-  const part: Part = { kind: "steer", text: said, send, ...(files?.length ? { files } : {}) }
+  const part: Part = {
+    kind: "steer",
+    text: said,
+    send,
+    at: Date.now(),
+    ...(files?.length ? { files } : {}),
+  }
   return { ...live, parts: [...live.parts, part] }
 }
 

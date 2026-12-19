@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { blockWords, carriesProse, REFUSED, refusalOf } from "../src/lib/speak.ts"
+import { blockWords, carriesProse, REFUSED, refusalOf, replyWords } from "../src/lib/speak.ts"
 
 test("a block's words lose only the space around them", () => {
   assert.equal(
@@ -13,6 +13,15 @@ test("a block's words lose only the space around them", () => {
     "**Bold** and a list\n- one\n- two",
   )
   assert.equal(blockWords("   "), "")
+})
+
+test("a message's words are its blocks joined, with the files it named taken out", () => {
+  assert.equal(replyWords(["First.", "Second."]), "First.\n\nSecond.")
+  assert.equal(
+    replyWords(["Here they are:\n\nMEDIA:/opt/data/files/chart.png", "And the report."]),
+    "Here they are:\n\nAnd the report.",
+  )
+  assert.equal(replyWords(["MEDIA:/opt/data/files/a.png"]), "")
 })
 
 test("a block with prose carries actions and a fence-only block does not", () => {

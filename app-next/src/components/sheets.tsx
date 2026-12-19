@@ -1,20 +1,16 @@
 /**
- * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
- * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
- * card, and is drawn inside the screen it belongs to (ADR 0270). The + button's menu sits beside
- * its button on a wider screen, and the project picker drops from the button that opened it. The
- * … menu is `OptionsMenu`.
+ * The sheets a phone screen raises from its bottom edge: the + button's, a held thread's. Each sits
+ * over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred card, and is drawn
+ * inside the screen it belongs to (ADR 0270). The + button's menu sits beside its button on a wider
+ * screen, and the project picker drops from the button that opened it. The … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
   CameraIcon,
-  CopyIcon,
   FileIcon,
   FolderIcon,
   ImageIcon,
-  LayersIcon,
   SlashIcon,
-  Volume2Icon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -509,45 +505,6 @@ function Key({ k }: { k: string }) {
     <kbd className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
       {k}
     </kbd>
-  )
-}
-
-/** A held message: copy it, hear it, or start a thread from it (new, app only). */
-export function MessageActions({
-  quote,
-  onClose,
-  onCopy,
-  onSpeak,
-  onThread,
-}: {
-  quote: string
-  onClose?: () => void
-  onCopy?: () => void
-  /** Absent where the bot can't read aloud. */
-  onSpeak?: () => void
-  /** Absent until a chat can have threads. */
-  onThread?: () => void
-}) {
-  return (
-    <BottomSheet label="Message options" onClose={onClose}>
-      <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-        {quote}
-      </p>
-      <SheetRow icon={CopyIcon} title="Copy" onClick={onCopy} />
-      {onSpeak && <SheetRow icon={Volume2Icon} title="Read it aloud" onClick={onSpeak} />}
-      {onThread && (
-        <SheetRow
-          icon={LayersIcon}
-          title="Make it a thread"
-          onClick={onThread}
-          end={
-            <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
-              New
-            </span>
-          }
-        />
-      )}
-    </BottomSheet>
   )
 }
 

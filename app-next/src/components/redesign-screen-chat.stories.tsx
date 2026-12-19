@@ -156,16 +156,6 @@ export const Offline: Story = {
   ),
 }
 
-export const Actions: Story = {
-  name: "Hold a message",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ChatScreen start="actions" />
-    </Screen>
-  ),
-}
-
 export const Media: Story = {
   name: "Files in a reply",
   tags: ["works-today"],
@@ -177,8 +167,8 @@ export const Media: Story = {
 }
 
 export const CopyAloud: Story = {
-  name: "Copy and read aloud",
-  tags: ["works-today"],
+  name: "A reply's symbols",
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ChatScreen start="copy" />
