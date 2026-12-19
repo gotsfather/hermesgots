@@ -226,7 +226,11 @@ test("Meetings starts Record, Upload and Ask from the bottom box", async () => {
       assert.equal(box()?.placeholder, "Ask about this meeting")
       assert.ok(labelled("Meeting: Pricing review"))
       assert.equal(hidden(labelled("Meeting: Pricing review")), false)
-      assert.equal(find('form button[type="submit"]'), null)
+      assert.equal(
+        (find('form button[type="submit"]') as HTMLButtonElement | null)?.disabled,
+        true,
+        "Ask stands in the box, muted until there are words",
+      )
 
       await click(radios[2])
       await settle()

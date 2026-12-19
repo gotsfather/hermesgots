@@ -115,31 +115,19 @@ test("a host that reads no options draws no chip", async () => {
   })
 })
 
-test("the level chip belongs to the row the words make, not to the collapsed box", async () => {
+test("the level chip stands on the controls' row before a word is typed", async () => {
   host({ options: true, effort: "high" })
   await saveSettings({ thinking: undefined })
   await mount(
-    <Composer botName="Hermes" value="" tools={<ThinkingChip server="http://spread.test" apiKey="k" />} toolsWhen="spread" />,
+    <Composer botName="Hermes" value="" tools={<ThinkingChip server="http://spread.test" apiKey="k" />} />,
     async () => {
-      await until(
-        () => find(CHIP) === null,
-        "no chip while the box is one row",
+      await until(() => find(CHIP) !== null, "the chip shows in the empty box")
+      assert.ok(
+        find("[data-slot='composer-controls']")?.contains(find(CHIP)),
+        "on the row under the words",
       )
-      assert.ok(find('[aria-label="Send"]'), "Send is still there, collapsed")
-      assert.ok(find('[aria-label="Talk"]'), "and the mic")
-
-      const field = find("[data-slot='composer-field'] textarea") as HTMLTextAreaElement
-      await act(async () => {
-        field.focus()
-        field.dispatchEvent(new Event("focusin", { bubbles: true }))
-      })
-      await settle()
-      await until(() => find(CHIP) !== null, "the chip arrives with the words' own row")
-      assert.equal(
-        document.querySelectorAll(CHIP).length,
-        1,
-        "and one chip, not two",
-      )
+      assert.equal(document.querySelectorAll(CHIP).length, 1, "and one chip, not two")
     },
   )
 })
+

@@ -303,9 +303,9 @@ test("an ask the host never took goes back in the box, not into the plan", async
       await settle()
       await settle()
       await settle()
-      const box = find("form input[aria-label]") as HTMLInputElement
+      const box = find("form textarea[aria-label]") as HTMLTextAreaElement
       assert.ok(box, "the ask box")
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
       set.call(box, "every Friday, list my open pull requests")
       await act(async () => {
         box.dispatchEvent(new Event("input", { bubbles: true }))
@@ -316,7 +316,7 @@ test("an ask the host never took goes back in the box, not into the plan", async
       await settle()
       await settle()
       await settle()
-      const again = find("form input[aria-label]") as HTMLInputElement
+      const again = find("form textarea[aria-label]") as HTMLTextAreaElement
       assert.equal(again.value, "every Friday, list my open pull requests", "the words come back")
       assert.doesNotMatch(
         main(),

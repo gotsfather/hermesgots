@@ -22,7 +22,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type Ref } from "react"
+import { useRef, useState, type ReactNode, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import type { Connection } from "@/chat-next/api"
@@ -49,6 +49,8 @@ import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheet
 import { useDevice, type Device } from "./responsive"
 import { ThreadSlide, ViewSwitch } from "./sidebar"
 import { StartBox, StartSend } from "./start-box"
+import { ThinkingChip, ThinkingPicker } from "./thinking-chip"
+import type { Thinking } from "@/lib/thinking-level"
 import { ThreadRow } from "./thread-row"
 import {
   DONE_SHOWN,
@@ -128,6 +130,8 @@ export interface ThreadsListProps {
   shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
+  /** Thinking level control beside +; defaults to ThinkingChip when connected to a host. */
+  thinking?: ReactNode
 }
 
 /** Files, mentions and mode sent with the box's first message. */
@@ -160,6 +164,7 @@ export function useThreadsList({
   onRemoved,
   shown = true,
   start = "today",
+  thinking,
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
@@ -170,9 +175,7 @@ export function useThreadsList({
   const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
-    ...(code
-      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
-      : []),
+    ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }] : []),
   ]
   // Threads always opens on Thread: the list stays mounted across pages, so returning to it
   // resets the choice and clears a Code session whose project chip was reset away. A story may
@@ -274,6 +277,8 @@ export function useThreadsList({
 
   const pickedRows = rows.filter((r) => live.includes(r.id))
   const done = () => setPicked([])
+  const thinkingChip =
+    thinking ?? (connection && <ThinkingChip server={connection.server} apiKey={connection.key} />)
   const dock = selecting ? (
     <div
       role="toolbar"
@@ -372,22 +377,27 @@ export function useThreadsList({
         ) : undefined
       }
       before={
-        <button
-          ref={plusAnchor}
-          type="button"
-          aria-label={
-            codeOn
-              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-              : "Add a photo, file or skill"
-          }
-          aria-haspopup="dialog"
-          aria-expanded={plus}
-          onClick={() => setPlus((open) => !open)}
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-          {codeOn && <ModeBadge mode={mode} />}
-        </button>
+        <>
+          <button
+            ref={plusAnchor}
+            type="button"
+            aria-label={
+              codeOn
+                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                : "Add a photo, file or skill"
+            }
+            aria-haspopup="dialog"
+            aria-expanded={plus}
+            onClick={() => setPlus((open) => !open)}
+            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <PlusIcon className="size-5" />
+            {codeOn && <ModeBadge mode={mode} />}
+          </button>
+          {thinkingChip && (
+            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">{thinkingChip}</span>
+          )}
+        </>
       }
       onTalk={
         onStartWith
@@ -397,7 +407,7 @@ export function useThreadsList({
             }
           : undefined
       }
-      after={(typed) => (typed ? <StartSend /> : null)}
+      after={(typed) => <StartSend typed={typed} />}
     />
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
@@ -713,6 +723,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           ? "heat"
           : "",
   )
+  const [thinking, setThinking] = useState<Thinking>("medium")
   // The code session choice works in a ready project on the host; the code story opens on it.
   const mockProjects = HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))
   const change = (ids: string[], o: Partial<Thread>) =>
@@ -725,6 +736,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     start,
     shown: !open,
     initialChoice: start === "code" ? "code" : undefined,
+    thinking: <ThinkingPicker level={thinking} onPick={setThinking} />,
     code: {
       projects: mockProjects,
       project: mockProjects[0],
