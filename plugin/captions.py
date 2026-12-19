@@ -1,27 +1,43 @@
-"""A media page's captions: the runner the shelf's reading thread asks for a video's words.
+"""A media page's captions, read by running yt-dlp as a bounded command of its own.
 
 The shelf hands a link here when the host may be able to hear it. The runner refuses a host that
-is not public, reads the page's caption tracks with ``yt-dlp``, chooses the track to read and
-gives back its words with the video's title — or raises the shelf's own error saying why not, so
-the reading worker falls back to the page. Which runtimes exist, whether the host has ``yt-dlp``
-and how long a read may take are this module's to answer; what an item is stays with the shelf.
+is not public, finds the yt-dlp this host already has, probes the page's caption tracks as JSON,
+downloads the track it picked, and gives back its words with the video's title — or raises the
+shelf's own error saying why not, so the reading worker falls back to the page.
 
-Every shelf name it needs is imported late, because the shelf imports this module at module scope.
+Nothing here is imported from yt-dlp: the tool runs as two subprocesses with no shell, a wall
+clock each and a temporary folder that goes away with them. That is what keeps a plugin update
+from asking an operator to consent to a Python dependency, and a hung extractor off the shelf's
+reading thread.
+
+Every shelf name it needs is imported inside the call that uses it, because the shelf imports this
+module at module scope.
 """
 
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+TOOL = "yt-dlp"
+# Hermes's own isolated environment for that tool, made by `pm.ensure_python_tool` on first use.
+TOOL_ENV = "gots-yt-dlp"
 TRANSCRIPT_FORMATS = "json3/vtt/srt"
 CAPTION_FORMATS = ("json3", "vtt", "srt")
+# Wall clocks, not the socket timeout: the probe lists a page's tracks, the download writes one
+# file of a few kilobytes. Neither may hold the reading thread for longer.
+PROBE_TIMEOUT_S = 90
+DOWNLOAD_TIMEOUT_S = 180
+ERROR_LINE = 200
 
 
 def _js_runtimes() -> Dict[str, Dict[str, Any]]:
@@ -29,31 +45,133 @@ def _js_runtimes() -> Dict[str, Dict[str, Any]]:
     return {name: {} for name in ("deno", "node") if shutil.which(name)}
 
 
-def reads_transcript() -> bool:
-    """Whether this host can read a media page's captions: yt-dlp and a JS runtime it drives."""
-    if not _js_runtimes():
-        return False
+def _runtime_args() -> List[str]:
+    """yt-dlp's runtime flags: the ones this host has, and none it doesn't."""
+    args = ["--no-js-runtimes"]
+    for name in _js_runtimes():
+        args += ["--js-runtimes", name]
+    return args
+
+
+def _managed_tool() -> Optional[str]:
+    """The yt-dlp Hermes installed into its isolated environment, if it has one. Never installs."""
     try:
-        import yt_dlp  # noqa: F401  # ty: ignore[import-not-found]
+        import pm
+
+        lookup = getattr(pm, "python_tool", None)
+        found = lookup(TOOL_ENV, TOOL) if callable(lookup) else None
+    except Exception:
+        return None
+    return str(found) if found else None
+
+
+def _importable() -> bool:
+    try:
+        return importlib.util.find_spec("yt_dlp") is not None
     except Exception:
         return False
-    return True
 
 
-class _QuietYdl:
-    """Silences yt-dlp's own console output on the shelf's background reading thread."""
+def _installed() -> Optional[List[str]]:
+    """The command that runs yt-dlp here: the host's own, then Hermes's isolated tool, then this
+    interpreter's module. Read-only, so a host info call can ask it on every request."""
+    found = shutil.which(TOOL)
+    if found:
+        return [found]
+    managed = _managed_tool()
+    if managed:
+        return [managed]
+    if _importable():
+        return [sys.executable, "-m", "yt_dlp"]
+    return None
 
-    def debug(self, message: str) -> None:
-        pass
 
-    def info(self, message: str) -> None:
-        pass
+def reads_transcript() -> bool:
+    """Whether this host can read a media page's captions now: a JS runtime yt-dlp drives, and a
+    yt-dlp it can run. Spawns nothing."""
+    return bool(_js_runtimes()) and _installed() is not None
 
-    def warning(self, message: str) -> None:
-        pass
 
-    def error(self, message: str) -> None:
-        pass
+def _run(argv: List[str], timeout: int, cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
+    """One yt-dlp step, bounded: an argument list and never a shell, its output captured."""
+    return subprocess.run(
+        argv,
+        cwd=None if cwd is None else str(cwd),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        check=False,
+        shell=False,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def _reason(completed: subprocess.CompletedProcess) -> str:
+    """What yt-dlp said last, in one line, for the item's own note."""
+    lines = [line.strip() for line in (completed.stderr or "").splitlines() if line.strip()]
+    said = lines[-1] if lines else f"yt-dlp exited {completed.returncode}."
+    return " ".join(said.split())[:ERROR_LINE]
+
+
+def _shared_args(url: str) -> List[str]:
+    return [
+        "--skip-download",
+        "--no-playlist",
+        "--no-warnings",
+        "--no-progress",
+        "--socket-timeout",
+        str(_socket_timeout()),
+        "--retries",
+        "0",
+        *_runtime_args(),
+        "--",
+        url,
+    ]
+
+
+def _socket_timeout() -> int:
+    from . import shelf
+
+    return shelf.FETCH_TIMEOUT_S
+
+
+def _probe_argv(tool: List[str], url: str) -> List[str]:
+    return [*tool, "--dump-single-json", *_shared_args(url)]
+
+
+def _download_argv(tool: List[str], url: str, lang: str, automatic: bool, template: Path) -> List[str]:
+    return [
+        *tool,
+        "--write-auto-subs" if automatic else "--write-subs",
+        "--sub-langs",
+        lang,
+        "--sub-format",
+        TRANSCRIPT_FORMATS,
+        "--output",
+        str(template),
+        *_shared_args(url),
+    ]
+
+
+def _probe(tool: List[str], url: str) -> Any:
+    """The page's metadata, its caption tracks included, or ShelfError saying why not."""
+    from . import shelf
+
+    try:
+        completed = _run(_probe_argv(tool, url), PROBE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise shelf.ShelfError("The video's captions took too long to read.", 504) from None
+    except OSError as error:
+        raise shelf.ShelfError(f"The video's captions couldn't be read: {error}", 502) from None
+    if completed.returncode != 0:
+        raise shelf.ShelfError(f"The video's captions couldn't be read: {_reason(completed)}", 502)
+    try:
+        return json.loads(completed.stdout or "")
+    except ValueError:
+        raise shelf.ShelfError("The video's captions couldn't be read: yt-dlp said nothing.", 502) from None
 
 
 def _caption_tracks(info: Any, key: str) -> List[str]:
@@ -117,49 +235,30 @@ def caption_text(raw: str, ext: str = "json3") -> str:
 
 
 def transcript(url: str) -> Tuple[str, str]:
-    """A media link's caption text and title from yt-dlp, or ShelfError saying why not."""
+    """A media link's caption text and title from the yt-dlp CLI, or ShelfError saying why not."""
     from . import shelf
 
-    try:
-        import yt_dlp  # ty: ignore[import-not-found]
-    except Exception:
-        raise shelf.ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501) from None
     shelf._public(urllib.parse.urlsplit(url).hostname or "")
-    shared: Dict[str, Any] = {
-        "skip_download": True,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-        "logger": _QuietYdl(),
-        "socket_timeout": shelf.FETCH_TIMEOUT_S,
-        "retries": 0,
-        "js_runtimes": _js_runtimes(),
-    }
-    try:
-        with yt_dlp.YoutubeDL(shared) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as error:
-        raise shelf.ShelfError(f"The video's captions couldn't be read: {error}", 502) from None
+    tool = _installed()
+    if tool is None:
+        raise shelf.ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501)
+    info = _probe(tool, url)
     choice = caption_language(info)
     if choice is None:
         raise shelf.ShelfError("This video has no captions to read.", 415)
     lang, automatic = choice
     with tempfile.TemporaryDirectory(prefix="gots-shelf-") as folder:
-        options = {
-            **shared,
-            "writesubtitles": not automatic,
-            "writeautomaticsub": automatic,
-            "subtitleslangs": [lang],
-            "subtitlesformat": TRANSCRIPT_FORMATS,
-            "outtmpl": str(Path(folder) / "%(id)s.%(ext)s"),
-        }
+        place = Path(folder)
+        argv = _download_argv(tool, url, lang, automatic, place / "%(id)s.%(ext)s")
         try:
-            with yt_dlp.YoutubeDL(options) as ydl:
-                ydl.extract_info(url, download=True)
-        except Exception as error:
+            completed = _run(argv, DOWNLOAD_TIMEOUT_S, place)
+        except subprocess.TimeoutExpired:
+            raise shelf.ShelfError("The video's captions took too long to download.", 504) from None
+        except OSError as error:
             raise shelf.ShelfError(f"The video's subtitles couldn't be downloaded: {error}", 502) from None
-        files = [file for ext in CAPTION_FORMATS for file in sorted(Path(folder).glob(f"*.{ext}"))]
+        if completed.returncode != 0:
+            raise shelf.ShelfError(f"The video's subtitles couldn't be downloaded: {_reason(completed)}", 502)
+        files = [file for ext in CAPTION_FORMATS for file in sorted(place.glob(f"*.{ext}"))]
         for file in files:
             text = caption_text(file.read_text(encoding="utf-8", errors="replace"), file.suffix.lstrip("."))
             if len(text.split()) >= 5:
