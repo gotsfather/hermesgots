@@ -1,9 +1,10 @@
 """A media page's captions, read by running yt-dlp as a bounded command of its own.
 
 The shelf hands a link here when the host may be able to hear it. The runner refuses a host that
-is not public, finds the yt-dlp this host already has, probes the page's caption tracks as JSON,
-downloads the track it picked, and gives back its words with the video's title — or raises the
-shelf's own error saying why not, so the reading worker falls back to the page.
+is not public, finds the yt-dlp this host already has — or installs Hermes's isolated copy on the
+first save that needs one — probes the page's caption tracks as JSON, downloads the track it
+picked, and gives back its words with the video's title. Every way it can fail is the shelf's own
+error saying why not, so the reading worker falls back to the page.
 
 Nothing here is imported from yt-dlp: the tool runs as two subprocesses with no shell, a wall
 clock each and a temporary folder that goes away with them. That is what keeps a plugin update
@@ -24,13 +25,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 TOOL = "yt-dlp"
-# Hermes's own isolated environment for that tool, made by `pm.ensure_python_tool` on first use.
+# The first save on a host without one installs Hermes's isolated copy of it: the environment under
+# $HERMES_HOME/environments holds the tool, and the range is the one the removed manifest pin named,
+# so the compatibility envelope a lazy install lands in is the one the plugin always promised.
 TOOL_ENV = "gots-yt-dlp"
+TOOL_REQUIREMENT = "yt-dlp>=2026.12.12,<2027"
 TRANSCRIPT_FORMATS = "json3/vtt/srt"
 CAPTION_FORMATS = ("json3", "vtt", "srt")
 # Wall clocks, not the socket timeout: the probe lists a page's tracks, the download writes one
@@ -72,6 +77,46 @@ def _importable() -> bool:
         return False
 
 
+def _installer() -> Any:
+    """Hermes's isolated tool installer, where this build has one."""
+    try:
+        import pm
+
+        install = getattr(pm, "ensure_python_tool", None)
+    except Exception:
+        return None
+    return install if callable(install) else None
+
+
+def _lazy_allowed() -> bool:
+    """Whether Hermes's policy lets a dependency be installed on demand here. A build with no such
+    policy predates the switch, so its own installer is taken at its word."""
+    try:
+        import pm
+
+        allowed = getattr(pm, "lazy_installs_allowed", None)
+    except Exception:
+        return False
+    if not callable(allowed):
+        return _installer() is not None
+    try:
+        return bool(allowed())
+    except Exception:
+        return False
+
+
+def _uvx() -> Optional[str]:
+    """The `uvx` launcher, which runs yt-dlp from its own cached environment on older Hermes."""
+    return shutil.which("uvx")
+
+
+def acquirable() -> bool:
+    """Whether this host could have yt-dlp at a first save. Installs nothing."""
+    if _installer() is not None:
+        return _lazy_allowed()
+    return _uvx() is not None
+
+
 def _installed() -> Optional[List[str]]:
     """The command that runs yt-dlp here: the host's own, then Hermes's isolated tool, then this
     interpreter's module. Read-only, so a host info call can ask it on every request."""
@@ -87,9 +132,43 @@ def _installed() -> Optional[List[str]]:
 
 
 def reads_transcript() -> bool:
-    """Whether this host can read a media page's captions now: a JS runtime yt-dlp drives, and a
-    yt-dlp it can run. Spawns nothing."""
-    return bool(_js_runtimes()) and _installed() is not None
+    """Whether this host can read a media page's captions, now or at a first save: a JS runtime
+    yt-dlp drives, and a yt-dlp it has or can acquire. This is what `info` asks on every request,
+    so it spawns nothing and installs nothing."""
+    if not _js_runtimes():
+        return False
+    return _installed() is not None or acquirable()
+
+
+_install_lock = threading.Lock()
+
+
+def _acquire() -> Optional[List[str]]:
+    """The command for a yt-dlp this call may install, or None when this host has no way to get one.
+
+    One install however many saves arrive at once: the lock is taken before the second look, so a
+    save that waited finds the tool the first one installed. A host whose operator switched lazy
+    installs off is never routed around through `uvx` — its items read their page instead.
+    """
+    from . import shelf
+
+    with _install_lock:
+        found = _installed()
+        if found:
+            return found
+        install = _installer()
+        if install is not None:
+            if not _lazy_allowed():
+                return None
+            try:
+                tool = install(TOOL_ENV, [TOOL_REQUIREMENT], TOOL)
+            except Exception as error:
+                raise shelf.ShelfError(f"This host couldn't install yt-dlp: {error}", 502) from None
+            return [str(tool)]
+        uvx = _uvx()
+        if uvx:
+            return [uvx, "--from", TOOL_REQUIREMENT, TOOL]
+    return None
 
 
 def _run(argv: List[str], timeout: int, cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
@@ -133,6 +212,8 @@ def _shared_args(url: str) -> List[str]:
 
 
 def _socket_timeout() -> int:
+    """The bound every read from a link shares, taken from the shelf rather than copied here: a
+    page fetch and a caption probe wait on the same site for the same length of time."""
     from . import shelf
 
     return shelf.FETCH_TIMEOUT_S
@@ -239,7 +320,7 @@ def transcript(url: str) -> Tuple[str, str]:
     from . import shelf
 
     shelf._public(urllib.parse.urlsplit(url).hostname or "")
-    tool = _installed()
+    tool = _installed() or _acquire()
     if tool is None:
         raise shelf.ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501)
     info = _probe(tool, url)

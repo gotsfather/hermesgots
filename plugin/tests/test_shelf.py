@@ -212,7 +212,7 @@ class ShelfTest(unittest.TestCase):
         self.assertEqual(found["state"], "ready")
         self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
 
-    def test_a_transcript_needs_a_js_runtime_and_an_installed_runner(self):
+    def test_a_transcript_needs_a_js_runtime_and_a_runner_it_has_or_can_get(self):
         runtime = {"node": {}}
         with mock.patch.object(captions, "_js_runtimes", return_value={}), mock.patch.object(
             captions, "_installed", return_value=["/usr/bin/yt-dlp"]
@@ -220,10 +220,19 @@ class ShelfTest(unittest.TestCase):
             self.assertFalse(captions.reads_transcript())
         with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
             captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=None), mock.patch.object(
+            captions, "_uvx", return_value=None
         ):
             self.assertFalse(captions.reads_transcript())
         with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
             captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ):
+            self.assertTrue(captions.reads_transcript())
+        # A host with neither copy still reads transcripts once the first save installs one.
+        with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=mock.Mock()), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
         ):
             self.assertTrue(captions.reads_transcript())
 
@@ -258,6 +267,103 @@ class ShelfTest(unittest.TestCase):
         self.assertIn("--write-subs", download)  # a manual track, not an automatic one
         self.assertNotIn("--write-auto-subs", download)
         self.assertEqual([download[download.index("--js-runtimes") + 1 + n] for n in (0, 2)], ["deno", "node"])
+
+    def test_first_media_save_installs_yt_dlp_lazily(self):
+        installed = []
+        installs = []
+
+        def installer(name, requirements, executable):
+            installs.append((name, list(requirements), executable))
+            installed.append(True)
+            return "/hermes/environments/gots-yt-dlp/venv/bin/yt-dlp"
+
+        def resolved():
+            return ["/hermes/environments/gots-yt-dlp/venv/bin/yt-dlp"] if installed else None
+
+        def run(argv, **options):
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps({"title": "Ship small", "automatic_captions": {"en": [{"ext": "json3"}]}}),
+                    stderr="",
+                )
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.en.json3").write_text(
+                json.dumps({"events": [{"segs": [{"utf8": "Hello there. This is the talk."}]}]}), encoding="utf-8"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        for n in range(2):
+            found = shelf.save(self.path, "default", None, "you", "share", f"https://youtu.be/abc{n}")
+            self.llm.answers.append(summary(part_titles=[]))
+            with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+                captions, "_installed", side_effect=resolved
+            ), mock.patch.object(captions, "_installer", return_value=installer), mock.patch.object(
+                captions, "_lazy_allowed", return_value=True
+            ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+                captions.subprocess, "run", side_effect=run
+            ):
+                shelf._read(self.path, found["id"])
+            self.assertEqual(shelf.item(self.path, found["id"])["state"], "ready")
+
+        # A fresh host installs once, in Hermes's isolated environment, and keeps it for the next save.
+        self.assertEqual(installs, [(captions.TOOL_ENV, [captions.TOOL_REQUIREMENT], captions.TOOL)])
+
+    def test_older_hermes_uses_uvx_fallback(self):
+        calls = []
+
+        def run(argv, **options):
+            calls.append(argv)
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps({"title": "Ship small", "automatic_captions": {"en": [{"ext": "json3"}]}}),
+                    stderr="",
+                )
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.en.json3").write_text(
+                json.dumps({"events": [{"segs": [{"utf8": "Hello there. This is the talk."}]}]}), encoding="utf-8"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        def which(name):
+            return "/usr/local/bin/uvx" if name == "uvx" else None
+
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=None), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
+        ), mock.patch.object(captions.shutil, "which", side_effect=which), mock.patch.object(
+            shelf, "_public", return_value="93.184.216.34"
+        ), mock.patch.object(captions.subprocess, "run", side_effect=run):
+            self.assertTrue(captions.reads_transcript())
+            text, _title = captions.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(text, "Hello there. This is the talk.")
+        self.assertEqual(calls[0][:4], ["/usr/local/bin/uvx", "--from", captions.TOOL_REQUIREMENT, captions.TOOL])
+
+    def test_plugin_info_probes_capability_read_only(self):
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
+        ), mock.patch.object(captions.subprocess, "run") as run:
+            self.assertTrue(captions.reads_transcript())
+        install.assert_not_called()
+        run.assert_not_called()
+
+    def test_a_refused_lazy_install_reads_the_page_instead(self):
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=False
+        ), mock.patch.object(captions, "_uvx", return_value="/usr/local/bin/uvx"), mock.patch.object(
+            captions.subprocess, "run"
+        ) as run:
+            self.assertFalse(captions.reads_transcript())
+        install.assert_not_called()
+        run.assert_not_called()
 
     def test_caption_language_prefers_english_and_manual_tracks(self):
         info = {
