@@ -726,7 +726,7 @@ export function AnswerPage({
             <h2 aria-hidden className="text-[15px] font-semibold opacity-50">
               Sources
             </h2>
-            {[0, 1, 2].map((source) => (
+            {[0, 1].map((source) => (
               <div
                 key={source}
                 aria-hidden
