@@ -196,13 +196,14 @@ function StartBoxBase({
   const [drilled, setDrilled] = useState(
     () => !targetAlways && Boolean(choices.find((c) => c.id === value)?.target),
   )
-  const shown = choices.length >= 2
+  const targetOnly = choices.length < 2 && Boolean(target)
+  const shown = choices.length >= 2 || targetOnly
   const at = choices.findIndex((c) => c.id === value)
   const active = choices.find((c) => c.id === value)
   const hasTargets = choices.some((c) => c.target)
   const open = drilled && Boolean(active?.target)
   const targetShown =
-    Boolean(target) && (open || (Boolean(targetAlways) && Boolean(active?.target)))
+    Boolean(target) && (targetOnly || open || (Boolean(targetAlways) && Boolean(active?.target)))
   const measure = () => {
     const el = row.current
     if (!el) return
@@ -291,8 +292,8 @@ function StartBoxBase({
         <div className="relative -mx-1">
           <div
             ref={row}
-            role="radiogroup"
-            aria-label="What to start"
+            role={targetOnly ? undefined : "radiogroup"}
+            aria-label={targetOnly ? undefined : "What to start"}
             aria-disabled={choicesOff || undefined}
             onKeyDown={key}
             className={cn(
@@ -300,7 +301,8 @@ function StartBoxBase({
               choicesOff && "opacity-50",
             )}
           >
-            {choices.map((c, i) => {
+            {!targetOnly &&
+              choices.map((c, i) => {
               const on = c.id === value
               const Icon = c.icon
               const hidden = open && !on

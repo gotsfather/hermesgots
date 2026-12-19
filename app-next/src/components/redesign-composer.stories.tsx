@@ -5,7 +5,6 @@ import {
   BookOpenTextIcon,
   BotIcon,
   CalendarDaysIcon,
-  ChevronDownIcon,
   CodeXmlIcon,
   FileIcon,
   FolderIcon,
@@ -57,8 +56,8 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {
   render: () => <ChatInteractiveDemo />,
 }
-/** The chip on the box's edge counts the files this chat holds. */
-export const WithFiles: Story = {
+/** The chip on the box's edge counts the files this chat has made (distinct from staged attachments inside the box). */
+export const ChatFiles: Story = {
   render: () => <ChatInteractiveDemo edge={<MadeChip label="2 files" />} />,
 }
 /** A message's files stand as the topmost row inside the box, above the words, and stay put while dictating. */
@@ -138,7 +137,7 @@ export const MeetingDetail: Story = {
   render: () => <MeetingDetailDemo />,
 }
 
-/** Shelf composer: Ask / Save / Upload choices above, worded Ask / Save / Choose pills bottom-right. */
+/** Shelf composer: Ask / Save / Upload choices above, send icon button for Ask / Save and Choose for Upload. */
 export const Shelf: Story = {
   render: () => <ShelfDemo />,
 }
@@ -153,9 +152,9 @@ export const CanvasChanges: Story = {
   render: () => <CanvasChangesDemo />,
 }
 
-/** AskBox across Code home and Routines home: the same two-row composer shell with each screen's own controls. */
-export const AskBoxes: Story = {
-  render: () => <AskBoxesDemo />,
+/** Code composer: same Threads composer with Code session preselected and hidden, leaving only the project selector above the box. */
+export const Code: Story = {
+  render: () => <CodeDemo />,
 }
 
 const DEMO_LEVELS = [0.15, 0.35, 0.65, 0.9, 0.5, 0.25, 0.75, 0.4, 0.2, 0.55, 0.8, 0.3]
@@ -703,34 +702,42 @@ function CanvasChangesDemo() {
   )
 }
 
-function AskBoxesDemo() {
-  const [codeText, setCodeText] = useState("")
-  const [routineText, setRoutineText] = useState("")
+function CodeDemo() {
+  const [text, setText] = useState("")
+  const [level, setLevel] = useState<ThinkingLevel>("medium")
+  const [project, setProject] = useState("Gots")
   return (
-    <div className="flex flex-col gap-4">
-      <AskBox
-        className="px-4 py-0"
-        label="What should it build?"
-        value={codeText}
-        onChange={setCodeText}
-        before={
+    <StartBox
+      choices={[]}
+      value="code"
+      text={text}
+      onText={setText}
+      placeholder="What should it build?"
+      target={
+        <StartBox.Target
+          icon={FolderIcon}
+          name={project}
+          label={`Project: ${project}`}
+          onClick={() => setProject((was) => (was === "Gots" ? "Hermes" : "Gots"))}
+        />
+      }
+      before={
+        <>
           <button
             type="button"
-            aria-label="Change project: Gots"
-            className="inline-flex h-11 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
+            aria-label="Add a photo, file or skill. Mode: Accept edits"
+            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >
-            <span className="truncate">Gots</span>
-            <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <PlusIcon className="size-5" />
+            <ModeBadge mode="accept_edits" />
           </button>
-        }
-      />
-      <AskBox
-        className="px-4 py-0"
-        label="What, and when?"
-        value={routineText}
-        onChange={setRoutineText}
-        after={<PillButton size={38}>Form</PillButton>}
-      />
-    </div>
+          <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+            <ThinkingPicker level={level} onPick={setLevel} />
+          </span>
+        </>
+      }
+      onTalk={() => undefined}
+      after={(typed) => <StartSend typed={typed} />}
+    />
   )
 }
