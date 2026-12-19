@@ -173,12 +173,14 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     has(F.issues) && Boolean(current) && current?.status === "ready",
     (h, signal) => readReadyIssues(h, current!.id, signal),
     `issues:${bot.id}:${current?.id}`,
+    { kind: "project-issues", item: current?.id ?? "" },
   )
   const library = useHostRead(
     host,
     has(F.library) && Boolean(current) && current?.status === "ready",
     (h, signal) => readProjectLibrary(h, current!.id, signal),
     `library:${bot.id}:${current?.id}`,
+    { kind: "project-library", item: current?.id ?? "" },
   )
   const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
 

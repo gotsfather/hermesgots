@@ -6,9 +6,11 @@
 import { useEffect, useState } from "react"
 
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { pluginRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
 import { pluginRequest, readRefusal } from "@/lib/plugin-request"
+import { onReconnect } from "@/lib/reach"
 
 export interface HostConnection {
   baseUrl: string
@@ -30,49 +32,58 @@ export interface PluginInfo {
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
 
+/**
+ * What the host says it can do, as it says it. Its own failure is this read's: a host that doesn't
+ * answer at all is no features, and the copy this device kept stands in for that answer.
+ */
+async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
+  const response = await ask(`${pluginRoot(host.baseUrl)}/info`, {
+    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  // A host without `/info` (a 404) is an older plugin and has no features.
+  if (response.status === 404) return { features: [] }
+  if (!response.ok) throw new Error(`The host answered ${response.status}.`)
+  const body = (await response.json()) as {
+    features?: unknown
+    browser_reason?: unknown
+    research?: {
+      ready?: unknown
+      reason?: unknown
+      writers?: { model?: unknown; provider?: unknown }
+    }
+  }
+  const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
+  const research = body.research && typeof body.research === "object" ? body.research : undefined
+  return {
+    features: Array.isArray(body.features)
+      ? body.features.filter((f): f is string => typeof f === "string")
+      : [],
+    ...(reason ? { browserReason: reason } : {}),
+    ...(research
+      ? {
+          research: {
+            ready: research.ready !== false,
+            reason: typeof research.reason === "string" ? research.reason : "",
+            models: research.writers?.model === true,
+            providers: research.writers?.provider === true,
+          },
+        }
+      : {}),
+  }
+}
+
+// What a host advertised is kept on the device, so a cold offline boot still knows which screens it
+// may offer; and a read the device could not make is asked again the moment its network is back.
+onReconnect(() => answers.clear())
+
 /** The plugin's answer, or undefined when the host didn't answer. */
 export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined> {
   const key = `${host.baseUrl}\n${host.apiKey}`
   const kept = answers.get(key)
   if (kept && Date.now() - kept.at < KEPT_MS) return kept.info
-  const info = ask(`${pluginRoot(host.baseUrl)}/info`, {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-  })
-    .then(async (response) => {
-      // A host without `/info` (a 404) is an older plugin and has no features; any other failure is
-      // asked again rather than kept.
-      if (response.status === 404) return { features: [] }
-      if (!response.ok) throw new Error(`The host answered ${response.status}.`)
-      const body = (await response.json()) as {
-        features?: unknown
-        browser_reason?: unknown
-        research?: {
-          ready?: unknown
-          reason?: unknown
-          writers?: { model?: unknown; provider?: unknown }
-        }
-      }
-      const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
-      const research =
-        body.research && typeof body.research === "object" ? body.research : undefined
-      return {
-        features: Array.isArray(body.features)
-          ? body.features.filter((f): f is string => typeof f === "string")
-          : [],
-        ...(reason ? { browserReason: reason } : {}),
-        ...(research
-          ? {
-              research: {
-                ready: research.ready !== false,
-                reason: typeof research.reason === "string" ? research.reason : "",
-                models: research.writers?.model === true,
-                providers: research.writers?.provider === true,
-              },
-            }
-          : {}),
-      }
-    })
+  const info = readAnswer(host.baseUrl, "plugin", "info", () => readPluginInfo(host))
+    .then((answer) => answer.value)
     .catch(() => {
       // A miss is asked again next time, rather than kept as a host with no features for minutes.
       if (answers.get(key)?.info === info) answers.delete(key)

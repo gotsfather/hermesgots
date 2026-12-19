@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 
 import type { Conversation } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
 import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/project-board"
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
@@ -91,24 +92,30 @@ export function useSessionPrs(
   return { held, reread: () => setRound((n) => n + 1) }
 }
 
-/** A read of the host's, asked once per key while its feature is offered. */
+/**
+ * A read of the host's, asked once per key while its feature is offered, and answered from the copy
+ * this device keeps when the host cannot be asked (ADR 0292).
+ */
 export function useHostRead<T>(
   host: HostConnection | undefined,
   offered: boolean,
   read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
   key: string,
+  cache: { kind: string; item: string },
 ) {
   const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
   const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
+  const { kind, item } = cache
   useEffect(() => {
     if (!host || !offered) return
     const controller = new AbortController()
-    ask(host, AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])).then(
-      (value) => !controller.signal.aborted && setHeld({ key, value }),
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
+    readAnswer(host.baseUrl, kind, item, () => ask(host, signal)).then(
+      ({ value }) => !controller.signal.aborted && setHeld({ key, value }),
       () => !controller.signal.aborted && setHeld({ key, failed: true }),
     )
     return () => controller.abort()
-  }, [host, offered, key])
+  }, [host, offered, key, kind, item])
   const mine = held?.key === key ? held : undefined
   return { value: mine?.value, failed: Boolean(mine?.failed) }
 }
