@@ -26,6 +26,7 @@ import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
+import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
@@ -47,6 +48,7 @@ import * as chatStories from "@/components/redesign-screen-chat.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
+import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
@@ -97,6 +99,7 @@ const BOARDS: Board[] = [
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
+  board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {

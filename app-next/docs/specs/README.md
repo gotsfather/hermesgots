@@ -19,6 +19,7 @@ then the measures and rules its design board set. The rules every screen shares 
 | Canvas | [canvas.md](canvas.md) | `Redesign/Screens/Canvas` |
 | Previewer | [previewer.md](previewer.md) | `Redesign/Screens/Previewer` |
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
+| Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 
 ## How a moment is written
 

@@ -309,13 +309,23 @@ function BotHub() {
     )
     return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
   }
-  const [head, sub, more] = (rest ?? "").split("/")
+  const [head, sub, more, extra] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
-  const runId = page === "routines" && sub === "run" && more ? more : undefined
+  const runId = page === "routines" && sub === "run" && more && !extra ? more : undefined
+  const hostKey =
+    page === "settings" && sub === "hosts" && more && !extra
+      ? (() => {
+          try {
+            return decodeURIComponent(more)
+          } catch {
+            return undefined
+          }
+        })()
+      : undefined
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
-  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
@@ -330,7 +340,7 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (!page || (!runId && more !== undefined) || !under)
+  if (!page || (!runId && !hostKey && more !== undefined) || extra !== undefined || !under)
     return <Navigate to={botPath(bot.id)} replace />
   return (
     <BotHubFor
@@ -340,6 +350,7 @@ function BotHub() {
       page={page}
       thread={runId ? undefined : sub || undefined}
       runId={runId}
+      hostKey={hostKey}
     />
   )
 }
@@ -351,6 +362,7 @@ function BotHubFor({
   page,
   thread,
   runId,
+  hostKey,
 }: {
   bot: Bot
   bots: Bot[]
@@ -360,6 +372,8 @@ function BotHubFor({
   thread?: string
   /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
   runId?: string
+  /** The host open on Settings › Hosts, from `/bot/:bot/settings/hosts/:host`. */
+  hostKey?: string
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -696,10 +710,31 @@ function BotHubFor({
       1,
     )
   }
-  /** Back from a settings page: to its list, or from the list to the hub. */
+  /** One linked host's page, pushed under Settings › Hosts so header Back and system back agree. */
+  const openHost = (url: string) => {
+    turnPage(
+      () =>
+        void navigate(`${botPath(bot.id, "settings")}/hosts/${encodeURIComponent(url)}`, {
+          state: { settingsStep: true },
+        }),
+      "settings",
+      1,
+    )
+  }
+  /** Back from a settings page: from a host to Hosts, from a section to the list, or to the hub. */
   const leaveSettings = () => {
+    const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
+    if (hostKey) {
+      if (stepped) changePage(() => void navigate(-1), "settings", -1)
+      else
+        changePage(
+          () => void navigate(`${botPath(bot.id, "settings")}/hosts`, { replace: true }),
+          "settings",
+          -1,
+        )
+      return
+    }
     if (section) {
-      const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
       if (stepped) changePage(() => void navigate(-1), "settings", -1)
       else
         changePage(
@@ -1042,7 +1077,13 @@ function BotHubFor({
       ) : (
         <Suspense key={page} fallback={<PlaceFallback />}>
           {page === "settings" ? (
-            <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
+            <SettingsPage
+              section={section}
+              hostUrl={hostKey}
+              onOpen={openSettings}
+              onOpenHost={openHost}
+              onBack={leaveSettings}
+            />
           ) : page === "profile" ? (
             <ProfilePlace
               bot={bot}
