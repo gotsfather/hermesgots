@@ -97,21 +97,24 @@ function ModelListSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="model-picker" className="m-skeleton flex flex-col gap-1">
       <span className="sr-only">{label}</span>
-      {[0, 1].map((group) => (
-        <div key={group} aria-hidden className="flex flex-col gap-1 pt-1">
-          <div className="px-2.5">
-            <span className="m-skeleton-block inline-block h-3.5 w-20 rounded-full" />
-          </div>
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2">
-              <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
-                <span className="m-skeleton-block h-3 w-1/3 rounded-full" />
-              </span>
-              <span className="m-skeleton-block h-5 w-10 shrink-0 rounded-full" />
-            </div>
-          ))}
+      <div aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl bg-primary/10 px-2.5 py-2">
+        <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
+          <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
+        </span>
+      </div>
+      <div className="px-2.5 pt-2">
+        <span className="m-skeleton-block inline-block h-3.5 w-16 rounded-full" />
+      </div>
+      {[0, 1].map((row) => (
+        <div key={row} aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2">
+          <span className="m-skeleton-block size-7 shrink-0 rounded-md" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+            <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+          </span>
+          <span className="m-skeleton-block size-5 shrink-0 rounded-sm" />
         </div>
       ))}
     </div>
