@@ -271,7 +271,7 @@ export function PromptForm({
               placeholder={label}
               aria-label={ariaLabel ?? label}
               className={cn(
-                "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+                "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
                 marked && "text-transparent caret-foreground",
                 inputClassName,
               )}
@@ -345,12 +345,17 @@ const ONE_LINE_MAX = 30
  */
 const MAX_BOX = 192
 
-/** Sets the box as tall as its words, up to `MAX_BOX`. An empty box keeps its one line: Chrome
- * counts a wrapped placeholder in its scrollHeight, so measuring it would grow the field. */
+/** Sets the box as tall as its words, up to `MAX_BOX`, scrolling only past eight lines. An empty
+ * box keeps its one line without scrolling: Chrome counts a wrapped placeholder in scrollHeight. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
-  if (!el.value) return
-  if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+  if (!el.value) {
+    el.style.overflowY = "hidden"
+    return
+  }
+  const height = el.scrollHeight
+  if (height) el.style.height = `${Math.min(height, MAX_BOX)}px`
+  el.style.overflowY = height > MAX_BOX ? "auto" : "hidden"
 }
 
 /** Splits the field's words at the marked ranges, so the mirror can accent just those words. */

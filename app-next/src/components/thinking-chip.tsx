@@ -13,6 +13,7 @@
 import { BrainIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useRef, useState, type Ref } from "react"
+import { createPortal } from "react-dom"
 
 import { supportsModelOptions } from "@/chat-next/api"
 import { readConfig } from "@/lib/host-config"
@@ -95,22 +96,27 @@ export function ThinkingPicker({
         onClick={() => setOpen((was) => !was)}
       />
       {open &&
-        (phone ? (
-          <BottomSheet label="How hard it thinks" onClose={close}>
-            <p className="px-2.5 pb-1 text-base font-semibold">Thinking</p>
-            <ThinkingLevels level={level} onPick={choose} />
-          </BottomSheet>
-        ) : (
-          <div
-            ref={card}
-            className={cn(
-              "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
-              "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
-            )}
-          >
-            <ThinkingLevels level={level} onPick={choose} />
-          </div>
-        ))}
+        (phone
+          ? createPortal(
+              <div className="fixed inset-0 z-40">
+                <BottomSheet label="How hard it thinks" onClose={close}>
+                  <p className="px-2.5 pb-1 text-base font-semibold">Thinking</p>
+                  <ThinkingLevels level={level} onPick={choose} />
+                </BottomSheet>
+              </div>,
+              document.body,
+            )
+          : (
+              <div
+                ref={card}
+                className={cn(
+                  "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
+                  "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+                )}
+              >
+                <ThinkingLevels level={level} onPick={choose} />
+              </div>
+            ))}
     </span>
   )
 }

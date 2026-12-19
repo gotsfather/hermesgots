@@ -34,6 +34,7 @@ import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
+import { Responsive } from "./responsive"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
 import { VoiceBar, type VoiceState } from "./voice-bar"
 
@@ -42,9 +43,11 @@ const meta = {
   parameters: { layout: "padded" },
   decorators: [
     (Story) => (
-      <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
-        <Story />
-      </HubScope>
+      <Responsive className="flex min-h-[560px] flex-col justify-end pb-4">
+        <HubScope bot={BOTS[0]} className="flex w-full max-w-[420px] flex-col gap-4">
+          <Story />
+        </HubScope>
+      </Responsive>
     ),
   ],
 } satisfies Meta
