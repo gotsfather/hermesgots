@@ -59,6 +59,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; the page's own bar stands at the top, since it is a step off the hub and draws no floating header.
 - The page's bar is one 44 px Back button, the title *All threads*, and the bot's name with *History & archive* under it: no New button, since the sidebar's plus is always a tap away.
+- The filter pills slide the list under them sideways, in their order, and switch without motion when motion is reduced.
 - Search is the page's own field under the bar, always drawn, 44 px tall and full width. It matches a thread's title and last line, and it empties to the pills.
 - A group with nothing in it is left out.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.

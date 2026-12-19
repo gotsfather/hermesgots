@@ -1405,6 +1405,58 @@ test("the profile opens forward and returns back", async () => {
   }
 })
 
+test("a place other than chat opens the profile forward too", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  let calls = 0
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    calls += 1
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const finish = async () => {
+    await act(async () => {
+      ends.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const faces = () => document.querySelectorAll("[data-bot-face]").length
+        assert.equal(faces(), 1, "the chat header's face is marked")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(calls, 1, "opening the profile runs in a view transition")
+        assert.equal(root.dataset.page, "forward", "the profile opens forward")
+        assert.equal(faces(), 1, "the profile's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.page, undefined, "the page flag clears when the transition ends")
+
+        await click(find('button[aria-label="Back"]'))
+        await settle()
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.equal(calls, 2, "back runs in a view transition")
+        assert.equal(root.dataset.page, "back", "back runs backward")
+        assert.equal(faces(), 1, "the chat header's face is the one marked face")
+        await finish()
+        assert.equal(root.dataset.page, undefined, "the page flag clears after back")
+      },
+    )
+  } finally {
+    delete doc.startViewTransition
+        await db.profiles.clear()
+  }
+})
+
 test("All threads steps back to Main chat as a top-level page change", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
