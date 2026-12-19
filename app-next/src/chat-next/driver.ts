@@ -23,6 +23,8 @@ import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
+import { getSettings } from "@/lib/device-settings"
+import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
 import { onWake } from "@/lib/wake"
@@ -325,13 +327,62 @@ export class ChatDriver {
     this.statusTimer = undefined
   }
 
+  private pendingDeltas: ThreadEvent[] = []
+  private flushHandle?: { kind: "raf" | "timeout"; id: number }
+
+  private cancelFlush() {
+    if (!this.flushHandle) return
+    if (this.flushHandle.kind === "raf" && typeof cancelAnimationFrame === "function")
+      cancelAnimationFrame(this.flushHandle.id)
+    else clearTimeout(this.flushHandle.id)
+    this.flushHandle = undefined
+  }
+
+  private drainPending(thread: ThreadState): ThreadState {
+    if (!this.pendingDeltas.length) return thread
+    const batch = this.pendingDeltas
+    this.pendingDeltas = []
+    this.cancelFlush()
+    let next = thread
+    for (const event of batch) next = reduce(next, event)
+    return next
+  }
+
+  private flushPending() {
+    this.flushHandle = undefined
+    if (!this.pendingDeltas.length) return
+    const next = this.drainPending(this.snap.thread)
+    if (next === this.snap.thread) return
+    this.snap = this.snapshotOf(next, {})
+    for (const listener of this.listeners) listener()
+  }
+
+  private scheduleDelta(event: ThreadEvent) {
+    this.pendingDeltas.push(event)
+    if (this.flushHandle) return
+    const visible = typeof document === "undefined" || document.visibilityState === "visible"
+    if (visible && typeof requestAnimationFrame === "function") {
+      this.flushHandle = {
+        kind: "raf",
+        id: requestAnimationFrame(() => this.flushPending()),
+      }
+    } else {
+      this.flushHandle = {
+        kind: "timeout",
+        id: setTimeout(() => this.flushPending(), 50) as unknown as number,
+      }
+    }
+  }
+
   private set(patch: Partial<ChatSnapshot>) {
-    this.snap = this.snapshotOf(this.snap.thread, patch)
+    const base = this.drainPending(this.snap.thread)
+    this.snap = this.snapshotOf(base, patch)
     for (const listener of this.listeners) listener()
   }
 
   private apply = (event: ThreadEvent) => {
-    this.snap = this.snapshotOf(reduce(this.snap.thread, event), {})
+    const base = this.drainPending(this.snap.thread)
+    this.snap = this.snapshotOf(reduce(base, event), {})
     for (const listener of this.listeners) listener()
   }
 
@@ -397,6 +448,8 @@ export class ChatDriver {
   /** Lets go of the host: a page that leaves follows nothing. */
   close() {
     this.alive.abort()
+    this.cancelFlush()
+    this.pendingDeltas = []
     this.stopQuietCheck()
     if (this.earlier === "reading") this.earlier = "idle"
     for (const timer of this.todoTimers) window.clearTimeout(timer)
@@ -535,6 +588,8 @@ export class ChatDriver {
       // transcript's row lands.
       if (files.length) this.apply({ type: "saved", send: id, files: saved.map(sentFileOf) })
       const said = retry ? retryText(words) : mentionText(words, mentions)
+      // Read before the body is built: the level this device holds rides this turn.
+      await this.readThinking()
       run = await postRun(
         this.connection,
         this.body(session, attachmentsText(said, saved), instructions),
@@ -599,7 +654,22 @@ export class ChatDriver {
       input: [{ role: "user", content: input }],
       instructions,
       ...pickFields(this.pick),
+      // The level this device picked, for this turn alone: the host reads it off the body and
+      // writes nothing about it (ADR 0288).
+      ...thinkingBody(this.thinking),
     }
+  }
+
+  /** The level read off this device's settings at the last send: nothing until one is picked. */
+  private thinking: Thinking | undefined
+
+  /**
+   * Reads the level this device holds, so the next run names it. It is read at the send rather than
+   * held on a chat: the pick is about the message being sent now.
+   */
+  private async readThinking() {
+    const settings = await getSettings().catch(() => undefined)
+    this.thinking = thinkingOf(settings?.thinking)
   }
 
   /**
@@ -642,6 +712,8 @@ export class ChatDriver {
     try {
       const said = mentionText(words, mentions)
       const instructions = await this.workspace(session, words)
+      // A queued message's body is built now, so the level it carries is the one picked now.
+      await this.readThinking()
       item = await queueMessage(
         this.connection,
         session,
@@ -866,7 +938,11 @@ export class ChatDriver {
             this.lastEvent = Date.now()
             if (typeof event.seq === "number") lastSeq = event.seq
             if (ENDINGS.includes(event.event)) ended = true
-            this.apply({ type: "run", event, at: Date.now() })
+            if (event.event === "message.delta" || event.event === "reasoning.available") {
+              this.scheduleDelta({ type: "run", event, at: Date.now() })
+            } else {
+              this.apply({ type: "run", event, at: Date.now() })
+            }
             if (event.event === "tool.completed" && writesTodos(event)) this.readTodosSoon()
             // A helper set to work, or done with: its card says so without waiting for the turn's end.
             if (

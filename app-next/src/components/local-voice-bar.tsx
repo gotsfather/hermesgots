@@ -1,8 +1,9 @@
 /**
- * The composer while a local take runs: the Dictation Dune animation draws the mound heaving with
- * the mic and carries each recognised word into the transcript as it streams in. Cancel, Stop and
- * Send stay the same 44 px controls as the hosted voice bar, and a failed take falls back to that
- * bar's sentence and Retry. The colours come from the app's theme tokens, read off the root.
+ * The composer's local voice surface, drawn inside the same `ComposerBox`: the Dictation Dune
+ * animation draws the mound heaving with the mic and carries each recognised word into the
+ * transcript as it streams in. It opens smoothly from the two-row composer's height (90 px) with
+ * transparent surface/border so there is no box swap or height shrink, and Cancel, Stop and Send
+ * sit in the exact bottom-row slots as the typing composer.
  */
 import { ArrowUpIcon, SquareIcon, XIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
@@ -13,6 +14,7 @@ import { keyboardClick } from "@/lib/keyboard-click"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
+import { COMPOSER_CONTROLS_PAD, COMPOSER_TWO_ROW_HEIGHT } from "./composer"
 import type { VoiceState } from "./voice-bar"
 
 const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
@@ -57,12 +59,12 @@ export function LocalVoiceBar({
   const hearing = state === "hearing"
   const level = levels?.length ? Math.min(1, Math.max(...levels.slice(-3))) : undefined
 
-  // The composer starts as one 52 px line: the panel opens from that height to the Dune box's
-  // own two-line height, bottom-aligned so the controls stay under the finger while the transcript
+  // The composer rests at its two-row height (90 px): the panel glides open from that height to the
+  // Dune box's height, bottom-aligned so the controls stay under the finger while the transcript
   // unfolds above them. A resize of the box (phone to tablet) feeds the same transition.
   const shell = useRef<HTMLDivElement>(null)
   const [panelHeight, setPanelHeight] = useState(0)
-  const [grown, setGrown] = useState(false)
+  const [grown, setGrown] = useState(() => typeof requestAnimationFrame !== "function")
   useLayoutEffect(() => {
     const box = shell.current?.querySelector('[data-dune="box"]') as HTMLElement | null
     if (!box) return
@@ -84,7 +86,6 @@ export function LocalVoiceBar({
                 : 0
           })
         : 0
-    if (typeof requestAnimationFrame !== "function") setGrown(true)
     return () => {
       if (typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(frame)
@@ -100,12 +101,12 @@ export function LocalVoiceBar({
       aria-label="Talking to the bot"
       data-slot="local-dictation"
       onPointerDownCapture={() => (pressed.current = true)}
-      className="m-fade"
+      className="overflow-hidden rounded-[26px]"
     >
       <div
         ref={shell}
         data-grown={grown ? "1" : "0"}
-        style={{ height: grown && panelHeight > 0 ? panelHeight : 52 }}
+        style={{ height: grown && panelHeight > 0 ? panelHeight : COMPOSER_TWO_ROW_HEIGHT }}
         className="flex w-full items-end overflow-hidden transition-[height] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
       >
         <div className="w-full">
@@ -125,24 +126,26 @@ export function LocalVoiceBar({
             moundColor="var(--hub)"
             glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"
             muted={tokens.muted}
-            surface={tokens.surface}
-            border={tokens.border}
+            surface="transparent"
+            border="transparent"
             buttonColor={tokens.buttonColor}
             font={tokens.font}
             footer={
-              <div className="pointer-events-none absolute inset-0 z-[4] flex items-end justify-between p-2">
+              <div
+                className={cn(
+                  "pointer-events-none absolute inset-0 z-[4] flex items-end justify-between",
+                  COMPOSER_CONTROLS_PAD,
+                )}
+              >
                 <button
                   type="button"
                   aria-label="Cancel"
                   onClick={here(onCancel)}
-                  className={cn(
-                    ROUND,
-                    "pointer-events-auto bg-secondary text-muted-foreground hover:bg-accent",
-                  )}
+                  className={cn(ROUND, "pointer-events-auto text-muted-foreground hover:bg-accent")}
                 >
                   <XIcon className="size-5" />
                 </button>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5">
                   <button
                     type="button"
                     aria-label="Stop"
@@ -150,7 +153,7 @@ export function LocalVoiceBar({
                     onClick={here(onStop)}
                     className={cn(
                       ROUND,
-                      "pointer-events-auto bg-secondary text-foreground hover:bg-accent disabled:opacity-50",
+                      "pointer-events-auto text-foreground hover:bg-accent disabled:opacity-50",
                     )}
                   >
                     <SquareIcon className="size-3.5 fill-current" />

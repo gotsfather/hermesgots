@@ -3,6 +3,7 @@
  * the one bot block mirrored to native storage, and the speech model line under a bot's name.
  * Import-free but for the host's route rule, so the unit tier pins both without a phone.
  */
+import { localTakeLogBot, type LogBot } from "./dictation-log.ts"
 import { faceOf } from "./face.ts"
 import { pluginRoot } from "./host-url.ts"
 
@@ -33,6 +34,15 @@ export interface BubbleBlock {
     eyes: string
     finish: string
   }
+  /**
+   * Where a take the phone heard is logged, when that is not this bot: the sync server's default
+   * profile. The block's own bot stays what it is — the coin over other apps, the name a notice
+   * says, the host that hears a hosted take — so a local take's row lands on the one log every
+   * device in the group reads without moving the coin (ADR 0288).
+   */
+  logRoot?: string
+  logKey?: string
+  logProfileId?: string
 }
 
 /** One bot's stored connection and face, as the block is built from it. */
@@ -45,11 +55,49 @@ export interface BubbleBot {
   face?: BubbleBlock["face"]
 }
 
+/** What the phone's block is mirrored on: the bot it dictates with, and the bots a log is chosen from. */
+export interface MirrorBot {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+  vocabulary?: string[]
+  face?: unknown
+}
+
+/**
+ * The key the block is mirrored on. The bot's own fields are most of it, but a take the phone heard is
+ * logged to a bot chosen from every bot this device holds and the sync server it linked, so those are
+ * the rest: a bot arriving from a sync, or a server linked while Gots was closed, moves a local take's
+ * row without moving the coin, and the block has to be written again for the phone to know where the
+ * row goes (ADR 0288).
+ */
+export function bubbleMirrorKey(
+  bot: MirrorBot | undefined,
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): string {
+  return [
+    bot?.id ?? "",
+    bot?.baseUrl ?? "",
+    bot?.apiKey ?? "",
+    (bot?.vocabulary ?? []).join(","),
+    bot?.name ?? "",
+    bot?.face ? JSON.stringify(bot.face) : "",
+    localTakeLogBot(bots, server)?.id ?? "",
+  ].join("\u0000")
+}
+
 /**
  * The block the phone holds. A bot with no address or key cannot hear a take, so the caller forgets
- * the block instead of writing a half one; `root` already carries the profile's own path.
+ * the block instead of writing a half one; `root` already carries the profile's own path. `log` is
+ * the bot a take the phone heard is logged to, where that is not this one.
  */
-export function bubbleBlock(bot: BubbleBot, info?: Partial<BubbleHostInfo>): BubbleBlock {
+export function bubbleBlock(
+  bot: BubbleBot,
+  info?: Partial<BubbleHostInfo>,
+  log?: Pick<BubbleBot, "id" | "baseUrl" | "apiKey">,
+): BubbleBlock {
   const waitMs = info?.waitMs && info.waitMs > 0 ? info.waitMs : -1
   return {
     profileId: bot.id,
@@ -60,6 +108,9 @@ export function bubbleBlock(bot: BubbleBot, info?: Partial<BubbleHostInfo>): Bub
     waitMs,
     cloud: info?.cloud === true,
     face: faceOf(bot.face, bot.id),
+    ...(log && log.id !== bot.id && hasBubbleHost(log)
+      ? { logRoot: pluginRoot(log.baseUrl), logKey: log.apiKey, logProfileId: log.id }
+      : {}),
   }
 }
 

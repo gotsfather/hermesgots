@@ -13,14 +13,14 @@ import {
   LayersIcon,
   XIcon,
 } from "lucide-react"
-import { useId } from "react"
+import { memo, useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
+import { equal } from "@/lib/equal"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
-import { BlockActions } from "./block-actions"
-import { useHold } from "./use-hold"
+import { BlockActions, MyActions } from "./block-actions"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
@@ -49,19 +49,19 @@ function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; s
 }
 
 /** Where the day changes, and where the news since you last looked starts. */
-export function DayLine({ label, news }: { label: string; news?: boolean }) {
+export const DayLine = memo(function DayLine({ label, news }: { label: string; news?: boolean }) {
   return <SeparatorLine label={label} news={news} />
-}
+})
 
 /** Where the host compacted the conversation; the rows above are summarised in what follows. */
-export function CompactionLine() {
+export const CompactionLine = memo(function CompactionLine() {
   return <SeparatorLine label="Compaction" slot="compaction" />
-}
+})
 
 export type SendState = "sent" | "queued" | "failed" | "steer"
 
 /** Your message. Queued ones wait outlined with Send now and Remove; failed ones keep Retry. */
-export function MyBubble({
+export const MyBubble = memo(function MyBubble({
   text,
   state = "sent",
   botName,
@@ -71,6 +71,7 @@ export function MyBubble({
   onOpenFile,
   opens,
   waiting = false,
+  at,
 }: {
   text: string
   state?: SendState
@@ -86,9 +87,12 @@ export function MyBubble({
   onRemove?: () => void
   /** Try again or Send now can't be pressed yet, while the bot is still at work. */
   waiting?: boolean
+  /** When you sent it, in ms: the age a sent message carries under its bubble. */
+  at?: number
 }) {
   const queued = state === "queued"
   const failed = state === "failed"
+  const blockId = useId()
   // A phone caps a bubble at 290 px; a wider screen lets it run to two thirds of the column.
   const cap = useDevice() === "phone" ? "max-w-[290px]" : "max-w-[448px]"
   return (
@@ -134,6 +138,9 @@ export function MyBubble({
           <Markdown text={text} tone="bubble" />
         </div>
       )}
+      {!queued && !failed && text && at !== undefined && (
+        <MyActions id={`${blockId}-me`} text={text} at={at} />
+      )}
       {(queued || failed) && (
         <div className="flex items-center gap-1 text-xs">
           <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
@@ -162,40 +169,51 @@ export function MyBubble({
       )}
     </div>
   )
-}
+}, (a, b) =>
+  a.text === b.text &&
+  a.state === b.state &&
+  a.botName === b.botName &&
+  a.at === b.at &&
+  a.waiting === b.waiting &&
+  Boolean(a.onOpenFile) === Boolean(b.onOpenFile) &&
+  Boolean(a.onAgain) === Boolean(b.onAgain) &&
+  Boolean(a.onRemove) === Boolean(b.onRemove) &&
+  (a.files === b.files || equal(a.files, b.files)) &&
+  (a.opens === b.opens || equal(a.opens, b.opens)),
+)
 
 /** The bot's words, full width. A super agent's members sign theirs with a 20 px face. */
-export function BotText({
+export const BotText = memo(function BotText({
   text,
   by,
   caret,
   stopped,
-  onHold,
   host,
   onOpenMedia,
+  at,
+  thread,
+  onThread,
 }: {
   text: string
   by?: Bot
   caret?: boolean
   stopped?: boolean
-  /** Held, right-clicked or menu-keyed: the message's actions, with its media tags taken out. */
-  onHold?: (text: string) => void
   /** The bot's host, which signs the files the reply names. */
   host?: HostConnection
   /** Opens one of those files in the Previewer. */
   onOpenMedia?: (path: string) => void
+  /** When the host wrote this block, in ms. */
+  at?: number
+  /** The message's words in full, given only to the row the reply ends on. */
+  thread?: string
+  /** Opens a thread quoting them. */
+  onThread?: (quote: string) => void
 }) {
   const parts = mediaImages(text)
-  const texts = parts.flatMap((part) => (part.kind === "text" ? [part.text] : []))
-  const plain =
-    texts.length === parts.length
-      ? text
-      : texts
-          .map((one) => one.trim())
-          .filter(Boolean)
-          .join("\n\n")
-  const hold = useHold(onHold ? () => onHold(plain) : undefined)
   const blockId = useId()
+  // The row the reply ends on: the last of its words, which is where a thread and an age are drawn,
+  // even where the message ends on a file rather than on words.
+  const lastText = parts.findLastIndex((part) => part.kind === "text")
   const last = parts.length - 1
   const end = caret ? "caret" : stopped ? "stopped" : undefined
   const endsInMedia = parts.at(-1)?.kind === "media"
@@ -205,31 +223,47 @@ export function BotText({
         "flex flex-col gap-3 rounded-lg outline-none select-text focus-visible:ring-2 focus-visible:ring-ring",
         !parts.some((part) => part.kind === "media") && "gap-1",
       )}
-      {...hold}
     >
       {by && (
         <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
           <CoinFace coin={by} size={20} /> {by.name}
         </span>
       )}
-      {parts.map((part, at) =>
+      {parts.map((part, index) =>
         part.kind === "text" ? (
           <div key={`${part.at}-text`} className="flex flex-col gap-1">
             <Markdown
               text={part.text}
-              end={at === last ? end : undefined}
+              end={index === last ? end : undefined}
               className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
             />
-            {caret ? null : <BlockActions id={`${blockId}-${part.at}`} text={part.text} />}
+            {caret ? null : (
+              <BlockActions
+                id={`${blockId}-${part.at}`}
+                text={part.text}
+                at={index === lastText ? at : undefined}
+                thread={index === lastText ? thread : undefined}
+                onThread={onThread}
+              />
+            )}
           </div>
         ) : (
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
       )}
       {endsInMedia && end && <ReplyEnd end={end} />}
+      {!caret && lastText < 0 && (
+        <BlockActions
+          id={`${blockId}-end`}
+          text=""
+          at={at}
+          thread={thread}
+          onThread={onThread}
+        />
+      )}
     </div>
   )
-}
+})
 
 export type { Step }
 
@@ -312,24 +346,30 @@ export function RoutineLine({
 }
 
 /** The bot's words in a routine's answer: its line above them, the words alone for hold and copy. */
-export function RoutineMessage({
+export const RoutineMessage = memo(function RoutineMessage({
   text,
   routine,
   by,
   caret,
   stopped,
-  onHold,
   host,
   onOpenMedia,
+  at,
+  thread,
+  onThread,
 }: {
   text: string
   routine?: RoutineLineData
   by?: Bot
   caret?: boolean
   stopped?: boolean
-  onHold?: (text: string) => void
   host?: HostConnection
   onOpenMedia?: (path: string) => void
+  /** When the host wrote the routine's words, in ms. */
+  at?: number
+  /** The message's words in full, given only to the row the reply ends on. */
+  thread?: string
+  onThread?: (quote: string) => void
 }) {
   return (
     <div className="flex w-full flex-col items-start gap-[2px]">
@@ -339,18 +379,37 @@ export function RoutineMessage({
         by={by}
         caret={caret}
         stopped={stopped}
-        onHold={onHold}
         host={host}
         onOpenMedia={onOpenMedia}
+        at={at}
+        thread={thread}
+        onThread={onThread}
       />
     </div>
   )
-}
+}, (a, b) =>
+  a.text === b.text &&
+  a.by === b.by &&
+  a.caret === b.caret &&
+  a.stopped === b.stopped &&
+  a.at === b.at &&
+  a.thread === b.thread &&
+  a.onThread === b.onThread &&
+  a.host === b.host &&
+  a.onOpenMedia === b.onOpenMedia &&
+  a.routine?.name === b.routine?.name &&
+  a.routine?.when === b.routine?.when &&
+  a.routine?.runId === b.routine?.runId &&
+  a.routine?.jobId === b.routine?.jobId &&
+  a.routine?.pressed === b.routine?.pressed &&
+  a.routine?.focused === b.routine?.focused &&
+  Boolean(a.routine?.onOpen) === Boolean(b.routine?.onOpen),
+)
 
 export { WorkRow } from "./work-row"
 
 /** A sub-agent's own work, or a thread made from a message: a card that opens it. */
-export function ThreadCard({
+export const ThreadCard = memo(function ThreadCard({
   title,
   sub,
   onOpen,
@@ -377,7 +436,7 @@ export function ThreadCard({
       <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
     </button>
   )
-}
+})
 
 /** Another bot asked for a one-off answer (agent_ask): its face, what was asked, and that it answered. */
 export function HandoffCard({ bot, title, sub }: { bot: Bot; title: string; sub: string }) {
@@ -419,7 +478,13 @@ export function ScrollToEnd({ onClick }: { onClick?: () => void }) {
 }
 
 /** The quiet record of what you answered. */
-export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
+export const AnswerLine = memo(function AnswerLine({
+  text,
+  deny,
+}: {
+  text: string
+  deny?: boolean
+}) {
   return (
     <p
       className={cn(
@@ -435,7 +500,7 @@ export function AnswerLine({ text, deny }: { text: string; deny?: boolean }) {
       {text}
     </p>
   )
-}
+})
 
 /** Under your message while the bot thinks: its orb and one of the app's rotating words. */
 export function StatusLine({ look, word }: { look: OrbLook; word: string }) {

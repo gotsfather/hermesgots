@@ -34,13 +34,28 @@ export const RELOAD_NOTICE_BODY = "The task list above crossed the compression b
 export const SNAPSHOT_MARKERS = ["x", ">", "~", "?", " "] as const
 
 /** `agent/completion_notices/rendering.py` on Hermes main,
- * `tools/process_registry_notifications.py` on the latest release: a completion, a watch hit, or a
- * heartbeat. */
+ * `tools/process_registry_notifications.py` on the latest release: a completion — including one
+ * `process kill` left at `(exit code -15, SIGTERM)` — a watch hit, or a heartbeat. */
 const BACKGROUND_NOTICE =
-  /^\[(?:IMPORTANT: )?Background process \S+ [^\n]*(?:\(exit code -?\d+\)|matched watch pattern "|heartbeat #)/
+  /^\[(?:IMPORTANT: )?Background process \S+ [^\n]*(?:\(exit code -?\d+(?:, SIGTERM)?\)|matched watch pattern "|heartbeat #)/
 
-/** The one header that speaks for several processes at once. */
-const BACKGROUND_BATCH = /^\[IMPORTANT: \d+ background processes completed\./
+/**
+ * Every header that speaks for several processes at once: completions, the results that arrived
+ * while the session was busy, or a fan-out of subagent delegations. The count is what marks the
+ * header, so a later wording of its sentence still folds as the host's own.
+ */
+const BACKGROUND_BATCH = /^\[IMPORTANT: \d+ background /
+
+/** The watch machinery's own notes, which the host also writes in the user's place. */
+const WATCH_NOTICE = /^\[IMPORTANT: Watch[- ](?:patterns disabled|pattern overflow)/
+
+/**
+ * Whether a row is the host's own report of the background work above: one process's completion,
+ * watch hit or heartbeat, a batch header naming several, or the watch machinery's note. A thread
+ * draws none of them as the user's message, and a seam's row holding one draws nothing at all.
+ */
+export const isBackgroundNotice = (text: string) =>
+  BACKGROUND_NOTICE.test(text) || BACKGROUND_BATCH.test(text) || WATCH_NOTICE.test(text)
 
 /** An item of the host's snapshot — `- [>] plugin. Store table (in_progress)`, two spaces a depth. */
 const SNAPSHOT_ITEM = new RegExp(`\\n[ \\t]*- \\[[${SNAPSHOT_MARKERS.join("")}]\\] \\S+\\. `)
@@ -142,7 +157,7 @@ export function seamText(content: string): string {
   const text = cutSnapshot(content)
   const head = text.trimStart()
   if (isReloadNoticeOnly(head) || carriesRestatement(head)) return ""
-  if (BACKGROUND_NOTICE.test(head) || BACKGROUND_BATCH.test(head)) return ""
+  if (isBackgroundNotice(head)) return ""
   return restatedRequest(head) || text
 }
 

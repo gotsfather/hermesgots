@@ -48,7 +48,7 @@ export async function togglePin(bot: Profile, id: string): Promise<string | unde
   const pinned = !chat.pinned
   if (pinned) {
     // Across the whole app, as today: every bot's pins count, archived ones never stand pinned.
-    const count = await db.conversations.filter((c) => Boolean(c.pinned) && !c.archived).count()
+    const count = await db.conversations.where("_pinned").equals(1).count()
     if (count >= PIN_LIMIT) return PIN_FULL
   }
   await markChat(id, { pinned, pinnedAt: pinned ? Date.now() : undefined })

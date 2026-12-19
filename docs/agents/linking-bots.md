@@ -42,6 +42,11 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
   module, or `Address:` and `Key:` lines when `qrcode` is absent. The deep link carries the host's
   API key, so the QR code is a credential like a password. The no-code path never calls the
   registry.
+- It then arms every profile this host serves with Gots, as the gateway's own startup does
+  (`plugin/propagate.py`, ADR 0289): the plugin linked to `default`'s, `gots` in that profile's
+  `plugins.enabled`, `platforms.gots.enabled` and `GOTS_HOME_CHANNEL`. A profile that lists `gots`
+  in `plugins.disabled` is left alone, and the profiles it armed are printed above the restart
+  hint, which is what loads them.
 
 **What the app does with a link.** `linkHost` (`app-next/src/lib/link-host.ts`) normalizes the
 address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and

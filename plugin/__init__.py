@@ -44,6 +44,7 @@ from . import (
     canvas_widgets,
     gallery,
     canvas_vault,
+    captions,
     chats,
     reads,
     clarify,
@@ -87,6 +88,7 @@ from . import (
     projects,
     progress,
     prompt_builder,
+    propagate,
     takes,
     take_reading,
     replies,
@@ -95,6 +97,7 @@ from . import (
     research,
     rooms,
     routines,
+    routine_row,
     speech,
     speech_probe,
     sessions,
@@ -576,6 +579,28 @@ async def retry_labelled_sources(homes: List[Path]) -> None:
     )
 
 
+async def arm_served_profiles(adapter: Any) -> Dict[str, Any]:
+    """Gives every profile this host serves Gots, and says which of them it armed.
+
+    Hermes loads plugins per profile, so the profiles this process serves past its own run Gots's
+    routes and nothing else: no routine delivery, no hooks, no prompt sections (ADR 0289). The work
+    is filesystem and YAML, so it runs on a worker thread — never in ``register(ctx)``, where Hermes's
+    config loader is mid-read and a write there deadlocks it — and never blocks the first turn.
+
+    A profile armed here loads Gots on the next gateway start, since Hermes read its plugin list
+    before this ran; that is the restart hint the log line carries.
+    """
+    summary = await asyncio.to_thread(propagate.propagate, link.served_homes(adapter))
+    if summary.get("changed"):
+        rest = propagate.describe(summary)
+        logger.info(
+            "gots: armed %s with Gots%s; a gateway restart loads it there",
+            ", ".join(summary["changed"]),
+            f" ({rest})" if rest else "",
+        )
+    return summary
+
+
 def _wire_api_server(app: Any, adapter: Any) -> None:
     from aiohttp import web
 
@@ -638,8 +663,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Every home this process serves is given the channel a bare `deliver: gots` resolves to.
         # `register` names the profile it was loaded into; a multiplexed host serves more than one,
         # and each profile's cron reads its own file, so the rest are named here where the adapter
-        # that knows them is in hand (see platform_gots.name_channel).
-        platform_gots.name_channel(link.served_homes(adapter))
+        # that knows them is in hand — by the propagation below, which skips a profile that opted out
+        # of Gots (see platform_gots.name_channel, propagate.converge).
+        platform_gots.name_channel([home])
+        # Gots arms the profiles this host serves, so a bot at `/p/<profile>` delivers its routines
+        # and runs the hooks on its own restart (ADR 0289); off the loop, since it links files and
+        # writes YAML, and never in `register(ctx)`, where Hermes is mid-load.
+        try:
+            await arm_served_profiles(adapter)
+        except Exception:
+            logger.warning("gots: couldn't arm the profiles this host serves", exc_info=True)
         # A chat an older plugin relabelled is un-runnable until these rows are repaired; see
         # sessions.heal_sources.
         failed = await repair_labelled_sources(link.served_homes(adapter))
@@ -658,6 +691,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             asyncio.ensure_future(meetings.run(home)),
             # Shelf items and questions a restart left half-read; see shelf.py.
             asyncio.ensure_future(shelf.run(home)),
+            # A routine's answer a busy chat was holding is written once its turn ends, on every home
+            # this process serves, since each keeps its own store and its own chats; see
+            # routine_row.py and ADR 0276.
+            *[
+                asyncio.ensure_future(routine_row.run(served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
@@ -789,6 +829,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
         canvas_ready = await asyncio.to_thread(canvas_checks.available)
         widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
+        # The shelf's caption gate reads this Hermes's own install policy — a config read this
+        # request did not make before (captions.py, ADR 0290) — so it goes off the loop, and its
+        # answer is used once for the feature list below.
+        transcript_ready = await asyncio.to_thread(captions.reads_transcript)
         info_home = rooms_home()
         info_profile = link.profile_name(info_home) if info_home is not None else "default"
         info_display_name = (
@@ -1014,11 +1058,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "meeting_audio",
                     # The host's shelf, its search and questions asked of it (shelf.py); PDFs are read
                     # only where the host has a PDF reader, and video/podcast captions only where it
-                    # has yt-dlp and a JS runtime (node or deno), else the item reads its page only.
+                    # can run yt-dlp — its own copy, or the isolated one Hermes installs on demand —
+                    # beside a JS runtime (node or deno), else the item reads its page only
+                    # (captions.py, ADR 0290).
                     "shelf",
                     "shelf_ask",
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
-                    *(["shelf_transcript"] if shelf.reads_transcript() else []),
+                    *(["shelf_transcript"] if transcript_ready else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an
@@ -6427,8 +6473,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        path = store_path()
-        items = await asyncio.to_thread(external_agents.list_agents, path)
+        home = home_of(store_path())
+        items = await asyncio.to_thread(external_agents.list_agents_for_home, home)
         return web.json_response({"object": "gots.external_agents", "agents": items})
 
     async def upsert_external_agent(request: "web.Request") -> "web.Response":

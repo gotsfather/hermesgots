@@ -85,7 +85,7 @@ export const Facts: Story = {
   render: () => (
     <div className="flex w-[360px] flex-col divide-y divide-border">
       <RoutineFact name="When" value="Every 6 hours" note="By Hermes’s host clock" />
-      <RoutineFact name="Where the answer lands" value="Hermes’s chats" note="Each run adds a chat to Hermes’s list" />
+      <RoutineFact name="Where the answer lands" value="Hermes" note="Each run’s answer lands in Hermes’s main chat" />
       <RoutineFact name="Skills it may use" value="2 of Hermes’s skills" />
     </div>
   ),

@@ -69,6 +69,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
+import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
@@ -845,9 +846,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const startBox =
     host && offered && !missing ? (
       <StartBox
-        choices={startChoices.map((c) =>
-          c.id === "record" ? { ...c, off: !canHear } : c,
-        )}
+        choices={startChoices.map((c) => (c.id === "record" ? { ...c, off: !canHear } : c))}
         targetAlways
         value={startChoice}
         onChoice={(id) => {
@@ -856,16 +855,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           if (id === "record" && !canHear)
             tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`)
         }}
-        note={
-          startChoice === "record" && !canHear
-            ? `${bot.name} can’t transcribe audio. Upload a transcript instead.`
-            : undefined
-        }
         text={startText}
         onText={setStartText}
-        onSend={
-          startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined
-        }
+        onSend={startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined}
         placeholder={
           startChoice === "record"
             ? `${bot.name} writes it up`
@@ -917,11 +909,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 Choose
               </StartButton>
             )
-          return typed ? <StartButton type="submit">Ask</StartButton> : null
+          return (
+            <StartButton type="submit" disabled={!typed}>
+              Ask
+            </StartButton>
+          )
         }}
       >
         {recorder.state !== "idle" ? (
-          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-4">
+          <div className={COMPOSER_SINGLE_ROW}>
             <span
               aria-hidden
               className={cn(
@@ -932,7 +928,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               )}
             />
             <span
-              className="min-w-0 flex-1 text-sm font-medium tabular-nums"
+              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
               aria-live="off"
             >
               {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
@@ -947,6 +943,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               <SquareIcon aria-hidden className="size-3.5 fill-current" />
               Stop
             </button>
+          </div>
+        ) : startChoice === "record" && !canHear ? (
+          <div className={COMPOSER_SINGLE_ROW}>
+            <p role="alert" className="min-w-0 flex-1 text-sm leading-snug text-destructive-ink">
+              {bot.name} can’t transcribe audio. Upload a transcript instead.
+            </p>
+            <StartButton tone="destructive" round label="Start recording" off onClick={startRec}>
+              <span aria-hidden className="size-2.5 rounded-full bg-background" />
+            </StartButton>
           </div>
         ) : undefined}
       </StartBox>
@@ -1059,6 +1064,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "transcript" && x && (
           <PageSheet key="transcript" title="Transcript" sub={x.title} onClose={closeSheet}>
             <TranscriptBody
@@ -1071,6 +1078,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "ask" && x && (
           <PageSheet key="ask" title="Ask about this meeting" sub={x.title} onClose={closeSheet}>
             {chat.map((line) =>
@@ -1107,6 +1116,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "upload" && (
           <PageSheet
             key="upload"
@@ -1145,6 +1156,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             </p>
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "project" && (
           <PageSheet key="project" title="Which project?" onClose={closeSheet}>
             <PickList
@@ -1162,6 +1175,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             />
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "meeting" && (
           <PageSheet key="meeting" title="Which meeting?" onClose={closeSheet}>
             {done.length ? (
@@ -1185,6 +1200,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             )}
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "menu" && x && (
           <OptionsMenu
             key="menu"

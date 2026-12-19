@@ -4,6 +4,7 @@
  * outline, and reads it back. Every answer is read by `lib/research-plan.ts`.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import {
   missionsOf,
   oneMission,
@@ -25,12 +26,18 @@ export const RESEARCH_FEATURES = {
 const path = listRoutes("research")
 
 export async function listMissions(host: HostConnection, signal?: AbortSignal) {
-  return missionsOf(await pluginCall(host, path(), { signal }))
+  const { value } = await readAnswer(host.baseUrl, "research", "list", async () =>
+    missionsOf(await pluginCall(host, path(), { signal })),
+  )
+  return value
 }
 
 /** One mission with its ledger, its answer in every format made, and its versions. */
 export async function readMission(host: HostConnection, id: string, signal?: AbortSignal) {
-  return mustBe(oneMission(await pluginCall(host, path(id), { signal })))
+  const { value } = await readAnswer(host.baseUrl, "research", id, async () =>
+    mustBe(oneMission(await pluginCall(host, path(id), { signal }))),
+  )
+  return value
 }
 
 /** Starts a mission from what the person asked; the host drafts its brief. */

@@ -67,7 +67,7 @@ async function localChats(
   // Every bot the room's roster seats carries them, not only the bot whose list brought it here.
   const bots = marks ? await db.profiles.toArray() : []
   if (marks)
-    for (const room of await db.conversations.filter((chat) => Boolean(chat.room)).toArray()) {
+    for (const room of await db.conversations.where("_isRoom").equals(1).toArray()) {
       const marksAt = room.roomMarksAt as number | undefined
       if (!marksAt || !seats(room, profileId, bots)) continue
       doc[room.id] = {

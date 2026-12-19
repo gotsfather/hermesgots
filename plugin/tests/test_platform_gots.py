@@ -20,13 +20,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin import chats, platform_gots, push
+from plugin import chats, platform_gots, push, routine_row
 from plugin.store import connect, db_path
 
 JOB = "job-1"
 RUN = "cron_job-1_99"
 NAME = "Morning watch"
 LINE = "The tide turns at 06:40."
+MAIN = "local-main"
+OTHER = "local-two"
 WRAPPED = (
     f"Cronjob Response: {NAME}\n"
     f"(job_id: {JOB})\n"
@@ -110,6 +112,25 @@ class FakeStore:
         return [run for run in self.runs if run.get("cron_job_id") in (None, job_id)][:limit]
 
 
+class RowHost:
+    """Hermes's session store at the boundary the chat write uses: a transcript, and the lease guard."""
+
+    def __init__(self, refuse: bool = False):
+        self.rows = []
+        self.refuse = refuse
+
+    def get_messages(self, session_id, include_ancestors=False):
+        return list(self.rows)
+
+    def append_message(self, session_id, role, content=None, display_kind=None,
+                       display_metadata=None, **kwargs):
+        if self.refuse:
+            raise RuntimeError("turn lease held")
+        self.rows.append({"session_id": session_id, "role": role, "content": content,
+                          "display_kind": display_kind, "display_metadata": display_metadata})
+        return len(self.rows)
+
+
 class RoutineDelivery(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp())
@@ -122,6 +143,9 @@ class RoutineDelivery(unittest.TestCase):
             mock.patch.dict(sys.modules, _host()),
             mock.patch.object(platform_gots, "current_path", lambda: self.store),
             mock.patch.object(platform_gots, "_store", lambda: self.db),
+            # A scratch home has no `state.db`, which the lease read answers as busy; these tests say
+            # of the row what the store would, and the busy case sets it for itself.
+            mock.patch.object(platform_gots.routine_row, "leased", lambda home, session: False),
         ]
         for patch in patches:
             patch.start()
@@ -205,6 +229,79 @@ class RoutineDelivery(unittest.TestCase):
             [{"kind": "routine_message", "session": RUN, "title": NAME, "body": LINE}],
         )
         self.assertEqual(self._records(), {}, "a delivery writes no chat record")
+
+    # -- the answer in its chat -------------------------------------------
+    def _main_chat(self):
+        """A store whose Main record names a session, as the app's own Main does."""
+        chats.merge(self.store, {"main-bot-" + MAIN: {"at": 1, "value": {
+            "title": chats.BOT_CHAT_TITLE, "hermesSessionId": MAIN, chats.MAIN: True}}})
+
+    def test_the_adapter_writes_the_runs_answer_into_the_main_chat_as_a_routine_row(self):
+        self._runs()
+        self._main_chat()
+        host = RowHost()
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            result = self._deliver()
+        self.assertTrue(result["success"])
+        self.assertEqual(len(host.rows), 1, "one answer, one row")
+        row = host.rows[0]
+        self.assertEqual(row["session_id"], MAIN, "the bot's main chat, which a bare ref names")
+        self.assertEqual(row["role"], "assistant")
+        self.assertEqual(row["display_kind"], routine_row.DISPLAY_KIND)
+        self.assertEqual(row["content"], LINE)
+
+    def test_the_answer_lands_in_the_chat_the_ref_names(self):
+        self._runs()
+        self._main_chat()
+        chats.merge(self.store, {"chat-two": {"at": 2, "value": {"hermesSessionId": OTHER}}})
+        host = RowHost()
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            self._deliver(ref="chat-two")
+        self.assertEqual([row["session_id"] for row in host.rows], [OTHER])
+
+    def test_a_busy_chat_holds_the_answer_and_the_delivery_still_stands(self):
+        self._runs()
+        self._main_chat()
+        host = RowHost()
+        lease = mock.patch.object(platform_gots.routine_row, "leased", lambda home, session: True)
+        with lease, mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            result = self._deliver()
+        self.assertTrue(result["success"], "a held answer is not a failed delivery")
+        self.assertEqual(host.rows, [])
+        self.assertEqual(
+            [row["key"] for row in routine_row.held(self.store)],
+            [routine_row.key_of(JOB, RUN)],
+        )
+
+    def test_the_run_hermes_delivered_keys_the_row(self):
+        # The live lane hands the run it delivered; without it a retry that sees a newer run of the
+        # same job would key its row differently and write the answer twice.
+        self._main_chat()
+        host = RowHost()
+        self.db.runs = [{"id": "cron_job-1_100", "cron_job_id": JOB}]
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            self._deliver(metadata={"job_id": JOB, "session_id": RUN})
+        self.assertEqual(host.rows[0]["display_metadata"]["run"], RUN)
+
+    def test_the_row_lands_even_when_the_push_is_switched_off(self):
+        # `notify` is how loud the announcement is, never whether the answer lands.
+        self._runs()
+        self._main_chat()
+        host = RowHost()
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed() as pushes:
+            result = self._deliver(metadata={"job_id": JOB, "notify": False})
+        self.assertTrue(result["success"])
+        self.assertEqual(len(host.rows), 1, "the answer still lands in the chat")
+        self.assertEqual(pushes, [], "and no push is made")
+
+    def test_a_second_delivery_of_one_execution_writes_no_second_row(self):
+        self._runs()
+        self._main_chat()
+        host = RowHost()
+        with mock.patch.object(platform_gots.routine_row, "_store", lambda home=None, store=None: (host, None)), self._pushed():
+            self._deliver()
+            self._deliver()
+        self.assertEqual(len(host.rows), 1)
 
     def test_the_body_is_the_answers_first_line(self):
         self._runs()
@@ -383,12 +480,11 @@ class RoutineDelivery(unittest.TestCase):
         self.assertNotIn("routine_messages", self._tables(other))
 
     # -- the model is told, and the default is filled ---------------------
-    def test_the_section_says_a_run_pushes_a_notification(self):
-        self.assertIn("deliver: gots", platform_gots.PROMPT)
-        self.assertIn("notification", platform_gots.PROMPT)
-        self.assertIn("routines section", platform_gots.PROMPT)
-        self.assertNotIn("this bot's chats", platform_gots.PROMPT)
-        self.assertNotIn("gots:main", platform_gots.PROMPT)
+    def test_the_section_says_a_run_lands_in_the_bots_main_chat(self):
+        self.assertIn("deliver: gots:main", platform_gots.PROMPT)
+        self.assertIn("main chat", platform_gots.PROMPT)
+        self.assertIn("gots:<chat id>", platform_gots.PROMPT)
+        self.assertNotIn("`gots` is the only channel", platform_gots.PROMPT)
 
     def _asked_in_a_chat(self):
         """A chat of this bot's, as the directive reads one: the record names its session."""
@@ -397,20 +493,33 @@ class RoutineDelivery(unittest.TestCase):
             {"gots-asked-here": {"at": 1, "value": {"hermesSessionId": "gots-asked-here"}}},
         )
 
-    def test_deliver_is_filled_with_the_channel_only(self):
+    def test_deliver_is_filled_with_the_main_chat(self):
         self._asked_in_a_chat()
         filled = platform_gots.fill_deliver(
             tool_name="cronjob",
             session_id="gots-asked-here",
             args={"action": "create", "prompt": "watch"},
         )
-        self.assertEqual(filled, {"action": "modify", "args": {"deliver": "gots", "attach_to_session": False}})
+        self.assertEqual(
+            filled,
+            {"action": "modify",
+             "args": {"deliver": "gots:main", "attach_to_session": False}},
+        )
         kept = platform_gots.fill_deliver(
             tool_name="cronjob",
             session_id="gots-asked-here",
             args={"action": "create", "deliver": "telegram:1", "attach_to_session": True},
         )
         self.assertIsNone(kept)
+
+    def test_a_chat_the_model_named_is_kept(self):
+        self._asked_in_a_chat()
+        kept = platform_gots.fill_deliver(
+            tool_name="cronjob",
+            session_id="gots-asked-here",
+            args={"action": "create", "deliver": "gots:chat-two", "attach_to_session": True},
+        )
+        self.assertEqual(kept, {"action": "modify", "args": {"attach_to_session": False}})
 
     def test_a_gots_job_never_mirrors_itself_into_the_chat(self):
         self._asked_in_a_chat()

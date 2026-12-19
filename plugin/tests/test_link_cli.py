@@ -11,7 +11,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from plugin import link
+from plugin import link, platform_gots, propagate
+from plugin.tests import _host
 from plugin.tests._helpers import temp_hermes_home
 
 APP_ORIGINS = {"https://app.hermesgots.dev", "https://localhost"}
@@ -106,6 +107,38 @@ class LinkCliTest(unittest.TestCase):
         self.assertEqual(code, 2, output)
         self.assertIn("retired", output.lower())
         self.assertFalse(link.load_state(self.home).get("token"), "no host token is written")
+
+    def test_link_cli_propagates_profiles(self) -> None:
+        """Linking the host arms every profile it serves, in the same command (ADR 0289)."""
+        source = propagate.plugin_dir(self.home)
+        source.mkdir(parents=True)
+        (source / "plugin.yaml").write_text('name: gots\nversion: "0.157.0"\n', encoding="utf-8")
+        alpha = self.home / "profiles" / "alpha"
+        alpha.mkdir(parents=True)
+        configs = {
+            self.home / "config.yaml": {"plugins": {"enabled": ["gots"], "disabled": []}},
+            alpha / "config.yaml": {
+                "plugins": {"enabled": [], "disabled": []},
+                "platforms": {"gots": {"enabled": False}},
+            },
+        }
+        host, _, _ = _host.hermes({}, others=configs)
+        host.start()
+        self.addCleanup(host.stop)
+        with mock.patch.object(link, "served_homes", return_value=[self.home, alpha]):
+            code, output = run("--url", self.URL, "--yes")
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("Armed alpha with Gots", output)
+        self.assertLess(
+            output.index("Armed alpha"), output.index("hermes gateway restart"), output
+        )
+        self.assertTrue(propagate.plugin_dir(alpha).is_symlink())
+        self.assertEqual(configs[alpha / "config.yaml"]["plugins"]["enabled"], ["gots"])
+        self.assertIs(configs[alpha / "config.yaml"]["platforms"]["gots"]["enabled"], True)
+        self.assertEqual(
+            link.read_env(alpha).get(platform_gots.HOME_ENV_VAR), platform_gots.HOME_CHANNEL
+        )
 
     @staticmethod
     def qrcode_available() -> bool:

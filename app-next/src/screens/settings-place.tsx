@@ -38,6 +38,7 @@ import { FloatButton } from "@/components/float-button"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { HostDetailPlace } from "@/screens/host-detail-place"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
@@ -195,18 +196,34 @@ function VersionLabel({ unlocked }: { unlocked: boolean }) {
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
+  hostUrl,
   onOpen,
+  onOpenHost,
   onBack,
 }: {
   section?: SettingsSectionId
+  /** The host open under `settings/hosts/<url>`, read from the route so Back and reload stay in step. */
+  hostUrl?: string
   onOpen: (id: SettingsSectionId) => void
+  onOpenHost?: (url: string) => void
   onBack: () => void
 }) {
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
+  const selectedHost =
+    section === "hosts" && hostUrl
+      ? hosts?.find((h) => h.url === hostUrl)
+      : undefined
+
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
   if (section === "developer" && developer === undefined) return null
+  if (section === "hosts" && hostUrl) {
+    if (!hosts) return null
+    if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
+  }
   const current = section === "developer" ? (developer ? section : undefined) : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
@@ -229,7 +246,7 @@ export function SettingsPage({
       ) : current === "notifications" ? (
         <NotificationsSettings />
       ) : current === "hosts" ? (
-        <HostsSettings />
+        <HostsSettings onSelectHost={onOpenHost} />
       ) : current === "appearance" ? (
         <AppearanceSettings />
       ) : current === "developer" ? (
@@ -252,7 +269,7 @@ function DeveloperPage() {
   )
 }
 
-function HostsSettings() {
+function HostsSettings({ onSelectHost }: { onSelectHost?: (url: string) => void }) {
   const server = useSyncServer()
   const sync = useSyncState()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
@@ -271,7 +288,12 @@ function HostsSettings() {
               <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No hosts linked yet.</p>
             ) : (
               hosts.map((host) => (
-                <HostRow key={host.url} host={host} syncServer={host.url === serverUrl} />
+                <HostRow
+                  key={host.url}
+                  host={host}
+                  syncServer={host.url === serverUrl}
+                  onClick={() => onSelectHost?.(host.url)}
+                />
               ))
             )}
             {adding ? (
@@ -328,7 +350,15 @@ function HostsSettings() {
   )
 }
 
-function HostRow({ host, syncServer }: { host: LinkedHostSummary; syncServer: boolean }) {
+function HostRow({
+  host,
+  syncServer,
+  onClick,
+}: {
+  host: LinkedHostSummary
+  syncServer: boolean
+  onClick?: () => void
+}) {
   const label = hostLabel(`${host.url}/v1`)
   const on = host.bots.filter((bot) => !bot.disabled).length
   const count =
@@ -336,10 +366,12 @@ function HostRow({ host, syncServer }: { host: LinkedHostSummary; syncServer: bo
       ? plural(host.bots.length, "bot", "bots")
       : `${on} of ${plural(host.bots.length, "bot", "bots")} on`
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
       data-host={host.url}
       data-sync-server={syncServer ? "true" : undefined}
-      className="flex min-h-[64px] items-center gap-3 px-4 py-2.5"
+      className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-accent"
     >
       <span
         className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl ${
@@ -360,7 +392,7 @@ function HostRow({ host, syncServer }: { host: LinkedHostSummary; syncServer: bo
           Sync server
         </span>
       )}
-    </div>
+    </button>
   )
 }
 

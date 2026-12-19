@@ -5,6 +5,7 @@
  */
 import type { ShelfAnswer, ShelfItem, ShelfKind, ShelfState } from "@/components/shelf-data"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { dayWords } from "@/lib/meeting-plan"
 import {
   PluginRefused,
@@ -121,17 +122,23 @@ function mustBe<T extends { id: string }>(item: T | undefined) {
 
 /** Everything on the shelf, newest first, and why the host can't read new items if it can't. */
 export async function listShelf(host: HostConnection, signal?: AbortSignal) {
-  const answer = await pluginCall<{ items?: HostShelfItem[]; unavailable?: string | null }>(
-    host,
-    path(),
-    { signal },
-  )
-  return { items: answer.items ?? [], unavailable: answer.unavailable ?? "" }
+  const { value } = await readAnswer(host.baseUrl, "shelf", "list", async () => {
+    const answer = await pluginCall<{ items?: HostShelfItem[]; unavailable?: string | null }>(
+      host,
+      path(),
+      { signal },
+    )
+    return { items: answer.items ?? [], unavailable: answer.unavailable ?? "" }
+  })
+  return value
 }
 
 /** One item with its outline and where it was used. */
 export async function readShelfItem(host: HostConnection, id: string, signal?: AbortSignal) {
-  return mustBe((await pluginCall<{ item?: HostShelfItem }>(host, path(id), { signal })).item)
+  const { value } = await readAnswer(host.baseUrl, "shelf", id, async () =>
+    mustBe((await pluginCall<{ item?: HostShelfItem }>(host, path(id), { signal })).item),
+  )
+  return value
 }
 
 /** Saves a link or some text for the host to read. The same link twice answers with the first. */

@@ -16,6 +16,7 @@ import {
   GlobeIcon,
   HeartIcon,
   KeyRoundIcon,
+  LifeBuoyIcon,
   NetworkIcon,
   PlusIcon,
   SlidersHorizontalIcon,
@@ -235,8 +236,9 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   <RightNow {...todayCounts()} />
                   <FileTiles files={FILES} onOpen={(t) => setFile(t)} />
                   <SettingsSection title="Models">
-                    <SettingsRow icon={CpuIcon} title="Thinks with" value="claude-sonnet" />
-                    <SettingsRow icon={AudioLinesIcon} title="Hears with" value="whisper" />
+                    <SettingsRow icon={CpuIcon} title="Model" value="claude-sonnet" />
+                    <SettingsRow icon={LifeBuoyIcon} title="Fallback model" value="gpt-5-mini" />
+                    <SettingsRow icon={AudioLinesIcon} title="Speech to text" value="local/base" />
                   </SettingsSection>
                 </>
               )}

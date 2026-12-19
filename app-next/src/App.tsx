@@ -1,9 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect } from "react"
+import { lazy, Suspense, useEffect } from "react"
 import { Route, Routes, useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
-import { Setup } from "@/components/setup/setup"
 import { db } from "@/lib/db"
 import { parseHostLink } from "@/lib/link-host"
 import { linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
@@ -12,8 +11,14 @@ import { onOpenPush } from "@/lib/push"
 import { listenForShares, receiveShare } from "@/lib/share"
 import { tell } from "@/lib/tell"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
-import { LegacyLink } from "@/screens/legacy-links"
-import { ShareScreen } from "@/screens/share-screen"
+
+const Setup = lazy(() => import("@/components/setup/setup").then((m) => ({ default: m.Setup })))
+const LegacyLink = lazy(() =>
+  import("@/screens/legacy-links").then((m) => ({ default: m.LegacyLink })),
+)
+const ShareScreen = lazy(() =>
+  import("@/screens/share-screen").then((m) => ({ default: m.ShareScreen })),
+)
 
 /** Today's app's addresses, which pushes and links still carry, each answered by a hub's screen. */
 const LEGACY = [
@@ -28,7 +33,7 @@ const LEGACY = [
 /** Once setup is done: each bot's hub at its own address, and anything else on the last bot. */
 function Hubs() {
   return (
-    <>
+    <Suspense fallback={<Mark />}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         <Route path="/share" element={<ShareScreen />} />
@@ -37,7 +42,7 @@ function Hubs() {
         ))}
         <Route path="*" element={<OpenLastBot />} />
       </Routes>
-    </>
+    </Suspense>
   )
 }
 
@@ -95,7 +100,11 @@ function Home() {
   )
   if (!local) return <Mark />
   if (local.bots > 0 && (local.done || !server)) return <Hubs />
-  return <Setup />
+  return (
+    <Suspense fallback={<Mark />}>
+      <Setup />
+    </Suspense>
+  )
 }
 
 export default function App() {

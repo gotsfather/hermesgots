@@ -6,7 +6,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { ModelChooser } from "@/components/model-picker"
-import { click, mount } from "./component-kit"
+import { speechDetail, speechMenu, speechOf, speechPick } from "@/lib/speech-host"
+import { click, find, mount } from "./component-kit"
 
 const MENU = {
   providers: [
@@ -67,6 +68,65 @@ test("the model picker draws a provider's logo instead of its first letter", asy
         "openai",
         "the provider's model rows wear the same logo",
       )
+    },
+  )
+})
+
+test("a list BenchLM doesn't rank carries a detail line instead of a score", async () => {
+  const picked: unknown[] = []
+  const read = speechOf({
+    speech: {
+      model: "base",
+      models: [
+        { name: "base", size_mb: 145, in_use: true, measured: { realtime: 12.5 } },
+        { name: "small", size_mb: 484, in_use: false, recommended: true },
+      ],
+      provider: { name: "local", cloud: false },
+      stt: {
+        values: {},
+        defaults: {},
+        provider: { name: "local", explicit: null, reason: null },
+        providers: [],
+        choices: [{ name: "local" }, { name: "groq", key_set: false }],
+        models: { local: [], groq: ["whisper-large-v3"] },
+      },
+    },
+  })
+  await mount(
+    <ModelChooser
+      botName="Hermes"
+      title="Speech to text"
+      menu={speechMenu(read)}
+      none={null}
+      recent={[]}
+      chosen={speechPick(read)}
+      detail={(provider, model) => speechDetail(read, provider, model)}
+      ranked={false}
+      onPick={(pick) => picked.push(pick)}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />,
+    async () => {
+      const text = document.body.textContent ?? ""
+      assert.doesNotMatch(text, /BenchLM/, "no score and no sort for a list it never ranked")
+      assert.equal(
+        [...document.querySelectorAll('[role="dialog"] button')].some((b) =>
+          b.textContent?.includes("Groq"),
+        ),
+        false,
+        "a provider whose key the host doesn't hold is not offered",
+      )
+      await click(rowNamed("Local"))
+      const base = find('[aria-label="base, Local"]')
+      assert.match(base?.textContent ?? "", /145 MB · 13× realtime · In use/, "the row says its cost")
+      assert.match(
+        find('[aria-label="small, Local"]')?.textContent ?? "",
+        /484 MB · Recommended/,
+        "a recommended model says so where it is not the one in play",
+      )
+      assert.ok(base?.classList.contains("bg-primary/10"), "the model hearing takes is ticked")
+      await click(find('[aria-label="small, Local"]'))
+      assert.deepEqual(picked, [{ provider: "local", model: "small" }])
     },
   )
 })

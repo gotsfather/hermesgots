@@ -165,3 +165,33 @@ test("a refused read aloud returns the button to its resting state", async () =>
     },
   )
 })
+
+test("every age on screen is read off one clock, not a timer a message", async () => {
+  const real = globalThis.setInterval
+  let armed = 0
+  globalThis.setInterval = ((fn: () => void, ms?: number) => {
+    armed += 1
+    return real(fn, ms)
+  }) as typeof setInterval
+  try {
+    const at = Date.now()
+    await mount(
+      <>
+        <BotText text="First." at={at - 60_000} />
+        <BotText text="Second." at={at - 120_000} />
+        <BotText text="Third." at={at - 120_000} />
+        <BotText text="Fourth." at={at - 120_000} />
+      </>,
+      async () => {
+        assert.equal(document.querySelectorAll("time").length, 4, "each message draws its age")
+        assert.ok(armed <= 1, `the page arms one clock, not one a message (armed ${armed})`)
+        const before = armed
+        await mount(<BotText text="Fifth." at={at - 60_000} />, async () => {
+          assert.equal(armed - before, 0, "a row joining the screen arms no second clock")
+        })
+      },
+    )
+  } finally {
+    globalThis.setInterval = real
+  }
+})

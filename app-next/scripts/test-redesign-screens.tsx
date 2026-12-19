@@ -22,10 +22,12 @@ import test from "node:test"
 import type { ReactNode } from "react"
 
 import { ChatScreen } from "@/components/chat-screen"
+import { chatSeed } from "@/components/chat-seed"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
+import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
@@ -47,6 +49,7 @@ import * as chatStories from "@/components/redesign-screen-chat.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
+import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
@@ -97,6 +100,7 @@ const BOARDS: Board[] = [
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
+  board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -247,6 +251,19 @@ const SAYS = new Map<string, Record<string, string>>([
     },
   ],
 ])
+
+test("a board's ages are distances back from the moment it is drawn, never a fixed hour", () => {
+  // A story sits open on a desk for hours: an age seeded as an absolute time reads "12h ago" there,
+  // while the moment it names says five minutes.
+  const items = chatSeed("copy", "Hermes").items
+  const ages = items.flatMap((item) => ("ago" in item && item.ago !== undefined ? [item.ago] : []))
+  assert.deepEqual(ages, [6 * 60_000, 5 * 60_000], "the moment's two messages stay six and five minutes old")
+  assert.deepEqual(
+    items.filter((item) => "at" in item),
+    [],
+    "no seed pins a moment to an absolute time",
+  )
+})
 
 /** The drawn screen with React's generated ids taken out, so two mounts of one state compare equal. */
 const drawn = () =>

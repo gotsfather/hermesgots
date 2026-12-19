@@ -4,11 +4,25 @@
  * the typed words belong to the place; the row's keyboard, the saved choice per bot and place, the
  * files chip, and the target chip above the box live here.
  */
-import { ArrowUpIcon, ChevronDownIcon, FileIcon, MicIcon, XIcon, type LucideIcon } from "lucide-react"
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
+import {
+  ArrowUpIcon,
+  ChevronDownIcon,
+  FileIcon,
+  MicIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 
 import { cn } from "@/lib/utils"
-import { PromptForm, type FieldMark } from "./composer"
+import { ComposerBox, PromptForm, type FieldMark } from "./composer"
 import { Layer, Presence } from "./presence"
 
 /** How a picked choice looks: the bot's hub colour, the red of Record, or a kind's own pair. */
@@ -62,6 +76,7 @@ export function StartTarget({
 }
 
 /** Remember the last choice for one place and bot: `gots:start:<bot>:<place>`. */
+// oxlint-disable-next-line react/only-export-components
 export function useStartChoice(
   botId: string,
   place: string,
@@ -80,15 +95,14 @@ export function useStartChoice(
     (fallback && choices.some((c) => c.id === fallback) ? fallback : choices[0]?.id) ?? ""
   // What the device kept. Null until the reader picks here, so a choice that appears once the
   // host answers (Ask, Code session) becomes the default ahead of the ones already drawn.
-  const [kept, setKept] = useState<string | null>(() => read() ?? null)
-  useEffect(() => {
-    setKept(read() ?? null)
-    // Reading the kept choice again only when the bot or place changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  const active = kept && choices.some((c) => c.id === kept) ? kept : first
+  const [kept, setKept] = useState<{ key: string; value: string | null }>(() => ({
+    key,
+    value: read() ?? null,
+  }))
+  const keptValue = kept.key === key ? kept.value : (read() ?? null)
+  const active = keptValue && choices.some((c) => c.id === keptValue) ? keptValue : first
   const pick = (next: string) => {
-    setKept(next)
+    setKept({ key, value: next })
     try {
       globalThis.localStorage?.setItem(key, next)
     } catch {
@@ -182,12 +196,14 @@ function StartBoxBase({
   const [drilled, setDrilled] = useState(
     () => !targetAlways && Boolean(choices.find((c) => c.id === value)?.target),
   )
-  const shown = choices.length >= 2
+  const targetOnly = choices.length < 2 && Boolean(target)
+  const shown = choices.length >= 2 || targetOnly
   const at = choices.findIndex((c) => c.id === value)
   const active = choices.find((c) => c.id === value)
   const hasTargets = choices.some((c) => c.target)
   const open = drilled && Boolean(active?.target)
-  const targetShown = Boolean(target) && (open || (Boolean(targetAlways) && Boolean(active?.target)))
+  const targetShown =
+    Boolean(target) && (targetOnly || open || (Boolean(targetAlways) && Boolean(active?.target)))
   const measure = () => {
     const el = row.current
     if (!el) return
@@ -276,16 +292,17 @@ function StartBoxBase({
         <div className="relative -mx-1">
           <div
             ref={row}
-            role="radiogroup"
-            aria-label="What to start"
+            role={targetOnly ? undefined : "radiogroup"}
+            aria-label={targetOnly ? undefined : "What to start"}
             aria-disabled={choicesOff || undefined}
             onKeyDown={key}
             className={cn(
-              "flex items-center overflow-x-auto px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              "flex [scrollbar-width:none] items-center overflow-x-auto px-0.5 [&::-webkit-scrollbar]:hidden",
               choicesOff && "opacity-50",
             )}
           >
-            {choices.map((c, i) => {
+            {!targetOnly &&
+              choices.map((c, i) => {
               const on = c.id === value
               const Icon = c.icon
               const hidden = open && !on
@@ -319,7 +336,7 @@ function StartBoxBase({
                     <span
                       className={cn(
                         "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? tone.text : "ring-1 ring-border ring-inset text-muted-foreground",
+                        on ? tone.text : "text-muted-foreground ring-1 ring-border ring-inset",
                         c.off && "opacity-50",
                       )}
                     >
@@ -360,58 +377,66 @@ function StartBoxBase({
         </div>
       )}
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
-      {files && files.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-1">
-          {files.map((f, i) => (
-            <span
-              key={`${f.name}-${i}`}
-              className="inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-[13px] font-medium ring-1 ring-border"
-            >
-              <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">{f.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${f.name}`}
-                onClick={f.onRemove}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <XIcon aria-hidden className="size-3.5" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      {children ?? (
-        <PromptForm
-          multiline
-          fieldRef={fieldRef}
-          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
-          fieldClassName={before ? undefined : "pl-4"}
-          value={text}
-          onChange={onText}
-          onSend={onSend}
-          onEscape={onEscape}
-          ready={ready}
-          marks={marks}
-          label={placeholder}
-          ariaLabel={label}
-          before={before}
-          after={controls}
-        />
-      )}
+      <ComposerBox
+        files={
+          files && files.length > 0 ? (
+            <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
+              {files.map((f, i) => (
+                <li
+                  key={`${f.name}-${i}`}
+                  className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
+                >
+                  <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{f.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${f.name}`}
+                    onClick={f.onRemove}
+                    className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
+                  >
+                    <XIcon aria-hidden className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : undefined
+        }
+      >
+        {children ?? (
+          <PromptForm
+            multiline
+            fieldRef={fieldRef}
+            value={text}
+            onChange={onText}
+            onSend={onSend}
+            onEscape={onEscape}
+            ready={ready}
+            marks={marks}
+            label={placeholder}
+            ariaLabel={label}
+            before={before}
+            after={controls}
+          />
+        )}
+      </ComposerBox>
     </div>
   )
 }
 
+// oxlint-disable-next-line react/only-export-components
 export const StartBox = Object.assign(StartBoxBase, { Target: StartTarget })
 
-/** The round send arrow of a box that starts from words alone. */
-export function StartSend({ label = "Send" }: { label?: string }) {
+/** The round send arrow of a box that starts from words alone: muted until ready, hub once ready. */
+export function StartSend({ label = "Send", typed = true }: { label?: string; typed?: boolean }) {
   return (
     <button
       type="submit"
       aria-label={label}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+      disabled={!typed}
+      className={cn(
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+        typed ? "bg-(--hub) text-primary-foreground" : "bg-muted-foreground/25 text-background",
+      )}
     >
       <ArrowUpIcon className="size-5" />
     </button>
@@ -448,14 +473,16 @@ export function StartButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center text-sm font-semibold whitespace-nowrap disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center text-sm font-semibold whitespace-nowrap",
         round ? "size-11 rounded-full" : "h-11 gap-1.5 rounded-full px-4",
         off && "opacity-50",
-        tone === "hub"
-          ? "bg-(--hub) text-primary-foreground"
-          : tone === "destructive"
-            ? "bg-destructive text-background"
-            : "bg-foreground text-background",
+        disabled && tone === "hub"
+          ? "bg-muted-foreground/25 text-background"
+          : tone === "hub"
+            ? "bg-(--hub) text-primary-foreground"
+            : tone === "destructive"
+              ? "bg-destructive text-background disabled:opacity-50"
+              : "bg-foreground text-background disabled:opacity-50",
       )}
     >
       {children}

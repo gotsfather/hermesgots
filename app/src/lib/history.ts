@@ -35,6 +35,7 @@ import { isSubagentResult } from "@/lib/subagent-results.ts"
 import { isWakePrompt } from "@/lib/wake-prompt.ts"
 import {
   boundaryOf,
+  isBackgroundNotice,
   isRestatement,
   isSeamScaffolding,
   summaryRowsOf,
@@ -125,8 +126,17 @@ function afterNotice(fragment: string, next: string, notice: string) {
 const isSummaryRow = (row: SessionMessage, summaries?: SummaryRows) =>
   boundaryOf(row, summaries)?.kind === "alone"
 
+/**
+ * A row that is nowhere in the chat: a subagent's finding (read in the sub-thread a tap opens), a
+ * compaction's notes, a summary on its own, and the host's own report of a background process —
+ * a completion, a batch of them, or the watch machinery's note. Hermes writes that last one in the
+ * user's place, but it is the model's input, so it closes no reply and starts no turn.
+ */
 const dropsFromThread = (row: SessionMessage, summaries?: SummaryRows) =>
-  isSubagentResult(row) || isSeamScaffolding(row) || isSummaryRow(row, summaries)
+  isSubagentResult(row) ||
+  isSeamScaffolding(row) ||
+  isSummaryRow(row, summaries) ||
+  isBackgroundNotice(row.content ?? "")
 
 /**
  * The host writes a compaction as its summary, the work it carried forward (under their old times),

@@ -34,6 +34,7 @@ export interface WorkshopProps {
 export const PANEL_LABEL = "Pinned: Projects, Code, Routines and Rooms"
 
 /** Every tile quiet: no line and no dot, while nothing reads what Workshop holds yet. */
+// oxlint-disable-next-line react/only-export-components
 export const QUIET_WORKSHOP: WorkshopLines = {
   projects: { line: "" },
   code: { line: "" },

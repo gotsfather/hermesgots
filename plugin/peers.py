@@ -59,47 +59,79 @@ def env_lookup_or_none() -> Optional[Callable[[str], Any]]:
         return None
 
 
+def _host_root(home: Path) -> Optional[Path]:
+    """Return the host's root home when ``home`` is a sub-profile, else None."""
+    try:
+        root = link.root_home(home)
+        if root.resolve() != home.resolve() and root.is_dir():
+            return root
+    except OSError:
+        return None
+    return None
+
+
 def list_peers(home: Path) -> List[Dict[str, Any]]:
-    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (metadata only; never plaintext keys)."""
+    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (root then own; never plaintext keys)."""
+    merged: Dict[str, Dict[str, Any]] = {}
+    root = _host_root(home)
+    if root is not None:
+        root_cfg_path = root / "config.yaml"
+        root_raw = (config_keys.load(root_cfg_path) if root_cfg_path.is_file() else {}).get("bot_peers")
+        if isinstance(root_raw, dict):
+            for name, meta in root_raw.items():
+                if isinstance(name, str) and isinstance(meta, dict):
+                    merged[name] = meta
     cfg_path = home / "config.yaml"
-    cfg = config_keys.load(cfg_path) if cfg_path.is_file() else {}
-    raw = cfg.get("bot_peers")
-    if not isinstance(raw, dict):
+    raw = (config_keys.load(cfg_path) if cfg_path.is_file() else {}).get("bot_peers")
+    if isinstance(raw, dict):
+        for name, meta in raw.items():
+            if isinstance(name, str) and isinstance(meta, dict):
+                merged[name] = meta
+    if not merged:
         return []
     rows: List[Dict[str, Any]] = []
-    with profile_scope(home):
-        for name, meta in sorted(raw.items()):
-            if not isinstance(name, str) or not isinstance(meta, dict):
-                continue
-            url = str(meta.get("url") or "").strip()
-            if not url:
-                continue
-            rows.append(
-                {
-                    "name": name,
-                    "url": url,
-                    "key_set": credentials.present(env_key(name)),
-                }
-            )
+    for name, meta in sorted(merged.items()):
+        url = str(meta.get("url") or "").strip()
+        if not url:
+            continue
+        target_env = env_key(name)
+        with profile_scope(home):
+            key_set = credentials.present(target_env)
+        if not key_set and root is not None:
+            with profile_scope(root):
+                key_set = credentials.present(target_env)
+        rows.append(
+            {
+                "name": name,
+                "url": url,
+                "key_set": key_set,
+                "enabled": bool(meta.get("enabled", True)),
+            }
+        )
     return rows
 
 
-def normalize_peer(payload: Dict[str, Any]) -> Dict[str, str]:
+def normalize_peer(payload: Dict[str, Any]) -> Dict[str, Any]:
     """One peer as the config and `.env` hold it: a checked name, a validated URL, a stripped key.
 
     The one place a peer's body is read, so the route can refuse a body before any write and the
     background write sees exactly what the route checked.
     """
-    return {
+    row: Dict[str, Any] = {
         "name": _validate_name(payload.get("name")),
         "url": external_agents.validate_url(str(payload.get("url") or "")),
         "key": str(payload.get("key") or "").strip(),
     }
+    if "enabled" in payload:
+        if not isinstance(payload["enabled"], bool):
+            raise PeerError("enabled must be true or false.", 400)
+        row["enabled"] = payload["enabled"]
+    return row
 
 
 def upsert_peers(
     home: Path,
-    rows: List[Dict[str, str]],
+    rows: List[Dict[str, Any]],
     *,
     config_io: Optional[ConfigIO] = None,
     env_writer: Optional[Callable[[Path, str, str], None]] = None,
@@ -127,7 +159,7 @@ def upsert_peers(
         read_env = env_reader or env_lookup_or_none()
         changed = False
         for row in rows:
-            name, url, key = row["name"], row["url"], row["key"]
+            name, url, key = str(row["name"]), str(row["url"]), str(row["key"])
             target_env = env_key(name)
             collides = next(
                 (other for other in peers if other != name and env_key(str(other)) == target_env), None
@@ -139,9 +171,19 @@ def upsert_peers(
                 failed[name] = f"At most {MAX_PEERS} Hermes peers can be configured on one host."
                 continue
             existing = peers.get(name) if isinstance(peers.get(name), dict) else {}
-            if name not in peers or existing.get("url") != url:
+            enabled_in = row.get("enabled")
+            existing_enabled = bool(existing.get("enabled", True))
+            needs_write = name not in peers or existing.get("url") != url
+            if isinstance(enabled_in, bool) and enabled_in != existing_enabled:
+                needs_write = True
+            if needs_write:
                 entry = dict(existing)
                 entry["url"] = url
+                if isinstance(enabled_in, bool):
+                    if enabled_in:
+                        entry.pop("enabled", None)
+                    else:
+                        entry["enabled"] = False
                 peers[name] = entry
                 changed = True
             if key and (read_env is None or str(read_env(target_env) or "") != key):
@@ -163,14 +205,23 @@ def upsert_peer(
 ) -> Dict[str, Any]:
     """Add or update one Hermes peer in ``bot_peers`` and (if provided) write its key to ``.env``."""
     row = normalize_peer(payload)
-    failed = upsert_peers(home, [row], config_io=config_io, env_writer=env_writer)
+    load_cfg, save_cfg = config_io if config_io is not None else _config_io()
+    failed = upsert_peers(home, [row], config_io=(load_cfg, save_cfg), env_writer=env_writer)
     if failed:
         # The one-peer route answers with a status: a collision is a conflict, the rest are refusals.
         reason = failed[row["name"]]
         raise PeerError(reason, 409 if "collides" in reason else 400)
     with profile_scope(home):
         key_already_set = credentials.present(env_key(row["name"]))
-    return {"name": row["name"], "url": row["url"], "key_set": bool(row["key"]) or key_already_set}
+        cfg = load_cfg()
+        stored = (cfg.get("bot_peers") or {}).get(row["name"]) if isinstance(cfg, dict) else None
+        enabled_stored = bool(stored.get("enabled", True)) if isinstance(stored, dict) else True
+    return {
+        "name": row["name"],
+        "url": row["url"],
+        "key_set": bool(row["key"]) or key_already_set,
+        "enabled": enabled_stored,
+    }
 
 
 def remove_peer(

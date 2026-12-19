@@ -835,25 +835,27 @@ class BubbleService : Service() {
      * The log is the app's record of what a bot heard, and a take heard from another app's field is
      * one of them. Nothing else can write that row: the app posts a row when a take lands in its own
      * composer, which a Bubble take never touches. A botless local take types its words and leaves
-     * no log row.
+     * no log row. The row goes to the log's own bot where the page named one — a take the phone heard
+     * belongs to the sync server's default profile — while the words still go where the Bubble is.
      */
     private fun land(answer: BubbleNet.Answer): Boolean {
         val client = net
+        val log = client?.let { BubbleNet(it.bot.logTarget()) }
         val id = UUID.randomUUID().toString()
         val landed = GotsAccessibilityService.live?.land(answer.text)
         if (landed?.landed == true) {
             // Nothing is said: the words are in the field, and the row is written behind them. On a
             // thread of its own, because a host slow to take the row must not hold the first Piece of
             // the next take — the upload queue is the take's, not the log's.
-            if (client != null) {
+            if (log != null) {
                 Thread(
-                    { if (!client.record(id, answer)) keep(client.bot, id, answer) },
+                    { if (!log.record(id, answer)) keep(log.bot, id, answer) },
                     "gots-bubble-log",
                 ).start()
             }
             return true
         }
-        if (client != null) keep(client.bot, id, answer)
+        if (log != null) keep(log.bot, id, answer)
         // The phone's own reason stays in the log; the toast says what the reader can act on.
         toast(BubbleText.NOT_TYPED)
         return false

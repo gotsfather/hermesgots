@@ -22,7 +22,7 @@ export interface HostRoutine {
   name: string
   prompt: string
   skills: string[]
-  /** Where a run's answer goes: `gots…` the bot's chats, `local` nowhere, else another target. */
+  /** Where a run's answer goes: `gots…` a chat of the bot's, `local` nowhere, else another target. */
   deliver: string
   schedule: CronSchedule
   enabled: boolean

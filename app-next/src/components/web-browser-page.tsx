@@ -176,6 +176,8 @@ export function WebBrowserPage({
             </div>
           </BottomSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "address" && (
           <AddressSheet
             url={value.url}
@@ -187,6 +189,8 @@ export function WebBrowserPage({
             }}
           />
         )}
+      </Presence>
+      <Presence>
         {asking && (
           <AskOnce
             title="Use your own Chrome?"

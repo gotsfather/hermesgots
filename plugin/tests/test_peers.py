@@ -48,7 +48,10 @@ class HostPeersTest(unittest.TestCase):
                 config_io=(load_cfg, save_cfg),
                 env_writer=write_env,
             )
-        self.assertEqual(saved, {"name": "mac-mini", "url": "https://mini.ts.net:8642", "key_set": True})
+        self.assertEqual(
+            saved,
+            {"name": "mac-mini", "url": "https://mini.ts.net:8642", "key_set": True, "enabled": True},
+        )
         self.assertEqual(store["bot_peers"]["mac-mini"]["url"], "https://mini.ts.net:8642")
         self.assertEqual(env["HERMES_PEER_MAC_MINI_KEY"], "secret-123")
 
@@ -58,7 +61,31 @@ class HostPeersTest(unittest.TestCase):
             patch("plugin.credentials.present", return_value=True),
         ):
             listed = peers.list_peers(self.home)
-        self.assertEqual(listed, [{"name": "mac-mini", "url": "https://mini.ts.net:8642", "key_set": True}])
+        self.assertEqual(
+            listed,
+            [{"name": "mac-mini", "url": "https://mini.ts.net:8642", "key_set": True, "enabled": True}],
+        )
+
+        with patch("plugin.credentials.present", return_value=True):
+            toggled = peers.upsert_peer(
+                self.home,
+                {"name": "mac-mini", "url": "https://mini.ts.net:8642", "enabled": False},
+                config_io=(load_cfg, save_cfg),
+                env_writer=write_env,
+            )
+        self.assertEqual(toggled["enabled"], False)
+        self.assertEqual(store["bot_peers"]["mac-mini"]["enabled"], False)
+
+        # Saving without sending `enabled` must report what config holds (still False).
+        with patch("plugin.credentials.present", return_value=True):
+            resaved = peers.upsert_peer(
+                self.home,
+                {"name": "mac-mini", "url": "https://mini.ts.net:8642"},
+                config_io=(load_cfg, save_cfg),
+                env_writer=write_env,
+            )
+        self.assertEqual(resaved["enabled"], False)
+        self.assertEqual(store["bot_peers"]["mac-mini"]["enabled"], False)
 
         self.assertTrue(
             peers.remove_peer(

@@ -36,6 +36,7 @@ const LINE_TONE: Record<ThreadProgress["lineTone"], string> = {
 }
 
 /** The line's colour and weight for a progress tone, shared with the Screens prototype. */
+// oxlint-disable-next-line react/only-export-components
 export const progressLineClass = (tone: ThreadProgress["lineTone"]) => LINE_TONE[tone]
 
 /** The 36px progress ring round a 28px coin, and the dot that says how a pull request's checks stand. */

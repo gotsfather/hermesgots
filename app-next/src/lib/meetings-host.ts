@@ -5,6 +5,7 @@
  * `lib/meeting-plan.ts`.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { CHUNK_BYTES, audioType, chunkCount } from "@/lib/meeting-text"
 import { meetingsOf, oneMeeting, type HostMeeting } from "@/lib/meeting-plan"
 import {
@@ -33,12 +34,18 @@ export const MEETING_FEATURES = {
 const path = listRoutes("meetings")
 
 export async function listMeetings(host: HostConnection, signal?: AbortSignal) {
-  return meetingsOf(await pluginCall(host, path(), { signal }))
+  const { value } = await readAnswer(host.baseUrl, "meetings", "list", async () =>
+    meetingsOf(await pluginCall(host, path(), { signal })),
+  )
+  return value
 }
 
 /** One meeting with its transcript, notes and questions. */
 export async function readMeeting(host: HostConnection, id: string, signal?: AbortSignal) {
-  return mustBe(oneMeeting(await pluginCall(host, path(id), { signal })))
+  const { value } = await readAnswer(host.baseUrl, "meetings", id, async () =>
+    mustBe(oneMeeting(await pluginCall(host, path(id), { signal }))),
+  )
+  return value
 }
 
 async function step(host: HostConnection, id: string, action: "finish" | "retry" | "remove") {

@@ -11,6 +11,10 @@ import org.json.JSONObject
  * Bots live in the WebView's IndexedDB, which nothing native can read, so the page writes this block
  * whenever the selection or that bot's connection moves. `root` is already the plugin's own root —
  * profile path included — so the service never has to know how a multiplexed host spells a bot.
+ *
+ * The block also carries the log's own bot, when the page named one: a take the phone heard belongs to
+ * the sync server's default profile rather than to the bot it was dictated with, and the coin keeps
+ * drawing that bot (ADR 0288).
  */
 object BubbleConfig {
     private const val FILE = "gots-bubble"
@@ -18,6 +22,9 @@ object BubbleConfig {
     private const val KEY = "apiKey"
     private const val NAME = "name"
     private const val PROFILE = "profileId"
+    private const val LOG_ROOT = "logRoot"
+    private const val LOG_KEY = "logKey"
+    private const val LOG_PROFILE = "logProfileId"
     private const val WORDS = "vocabulary"
     private const val WAIT = "waitMs"
     private const val CLOUD = "cloud"
@@ -82,7 +89,28 @@ object BubbleConfig {
         val cloud: Boolean,
         /** The coin the mark draws over other apps. */
         val face: Face = Face(),
-    )
+        /**
+         * Where a take the phone heard is logged, when that is not this bot: the sync server's default
+         * profile. The bot itself stays what it is — its coin, its name and the host that hears a
+         * hosted take — so a local take's row lands on the one log every device reads (ADR 0288).
+         */
+        val logRoot: String = "",
+        val logKey: String = "",
+        val logProfileId: String = "",
+    ) {
+        /**
+         * The bot a take's row is written to: the log target the page named, when it named a whole one,
+         * else this bot, which is what heard a hosted take. A half-named target logs here rather than
+         * to a guess.
+         */
+        fun logTarget(): Bot {
+            val root = logRoot.trim()
+            val key = logKey.trim()
+            val profile = logProfileId.trim()
+            if (root.isEmpty() || key.isEmpty() || profile.isEmpty()) return this
+            return copy(root = root, apiKey = key, profileId = profile)
+        }
+    }
 
     /** A take's words that landed nowhere, in the shape the log writes one. */
     data class Kept(
@@ -126,6 +154,9 @@ object BubbleConfig {
             waitMs = prefs.getInt(WAIT, UNASKED),
             cloud = prefs.getBoolean(CLOUD, false),
             face = face,
+            logRoot = prefs.getString(LOG_ROOT, "").orEmpty(),
+            logKey = prefs.getString(LOG_KEY, "").orEmpty(),
+            logProfileId = prefs.getString(LOG_PROFILE, "").orEmpty(),
         )
     }
 
@@ -139,6 +170,9 @@ object BubbleConfig {
             .putString(WORDS, words.toString())
             .putInt(WAIT, bot.waitMs)
             .putBoolean(CLOUD, bot.cloud)
+            .putString(LOG_ROOT, bot.logRoot)
+            .putString(LOG_KEY, bot.logKey)
+            .putString(LOG_PROFILE, bot.logProfileId)
             .putInt(FACE_HUE, bot.face.hue.coerceIn(0, 359))
             .putString(FACE_TONE, if (bot.face.tone == "light") "light" else "solid")
             .putInt(FACE_LOBES, bot.face.lobes)
@@ -158,6 +192,9 @@ object BubbleConfig {
             .remove(WORDS)
             .remove(WAIT)
             .remove(CLOUD)
+            .remove(LOG_ROOT)
+            .remove(LOG_KEY)
+            .remove(LOG_PROFILE)
             .remove(FACE_HUE)
             .remove(FACE_TONE)
             .remove(FACE_LOBES)

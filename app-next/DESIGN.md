@@ -290,7 +290,7 @@ components:
     textColor: "{colors.foreground}"
     typography: "{typography.body-lg}"
     rounded: "{rounded.full}"
-    height: 52px
+    height: 90px
     padding: "{spacing.md}"
   work-line:
     backgroundColor: "{colors.card}"
@@ -838,17 +838,17 @@ stands over content. Don't put words in a floating button.
 ### Chat
 
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
-wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
-from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
-that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
-holds words or not; what the mic hears lands at the caret the take started from. A coding session's
-mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
-and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
-above and below it. When the words no longer fit beside
-the controls — the + button and the send button — they move to a line above across
-the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
-move is animated — the box grows, the field slides across and the controls step down — and snaps
-with reduced motion. On a
+wide on a phone and 448px wider, with 22px corners. The composer is one box in one of two shapes,
+16px from the sides, growing with the words to eight lines and then scrolling: two rows, at least
+90px tall, when it carries leading controls (`+`, the thinking chip, the crosshair) — the words
+full width on top and the controls on the row under them; one 52px row when it carries only a
+trailing action button, growing to two rows as soon as the words become multiline. Its 44px send
+button stands in the row from the start — muted until there is something to send, then the bot's
+colour — becomes Stop when the box is empty and the bot is working, with the mic beside it whether
+the box holds words or not; what the mic hears lands at the caret the take started from. A coding
+session's mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept
+edits | Auto) and the line saying what the picked mode does under its Photos, Camera and Files
+tiles, with room above and below it. On a
 phone it and the row of places
 float over the chat's end with a fade, as the header floats over its top. An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the

@@ -128,7 +128,7 @@ TRUNCATED_NOTE = (
 TRUNCATED_MARK = " [TRUNCATED: hit max_iterations — work may be incomplete]"
 # Core's cap reads back as an ordinary ``user`` turn in the child's transcript, once, and that row is
 # what both core's compaction recognizers and this read for it (``MAX_ITERATIONS_SUMMARY_REQUEST``,
-# agent/context_compressor.py).
+# in session_rules/turns.py on Hermes main and in agent/context_compressor.py on the latest release).
 ITERATION_NUDGE = (
     "You've reached the maximum number of tool-calling iterations allowed. Please provide a final "
     "response summarizing what you've found and accomplished so far, without calling any more tools."

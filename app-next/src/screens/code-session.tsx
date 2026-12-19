@@ -108,6 +108,7 @@ export function useCodeSession(
     on && has(F.library),
     (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
     `made:${row?.hermesSessionId}:${turns}`,
+    { kind: "session-library", item: row?.hermesSessionId ?? "" },
   )
   const preview = usePreviewer({
     host,
@@ -156,8 +157,8 @@ export function useCodeSession(
   const helpers = (snap?.thread.agents ?? [])
     .filter((agent) => agent.status === "running")
     .map((agent) => agent.goal)
+  /** A changed file opens over the work list it was picked from, so the sheet below stays. */
   const openEdits = (path: string) => {
-    setSheet("")
     setFile(path)
   }
   /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
@@ -310,7 +311,6 @@ export function useCodeSession(
       made={made.map((file) => ({ name: file.name, path: file.path }))}
       onOpenChange={openEdits}
       onOpenMade={(file) => {
-        setSheet("")
         if (file.path) openMade(file.path)
       }}
     />
@@ -418,8 +418,6 @@ export function useCodeSession(
 
   const over = (
     <>
-      {phone && preview.node}
-      {phone && <Presence>{editing}</Presence>}
       <Presence>
         {sheet === "work" && (
           <PageSheet
@@ -433,6 +431,8 @@ export function useCodeSession(
             <div className="overflow-y-auto">{panel}</div>
           </PageSheet>
         )}
+      </Presence>
+      <Presence>
         {sheet === "finish" && (
           <PageSheet
             key="finish"
@@ -462,12 +462,17 @@ export function useCodeSession(
           </PageSheet>
         )}
       </Presence>
+      {/* A file the work pane opens is drawn after the sheets, so it rises over the one that opened
+          it rather than swapping places with it. */}
+      {phone && preview.node}
+      {phone && <Presence>{editing}</Presence>}
     </>
   )
 
   return { on: true, header, progress, aside, mode: modeForBox, slot, over }
 }
 
+// oxlint-disable-next-line react/only-export-components
 function FinishChoice({
   tone,
   title,

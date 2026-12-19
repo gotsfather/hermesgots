@@ -93,8 +93,12 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     (NOTICE_PATHS, "hit max_iterations — work may be incomplete"),
     (NOTICE_PATHS, "background processes completed."),
     (NOTICE_PATHS, "The subagent did not complete successfully (status="),
-    # The nudge a truncated child's transcript is recognized by, on both sides.
-    (("agent/context_compressor.py",), "You've reached the maximum number of tool-calling iterations allowed"),
+    # The nudge a truncated child's transcript is recognized by, on both sides. It moved out of
+    # `agent/context_compressor.py` into the rules module that words a turn.
+    (
+        ("session_rules/turns.py", "agent/context_compressor.py"),
+        "You've reached the maximum number of tool-calling iterations allowed",
+    ),
     # The status markers the app's snapshot check reads an item line by.
     (("tools/todo_tool.py",), '_STATUS_MARKERS = {"completed": "[x]"'),
     # The shape of an item line, `- [>] <id>. <content> (<status>)`: the id is the model's own word

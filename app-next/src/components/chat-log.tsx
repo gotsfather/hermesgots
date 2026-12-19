@@ -3,7 +3,15 @@
  * each sub-agent), the status line with its rotating word while the bot works, the empty chat's
  * greeting and starters, and the to-do pill on the composer's edge.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { ListChecksIcon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
@@ -54,7 +62,7 @@ export function ChatLog({
   onRemove,
   onSteerQueued,
   onRemoveQueued,
-  onHoldReply,
+  onThread,
   onAgent,
   openAgent,
   onOpenFile,
@@ -74,8 +82,8 @@ export function ChatLog({
   /** "Send now" on a queued message: into the reply as it goes. */
   onSteerQueued: (id: string) => void
   onRemoveQueued: (id: string) => void
-  /** A reply held or right-clicked: its words, for the message's actions. */
-  onHoldReply?: (text: string) => void
+  /** A reply's thread symbol: the message's words, for a thread that quotes them. */
+  onThread?: (quote: string) => void
   /** A sub-agent's card tapped: its session, what it was asked and where it stands. */
   onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => void
   /** The sub-agent whose work is open: its card's news goes to `onAgent` as the card changes. */
@@ -90,6 +98,22 @@ export function ChatLog({
   host?: HostConnection
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
+  const openMediaRef = useRef(onOpenMedia)
+  const openFileRef = useRef(onOpenFile)
+  const openRoutineRef = useRef(onOpenRoutine)
+  useEffect(() => {
+    openMediaRef.current = onOpenMedia
+    openFileRef.current = onOpenFile
+    openRoutineRef.current = onOpenRoutine
+  }, [onOpenMedia, onOpenFile, onOpenRoutine])
+  const stableOpenMedia = useCallback((path: string) => openMediaRef.current?.(path), [])
+  const botOpenMedia = onOpenMedia ? stableOpenMedia : undefined
+  const threadRef = useRef(onThread)
+  useEffect(() => {
+    threadRef.current = onThread
+  }, [onThread])
+  const openReplyThread = useCallback((quote: string) => threadRef.current?.(quote), [])
+  const botThread = onThread ? openReplyThread : undefined
   const routineJobs = useMemo(
     () =>
       Array.from(
@@ -130,7 +154,7 @@ export function ChatLog({
     ],
   )
   const waiting = thread.waiting
-  const word = useRotatingWord(working, writing(turns))
+  const writes = writing(turns)
   const look = loaderLook({ working, busy, turns, agents: thread.agents })
   const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -145,6 +169,8 @@ export function ChatLog({
   const pinned = useRef(true)
   /** Whether the end of the log is in view, for the Scroll to end control. */
   const [atEnd, setAtEnd] = useState(true)
+  /** Last observed scrollTop, so growth or a queued follow() scroll never reads as scrolling up. */
+  const lastTop = useRef(0)
   /** How far the log's end sits below the scroller's top, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
   /**
@@ -160,16 +186,34 @@ export function ChatLog({
   }
   const drawn = rows.length > 0
   const follow = (scroller: HTMLElement) => {
-    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
+    const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    if (Math.abs(scroller.scrollTop - max) < 0.5) {
+      lastTop.current = scroller.scrollTop
+      return
+    }
+    scroller.scrollTop = max
+    lastTop.current = scroller.scrollTop
   }
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
-      const at = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
-      pinned.current = at
-      setAtEnd(at)
-      fromBottom.current = logEnd() ?? fromBottom.current
+      const top = scroller.scrollTop
+      const at = scroller.scrollHeight - top - scroller.clientHeight < 8
+      if (at) {
+        lastTop.current = top
+        pinned.current = true
+        setAtEnd(true)
+      } else if (pinned.current && Math.abs(top - lastTop.current) < 0.5) {
+        // A programmatic follow() queues an asynchronous scroll event; if new content arrived
+        // before it fired (or the viewport shrank while pinned), scrollTop itself did not move.
+        follow(scroller)
+      } else {
+        lastTop.current = top
+        pinned.current = false
+        setAtEnd(false)
+      }
+      if (!pinned.current) fromBottom.current = logEnd() ?? fromBottom.current
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
@@ -182,6 +226,7 @@ export function ChatLog({
     if (typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => {
       if (pinned.current) follow(scroller)
+      else fromBottom.current = logEnd() ?? fromBottom.current
     })
     watch.observe(box)
     watch.observe(scroller)
@@ -205,6 +250,14 @@ export function ChatLog({
     follow(scroller)
   }, [lastId, rows])
 
+  // Keep the end pinned synchronously when rows or the status line commit, before paint and before
+  // any pending scroll event can observe a taller log at the old scrollTop.
+  useLayoutEffect(() => {
+    const scroller = end.current?.closest<HTMLElement>("main")
+    if (!drawn || !scroller || !pinned.current) return
+    follow(scroller)
+  }, [drawn, rows, working, waiting])
+
   /** Returns a chat scrolled away to its newest message, and follows it again. */
   const jumpToEnd = () => {
     const scroller = end.current?.closest<HTMLElement>("main")
@@ -221,19 +274,18 @@ export function ChatLog({
   useLayoutEffect(() => {
     const before = firstSeen.current
     firstSeen.current = firstRow
+    if (pinned.current) return
     const scroller = end.current?.closest("main")
     // Only rows read in above the one that was first: another chat's rows start where they start.
     const readAbove =
       before !== undefined && before !== firstRow && rows.some((r) => r.id === before)
-    if (!scroller || !readAbove || fromBottom.current === undefined || pinned.current) return
-    const now = logEnd()
-    if (now === undefined) return
-    scroller.scrollTop += now - fromBottom.current
-  }, [firstRow, rows])
-  useLayoutEffect(() => {
+    if (scroller && readAbove && fromBottom.current !== undefined) {
+      const now = logEnd()
+      if (now !== undefined) scroller.scrollTop += now - fromBottom.current
+    }
     const now = logEnd()
     if (now !== undefined) fromBottom.current = now
-  })
+  }, [firstRow, rows])
 
   // Asks for older rows again when the top of the log comes into view: the walk below reads what it
   // can by itself, so this is the retry after one that failed, once the top leaves view and returns.
@@ -328,6 +380,7 @@ export function ChatLog({
               <MyBubble
                 key={row.id}
                 text={row.t}
+                at={row.at}
                 botName={bot.name}
                 files={row.files?.map((file) => file.name)}
                 opens={row.files?.map((file) => Boolean(file.path))}
@@ -335,7 +388,7 @@ export function ChatLog({
                   onOpenFile && row.files?.some((file) => file.path)
                     ? (at) => {
                         const file = row.files?.[at]
-                        if (file?.path) onOpenFile(file)
+                        if (file?.path) openFileRef.current?.(file)
                       }
                     : undefined
                 }
@@ -361,15 +414,17 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                at={row.at}
+                thread={row.quote}
+                onThread={botThread}
                 host={host}
-                onOpenMedia={onOpenMedia}
+                onOpenMedia={botOpenMedia}
                 routine={{
                   ...row.routine,
                   onOpen:
                     row.routine.runId || row.routine.jobId
                       ? () =>
-                          onOpenRoutine?.({
+                          openRoutineRef.current?.({
                             runId: row.routine!.runId,
                             jobId: row.routine!.jobId,
                           })
@@ -382,9 +437,11 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                at={row.at}
+                thread={row.quote}
+                onThread={botThread}
                 host={host}
-                onOpenMedia={onOpenMedia}
+                onOpenMedia={botOpenMedia}
               />
             )
           case "work":
@@ -459,7 +516,7 @@ export function ChatLog({
       ) : (
         working && (
           <div data-slot="status-gap" className="mt-4">
-            <StatusLine look={look} word={word} />
+            <WorkingStatus look={look} writes={writes} />
           </div>
         )
       )}
@@ -544,6 +601,18 @@ function useRotatingWord(busy: boolean, writes: boolean) {
   }, [busy])
   const words = writes ? WRITE : MOOD
   return words[tick % words.length]
+}
+
+/** Isolated leaf so the rotating word timer does not re-render the chat log. */
+function WorkingStatus({
+  look,
+  writes,
+}: {
+  look: Parameters<typeof StatusLine>[0]["look"]
+  writes: boolean
+}) {
+  const word = useRotatingWord(true, writes)
+  return <StatusLine look={look} word={word} />
 }
 
 /** The agent's to-do list: how far along it is, and the list a tap away. */
