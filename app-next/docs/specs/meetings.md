@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **One meeting** · `meeting` · New in the app · phone
   The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.
 - **Recording** · `recording` · Works today · phone
-  In the start box, still two rows: a dot and the time on the top row, Stop on the row under it, with the choice row still above it. Today records full screen, up to 3 hours.
+  In the start box, on one row: a dot and the time on the left, Stop on the right, with the choice row still above it. Today records full screen, up to 3 hours.
 - **Ask about it** · `ask` · Works today · phone
   The three suggestions are today’s. Answers come from the transcript, with the times they rest on, and stay with the meeting.
 
@@ -68,7 +68,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Start box: the chat composer's two-row box, 26 px corners, a 44 px end button that stands in the row from the start, muted until there are words; the target chip sits in the choice row beside the chosen choice, and Record starts with the row showing Record, Upload, Ask and No project.
+- Start box: the shared composer shell, 52 px on one row until the words become multiline (expanding to two rows), 26 px corners, a 44 px end button that stands in the row from the start, muted until there are words; the target chip sits in the choice row beside the chosen choice, Record starts with the row showing Record, Upload, Ask and No project, and when the host cannot transcribe audio the error stands inside the box in the input's place.
 - Record is a 44 px red circle with the white dot alone, no word beside it.
 - Picking Record, Upload or Ask slides the other two choices away and leaves the picked choice with its target; picking it again slides the target away and brings the row back to Record as the default. The parent choice never fades; an unavailable target shows its message when tapped.
 - To-do rows: a 44 px tick target, the to-do, its owner and a chip with the meeting and the time.

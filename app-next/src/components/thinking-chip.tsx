@@ -13,6 +13,7 @@
 import { BrainIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useRef, useState, type Ref } from "react"
+import { createPortal } from "react-dom"
 
 import { supportsModelOptions } from "@/chat-next/api"
 import { readConfig } from "@/lib/host-config"
@@ -26,6 +27,9 @@ import {
   type Thinking,
 } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
+import { Layer, Presence } from "./presence"
+import { useDevice } from "./responsive"
+import { BottomSheet } from "./sheets"
 
 export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: string }) {
   const offered = useOffered(server, apiKey)
@@ -44,7 +48,7 @@ export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: str
   )
 }
 
-/** Interactive thinking chip and card backed by caller state, for stories and prototype screens. */
+/** Interactive thinking chip: opens a bottom sheet on a phone and a dropdown card on wider screens. */
 export function ThinkingPicker({
   level,
   onPick,
@@ -52,11 +56,12 @@ export function ThinkingPicker({
   level: Thinking
   onPick: (level: Thinking) => void
 }) {
+  const phone = useDevice() === "phone"
   const button = useRef<HTMLButtonElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    if (!open) return
+    if (!open || phone) return
     const away = (event: PointerEvent) => {
       const target = event.target as Node | null
       if (card.current?.contains(target) || button.current?.contains(target)) return
@@ -73,62 +78,65 @@ export function ThinkingPicker({
       window.removeEventListener("pointerdown", away)
       window.removeEventListener("keydown", escape)
     }
-  }, [open])
+  }, [open, phone])
+  const close = () => {
+    setOpen(false)
+    button.current?.focus()
+  }
+  const choose = (one: Thinking) => {
+    close()
+    onPick(one)
+  }
   return (
-    // The card stands above the chip, inside the box's own tree — the shape the + menu takes.
     <span className="relative flex shrink-0 items-center">
       <ThinkingButton
         ref={button}
         level={level}
         open={open}
+        popup={phone ? "dialog" : "menu"}
         onClick={() => setOpen((was) => !was)}
       />
-      {open && (
-        <div
-          ref={card}
-          role="menu"
-          aria-label="How hard it thinks"
-          className={cn(
-            "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
-            "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
-          )}
-        >
-          {THINKING_LEVELS.map((one) => (
-            <button
-              key={one}
-              type="button"
-              role="menuitemradio"
-              aria-checked={one === level}
-              onClick={() => {
-                setOpen(false)
-                button.current?.focus()
-                onPick(one)
-              }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left hover:bg-accent"
+      {phone
+        ? createPortal(
+            <Presence>
+              {open && (
+                <Layer className="fixed inset-0 z-40">
+                  <BottomSheet label="How hard it thinks" onClose={close}>
+                    <p className="px-2.5 pb-1 text-base font-semibold">Thinking</p>
+                    <ThinkingLevels level={level} onPick={choose} />
+                  </BottomSheet>
+                </Layer>
+              )}
+            </Presence>,
+            document.body,
+          )
+        : open && (
+            <div
+              ref={card}
+              className={cn(
+                "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
+                "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+              )}
             >
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{THINKING_WORDS[one]}</span>
-                <span className="block text-xs text-muted-foreground">{THINKING_NOTES[one]}</span>
-              </span>
-              {one === level && <CheckIcon className="size-4 shrink-0" aria-hidden />}
-            </button>
-          ))}
-        </div>
-      )}
+              <ThinkingLevels level={level} onPick={choose} />
+            </div>
+          )}
     </span>
   )
 }
 
-/** The chip itself: the level's word beside a brain, at the box's 44 px. */
+/** The chip itself: the level's word beside a 20 px brain (matching +), at the composer's text size. */
 export function ThinkingButton({
   ref,
   level,
   open,
+  popup = "menu",
   onClick,
 }: {
   ref?: Ref<HTMLButtonElement>
   level: Thinking
   open?: boolean
+  popup?: "dialog" | "menu"
   onClick?: () => void
 }) {
   return (
@@ -136,17 +144,17 @@ export function ThinkingButton({
       ref={ref}
       type="button"
       aria-label={`How hard it thinks: ${THINKING_WORDS[level]}`}
-      aria-haspopup="menu"
+      aria-haspopup={popup}
       aria-expanded={open}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap",
+        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-base font-medium whitespace-nowrap",
         open ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
       )}
     >
-      <BrainIcon className="size-4" aria-hidden />
+      <BrainIcon className="size-5 shrink-0" aria-hidden />
       {THINKING_WORDS[level]}
-      <ChevronDownIcon className="size-3 shrink-0 opacity-70" aria-hidden />
+      <ChevronDownIcon className="size-4 shrink-0 opacity-70" aria-hidden />
     </button>
   )
 }

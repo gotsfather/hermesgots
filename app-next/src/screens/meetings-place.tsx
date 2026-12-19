@@ -68,7 +68,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
-import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "@/components/composer"
+import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
@@ -830,11 +830,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           if (id === "record" && !canHear)
             tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`)
         }}
-        note={
-          startChoice === "record" && !canHear
-            ? `${bot.name} can’t transcribe audio. Upload a transcript instead.`
-            : undefined
-        }
         text={startText}
         onText={setStartText}
         onSend={startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined}
@@ -897,36 +892,41 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         }}
       >
         {recorder.state !== "idle" ? (
-          <div className="flex flex-col">
-            <div className={COMPOSER_STATUS_ROW}>
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  recorder.state === "paused"
-                    ? "bg-muted-foreground"
-                    : "bg-destructive motion-safe:animate-pulse",
-                )}
-              />
-              <span
-                className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
-                aria-live="off"
-              >
-                {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
-                {stamp(Math.floor(recorder.elapsed / 1000))}
-              </span>
-            </div>
-            <div className={cn(COMPOSER_CONTROLS_ROW, "justify-end")}>
-              <button
-                type="button"
-                aria-label="Stop recording"
-                onClick={() => setSheet("end")}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
-              >
-                <SquareIcon aria-hidden className="size-3.5 fill-current" />
-                Stop
-              </button>
-            </div>
+          <div className={COMPOSER_SINGLE_ROW}>
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                recorder.state === "paused"
+                  ? "bg-muted-foreground"
+                  : "bg-destructive motion-safe:animate-pulse",
+              )}
+            />
+            <span
+              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
+              aria-live="off"
+            >
+              {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
+              {stamp(Math.floor(recorder.elapsed / 1000))}
+            </span>
+            <button
+              type="button"
+              aria-label="Stop recording"
+              onClick={() => setSheet("end")}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              <SquareIcon aria-hidden className="size-3.5 fill-current" />
+              Stop
+            </button>
+          </div>
+        ) : startChoice === "record" && !canHear ? (
+          <div className={COMPOSER_SINGLE_ROW}>
+            <p role="alert" className="min-w-0 flex-1 text-sm leading-snug text-destructive-ink">
+              {bot.name} can’t transcribe audio. Upload a transcript instead.
+            </p>
+            <StartButton tone="destructive" round label="Start recording" off onClick={startRec}>
+              <span aria-hidden className="size-2.5 rounded-full bg-background" />
+            </StartButton>
           </div>
         ) : undefined}
       </StartBox>

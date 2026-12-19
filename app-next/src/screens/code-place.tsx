@@ -9,24 +9,29 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  ChevronDownIcon,
   CircleAlertIcon,
   CodeXmlIcon,
+  FolderIcon,
   MapIcon,
   MenuIcon,
   MessageCircleQuestionIcon,
+  PlusIcon,
   SearchIcon,
   ShieldAlertIcon,
   XCircleIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
 import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
 import { FloatButton } from "@/components/float-button"
-import { AskBox, HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
+import { ModeBadge } from "@/components/mode-badge"
+import { HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
+import { PlusSheet, ProjectSheet } from "@/components/sheets"
+import { StartBox, StartSend } from "@/components/start-box"
+import { ThinkingChip } from "@/components/thinking-chip"
 import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
 import { readTodos, type Connection } from "@/chat-next/api"
 import { progressOf } from "@/chat-next/todos"
@@ -38,12 +43,14 @@ import { dayWords, prsIn, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
+  MODE_WORDS,
   codeBoardOf,
   codeLead,
   hiddenCount,
   needWords,
   type CodeCard,
   type CodeSession,
+  type SessionMode,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { isThread, titleOf } from "@/lib/threads"
@@ -55,12 +62,19 @@ const NO_PROFILES: Profile[] = []
 /** How often a working session's to-do list is read again for its card. */
 const TODOS_MS = 20_000
 
+export interface CodeStartExtra {
+  projectName?: string
+  mode?: SessionMode
+  files?: File[]
+  with?: "talk"
+}
+
 export interface CodePlaceOptions {
   onScreen: boolean
   /** Opens one of the bot's chats: a session. */
   onThread: (chatId: string) => void
   /** Starts a session in a project with its first message. */
-  onStart: (projectId: string, words: string) => void
+  onStart: (projectId: string, words: string, extra?: CodeStartExtra) => void
   /** Opens Projects, where a project is made. */
   onProjects: () => void
   onMenu: () => void
@@ -110,9 +124,16 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
 
   const [chip, setChip] = useState("all")
   const [all, setAll] = useState(false)
-  const [pick, setPick] = useState(0)
+  const [pickedId, setPickedId] = useState<string>()
+  const [mode, setMode] = useState<SessionMode>("accept_edits")
+  const [staged, setStaged] = useState<{ id: number; file: File }[]>([])
+  const [plus, setPlus] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [text, setText] = useState("")
   const [busy, setBusy] = useState<string>()
+  const nextFile = useRef(0)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
+  const projectChip = useRef<HTMLButtonElement>(null)
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
@@ -386,45 +407,132 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </div>
   )
 
-  const project = ready.length ? ready[pick % ready.length] : undefined
+  const project = (pickedId ? ready.find((p) => p.id === pickedId) : undefined) ?? ready[0]
   const canStart = Boolean(project) && has("sessions")
+  const addFiles = (files: File[]) => {
+    if (!files.length) return
+    setStaged((now) => [...now, ...files.map((file) => ({ id: ++nextFile.current, file }))])
+  }
+  const thinkingChip = host ? <ThinkingChip server={host.baseUrl} apiKey={host.apiKey} /> : null
   const dock =
     canStart && project ? (
-      <AskBox
-        className={phone ? "px-4 pt-0 pb-0" : "p-0"}
+      <StartBox
+        className={phone ? undefined : "px-0"}
+        choices={[]}
+        value="code"
+        text={text}
+        onText={setText}
+        ready={staged.length > 0}
+        files={
+          staged.length
+            ? staged.map(({ id, file }) => ({
+                name: file.name,
+                onRemove: () => setStaged((now) => now.filter((one) => one.id !== id)),
+              }))
+            : undefined
+        }
+        placeholder={
+          phone ? "What should it build?" : `What should ${bot.name} build in ${project.name}?`
+        }
         label={
           phone ? "What should it build?" : `What should ${bot.name} build in ${project.name}?`
         }
-        value={text}
-        onChange={setText}
-        before={
-          ready.length > 1 ? (
-            <button
-              type="button"
-              aria-label={`Change project: ${project.name}`}
-              onClick={() => setPick(pick + 1)}
-              className="inline-flex h-11 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
-            >
-              <span className="truncate">{project.name}</span>
-              <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-          ) : (
-            <span className="inline-flex h-11 max-w-[45%] shrink-0 items-center rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border">
-              <span className="truncate">{project.name}</span>
-            </span>
-          )
+        target={
+          <StartBox.Target
+            buttonRef={projectChip}
+            icon={FolderIcon}
+            name={project.name}
+            label={`Project: ${project.name}`}
+            onClick={() => setPicking(true)}
+          />
         }
+        before={
+          <>
+            <button
+              ref={plusAnchor}
+              type="button"
+              aria-label={`Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`}
+              aria-haspopup="dialog"
+              aria-expanded={plus}
+              onClick={() => setPlus((open) => !open)}
+              className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <PlusIcon className="size-5" />
+              <ModeBadge mode={mode} />
+            </button>
+            {thinkingChip && (
+              <span className="mr-1 -ml-1.5 flex shrink-0 items-center">{thinkingChip}</span>
+            )}
+          </>
+        }
+        onTalk={() => {
+          const words = text.trim()
+          const files = staged.map((one) => one.file)
+          setText("")
+          setStaged([])
+          setChip("all")
+          onStart(project.id, words, {
+            projectName: project.name,
+            mode,
+            ...(files.length ? { files } : {}),
+            with: "talk",
+          })
+        }}
         onSend={() => {
           const words = text.trim()
-          if (!words) return
+          const files = staged.map((one) => one.file)
+          if (!words && !files.length) return
           setText("")
+          setStaged([])
           setChip("all")
-          onStart(project.id, words)
+          onStart(project.id, words, {
+            projectName: project.name,
+            mode,
+            ...(files.length ? { files } : {}),
+          })
         }}
+        after={(typed) => <StartSend typed={typed} />}
       />
     ) : undefined
 
-  return { body, dock, wide: "scroll" as const, needs: board.needs.length }
+  const over = (
+    <>
+      {plus && (
+        <PlusSheet
+          botName={bot.name}
+          anchor={plusAnchor}
+          onClose={() => setPlus(false)}
+          onFiles={addFiles}
+          mode={{
+            value: mode,
+            saving: false,
+            onChange: async (next) => {
+              setMode(next)
+              return true
+            },
+          }}
+        />
+      )}
+      {picking && (
+        <ProjectSheet
+          anchor={projectChip}
+          projects={ready}
+          failed={list.failed}
+          onPick={(p) => {
+            setPickedId(p.id)
+            setPicking(false)
+          }}
+          onProjects={() => {
+            setPicking(false)
+            onProjects()
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
+    </>
+  )
+
+  return { body, dock, over, wide: "scroll" as const, needs: board.needs.length }
 }
 
 /** One lane of the board. A lane with nothing in it is left out: the lead line already counts it. */

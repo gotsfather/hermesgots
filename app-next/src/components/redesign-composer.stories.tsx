@@ -24,14 +24,7 @@ import { useState, type ReactNode } from "react"
 
 import { BOTS } from "./bots"
 import { ChangeBox } from "./canvas-parts"
-import {
-  COMPOSER_CONTROLS_ROW,
-  COMPOSER_STATUS_ROW,
-  Composer,
-  EdgeNote,
-  MadeChip,
-  SendChoice,
-} from "./composer"
+import { COMPOSER_SINGLE_ROW, Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ThinkingButton, ThinkingLevels, ThinkingPicker } from "./thinking-chip"
 import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
 import { HubScope } from "./hub-scope"
@@ -41,6 +34,7 @@ import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
+import { Responsive } from "./responsive"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
 import { VoiceBar, type VoiceState } from "./voice-bar"
 
@@ -51,9 +45,11 @@ const meta = {
   parameters: { layout: "padded" },
   decorators: [
     (Story) => (
-      <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
-        <Story />
-      </HubScope>
+      <Responsive className="flex min-h-[560px] flex-col justify-end pb-4">
+        <HubScope bot={BOTS[0]} className="flex w-full max-w-[420px] flex-col gap-4">
+          <Story />
+        </HubScope>
+      </Responsive>
     ),
   ],
 } satisfies Meta
@@ -136,12 +132,12 @@ export const Research: Story = {
   render: () => <ResearchDemo />,
 }
 
-/** Meetings composer: Record / Upload / Ask choices and target chip above; tap Record to see the in-box two-row recording state. */
+/** Meetings composer: Record / Upload / Ask choices and target chip above; single-row until multiline, with single-row recording and in-box error states. */
 export const Meetings: Story = {
   render: () => <MeetingsDemo />,
 }
 
-/** Open meeting detail composer (AskBox): suggested chips above, answers pill and Send on row two. */
+/** Open meeting detail composer (AskBox): single-row until multiline, with the answers pill and Send on the right. */
 export const MeetingDetail: Story = {
   render: () => <MeetingDetailDemo />,
 }
@@ -534,57 +530,71 @@ function MeetingsDemo() {
   const [choice, setChoice] = useState("record")
   const [text, setText] = useState("")
   const [recording, setRecording] = useState(false)
+  const [canHear, setCanHear] = useState(true)
   return (
-    <StartBox
-      choices={MEETING_CHOICES}
-      targetAlways
-      value={choice}
-      onChoice={(id) => {
-        if (!recording) setChoice(id)
-      }}
-      text={text}
-      onText={setText}
-      placeholder={
-        choice === "record"
-          ? "Hermes writes it up"
-          : choice === "upload"
-            ? "A recording or a transcript"
-            : "Ask about this meeting"
-      }
-      target={
-        choice === "ask" ? (
-          <StartBox.Target
-            icon={CalendarDaysIcon}
-            name="Sprint review"
-            label="Meeting: Sprint review"
-          />
-        ) : (
-          <StartBox.Target icon={FolderIcon} name="No project" label="Project: No project" />
-        )
-      }
-      after={(typed) => {
-        if (choice === "record")
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-1.5 px-4">
+        <button
+          type="button"
+          onClick={() => {
+            setCanHear((was) => !was)
+            setRecording(false)
+          }}
+          className="h-8 rounded-full bg-muted px-3 text-xs font-medium text-muted-foreground"
+        >
+          {canHear ? "Simulate no speech model" : "Restore speech model"}
+        </button>
+      </div>
+      <StartBox
+        choices={MEETING_CHOICES.map((c) => (c.id === "record" ? { ...c, off: !canHear } : c))}
+        targetAlways
+        value={choice}
+        onChoice={(id) => {
+          if (!recording) setChoice(id)
+        }}
+        text={text}
+        onText={setText}
+        placeholder={
+          choice === "record"
+            ? "Hermes writes it up"
+            : choice === "upload"
+              ? "A recording or a transcript"
+              : "Ask about this meeting"
+        }
+        target={
+          choice === "ask" ? (
+            <StartBox.Target
+              icon={CalendarDaysIcon}
+              name="Sprint review"
+              label="Meeting: Sprint review"
+            />
+          ) : (
+            <StartBox.Target icon={FolderIcon} name="No project" label="Project: No project" />
+          )
+        }
+        after={(typed) => {
+          if (choice === "record")
+            return (
+              <StartButton
+                tone="destructive"
+                round
+                label="Start recording"
+                off={!canHear}
+                onClick={() => canHear && setRecording(true)}
+              >
+                <span aria-hidden className="size-2.5 rounded-full bg-background" />
+              </StartButton>
+            )
+          if (choice === "upload") return <StartButton tone="foreground">Choose</StartButton>
           return (
-            <StartButton
-              tone="destructive"
-              round
-              label="Start recording"
-              onClick={() => setRecording(true)}
-            >
-              <span aria-hidden className="size-2.5 rounded-full bg-background" />
+            <StartButton type="submit" disabled={!typed}>
+              Ask
             </StartButton>
           )
-        if (choice === "upload") return <StartButton tone="foreground">Choose</StartButton>
-        return (
-          <StartButton type="submit" disabled={!typed}>
-            Ask
-          </StartButton>
-        )
-      }}
-    >
-      {recording ? (
-        <div className="flex flex-col">
-          <div className={COMPOSER_STATUS_ROW}>
+        }}
+      >
+        {recording ? (
+          <div className={COMPOSER_SINGLE_ROW}>
             <span
               aria-hidden
               className="size-2 shrink-0 rounded-full bg-destructive motion-safe:animate-pulse"
@@ -592,8 +602,6 @@ function MeetingsDemo() {
             <span className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums">
               Recording 0:14
             </span>
-          </div>
-          <div className={`${COMPOSER_CONTROLS_ROW} justify-end`}>
             <button
               type="button"
               aria-label="Stop recording"
@@ -604,9 +612,18 @@ function MeetingsDemo() {
               Stop
             </button>
           </div>
-        </div>
-      ) : undefined}
-    </StartBox>
+        ) : choice === "record" && !canHear ? (
+          <div className={COMPOSER_SINGLE_ROW}>
+            <p role="alert" className="min-w-0 flex-1 text-sm leading-snug text-destructive-ink">
+              Hermes can’t transcribe audio. Upload a transcript instead.
+            </p>
+            <StartButton tone="destructive" round label="Start recording" off>
+              <span aria-hidden className="size-2.5 rounded-full bg-background" />
+            </StartButton>
+          </div>
+        ) : undefined}
+      </StartBox>
+    </div>
   )
 }
 

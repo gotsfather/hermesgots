@@ -58,7 +58,7 @@ import {
   WorkCard,
   type Step,
 } from "./meeting-parts"
-import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "./composer"
+import { COMPOSER_SINGLE_ROW } from "./composer"
 import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   AUDIO,
@@ -825,33 +825,29 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         }}
       >
         {rec ? (
-          <div className="flex flex-col">
-            <div className={COMPOSER_STATUS_ROW}>
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  rec.paused ? "bg-muted-foreground" : "bg-destructive motion-safe:animate-pulse",
-                )}
-              />
-              <span
-                className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
-                aria-live="off"
-              >
-                {rec.paused ? "Paused" : "Recording"} {stamp(rec.sec)}
-              </span>
-            </div>
-            <div className={cn(COMPOSER_CONTROLS_ROW, "justify-end")}>
-              <button
-                type="button"
-                aria-label="Stop recording"
-                onClick={() => setSheet("end")}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
-              >
-                <SquareIcon aria-hidden className="size-3.5 fill-current" />
-                Stop
-              </button>
-            </div>
+          <div className={COMPOSER_SINGLE_ROW}>
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                rec.paused ? "bg-muted-foreground" : "bg-destructive motion-safe:animate-pulse",
+              )}
+            />
+            <span
+              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
+              aria-live="off"
+            >
+              {rec.paused ? "Paused" : "Recording"} {stamp(rec.sec)}
+            </span>
+            <button
+              type="button"
+              aria-label="Stop recording"
+              onClick={() => setSheet("end")}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              <SquareIcon aria-hidden className="size-3.5 fill-current" />
+              Stop
+            </button>
           </div>
         ) : undefined}
       </StartBox>

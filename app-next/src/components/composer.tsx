@@ -12,6 +12,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -84,7 +85,8 @@ export interface FieldMark {
  * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
  * attached files standing as the topmost row inside it, above the words or voice surface.
  */
-/** Shared two-row geometry inside `ComposerBox` (40 px top row + 50 px controls row = 90 px). */
+/** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
+export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"
 export const COMPOSER_FIELD_ROW = "px-4 pt-3 pb-1"
 export const COMPOSER_STATUS_ROW = "flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1"
 export const COMPOSER_CONTROLS_PAD = "pt-0.5 pr-1.5 pb-1 pl-1"
@@ -172,8 +174,12 @@ export function PromptForm({
   marks?: FieldMark[]
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
+  const compact = !before
   const box = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
+  const [wrapped, setWrapped] = useState(false)
+  const wrappedAt = useRef(Infinity)
+  const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
   const attachMirror = useCallback((node: HTMLDivElement | null) => {
     mirror.current = node
     if (node && box.current) node.scrollTop = box.current.scrollTop
@@ -185,27 +191,55 @@ export function PromptForm({
     },
     [fieldRef],
   )
+  const syncWrap = useCallback(
+    (el: HTMLTextAreaElement) => {
+      fitBox(el)
+      if (!compact) return
+      const text = el.value
+      if (!text) {
+        wrappedAt.current = Infinity
+        setWrapped(false)
+        return
+      }
+      if (text.includes("\n")) {
+        wrappedAt.current = Infinity
+        setWrapped(true)
+        return
+      }
+      // The single-row field is narrower than the two-row one, so folding back requires 6 chars of
+      // slack under the wrap length (`wrappedAt`) to prevent expand/fold-back oscillation.
+      if (el.scrollHeight > ONE_LINE_MAX) {
+        if (wrappedAt.current === Infinity) wrappedAt.current = text.length
+        setWrapped(true)
+      } else if (text.length <= Math.max(0, wrappedAt.current - 6)) {
+        wrappedAt.current = Infinity
+        setWrapped(false)
+      }
+    },
+    [compact],
+  )
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    fitBox(el)
-  }, [value, multiline])
+    syncWrap(el)
+  }, [value, multiline, syncWrap])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => {
-      if (box.current) fitBox(box.current)
+      if (box.current) syncWrap(box.current)
     })
     watch.observe(el)
     return () => watch.disconnect()
-  }, [multiline])
+  }, [multiline, syncWrap])
   const pieces = splitMarks(value, marks)
   const marked = pieces.some((one) => one.mark)
   if (multiline)
     return (
       <form
-        className={cn("flex flex-col", className)}
+        data-layout={twoRow ? "two-row" : "single-row"}
+        className={cn(twoRow ? "flex flex-col" : COMPOSER_SINGLE_ROW, className)}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
@@ -213,7 +247,12 @@ export function PromptForm({
       >
         <div
           data-slot="composer-field"
-          className={cn("relative w-full min-w-0", COMPOSER_FIELD_ROW, fieldClassName)}
+          className={cn(
+            twoRow
+              ? cn("relative w-full min-w-0", COMPOSER_FIELD_ROW)
+              : "relative min-w-0 flex-1 py-1.5",
+            fieldClassName,
+          )}
         >
           <div className="relative">
             <textarea
@@ -234,7 +273,7 @@ export function PromptForm({
               placeholder={label}
               aria-label={ariaLabel ?? label}
               className={cn(
-                "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+                "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
                 marked && "text-transparent caret-foreground",
                 inputClassName,
               )}
@@ -262,9 +301,14 @@ export function PromptForm({
             )}
           </div>
         </div>
-        <div data-slot="composer-controls" className={COMPOSER_CONTROLS_ROW}>
-          {before}
-          <span className="ml-auto flex shrink-0 items-center gap-0.5">{after(typed)}</span>
+        <div
+          data-slot="composer-controls"
+          className={twoRow ? COMPOSER_CONTROLS_ROW : "flex shrink-0 items-center gap-0.5"}
+        >
+          {twoRow && before}
+          <span className={cn("flex shrink-0 items-center gap-0.5", twoRow && "ml-auto")}>
+            {after(typed)}
+          </span>
         </div>
       </form>
     )
@@ -295,18 +339,25 @@ export function PromptForm({
   )
 }
 
+/** One line of `leading-6` text is 24 px; anything past 30 px has wrapped onto a second line. */
+const ONE_LINE_MAX = 30
 /**
  * The tallest the words grow before they scroll: eight 24px lines. The field's own padding sits on
  * its wrapper so the eight lines are its whole.
  */
 const MAX_BOX = 192
 
-/** Sets the box as tall as its words, up to `MAX_BOX`. An empty box keeps its one line: Chrome
- * counts a wrapped placeholder in its scrollHeight, so measuring it would grow the field. */
+/** Sets the box as tall as its words, up to `MAX_BOX`, scrolling only past eight lines. An empty
+ * box keeps its one line without scrolling: Chrome counts a wrapped placeholder in scrollHeight. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
-  if (!el.value) return
-  if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+  if (!el.value) {
+    el.style.overflowY = "hidden"
+    return
+  }
+  const height = el.scrollHeight
+  if (height) el.style.height = `${Math.min(height, MAX_BOX)}px`
+  el.style.overflowY = height > MAX_BOX ? "auto" : "hidden"
 }
 
 /** Splits the field's words at the marked ranges, so the mirror can accent just those words. */

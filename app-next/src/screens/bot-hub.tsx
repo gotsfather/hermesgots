@@ -73,9 +73,7 @@ import type { PlaceMeta, PlaceSlots } from "./place-slots"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
-const NewBotSheet = lazy(() =>
-  import("./new-bot-sheet").then((m) => ({ default: m.NewBotSheet })),
-)
+const NewBotSheet = lazy(() => import("./new-bot-sheet").then((m) => ({ default: m.NewBotSheet })))
 const SettingsPage = lazy(() =>
   import("./settings-place").then((m) => ({ default: m.SettingsPage })),
 )
@@ -703,7 +701,12 @@ function BotHubFor({
     if (section) {
       const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
       if (stepped) changePage(() => void navigate(-1), "settings", -1)
-      else changePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), "settings", -1)
+      else
+        changePage(
+          () => void navigate(botPath(bot.id, "settings"), { replace: true }),
+          "settings",
+          -1,
+        )
       return
     }
     changePage(() => go("chat", undefined, true), "top", -1)
@@ -847,8 +850,7 @@ function BotHubFor({
       <div ref={setDockHost} className="contents" />
     ) : undefined
 
-  const head =
-    opens !== undefined ? <div ref={setHeadHost} className="contents" /> : defaultHead
+  const head = opens !== undefined ? <div ref={setHeadHost} className="contents" /> : defaultHead
 
   const aside =
     opens !== undefined && activeMeta?.hasAside ? (
@@ -1130,9 +1132,9 @@ function BotHubFor({
                   setFromBoard("Code")
                   openThread(id)
                 },
-                onStart: (projectId, words) => {
+                onStart: (projectId, words, extra) => {
                   setFromBoard("Code")
-                  openThread("new", { send: words, projectId })
+                  openThread("new", { send: words || undefined, projectId, ...extra })
                 },
                 onProjects: () => go("projects"),
                 onMenu: () => setDrawer(true),
@@ -1280,7 +1282,7 @@ function Drawer({
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+      <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
         <BotCard bot={bot} others={others} onClick={onBot} />
         <SearchAnywhere bot={bot} phone onClick={onSearch} />
         {places}
@@ -1331,10 +1333,7 @@ function routinesLine(jobs: unknown[] | undefined): WorkshopLine {
 /** Centered spinner while a lazy-loaded hub place chunk arrives on first visit. */
 function PlaceFallback() {
   return (
-    <div
-      data-lazy-fallback
-      className="flex min-h-full items-center justify-center py-12"
-    >
+    <div data-lazy-fallback className="flex min-h-full items-center justify-center py-12">
       <Spinner aria-label="Loading" className="size-5 text-muted-foreground" />
     </div>
   )
