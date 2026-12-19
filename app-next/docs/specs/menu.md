@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row, since Search sits in the foot beside Settings and the plus. Projects, Code, Routines and Rooms are pinned at the bottom, above one bar holding Settings, Search and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, and without a search field: the floating header's own magnifier is one tap away behind it. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, and without a search field: the floating header's own magnifier is one tap away behind it. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places and without a search field: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above one bar holding Settings, Search and a plus.
+  The sidebar minus the places and without a search field: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -67,7 +67,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
 - Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's three buttons — Settings, Search, the plus — are 44 px squares.
-- Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.
+- A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
 ### Top to bottom
@@ -76,11 +76,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: a count, Reading, Record, 4 unread.
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. Under them, the `All threads` row opens the page that holds the whole history.
-- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row of three 44 px buttons: Settings on the left, Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each.
+- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each.
 
 ### What’s already in the app
 
-- The drawer, the docked sidebar, the 80 px rail, its 350 ms peek and the collapse setting.
+- The drawer, the docked sidebar, the 80 px rail and its 350 ms peek. On the rail Search is an icon, stacked between the plus and Settings at the bottom.
 - Waiting for input across every bot, Offline on a bot, the red dot on a failing routine.
 - Chat, Canvas, Research and Meetings screens, rooms, projects, code sessions and routines.
 - Alt+1 to Alt+9 for bots, and Settings exactly as it is.
