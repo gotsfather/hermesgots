@@ -114,10 +114,7 @@ function PreviewSkeleton({ name, view }: { name: string; view: PreviewView }) {
       className="m-skeleton flex min-h-0 w-full flex-1 flex-col p-6"
     >
       <span className="sr-only">{`Opening ${name}…`}</span>
-      <div
-        aria-hidden
-        className="flex w-full max-w-[720px] flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
-      >
+      <div aria-hidden className="flex w-full max-w-[720px] flex-col gap-3">
         <span className="m-skeleton-block h-5 w-1/2 rounded-full" />
         <span className="m-skeleton-block h-3.5 w-full rounded-full" />
         <span className="m-skeleton-block h-3.5 w-11/12 rounded-full" />
