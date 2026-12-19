@@ -6,14 +6,39 @@
  * since that is what the reader sees. Only the space around them goes, so a press that takes a
  * block does not also paste its blank lines.
  *
+ * A whole message's words are the same rule over every block of it, with the files it named taken
+ * out: a thread made from the message quotes what was said, never a `MEDIA:` tag standing where a
+ * file was.
+ *
  * A press that fails says the app's own words rather than the host's: the failure is read down to
  * the word it carries (`no_voice`, `too_much` and the rest), and the table has one sentence per
  * word plus one for a host that failed some other way and one for a press that never reached it.
  */
+import { mediaImages } from "./media-parts.ts"
 
 /** The words one press acts on: the block as it stands, with only the space around it gone. */
 export function blockWords(text: string) {
   return text.trim()
+}
+
+/**
+ * A message's own words, as its blocks hold them: joined in order, with a file's tag and the blank
+ * space the tag left taken out. A message that names no file reads exactly as it is written.
+ */
+export function replyWords(texts: string[]): string {
+  const kept: string[] = []
+  let files = false
+  for (const text of texts) {
+    for (const part of mediaImages(text)) {
+      if (part.kind === "media") files = true
+      else kept.push(part.text)
+    }
+  }
+  if (!files) return texts.join("\n\n")
+  return kept
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join("\n\n")
 }
 
 /**

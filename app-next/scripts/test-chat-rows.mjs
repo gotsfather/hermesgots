@@ -75,6 +75,55 @@ test("a call with no result in the turn being written is still running", () => {
   assert.equal(work.title, "Running a command")
 })
 
+test("every message carries when it was sent, and the reply's end carries its own words to thread", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Send me the chart",
+        at: NOW - 5 * 60_000,
+        parts: [
+          { kind: "text", text: "Here it is.", at: NOW - 4 * 60_000 },
+          { kind: "tools", calls: [{ id: "1", name: "terminal", label: "ls files" }] },
+          {
+            kind: "text",
+            text: "It took a moment.\n\nMEDIA:/opt/data/files/chart.png",
+            at: NOW - 60_000,
+          },
+        ],
+      }),
+    ],
+    now: NOW,
+  })
+  const mine = rows.find((row) => row.k === "me")
+  assert.equal(mine.at, NOW - 5 * 60_000)
+  const words = rows.filter((row) => row.k === "bot")
+  assert.equal(words[0].at, NOW - 4 * 60_000)
+  assert.equal(words[0].quote, undefined, "only the reply's end offers a thread")
+  assert.equal(words[1].at, NOW - 60_000)
+  assert.equal(
+    words[1].quote,
+    "Here it is.\n\nIt took a moment.",
+    "a thread quotes every block of the reply, with the file's tag out",
+  )
+})
+
+test("your own steer carries the moment it was sent", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Check the log",
+        at: NOW,
+        parts: [
+          { kind: "tools", calls: [{ id: "1", name: "terminal", label: "tail app.log" }] },
+          { kind: "steer", text: "Any news?", at: NOW + 2 * 60_000 },
+        ],
+      }),
+    ],
+    now: NOW,
+  })
+  assert.equal(rows.find((row) => row.t === "Any news?").at, NOW + 2 * 60_000)
+})
+
 test("the words being written carry the caret; a stopped turn's are marked stopped", () => {
   const live = chatRows({
     turns: [turn({ user: "Hi", done: false, parts: [{ kind: "text", text: "Hel" }] })],

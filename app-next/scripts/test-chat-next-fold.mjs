@@ -37,6 +37,25 @@ test("a turn's reply keeps its words and its calls in the order the host wrote t
   assert.match(turn.parts[2].text, /# Why the Sky Is Blue/)
 })
 
+test("a row's own time lands on the words it wrote, a steer's included", () => {
+  const turns = foldTurns([
+    row(1, "user", "Check the log", { timestamp: 100 }),
+    row(2, "assistant", "On it.", { timestamp: 101 }),
+    row(3, "user", "Any news?", { timestamp: 105, display_kind: "steer" }),
+    row(4, "assistant", "All quiet.", { timestamp: 106, finish_reason: "stop" }),
+  ])
+  assert.equal(turns.length, 1)
+  assert.equal(turns[0].at, 100_000)
+  assert.deepEqual(
+    turns[0].parts.map((part) => [part.kind, part.at]),
+    [
+      ["text", 101_000],
+      ["steer", 105_000],
+      ["text", 106_000],
+    ],
+  )
+})
+
 test("every call joins the one run of calls and takes its result from the row that answers it", () => {
   const [turn] = foldTurns(fixture.data)
   const calls = turn.parts[1].calls

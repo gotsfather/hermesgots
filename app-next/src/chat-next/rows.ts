@@ -8,6 +8,7 @@ import type { ToolEvent, Unsent } from "../lib/db.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
+import { replyWords } from "../lib/speak.ts"
 import { TODO_TOOLS } from "../lib/tool-preview.ts"
 import { parseArgs } from "../lib/tool-calls.ts"
 import { readEnvelope } from "../lib/json-envelope.ts"
@@ -46,11 +47,24 @@ export interface RoutineRow {
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  /** Your message, and the files it carried. */
-  | { k: "me"; id: string; t: string; files?: SentFile[] }
+  /** Your message, and the files it carried. `at` is when you sent it. */
+  | { k: "me"; id: string; t: string; files?: SentFile[]; at?: number }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
-  | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean; routine?: RoutineRow }
+  /**
+   * The bot's words. `at` is when the host wrote them, and `quote` the message's own words in full,
+   * set on the row a reply ends on so that row is the one that offers to make it a thread.
+   */
+  | {
+      k: "bot"
+      id: string
+      t: string
+      caret?: boolean
+      stopped?: boolean
+      routine?: RoutineRow
+      at?: number
+      quote?: string
+    }
   /**
    * One stretch of thinking and calls between the bot's words. Done, `title` says how long it worked
    * where every part of it was timed, `sub` how many steps it took and how many failed, and
@@ -168,6 +182,11 @@ function targetOf(tool: ToolEvent, kind: Kind) {
   return FILE_KINDS.has(kind.id) ? fileNameOf(label) : ""
 }
 
+/** The words a thread quotes: every block of the reply, in the order it was written. */
+function replyTexts(turn: Turn): string[] {
+  return turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []))
+}
+
 /** One call in words: "Read backup.log", "Ran a command". */
 export function wordsOf(tool: ToolEvent): string {
   const kind = kindOf(tool)
@@ -225,7 +244,13 @@ export function chatRows({
     day(turn.at, id)
     const files = turn.files?.filter((file) => !file.host)
     if (drawsRequest(turn))
-      rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
+      rows.push({
+        k: "me",
+        id: `${id}-me`,
+        t: turn.user,
+        ...(turn.at !== undefined ? { at: turn.at } : {}),
+        ...(files?.length ? { files } : {}),
+      })
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)
     const routineForTurn = routineLineOf(turn, routine, now)
@@ -272,6 +297,8 @@ export function chatRows({
             k: "bot",
             id: key,
             t: part.text,
+            ...(part.at !== undefined ? { at: part.at } : {}),
+            ...(index === lastText ? { quote: replyWords(replyTexts(turn)) } : {}),
             ...(routineForTurn && index === 0 ? { routine: routineForTurn } : {}),
             ...(live && last ? { caret: true } : {}),
             ...(halted && index === lastText ? { stopped: true } : {}),
@@ -308,7 +335,12 @@ export function chatRows({
         rows.push({ k: "compaction", id: key })
       } else if (part.kind === "steer" && part.text.trim()) {
         flush()
-        rows.push({ k: "me", id: key, t: part.text })
+        rows.push({
+          k: "me",
+          id: key,
+          t: part.text,
+          ...(part.at !== undefined ? { at: part.at } : {}),
+        })
       }
     })
     // Work still open at the end of a reply being written is the bot at work now.
