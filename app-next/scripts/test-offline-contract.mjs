@@ -74,7 +74,7 @@ const described = () => read("docs/offline-contract.md")
 
 test("every place the shell draws has a contract", () => {
   const drawn = places()
-  assert.ok(drawn.length > 5, "the place union was read")
+  assert.ok(drawn.length >= 5, "the place union was read")
   for (const place of drawn) {
     const row = OFFLINE_CONTRACT.find((one) => one.item === place)
     assert.ok(row, `the place ${place} has no row in the offline contract`)

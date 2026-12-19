@@ -13,7 +13,6 @@ import {
   CodeXmlIcon,
   EllipsisIcon,
   FolderIcon,
-  HistoryIcon,
   MessageCircleIcon,
   PencilIcon,
   PinIcon,
@@ -41,6 +40,8 @@ import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
+import { FloatButton } from "./float-button"
+import { ChatScreen } from "./chat-screen"
 import { INPUT, PillButton } from "./page-frame"
 import { ModeBadge } from "./mode-badge"
 import { OptionsMenu } from "./options-menu"
@@ -48,22 +49,9 @@ import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { ThreadSlide, ViewSwitch } from "./sidebar"
 import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
-import {
-  DONE_SHOWN,
-  LATER_TODAY,
-  PILLS,
-  THREADS,
-  dateGroup,
-  pillFilter,
-  todayGroups,
-  todayIsEmpty,
-  type LaterRow,
-  type Pill,
-  type Thread,
-} from "./threads-data"
+import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
 
 export type ThreadsStart =
   | "today"
@@ -100,12 +88,10 @@ export interface ThreadsListProps {
   /** The host connection the composer's skill list is read from. */
   connection?: Connection
   rows: Thread[]
-  later: LaterRow[]
-  /** Today's date, as the Today view heads it. */
-  today: string
   marks: ThreadMarks
   onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
+  /** Back out of the page, to the Main chat it was opened over. */
+  onBack?: () => void
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string, extra?: ThreadsSend) => void
   /** The box's mic: a new thread opens with the mic on. */
@@ -147,11 +133,9 @@ export function useThreadsList({
   botId,
   connection,
   rows,
-  later,
-  today,
   marks,
   onOpen,
-  onLater,
+  onBack,
   onNew,
   onStartWith,
   code,
@@ -159,7 +143,7 @@ export function useThreadsList({
   say,
   onRemoved,
   shown = true,
-  start = "today",
+  start = "all",
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
@@ -189,17 +173,13 @@ export function useThreadsList({
   }
   const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
-  const [view, setView] = useState<"today" | "all">(
-    start === "today" || start === "empty" || start === "sending" ? "today" : "all",
-  )
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
   const tabBody = useRef<HTMLDivElement>(null)
   const pickPill = (next: Pill) => {
     if (next === pill) return
     swapTabsAcross(PILLS, pill, next, () => setPill(next), tabBody.current)
   }
-  // Search opens from the header's magnifier, over the list, as the Threads board draws it.
-  const [searching, setSearching] = useState(start === "search")
+  // The page's own search: a field over the list, and the words typed in it.
   const [query, setQuery] = useState(start === "search" ? "quote" : "")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
@@ -255,9 +235,6 @@ export function useThreadsList({
     ) : null
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
-  // With nothing for today, the list opens on All and there's nothing to switch to.
-  const todayEmpty = todayIsEmpty(rows, later)
-  const shownView = todayEmpty ? "all" : view
   const q = query.trim().toLowerCase()
   const found = q
     ? rows.filter(
@@ -265,10 +242,6 @@ export function useThreadsList({
           !t.archived && (t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q)),
       )
     : []
-  const closeSearch = () => {
-    setSearching(false)
-    setQuery("")
-  }
   const selecting = live.length > 0
   const tap = (t: Thread) =>
     selecting
@@ -581,27 +554,28 @@ export function useThreadsList({
   )
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      {searching && !selecting && (
-        <div className="flex items-center gap-1">
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            label={`Search ${botName}’s threads`}
-            autoFocus
-            onKeyDown={(e) => e.key === "Escape" && closeSearch()}
-            className="flex-1"
-          />
-          <button
-            type="button"
-            aria-label="Close search"
-            onClick={closeSearch}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-          >
-            <XIcon className="size-5" />
-          </button>
+      <div className="flex min-h-14 items-center gap-2">
+        <FloatButton aria-label="Back to Main chat" onClick={onBack}>
+          <ArrowLeftIcon />
+        </FloatButton>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
+            All threads
+          </h1>
+          <p className="truncate px-1 text-xs text-muted-foreground">
+            {botName} · History &amp; archive
+          </p>
         </div>
+      </div>
+      {!selecting && (
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={`Search ${botName}’s threads`}
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+        />
       )}
-      {searching && q ? (
+      {q ? (
         found.length ? (
           <Group title="Found" count={found.length}>
             {found.map((t) => (
@@ -616,58 +590,19 @@ export function useThreadsList({
             ))}
           </Group>
         ) : (
-          <p className="py-10 text-center text-muted-foreground">
-            No threads match “{query.trim()}”
-          </p>
+          <p className="py-10 text-center text-muted-foreground">No threads match “{query.trim()}”</p>
         )
       ) : (
-        <>
-          {!selecting && !todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
-          <ThreadSlide
-            view={shownView}
-            today={
-              <div className="flex flex-col gap-3">
-                {rows.length === 0 ? (
-                  <p className="py-16 text-center text-muted-foreground">
-                    No threads with {botName} yet
-                  </p>
-                ) : (
-                  <TodayView
-                    rows={rows}
-                    later={later}
-                    today={today}
-                    onOpen={tap}
-                    onHold={hold}
-                    onLater={onLater}
-                    picked={live}
-                    selecting={selecting}
-                  />
-                )}
-              </div>
-            }
-            all={
-              <div className="flex flex-col gap-3">
-                {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
-                <div ref={tabBody} className="flex flex-col gap-3">
-                  {rows.length === 0 ? (
-                    <p className="py-16 text-center text-muted-foreground">
-                      No threads with {botName} yet
-                    </p>
-                  ) : (
-                    <AllView
-                      rows={rows}
-                      pill={pill}
-                      picked={live}
-                      selecting={selecting}
-                      onOpen={tap}
-                      onHold={hold}
-                    />
-                  )}
-                </div>
-              </div>
-            }
-          />
-        </>
+        <div className="flex flex-col gap-3">
+          {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+          <div ref={tabBody} className="flex flex-col gap-3">
+            {rows.length === 0 ? (
+              <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+            ) : (
+              <AllView rows={rows} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+            )}
+          </div>
+        </div>
       )}
     </div>
   )
@@ -675,11 +610,6 @@ export function useThreadsList({
     body,
     dock,
     over,
-    /** The header's search, while this list shows: a field over it for this bot's threads. */
-    search: () => {
-      setPicked([])
-      setSearching(true)
-    },
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
     /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
     openMenu: (id: string, extra?: MenuExtra[], from?: HTMLElement) => {
@@ -717,6 +647,8 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           ? "heat"
           : "",
   )
+  /** Back leaves the page for the Main chat, as the hub's own Back does. */
+  const [left, setLeft] = useState(false)
   // The code session choice works in a ready project on the host; the code story opens on it.
   const mockProjects = HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))
   const change = (ids: string[], o: Partial<Thread>) =>
@@ -724,10 +656,9 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   const list = useThreadsList({
     botName: hermes.name,
     rows,
-    later: LATER_TODAY,
-    today: "Tuesday, 15 December",
     start,
     shown: !open,
+    onBack: () => setLeft(true),
     initialChoice: start === "code" ? "code" : undefined,
     code: {
       projects: mockProjects,
@@ -802,15 +733,16 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       />
     )
   }
+  if (left) return <ChatScreen start="talk" bot={hermes} />
   return (
     <Hub
       bot={{ ...hermes, presence: "busy" }}
       others={1}
-      place="threads"
       waiting={list.waiting}
+      bare
+      noRow
       dock={list.dock}
       over={list.over}
-      onSearch={list.search}
     >
       {list.body}
     </Hub>
@@ -925,91 +857,6 @@ function Group({
       </h3>
       {children}
     </section>
-  )
-}
-
-function TodayView({
-  rows,
-  later,
-  today,
-  onOpen,
-  onHold,
-  onLater,
-  picked = [],
-  selecting,
-}: {
-  rows: Thread[]
-  later: LaterRow[]
-  today: string
-  onOpen: (t: Thread) => void
-  onHold: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
-  picked?: string[]
-  selecting?: boolean
-}) {
-  const row = (t: Thread) => (
-    <ThreadRow
-      key={t.id}
-      thread={t}
-      onOpen={onOpen}
-      onHold={onHold}
-      selecting={selecting}
-      picked={picked.includes(t.id)}
-    />
-  )
-  const { need, working, idle, done } = todayGroups(rows)
-  const [allDone, setAllDone] = useState(false)
-  return (
-    <>
-      <div className="px-2">
-        <p className="text-lg font-semibold">{today}</p>
-        <p className="text-sm text-muted-foreground">
-          {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
-          {later.length} later
-        </p>
-      </div>
-      <Group title="Needs you" count={need.length} urgent>
-        {need.map(row)}
-      </Group>
-      <Group title="Working" count={working.length}>
-        {working.map(row)}
-      </Group>
-      <Group title="Idle" count={idle.length}>
-        {idle.map(row)}
-      </Group>
-      <Group title="Later" count={later.length}>
-        {later.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => onLater?.(r)}
-            className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left hover:bg-accent"
-          >
-            <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-              <HistoryIcon className="size-5" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{r.title}</span>
-              <span className="block text-sm text-muted-foreground">{r.line}</span>
-            </span>
-            <span className="text-sm font-medium text-muted-foreground">{r.time}</span>
-          </button>
-        ))}
-      </Group>
-      <Group title="Done" count={done.length}>
-        {(allDone ? done : done.slice(0, DONE_SHOWN)).map(row)}
-        {done.length > DONE_SHOWN && (
-          <button
-            type="button"
-            aria-expanded={allDone}
-            onClick={() => setAllDone(!allDone)}
-            className="mx-2 h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-          >
-            {allDone ? "Show less" : "Show more"}
-          </button>
-        )}
-      </Group>
-    </>
   )
 }
 
@@ -1167,7 +1014,6 @@ function ThreadPage({
   return (
     <Hub
       bot={{ ...hermes, presence: mode === "waiting" ? "waiting" : "idle" }}
-      place="threads"
       bare
       dock={card}
       aside={mode === "work" && device !== "phone" && <HeatWork device={device} />}

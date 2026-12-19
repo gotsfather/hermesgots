@@ -596,8 +596,8 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 
 - **Phone:** the chat fills the screen. The sidebar is a drawer, 320px wide and never more than 85%
   of the screen, sliding over a dimmed chat.
-- **Tablet:** the sidebar starts as an 80px rail. It peeks open after 350ms of hover or focus.
-- **Desktop:** the sidebar starts docked open at 320px.
+- **Tablet:** the sidebar is an 80px rail. It peeks open after 350ms of hover or focus.
+- **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
   runs under them. A chat starts 94px down.
@@ -617,15 +617,14 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-2. Search or go anywhere (Ctrl K). On a phone it searches only this bot.
-3. The places, each with one live line: Chat, Threads, Canvas, Research and Meetings, then Shelf
-   (`PLACES` in `src/components/places.ts`). On a phone the first five stay in the row under the
-   composer, and on a tablet in the rail; Shelf, and any place added after it, lives in the
-   sidebar only (`ROW_PLACES`).
-4. Today or All threads, grouped by what you do next. On a phone, threads live in their own screen.
-5. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
+2. The places, each with one live line: Chat, Canvas, Research, Meetings and Shelf (`PLACES` in
+   `src/components/places.ts`). On a phone they stay in the row under the composer, and on a
+   tablet in the rail (`ROW_PLACES`).
+3. Pinned, then Today grouped by what you do next, then an All threads row that opens a page.
+4. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
    them, each with a dot (blue needs you, green running, red failing).
-6. You (the account row) and the collapse button.
+5. The foot: Settings, a Search field, and a plus for New thread or New code session. On the rail
+   they stack under Workshop's square: the plus, a Search icon, then Settings.
 
 The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
 tablet rail, the four are one square at the foot showing their loudest dot, and it opens them as a
@@ -702,11 +701,6 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   opposite 64px linearly while fading in after a `--dur-short2` delay. The linear travel makes it
   read as a slide, the tab box clips it horizontally, and the fast-clearing old fade keeps the two
   from ghosting. The Threads filter pills, Profile tabs, Previewer note tabs and arrows use it.
-  The Threads and sidebar Today/All switches are exceptions: they mount the incoming list
-  offscreen and inert for the slide, move a real two-pane track one full width on
-  `--dur-medium2` linear, then drop the outgoing list and snap the reset with transitions off
-  while the wrapper follows the visible list's height. Their two real layouts never cross-dissolve
-  and only one list stays mounted at rest.
 - **Container transform:** a shallow card opens into its detail for Canvas, Shelf, Projects,
   Research, Meetings and Routines. The card grows into the detail header on `--dur-long2` with
   `--ease-emphasized-decelerate`, and leaves it on `--dur-medium1` with
@@ -734,9 +728,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
-| Threads screen Today/All switch | Lateral | Have | `ThreadsScreen` and `DockedSidebar`/`SidebarThreads` pass both views to `ThreadSlide` in `src/components/sidebar.tsx`, which mounts the incoming list offscreen and inert, slides a 200%-wide track one full width on `--dur-medium2` linear, lands on `transitionend`, then drops the outgoing list and snaps back with transitions off. The wrapper height follows the visible list; reduced motion drops the transition. |
 | Threads filter pills inside All | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross` over `PILLS`, setting `data-swap="tabs"` and `--swap-dir`; the named body fades/slides 64px. |
-| Sidebar Today/All switch | Lateral | Have | `ThreadSlide` in `src/components/sidebar.tsx` mounts the incoming real list offscreen and inert for the 300 ms slide, moves a 200%-wide track one full list width on `--dur-medium2` linear, lands on the transform's `transitionend`, then drops the outgoing list and snaps the track back with transitions off so the resting list never slides a second time. The wrapper height follows the visible list via `ResizeObserver`, so the shorter list never leaves a gap. Reduced motion drops the transition. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
 | Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |

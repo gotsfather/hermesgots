@@ -41,8 +41,9 @@ test("the phone header's menu and search keep their place while the face grows",
     </FloatingHeader>,
     async () => {
       const face = document.querySelector('button[aria-haspopup="dialog"]')
-      assert.ok(face?.parentElement?.classList.contains("items-start"), "the row is top aligned")
-      const menu = document.querySelector('button[aria-label="Menu"]')
+      const menu = document.querySelector('button[aria-label="Menu"]')?.parentElement
+      const row = menu?.closest(".items-start")
+      assert.ok(row?.contains(face ?? null), "menu, face and search share one top-aligned row")
       const search = document.querySelector('button[aria-label="Search Hermes"]')
       assert.ok(menu?.classList.contains("mt-1"), "menu keeps its 4 px offset")
       assert.ok(search?.classList.contains("mt-1"), "search keeps its 4 px offset")

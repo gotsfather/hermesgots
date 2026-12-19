@@ -1164,7 +1164,7 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
     await click(find('[aria-label="Talk"]'))
     await settle()
     assert.ok(voiceBar(), "the voice bar is open")
-    await click(place("Threads"))
+    await click(place("Shelf"))
     await settle()
     assert.ok(
       fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),

@@ -292,7 +292,7 @@ function BusyDemo() {
 
 function PlacesDemo() {
   const [place, setPlace] = useState<Place>("chat")
-  return <PlacesRow current={place} waiting={3} onGo={setPlace} />
+  return <PlacesRow current={place} onGo={setPlace} />
 }
 
 function ToolDemo({ start }: { start: string }) {

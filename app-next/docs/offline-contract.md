@@ -27,7 +27,6 @@ with no row fails the gates.
 | Item | Contract | What it means |
 | --- | --- | --- |
 | `chat` | cached | A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you (step 6). |
-| `threads` | local | The chat list, its pins, mutes and archives are this device's own rows, merged with each host's when one answers. |
 | `canvas` | cached | A visited canvas keeps its HTML, data rows and widget images on the device and answers data reads from them, while writes are refused (ADR 0293, step 7). |
 | `research` | cached | A mission's last answer from its host is kept, so the list and a visited mission open with the host away (step 5). |
 | `meetings` | cached | The meeting list and a visited meeting's notes are kept; its recording is online-only, since audio is no part of the device copy (step 5). |
@@ -37,6 +36,7 @@ with no row fails the gates.
 
 | Item | Contract | What it means |
 | --- | --- | --- |
+| `all-threads` | local | The page pushed over the hub from the sidebar's All threads row. Its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers. |
 | `settings` | local | Every setting this app keeps is on the device; the pages that read a host's own settings say when they cannot reach it (step 5). |
 | `profile` | cached | A bot's profile files, model and fallbacks keep their last answer, and its subpages read from the same copy (step 5). |
 | `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |

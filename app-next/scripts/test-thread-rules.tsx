@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { pillFilter, todayGroups, todayIsEmpty, type Thread } from "@/components/threads-data"
+import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
 import { archiveClock, CHAT_FIELDS } from "@/lib/chat-sync"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
@@ -277,28 +277,13 @@ test("Today's Done keeps threads resolved or archived today, and older closed on
     ["arch", "res"],
     "resolved and archived today sit in Done",
   )
-  assert.equal(
-    todayIsEmpty(
-      rows.filter((r) => r.id === "live"),
-      [],
-    ),
-    false,
-  )
-  assert.equal(
-    todayIsEmpty(
-      rows.filter((r) => r.id === "arch"),
-      [],
-    ),
-    false,
-    "a thread archived today is still something for today",
-  )
-  assert.equal(
-    todayIsEmpty(
-      rows.filter((r) => r.id === "archOld" || r.id === "resOld"),
-      [],
-    ),
-    true,
-  )
+  const today = (ids: string[]) => {
+    const g = todayGroups(rows.filter((r) => ids.includes(r.id)))
+    return g.need.length + g.working.length + g.idle.length + g.done.length
+  }
+  assert.equal(today(["live"]), 1, "a live thread is something for today")
+  assert.equal(today(["arch"]), 1, "a thread archived today is still something for today")
+  assert.equal(today(["archOld", "resOld"]), 0, "what closed before today is not")
 })
 
 test("later today is the jobs due before midnight, soonest first, in any time the host writes", () => {

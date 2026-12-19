@@ -34,20 +34,6 @@ const option = (name) => {
 
 const scenarios = [
   {
-    id: "threads-switch",
-    kind: "tabs",
-    title: "Threads Today ↔ All",
-    path: "/bot/p1/threads",
-    list: "last",
-  },
-  {
-    id: "sidebar-switch",
-    kind: "tabs",
-    title: "Sidebar Today ↔ All",
-    path: "/bot/p1/chat",
-    list: "first",
-  },
-  {
     id: "bot-switch",
     kind: "bot",
     title: "Bot switch Hermes ↔ Scout",

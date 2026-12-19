@@ -13,8 +13,8 @@ pnpm bench:motion
 ```
 
 The command builds `bench/motion.html`, serves it, drives Chromium over the DevTools protocol, warms
-the page, then records the Threads and sidebar Today/All switches, the Hermes ↔ Scout bot switch,
-the Settings list ↔ Appearance step and the sidebar's top-level place and Settings changes. It reads
+the page, then records the Hermes ↔ Scout bot switch, the Settings list ↔ Appearance step and the sidebar's
+top-level place and Settings changes. It reads
 `bench/motion/baseline.json` and fails on a structural regression or a large pacing/heap regression.
 The bot switch is driven through the real Roster, not by changing the URL; the Settings step asserts
 that the sidebar is still there and that the page snapshots are clipped, so a reverse slide cannot
