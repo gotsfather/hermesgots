@@ -108,3 +108,15 @@ test("a tap on a reply's own buttons leaves the work hidden", async () => {
     },
   )
 })
+
+test("a reply with no steps is just its words", async () => {
+  await mount(
+    <ActivityReveal>
+      <p>Hi</p>
+    </ActivityReveal>,
+    async () => {
+      assert.equal(find("[data-reveal]"), null, "nothing to tap")
+      assert.equal(find("button"), null, "and no button to reach it")
+    },
+  )
+})

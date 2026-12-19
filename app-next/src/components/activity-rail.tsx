@@ -41,6 +41,7 @@ export function ActivityReveal({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  if (!work) return children
   return (
     <div className="flex flex-col gap-1.5">
       {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
@@ -60,7 +61,7 @@ export function ActivityReveal({
       >
         {children}
       </div>
-      {work && (
+      {(
         // The keyboard's way to the same pill: hidden until it holds focus.
         <button
           type="button"
@@ -71,7 +72,7 @@ export function ActivityReveal({
           {open ? "Hide how it worked" : "Show how it worked"}
         </button>
       )}
-      {open && work && (
+      {open && (
         <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
           <button
             type="button"
