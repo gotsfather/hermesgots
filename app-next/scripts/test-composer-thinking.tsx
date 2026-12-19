@@ -12,8 +12,7 @@ import { getSettings, saveSettings } from "@/lib/device-settings"
 import { Composer } from "@/components/composer"
 import { ThinkingChip } from "@/components/thinking-chip"
 
-import { act } from "react"
-import { click, find, mount, settle, until } from "./component-kit.tsx"
+import { click, find, mount, until } from "./component-kit.tsx"
 
 const CHIP = 'button[aria-label^="How hard it thinks"]'
 const ROW = '[role="menuitemradio"]'
