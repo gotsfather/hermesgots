@@ -23,7 +23,6 @@ import { FloatButton } from "@/components/float-button"
 import { BackButton } from "@/components/page-frame"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { useDevice } from "@/components/responsive"
-import { Skeleton } from "@/components/skeleton"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { BROWSER_SESSIONS_MS } from "@/lib/freshness"
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
@@ -220,6 +219,30 @@ export function Upcoming({
   )
 }
 
+/** The Visits card Browser draws, before its sessions arrive. */
+function BrowserSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="browser" className="m-skeleton">
+      <span className="sr-only">{label}</span>
+      <SettingsSection title="Visits">
+        {[0, 1, 2].map((row) => (
+          <div
+            key={row}
+            aria-hidden
+            className="flex min-h-[60px] items-center gap-3 px-5 py-3"
+          >
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-2/5 rounded-full" />
+              <span className="m-skeleton-block h-3 w-3/5 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </SettingsSection>
+    </div>
+  )
+}
+
 /**
  * The browser sessions it opened, newest first, each with Close where the host can close its tab.
  * A host that can't show a browser says why, in its own words where it gives some.
@@ -265,7 +288,7 @@ export function BrowserTab({
   }, [host, key, lists])
 
   if (info === undefined)
-    return <Skeleton shape="rows" count={3} label={`Asking ${name}’s host…`} />
+    return <BrowserSkeleton label={`Asking ${name}’s host…`} />
   if (info === null)
     return <Quiet>{name}’s host didn’t answer whether it can show a browser.</Quiet>
   if (!browses)
@@ -283,7 +306,7 @@ export function BrowserTab({
     return failed ? (
       <Quiet>{failed}</Quiet>
     ) : (
-      <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser sessions…`} />
+      <BrowserSkeleton label={`Reading ${name}’s browser sessions…`} />
     )
   if (!rows.length) return <Quiet>{failed ?? `${name} hasn’t browsed yet.`}</Quiet>
   return (
