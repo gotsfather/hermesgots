@@ -44,6 +44,7 @@ from . import (
     canvas_widgets,
     gallery,
     canvas_vault,
+    captions,
     chats,
     reads,
     clarify,
@@ -1026,7 +1027,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "shelf",
                     "shelf_ask",
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
-                    *(["shelf_transcript"] if shelf.reads_transcript() else []),
+                    *(["shelf_transcript"] if captions.reads_transcript() else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an

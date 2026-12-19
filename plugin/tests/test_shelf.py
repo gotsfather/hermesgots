@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin import shelf
+from plugin import captions, shelf
 
 
 class FakeLlm:
@@ -121,7 +121,7 @@ class ShelfTest(unittest.TestCase):
     def test_a_video_is_read_from_its_page_only(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=False), mock.patch.object(
+        with mock.patch.object(captions, "reads_transcript", return_value=False), mock.patch.object(
             shelf, "fetch", return_value=(PAGE, "text/html")
         ):
             shelf._read(self.path, found["id"])
@@ -135,8 +135,8 @@ class ShelfTest(unittest.TestCase):
         found = shelf.save(self.path, "default", None, "you", "share", "https://www.youtube.com/watch?v=abc")
         self.llm.answers.append(summary(part_titles=[]))
         transcript = "Welcome to the talk about small teams shipping. " * 40
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", return_value=(transcript, "Ship small")
+        with mock.patch.object(captions, "reads_transcript", return_value=True), mock.patch.object(
+            captions, "transcript", return_value=(transcript, "Ship small")
         ) as reader, mock.patch.object(shelf, "fetch") as fetch:
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
@@ -151,8 +151,8 @@ class ShelfTest(unittest.TestCase):
     def test_a_video_falls_back_to_its_page_when_the_transcript_fails(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", side_effect=shelf.ShelfError("This video has no captions to read.")
+        with mock.patch.object(captions, "reads_transcript", return_value=True), mock.patch.object(
+            captions, "transcript", side_effect=shelf.ShelfError("This video has no captions to read.")
         ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
@@ -162,8 +162,8 @@ class ShelfTest(unittest.TestCase):
     def test_a_video_falls_back_to_its_page_when_the_transcript_reader_breaks(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", side_effect=OSError("disk full")
+        with mock.patch.object(captions, "reads_transcript", return_value=True), mock.patch.object(
+            captions, "transcript", side_effect=OSError("disk full")
         ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
@@ -172,16 +172,16 @@ class ShelfTest(unittest.TestCase):
 
     def test_transcript_reader_needs_yt_dlp_and_a_js_runtime(self):
         fake = types.SimpleNamespace()
-        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(shelf.shutil, "which", return_value=None):
-            self.assertFalse(shelf.reads_transcript())
+        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(captions.shutil, "which", return_value=None):
+            self.assertFalse(captions.reads_transcript())
         with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(
-            shelf.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None
+            captions.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None
         ):
-            self.assertTrue(shelf.reads_transcript())
+            self.assertTrue(captions.reads_transcript())
         with mock.patch.dict(sys.modules, {"yt_dlp": None}), mock.patch.object(
-            shelf.shutil, "which", return_value="/usr/bin/deno"
+            captions.shutil, "which", return_value="/usr/bin/deno"
         ):
-            self.assertFalse(shelf.reads_transcript())
+            self.assertFalse(captions.reads_transcript())
 
     def test_transcript_reads_yt_dlp_captions(self):
         calls = []
@@ -224,8 +224,8 @@ class ShelfTest(unittest.TestCase):
 
         with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=FakeYdl)}), mock.patch.object(
             shelf, "_public", return_value="93.184.216.34"
-        ), mock.patch.object(shelf.shutil, "which", side_effect=which):
-            text, title = shelf.transcript("https://www.youtube.com/watch?v=abc")
+        ), mock.patch.object(captions.shutil, "which", side_effect=which):
+            text, title = captions.transcript("https://www.youtube.com/watch?v=abc")
         self.assertEqual(text, "Hello there. This is the talk.")
         self.assertEqual(title, "Ship small video")
         self.assertEqual(len(calls), 2)
@@ -243,11 +243,11 @@ class ShelfTest(unittest.TestCase):
             "subtitles": {"fr": [{"ext": "json3"}]},
             "automatic_captions": {"en-US": [{"ext": "json3"}], "es": [{"ext": "vtt"}]},
         }
-        self.assertEqual(shelf.caption_language(info), ("en-US", True))
+        self.assertEqual(captions.caption_language(info), ("en-US", True))
         info["subtitles"]["en"] = [{"ext": "json3"}]
-        self.assertEqual(shelf.caption_language(info), ("en", False))
-        self.assertEqual(shelf.caption_language({"subtitles": {"fr": [{"ext": "srt"}]}}), ("fr", False))
-        self.assertIsNone(shelf.caption_language({"subtitles": {}}))
+        self.assertEqual(captions.caption_language(info), ("en", False))
+        self.assertEqual(captions.caption_language({"subtitles": {"fr": [{"ext": "srt"}]}}), ("fr", False))
+        self.assertIsNone(captions.caption_language({"subtitles": {}}))
 
     def test_transcript_refuses_a_private_host_before_yt_dlp_runs(self):
         YoutubeDL = mock.Mock()
@@ -255,7 +255,7 @@ class ShelfTest(unittest.TestCase):
             shelf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.0.0.5", 0))]
         ):
             with self.assertRaises(shelf.ShelfError) as refused:
-                shelf.transcript("https://www.youtube.com/watch?v=abc")
+                captions.transcript("https://www.youtube.com/watch?v=abc")
         self.assertEqual(refused.exception.status, 403)
         YoutubeDL.assert_not_called()
 
@@ -275,7 +275,7 @@ class ShelfTest(unittest.TestCase):
 
         with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=NoCaptionsYdl)}):
             with self.assertRaises(shelf.ShelfError) as refused:
-                shelf.transcript("https://www.youtube.com/watch?v=abc")
+                captions.transcript("https://www.youtube.com/watch?v=abc")
         self.assertIn("captions", str(refused.exception))
 
     def test_vtt_and_srt_captions_become_text(self):
@@ -283,9 +283,9 @@ class ShelfTest(unittest.TestCase):
             "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello there.\n\n"
             "00:00:02.000 --> 00:00:04.000\nThis is the talk.\n"
         )
-        self.assertEqual(shelf.caption_text(raw, "vtt"), "Hello there. This is the talk.")
+        self.assertEqual(captions.caption_text(raw, "vtt"), "Hello there. This is the talk.")
         srt = "1\n00:00:00,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:02,000 --> 00:00:04,000\nThis is the talk.\n"
-        self.assertEqual(shelf.caption_text(srt, "srt"), "Hello there. This is the talk.")
+        self.assertEqual(captions.caption_text(srt, "srt"), "Hello there. This is the talk.")
 
     def test_a_failed_read_says_why_and_can_be_pasted(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://example.com/paywall")
