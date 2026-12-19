@@ -125,14 +125,41 @@ def _local_bots(home: Path) -> List[Dict[str, Any]]:
     ]
 
 
-def _hermes_peers(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Read cross-host peers from ``config.yaml``'s ``bot_peers`` (``hermes peer add``)."""
-    entries = cfg.get("bot_peers")
-    if not isinstance(entries, dict):
+def _host_root(home: Path) -> Optional[Path]:
+    """Return the host's root home when ``home`` is a sub-profile, else None."""
+    try:
+        root = link.root_home(home)
+        if root.resolve() != home.resolve() and root.is_dir():
+            return root
+    except OSError:
+        return None
+    return None
+
+
+def _merged_bot_peers(home: Path) -> Dict[str, Any]:
+    """Profile's own ``bot_peers`` overlaid on the host root's ``bot_peers``."""
+    merged: Dict[str, Any] = {}
+    root = _host_root(home)
+    if root is not None:
+        root_peers = _read_config(root).get("bot_peers")
+        if isinstance(root_peers, dict):
+            merged.update(root_peers)
+    own_peers = _read_config(home).get("bot_peers")
+    if isinstance(own_peers, dict):
+        merged.update(own_peers)
+    return merged
+
+
+def _hermes_peers(cfg: Dict[str, Any], *, entries: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Read enabled cross-host peers from ``config.yaml``'s ``bot_peers`` (``hermes peer add``)."""
+    raw = entries if entries is not None else cfg.get("bot_peers")
+    if not isinstance(raw, dict):
         return []
     rows: List[Dict[str, Any]] = []
-    for peer_id, meta in sorted(entries.items()):
+    for peer_id, meta in sorted(raw.items()):
         if not isinstance(peer_id, str) or not isinstance(meta, dict):
+            continue
+        if meta.get("enabled") is False:
             continue
         url = str(meta.get("url") or "").strip()
         name = str(meta.get("name") or peer_id).strip()
@@ -177,20 +204,27 @@ def _a2a_agents(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _external_rows(home: Path) -> List[Dict[str, Any]]:
+    homes = [home]
+    root = _host_root(home)
+    if root is not None:
+        homes.append(root)
+    seen_ids: set[str] = set()
     rows: List[Dict[str, Any]] = []
-    for rec in external_agents.list_agents(db_path(home)):
-        if not rec.get("enabled", True):
-            continue
-        row: Dict[str, Any] = {
-            "id": rec["id"],
-            "name": rec["name"],
-            "kind": "external",
-            "transport": rec["kind"],
-        }
-        host = _host_label(rec.get("url") or "")
-        if host:
-            row["host"] = host
-        rows.append(row)
+    for candidate in homes:
+        for rec in external_agents.list_agents(db_path(candidate)):
+            if not rec.get("enabled", True) or rec["id"] in seen_ids:
+                continue
+            seen_ids.add(rec["id"])
+            row: Dict[str, Any] = {
+                "id": rec["id"],
+                "name": rec["name"],
+                "kind": "external",
+                "transport": rec["kind"],
+            }
+            host = _host_label(rec.get("url") or "")
+            if host:
+                row["host"] = host
+            rows.append(row)
     return rows
 
 
@@ -210,14 +244,18 @@ def _dedupe(groups: Tuple[List[Dict[str, Any]], ...]) -> List[Dict[str, Any]]:
 def roster(home: Path) -> Dict[str, Any]:
     """Remote agents for ``GET /api/plugins/gots/agents``: ``bot_peers``, ``a2a_agents``, and external agents."""
     cfg = _read_config(home)
-    items = _dedupe((_hermes_peers(cfg), _a2a_agents(cfg), _external_rows(home)))
+    peer_entries = _merged_bot_peers(home)
+    items = _dedupe((_hermes_peers(cfg, entries=peer_entries), _a2a_agents(cfg), _external_rows(home)))
     return {"object": "gots.agent_roster", "agents": items}
 
 
 def tool_roster(home: Path) -> Dict[str, Any]:
     """Full handoff roster for ``agent_list``: same-host bots, cross-host peers, A2A, and external agents."""
     cfg = _read_config(home)
-    items = _dedupe((_local_bots(home), _hermes_peers(cfg), _a2a_agents(cfg), _external_rows(home)))
+    peer_entries = _merged_bot_peers(home)
+    items = _dedupe(
+        (_local_bots(home), _hermes_peers(cfg, entries=peer_entries), _a2a_agents(cfg), _external_rows(home))
+    )
     return {"object": "gots.agent_roster", "agents": items}
 
 
@@ -297,15 +335,16 @@ def _find_local_bot(home: Path, target: str) -> Optional[_LocalBot]:
 
 
 def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
-    cfg = _read_config(home)
-    entries = cfg.get("bot_peers")
-    if not isinstance(entries, dict):
+    entries = _merged_bot_peers(home)
+    if not entries:
         return None
     raw = target.strip()
     peer_key, _, sub = raw.partition("/")
     needle = peer_key.lower()
     for pid, meta in entries.items():
         if not isinstance(pid, str) or not isinstance(meta, dict):
+            continue
+        if meta.get("enabled") is False:
             continue
         url = str(meta.get("url") or "").strip()
         if not url:
@@ -321,6 +360,16 @@ def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
                     if isinstance(entry, str) and entry.strip().lower() == needle:
                         clean = entry.strip()
                         return _PeerTarget(peer_id=pid, label=clean, url=url, sub_profile=clean)
+    return None
+
+
+def _external_home_for(home: Path, normalized_id: str) -> Optional[Path]:
+    """The profile or host-root home holding ``normalized_id``, if any."""
+    if external_agents.get_agent(db_path(home), normalized_id) is not None:
+        return home
+    root = _host_root(home)
+    if root is not None and external_agents.get_agent(db_path(root), normalized_id) is not None:
+        return root
     return None
 
 
@@ -345,9 +394,10 @@ def ask_any(
         raise external_agents.ExternalAgentError("Message cannot be empty.", 400)
 
     normalized_id = agent_id.strip().lower()
-    if external_agents.get_agent(db_path(home), normalized_id) is not None:
+    ext_home = _external_home_for(home, normalized_id)
+    if ext_home is not None:
         return external_agents.ask(
-            home,
+            ext_home,
             normalized_id,
             cleaned_message,
             context=context,
@@ -379,8 +429,14 @@ def ask_any(
             key = ""
             try:
                 lookup = credentials.env_lookup()
+                env_name = peers.env_key(peer_match.peer_id)
                 with profile_scope(home):
-                    key = str(lookup(peers.env_key(peer_match.peer_id)) or "").strip()
+                    key = str(lookup(env_name) or "").strip()
+                if not key:
+                    root = _host_root(home)
+                    if root is not None:
+                        with profile_scope(root):
+                            key = str(lookup(env_name) or "").strip()
             except ImportError:
                 key = ""
             auth = f"Bearer {key}" if key else None

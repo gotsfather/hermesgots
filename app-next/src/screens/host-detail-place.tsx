@@ -1,0 +1,266 @@
+/**
+ * Settings › Hosts › <Host>: live view for one linked Hermes host, managing its bots' visibility,
+ * its Hermes peers (scoped to this host only), and its external agents (outbound + inbound MCP).
+ */
+import { useCallback, useEffect, useMemo, useState } from "react"
+
+import type { Bot } from "@/components/bots"
+import {
+  ExternalAgentEditor,
+  HostDetailView,
+  PeerEditor,
+  type ExternalAgentItem,
+  type HostPeerItem,
+} from "@/components/host-agents-parts"
+import { hostLabel } from "@/lib/bots"
+import { updateProfile } from "@/lib/db"
+import { faceOf } from "@/lib/face"
+import { isDefaultProfile } from "@/lib/hermes"
+import {
+  deleteExternalAgent,
+  listExternalAgents,
+  listHostPeers,
+  listMcpTokens,
+  mergeExternalAgents,
+  mintMcpToken,
+  removeHostPeer,
+  revokeMcpToken,
+  slugifyAgentId,
+  upsertExternalAgent,
+  upsertHostPeer,
+} from "@/lib/host-agents"
+import type { LinkedHostSummary } from "@/lib/linked-hosts"
+import type { HostConnection } from "@/lib/plugin-info"
+import { syncNow } from "@/lib/sync"
+import { tell } from "@/lib/tell"
+
+function said(err: unknown, fallback: string) {
+  const words = err instanceof Error ? err.message.trim() : ""
+  tell.error(words || fallback)
+}
+
+export function HostDetailPlace({
+  host,
+  onBack,
+}: {
+  host: LinkedHostSummary
+  onBack: () => void
+}) {
+  const rep = useMemo(
+    () =>
+      host.bots.find((b) => isDefaultProfile(b) && b.apiKey.trim()) ??
+      host.bots.find((b) => b.apiKey.trim()) ??
+      host.bots[0],
+    [host.bots],
+  )
+  const conn: HostConnection | undefined = useMemo(
+    () => (rep ? { baseUrl: rep.baseUrl, apiKey: rep.apiKey } : undefined),
+    [rep],
+  )
+
+  const [peers, setPeers] = useState<HostPeerItem[]>([])
+  const [agents, setAgents] = useState<ExternalAgentItem[]>([])
+  const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(null)
+  const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(null)
+
+  const loadAll = useCallback(
+    (signal?: AbortSignal) => {
+      if (!conn) return Promise.resolve(null)
+      return Promise.all([
+        listHostPeers(conn, signal).catch(() => [] as HostPeerItem[]),
+        listExternalAgents(conn, signal).catch(() => []),
+        listMcpTokens(conn, signal).catch(() => []),
+      ]).then(([peerRows, outboundRows, inboundRows]) => ({
+        peers: peerRows,
+        agents: mergeExternalAgents(outboundRows, inboundRows),
+      }))
+    },
+    [conn],
+  )
+
+  const refresh = useCallback(async () => {
+    const data = await loadAll()
+    if (!data) return
+    setPeers(data.peers)
+    setAgents(data.agents)
+  }, [loadAll])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadAll(controller.signal).then((data) => {
+      if (!data || controller.signal.aborted) return
+      setPeers(data.peers)
+      setAgents(data.agents)
+    })
+    return () => controller.abort()
+  }, [loadAll])
+
+  const label = hostLabel(`${host.url}/v1`)
+  const bots: (Bot & { shown: boolean })[] = useMemo(
+    () =>
+      host.bots.map((profile) => ({
+        id: profile.id,
+        name: profile.name,
+        glyph: profile.name.slice(0, 1).toUpperCase() || "H",
+        face: faceOf(profile.face, profile.id),
+        presence: "idle",
+        host: label,
+        shown: !profile.disabled,
+      })),
+    [host.bots, label],
+  )
+
+  if (editingPeer) {
+    return (
+      <PeerEditor
+        peer={editingPeer === "new" ? undefined : editingPeer}
+        onBack={() => setEditingPeer(null)}
+        onSave={async (draft) => {
+          if (!conn) return
+          try {
+            const saved = await upsertHostPeer(conn, {
+              name: draft.name,
+              url: draft.url,
+              key: draft.apiKey || undefined,
+              enabled: editingPeer === "new" ? true : editingPeer.enabled,
+            })
+            setPeers((prev) => {
+              const exists = prev.some((p) => p.name === saved.name)
+              return exists
+                ? prev.map((p) => (p.name === saved.name ? saved : p))
+                : [...prev, saved]
+            })
+            setEditingPeer(null)
+            tell(`Saved ${saved.name}`)
+          } catch (err) {
+            said(err, "Couldn’t save Hermes peer")
+          }
+        }}
+        onRemove={async (peerName) => {
+          if (!conn) return
+          try {
+            await removeHostPeer(conn, peerName)
+            setPeers((prev) => prev.filter((p) => p.name !== peerName))
+            setEditingPeer(null)
+            tell(`Removed ${peerName}`)
+          } catch (err) {
+            said(err, "Couldn’t remove Hermes peer")
+          }
+        }}
+      />
+    )
+  }
+
+  if (editingAgent) {
+    const current = editingAgent === "new" ? undefined : editingAgent
+    return (
+      <ExternalAgentEditor
+        hostUrl={host.url}
+        agent={current}
+        onBack={() => setEditingAgent(null)}
+        onMintToken={async (agentName) => {
+          if (!conn) throw new Error("No host connection.")
+          const id = current?.id ?? slugifyAgentId(agentName)
+          const minted = await mintMcpToken(conn, id, agentName)
+          void refresh()
+          return minted.token
+        }}
+        onTestConnection={async ({ url }) => {
+          if (!url) return { ok: false, message: "Enter a URL first" }
+          const started = Date.now()
+          try {
+            const parsed = new URL(url)
+            if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+              return { ok: false, message: "URL must use http or https" }
+            }
+            const res = await fetch(url, {
+              method: "HEAD",
+              signal: AbortSignal.timeout(6000),
+            })
+            const ms = Date.now() - started
+            return res.ok || res.status === 401 || res.status === 405
+              ? { ok: true, message: `Connected · ${ms} ms` }
+              : { ok: false, message: `HTTP ${res.status}` }
+          } catch {
+            return { ok: false, message: "Couldn’t reach endpoint" }
+          }
+        }}
+        onSave={async (draft) => {
+          if (!conn) return
+          try {
+            const id = current?.id ?? slugifyAgentId(draft.name)
+            if (draft.url.trim()) {
+              await upsertExternalAgent(conn, {
+                id,
+                name: draft.name,
+                kind: draft.kind,
+                url: draft.url,
+                api_key_env: draft.apiKeyEnv || undefined,
+                model: draft.model || undefined,
+              })
+            }
+            await refresh()
+            setEditingAgent(null)
+            tell(`Saved ${draft.name}`)
+          } catch (err) {
+            said(err, "Couldn’t save external agent")
+          }
+        }}
+        onDelete={async (id) => {
+          if (!conn) return
+          try {
+            if (current?.hasOutbound) await deleteExternalAgent(conn, id).catch(() => {})
+            if (current?.hasInbound) await revokeMcpToken(conn, id).catch(() => {})
+            await refresh()
+            setEditingAgent(null)
+            tell(`Deleted ${current?.name ?? id}`)
+          } catch (err) {
+            said(err, "Couldn’t delete external agent")
+          }
+        }}
+      />
+    )
+  }
+
+  return (
+    <HostDetailView
+      hostName={label}
+      hostUrl={host.url}
+      bots={bots}
+      peers={peers}
+      agents={agents}
+      onBack={onBack}
+      onToggleBot={async (botId, shown) => {
+        try {
+          await updateProfile(botId, { disabled: !shown })
+          void syncNow()
+        } catch (err) {
+          said(err, "Couldn’t update bot visibility")
+        }
+      }}
+      onTogglePeer={async (peerName, enabled) => {
+        if (!conn) return
+        const target = peers.find((p) => p.name === peerName)
+        if (!target) return
+        setPeers((prev) => prev.map((p) => (p.name === peerName ? { ...p, enabled } : p)))
+        try {
+          const saved = await upsertHostPeer(conn, {
+            name: target.name,
+            url: target.url,
+            enabled,
+          })
+          setPeers((prev) => prev.map((p) => (p.name === peerName ? saved : p)))
+        } catch (err) {
+          setPeers((prev) =>
+            prev.map((p) => (p.name === peerName ? { ...p, enabled: target.enabled } : p)),
+          )
+          said(err, "Couldn’t update Hermes peer")
+        }
+      }}
+      onAddPeer={() => setEditingPeer("new")}
+      onEditPeer={(peer) => setEditingPeer(peer)}
+      onAddAgent={() => setEditingAgent("new")}
+      onEditAgent={(agent) => setEditingAgent(agent)}
+    />
+  )
+}

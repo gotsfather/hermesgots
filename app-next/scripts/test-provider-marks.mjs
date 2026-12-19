@@ -28,6 +28,7 @@ test("a provider sold under several names answers the one mark it has", () => {
   assert.equal(providerMarkKey("copilot"), "githubcopilot")
   assert.equal(providerMarkKey("kimi"), "moonshotai")
   assert.equal(providerMarkKey("claude"), "anthropic")
+  assert.equal(providerMarkKey("chatgpt"), "openai")
 })
 
 test("a slug that names nothing falls back to the name the host gave it", () => {

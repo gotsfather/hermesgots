@@ -79,27 +79,33 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
                     "name": name,
                     "url": url,
                     "key_set": credentials.present(env_key(name)),
+                    "enabled": bool(meta.get("enabled", True)),
                 }
             )
     return rows
 
 
-def normalize_peer(payload: Dict[str, Any]) -> Dict[str, str]:
+def normalize_peer(payload: Dict[str, Any]) -> Dict[str, Any]:
     """One peer as the config and `.env` hold it: a checked name, a validated URL, a stripped key.
 
     The one place a peer's body is read, so the route can refuse a body before any write and the
     background write sees exactly what the route checked.
     """
-    return {
+    row: Dict[str, Any] = {
         "name": _validate_name(payload.get("name")),
         "url": external_agents.validate_url(str(payload.get("url") or "")),
         "key": str(payload.get("key") or "").strip(),
     }
+    if "enabled" in payload:
+        if not isinstance(payload["enabled"], bool):
+            raise PeerError("enabled must be true or false.", 400)
+        row["enabled"] = payload["enabled"]
+    return row
 
 
 def upsert_peers(
     home: Path,
-    rows: List[Dict[str, str]],
+    rows: List[Dict[str, Any]],
     *,
     config_io: Optional[ConfigIO] = None,
     env_writer: Optional[Callable[[Path, str, str], None]] = None,
@@ -127,7 +133,7 @@ def upsert_peers(
         read_env = env_reader or env_lookup_or_none()
         changed = False
         for row in rows:
-            name, url, key = row["name"], row["url"], row["key"]
+            name, url, key = str(row["name"]), str(row["url"]), str(row["key"])
             target_env = env_key(name)
             collides = next(
                 (other for other in peers if other != name and env_key(str(other)) == target_env), None
@@ -139,9 +145,19 @@ def upsert_peers(
                 failed[name] = f"At most {MAX_PEERS} Hermes peers can be configured on one host."
                 continue
             existing = peers.get(name) if isinstance(peers.get(name), dict) else {}
-            if name not in peers or existing.get("url") != url:
+            enabled_in = row.get("enabled")
+            existing_enabled = bool(existing.get("enabled", True))
+            needs_write = name not in peers or existing.get("url") != url
+            if isinstance(enabled_in, bool) and enabled_in != existing_enabled:
+                needs_write = True
+            if needs_write:
                 entry = dict(existing)
                 entry["url"] = url
+                if isinstance(enabled_in, bool):
+                    if enabled_in:
+                        entry.pop("enabled", None)
+                    else:
+                        entry["enabled"] = False
                 peers[name] = entry
                 changed = True
             if key and (read_env is None or str(read_env(target_env) or "") != key):
@@ -170,7 +186,12 @@ def upsert_peer(
         raise PeerError(reason, 409 if "collides" in reason else 400)
     with profile_scope(home):
         key_already_set = credentials.present(env_key(row["name"]))
-    return {"name": row["name"], "url": row["url"], "key_set": bool(row["key"]) or key_already_set}
+    return {
+        "name": row["name"],
+        "url": row["url"],
+        "key_set": bool(row["key"]) or key_already_set,
+        "enabled": bool(row.get("enabled", True)),
+    }
 
 
 def remove_peer(

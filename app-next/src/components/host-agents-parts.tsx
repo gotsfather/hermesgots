@@ -474,6 +474,8 @@ export function ExternalAgentEditor({
   onBack,
   onSave,
   onDelete,
+  onMintToken,
+  onTestConnection,
 }: {
   hostUrl: string
   agent?: ExternalAgentItem
@@ -496,6 +498,13 @@ export function ExternalAgentEditor({
     hasInbound: boolean
   }) => void
   onDelete?: (id: string) => void
+  /** Mints or rotates an inbound MCP bearer token on the host and returns it once. */
+  onMintToken?: (name: string) => Promise<string>
+  /** Tests reachability of the outbound URL. */
+  onTestConnection?: (draft: {
+    url: string
+    kind: ExternalAgentKind
+  }) => Promise<{ ok: boolean; message: string }>
 }) {
   const device = useDevice()
   const wide = device !== "phone"
@@ -509,11 +518,14 @@ export function ExternalAgentEditor({
   const [apiKeyEnv, setApiKeyEnv] = useState(agent?.apiKeyEnv ?? KIND_OPTIONS[0].defaultEnv ?? "")
   const [model, setModel] = useState(agent?.model ?? KIND_OPTIONS[0].defaultModel ?? "")
   const [testResult, setTestResult] = useState(initialTestResult)
+  const [testing, setTesting] = useState(false)
 
   const [generatedToken, setGeneratedToken] = useState<string | undefined>(initialToken)
   const [hasToken, setHasToken] = useState(
     initialHasToken ?? Boolean(agent?.hasInbound || initialToken),
   )
+  const [minting, setMinting] = useState(false)
+  const [mintError, setMintError] = useState<string>()
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [copiedToken, setCopiedToken] = useState(false)
   const [askRegenerate, setAskRegenerate] = useState(initialAskRegenerate)
@@ -535,13 +547,49 @@ export function ExternalAgentEditor({
     }
   }
 
-  const mintNewToken = () => {
+  const mintNewToken = async () => {
+    if (minting) return
+    setMintError(undefined)
+    if (onMintToken) {
+      setMinting(true)
+      try {
+        const token = await onMintToken(name.trim() || agent?.name || "agent")
+        setGeneratedToken(token)
+        setHasToken(true)
+        setCopiedToken(true)
+        void navigator.clipboard?.writeText(token).catch(() => {})
+      } catch (err) {
+        setMintError(err instanceof Error ? err.message : "Couldn’t generate token")
+      } finally {
+        setMinting(false)
+      }
+      return
+    }
     const slug = (name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "agent").slice(0, 24)
     const token = `${slug}:gots_live_9f4c2e8a71b0d3e5a8c4f192`
     setGeneratedToken(token)
     setHasToken(true)
     setCopiedToken(true)
     void navigator.clipboard?.writeText(token).catch(() => {})
+  }
+
+  const runTest = async () => {
+    if (testing) return
+    if (onTestConnection) {
+      setTesting(true)
+      try {
+        setTestResult(await onTestConnection({ url: url.trim(), kind }))
+      } catch (err) {
+        setTestResult({
+          ok: false,
+          message: err instanceof Error ? err.message : "Couldn’t reach endpoint",
+        })
+      } finally {
+        setTesting(false)
+      }
+      return
+    }
+    setTestResult({ ok: true, message: "Connected · 142 ms" })
   }
 
   const copyText = (value: string, mark: (on: boolean) => void) => {
@@ -676,10 +724,9 @@ export function ExternalAgentEditor({
               <SettingsSection title="">
                 <button
                   type="button"
-                  onClick={() =>
-                    setTestResult({ ok: true, message: "Connected · 142 ms" })
-                  }
-                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
+                  disabled={testing}
+                  onClick={() => void runTest()}
+                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent disabled:opacity-60"
                 >
                   <span
                     className={cn(
@@ -700,8 +747,10 @@ export function ExternalAgentEditor({
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base">Test connection</span>
-                    {testResult && (
+                    <span className="block truncate text-base">
+                      {testing ? "Testing…" : "Test connection"}
+                    </span>
+                    {testResult && !testing && (
                       <span
                         className={cn(
                           "block truncate text-[13px]",
@@ -770,11 +819,12 @@ export function ExternalAgentEditor({
                   <span className="text-sm text-muted-foreground">Token active on this host</span>
                   <button
                     type="button"
+                    disabled={minting}
                     onClick={() => setAskRegenerate(true)}
-                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent"
+                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent disabled:opacity-50"
                   >
                     <RefreshCwIcon className="size-4" aria-hidden />
-                    Regenerate token
+                    {minting ? "Regenerating…" : "Regenerate token"}
                   </button>
                 </div>
               </SettingsSection>
@@ -785,12 +835,16 @@ export function ExternalAgentEditor({
                 </div>
                 <button
                   type="button"
-                  onClick={mintNewToken}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground"
+                  disabled={minting}
+                  onClick={() => void mintNewToken()}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
                 >
                   <KeyRoundIcon className="size-4" aria-hidden />
-                  Generate token
+                  {minting ? "Generating…" : "Generate token"}
                 </button>
+                {mintError && (
+                  <p className="m-0 pt-1 text-center text-sm text-destructive-ink">{mintError}</p>
+                )}
               </section>
             )}
           </div>
