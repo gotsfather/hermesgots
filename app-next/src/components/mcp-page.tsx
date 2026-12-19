@@ -376,14 +376,15 @@ function AddValuesSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="add-values" className="m-skeleton flex flex-col gap-3">
       <span className="sr-only">{label}</span>
-      {[0, 1, 2].map((field) => (
+      {[0, 1].map((field) => (
         <div key={field} aria-hidden className="flex flex-col gap-1.5 px-1">
           <span className="m-skeleton-block h-3.5 w-1/3 rounded-full" />
           <span className="m-skeleton-block h-11 w-full rounded-xl" />
         </div>
       ))}
-      <div className="flex justify-end px-1 pt-1">
-        <span aria-hidden className="m-skeleton-block h-10 w-24 rounded-full" />
+      <div className="flex justify-end gap-2 px-1 pt-1">
+        <span aria-hidden className="m-skeleton-block h-10 w-20 rounded-full" />
+        <span aria-hidden className="m-skeleton-block h-10 w-16 rounded-full" />
       </div>
     </div>
   )
