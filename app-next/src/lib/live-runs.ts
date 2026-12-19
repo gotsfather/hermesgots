@@ -141,7 +141,6 @@ interface Watch {
 
 const watchers = new Map<string, Watch>()
 const listeners = new Set<() => void>()
-const versions = new Map<string, number>()
 
 function subscribeRuns(listener: () => void) {
   listeners.add(listener)
@@ -150,8 +149,7 @@ function subscribeRuns(listener: () => void) {
   }
 }
 
-function announce(botId: string) {
-  versions.set(botId, (versions.get(botId) ?? 0) + 1)
+function announce() {
   for (const listener of listeners) listener()
 }
 
@@ -173,7 +171,7 @@ async function poll(first: Profile, chain: number) {
       const next = parseLiveRuns(body)
       if (!sameLiveRuns(answers.get(bot.id), next)) {
         answers.set(bot.id, next)
-        announce(bot.id)
+        announce()
       }
     } catch {
       // An older plugin or an unreachable host: the last answer stands until one comes.
@@ -198,16 +196,22 @@ export function refreshRuns(bot: Profile) {
   restart(bot)
 }
 
-const snapshots = new Map<string, { stamp: string; map: Map<string, LiveRuns> }>()
+const EMPTY_RUNS = new Map<string, LiveRuns>()
+const snapshots = new Map<string, { from: (LiveRuns | undefined)[]; map: Map<string, LiveRuns> }>()
 
 function snapshotFor(key: string): Map<string, LiveRuns> {
-  const ids = key ? key.split(",") : []
-  const stamp = ids.map((id) => versions.get(id) ?? 0).join(",")
+  if (!key) return EMPTY_RUNS
+  const ids = key.split(",")
   const cached = snapshots.get(key)
-  if (cached && cached.stamp === stamp) return cached.map
-  const map = new Map(ids.map((id) => [id, answers.get(id) ?? NO_RUNS]))
-  if (snapshots.size > 32) snapshots.clear()
-  snapshots.set(key, { stamp, map })
+  if (
+    cached &&
+    cached.from.length === ids.length &&
+    ids.every((id, i) => cached.from[i] === answers.get(id))
+  )
+    return cached.map
+  const from = ids.map((id) => answers.get(id))
+  const map = new Map(ids.map((id, i) => [id, from[i] ?? NO_RUNS]))
+  snapshots.set(key, { from, map })
   return map
 }
 
@@ -243,7 +247,7 @@ export function useLiveRuns(bots: Profile[]): Map<string, LiveRuns> {
           if (watchers.has(id)) return
           known.delete(id)
           answers.delete(id)
-          versions.delete(id)
+          for (const k of snapshots.keys()) if (k.split(",").includes(id)) snapshots.delete(k)
         }, RUNS_MS)
       }
     }

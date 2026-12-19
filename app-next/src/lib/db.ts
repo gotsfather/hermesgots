@@ -223,6 +223,7 @@ db.conversations.hook("updating", (modifications, _primKey, obj) => {
   const archived = "archived" in patch ? patch.archived : obj.archived
   const nextIsRoom = room ? 1 : undefined
   const nextPinned = pinned && !archived ? 1 : undefined
+  // Only write flags that changed so unchanged updates don't wake live queries on those indexes.
   const extra: Partial<Conversation> = {}
   if (obj._isRoom !== nextIsRoom) extra._isRoom = nextIsRoom
   if (obj._pinned !== nextPinned) extra._pinned = nextPinned
@@ -287,12 +288,22 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
  * Moves a bot row to a different id, carrying what this device holds for it. Discovery uses it when
  * an older collision left a named profile sitting on the default profile's root id.
  */
-export async function rekeyProfile(from: string, to: string, baseUrl?: string): Promise<boolean> {
+export async function rekeyProfile(
+  from: string,
+  to: string,
+  baseUrl?: string,
+): Promise<boolean> {
   if (from === to) return false
   let moved = false
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.missionShares],
+    [
+      db.profiles,
+      db.conversations,
+      db.tombstones,
+      db.meetingRecordings,
+      db.missionShares,
+    ],
     async () => {
       const row = await db.profiles.get(from)
       if (!row) return
