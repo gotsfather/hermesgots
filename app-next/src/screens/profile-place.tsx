@@ -52,6 +52,7 @@ import {
 import {
   FileTiles,
   NOT_SET,
+  ProfileSkeleton,
   ProfileTabs,
   ProfileTop,
   RightNow,
@@ -424,6 +425,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} body={tabBody} />
       <div ref={tabBody} className="flex flex-col gap-5">
       {tab === "profile" && (
+        info === undefined ? (
+          <ProfileSkeleton label={`Reading ${name}’s profile…`} />
+        ) : (
         <>
           <RightNow {...counts} onOpen={onThreads} />
           {has("profile_files") &&
@@ -573,6 +577,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             </SettingsSection>
           )}
         </>
+        )
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
       {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}

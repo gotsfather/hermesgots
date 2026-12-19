@@ -4,7 +4,7 @@
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
 import { PencilIcon, type LucideIcon } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import { useEffect, useState, type ReactNode, type RefObject } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { swapTabsAcross } from "@/lib/motion"
@@ -112,6 +112,67 @@ const TAB_LABELS: Record<ProfileTab, string> = {
   profile: "Profile",
   upcoming: "Upcoming",
   browser: "Browser",
+}
+
+/**
+ * The Profile tab before its host answers: the same three tiles, three file tiles and settings
+ * sections the loaded page draws, in the same boxes and gaps. Skeleton blocks are decorative;
+ * screen readers hear the status line.
+ */
+export function ProfileSkeleton({ label }: { label: string }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  if (!shown) return null
+  const row = (key: number) => (
+    <div key={key} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <span className="m-skeleton-block size-9 shrink-0 rounded-xl" />
+      <span className="min-w-0 flex-1 space-y-1.5">
+        <span className="m-skeleton-block block h-4 w-1/3 rounded-full" />
+        <span className="m-skeleton-block block h-3 w-1/4 rounded-full" />
+      </span>
+    </div>
+  )
+  return (
+    <div role="status" data-skeleton="profile" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 ring-1 ring-border"
+          >
+            <span className="m-skeleton-block h-7 w-8 rounded-md" />
+            <span className="m-skeleton-block h-3 w-16 rounded-full" />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 ring-1 ring-border"
+          >
+            <span className="m-skeleton-block size-5 rounded-md" />
+            <span className="m-skeleton-block mt-1 h-4 w-14 rounded-full" />
+            <span className="m-skeleton-block h-3 w-10 rounded-full" />
+          </div>
+        ))}
+      </div>
+      {[2, 3, 1, 3].map((rows, section) => (
+        <div aria-hidden key={section} className="flex flex-col gap-2">
+          <div className="px-5">
+            <span className="m-skeleton-block block h-4 w-24 rounded-full" />
+          </div>
+          <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
+            {Array.from({ length: rows }, (_, i) => row(i))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /** One pill with three labelled choices and a sliding thumb, in place of today's five icons. */
