@@ -39,6 +39,39 @@ import { useRead } from "@/lib/use-read"
 type Sheet =
   { kind: "server"; name: string } | { kind: "catalogue" } | { kind: "add"; entry: string }
 
+/** The Tools page's server sections while its list reads. */
+function ToolsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="tools" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <div className="flex px-1">
+        <button
+          type="button"
+          disabled
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium whitespace-nowrap opacity-55"
+        >
+          <PlusIcon className="size-4.5" aria-hidden />
+          Add a server
+        </button>
+      </div>
+      {["Its servers", "From Hermes plugins"].map((section) => (
+        <SettingsSection key={section} title={section}>
+          {[0, 1, 2].map((row) => (
+            <div key={row} aria-hidden className="flex min-h-[64px] items-center gap-3 px-5 py-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+              </span>
+              <span className="m-skeleton-block h-6 w-10 shrink-0 rounded-full" />
+            </div>
+          ))}
+        </SettingsSection>
+      ))}
+    </div>
+  )
+}
+
 export function McpPage({
   name,
   host,
@@ -58,7 +91,7 @@ export function McpPage({
   const close = () => setSheet(undefined)
 
   if (servers.read.state === "reading")
-    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s tools…`} />
+    return <ToolsSkeleton label={`Reading ${name}’s tools…`} />
   if (servers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => servers.again()} />}>{servers.read.said}</Banner>
