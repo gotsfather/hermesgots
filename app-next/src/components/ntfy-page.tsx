@@ -63,9 +63,6 @@ function NtfySkeleton({ label }: { label: string }) {
           ))}
         </SettingsSection>
       ))}
-      <div className="flex px-1">
-        <span aria-hidden className="m-skeleton-block h-11 w-36 rounded-full" />
-      </div>
     </div>
   )
 }
