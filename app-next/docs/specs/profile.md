@@ -90,7 +90,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Right now: needs you, working now and routines later today, each opening Threads (new).
 - Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed.
-- Models: Model and Fallback model, through today’s model picker.
+- Models: Model, Fallback model and Speech to text — the model its takes are heard on, picked from
+  the host’s own speech providers and their catalogues, Local first.
 - What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
   the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.

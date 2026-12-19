@@ -1751,6 +1751,95 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   }
 })
 
+test("the profile picks the model its takes are heard on, last under Models", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://speech-model.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  const wrote: unknown[] = []
+  let model = "base"
+  const row = (name: string) => ({
+    name,
+    size_mb: name === "base" ? 145 : 484,
+    downloaded: name === "base",
+    in_use: model === name,
+    downloading: false,
+    measured: null,
+    keeps_up: null,
+    recommended: false,
+  })
+  const answer = () => ({
+    object: "gots.speech",
+    speech: {
+      model,
+      models: [row("base"), row("small")],
+      provider: { name: "local", cloud: false },
+      stt: {
+        values: {},
+        defaults: { "stt.local.model": "base" },
+        provider: { name: "local", explicit: null, reason: null },
+        providers: [],
+        choices: [{ name: "local" }],
+        models: { local: [] },
+      },
+    },
+  })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["fallbacks", "speech_model"] }))
+    if (url.endsWith("/api/plugins/gots/fallbacks"))
+      return new Response(JSON.stringify({ fallbacks: [] }))
+    if (url.endsWith("/api/plugins/gots/speech")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { model?: string }
+        wrote.push(body)
+        if (body.model) model = body.model
+      }
+      return new Response(JSON.stringify(answer()))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const speechRow = () =>
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.startsWith("Speech to text"),
+          )
+        assert.match(speechRow()?.textContent ?? "", /local\/base/, "the row says who hears it")
+        const models = [...document.querySelectorAll("main section")].find((s) =>
+          s.textContent?.includes("Models"),
+        )
+        const order = models?.textContent ?? ""
+        assert.ok(
+          order.indexOf("Fallback model") < order.indexOf("Speech to text"),
+          "the speech row stands last in Models",
+        )
+        await click(speechRow() ?? null)
+        await settle()
+        assert.ok(
+          find('[role="dialog"][aria-label="Speech to text"]'),
+          "the row opens the host's speech models",
+        )
+        await click(find('[aria-label="Choose small on Local"]'))
+        await settle()
+        assert.deepEqual(wrote, [{ model: "small" }], "the pick is one write of the model")
+        assert.match(speechRow()?.textContent ?? "", /local\/small/, "the row follows the pick")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("the face morphs into the profile and back to chat", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }

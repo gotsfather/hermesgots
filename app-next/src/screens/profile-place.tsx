@@ -40,6 +40,7 @@ import { NtfyPage } from "@/components/ntfy-page"
 import { WebBrowserPage } from "@/components/web-browser-page"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
+import { SpeechPicker } from "@/components/speech-picker"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
@@ -84,8 +85,15 @@ import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { STT_KEYS, sttProviderRows } from "@/lib/stt-providers"
 import { useSttProviders } from "@/lib/stt-host"
+import {
+  SPEECH_MODEL,
+  changeSpeech,
+  readSpeech,
+  speechLine,
+  type SpeechRead,
+} from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
-import { useRead } from "@/lib/use-read"
+import { useRead, type Read } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
@@ -135,6 +143,7 @@ type Sheet =
   | { kind: "model" }
   | { kind: "fallback" }
   | { kind: "subagent" }
+  | { kind: "speech" }
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
@@ -300,6 +309,34 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const sttBlock = stt.read.state === "read" ? stt.read.value : undefined
   const hears = sttBlock?.fields.some((f) => f.key === DICTATION_KEY) ? sttBlock : undefined
+  // The model its takes are heard on — who hears them, and on what — read from the host's own
+  // speech settings, which is the catalogue its Dictation tab measures.
+  const speechModelOn = has(SPEECH_MODEL) && !settings && host
+  const speechModel = useRead<SpeechRead>(
+    (signal) =>
+      speechModelOn ? readSpeech(speechModelOn, signal) : new Promise<SpeechRead>(() => undefined),
+    `Couldn’t read ${name}’s speech model.`,
+    speechModelOn ? `${speechModelOn.baseUrl}\n${speechModelOn.apiKey}` : "",
+  )
+  const shownSpeech = speechModel.read.state === "read" ? speechModel.read.value : undefined
+  const [speechSaving, setSpeechSaving] = useState(false)
+  const pickSpeech = async (provider: string, model: string) => {
+    setSheet(undefined)
+    if (!host || !shownSpeech) return
+    const held = shownSpeech.providers.find((one) => one.name === provider)
+    if (held?.chosen && held.inUse === model) return
+    setSpeechSaving(true)
+    try {
+      speechModel.keep(await changeSpeech(host, provider, model, shownSpeech.provider.name))
+      tell(
+        model ? `${name} hears takes on ${model}` : `${name} hears on ${held?.label ?? provider}`,
+      )
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change its speech model."))
+    } finally {
+      setSpeechSaving(false)
+    }
+  }
   const [hearSaving, setHearSaving] = useState(false)
   const setHearing = async (on: boolean) => {
     if (!host) return
@@ -448,7 +485,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 }}
               />
             ))}
-          {(has("host_model") || has("fallbacks")) && (
+          {(has("host_model") || has("fallbacks") || Boolean(speechModelOn)) && (
             <SettingsSection title="Models">
               {has("host_model") && (
                 <SettingsRow
@@ -465,6 +502,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   value={chainWords(shownChain, fallbacks.failed)}
                   disabled={!shownChain}
                   onClick={() => setSheet({ kind: "fallback" })}
+                />
+              )}
+              {speechModelOn && (
+                <SettingsRow
+                  icon={AudioLinesIcon}
+                  title="Speech to text"
+                  value={speechWords(speechModel.read)}
+                  disabled={!shownSpeech}
+                  onClick={() => setSheet({ kind: "speech" })}
                 />
               )}
             </SettingsSection>
@@ -696,6 +742,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )}
       </Presence>
       <Presence>
+        {sheet?.kind === "speech" && (
+          <SpeechPicker
+            name={name}
+            read={speechModel.read}
+            saving={speechSaving}
+            onPick={(provider, model) => void pickSpeech(provider, model)}
+            onClose={close}
+          />
+        )}
+      </Presence>
+      <Presence>
         {sheet?.kind === "delete" && deleting && (
           <AskOnce
             title={`Delete ${name}?`}
@@ -740,4 +797,10 @@ function chainWords(chain: ModelChoice[] | undefined, failed: boolean) {
   if (!chain) return failed ? "Couldn’t read it" : " "
   if (!chain.length) return NOT_SET
   return chain.length > 1 ? `${chain[0].model}, and ${chain.length - 1} more` : chain[0].model
+}
+
+/** The Speech to text row's value: who hears its takes and on what, or a read still owed. */
+function speechWords(read: Read<SpeechRead>) {
+  if (read.state === "read") return speechLine(read.value)
+  return read.state === "failed" ? "Couldn’t read it" : " "
 }
