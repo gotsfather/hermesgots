@@ -59,29 +59,55 @@ def env_lookup_or_none() -> Optional[Callable[[str], Any]]:
         return None
 
 
+def _host_root(home: Path) -> Optional[Path]:
+    """Return the host's root home when ``home`` is a sub-profile, else None."""
+    try:
+        root = link.root_home(home)
+        if root.resolve() != home.resolve() and root.is_dir():
+            return root
+    except OSError:
+        return None
+    return None
+
+
 def list_peers(home: Path) -> List[Dict[str, Any]]:
-    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (metadata only; never plaintext keys)."""
+    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (root then own; never plaintext keys)."""
+    merged: Dict[str, Dict[str, Any]] = {}
+    root = _host_root(home)
+    if root is not None:
+        root_cfg_path = root / "config.yaml"
+        root_raw = (config_keys.load(root_cfg_path) if root_cfg_path.is_file() else {}).get("bot_peers")
+        if isinstance(root_raw, dict):
+            for name, meta in root_raw.items():
+                if isinstance(name, str) and isinstance(meta, dict):
+                    merged[name] = meta
     cfg_path = home / "config.yaml"
-    cfg = config_keys.load(cfg_path) if cfg_path.is_file() else {}
-    raw = cfg.get("bot_peers")
-    if not isinstance(raw, dict):
+    raw = (config_keys.load(cfg_path) if cfg_path.is_file() else {}).get("bot_peers")
+    if isinstance(raw, dict):
+        for name, meta in raw.items():
+            if isinstance(name, str) and isinstance(meta, dict):
+                merged[name] = meta
+    if not merged:
         return []
     rows: List[Dict[str, Any]] = []
-    with profile_scope(home):
-        for name, meta in sorted(raw.items()):
-            if not isinstance(name, str) or not isinstance(meta, dict):
-                continue
-            url = str(meta.get("url") or "").strip()
-            if not url:
-                continue
-            rows.append(
-                {
-                    "name": name,
-                    "url": url,
-                    "key_set": credentials.present(env_key(name)),
-                    "enabled": bool(meta.get("enabled", True)),
-                }
-            )
+    for name, meta in sorted(merged.items()):
+        url = str(meta.get("url") or "").strip()
+        if not url:
+            continue
+        target_env = env_key(name)
+        with profile_scope(home):
+            key_set = credentials.present(target_env)
+        if not key_set and root is not None:
+            with profile_scope(root):
+                key_set = credentials.present(target_env)
+        rows.append(
+            {
+                "name": name,
+                "url": url,
+                "key_set": key_set,
+                "enabled": bool(meta.get("enabled", True)),
+            }
+        )
     return rows
 
 
@@ -179,18 +205,22 @@ def upsert_peer(
 ) -> Dict[str, Any]:
     """Add or update one Hermes peer in ``bot_peers`` and (if provided) write its key to ``.env``."""
     row = normalize_peer(payload)
-    failed = upsert_peers(home, [row], config_io=config_io, env_writer=env_writer)
+    load_cfg, save_cfg = config_io if config_io is not None else _config_io()
+    failed = upsert_peers(home, [row], config_io=(load_cfg, save_cfg), env_writer=env_writer)
     if failed:
         # The one-peer route answers with a status: a collision is a conflict, the rest are refusals.
         reason = failed[row["name"]]
         raise PeerError(reason, 409 if "collides" in reason else 400)
     with profile_scope(home):
         key_already_set = credentials.present(env_key(row["name"]))
+        cfg = load_cfg()
+        stored = (cfg.get("bot_peers") or {}).get(row["name"]) if isinstance(cfg, dict) else None
+        enabled_stored = bool(stored.get("enabled", True)) if isinstance(stored, dict) else True
     return {
         "name": row["name"],
         "url": row["url"],
         "key_set": bool(row["key"]) or key_already_set,
-        "enabled": bool(row.get("enabled", True)),
+        "enabled": enabled_stored,
     }
 
 

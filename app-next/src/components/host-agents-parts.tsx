@@ -50,9 +50,8 @@ export interface HostPeerItem {
   name: string
   url: string
   keySet: boolean
-  /** Enabled by default when the two hosts can reach each other; toggled in place on the host page. */
+  /** Mirrors `bot_peers.<name>.enabled` in the host's config; toggled in place on the host page. */
   enabled: boolean
-  reachable: boolean
 }
 
 export interface ExternalAgentItem {
@@ -203,6 +202,8 @@ export function HostDetailView({
   bots,
   peers,
   agents,
+  peersSupported = true,
+  agentsSupported = true,
   onBack,
   onToggleBot,
   onTogglePeer,
@@ -216,6 +217,10 @@ export function HostDetailView({
   bots: (Bot & { shown: boolean })[]
   peers: HostPeerItem[]
   agents: ExternalAgentItem[]
+  /** Hidden when the host's plugin `/info` does not advertise `hermes_peers`. */
+  peersSupported?: boolean
+  /** Hidden when the host's plugin `/info` does not advertise `external_agents` or `mcp_bridge`. */
+  agentsSupported?: boolean
   onBack?: () => void
   onToggleBot?: (botId: string, shown: boolean) => void
   onTogglePeer?: (name: string, enabled: boolean) => void
@@ -264,73 +269,73 @@ export function HostDetailView({
         ))}
       </SettingsSection>
 
-      <SettingsSection title="Hermes peers">
-        {peers.map((peer) => (
-          <div key={peer.name} className="flex min-h-[60px] items-stretch">
+      {peersSupported && (
+        <SettingsSection title="Hermes peers">
+          {peers.map((peer) => (
+            <div key={peer.name} className="flex min-h-[60px] items-stretch">
+              <button
+                type="button"
+                onClick={() => onEditPeer?.(peer)}
+                className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-accent"
+              >
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <ServerIcon className="size-4.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base">{peer.name}</span>
+                  <span
+                    className={cn(
+                      "block truncate text-[13px]",
+                      peer.enabled ? "text-(--hub-fg)" : "text-muted-foreground",
+                    )}
+                  >
+                    {peer.enabled ? "On" : "Off"}
+                  </span>
+                  <span className="block truncate text-[13px] text-muted-foreground">
+                    {peer.url.replace(/^https?:\/\//, "")}
+                  </span>
+                </span>
+              </button>
+              <div className="flex shrink-0 items-center pr-4 pl-2">
+                <Switch
+                  checked={peer.enabled}
+                  onCheckedChange={(on) => onTogglePeer?.(peer.name, on)}
+                  aria-label={`Enable ${peer.name}`}
+                  className="data-checked:bg-(--hub)"
+                />
+              </div>
+            </div>
+          ))}
+          <SettingsRow icon={PlusIcon} title="Add Hermes peer" onClick={onAddPeer} />
+        </SettingsSection>
+      )}
+
+      {agentsSupported && (
+        <SettingsSection title="External agents">
+          {agents.map((agent) => (
             <button
+              key={agent.id}
               type="button"
-              onClick={() => onEditPeer?.(peer)}
-              className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-accent"
+              onClick={() => onEditAgent?.(agent)}
+              className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
             >
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <ServerIcon className="size-4.5" aria-hidden />
+                <ProviderMark slug={agent.kind} name={agent.name} className="size-4.5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-base">{peer.name}</span>
-                <span
-                  className={cn(
-                    "block truncate text-[13px]",
-                    !peer.enabled
-                      ? "text-muted-foreground"
-                      : peer.reachable
-                        ? "text-(--hub-fg)"
-                        : "text-warning-ink",
-                  )}
-                >
-                  {!peer.enabled ? "Off" : peer.reachable ? "Reachable" : "Unreachable"}
+                <span className="block truncate text-base">{agent.name}</span>
+                <span className="block truncate text-[13px] text-(--hub-fg)">
+                  {agentStatus(agent)}
                 </span>
                 <span className="block truncate text-[13px] text-muted-foreground">
-                  {peer.url.replace(/^https?:\/\//, "")}
+                  {agentSubtitle(agent)}
                 </span>
               </span>
             </button>
-            <div className="flex shrink-0 items-center pr-4 pl-2">
-              <Switch
-                checked={peer.enabled}
-                onCheckedChange={(on) => onTogglePeer?.(peer.name, on)}
-                aria-label={`Enable ${peer.name}`}
-                className="data-checked:bg-(--hub)"
-              />
-            </div>
-          </div>
-        ))}
-        <SettingsRow icon={PlusIcon} title="Add Hermes peer" onClick={onAddPeer} />
-      </SettingsSection>
-
-      <SettingsSection title="External agents">
-        {agents.map((agent) => (
-          <button
-            key={agent.id}
-            type="button"
-            onClick={() => onEditAgent?.(agent)}
-            className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
-          >
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <ProviderMark slug={agent.kind} name={agent.name} className="size-4.5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-base">{agent.name}</span>
-              <span className="block truncate text-[13px] text-(--hub-fg)">
-                {agentStatus(agent)}
-              </span>
-              <span className="block truncate text-[13px] text-muted-foreground">
-                {agentSubtitle(agent)}
-              </span>
-            </span>
-          </button>
-        ))}
-        <SettingsRow icon={PlusIcon} title="Add external agent" onClick={onAddAgent} />
-      </SettingsSection>
+          ))}
+          <SettingsRow icon={PlusIcon} title="Add external agent" onClick={onAddAgent} />
+        </SettingsSection>
+      )}
     </div>
   )
 }
@@ -548,29 +553,20 @@ export function ExternalAgentEditor({
   }
 
   const mintNewToken = async () => {
-    if (minting) return
+    if (minting || !onMintToken) return
     setMintError(undefined)
-    if (onMintToken) {
-      setMinting(true)
-      try {
-        const token = await onMintToken(name.trim() || agent?.name || "agent")
-        setGeneratedToken(token)
-        setHasToken(true)
-        setCopiedToken(true)
-        void navigator.clipboard?.writeText(token).catch(() => {})
-      } catch (err) {
-        setMintError(err instanceof Error ? err.message : "Couldn’t generate token")
-      } finally {
-        setMinting(false)
-      }
-      return
+    setMinting(true)
+    try {
+      const token = await onMintToken(name.trim() || agent?.name || "agent")
+      setGeneratedToken(token)
+      setHasToken(true)
+      setCopiedToken(true)
+      void navigator.clipboard?.writeText(token).catch(() => {})
+    } catch (err) {
+      setMintError(err instanceof Error ? err.message : "Couldn’t generate token")
+    } finally {
+      setMinting(false)
     }
-    const slug = (name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "agent").slice(0, 24)
-    const token = `${slug}:gots_live_9f4c2e8a71b0d3e5a8c4f192`
-    setGeneratedToken(token)
-    setHasToken(true)
-    setCopiedToken(true)
-    void navigator.clipboard?.writeText(token).catch(() => {})
   }
 
   const runTest = async () => {
@@ -704,7 +700,7 @@ export function ExternalAgentEditor({
                 value={apiKeyEnv}
                 onChange={(e) => setApiKeyEnv(e.target.value)}
                 placeholder="ANTHROPIC_API_KEY"
-                className={cn(FIELD, "font-mono text-sm")}
+                className={cn(FIELD, "font-mono")}
               />
             </Field>
 
@@ -817,31 +813,31 @@ export function ExternalAgentEditor({
               <SettingsSection title="Bearer token">
                 <div className="flex items-center justify-between gap-3 p-4">
                   <span className="text-sm text-muted-foreground">Token active on this host</span>
+                    <button
+                      type="button"
+                      disabled={minting || !onMintToken}
+                      onClick={() => setAskRegenerate(true)}
+                      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <RefreshCwIcon className="size-4" aria-hidden />
+                      {minting ? "Regenerating…" : "Regenerate token"}
+                    </button>
+                  </div>
+                </SettingsSection>
+              ) : (
+                <section className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between px-5">
+                    <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
+                  </div>
                   <button
                     type="button"
-                    disabled={minting}
-                    onClick={() => setAskRegenerate(true)}
-                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent disabled:opacity-50"
+                    disabled={minting || !onMintToken}
+                    onClick={() => void mintNewToken()}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
                   >
-                    <RefreshCwIcon className="size-4" aria-hidden />
-                    {minting ? "Regenerating…" : "Regenerate token"}
+                    <KeyRoundIcon className="size-4" aria-hidden />
+                    {minting ? "Generating…" : "Generate token"}
                   </button>
-                </div>
-              </SettingsSection>
-            ) : (
-              <section className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between px-5">
-                  <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
-                </div>
-                <button
-                  type="button"
-                  disabled={minting}
-                  onClick={() => void mintNewToken()}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
-                >
-                  <KeyRoundIcon className="size-4" aria-hidden />
-                  {minting ? "Generating…" : "Generate token"}
-                </button>
                 {mintError && (
                   <p className="m-0 pt-1 text-center text-sm text-destructive-ink">{mintError}</p>
                 )}

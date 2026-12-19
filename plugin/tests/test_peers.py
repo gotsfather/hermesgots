@@ -76,6 +76,17 @@ class HostPeersTest(unittest.TestCase):
         self.assertEqual(toggled["enabled"], False)
         self.assertEqual(store["bot_peers"]["mac-mini"]["enabled"], False)
 
+        # Saving without sending `enabled` must report what config holds (still False).
+        with patch("plugin.credentials.present", return_value=True):
+            resaved = peers.upsert_peer(
+                self.home,
+                {"name": "mac-mini", "url": "https://mini.ts.net:8642"},
+                config_io=(load_cfg, save_cfg),
+                env_writer=write_env,
+            )
+        self.assertEqual(resaved["enabled"], False)
+        self.assertEqual(store["bot_peers"]["mac-mini"]["enabled"], False)
+
         self.assertTrue(
             peers.remove_peer(
                 self.home,

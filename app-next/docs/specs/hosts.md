@@ -22,8 +22,8 @@ line here fails the tests.
 
 - **A host** · `host` · New in the app
   The host detail page: bots on this host with their coins and Show in Gots switches, its Hermes
-  peers with an in-place enable/disable toggle (on by default when reachable) and tap-to-edit, and
-  its external agents wearing their vendor marks.
+  peers with an in-place enable/disable toggle and tap-to-edit, and its external agents wearing
+  their vendor marks.
 - **No peers or agents yet** · `empty` · New in the app
   Just the Add Hermes peer and Add external agent rows — no extra empty-state copy.
 
@@ -59,12 +59,10 @@ line here fails the tests.
 ### Host scope
 
 - Hermes peers belong to one Hermes host at a time; there is no "Connect all hosts" button.
-- Already-synced Hermes peers appear as two-column toggle rows: the switch enables or disables the
-  peer in place (enabled by default when the two hosts can reach each other), and tapping the row
-  opens the full-page edit screen.
-- External agents live under Settings › Hosts › <Host>. On a single-profile host this works today;
-  sharing one host's external agents across every profile on a multi-profile host needs a small
-  plugin fallback in `external_agents.py` and `mcp_bridge.py`.
+- Hermes peers appear as two-column toggle rows: the switch toggles `bot_peers.<name>.enabled` in
+  the host's config in place, and tapping the row opens the full-page edit screen.
+- Sections backed by plugin features (`hermes_peers`, `external_agents`, `mcp_bridge`) stay hidden
+  when the host's `/info` does not advertise them.
 
 ### Edit screens and action bar
 

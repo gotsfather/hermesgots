@@ -18,9 +18,12 @@ import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
 import {
   deleteExternalAgent,
+  EXTERNAL_AGENTS_FEATURE,
+  HERMES_PEERS_FEATURE,
   listExternalAgents,
   listHostPeers,
   listMcpTokens,
+  MCP_BRIDGE_FEATURE,
   mergeExternalAgents,
   mintMcpToken,
   removeHostPeer,
@@ -30,7 +33,7 @@ import {
   upsertHostPeer,
 } from "@/lib/host-agents"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
-import type { HostConnection } from "@/lib/plugin-info"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 
@@ -58,6 +61,13 @@ export function HostDetailPlace({
     [rep],
   )
 
+  const info = usePluginInfo(conn)
+  const features = useMemo(() => new Set(info?.features ?? []), [info])
+  const peersSupported = features.has(HERMES_PEERS_FEATURE)
+  const outboundSupported = features.has(EXTERNAL_AGENTS_FEATURE)
+  const inboundSupported = features.has(MCP_BRIDGE_FEATURE)
+  const agentsSupported = outboundSupported || inboundSupported
+
   const [peers, setPeers] = useState<HostPeerItem[]>([])
   const [agents, setAgents] = useState<ExternalAgentItem[]>([])
   const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(null)
@@ -65,17 +75,17 @@ export function HostDetailPlace({
 
   const loadAll = useCallback(
     (signal?: AbortSignal) => {
-      if (!conn) return Promise.resolve(null)
+      if (!conn || !info) return Promise.resolve(null)
       return Promise.all([
-        listHostPeers(conn, signal).catch(() => [] as HostPeerItem[]),
-        listExternalAgents(conn, signal).catch(() => []),
-        listMcpTokens(conn, signal).catch(() => []),
+        peersSupported ? listHostPeers(conn, signal).catch(() => [] as HostPeerItem[]) : [],
+        outboundSupported ? listExternalAgents(conn, signal).catch(() => []) : [],
+        inboundSupported ? listMcpTokens(conn, signal).catch(() => []) : [],
       ]).then(([peerRows, outboundRows, inboundRows]) => ({
         peers: peerRows,
         agents: mergeExternalAgents(outboundRows, inboundRows),
       }))
     },
-    [conn],
+    [conn, info, peersSupported, outboundSupported, inboundSupported],
   )
 
   const refresh = useCallback(async () => {
@@ -158,13 +168,17 @@ export function HostDetailPlace({
         hostUrl={host.url}
         agent={current}
         onBack={() => setEditingAgent(null)}
-        onMintToken={async (agentName) => {
-          if (!conn) throw new Error("No host connection.")
-          const id = current?.id ?? slugifyAgentId(agentName)
-          const minted = await mintMcpToken(conn, id, agentName)
-          void refresh()
-          return minted.token
-        }}
+        onMintToken={
+          inboundSupported
+            ? async (agentName) => {
+                if (!conn) throw new Error("No host connection.")
+                const id = current?.id ?? slugifyAgentId(agentName)
+                const minted = await mintMcpToken(conn, id, agentName)
+                void refresh()
+                return minted.token
+              }
+            : undefined
+        }
         onTestConnection={async ({ url }) => {
           if (!url) return { ok: false, message: "Enter a URL first" }
           const started = Date.now()
@@ -189,7 +203,7 @@ export function HostDetailPlace({
           if (!conn) return
           try {
             const id = current?.id ?? slugifyAgentId(draft.name)
-            if (draft.url.trim()) {
+            if (outboundSupported && draft.url.trim()) {
               await upsertExternalAgent(conn, {
                 id,
                 name: draft.name,
@@ -229,6 +243,8 @@ export function HostDetailPlace({
       bots={bots}
       peers={peers}
       agents={agents}
+      peersSupported={peersSupported}
+      agentsSupported={agentsSupported}
       onBack={onBack}
       onToggleBot={async (botId, shown) => {
         try {

@@ -196,30 +196,33 @@ function VersionLabel({ unlocked }: { unlocked: boolean }) {
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
+  hostUrl,
   onOpen,
+  onOpenHost,
   onBack,
 }: {
   section?: SettingsSectionId
+  /** The host open under `settings/hosts/<url>`, read from the route so Back and reload stay in step. */
+  hostUrl?: string
   onOpen: (id: SettingsSectionId) => void
+  onOpenHost?: (url: string) => void
   onBack: () => void
 }) {
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
-  const [selectedHostUrl, setSelectedHostUrl] = useState<string | null>(null)
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
-    section === "hosts" && selectedHostUrl
-      ? hosts?.find((h) => h.url === selectedHostUrl)
+    section === "hosts" && hostUrl
+      ? hosts?.find((h) => h.url === hostUrl)
       : undefined
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
   if (section === "developer" && developer === undefined) return null
-  if (selectedHost) {
-    return (
-      <HostDetailPlace host={selectedHost} onBack={() => setSelectedHostUrl(null)} />
-    )
+  if (section === "hosts" && hostUrl) {
+    if (!hosts) return null
+    if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
   }
   const current = section === "developer" ? (developer ? section : undefined) : section
   return (
@@ -243,7 +246,7 @@ export function SettingsPage({
       ) : current === "notifications" ? (
         <NotificationsSettings />
       ) : current === "hosts" ? (
-        <HostsSettings onSelectHost={setSelectedHostUrl} />
+        <HostsSettings onSelectHost={onOpenHost} />
       ) : current === "appearance" ? (
         <AppearanceSettings />
       ) : current === "developer" ? (

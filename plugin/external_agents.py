@@ -153,6 +153,23 @@ def get_agent(path: Path, agent_id: str) -> Optional[Dict[str, Any]]:
     return _public_record(rec) if rec is not None else None
 
 
+def list_agents_for_home(home: Path) -> List[Dict[str, Any]]:
+    """Every external agent visible to ``home``: own profile's rows overlaid on the host root's."""
+    by_id: Dict[str, Dict[str, Any]] = {}
+    try:
+        root = link.root_home(home)
+        if root.resolve() != home.resolve() and root.is_dir():
+            for rec in list_agents(db_path(root)):
+                by_id[rec["id"]] = rec
+    except OSError:
+        pass
+    for rec in list_agents(db_path(home)):
+        by_id[rec["id"]] = rec
+    rows = list(by_id.values())
+    rows.sort(key=lambda r: (r["name"].lower(), r["id"]))
+    return rows
+
+
 def upsert_agent(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
     """Validate and atomically save one external agent record."""
     agent_id = str(payload.get("id") or "").strip().lower()

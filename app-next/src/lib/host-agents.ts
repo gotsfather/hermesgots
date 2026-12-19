@@ -6,6 +6,11 @@ import type { ExternalAgentItem, ExternalAgentKind, HostPeerItem } from "@/compo
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 
+export const HERMES_PEERS_FEATURE = "hermes_peers"
+export const EXTERNAL_AGENTS_FEATURE = "external_agents"
+export const MCP_BRIDGE_FEATURE = "mcp_bridge"
+export const AGENT_ROSTER_FEATURE = "agent_roster"
+
 export interface RawExternalAgent {
   id: string
   name: string
@@ -49,7 +54,6 @@ export async function listHostPeers(host: HostConnection, signal?: AbortSignal):
         url: row.url,
         keySet: Boolean(row.key_set),
         enabled: row.enabled !== false,
-        reachable: true,
       },
     ]
   })
@@ -72,7 +76,6 @@ export async function upsertHostPeer(
     url: row.url,
     keySet: Boolean(row.key_set),
     enabled: row.enabled !== false,
-    reachable: true,
   }
 }
 

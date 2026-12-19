@@ -36,14 +36,12 @@ const SEED_PEERS: HostPeerItem[] = [
     url: "https://mac-mini.ts.net:8642",
     keySet: true,
     enabled: true,
-    reachable: true,
   },
   {
     name: "work-box",
     url: "https://work-box.ts.net:8642",
     keySet: true,
     enabled: false,
-    reachable: false,
   },
 ]
 
@@ -125,7 +123,6 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
                 url: draft.url,
                 keySet: Boolean(draft.apiKey) || Boolean(prev?.keySet),
                 enabled: prev ? prev.enabled : true,
-                reachable: prev ? prev.reachable : true,
               }
               setPeers((list) => {
                 const exists = list.some((p) => p.name === next.name)
@@ -160,6 +157,15 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             }
             initialAskRegenerate={start === "agent-regenerate"}
             initialAskDelete={start === "agent-delete"}
+            onMintToken={async (agentName) => {
+              const slug =
+                agentName
+                  .trim()
+                  .toLowerCase()
+                  .replace(/[^a-z0-9-]+/g, "-")
+                  .slice(0, 24) || "agent"
+              return `${slug}:gots_live_9f4c2e8a71b0d3e5a8c4f192`
+            }}
             onBack={() => setEditingAgent(null)}
             onSave={(draft) => {
               const id =

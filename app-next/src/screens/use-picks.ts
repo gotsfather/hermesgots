@@ -16,8 +16,9 @@ import { ranked, type PickToken } from "@/chat-next/pick-token"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
 import { db } from "@/lib/db"
 import { faceOf } from "@/lib/face"
-import { readAgentRoster, type RosterAgent } from "@/lib/host-agents"
+import { AGENT_ROSTER_FEATURE, readAgentRoster, type RosterAgent } from "@/lib/host-agents"
 import type { Mention } from "@/lib/mention-marker"
+import { pluginInfo } from "@/lib/plugin-info"
 
 const MOST = 8
 
@@ -84,14 +85,21 @@ export function usePicks(
     if (sign !== "@" || !server || !apiKey || roster !== undefined) return
     const controller = new AbortController()
     const forKey = key
-    readAgentRoster({ baseUrl: server, apiKey }, controller.signal).then(
-      (value) => {
-        if (!controller.signal.aborted) setRosterState({ key: forKey, value })
-      },
-      () => {
-        if (!controller.signal.aborted) setRosterState({ key: forKey, value: [] })
-      },
-    )
+    const conn = { baseUrl: server, apiKey }
+    void pluginInfo(conn)
+      .then((info) => {
+        if (controller.signal.aborted) return []
+        if (!info?.features.includes(AGENT_ROSTER_FEATURE)) return []
+        return readAgentRoster(conn, controller.signal)
+      })
+      .then(
+        (value) => {
+          if (!controller.signal.aborted) setRosterState({ key: forKey, value })
+        },
+        () => {
+          if (!controller.signal.aborted) setRosterState({ key: forKey, value: [] })
+        },
+      )
     return () => controller.abort()
   }, [sign, server, apiKey, key, roster])
 

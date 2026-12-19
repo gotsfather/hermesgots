@@ -6427,8 +6427,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        path = store_path()
-        items = await asyncio.to_thread(external_agents.list_agents, path)
+        home = home_of(store_path())
+        items = await asyncio.to_thread(external_agents.list_agents_for_home, home)
         return web.json_response({"object": "gots.external_agents", "agents": items})
 
     async def upsert_external_agent(request: "web.Request") -> "web.Response":
