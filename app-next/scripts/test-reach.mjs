@@ -1,0 +1,123 @@
+/**
+ * The reach layer (`src/lib/reach.ts`, ADR 0291): a device with no network is told apart from a host
+ * that did not answer, a read that cannot be sent is not waited on, and the device's network coming
+ * back is the one signal every held read hears.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import {
+  NoNetwork,
+  awaySince,
+  deviceHasNoNetwork,
+  forgetReach,
+  hostIsAway,
+  mayAsk,
+  noteAnswer,
+  noteAway,
+  noteDevice,
+  onReconnect,
+  reachFor,
+  reachFrom,
+  subscribeReach,
+} from "../src/lib/reach.ts"
+import { pluginRequest } from "../src/lib/plugin-request.ts"
+
+const host = { baseUrl: "https://bot.example:8642/v1", apiKey: "k" }
+const other = { baseUrl: "https://other.example:8642/v1", apiKey: "k" }
+
+test.beforeEach(() => forgetReach())
+
+test("the device's own network is decided before any host's answer", () => {
+  assert.equal(reachFrom(true, false), "online")
+  assert.equal(reachFrom(true, true), "host-offline")
+  assert.equal(reachFrom(false, false), "device-offline")
+  // A device that cannot reach anything says nothing about the host, so it never claims one is away.
+  assert.equal(reachFrom(false, true), "device-offline")
+})
+
+test("a read is asked only of a device with a network and a host that is not away", () => {
+  assert.equal(mayAsk("online"), true)
+  assert.equal(mayAsk("host-offline"), false)
+  assert.equal(mayAsk("device-offline"), false)
+})
+
+test("a host that stops answering is away, and its own address is what marks it", () => {
+  noteAway(host)
+  assert.equal(hostIsAway(host), true)
+  assert.equal(reachFor(host), "host-offline")
+  assert.ok(awaySince(host), "the moment it stopped answering is kept")
+  assert.equal(reachFor(other), "online", "and another host is not made away with it")
+
+  noteAnswer(host)
+  assert.equal(hostIsAway(host), false)
+  assert.equal(reachFor(host), "online")
+})
+
+test("the device going offline makes every host unreachable without marking any away", () => {
+  noteDevice(false)
+  assert.equal(deviceHasNoNetwork(), true)
+  assert.equal(reachFor(host), "device-offline")
+  assert.equal(hostIsAway(host), false, "the host was never asked")
+})
+
+test("coming back online fires the reconnect signal once, and only on the edge", () => {
+  let heard = 0
+  const stop = onReconnect(() => {
+    heard += 1
+  })
+  noteDevice(false)
+  assert.equal(heard, 0)
+  noteDevice(false)
+  assert.equal(heard, 0, "the device saying the same thing again is no signal")
+  noteDevice(true)
+  assert.equal(heard, 1)
+  noteDevice(true)
+  assert.equal(heard, 1)
+  noteDevice(false)
+  noteDevice(true)
+  assert.equal(heard, 2)
+  stop()
+  noteDevice(false)
+  noteDevice(true)
+  assert.equal(heard, 2, "a listener that stopped is not called")
+})
+
+test("coming back online forgets which hosts were away, so the reads are tried again", () => {
+  noteAway(host)
+  assert.equal(reachFor(host), "host-offline")
+  noteDevice(false)
+  noteDevice(true)
+  assert.equal(reachFor(host), "online")
+})
+
+test("every change to the reach is heard, and nothing else is", () => {
+  let heard = 0
+  const stop = subscribeReach(() => {
+    heard += 1
+  })
+  noteAway(host)
+  assert.equal(heard, 1)
+  noteAway(host)
+  assert.equal(heard, 1, "the same news twice is no change")
+  noteAnswer(host)
+  assert.equal(heard, 2)
+  noteAnswer(host)
+  assert.equal(heard, 2)
+  stop()
+  noteAway(host)
+  assert.equal(heard, 2)
+})
+
+test("a request with no network to send it is refused at once, with the reader's words", async () => {
+  noteDevice(false)
+  const started = Date.now()
+  const asked = pluginRequest(host, "/info")
+  await assert.rejects(asked, (error) => {
+    assert.ok(error instanceof NoNetwork)
+    assert.equal(error.message, "You’re offline.")
+    return true
+  })
+  assert.ok(Date.now() - started < 1000, "the read was not waited out")
+  assert.equal(hostIsAway(host), false, "and the host is not blamed for it")
+})

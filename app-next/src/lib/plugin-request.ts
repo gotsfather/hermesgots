@@ -1,10 +1,14 @@
 /**
  * The one request shape to a bot's plugin: plugin URL, Bearer key, optional JSON type and the read
  * timeout, watched by `ask`. Import-free but for pure siblings, so unit tests can load it directly.
+ *
+ * A device with no network is not asked to wait: the request is refused here at once, and the host
+ * is noted as away or back by what came of it (`reach.ts`, ADR 0291).
  */
 import { READ_TIMEOUT_MS } from "./freshness.ts"
 import { pluginRoot } from "./host-url.ts"
 import { ask } from "./net-watch.ts"
+import { NoNetwork, deviceHasNoNetwork, noteAnswer, noteAway } from "./reach.ts"
 
 export interface PluginHost {
   baseUrl: string
@@ -20,21 +24,32 @@ export interface PluginRequestOptions {
 }
 
 /** One request to a bot's plugin, returning the response whether it is ok or not. */
-export function pluginRequest(
+export async function pluginRequest(
   host: PluginHost,
   path: string,
   { body, type, method, signal, keepalive }: PluginRequestOptions = {},
 ): Promise<Response> {
-  return ask(`${pluginRoot(host.baseUrl)}${path}`, {
-    method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      ...(type ? { "Content-Type": type } : {}),
-    },
-    ...(body === undefined ? {} : { body }),
-    ...(keepalive ? { keepalive: true } : {}),
-    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
-  })
+  if (deviceHasNoNetwork()) throw new NoNetwork()
+  let response: Response
+  try {
+    response = await ask(`${pluginRoot(host.baseUrl)}${path}`, {
+      method: method ?? (body === undefined ? "GET" : "POST"),
+      headers: {
+        ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
+        ...(type ? { "Content-Type": type } : {}),
+      },
+      ...(body === undefined ? {} : { body }),
+      ...(keepalive ? { keepalive: true } : {}),
+      signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+    })
+  } catch (error) {
+    // Nothing answered — a timeout or a dropped connection — so the host is away rather than refused.
+    if (!(error instanceof DOMException && error.name === "AbortError")) noteAway(host)
+    throw error
+  }
+  // Anything at all came back, a refusal included: the host is there.
+  noteAnswer(host)
+  return response
 }
 
 export interface RefusalDetails {
