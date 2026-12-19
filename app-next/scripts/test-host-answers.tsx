@@ -8,10 +8,12 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import Dexie from "dexie"
 
+import { HostRefusal } from "@/lib/host-refusal"
 import { AWAY_HOLD_MS, awayHolds, awaySince, forgetReach, noteDevice, noteAway } from "@/lib/reach"
 
 const HOST = "https://bot.example:8642/v1"
 const OTHER = "https://other.example:8642/v1"
+const SIBLING_HOST = "https://shared.example:8642/v1"
 
 test.beforeEach(() => {
   forgetReach()
@@ -137,13 +139,15 @@ test("a read that never landed leaves the copy standing; a refusal is still a re
   assert.equal(away.kept, true)
   assert.deepEqual(away.value, { id: "m1", notes: "Kept" })
 
-  class Refused extends Error {
-    status = 404
+  class Refused extends HostRefusal {
+    constructor() {
+      super("The host has no such meeting.", 404)
+    }
   }
   await assert.rejects(
     () =>
       readAnswer(HOST, "meetings", "detail", async () => {
-        throw new Refused("The host has no such meeting.")
+        throw new Refused()
       }),
     /no such meeting/,
   )
@@ -228,6 +232,131 @@ test("a bot, a host and the device take their answers with them", async () => {
   assert.equal(await db.hostAnswers.count(), 0, "forgetting the device keeps nothing")
 })
 
+test("a bot's removal keeps the answers a sibling on the same host still reads", async () => {
+  const { db } = await opened()
+  const { keepAnswer, keptAnswer, forgetHeld } = await import("@/lib/host-answers")
+  await db.hostAnswers.clear()
+  forgetHeld()
+  await keepAnswer(SIBLING_HOST, "meetings", "list", { list: ["m1"] })
+
+  // Two bots on one host: removing one leaves the other still reading what that host answered.
+  const pair = (id: string) => ({
+    id,
+    name: id,
+    baseUrl: SIBLING_HOST,
+    apiKey: "k",
+    model: "hermes-agent",
+    botId: "bubble",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await db.profiles.bulkPut([pair("sib-a"), pair("sib-b")])
+  const { deleteProfile } = await import("@/lib/db")
+  await deleteProfile("sib-a")
+  assert.deepEqual(
+    (await keptAnswer(SIBLING_HOST, "meetings", "list"))?.value,
+    { list: ["m1"] },
+    "the answer goes with the bot that was removed, not with the host",
+  )
+
+  // The last bot on that host takes them with it.
+  await deleteProfile("sib-b")
+  assert.equal(
+    await keptAnswer(SIBLING_HOST, "meetings", "list"),
+    undefined,
+    "and the last bot takes them",
+  )
+})
+
+/** Counts the full-table passes a trim makes, which is the only sign a stale count leaves. */
+async function countingScans(
+  table: { orderBy: (index: string) => unknown },
+  run: () => Promise<void>,
+) {
+  const was = table.orderBy.bind(table)
+  let scans = 0
+  table.orderBy = (index: string) => {
+    scans += 1
+    return was(index)
+  }
+  try {
+    await run()
+  } finally {
+    table.orderBy = was
+  }
+  return scans
+}
+
+test("rows taken by anything else leave no count behind to scan for", async () => {
+  const { db } = await opened()
+  const { keepAnswer, forgetAnswer, forgetHeld } = await import("@/lib/host-answers")
+  await db.hostAnswers.clear()
+  forgetHeld()
+  // A table at its bound, so a count that is not corrected would ask the trim for a pass.
+  for (let n = 0; n < 300; n++) await keepAnswer(HOST, "gone", `item-${n}`, { n })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  const scans = await countingScans(db.hostAnswers as never, async () => {
+    // One row taken by a bot's removal, and one by a copy let go of: neither leaves a hook behind.
+    const { deleteProfile } = await import("@/lib/db")
+    await db.profiles.put({
+      id: "solo",
+      name: "Solo",
+      baseUrl: HOST,
+      apiKey: "k",
+      model: "hermes-agent",
+      botId: "bubble",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await deleteProfile("solo")
+    await forgetAnswer(HOST, "meetings", "never")
+    await keepAnswer(HOST, "gone", "after", { n: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(scans, 0, "a write after a removal measures nothing rather than scanning the table")
+})
+
+test("a forgotten device leaves no count behind either", async () => {
+  const { db } = await opened()
+  const { keepAnswer, forgetHeld } = await import("@/lib/host-answers")
+  await db.hostAnswers.clear()
+  forgetHeld()
+  for (let n = 0; n < 300; n++) await keepAnswer(HOST, "gone", `item-${n}`, { n })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  const scans = await countingScans(db.hostAnswers as never, async () => {
+    const { clearDeviceData } = await import("@/lib/db")
+    await clearDeviceData()
+    await keepAnswer(HOST, "gone", "after", { n: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(
+    scans,
+    0,
+    "clearing the device resets the count rather than leaving the next write to find it",
+  )
+  assert.equal(await db.hostAnswers.count(), 1)
+})
+
+test("an item that grew past what a copy may hold is not drawn from its smaller self", async () => {
+  const { readAnswer, forgetAnswer } = await import("@/lib/host-answers")
+  await forgetAnswer(HOST, "meetings", "grew")
+  await readAnswer(HOST, "meetings", "grew", async () => ({ id: "m1", status: "recording" }))
+
+  // The same item, now too big to keep: the copy is taken rather than left standing.
+  await readAnswer(HOST, "meetings", "grew", async () => ({
+    id: "m1",
+    transcript: "x".repeat(600 * 1024),
+  }))
+  noteDevice(false)
+  await assert.rejects(
+    () => readAnswer(HOST, "meetings", "grew", async () => ({ id: "m1" })),
+    /isn’t on your device/,
+    "the item is not on the device, rather than the copy from before it grew",
+  )
+})
+
 test("a host marked away is not asked again by the next screen that opens on it", async () => {
   const { readAnswer, forgetAnswer } = await import("@/lib/host-answers")
   await forgetAnswer(HOST, "routines", "list")
@@ -262,7 +391,12 @@ test("a host that answered nothing is not a copy a screen can draw", async () =>
   const { readAnswer, forgetAnswer } = await import("@/lib/host-answers")
   await forgetAnswer(HOST, "meetings", "empty")
   // A route that answers with nothing at all, as a `204`-shaped read does.
-  const answered = await readAnswer<string>(HOST, "meetings", "empty", async () => undefined as never)
+  const answered = await readAnswer<string>(
+    HOST,
+    "meetings",
+    "empty",
+    async () => undefined as never,
+  )
   assert.equal(answered.kept, false)
 
   noteDevice(false)

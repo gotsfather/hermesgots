@@ -10,6 +10,7 @@ import {
   renameHostProfile,
 } from "@/lib/hermes"
 import { hostOriginUrl, serverRoot } from "@/lib/host-url"
+import { deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { syncNow } from "@/lib/sync"
 
 /** How long a host gets to answer before its bot reads as offline. */
@@ -28,6 +29,10 @@ export function hostLabel(baseUrl: string) {
 /**
  * Whether each bot's host answers: undefined while it's being asked, then true or false. Each host
  * is asked once per list, through its first bot's address and key, however many profiles it has.
+ *
+ * A device with no network asks none of them and settles nothing: a host that was never asked is not
+ * a host that isn't answering, and a bot named offline for a plane's sake is a lie about its host. The
+ * probe is made again the moment the network is back.
  */
 export function useHostAnswers(bots: Profile[]) {
   const asks = new Map<string, HermesConfig>()
@@ -38,7 +43,10 @@ export function useHostAnswers(bots: Profile[]) {
   // The list's identity changes on every read; the hosts, addresses and keys are what is asked.
   const key = JSON.stringify([...asks])
   const [answers, setAnswers] = useState<{ key: string; byHost: Record<string, boolean> }>()
+  const [back, setBack] = useState(0)
+  useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
+    if (deviceHasNoNetwork()) return
     const controller = new AbortController()
     const settle = (host: string, ok: boolean) => {
       if (controller.signal.aborted) return
@@ -52,7 +60,7 @@ export function useHostAnswers(bots: Profile[]) {
       )
     }
     return () => controller.abort()
-  }, [key])
+  }, [key, back])
   // Answers from an earlier list are dropped, so a bot never shows its old host's answer.
   const byHost = answers?.key === key ? answers.byHost : NO_HOSTS
   return useMemo(

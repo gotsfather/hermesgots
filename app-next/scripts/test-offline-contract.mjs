@@ -11,23 +11,32 @@ import path from "node:path"
 import test from "node:test"
 
 import { MERMAID } from "../src/lib/mermaid-chunks.ts"
-import {
-  OFFLINE_CONTRACT,
-  contractOf,
-  keepsACopy,
-  needsTheNetwork,
-} from "../src/lib/offline-contract.ts"
+import { OFFLINE_CONTRACT } from "../src/lib/offline-contract.ts"
 
 const root = path.join(import.meta.dirname, "..")
 const read = (file) => readFileSync(path.join(root, file), "utf8")
 
-/** Every file under `src` that asks a host: one that goes through the plugin's calls, and one that
- *  asks a Hermes route of its own through the seam in `net-watch.ts`. A local function that happens
- *  to be called `ask` is no host read, so the import is what counts, never the word. */
-const HOST_CALL = /\b(?:pluginCall|pluginFetch|pluginBlob|pluginUpload|pluginRequest)\s*[<(]/
+/** Every file under `src` that asks a host: one that goes through the plugin's calls or the one host
+ *  request (`plugin-request.ts`), one that asks a Hermes route of its own through the seam in
+ *  `net-watch.ts`, and one that reaches for `fetch` itself — which is how a read escaped every
+ *  screen's offline behaviour before. A local function that happens to be called `ask` is no host
+ *  read, so the import is what counts, never the word. */
+const HOST_CALL =
+  /\b(?:pluginCall|pluginFetch|pluginBlob|pluginUpload|pluginRequest|hostRequest)\s*[<(]/
 const ASKS_SEAM = /\bask\b[^}]*\}\s*from\s*"[^"]*net-watch(?:\.ts)?"/
+const FETCHES = /(^|[^.\w])fetch\s*\(/
 /** The seam itself, which defines the call rather than making one. */
 const THE_SEAM = "src/lib/net-watch.ts"
+/** Files whose `fetch` is not a bot's host being asked: the site's own functions, the app's own
+ *  origin, a picture's signed address, a host's address being tried before it is linked. */
+const NOT_A_HOST_READ = new Set([
+  "src/lib/account.ts",
+  "src/lib/legacy-netlify.ts",
+  "src/lib/media-cache.ts",
+  "src/lib/model-catalog.ts",
+  "src/lib/share.ts",
+  "src/screens/host-detail-place.tsx",
+])
 
 function sources(dir) {
   const found = []
@@ -41,11 +50,11 @@ function sources(dir) {
 
 const asksAHost = (file) => {
   const text = read(file)
-  return HOST_CALL.test(text) || ASKS_SEAM.test(text)
+  return HOST_CALL.test(text) || ASKS_SEAM.test(text) || FETCHES.test(text)
 }
 
 const hostReads = sources("src")
-  .filter((file) => file !== THE_SEAM && asksAHost(file))
+  .filter((file) => file !== THE_SEAM && !NOT_A_HOST_READ.has(file) && asksAHost(file))
   .sort()
 
 /** The places the shell draws, off the union `components/places.ts` declares. */
@@ -94,10 +103,8 @@ test("no row names something the app does not have", () => {
   const drawn = new Set(places())
   for (const row of OFFLINE_CONTRACT) {
     if (row.kind === "place") assert.ok(drawn.has(row.item), `${row.item} is not a place`)
-    if (row.kind === "host-read") {
+    if (row.kind === "host-read")
       assert.ok(hostReads.includes(row.item), `${row.item} asks no host`)
-      assert.equal(contractOf(row.item), row.contract)
-    }
     assert.ok(row.note.trim().length > 20, `${row.item} carries no note`)
   }
 })
@@ -113,13 +120,4 @@ test("each row is on the page beside it, with the contract it holds", () => {
   }
   const listed = page.match(/^\| `[^`]+` \| (?:cached|local|online-only) \|/gm) ?? []
   assert.equal(listed.length, OFFLINE_CONTRACT.length, "the page lists no row of its own")
-})
-
-test("the contract's own readers agree about what each word means", () => {
-  assert.equal(contractOf("meetings"), "cached")
-  assert.equal(keepsACopy("meetings"), true)
-  assert.equal(needsTheNetwork("meetings"), false)
-  assert.equal(needsTheNetwork(MERMAID), true)
-  assert.equal(keepsACopy(MERMAID), false)
-  assert.equal(contractOf("nowhere"), undefined)
 })

@@ -50,6 +50,8 @@ import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
+import { onReconnect } from "@/lib/reach"
+import { useOnline } from "@/lib/use-reach"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
 import {
@@ -865,6 +867,11 @@ function useRoutines(
   const mine = held?.key === key ? held : undefined
   const running = (mine?.routines ?? []).some((r) => r.state === "running")
   const fast = hurried || running
+  // A device with no network polls nothing: the read it makes as it opens is answered from the copy,
+  // and the next one is worth making only when the network is back.
+  const online = useOnline()
+  const [back, setBack] = useState(0)
+  useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
     if (!host || !onScreen) return
     let gone = false
@@ -893,14 +900,14 @@ function useRoutines(
           }
         })
       }
-      if (!gone) timer = window.setTimeout(() => void read(), fast ? BUSY_MS : ROUTINES_MS)
+      if (!gone && online) timer = window.setTimeout(() => void read(), fast ? BUSY_MS : ROUTINES_MS)
     }
     void read()
     return () => {
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, key, owner, onScreen, withRuns, fast, round])
+  }, [host, key, owner, onScreen, withRuns, fast, round, online, back])
   return {
     routines: mine?.routines,
     runs: mine?.runs ?? NO_RUNS,

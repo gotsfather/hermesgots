@@ -332,6 +332,18 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The rows keep on the device with the chat they belong to, so a visited chat opens without its host (step 6).",
   },
   {
+    item: "src/chat-next/attach.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A file a message is sent with goes up to the host before the turn starts, so a send with an attachment has nothing to keep and no host to save it on.",
+  },
+  {
+    item: "src/lib/hermes.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Whether a host answers, and linking or renaming a profile on it: a question about the host itself, asked while linking, and nothing a device can answer for it.",
+  },
+  {
     item: "src/lib/thread-lines.ts",
     kind: "host-read",
     contract: "cached",
@@ -364,13 +376,3 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The canvas Tailwind compiler, about 320 kB, moves into the precache so a visited canvas is styled offline even if it never compiled before (ADR 0293, step 7).",
   },
 ]
-
-/** The contract one item is held to, or undefined for an item with no row. */
-export const contractOf = (item: string) =>
-  OFFLINE_CONTRACT.find((row) => row.item === item)?.contract
-
-/** Whether a screen or a read opens from a copy the device keeps. */
-export const keepsACopy = (item: string) => contractOf(item) === "cached"
-
-/** Whether an item may not be asked for at all while the device has no network. */
-export const needsTheNetwork = (item: string) => contractOf(item) === "online-only"

@@ -12,8 +12,8 @@ import type { ToolRow } from "@/components/code-data"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
 import { serverRoot } from "@/lib/host-url"
-import { ask } from "@/lib/net-watch"
 import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { hostRequest } from "@/lib/plugin-request"
 import {
   routineOf,
   routinesOf,
@@ -47,7 +47,9 @@ async function server(
   url: string,
   { method, body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ) {
-  const response = await ask(url, {
+  // Through the one host request, so a device with no network is refused before anything is sent and
+  // this host is marked away or back by what came of it (`reach.ts`, ADR 0291).
+  const response = await hostRequest(host, url, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
@@ -71,20 +73,21 @@ async function server(
   return response.json().catch(() => ({})) as Promise<unknown>
 }
 
-/** The host's jobs as it sent them, paused ones too: what Threads and Routines both read. */
+/** The host's jobs as it sent them, paused ones too: what Threads and Routines both read, and what a
+ *  routine's own page draws. Kept on the device like every other host read. */
 export async function readJobs(host: HostConnection, signal?: AbortSignal): Promise<unknown[]> {
-  const body = (await server(host, jobs(host, "?include_disabled=true"), { signal })) as {
-    jobs?: unknown
-  } | null
-  return Array.isArray(body?.jobs) ? body.jobs : []
+  const { value } = await readAnswer(host.baseUrl, "routines", "jobs", async () => {
+    const body = (await server(host, jobs(host, "?include_disabled=true"), { signal })) as {
+      jobs?: unknown
+    } | null
+    return Array.isArray(body?.jobs) ? body.jobs : []
+  })
+  return value
 }
 
 /** Every routine on the bot, paused ones too. */
 export async function listRoutines(host: HostConnection, signal?: AbortSignal) {
-  const { value } = await readAnswer(host.baseUrl, "routines", "list", async () =>
-    routinesOf({ jobs: await readJobs(host, signal) }),
-  )
-  return value
+  return routinesOf({ jobs: await readJobs(host, signal) })
 }
 
 /** Each routine's last runs, oldest first. */

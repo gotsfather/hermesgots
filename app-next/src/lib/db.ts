@@ -314,22 +314,12 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
  * Moves a bot row to a different id, carrying what this device holds for it. Discovery uses it when
  * an older collision left a named profile sitting on the default profile's root id.
  */
-export async function rekeyProfile(
-  from: string,
-  to: string,
-  baseUrl?: string,
-): Promise<boolean> {
+export async function rekeyProfile(from: string, to: string, baseUrl?: string): Promise<boolean> {
   if (from === to) return false
   let moved = false
   await db.transaction(
     "rw",
-    [
-      db.profiles,
-      db.conversations,
-      db.tombstones,
-      db.meetingRecordings,
-      db.missionShares,
-    ],
+    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.missionShares],
     async () => {
       const row = await db.profiles.get(from)
       if (!row) return
@@ -364,6 +354,18 @@ export async function rekeyProfile(
   return moved
 }
 
+/** Heard once this device's own rows are gone, for what a module keeps beside them in memory: Dexie
+ *  clears a table without firing a row's deleting hook, so a count or a map built from it is told. */
+const cleared = new Set<() => void>()
+
+/** Registers a listener for this device being forgotten. */
+export function onDeviceCleared(listener: () => void) {
+  cleared.add(listener)
+  return () => {
+    cleared.delete(listener)
+  }
+}
+
 /**
  * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
  * to every device; one that came from sync (`remote`) needs none.
@@ -389,11 +391,17 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       )
       // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
       await db.missionShares.where("profileId").equals(id).delete()
-      // What its host answered is this bot's alone, so it goes with the bot: a host still linked
-      // through another bot reads its answers again.
+      // What its host answered, and the pictures it painted, are keyed by the host's address rather
+      // than by the bot: another bot on the same host still reads them, so they go with the last bot
+      // that host has.
       if (profile) {
-        await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
-        await db.hostAnswers.where("host").equals(profile.baseUrl).delete()
+        const shared = await db.profiles
+          .filter((one) => one.id !== id && one.baseUrl === profile.baseUrl)
+          .count()
+        if (!shared) {
+          await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
+          await db.hostAnswers.where("host").equals(profile.baseUrl).delete()
+        }
       }
       await db.profiles.delete(id)
       if (!remote)
@@ -441,6 +449,8 @@ export async function clearDeviceData() {
       ])
     },
   )
+  // What a module counted from those rows is no longer true.
+  for (const listener of [...cleared]) listener()
 }
 
 export type * from "./chat-records.ts"

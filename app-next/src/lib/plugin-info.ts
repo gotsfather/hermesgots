@@ -6,12 +6,11 @@
 import { useEffect, useState } from "react"
 
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { HostRefusal } from "@/lib/host-refusal"
 import { readAnswer } from "@/lib/host-answers"
 import { pluginRoot } from "@/lib/host-url"
-import { ask } from "@/lib/net-watch"
-import { pluginRequest, readRefusal } from "@/lib/plugin-request"
+import { hostRequest, pluginRequest, readRefusal } from "@/lib/plugin-request"
 import { onReconnect } from "@/lib/reach"
-import { useReach } from "@/lib/use-reach"
 
 export interface HostConnection {
   baseUrl: string
@@ -34,17 +33,21 @@ export interface PluginInfo {
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
 
 /**
- * What the host says it can do, as it says it. Its own failure is this read's: a host that doesn't
- * answer at all is no features, and the copy this device kept stands in for that answer.
+ * What the host says it can do, as it says it. A host that doesn't answer at all is no features, and
+ * the copy this device kept stands in for that answer; a host that refused says so, in the plugin's
+ * own words, and a copy is never drawn over a refusal.
  */
 async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
-  const response = await ask(`${pluginRoot(host.baseUrl)}/info`, {
+  const response = await hostRequest(host, `${pluginRoot(host.baseUrl)}/info`, {
     headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   // A host without `/info` (a 404) is an older plugin and has no features.
   if (response.status === 404) return { features: [] }
-  if (!response.ok) throw new Error(`The host answered ${response.status}.`)
+  if (!response.ok) {
+    const { message } = await readRefusal(response)
+    throw new PluginRefused(message ?? `The host answered ${response.status}.`, response.status)
+  }
   const body = (await response.json()) as {
     features?: unknown
     browser_reason?: unknown
@@ -87,7 +90,7 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
     .then((answer) => {
       // A copy that stood in is not kept for the memo's window: the host is asked again as soon as
       // the hold on it is up, rather than answering stale capabilities for another five minutes.
-      if (answer.kept) answers.delete(key)
+      if (answer.kept && answers.get(key)?.info === info) answers.delete(key)
       return answer.value
     })
     .catch(() => {
@@ -114,8 +117,10 @@ export function usePluginInfo(host: HostConnection | undefined): PluginInfo | nu
   const [answer, setAnswer] = useState<{ key: string; info: PluginInfo | null }>()
   const key = `${baseUrl}\n${apiKey}`
   // This device's network coming back is what makes the capabilities worth asking again: the page
-  // drew them from a copy while it was gone.
-  const reach = useReach(host)
+  // drew them from a copy while it was gone. Nothing else re-asks, since a page that is online has
+  // no reason to.
+  const [back, setBack] = useState(0)
+  useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
     if (baseUrl === undefined || apiKey === undefined) return
     let gone = false
@@ -125,7 +130,9 @@ export function usePluginInfo(host: HostConnection | undefined): PluginInfo | nu
     return () => {
       gone = true
     }
-  }, [baseUrl, apiKey, reach])
+    // `back` is the reconnect: the read is the same one, made again because the reason it could not
+    // be made is gone.
+  }, [baseUrl, apiKey, back])
   return answer?.key === key ? answer.info : undefined
 }
 
@@ -208,16 +215,14 @@ export async function pluginUpload<T = unknown>(
   return (await response.json().catch(() => ({}))) as T
 }
 
-export class PluginRefused extends Error {
-  readonly status: number
+export class PluginRefused extends HostRefusal {
   /** The host's own name for the refusal, where it gives one: a canvas's consent hold is one. */
   readonly code?: string
   /** The sync server a `another_group` refusal names, where the host gives one. */
   readonly syncServer?: string
   constructor(message: string, status: number, code?: string, syncServer?: string) {
-    super(message)
+    super(message, status)
     this.name = "PluginRefused"
-    this.status = status
     if (code) this.code = code
     if (syncServer) this.syncServer = syncServer
   }

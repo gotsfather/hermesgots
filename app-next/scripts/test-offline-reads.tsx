@@ -16,12 +16,11 @@ import { forgetReach, noteDevice } from "@/lib/reach"
 
 const BASE = "https://offline.example:8642/v1"
 
-const answering = (features: string[]) =>
-  async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.endsWith("/info")) return new Response(JSON.stringify({ features }))
-    throw new TypeError("Failed to fetch")
-  }
+const answering = (features: string[]) => async (input: RequestInfo | URL) => {
+  const url = String(input)
+  if (url.endsWith("/info")) return new Response(JSON.stringify({ features }))
+  throw new TypeError("Failed to fetch")
+}
 
 test.beforeEach(async () => {
   forgetReach()
@@ -47,6 +46,63 @@ test("what a bot can do is known on a cold boot with no network", async () => {
       ["meetings", "shelf", "canvas"],
       "the kept answer stood in, so no control it gates collapses to hidden",
     )
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test("a host that refuses says no rather than being answered from a copy", async () => {
+  const { pluginInfo } = await import("@/lib/plugin-info")
+  const { forgetReach, reachFor } = await import("@/lib/reach")
+  const real = globalThis.fetch
+  try {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/info")) return new Response(JSON.stringify({ features: ["shelf"] }))
+      throw new TypeError("Failed to fetch")
+    }
+    assert.deepEqual((await pluginInfo({ baseUrl: BASE, apiKey: "r1" }))?.features, ["shelf"])
+
+    // The key is refused (401): the host answered, so its word stands and no kept copy is drawn over
+    // it, and a host that answered is not a host that is away. Another connection to the same host is
+    // what a fresh page is — the memo is per key, the copy is per host.
+    forgetReach()
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: "Hermes rejected the API key." }), { status: 401 })
+    const refused = await pluginInfo({ baseUrl: BASE, apiKey: "r2" })
+    assert.equal(refused, undefined, "a refusal is no features, not the features from before it")
+    assert.equal(reachFor({ baseUrl: BASE }), "online", "and the host is there rather than away")
+
+    // And it is asked again rather than kept for the memo's five minutes.
+    globalThis.fetch = async () => new Response(JSON.stringify({ features: ["shelf", "canvas"] }))
+    assert.deepEqual((await pluginInfo({ baseUrl: BASE, apiKey: "r3" }))?.features, [
+      "shelf",
+      "canvas",
+    ])
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test("a routine's jobs are refused at once with no network, and its changes never sent", async () => {
+  const { readJobs, controlRoutine } = await import("@/lib/routines-host")
+  const { NoNetwork } = await import("@/lib/reach")
+  const real = globalThis.fetch
+  let fetched = 0
+  try {
+    globalThis.fetch = (async () => {
+      fetched += 1
+      return new Response(JSON.stringify({ jobs: [], job: { id: "j1", name: "j1" } }))
+    }) as unknown as typeof fetch
+    noteDevice(false)
+    // A read of nothing this device holds says so in the app's words.
+    await assert.rejects(() => readJobs({ baseUrl: BASE, apiKey: "k1" }), /isn’t on your device/)
+    // A change is a request, and with no network there is none to send.
+    await assert.rejects(
+      () => controlRoutine({ baseUrl: BASE, apiKey: "k1" }, "j1", "pause"),
+      (error) => error instanceof NoNetwork && /offline/.test(error.message),
+    )
+    assert.equal(fetched, 0, "nothing was sent with no network to send it on")
   } finally {
     globalThis.fetch = real
   }
@@ -108,7 +164,10 @@ test("the places read what the device kept when nothing can be asked at all", as
     assert.equal(asked.length, count, "and nothing was asked")
     // A detail the host refused was never kept, so offline it says so rather than drawing nothing.
     const { Uncached } = await import("@/lib/host-answers")
-    await assert.rejects(() => readMeeting(host, "m1"), (error) => error instanceof Uncached)
+    await assert.rejects(
+      () => readMeeting(host, "m1"),
+      (error) => error instanceof Uncached,
+    )
   } finally {
     globalThis.fetch = real
   }

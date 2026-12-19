@@ -1,6 +1,11 @@
 /**
  * The host reads the Projects and Code places share: the clock their days are told by, the server's
  * projects, the sessions' pull requests and a read asked once per key while its feature is offered.
+ *
+ * Every one of them is asked through `host-answers.ts`, so what a host answered is what the screen
+ * opens on. What the network being gone gates is the *polling*, never the read: a read answered from
+ * the device's own copy is what a screen offline is for, and a hook that skipped it would draw nothing
+ * on the one screen the copy exists for (`host-reads.ts`, ADR 0291).
  */
 import { useEffect, useEffectEvent, useState } from "react"
 
@@ -10,32 +15,40 @@ import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
 import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/project-board"
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
-import { mayAsk } from "@/lib/reach"
-import { useReach } from "@/lib/use-reach"
+import { onReconnect } from "@/lib/reach"
+import { useOnline } from "@/lib/use-reach"
 
 /** How often the list is read again: soon while a project clones, now and then otherwise. */
 const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
 
-/** The server's projects, read again soon while one clones and now and then otherwise — and not at
- *  all while this device has no network, which is what opening the app on a plane looks like. */
+/**
+ * A count of this device's network coming back, for a read that should be made again when it does.
+ * The read itself is not gated on the network: a copy answers it either way.
+ */
+function useReconnects() {
+  const [back, setBack] = useState(0)
+  useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
+  return back
+}
+
+/** The server's projects, read again soon while one clones and now and then otherwise — and not
+ *  polled at all while this device has no network, which is what opening the app on a plane is. */
 export function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
   const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()
   const [round, setRound] = useState(0)
   const mine = held?.key === key ? held : undefined
   const cloning = Boolean(mine?.projects?.some((p) => p.status === "cloning"))
-  // A device with no network asks nothing, and the answer coming back asks at once.
-  const reach = useReach(host)
-  const asking = host ? mayAsk(reach) : false
+  // Only the timer is gated: the read runs online or from the copy, and again on reconnect.
+  const online = useOnline()
+  const back = useReconnects()
   useEffect(() => {
-    if (!host || !offered || !asking) return
+    if (!host || !offered) return
     const controller = new AbortController()
-    listProjects(
-      host,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
-    ).then(
-      (projects) => !controller.signal.aborted && setHeld({ key, projects }),
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
+    readAnswer(host.baseUrl, "projects", "list", () => listProjects(host, signal)).then(
+      ({ value: projects }) => !controller.signal.aborted && setHeld({ key, projects }),
       // A failed read keeps what the screen already shows.
       () =>
         !controller.signal.aborted &&
@@ -46,12 +59,12 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
         })),
     )
     return () => controller.abort()
-  }, [host, offered, key, round, asking])
+  }, [host, offered, key, round, back])
   useEffect(() => {
-    if (!host || !offered || !asking) return
+    if (!host || !offered || !online) return
     const timer = setTimeout(() => setRound((n) => n + 1), cloning ? CLONING_MS : LIST_MS)
     return () => clearTimeout(timer)
-  }, [host, offered, cloning, round, asking])
+  }, [host, offered, cloning, round, online])
   return {
     projects: mine?.projects,
     failed: Boolean(mine?.failed),
@@ -76,33 +89,34 @@ export function useSessionPrs(
   const asked = ids.join("\n")
   const [held, setHeld] = useState<Record<string, PullRequest[]>>({})
   const [round, setRound] = useState(0)
-  // As the project list: no poll while this device has no network, and one as soon as it has.
-  const asking = mayAsk(useReach(host))
+  // As the project list: the read is answered either way, and only the poll waits for a network.
+  const online = useOnline()
+  const back = useReconnects()
   useEffect(() => {
-    if (!host || !offered || !asked || !asking) return
+    if (!host || !offered || !asked) return
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
     const read = () =>
-      readSessionPrs(
-        host,
-        asked.split("\n"),
-        AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+      readAnswer(host.baseUrl, "session-prs", asked, () =>
+        readSessionPrs(host, asked.split("\n"), signal),
       ).then(
-        (prs) => !controller.signal.aborted && setHeld((was) => ({ ...was, ...prs })),
+        ({ value: prs }) => !controller.signal.aborted && setHeld((was) => ({ ...was, ...prs })),
         () => {},
       )
     void read()
-    const timer = setInterval(() => void read(), PRS_MS)
+    const timer = online ? setInterval(() => void read(), PRS_MS) : undefined
     return () => {
       controller.abort()
-      clearInterval(timer)
+      if (timer !== undefined) clearInterval(timer)
     }
-  }, [host, offered, asked, round, asking])
+  }, [host, offered, asked, round, online, back])
   return { held, reread: () => setRound((n) => n + 1) }
 }
 
 /**
  * A read of the host's, asked once per key while its feature is offered, and answered from the copy
- * this device keeps when the host cannot be asked (ADR 0292).
+ * this device keeps when the host cannot be asked (ADR 0292). It is made again when this device's
+ * network comes back, since the reason it could not reach the host is gone.
  */
 export function useHostRead<T>(
   host: HostConnection | undefined,
@@ -114,6 +128,7 @@ export function useHostRead<T>(
   const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
   const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
   const { kind, item } = cache
+  const back = useReconnects()
   useEffect(() => {
     if (!host || !offered) return
     const controller = new AbortController()
@@ -123,7 +138,7 @@ export function useHostRead<T>(
       () => !controller.signal.aborted && setHeld({ key, failed: true }),
     )
     return () => controller.abort()
-  }, [host, offered, key, kind, item])
+  }, [host, offered, key, kind, item, back])
   const mine = held?.key === key ? held : undefined
   return { value: mine?.value, failed: Boolean(mine?.failed) }
 }
