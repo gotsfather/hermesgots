@@ -1271,18 +1271,18 @@
   }
   to {
     background-position: 100% 100%;
-    opacity: 0.7;
+    opacity: 0.95;
   }
 }
 .m-skeleton-block {
   background: linear-gradient(
-    135deg,
-    var(--muted) 20%,
-    color-mix(in oklch, var(--muted) 85%, var(--background)) 50%,
-    var(--muted) 80%
+    100deg,
+    color-mix(in oklch, var(--muted) 86%, var(--foreground)) 35%,
+    color-mix(in oklch, var(--muted) 55%, var(--background)) 50%,
+    color-mix(in oklch, var(--muted) 86%, var(--foreground)) 65%
   );
-  background-size: 200% 200%;
-  animation: m-skeleton-pulse 2400ms var(--ease-standard) infinite alternate;
+  background-size: 250% 100%;
+  animation: m-skeleton-pulse 1200ms var(--ease-standard) infinite alternate;
 }
 .m-loaded {
   animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
