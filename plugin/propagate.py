@@ -1,0 +1,147 @@
+"""Gots propagates itself into every profile the host serves.
+
+Hermes discovers and loads plugins per profile: it reads ``<profile_home>/plugins/<name>`` and gates
+it on that profile's own ``plugins.enabled``. So a multiplexed host that installs Gots on ``default``
+serves its routes for every ``/p/<profile>`` bot while routine delivery, the hooks, the tools and the
+prompt sections only run where that profile itself loaded it (ADR 0289).
+
+This module is what closes that gap, from ``default`` outwards: link the profile's plugin directory
+to ``default``'s (one version on the host, updated everywhere at once), add the name to its allow-list,
+turn its delivery platform on and give it the home channel a bare ``deliver: gots`` resolves to. A host
+that refuses symlinks gets an atomic copy instead, re-copied when ``default``'s manifest moves.
+
+Nothing here writes a profile that lists Gots in ``plugins.disabled``: that is an operator's opt-out,
+and it outranks every entry point below.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import shutil
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+from . import host_env, platform_gots
+
+logger = logging.getLogger(__name__)
+
+MANIFEST = "plugin.yaml"
+# What a copy never carries: bytecode this interpreter made, and the clone's own history.
+SKIP = ("__pycache__", ".git")
+
+# What a propagation did to one profile's copy of the plugin.
+LINKED = "linked"          # a symlink to `default` was made
+COPIED = "copied"          # the OS refused a symlink, so the tree was copied
+REPLACED = "replaced"      # an older copy was swapped for a symlink
+UNCHANGED = "unchanged"    # already as it should be
+
+
+def manifest_version(plugin_dir: Path) -> Optional[str]:
+    """The ``version:`` a plugin directory's manifest carries, or None where it has no manifest.
+
+    Read with the pattern ``plugin._version`` reads this plugin's own manifest with: the file is ours
+    and flat, so a YAML parser is not owed for one key.
+    """
+    try:
+        text = (plugin_dir / MANIFEST).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"^version:\s*[\"']?([^\"'\s]+)", text, re.M)
+    return match.group(1) if match else ""
+
+
+def plugin_dir(home: Path) -> Path:
+    """Where a profile's copy of Gots lives — the directory Hermes reads a plugin from."""
+    return home / "plugins" / host_env.PLUGIN_NAME
+
+
+def _same(left: Path, right: Path) -> bool:
+    try:
+        return left.resolve() == right.resolve()
+    except OSError:
+        return False
+
+
+def _remove(path: Path) -> None:
+    """Takes away a directory, a symlink or a file, whichever stands there."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _swap(staged: Path, target: Path) -> None:
+    """Puts ``staged`` where ``target`` stands: one rename once the old copy is out of the way."""
+    if target.exists() or target.is_symlink():
+        _remove(target)
+    staged.rename(target)
+
+
+def point_at(source_dir: Path, target_dir: Path) -> str:
+    """Makes ``target_dir`` this profile's copy of Gots, from ``source_dir``; answers what it did.
+
+    A symlink is the shape that keeps one source of truth: an update on ``default`` reaches every
+    profile at once. A host that refuses to make one (a filesystem without symlinks, a permission)
+    gets a copy instead, staged beside the profile's directory and renamed into place so an
+    interrupted copy is no copy at all. That copy is re-made only when ``default``'s manifest has
+    moved on, since an equal copy there is already the version the host runs.
+    """
+    if _same(target_dir, source_dir):
+        # A symlink this module made, or a bind mount of the same tree: either way it is already
+        # `default`'s plugin, and removing it would take `default`'s copy away with it.
+        return UNCHANGED
+    existing_copy = target_dir.is_dir() and not target_dir.is_symlink()
+    same_version = existing_copy and manifest_version(target_dir) == manifest_version(source_dir)
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    staged = target_dir.parent / f".{target_dir.name}.new"
+    if staged.is_symlink() or staged.exists():
+        _remove(staged)
+    try:
+        staged.symlink_to(source_dir, target_is_directory=True)
+    except OSError:
+        logger.info(
+            "gots: this host refuses a symlink at %s, so the plugin is copied there instead",
+            target_dir,
+        )
+        if same_version:
+            return UNCHANGED
+        if staged.is_symlink() or staged.exists():
+            _remove(staged)
+        shutil.copytree(source_dir, staged, ignore=shutil.ignore_patterns(*SKIP), symlinks=True)
+        _swap(staged, target_dir)
+        return COPIED
+    _swap(staged, target_dir)
+    return REPLACED if existing_copy else LINKED
+
+
+def converge(target: Path, source: Path) -> Dict[str, Any]:
+    """Arms one profile with Gots from the ``default`` home ``source``; answers what it took.
+
+    Every check that can stop the work runs before the first write: a source with no manifest, the
+    same directory twice, and a profile that lists Gots in ``plugins.disabled``. What remains is the
+    link, the allow-list, the delivery platform and the home channel — each reported in ``took``, so a
+    caller can tell a profile it armed from one that was already armed.
+    """
+    name = host_env.profile_name(target)
+    source_dir = plugin_dir(source)
+    target_dir = plugin_dir(target)
+    if manifest_version(source_dir) is None:
+        return {"name": name, "outcome": "refused", "reason": f"{source_dir} holds no {MANIFEST}"}
+    if target.resolve() == source.resolve():
+        return {"name": name, "outcome": "skipped", "reason": "same directory"}
+    if host_env.plugin_disabled(target):
+        return {"name": name, "outcome": "skipped", "reason": "disabled"}
+    took: List[str] = []
+    shape = point_at(source_dir, target_dir)
+    if shape != UNCHANGED:
+        took.append(shape)
+    if host_env.enable_plugin(target):
+        took.append(host_env.PLUGIN_ENABLED_KEY)
+    if host_env.enable_platform(target):
+        took.append(host_env.PLATFORM_KEY)
+    if host_env.read_env(target).get(platform_gots.HOME_ENV_VAR) != platform_gots.HOME_CHANNEL:
+        if target not in platform_gots.name_channel([target]):
+            took.append(platform_gots.HOME_ENV_VAR)
+    return {"name": name, "outcome": "changed" if took else UNCHANGED, "took": took, "plugin": shape}
+
