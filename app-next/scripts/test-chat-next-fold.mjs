@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { foldTurns } from "../src/chat-next/fold.ts"
+import { drawnWordsOf, foldTurns } from "../src/chat-next/fold.ts"
 import { messagesOf } from "../src/chat-next/messages.ts"
 import { attachmentsText, marker } from "../src/lib/attachment-text.ts"
 import { mentionText } from "../src/lib/mention-marker.ts"
@@ -109,6 +109,53 @@ test("each user row starts the next turn", () => {
       ["two", "second"],
     ],
   )
+})
+
+test("every notice Hermes writes in the user's place is a wake turn, not their message", () => {
+  // Each row below is the host's own input, named by what wrote it: one process's completion (the
+  // reported one), a process killed at `(exit code -15, SIGTERM)`, the two batch headers the gateway
+  // writes, a fan-out of subagent delegations, a watch hit, and the watch machinery's note. A batch
+  // header and a subagent's delivery folded this way already; none of the others may draw as a
+  // bubble of the user's, which is what a lone completion did before this case existed.
+  const notices = {
+    "one completion":
+      "[IMPORTANT: Background process proc_1b09e4cc2f43 completed normally (exit code 0).\n" +
+      "Command: cd ~/apps/penpot && docker compose pull\n" +
+      "Output:\na4b15ce15012 Pull complete\n" +
+      "]",
+    "a killed process":
+      "[IMPORTANT: Background process proc_4a73fc955a completed (exit code -15, SIGTERM).\n" +
+      "Command: pnpm dev\nOutput:\n]",
+    "the gateway's coalesced batch":
+      "[IMPORTANT: 2 background processes completed for this session.\n" +
+      "Treat these results as one completion batch and send at most one consolidated user-facing response.]",
+    "the busy session's fold":
+      "[IMPORTANT: 2 background process results arrived while this session was busy. Treat them as one " +
+      "batch and give one consolidated response; preserve failures and actionable results.]",
+    "a subagent fan-out":
+      "[IMPORTANT: 2 background subagent delegations completed for this session. Treat these results as " +
+      "one completion batch and send at most one consolidated user-facing response.]",
+    "a watched process":
+      '[IMPORTANT: Background process proc_9c1 matched watch pattern "ERROR".\nMatched output:\nboom]',
+    "the watch machinery":
+      "[IMPORTANT: Watch-pattern overflow: >200 matches in a minute for proc_9c1]",
+  }
+  for (const [what, notice] of Object.entries(notices)) {
+    const turns = foldTurns([
+      row(1, "user", "pull the images in the background"),
+      row(2, "assistant", "Pulling — I'll say when it's done.", { finish_reason: "stop" }),
+      row(3, "user", notice, { display_kind: "internal_notification" }),
+      row(4, "assistant", "Done; the exporter image is up to date.", { finish_reason: "stop" }),
+    ])
+    assert.equal(turns.length, 2, `${what}: the request's turn and the wake turn`)
+    assert.equal(turns[1].wake, true, `${what}: the notice starts the wake turn`)
+    assert.equal(turns[1].user, "", `${what}: and carries no request of the user's`)
+    assert.equal(said(turns[1]), "Done; the exporter image is up to date.", `${what}: only the reply draws`)
+    assert.equal(drawnWordsOf(row(3, "user", notice)), "", `${what}: nor does the thread list draw it`)
+  }
+  // A message of the user's that merely opens on the same words is still theirs.
+  const mine = row(5, "user", "[IMPORTANT: my pull keeps dying — read the log before you answer.]")
+  assert.equal(foldTurns([mine])[0].user, mine.content)
 })
 
 // The states recorded from a real host while a run was going (session gots-fixture-events-2).

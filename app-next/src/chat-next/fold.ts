@@ -1,6 +1,7 @@
 import { steerWords } from "../lib/attachment-text.ts"
 import {
   boundaryOf,
+  isBackgroundNotice,
   isSeamScaffolding,
   seamDrawnContent,
   type SummaryRows,
@@ -255,7 +256,7 @@ const isScaffold = (row: ReadRow) =>
 
 const isRequest = (row: ReadRow) =>
   row.role === "user" &&
-  !DELIVERY.test(row.content) &&
+  !isDelivery(row.content) &&
   !routineNoteOf(row.content) &&
   !isScaffold(row)
 
@@ -293,7 +294,12 @@ const RESTATED = /^\[STILL IN PROGRESS — [^\]]*\]/
 export const PRUNED = /^\[(Old tool output cleared|Duplicate tool output|[a-z_]+\] )/
 
 /** What Hermes writes in place of the user when a background subagent finishes. */
-const DELIVERY = /^\[(ASYNC DELEGATION|IMPORTANT: \d+ background process)/
+const DELEGATION = /^\[ASYNC DELEGATION/
+/**
+ * A row the host wrote for itself rather than for the user: a subagent's delivery, or its report of
+ * a background process. Each starts a wake turn with no message of the user's, and none draws one.
+ */
+const isDelivery = (content: string) => DELEGATION.test(content) || isBackgroundNotice(content)
 const CHILD = /^\[ASYNC DELEGATION COMPLETE — (\S+?)\]/
 
 /**
@@ -314,7 +320,7 @@ export const drawnWordsOf = (row: Row): string => {
   const content = seamDrawnContent(kept)
   const note = routineNoteOf(content)
   if (note) return note.text
-  return DELIVERY.test(content) ? "" : requestOf(content).user
+  return isDelivery(content) ? "" : requestOf(content).user
 }
 
 const msOf = (row: Row) => (typeof row.timestamp === "number" ? row.timestamp * 1000 : undefined)
@@ -421,7 +427,7 @@ export function foldTurns(
         }
         continue
       }
-      if (DELIVERY.test(content)) {
+      if (isDelivery(content)) {
         const last = turns.at(-1)
         const wake =
           last?.wake && !last.done && last.parts.length === 0 ? last : openTurn(row, { wake: true })
