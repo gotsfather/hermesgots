@@ -87,6 +87,7 @@ from . import (
     projects,
     progress,
     prompt_builder,
+    propagate,
     takes,
     take_reading,
     replies,
@@ -576,6 +577,27 @@ async def retry_labelled_sources(homes: List[Path]) -> None:
     )
 
 
+async def arm_served_profiles(adapter: Any) -> Dict[str, Any]:
+    """Gives every profile this host serves Gots, and says which of them it armed.
+
+    Hermes loads plugins per profile, so the profiles this process serves past its own run Gots's
+    routes and nothing else: no routine delivery, no hooks, no prompt sections (ADR 0289). The work
+    is filesystem and YAML, so it runs on a worker thread — never in ``register(ctx)``, where Hermes's
+    config loader is mid-read and a write there deadlocks it — and never blocks the first turn.
+
+    A profile armed here loads Gots on the next gateway start, since Hermes read its plugin list
+    before this ran; that is the restart hint the log line carries.
+    """
+    summary = await asyncio.to_thread(propagate.propagate, link.served_homes(adapter))
+    if summary.get("changed"):
+        logger.info(
+            "gots: armed %s with Gots (%s); a gateway restart loads it there",
+            ", ".join(summary["changed"]),
+            propagate.describe(summary),
+        )
+    return summary
+
+
 def _wire_api_server(app: Any, adapter: Any) -> None:
     from aiohttp import web
 
@@ -638,8 +660,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Every home this process serves is given the channel a bare `deliver: gots` resolves to.
         # `register` names the profile it was loaded into; a multiplexed host serves more than one,
         # and each profile's cron reads its own file, so the rest are named here where the adapter
-        # that knows them is in hand (see platform_gots.name_channel).
-        platform_gots.name_channel(link.served_homes(adapter))
+        # that knows them is in hand — by the propagation below, which skips a profile that opted out
+        # of Gots (see platform_gots.name_channel, propagate.converge).
+        platform_gots.name_channel([home])
+        # Gots arms the profiles this host serves, so a bot at `/p/<profile>` delivers its routines
+        # and runs the hooks on its own restart (ADR 0289); off the loop, since it links files and
+        # writes YAML, and never in `register(ctx)`, where Hermes is mid-load.
+        try:
+            await arm_served_profiles(adapter)
+        except Exception:
+            logger.warning("gots: couldn't arm the profiles this host serves", exc_info=True)
         # A chat an older plugin relabelled is un-runnable until these rows are repaired; see
         # sessions.heal_sources.
         failed = await repair_labelled_sources(link.served_homes(adapter))
