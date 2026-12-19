@@ -25,7 +25,7 @@ line here fails the tests.
   peers with an in-place enable/disable toggle (on by default when reachable) and tap-to-edit, and
   its external agents wearing their vendor marks.
 - **No peers or agents yet** · `empty` · New in the app
-  Clean empty lines under Hermes peers and External agents, each with its Add row.
+  Just the Add Hermes peer and Add external agent rows — no extra empty-state copy.
 
 ### Hermes peers
 
@@ -40,15 +40,15 @@ line here fails the tests.
 
 - **External agent, outbound** · `agent-outbound` · New in the app
   Full-page editor with Outbound and Inbound segmented tabs, filled 48 px fields and Kind dropdown,
-  Test connection, and the neutral Cancel | Save bar on the page floor.
+  Test connection row, and the neutral Cancel | Save bar on the page floor.
 - **Connection tested** · `agent-tested` · New in the app
-  Outbound tab showing an inline pass result beside Test connection.
+  Outbound tab showing the Test connection row updated in place with its pass status.
 - **External agent, inbound** · `agent-inbound` · New in the app
-  Inbound tab with copyable MCP URL (`gots/peers/mcp`) and Generate token under the Bearer token
-  heading.
+  Inbound tab with copyable MCP URL (`gots/peers/mcp`) and bare Generate token button under the
+  Bearer token heading (no outer card).
 - **Token generated** · `agent-token` · New in the app
-  Generated token shown once with copy button and warning line; Regenerate stays hidden until the
-  screen is reopened.
+  Generated token as its own single card (no outer card) with copy button and a centred warning
+  line beneath; Regenerate stays hidden until the screen is reopened.
 - **Regenerate token** · `agent-regenerate` · New in the app
   Returning to edit an agent with an existing token: Regenerate token asks once before rotating.
 - **Delete external agent** · `agent-delete` · New in the app

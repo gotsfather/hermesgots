@@ -10,8 +10,10 @@
  */
 import {
   ArrowLeftIcon,
+  CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
+  CircleAlertIcon,
   CopyIcon,
   KeyRoundIcon,
   PlusIcon,
@@ -263,78 +265,70 @@ export function HostDetailView({
       </SettingsSection>
 
       <SettingsSection title="Hermes peers">
-        {peers.length === 0 ? (
-          <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No Hermes peers yet.</p>
-        ) : (
-          peers.map((peer) => (
-            <div key={peer.name} className="flex min-h-[60px] items-stretch">
-              <button
-                type="button"
-                onClick={() => onEditPeer?.(peer)}
-                className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-accent"
-              >
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                  <ServerIcon className="size-4.5" aria-hidden />
+        {peers.map((peer) => (
+          <div key={peer.name} className="flex min-h-[60px] items-stretch">
+            <button
+              type="button"
+              onClick={() => onEditPeer?.(peer)}
+              className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-accent"
+            >
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                <ServerIcon className="size-4.5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base">{peer.name}</span>
+                <span
+                  className={cn(
+                    "block truncate text-[13px]",
+                    !peer.enabled
+                      ? "text-muted-foreground"
+                      : peer.reachable
+                        ? "text-(--hub-fg)"
+                        : "text-warning-ink",
+                  )}
+                >
+                  {!peer.enabled ? "Off" : peer.reachable ? "Reachable" : "Unreachable"}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base">{peer.name}</span>
-                  <span
-                    className={cn(
-                      "block truncate text-[13px]",
-                      !peer.enabled
-                        ? "text-muted-foreground"
-                        : peer.reachable
-                          ? "text-(--hub-fg)"
-                          : "text-warning-ink",
-                    )}
-                  >
-                    {!peer.enabled ? "Off" : peer.reachable ? "Reachable" : "Unreachable"}
-                  </span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    {peer.url.replace(/^https?:\/\//, "")}
-                  </span>
+                <span className="block truncate text-[13px] text-muted-foreground">
+                  {peer.url.replace(/^https?:\/\//, "")}
                 </span>
-              </button>
-              <div className="flex shrink-0 items-center pr-4 pl-2">
-                <Switch
-                  checked={peer.enabled}
-                  onCheckedChange={(on) => onTogglePeer?.(peer.name, on)}
-                  aria-label={`Enable ${peer.name}`}
-                  className="data-checked:bg-(--hub)"
-                />
-              </div>
+              </span>
+            </button>
+            <div className="flex shrink-0 items-center pr-4 pl-2">
+              <Switch
+                checked={peer.enabled}
+                onCheckedChange={(on) => onTogglePeer?.(peer.name, on)}
+                aria-label={`Enable ${peer.name}`}
+                className="data-checked:bg-(--hub)"
+              />
             </div>
-          ))
-        )}
+          </div>
+        ))}
         <SettingsRow icon={PlusIcon} title="Add Hermes peer" onClick={onAddPeer} />
       </SettingsSection>
 
       <SettingsSection title="External agents">
-        {agents.length === 0 ? (
-          <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No external agents yet.</p>
-        ) : (
-          agents.map((agent) => (
-            <button
-              key={agent.id}
-              type="button"
-              onClick={() => onEditAgent?.(agent)}
-              className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
-            >
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <ProviderMark slug={agent.kind} name={agent.name} className="size-4.5" />
+        {agents.map((agent) => (
+          <button
+            key={agent.id}
+            type="button"
+            onClick={() => onEditAgent?.(agent)}
+            className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
+          >
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+              <ProviderMark slug={agent.kind} name={agent.name} className="size-4.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-base">{agent.name}</span>
+              <span className="block truncate text-[13px] text-(--hub-fg)">
+                {agentStatus(agent)}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-base">{agent.name}</span>
-                <span className="block truncate text-[13px] text-(--hub-fg)">
-                  {agentStatus(agent)}
-                </span>
-                <span className="block truncate text-[13px] text-muted-foreground">
-                  {agentSubtitle(agent)}
-                </span>
+              <span className="block truncate text-[13px] text-muted-foreground">
+                {agentSubtitle(agent)}
               </span>
-            </button>
-          ))
-        )}
+            </span>
+          </button>
+        ))}
         <SettingsRow icon={PlusIcon} title="Add external agent" onClick={onAddAgent} />
       </SettingsSection>
     </div>
@@ -678,27 +672,48 @@ export function ExternalAgentEditor({
               </Field>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  setTestResult({ ok: true, message: "Reached endpoint (200 OK · 142 ms)" })
-                }
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent"
-              >
-                <ZapIcon className="size-4" aria-hidden />
-                Test connection
-              </button>
-              {testResult && (
-                <span
-                  className={cn(
-                    "text-sm font-medium",
-                    testResult.ok ? "text-success-ink" : "text-destructive-ink",
-                  )}
+            <div className="pt-1">
+              <SettingsSection title="">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTestResult({ ok: true, message: "Connected · 142 ms" })
+                  }
+                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
                 >
-                  {testResult.message}
-                </span>
-              )}
+                  <span
+                    className={cn(
+                      "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
+                      !testResult
+                        ? "bg-muted text-muted-foreground"
+                        : testResult.ok
+                          ? "bg-success/10 text-success-ink"
+                          : "bg-destructive/10 text-destructive-ink",
+                    )}
+                  >
+                    {!testResult ? (
+                      <ZapIcon className="size-4.5" aria-hidden />
+                    ) : testResult.ok ? (
+                      <CheckCircle2Icon className="size-4.5" aria-hidden />
+                    ) : (
+                      <CircleAlertIcon className="size-4.5" aria-hidden />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base">Test connection</span>
+                    {testResult && (
+                      <span
+                        className={cn(
+                          "block truncate text-[13px]",
+                          testResult.ok ? "text-success-ink" : "text-destructive-ink",
+                        )}
+                      >
+                        {testResult.message}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </SettingsSection>
             </div>
           </div>
         ) : (
@@ -723,57 +738,61 @@ export function ExternalAgentEditor({
               </div>
             </SettingsSection>
 
-            <SettingsSection title="Bearer token">
-              <div className="flex flex-col gap-3 p-4">
-                {generatedToken ? (
-                  <>
-                    <div className="flex items-center gap-2 rounded-2xl bg-muted px-3.5 py-2.5">
-                      <code className="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-foreground">
-                        {generatedToken}
-                      </code>
-                      <button
-                        type="button"
-                        aria-label="Copy bearer token"
-                        onClick={() => copyText(generatedToken, setCopiedToken)}
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-                      >
-                        {copiedToken ? (
-                          <CheckIcon className="size-4.5 text-success-ink" aria-hidden />
-                        ) : (
-                          <CopyIcon className="size-4.5 text-muted-foreground" aria-hidden />
-                        )}
-                      </button>
-                    </div>
-                    <p className="m-0 text-sm text-warning-ink">
-                      Copied. Closing this screen hides the token.
-                    </p>
-                  </>
-                ) : hasToken ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-muted-foreground">Token active on this host</span>
-                    <button
-                      type="button"
-                      onClick={() => setAskRegenerate(true)}
-                      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent"
-                    >
-                      <RefreshCwIcon className="size-4" aria-hidden />
-                      Regenerate token
-                    </button>
-                  </div>
-                ) : (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={mintNewToken}
-                      className="inline-flex h-11 items-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground"
-                    >
-                      <KeyRoundIcon className="size-4" aria-hidden />
-                      Generate token
-                    </button>
-                  </div>
-                )}
-              </div>
-            </SettingsSection>
+            {generatedToken ? (
+              <section className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between px-5">
+                  <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
+                </div>
+                <div className="flex min-h-[60px] items-center gap-3 rounded-[20px] bg-card px-4 py-3 ring-1 ring-border">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-foreground">
+                    {generatedToken}
+                  </code>
+                  <button
+                    type="button"
+                    aria-label="Copy bearer token"
+                    onClick={() => copyText(generatedToken, setCopiedToken)}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+                  >
+                    {copiedToken ? (
+                      <CheckIcon className="size-4.5 text-success-ink" aria-hidden />
+                    ) : (
+                      <CopyIcon className="size-4.5 text-muted-foreground" aria-hidden />
+                    )}
+                  </button>
+                </div>
+                <p className="m-0 pt-1 text-center text-sm text-warning-ink">
+                  Copied. Closing this screen hides the token.
+                </p>
+              </section>
+            ) : hasToken ? (
+              <SettingsSection title="Bearer token">
+                <div className="flex items-center justify-between gap-3 p-4">
+                  <span className="text-sm text-muted-foreground">Token active on this host</span>
+                  <button
+                    type="button"
+                    onClick={() => setAskRegenerate(true)}
+                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent"
+                  >
+                    <RefreshCwIcon className="size-4" aria-hidden />
+                    Regenerate token
+                  </button>
+                </div>
+              </SettingsSection>
+            ) : (
+              <section className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between px-5">
+                  <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={mintNewToken}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground"
+                >
+                  <KeyRoundIcon className="size-4" aria-hidden />
+                  Generate token
+                </button>
+              </section>
+            )}
           </div>
         )}
 

@@ -155,7 +155,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             }
             initialTestResult={
               start === "agent-tested"
-                ? { ok: true, message: "Reached endpoint (200 OK · 142 ms)" }
+                ? { ok: true, message: "Connected · 142 ms" }
                 : undefined
             }
             initialAskRegenerate={start === "agent-regenerate"}
