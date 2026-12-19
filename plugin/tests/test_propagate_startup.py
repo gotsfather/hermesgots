@@ -5,8 +5,10 @@ Run: python3 -m unittest plugin.tests.test_propagate_startup -v
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import threading
+import types
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List
@@ -45,6 +47,13 @@ class StartupPropagationTest(unittest.IsolatedAsyncioTestCase):
         self.served = patch.object(link, "served_homes", return_value=[self.default, self.coder])
         self.served.start()
         self.addCleanup(self.served.stop)
+        # The propagation reads the profile this process runs as when it is given no source, and CI has
+        # no Hermes to import that from: the module is planted, as the plugin's other tests do.
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: str(self.default)  # type: ignore[attr-defined]
+        planted = patch.dict(sys.modules, {"hermes_constants": constants})
+        planted.start()
+        self.addCleanup(planted.stop)
 
     async def test_startup_propagates_profiles(self) -> None:
         seen: Dict[str, Any] = {}

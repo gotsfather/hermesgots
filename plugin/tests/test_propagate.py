@@ -6,7 +6,9 @@ Run: python3 -m unittest plugin.tests.test_propagate -v
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -119,7 +121,11 @@ class PropagateTest(unittest.TestCase):
         self.assertEqual(refused["refused"], "only the default profile propagates Gots")
         self.assertEqual(refused["changed"], [])
         self.assertFalse(propagate.plugin_dir(coder).exists())
-        with patch("hermes_constants.get_hermes_home", create=True, return_value=str(coder)):
+        # A host has `hermes_constants`; CI has no Hermes at all, so the module is planted rather than
+        # patched by name (which imports it, and fails where it does not exist).
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: str(coder)  # type: ignore[attr-defined]
+        with patch.dict(sys.modules, {"hermes_constants": constants}):
             self.assertIn("refused", propagate.propagate([other]))
 
     def test_a_host_that_refuses_symlinks_gets_a_copy_that_follows_defaults_version(self) -> None:
