@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin import shelf
+from plugin import captions, shelf
 
 
 class FakeLlm:
@@ -121,7 +121,7 @@ class ShelfTest(unittest.TestCase):
     def test_a_video_is_read_from_its_page_only(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=False), mock.patch.object(
+        with mock.patch.object(captions, "reads_transcript", return_value=False), mock.patch.object(
             shelf, "fetch", return_value=(PAGE, "text/html")
         ):
             shelf._read(self.path, found["id"])
@@ -131,151 +131,305 @@ class ShelfTest(unittest.TestCase):
         self.assertIsNone(found["minutes"])
         self.assertNotIn("owner owner", self.llm.calls[0]["input"][0]["text"])
 
-    def test_a_video_is_read_from_its_transcript(self):
+    def test_media_save_reads_captions_via_a_cli_runner(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://www.youtube.com/watch?v=abc")
         self.llm.answers.append(summary(part_titles=[]))
-        transcript = "Welcome to the talk about small teams shipping. " * 40
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", return_value=(transcript, "Ship small")
-        ) as reader, mock.patch.object(shelf, "fetch") as fetch:
+        calls = []
+
+        def run(argv, **options):
+            calls.append((argv, options))
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps(
+                        {"title": "Ship small video", "automatic_captions": {"en": [{"ext": "json3"}]}}
+                    ),
+                    stderr="",
+                )
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.en.json3").write_text(
+                json.dumps({"events": [{"segs": [{"utf8": "Hello there."}]}, {"segs": [{"utf8": "This is the talk."}]}]}),
+                encoding="utf-8",
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+            captions.subprocess, "run", side_effect=run
+        ), mock.patch.object(shelf, "fetch") as fetch:
             shelf._read(self.path, found["id"])
+
         found = shelf.item(self.path, found["id"])
         self.assertEqual(found["state"], "ready")
         self.assertIsNone(found["note"])
-        self.assertEqual(found["title"], "Ship small")
-        self.assertIn("small teams shipping", self.llm.calls[0]["input"][0]["text"])
+        self.assertEqual(found["title"], "Ship small video")
+        self.assertIn("Hello there. This is the talk.", self.llm.calls[0]["input"][0]["text"])
         self.assertGreaterEqual(found["minutes"], 1)
-        reader.assert_called_once_with("https://www.youtube.com/watch?v=abc")
         fetch.assert_not_called()
+        self.assertEqual(len(calls), 2)
+        probe, download = [argv for argv, _options in calls]
+        self.assertEqual(probe[0], "/usr/bin/yt-dlp")
+        self.assertIn("--skip-download", probe)
+        self.assertIn("--dump-single-json", probe)
+        self.assertEqual(probe[probe.index("--js-runtimes") + 1], "node")
+        self.assertEqual(download[download.index("--sub-langs") + 1], "en")
+        self.assertIn("--write-auto-subs", download)
+        self.assertNotIn("--write-subs", download)
+        self.assertEqual(download[download.index("--sub-format") + 1], captions.TRANSCRIPT_FORMATS)
+        for argv in (probe, download):
+            # The host's own yt-dlp config is not this plugin's to apply: it can move the fetch off
+            # the address the shelf checked, or run a command on every save.
+            self.assertIn("--ignore-config", argv)
+            self.assertEqual(argv[-2:], ["--", "https://www.youtube.com/watch?v=abc"])
+        self.assertEqual(
+            [options["timeout"] for _argv, options in calls],
+            [captions.PROBE_TIMEOUT_S, captions.DOWNLOAD_TIMEOUT_S],
+        )
+        self.assertTrue(all(options.get("shell") is False for _argv, options in calls))
 
-    def test_a_video_falls_back_to_its_page_when_the_transcript_fails(self):
+    def test_unavailable_captions_revert_to_page_only_summary(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", side_effect=shelf.ShelfError("This video has no captions to read.")
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+            captions.subprocess,
+            "run",
+            return_value=types.SimpleNamespace(returncode=1, stdout="", stderr="ERROR: no captions here"),
         ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
         self.assertEqual(found["state"], "ready")
         self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
+        self.assertIsNone(found["minutes"])
 
     def test_a_video_falls_back_to_its_page_when_the_transcript_reader_breaks(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
-            shelf, "transcript", side_effect=OSError("disk full")
+        with mock.patch.object(captions, "reads_transcript", return_value=True), mock.patch.object(
+            captions, "transcript", side_effect=OSError("disk full")
         ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
         self.assertEqual(found["state"], "ready")
         self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
 
-    def test_transcript_reader_needs_yt_dlp_and_a_js_runtime(self):
-        fake = types.SimpleNamespace()
-        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(shelf.shutil, "which", return_value=None):
-            self.assertFalse(shelf.reads_transcript())
-        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(
-            shelf.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None
+    def test_a_transcript_needs_a_js_runtime_and_a_runner_it_has_or_can_get(self):
+        runtime = {"node": {}}
+        with mock.patch.object(captions, "_js_runtimes", return_value={}), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
         ):
-            self.assertTrue(shelf.reads_transcript())
-        with mock.patch.dict(sys.modules, {"yt_dlp": None}), mock.patch.object(
-            shelf.shutil, "which", return_value="/usr/bin/deno"
+            self.assertFalse(captions.reads_transcript())
+        with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=None), mock.patch.object(
+            captions, "_uvx", return_value=None
         ):
-            self.assertFalse(shelf.reads_transcript())
+            self.assertFalse(captions.reads_transcript())
+        with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ):
+            self.assertTrue(captions.reads_transcript())
+        # A host with neither copy still reads transcripts once the first save installs one.
+        with mock.patch.object(captions, "_js_runtimes", return_value=runtime), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=mock.Mock()), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
+        ):
+            self.assertTrue(captions.reads_transcript())
 
-    def test_transcript_reads_yt_dlp_captions(self):
+    def test_transcript_reads_a_caption_track_from_the_cli(self):
         calls = []
-        info = {
-            "title": "Ship small video",
-            "automatic_captions": {"en": [{"ext": "json3"}]},
-        }
 
-        class FakeYdl:
-            def __init__(self, options):
-                self.options = options
-                calls.append(options)
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def extract_info(self, url, download=True):
-                if not download:
-                    return info
-                folder = Path(self.options["outtmpl"]).parent
-                (folder / "abc.en.json3").write_text(
-                    json.dumps(
-                        {
-                            "events": [
-                                {"segs": [{"utf8": "Hello"}, {"utf8": " there."}]},
-                                {"segs": [{"utf8": "\n"}], "aAppend": 1},
-                                {"segs": [{"utf8": "This"}, {"utf8": " is"}, {"utf8": " the"}, {"utf8": " talk."}]},
-                            ]
-                        }
+        def run(argv, **options):
+            calls.append((argv, options))
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps(
+                        {"title": "Ship small video", "subtitles": {"fr": [{"ext": "vtt"}]}, "automatic_captions": {}}
                     ),
-                    encoding="utf-8",
+                    stderr="",
                 )
-                return info
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.fr.vtt").write_text(
+                "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello there. This is the talk.\n", encoding="utf-8"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        def which(name):
-            return "/usr/bin/node" if name == "node" else None
-
-        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=FakeYdl)}), mock.patch.object(
-            shelf, "_public", return_value="93.184.216.34"
-        ), mock.patch.object(shelf.shutil, "which", side_effect=which):
-            text, title = shelf.transcript("https://www.youtube.com/watch?v=abc")
+        with mock.patch.object(captions, "_js_runtimes", return_value={"deno": {}, "node": {}}), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+            captions.subprocess, "run", side_effect=run
+        ):
+            text, title = captions.transcript("https://www.youtube.com/watch?v=abc")
         self.assertEqual(text, "Hello there. This is the talk.")
         self.assertEqual(title, "Ship small video")
-        self.assertEqual(len(calls), 2)
-        probe, download = calls
-        self.assertTrue(probe["skip_download"])
-        self.assertTrue(probe["noplaylist"])
-        self.assertEqual(download["subtitleslangs"], ["en"])
-        self.assertTrue(download["writeautomaticsub"])
-        self.assertFalse(download["writesubtitles"])
-        self.assertEqual(download["js_runtimes"], {"node": {}})
-        self.assertNotIn("best", download["subtitlesformat"])
+        _probe, download = [argv for argv, _options in calls]
+        self.assertIn("--write-subs", download)  # a manual track, not an automatic one
+        self.assertNotIn("--write-auto-subs", download)
+        self.assertEqual([download[download.index("--js-runtimes") + 1 + n] for n in (0, 2)], ["deno", "node"])
+
+    def test_first_media_save_installs_yt_dlp_lazily(self):
+        installed = []
+        installs = []
+
+        def installer(name, requirements, executable):
+            installs.append((name, list(requirements), executable))
+            installed.append(True)
+            return "/hermes/environments/gots-yt-dlp/venv/bin/yt-dlp"
+
+        def resolved():
+            return ["/hermes/environments/gots-yt-dlp/venv/bin/yt-dlp"] if installed else None
+
+        def run(argv, **options):
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps({"title": "Ship small", "automatic_captions": {"en": [{"ext": "json3"}]}}),
+                    stderr="",
+                )
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.en.json3").write_text(
+                json.dumps({"events": [{"segs": [{"utf8": "Hello there. This is the talk."}]}]}), encoding="utf-8"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        for n in range(2):
+            found = shelf.save(self.path, "default", None, "you", "share", f"https://youtu.be/abc{n}")
+            self.llm.answers.append(summary(part_titles=[]))
+            with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+                captions, "_installed", side_effect=resolved
+            ), mock.patch.object(captions, "_installer", return_value=installer), mock.patch.object(
+                captions, "_lazy_allowed", return_value=True
+            ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+                captions.subprocess, "run", side_effect=run
+            ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+                shelf._read(self.path, found["id"])
+            self.assertEqual(shelf.item(self.path, found["id"])["state"], "ready")
+
+        # A fresh host installs once, in Hermes's isolated environment, and keeps it for the next save.
+        self.assertEqual(installs, [(captions.TOOL_ENV, [captions.TOOL_REQUIREMENT], captions.TOOL)])
+
+    def test_older_hermes_uses_uvx_fallback(self):
+        calls = []
+
+        def run(argv, **options):
+            calls.append(argv)
+            if "--dump-single-json" in argv:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=json.dumps({"title": "Ship small", "automatic_captions": {"en": [{"ext": "json3"}]}}),
+                    stderr="",
+                )
+            folder = Path(argv[argv.index("--output") + 1]).parent
+            (folder / "abc.en.json3").write_text(
+                json.dumps({"events": [{"segs": [{"utf8": "Hello there. This is the talk."}]}]}), encoding="utf-8"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        def which(name):
+            return "/usr/local/bin/uvx" if name == "uvx" else None
+
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=None), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
+        ), mock.patch.object(captions.shutil, "which", side_effect=which), mock.patch.object(
+            shelf, "_public", return_value="93.184.216.34"
+        ), mock.patch.object(captions.subprocess, "run", side_effect=run):
+            self.assertTrue(captions.reads_transcript())
+            text, _title = captions.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(text, "Hello there. This is the talk.")
+        self.assertEqual(calls[0][:4], ["/usr/local/bin/uvx", "--from", captions.TOOL_REQUIREMENT, captions.TOOL])
+
+    def test_plugin_info_probes_capability_read_only(self):
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=True
+        ), mock.patch.object(captions.subprocess, "run") as run:
+            self.assertTrue(captions.reads_transcript())
+        install.assert_not_called()
+        run.assert_not_called()
+        # The route asks this gate off the loop: it reads Hermes's config, and `info` is polled by
+        # every open device. Pinned as text because the route's own tier cannot run on this host.
+        route = (Path(__file__).resolve().parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("await asyncio.to_thread(captions.reads_transcript)", route)
+
+    def test_a_refused_lazy_install_reads_the_page_instead(self):
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=False
+        ), mock.patch.object(captions, "_uvx", return_value="/usr/local/bin/uvx"), mock.patch.object(
+            captions.subprocess, "run"
+        ) as run:
+            self.assertFalse(captions.reads_transcript())
+            # `uvx` is on PATH and stays unused: the refusal is the operator's, not a missing tool.
+            with mock.patch.object(shelf, "_public", return_value="93.184.216.34"):
+                with self.assertRaises(shelf.ShelfError) as refused:
+                    captions.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(refused.exception.status, 501)
+        self.assertIn("can't install", str(refused.exception))
+        install.assert_not_called()
+        run.assert_not_called()
+
+    def test_a_refused_lazy_install_reads_the_item_from_its_page(self):
+        found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
+        self.llm.answers.append(summary(part_titles=[]))
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=False
+        ), mock.patch.object(captions, "_uvx", return_value="/usr/local/bin/uvx"), mock.patch.object(
+            captions.subprocess, "run"
+        ) as run, mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+            shelf._read(self.path, found["id"])
+        found = shelf.item(self.path, found["id"])
+        self.assertEqual(found["state"], "ready")
+        self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
+        self.assertIsNone(found["minutes"])
+        install.assert_not_called()
+        run.assert_not_called()
 
     def test_caption_language_prefers_english_and_manual_tracks(self):
         info = {
             "subtitles": {"fr": [{"ext": "json3"}]},
             "automatic_captions": {"en-US": [{"ext": "json3"}], "es": [{"ext": "vtt"}]},
         }
-        self.assertEqual(shelf.caption_language(info), ("en-US", True))
+        self.assertEqual(captions.caption_language(info), ("en-US", True))
         info["subtitles"]["en"] = [{"ext": "json3"}]
-        self.assertEqual(shelf.caption_language(info), ("en", False))
-        self.assertEqual(shelf.caption_language({"subtitles": {"fr": [{"ext": "srt"}]}}), ("fr", False))
-        self.assertIsNone(shelf.caption_language({"subtitles": {}}))
+        self.assertEqual(captions.caption_language(info), ("en", False))
+        self.assertEqual(captions.caption_language({"subtitles": {"fr": [{"ext": "srt"}]}}), ("fr", False))
+        self.assertIsNone(captions.caption_language({"subtitles": {}}))
 
-    def test_transcript_refuses_a_private_host_before_yt_dlp_runs(self):
-        YoutubeDL = mock.Mock()
-        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=YoutubeDL)}), mock.patch.object(
+    def test_runner_refuses_a_private_host_before_resolution(self):
+        resolution = mock.Mock()
+        with mock.patch.object(
             shelf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.0.0.5", 0))]
-        ):
+        ), mock.patch.object(captions, "_installed", resolution), mock.patch.object(captions.subprocess, "run") as run:
             with self.assertRaises(shelf.ShelfError) as refused:
-                shelf.transcript("https://www.youtube.com/watch?v=abc")
+                captions.transcript("https://www.youtube.com/watch?v=abc")
         self.assertEqual(refused.exception.status, 403)
-        YoutubeDL.assert_not_called()
+        resolution.assert_not_called()
+        run.assert_not_called()
 
     def test_transcript_refuses_a_video_without_captions(self):
-        class NoCaptionsYdl:
-            def __init__(self, options):
-                pass
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def extract_info(self, url, download=True):
-                return {"title": "Silent video"}
-
-        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=NoCaptionsYdl)}):
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=["/usr/bin/yt-dlp"]
+        ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
+            captions.subprocess,
+            "run",
+            return_value=types.SimpleNamespace(returncode=0, stdout=json.dumps({"title": "Silent video"}), stderr=""),
+        ):
             with self.assertRaises(shelf.ShelfError) as refused:
-                shelf.transcript("https://www.youtube.com/watch?v=abc")
+                captions.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(refused.exception.status, 415)
         self.assertIn("captions", str(refused.exception))
 
     def test_vtt_and_srt_captions_become_text(self):
@@ -283,9 +437,9 @@ class ShelfTest(unittest.TestCase):
             "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello there.\n\n"
             "00:00:02.000 --> 00:00:04.000\nThis is the talk.\n"
         )
-        self.assertEqual(shelf.caption_text(raw, "vtt"), "Hello there. This is the talk.")
+        self.assertEqual(captions.caption_text(raw, "vtt"), "Hello there. This is the talk.")
         srt = "1\n00:00:00,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:02,000 --> 00:00:04,000\nThis is the talk.\n"
-        self.assertEqual(shelf.caption_text(srt, "srt"), "Hello there. This is the talk.")
+        self.assertEqual(captions.caption_text(srt, "srt"), "Hello there. This is the talk.")
 
     def test_a_failed_read_says_why_and_can_be_pasted(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://example.com/paywall")
@@ -359,6 +513,14 @@ class ShelfTest(unittest.TestCase):
             with self.assertRaises(shelf.ShelfError) as refused:
                 shelf.to_text(b"%PDF-1.7 ...", "application/pdf")
         self.assertIn("PDF", str(refused.exception))
+
+    def test_plugin_manifest_declares_no_python_dependencies(self):
+        # A manifest dependency is what asks an operator to consent on every update and what
+        # makes an unattended `hermes plugins update` stop at `deps_declined`.
+        manifest = Path(__file__).resolve().parents[1] / "plugin.yaml"
+        text = manifest.read_text(encoding="utf-8")
+        self.assertNotIn("python_dependencies", text)
+        self.assertNotIn("yt-dlp>=", text)
 
     # -- edits
 

@@ -9,8 +9,9 @@ item names the bot that saved it. An item goes reading → ready, or failed with
 - **Read.** A link is fetched by the host (public addresses only: a name that resolves to a private,
   loopback or link-local address is refused, at every redirect). HTML loses its markup and keeps its
   headings; a PDF is read only when the host has ``pypdf``; a text file is read as it is. A video or
-  podcast on a media host is read from its captions when the host has ``yt-dlp`` and a JS runtime
-  (node or deno), and from its page words only otherwise, with the item saying so.
+  podcast on a media host is read from its captions when a JS runtime (node or deno) lets
+  ``yt-dlp`` run — the host's own copy, or one Hermes installs into its isolated tool environment on
+  the first save that needs it — and from its page words only otherwise, with the item saying so.
 - **Write.** The text is cut into parts at its headings, or every ~1200 words where it has none. One
   call to the saving profile's own model (``ctx.llm``) names the item and writes its take, summary,
   key points, tags and a title for each part, from the text alone. Minutes are words / 230.
@@ -37,10 +38,8 @@ import json
 import logging
 import math
 import re
-import shutil
 import socket
 import sqlite3
-import tempfile
 import threading
 import time
 import urllib.error
@@ -50,7 +49,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import model_timeout, tools_common
+from . import captions, model_timeout, tools_common
 from .link import profile_name, root_home
 from .store import connect, db_path
 
@@ -94,8 +93,6 @@ VIDEO_HOSTS = ("youtube.com", "youtu.be", "vimeo.com", "loom.com", "twitch.tv", 
 AUDIO_HOSTS = ("spotify.com", "podcasts.apple.com", "overcast.fm", "pocketcasts.com", "soundcloud.com")
 AUDIO_EXT = (".mp3", ".m4a", ".wav", ".ogg", ".opus", ".flac")
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".mkv")
-TRANSCRIPT_FORMATS = "json3/vtt/srt"
-CAPTION_FORMATS = ("json3", "vtt", "srt")
 PAGE_ONLY_NOTE = "Read from the page only. Gots can't hear videos or podcasts yet."
 
 
@@ -166,22 +163,6 @@ def no_model() -> Optional[str]:
 def reads_pdf() -> bool:
     try:
         import pypdf  # noqa: F401
-    except Exception:
-        return False
-    return True
-
-
-def _js_runtimes() -> Dict[str, Dict[str, Any]]:
-    """The JS runtimes on PATH that yt-dlp may drive, deno first as yt-dlp prefers it."""
-    return {name: {} for name in ("deno", "node") if shutil.which(name)}
-
-
-def reads_transcript() -> bool:
-    """Whether this host can read a media page's captions: yt-dlp and a JS runtime it drives."""
-    if not _js_runtimes():
-        return False
-    try:
-        import yt_dlp  # noqa: F401  # ty: ignore[import-not-found]
     except Exception:
         return False
     return True
@@ -852,135 +833,6 @@ def fetch(url: str) -> Tuple[bytes, str]:
         raise ShelfError(f"The page couldn't be reached: {getattr(error, 'reason', error)}", 502) from None
 
 
-# ---------------------------------------------------------------------------------------------- transcript
-
-
-class _QuietYdl:
-    """Silences yt-dlp's own console output on the shelf's background reading thread."""
-
-    def debug(self, message: str) -> None:
-        pass
-
-    def info(self, message: str) -> None:
-        pass
-
-    def warning(self, message: str) -> None:
-        pass
-
-    def error(self, message: str) -> None:
-        pass
-
-
-def _caption_tracks(info: Any, key: str) -> List[str]:
-    tracks = info.get(key) if isinstance(info, dict) else None
-    if not isinstance(tracks, dict):
-        return []
-    return [
-        str(lang)
-        for lang, formats in tracks.items()
-        if isinstance(formats, list)
-        and any(isinstance(fmt, dict) and fmt.get("ext") in CAPTION_FORMATS for fmt in formats)
-    ]
-
-
-def caption_language(info: Any) -> Optional[Tuple[str, bool]]:
-    """The caption track to read: (language, automatic). English and manual tracks come first."""
-    candidates = [(lang, False) for lang in _caption_tracks(info, "subtitles")]
-    candidates += [(lang, True) for lang in _caption_tracks(info, "automatic_captions")]
-    if not candidates:
-        return None
-
-    def order(item: Tuple[str, bool]) -> Tuple[int, bool, str]:
-        lang, automatic = item
-        rank = 0 if lang == "en" else 1 if lang.startswith("en-") else 2
-        return rank, automatic, lang
-
-    return sorted(candidates, key=order)[0]
-
-
-def caption_text(raw: str, ext: str = "json3") -> str:
-    """A caption track's words: YouTube's json3 events or WebVTT/SubRip cues, timestamps dropped."""
-    if ext == "json3":
-        try:
-            payload = json.loads(raw)
-        except ValueError:
-            return ""
-        events = payload.get("events") if isinstance(payload, dict) else None
-        lines = []
-        for event in events or []:
-            if not isinstance(event, dict) or not event.get("segs"):
-                continue
-            line = "".join(
-                str(segment.get("utf8") or "") for segment in event["segs"] if isinstance(segment, dict)
-            )
-            if line.strip():
-                lines.append(line.strip())
-        return " ".join(" ".join(lines).split())
-    if ext in ("vtt", "srt"):
-        lines = []
-        for raw_line in raw.splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith(("WEBVTT", "NOTE", "Kind:", "Language:")):
-                continue
-            if "-->" in line or line.isdigit():
-                continue
-            line = html.unescape(re.sub(r"<[^>]+>", "", line)).strip()
-            if line and (not lines or lines[-1] != line):
-                lines.append(line)
-        return " ".join(" ".join(lines).split())
-    return ""
-
-
-def transcript(url: str) -> Tuple[str, str]:
-    """A media link's caption text and title from yt-dlp, or ShelfError saying why not."""
-    try:
-        import yt_dlp  # ty: ignore[import-not-found]
-    except Exception:
-        raise ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501) from None
-    _public(urllib.parse.urlsplit(url).hostname or "")
-    shared: Dict[str, Any] = {
-        "skip_download": True,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-        "logger": _QuietYdl(),
-        "socket_timeout": FETCH_TIMEOUT_S,
-        "retries": 0,
-        "js_runtimes": _js_runtimes(),
-    }
-    try:
-        with yt_dlp.YoutubeDL(shared) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as error:
-        raise ShelfError(f"The video's captions couldn't be read: {error}", 502) from None
-    choice = caption_language(info)
-    if choice is None:
-        raise ShelfError("This video has no captions to read.", 415)
-    lang, automatic = choice
-    with tempfile.TemporaryDirectory(prefix="gots-shelf-") as folder:
-        options = {
-            **shared,
-            "writesubtitles": not automatic,
-            "writeautomaticsub": automatic,
-            "subtitleslangs": [lang],
-            "subtitlesformat": TRANSCRIPT_FORMATS,
-            "outtmpl": str(Path(folder) / "%(id)s.%(ext)s"),
-        }
-        try:
-            with yt_dlp.YoutubeDL(options) as ydl:
-                ydl.extract_info(url, download=True)
-        except Exception as error:
-            raise ShelfError(f"The video's subtitles couldn't be downloaded: {error}", 502) from None
-        files = [file for ext in CAPTION_FORMATS for file in sorted(Path(folder).glob(f"*.{ext}"))]
-        for file in files:
-            text = caption_text(file.read_text(encoding="utf-8", errors="replace"), file.suffix.lstrip("."))
-            if len(text.split()) >= 5:
-                title = info.get("title") if isinstance(info, dict) else ""
-                return text, _line(title, MAX_TITLE)
-    raise ShelfError("This video has no captions to read.", 415)
-
-
 # ---------------------------------------------------------------------------------------------- write
 
 SUMMARY_SYSTEM = (
@@ -1075,9 +927,9 @@ def _read(path: Path, item_id: str) -> None:
     elif row["url"]:
         _update(path, item_id, step="fetching")
         text = ""
-        if row["kind"] in ("watch", "listen") and _media_host(row["url"]) and reads_transcript():
+        if row["kind"] in ("watch", "listen") and _media_host(row["url"]) and captions.reads_transcript():
             try:
-                text, page_title = transcript(row["url"])
+                text, page_title = captions.transcript(row["url"])
             except Exception as error:
                 logger.info("gots: shelf item %s falls back to its page: %s", item_id, error)
             else:

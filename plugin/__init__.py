@@ -44,6 +44,7 @@ from . import (
     canvas_widgets,
     gallery,
     canvas_vault,
+    captions,
     chats,
     reads,
     clarify,
@@ -828,6 +829,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
         canvas_ready = await asyncio.to_thread(canvas_checks.available)
         widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
+        # The shelf's caption gate reads this Hermes's own install policy — a config read this
+        # request did not make before (captions.py, ADR 0290) — so it goes off the loop, and its
+        # answer is used once for the feature list below.
+        transcript_ready = await asyncio.to_thread(captions.reads_transcript)
         info_home = rooms_home()
         info_profile = link.profile_name(info_home) if info_home is not None else "default"
         info_display_name = (
@@ -1053,11 +1058,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "meeting_audio",
                     # The host's shelf, its search and questions asked of it (shelf.py); PDFs are read
                     # only where the host has a PDF reader, and video/podcast captions only where it
-                    # has yt-dlp and a JS runtime (node or deno), else the item reads its page only.
+                    # can run yt-dlp — its own copy, or the isolated one Hermes installs on demand —
+                    # beside a JS runtime (node or deno), else the item reads its page only
+                    # (captions.py, ADR 0290).
                     "shelf",
                     "shelf_ask",
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
-                    *(["shelf_transcript"] if shelf.reads_transcript() else []),
+                    *(["shelf_transcript"] if transcript_ready else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an

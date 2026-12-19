@@ -71,8 +71,9 @@ named, tagged or started unlike its line here fails the tests.
 
 - The host fetches the page, reads it and writes a title, a one-line take, a summary, key points,
   tags and parts with their reading time.
-- Videos and podcasts are read from their captions where the host has yt-dlp and a JS runtime (node
-  or deno), and from their page only otherwise. The bot still can’t hear audio.
+- Videos and podcasts are read from their captions where the host can run yt-dlp — its own copy,
+  or one the host installs the first time a save needs it — beside a JS runtime (node or deno), and
+  from their page only otherwise. The bot still can’t hear audio.
 - PDFs need the host to have pypdf. Without it, a PDF can’t be read.
 - A page the host can’t reach fails. You can paste its text, ask your bot to open it in your Chrome
   if Chrome is on for Hermes, or keep only the link.
