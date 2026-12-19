@@ -235,14 +235,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
     if (!driver || opens !== null || sendNow === undefined || sentNow.current === driver) return
-    if (!sendNow.trim() && !staged.length) return
+    const files = stagedFrom(startFiles)
+    if (!sendNow.trim() && !files.length) return
     sentNow.current = driver
-    const files = staged
-    const named = mentions.filter((one) => sendNow.includes(`@${one.name}`))
-    setStaged([])
-    setMentions([])
+    const named = (sendMentions ?? []).filter((one) => sendNow.includes(`@${one.name}`))
+    void Promise.resolve().then(() => {
+      setStaged([])
+      setMentions([])
+    })
     void driver.send(sendNow, { files, mentions: named })
-  }, [driver, opens, sendNow, staged, mentions])
+  }, [driver, opens, sendNow, startFiles, sendMentions])
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
   /** Each Read it aloud from the held-message sheet is a press of its own, never a stop of the last. */
@@ -477,7 +479,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       />
     ) : null
 
-  const connection = server !== undefined && key !== undefined ? { server, key } : undefined
+  const connection = useMemo(
+    () => (server !== undefined && key !== undefined ? { server, key } : undefined),
+    [server, key],
+  )
   const speaker = useMemo<Speaker | undefined>(
     () =>
       server !== undefined && key !== undefined
@@ -503,8 +508,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const answer = await readDictation({ server, key }).catch(() => undefined)
       const setup = await localTakeSetup()
       if (!live) return
-      if (!setup.local) return setHears(answer)
-      setHears(setup.problem ? { ready: false, reason: setup.problem } : { ready: true })
+      const next = !setup.local
+        ? answer
+        : setup.problem
+          ? { ready: false, reason: setup.problem }
+          : { ready: true }
+      setHears(next)
+      if (next?.ready) setMicNote(undefined)
     })()
     return () => {
       live = false
@@ -514,10 +524,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // away, and so does the clock, since nothing here has to be acted on.
   useEffect(() => {
     if (!micNote) return
-    if (hears?.ready) return setMicNote(undefined)
     const timer = window.setTimeout(() => setMicNote(undefined), MIC_NOTE_MS)
     return () => window.clearTimeout(timer)
-  }, [micNote, hears])
+  }, [micNote])
   const textNow = useRef(text)
   useEffect(() => {
     textNow.current = text
@@ -535,17 +544,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     el.focus({ preventScroll: true })
     el.setSelectionRange(caret, caret)
   }, [mic, text])
-
-  // The Threads box's mic carries on here, once per new thread: it starts once the host can be
-  // asked whether it hears.
-  const openedWith = useRef<ChatDriver>(undefined)
-  const talkNow = useEffectEvent(() => void startTake())
-  useEffect(() => {
-    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
-    if (!connection) return
-    openedWith.current = driver
-    talkNow()
-  }, [driver, opens, opensWith, connection])
 
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
@@ -606,6 +604,17 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     }
     setStartedAt(Date.now())
   }
+
+  // The Threads box's mic carries on here, once per new thread: it starts once the host can be
+  // asked whether it hears.
+  const openedWith = useRef<ChatDriver>(undefined)
+  const talkNow = useEffectEvent(() => void startTake())
+  useEffect(() => {
+    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (!connection) return
+    openedWith.current = driver
+    void Promise.resolve().then(() => talkNow())
+  }, [driver, opens, opensWith, connection])
 
   /**
    * The take as its bot's host keeps it: one History row per take that finishes here, with what heard

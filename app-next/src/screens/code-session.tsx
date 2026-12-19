@@ -471,6 +471,7 @@ export function useCodeSession(
   return { on: true, header, progress, aside, mode: modeForBox, slot, over }
 }
 
+// oxlint-disable-next-line react/only-export-components
 function FinishChoice({
   tone,
   title,

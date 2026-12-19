@@ -61,6 +61,7 @@ export function ChangeSheet({
           aria-hidden
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
         >
+          {/* oxlint-disable-next-line react/static-components -- fileIconOf returns a static icon reference from FILE_ICON */}
           <Icon className="size-5 text-muted-foreground" />
         </span>
         <div className="min-w-0 flex-1">

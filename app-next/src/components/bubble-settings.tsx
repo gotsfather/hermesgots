@@ -41,14 +41,18 @@ const REFUSED: Record<BubbleGrant, string> = {
 function useSpeechLines(bots: Profile[], on: boolean) {
   const [lines, setLines] = useState<Record<string, string>>({})
   const key = bots.map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}`).join("\u0000")
-  const load = useEffectEvent(async () => {
-    const found = await Promise.all(
-      bots.map(async (bot) => [bot.id, await readBubbleSpeechLine(bot)] as const),
-    )
-    setLines(Object.fromEntries(found))
-  })
+  const readAll = useEffectEvent(() =>
+    Promise.all(bots.map(async (bot) => [bot.id, await readBubbleSpeechLine(bot)] as const)),
+  )
   useEffect(() => {
-    if (on && key) void load()
+    if (!on || !key) return
+    let live = true
+    void readAll().then((found) => {
+      if (live) setLines(Object.fromEntries(found))
+    })
+    return () => {
+      live = false
+    }
   }, [on, key])
   return lines
 }
@@ -114,6 +118,7 @@ export function BubbleSettings({
   }, [bridge])
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
     if (available) void refresh()
   }, [available, refresh])
 

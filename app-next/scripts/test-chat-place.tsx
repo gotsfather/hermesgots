@@ -240,7 +240,7 @@ test("a wrapper note draws the routine line and opens its run", async () => {
     createdAt: 1,
     updatedAt: 1,
   })
-  const fake = host({
+  host({
     rows: [
       {
         id: 1,
@@ -1402,7 +1402,9 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
       Object.defineProperty(main, "scrollTop", {
         configurable: true,
         get: () => top,
-        set: (to: number) => void (top = to),
+        set: (to: number) => {
+          top = to
+        },
       })
       const logBox = find('[role="log"]')
       const watchers = (
@@ -1479,7 +1481,9 @@ test("a queued scroll event after content grows during a run keeps following the
       Object.defineProperty(main, "scrollTop", {
         configurable: true,
         get: () => top,
-        set: (to: number) => void (top = to),
+        set: (to: number) => {
+          top = to
+        },
       })
       // Start at the bottom, then grow the log as the new message commits so follow() writes a new
       // scrollTop (3500).
@@ -1550,7 +1554,9 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
       Object.defineProperty(main, "scrollTop", {
         configurable: true,
         get: () => top,
-        set: (to: number) => void (top = to),
+        set: (to: number) => {
+          top = to
+        },
       })
       assert.equal(find('[aria-label="Scroll to end"]'), null, "at the end, no control covers the chat")
       top = 2000
@@ -1600,7 +1606,9 @@ test("a page read in above keeps the reader's row while the composer grows", asy
       Object.defineProperty(main, "scrollTop", {
         configurable: true,
         get: () => top,
-        set: (to: number) => void (top = to),
+        set: (to: number) => {
+          top = to
+        },
       })
       const logHeight = () => (log().includes("Line 69") ? 1900 : 1000)
       const padding = () => Number.parseFloat(main.style.paddingBottom) || 0

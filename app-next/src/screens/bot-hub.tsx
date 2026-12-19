@@ -399,13 +399,16 @@ function BotHubFor({
   const navType = useNavigationType()
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
-  const goBack = (steps = 1) =>
-    new Promise<void>((resolve) => {
-      landed.current = resolve
-      void navigate(-steps)
-      // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
-      setTimeout(resolve, 600)
-    })
+  const goBack = useCallback(
+    (steps = 1) =>
+      new Promise<void>((resolve) => {
+        landed.current = resolve
+        void navigate(-steps)
+        // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
+        setTimeout(resolve, 600)
+      }),
+    [navigate],
+  )
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /**
    * The board a thread was opened from, Projects, Code, Routines or Meetings, so its Back steps back there and names it.
@@ -529,7 +532,7 @@ function BotHubFor({
         void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
       } else swapBot(() => void navigate(to, { replace: true }))
     },
-    [bot.id, bots, navigate],
+    [bot.id, goBack, navigate],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */

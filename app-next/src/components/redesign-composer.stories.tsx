@@ -44,6 +44,8 @@ import type { Place } from "./places"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
 import { VoiceBar, type VoiceState } from "./voice-bar"
 
+const STORY_NOW = Date.now()
+
 const meta = {
   title: "Redesign/Molecules/Composer and places",
   parameters: { layout: "padded" },
@@ -184,7 +186,7 @@ function ChatInteractiveDemo({ edge }: { edge?: ReactNode }) {
           <VoiceBar
             state={voice}
             levels={DEMO_LEVELS}
-            startedAt={Date.now() - 8000}
+            startedAt={STORY_NOW - 8000}
             onCancel={() => setVoice(null)}
             onStop={() => {
               setText((was) => (was ? `${was} Check the deploy logs` : "Check the deploy logs"))
@@ -220,7 +222,7 @@ function StagedDemo() {
           <VoiceBar
             state={voice}
             levels={DEMO_LEVELS}
-            startedAt={Date.now() - 5000}
+            startedAt={STORY_NOW - 5000}
             onCancel={() => setVoice(null)}
             onStop={() => setVoice(null)}
             onSend={() => setVoice(null)}
@@ -380,7 +382,7 @@ function VoiceHostedDemo() {
             <VoiceBar
               state={mode}
               levels={DEMO_LEVELS}
-              startedAt={Date.now() - 12000}
+              startedAt={STORY_NOW - 12000}
               failure="Couldn’t reach the host to transcribe that."
               onCancel={() => setMode("typing")}
               onStop={() => {

@@ -167,7 +167,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
     onScreen,
     has(F.runs),
-    asking.some((a) => !a.answered) || hasStarted(started),
+    asking.some((a) => !a.answered) || hasStarted(started, now),
   )
   const routines = read.routines
   const runs = read.runs
@@ -175,7 +175,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   // A routine you ran stays running until its host says it ran, or for a while.
   const isStarted = (r: HostRoutine) => {
     const at = started[r.id]
-    if (!at || Date.now() - at > STARTED_MS) return false
+    if (!at || now - at > STARTED_MS) return false
     const last = runs[r.id]?.at(-1)
     const done = r.lastRunAt !== undefined && r.lastRunAt >= at - 5_000
     return !done && !(last && last.at >= at - 5_000 && last.status !== "running")
@@ -256,7 +256,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     setSheet("")
     const back = await write(() => controlRoutine(host, r.id, "resume"), "Resumed")
     if (back?.nextRunAt)
-      tell(`Resumed. Next run ${dayLow(back.nextRunAt, Date.now())} at ${clockOf(back.nextRunAt)}`)
+      tell(`Resumed. Next run ${dayLow(back.nextRunAt, now)} at ${clockOf(back.nextRunAt)}`)
   }
   const askFix = (r: HostRoutine) =>
     onAsk(
@@ -310,7 +310,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     } else setAsking((all) => all.map((x) => (x.id === a.id ? { ...x, answered: true } : x)))
   })
   useEffect(() => {
-    for (const a of asking) if (a.sent && !a.answered && asked[a.id] === "done") void settle(a)
+    for (const a of asking)
+      if (a.sent && !a.answered && asked[a.id] === "done") void Promise.resolve().then(() => settle(a))
   }, [asking, asked, recheck])
   // The chats follow nothing once the bot's hub goes.
   const askingRef = useRef(asking)
@@ -839,8 +840,8 @@ function plainOf(text: string) {
     .trim()
 }
 
-const hasStarted = (started: Record<string, number>) =>
-  Object.values(started).some((at) => Date.now() - at < STARTED_MS)
+const hasStarted = (started: Record<string, number>, now: number) =>
+  Object.values(started).some((at) => now - at < STARTED_MS)
 
 /**
  * The bot's routines and their runs, read while Routines shows: once a minute, and every few seconds
@@ -990,6 +991,7 @@ function useAskings(asking: Asking[]): Record<string, "working" | "done"> {
   return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
+// oxlint-disable-next-line react/only-export-components
 function List<T>({
   name,
   dot,

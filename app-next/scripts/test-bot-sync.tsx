@@ -256,7 +256,7 @@ test("sync renames a bot row when the host renames its profile", async () => {
   await clearDevice()
   useSyncServer()
   const oldId = hostBotId("https://renames.example/p/alpha")
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -507,7 +507,7 @@ test("a device that returns after another device linked keeps its bot's coin fac
     vocabulary: ["Gots"],
     createdAt: 100,
   }
-  const host = fakeHost({ bots: { [id]: { at: 100, value } } })
+  fakeHost({ bots: { [id]: { at: 100, value } } })
   const realFetch = globalThis.fetch
   try {
     useSyncServer()
@@ -563,7 +563,7 @@ test("re-linking a host clears its bot tombstone and writes a live row", async (
 test("discovery uses the host this device dialled, not the host's saved address", async () => {
   await clearDevice()
   useSyncServer()
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -598,7 +598,7 @@ test("profiles that share an API key do not overwrite one another", async () => 
   await clearDevice()
   useSyncServer()
   const shared = "k-shared"
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -640,7 +640,7 @@ test("a root row left on a named profile is repaired with its chats", async () =
   useSyncServer()
   const root = hostBotId("https://repair.example")
   const shared = "k-repair"
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -686,7 +686,7 @@ test("a stale root row merges its chats into the named profile that already exis
   const root = hostBotId("https://merge.example")
   const zero = hostBotId("https://merge.example/p/zero")
   const shared = "k-merge"
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -765,7 +765,7 @@ test("a host with no default row is still listed through a named row's shared ke
   const shared = "k-no-default"
   const zero = hostBotId("https://nodefault.example/p/zero")
   const root = hostBotId("https://nodefault.example")
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],
@@ -807,7 +807,7 @@ test("a named row with its own key does not hide another row's shared key", asyn
   const lobster = hostBotId("https://many.example/p/lobster")
   const zero = hostBotId("https://many.example/p/zero")
   const root = hostBotId("https://many.example")
-  const host = fakeHost(
+  fakeHost(
     {},
     {
       features: ["sync_host", "profiles_list"],

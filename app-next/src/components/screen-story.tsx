@@ -12,6 +12,7 @@ import type { ReactNode } from "react"
 import { Responsive } from "./responsive"
 
 /** The parameters every Screens story file starts from: the screen fills the canvas, edge to edge. */
+// oxlint-disable-next-line react/only-export-components
 export const SCREEN_PARAMETERS = { layout: "fullscreen" } as const
 
 /** One moment, as its story draws it: the screen filling the canvas. */

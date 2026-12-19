@@ -428,6 +428,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
 }
 
 /** One lane of the board. A lane with nothing in it is left out: the lead line already counts it. */
+// oxlint-disable-next-line react/only-export-components
 function Band({
   name,
   dot,
