@@ -56,6 +56,17 @@ def plugin_dir(home: Path) -> Path:
     return home / "plugins" / host_env.PLUGIN_NAME
 
 
+def work_dir(home: Path) -> Path:
+    """Where a run builds its stage for this profile: the plugin's own data, never `plugins/`.
+
+    Hermes reads every directory under ``plugins/`` that holds a manifest, so a stage or a replaced
+    tree left beside the real one by a run that died is a second Gots on the next boot. The plugin's
+    data folder is not scanned for plugins, and a rename into ``plugins/gots`` from here stays on the
+    same filesystem.
+    """
+    return home / "plugin-data" / host_env.PLUGIN_NAME
+
+
 def _same(left: Path, right: Path) -> bool:
     try:
         return left.resolve() == right.resolve()
@@ -78,10 +89,29 @@ def _clean(path: Path) -> None:
 
 
 def _swap(staged: Path, target: Path) -> None:
-    """Puts ``staged`` where ``target`` stands: one rename once the old copy is out of the way."""
-    if target.exists() or target.is_symlink():
-        _remove(target)
-    staged.rename(target)
+    """Puts ``staged`` where ``target`` stands, and never deletes the old tree before that lands.
+
+    Deleting a copy takes everything in it, and one file an operator made read-only is enough for the
+    delete to stop halfway — which leaves the profile with no plugin at all. So the old tree is moved
+    aside first (a rename, which needs only the parent directory writable), the stage takes its place,
+    and only then is the leftover swept: a tree that still refuses to go is parked in the plugin's own
+    data folder, where nothing reads it, rather than beside the real plugin.
+    """
+    if not (target.exists() or target.is_symlink()):
+        staged.rename(target)
+        return
+    aside = staged.parent / "old"
+    _clean(aside)
+    target.rename(aside)
+    try:
+        staged.rename(target)
+    except OSError:
+        aside.rename(target)
+        raise
+    try:
+        _clean(aside)
+    except OSError:
+        logger.debug("gots: couldn't sweep the copy moved aside from %s", target, exc_info=True)
 
 
 def point_at(source_dir: Path, target_dir: Path) -> str:
@@ -100,7 +130,8 @@ def point_at(source_dir: Path, target_dir: Path) -> str:
     existing_copy = target_dir.is_dir() and not target_dir.is_symlink()
     same_version = existing_copy and manifest_version(target_dir) == manifest_version(source_dir)
     target_dir.parent.mkdir(parents=True, exist_ok=True)
-    staged = target_dir.parent / f".{target_dir.name}.new"
+    staged = work_dir(target_dir.parent.parent) / "stage"
+    staged.parent.mkdir(parents=True, exist_ok=True)
     _clean(staged)
     try:
         staged.symlink_to(source_dir, target_is_directory=True)
@@ -145,8 +176,17 @@ def converge(target: Path, source: Path) -> Dict[str, Any]:
     if host_env.enable_platform(target):
         took.append(host_env.PLATFORM_KEY)
     if host_env.read_env(target).get(platform_gots.HOME_ENV_VAR) != platform_gots.HOME_CHANNEL:
-        if target not in platform_gots.name_channel([target]):
-            took.append(platform_gots.HOME_ENV_VAR)
+        if target in platform_gots.name_channel([target]):
+            # Hermes refuses a bare `deliver: gots` without this line, so the profile is not armed:
+            # reporting it unchanged would have every boot call an unwritable .env already armed.
+            return {
+                "name": name,
+                "outcome": "failed",
+                "reason": f"couldn't write {platform_gots.HOME_ENV_VAR}",
+                "took": took,
+                "plugin": shape,
+            }
+        took.append(platform_gots.HOME_ENV_VAR)
     return {"name": name, "outcome": "changed" if took else UNCHANGED, "took": took, "plugin": shape}
 
 
@@ -191,6 +231,9 @@ def propagate(homes: Iterable[Path], source: Optional[Path] = None) -> Dict[str,
             summary["changed"].append(name)
         elif result["outcome"] == UNCHANGED:
             summary["unchanged"].append(name)
+        elif result["outcome"] == "failed":
+            logger.warning("gots: %s is not armed: %s", name, result.get("reason", ""))
+            summary["failed"][name] = result.get("reason", result["outcome"])
         else:
             summary["skipped"][name] = result.get("reason", result["outcome"])
     return summary

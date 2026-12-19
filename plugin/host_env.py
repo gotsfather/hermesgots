@@ -168,6 +168,17 @@ PLUGIN_NAME = "gots"
 PLUGIN_ENABLED_KEY = "plugins.enabled"
 
 
+def _names(value: Any) -> List[str]:
+    """A plugin list as Hermes reads it: a list of names, and nothing at all for anything else.
+
+    A key typed by hand as ``plugins.enabled: gots`` is a string, and iterating it would write g, o,
+    t, s into the file; Hermes reads that key as "nothing enabled" too, so the same answer is kept.
+    """
+    if not isinstance(value, list):
+        return []
+    return [str(one).strip() for one in value if str(one).strip()]
+
+
 def _plugin_flags(home: Path) -> Tuple[List[str], List[str]]:
     """The profile's ``(enabled, disabled)`` plugin names, read once the way Hermes reads them."""
     from . import config_keys
@@ -176,10 +187,7 @@ def _plugin_flags(home: Path) -> Tuple[List[str], List[str]]:
     plugins = config.get("plugins")
     if not isinstance(plugins, dict):
         return [], []
-    return (
-        [str(one).strip() for one in (plugins.get("enabled") or []) if str(one).strip()],
-        [str(one).strip() for one in (plugins.get("disabled") or []) if str(one).strip()],
-    )
+    return _names(plugins.get("enabled")), _names(plugins.get("disabled"))
 
 
 def plugin_disabled(home: Path, name: str = PLUGIN_NAME) -> bool:

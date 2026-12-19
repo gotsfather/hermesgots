@@ -71,5 +71,11 @@ class PluginFlagsTest(unittest.TestCase):
         self.assertFalse(host_env.plugin_disabled(sibling.parent))
 
 
+    def test_a_malformed_enabled_key_is_replaced_not_split_into_letters(self) -> None:
+        """`plugins.enabled: gots` is a string, not a list: iterating it writes g, o, t, s."""
+        self.config["plugins"]["enabled"] = "gots"
+        self.assertTrue(host_env.enable_plugin(self.home))
+        self.assertEqual(self.config["plugins"]["enabled"], ["gots"])
+
 if __name__ == "__main__":
     unittest.main()

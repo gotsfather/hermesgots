@@ -185,5 +185,51 @@ class PropagateTest(unittest.TestCase):
 
 
 
+    def test_a_copy_that_cannot_be_removed_is_moved_aside_not_lost(self) -> None:
+        """A read-only file in an old copy must not cost the profile its plugin."""
+        coder = self.profile("coder", enabled=["gots"])
+        target = propagate.plugin_dir(coder)
+        (target / "lib").mkdir(parents=True)
+        (target / "plugin.yaml").write_text(_manifest("0.100.0"), encoding="utf-8")
+        (target / "lib" / "helper.py").write_text("# old\n", encoding="utf-8")
+        os.chmod(target / "lib", 0o555)
+        try:
+            result = propagate.converge(coder, self.default)
+        finally:
+            os.chmod(target, 0o755) if target.is_dir() and not target.is_symlink() else None
+        self.assertEqual(result["outcome"], "changed")
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(propagate.manifest_version(target), SOURCE_VERSION)
+
+    def test_a_swap_that_fails_leaves_no_second_plugin_beside_the_real_one(self) -> None:
+        """Hermes reads every manifest under `plugins/`, so a failed run must leave nothing there."""
+        coder = self.profile("coder", enabled=["gots"])
+        target = propagate.plugin_dir(coder)
+        target.mkdir(parents=True)
+        (target / "plugin.yaml").write_text(_manifest("0.100.0"), encoding="utf-8")
+        with patch.object(Path, "rename", side_effect=OSError("no space left on device")):
+            with self.assertRaises(OSError):
+                propagate.converge(coder, self.default)
+        self.assertEqual(sorted(one.name for one in target.parent.iterdir()), ["gots"])
+        self.assertEqual(propagate.manifest_version(target), "0.100.0")
+
+    def test_an_env_that_refuses_the_channel_is_reported_not_called_armed(self) -> None:
+        coder = self.profile("coder", enabled=["gots"])
+        env = coder / ".env"
+        env.write_text("", encoding="utf-8")
+        os.chmod(env, 0o444)
+        try:
+            first = propagate.converge(coder, self.default)
+            second = propagate.converge(coder, self.default)
+            summary = propagate.propagate([coder], source=self.default)
+        finally:
+            os.chmod(env, 0o644)
+        self.assertEqual(first["outcome"], "failed")
+        self.assertIn(platform_gots.HOME_ENV_VAR, first["reason"])
+        self.assertEqual(second["outcome"], "failed")
+        self.assertEqual(list(summary["failed"]), ["coder"])
+        self.assertEqual(summary["unchanged"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
