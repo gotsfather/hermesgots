@@ -15,7 +15,6 @@ import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
-import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import {
   customTarget,
@@ -46,6 +45,31 @@ import { tell } from "@/lib/tell"
 const SEARCH_FROM = 8
 
 type RowTarget = LlmProviderRow | SttProviderRow
+
+/** The Providers page's key rows while its host reads. */
+function ProvidersSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="providers" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      {[
+        { title: "Providers", rows: 3 },
+        { title: "Its own endpoints", rows: 1 },
+      ].map((section) => (
+        <SettingsSection key={section.title} title={section.title}>
+          {Array.from({ length: section.rows }, (_, row) => (
+            <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+              </span>
+            </div>
+          ))}
+        </SettingsSection>
+      ))}
+    </div>
+  )
+}
 
 export function ProvidersPage({
   name,
@@ -86,7 +110,7 @@ export function ProvidersPage({
   })()
 
   if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
-    return <Skeleton shape="rows" count={4} label={`Reading ${name}’s providers…`} />
+    return <ProvidersSkeleton label={`Reading ${name}’s providers…`} />
   if (llmOn && providers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => providers.again()} />}>
