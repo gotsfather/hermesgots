@@ -705,21 +705,17 @@
  * clip, so the clip never cuts them off. */
 @keyframes m-grow {
   from {
-    opacity: 0;
     clip-path: inset(-3rem -3rem 100% -3rem);
   }
   to {
-    opacity: 1;
     clip-path: inset(-3rem);
   }
 }
 @keyframes m-shrink {
   from {
-    opacity: 1;
     clip-path: inset(-3rem);
   }
   to {
-    opacity: 0;
     clip-path: inset(-3rem -3rem 100% -3rem);
   }
 }

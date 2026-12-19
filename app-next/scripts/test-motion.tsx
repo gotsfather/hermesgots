@@ -200,6 +200,8 @@ test("Roster expands from the face and keeps its 200ms stagger", () => {
   assert.ok(!/\bscale\w*\b/.test(shrink), "Roster shrinks without scaling")
   assert.ok(grow.includes("clip-path"), "Roster expands along y from the face")
   assert.ok(shrink.includes("clip-path"), "Roster collapses along y back to the face")
+  assert.ok(!grow.includes("opacity"), "Roster grows with an opaque surface")
+  assert.ok(!shrink.includes("opacity"), "Roster shrinks without fading its surface")
   const roster = block(".m-roster {")
   assert.ok(roster.includes("transform-origin: top center"), "Roster expands from the face")
   assert.match(
