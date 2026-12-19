@@ -869,6 +869,56 @@ test("your own message ends on its age, Read it aloud and Copy, and offers no th
   await db.profiles.clear()
 })
 
+test("/thread in Main starts a side thread off screen and leaves a card where it was said", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  fake.setRows([{ id: 1, role: "assistant", content: "Here whenever you need me.", timestamp: 1 }])
+  await mount(screen, async () => {
+    await settle()
+    await type("/thread Plan my Lisbon weekend")
+    await submit()
+    assert.equal(
+      (find("form textarea") as HTMLTextAreaElement).value,
+      "",
+      "the words leave the box",
+    )
+    const card = [...document.querySelectorAll("button")].find((one) =>
+      /Plan my Lisbon weekend/.test(one.textContent ?? ""),
+    )
+    assert.ok(card, "a card lands where the message was said")
+    assert.match(card.textContent ?? "", /side thread/, "and says it runs there")
+    assert.doesNotMatch(
+      document.querySelector('[role="log"]')?.textContent ?? "",
+      /^\/thread Plan my Lisbon weekend$/m,
+      "Main shows no message for it",
+    )
+    assert.ok(
+      fake.seen.some((line) => line.startsWith("POST") && line.endsWith("/v1/runs")),
+      "and the prompt runs on the host",
+    )
+    // The card opens the thread once the chat has its id, and its Back returns to Main.
+    const ready = [...document.querySelectorAll("button")].find((one) =>
+      /Plan my Lisbon weekend/.test(one.textContent ?? ""),
+    )
+    assert.equal(ready?.hasAttribute("aria-disabled"), false, "the card is tappable once the chat exists")
+    await click(ready ?? null)
+    await settle()
+    assert.ok(
+      find('button[aria-label="Back to Main chat"]'),
+      "a thread opened from Main's card goes back to Main",
+    )
+    assert.equal(
+      [...document.querySelectorAll('[role="log"] button')].filter((one) =>
+        /side thread/.test(one.textContent ?? ""),
+      ).length,
+      0,
+      "Main's cards stay in Main, not in the thread they opened",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a reply block copies and reads aloud its words through the host's voice", async () => {
   await db.profiles.put(profile)
   await db.conversations.put({

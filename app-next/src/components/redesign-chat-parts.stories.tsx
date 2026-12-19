@@ -13,6 +13,7 @@ import {
   WorkRow,
 } from "./chat-parts"
 import { ActivityRail, ActivityReveal, type ActivityWork } from "./activity-rail"
+import { LaunchCard } from "./chat-log"
 import { HubScope } from "./hub-scope"
 
 const meta = {
@@ -223,4 +224,16 @@ export const CalmReplyOpen: Story = {
 /** The activity the pill opens: its heading, the step count, then the timeline. */
 export const Activity: Story = {
   render: () => <ActivityRail work={WORK} onClose={() => undefined} inline />,
+}
+
+/** The cards a `/thread` leaves in Main: starting, running, ready, and one that could not start. */
+export const SideThreadCards: Story = {
+  render: () => (
+    <>
+      <LaunchCard card={{ key: "a", title: "Plan my Lisbon weekend", working: true }} />
+      <LaunchCard card={{ key: "b", id: "c1", title: "Compare car insurance quotes", working: true }} />
+      <LaunchCard card={{ key: "c", id: "c2", title: "Find a dentist near work", working: false }} />
+      <LaunchCard card={{ key: "d", id: "c3", title: "Sort the Q4 receipts", working: false, failed: true }} />
+    </>
+  ),
 }
