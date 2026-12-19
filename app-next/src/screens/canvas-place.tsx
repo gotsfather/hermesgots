@@ -577,7 +577,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <CanvasLoading />
+        <CanvasLoading board={boardView} />
       )
     ) : undefined
 
