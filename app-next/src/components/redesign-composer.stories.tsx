@@ -570,11 +570,7 @@ function ResearchDemo() {
       onText={setText}
       placeholder="How does SQLite WAL handle concurrent readers?"
       label="Start research"
-      after={(typed) => (
-        <StartButton type="submit" label="Start research" disabled={!typed}>
-          Start
-        </StartButton>
-      )}
+      after={(typed) => <StartSend label="Start research" typed={typed} />}
     />
   )
 }
@@ -705,13 +701,9 @@ function ShelfDemo() {
         choice === "upload" ? (
           <StartButton tone="foreground">Choose</StartButton>
         ) : choice === "save" ? (
-          <StartButton type="submit" disabled={!typed}>
-            Save
-          </StartButton>
+          <StartSend label="Save to Shelf" typed={typed} />
         ) : (
-          <StartButton type="submit" disabled={!typed}>
-            Ask
-          </StartButton>
+          <StartSend label="Ask your shelf" typed={typed} />
         )
       }
     />

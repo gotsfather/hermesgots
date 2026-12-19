@@ -45,7 +45,7 @@ import {
   type Sheet,
 } from "@/components/research-pages"
 import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "@/components/research-parts"
-import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db } from "@/lib/db"
@@ -875,11 +875,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         onSend={begin}
         placeholder={KINDS[kind].ex}
         label={`Start research: ${KINDS[kind].short}`}
-        after={(typed) => (
-          <StartButton type="submit" label="Start research" disabled={!typed}>
-            Start
-          </StartButton>
-        )}
+        after={(typed) => <StartSend label="Start research" typed={typed} />}
       />
     ) : undefined
 

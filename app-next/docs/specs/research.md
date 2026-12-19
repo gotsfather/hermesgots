@@ -84,7 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Start box: the chat composer's two-row box at the bottom, Start standing on its controls' row from the first moment, muted until there are words, with five 36 px kind choices above it, each in its own colour, scrolling sideways on a phone.
+- Start box: the chat composer's two-row box at the bottom, the send button standing on its controls' row from the first moment, muted until there are words, with five 36 px kind choices above it, each in its own colour, scrolling sideways on a phone.
 - Needs you cards: a blue ring, the brief or the outline inside, and 44 px buttons.
 - Claim numbers: 22 px chips in JetBrains Mono, right after the sentence they back.
 - Compare scores: out of 10 with a bar under each, the pick’s column in purple, the selected score ringed, totals out of 100 in the last row.

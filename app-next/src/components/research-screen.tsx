@@ -25,7 +25,7 @@ import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
 import { BriefForm, ScopeForm } from "./research-forms"
 import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
-import { StartBox, StartButton, useStartChoice } from "./start-box"
+import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
   MissionPage,
   Sheets,
@@ -729,11 +729,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
               onSend={begin}
               placeholder={KINDS[kind].ex}
               label={`Start research: ${KINDS[kind].short}`}
-              after={(typed) => (
-                <StartButton type="submit" label="Start research" disabled={!typed}>
-                  Start
-                </StartButton>
-              )}
+              after={(typed) => <StartSend label="Start research" typed={typed} />}
             />
           </FootSlot>
         ) : undefined

@@ -44,7 +44,7 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "@/components/shelf-parts"
-import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { StartBox, StartButton, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
@@ -524,16 +524,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                 </StartButton>
               )
             if (choice === "ask")
-              return (
-                <StartButton type="submit" disabled={!typed || !has(F.ask)}>
-                  Ask
-                </StartButton>
-              )
-            return (
-              <StartButton type="submit" disabled={!typed || busy}>
-                {busy ? "Saving" : "Save"}
-              </StartButton>
-            )
+              return <StartSend label="Ask your shelf" typed={typed && has(F.ask)} />
+            return <StartSend label={busy ? "Saving" : "Save to Shelf"} typed={typed && !busy} />
           }}
         />
         <input

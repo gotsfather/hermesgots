@@ -38,7 +38,7 @@ import {
   ShelfPageHead,
   ShelfFilters,
 } from "./shelf-parts"
-import { StartBox, StartButton, useStartChoice } from "./start-box"
+import { StartBox, StartButton, StartSend, useStartChoice } from "./start-box"
 import { LeadLine } from "./work-marks"
 
 export type ShelfStart =
@@ -343,13 +343,9 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
               Choose
             </StartButton>
           ) : choice === "save" ? (
-            <StartButton type="submit" disabled={!typed}>
-              Save
-            </StartButton>
+            <StartSend label="Save to Shelf" typed={typed} />
           ) : (
-            <StartButton type="submit" disabled={!typed}>
-              Ask
-            </StartButton>
+            <StartSend label="Ask your shelf" typed={typed} />
           )
         }
       />
