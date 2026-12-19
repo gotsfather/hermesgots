@@ -33,6 +33,7 @@ import { CanvasFrame } from "@/components/canvas-frame"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  CanvasLoading,
   CanvasStartSheet,
   GallerySheet,
   MakeSheet,
@@ -62,7 +63,6 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
-import { WorkSpinner } from "@/components/work-marks"
 import {
   moveEarlier,
   sameTile,
@@ -128,6 +128,33 @@ import { words as said } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+
+/** The canvas surface while its page version reads. */
+function CanvasPageSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      data-skeleton="canvas-page"
+      className="m-skeleton flex h-full w-full flex-col gap-3 p-4"
+    >
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="flex items-center gap-2">
+        <span className="m-skeleton-block h-4 w-40 rounded-full" />
+        <span className="m-skeleton-block ml-auto h-8 w-20 rounded-full" />
+      </div>
+      <div
+        aria-hidden
+        className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
+      >
+        <span className="m-skeleton-block h-5 w-1/2 rounded-full" />
+        <span className="m-skeleton-block h-4 w-full rounded-full" />
+        <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
+        <span className="m-skeleton-block h-4 w-4/5 rounded-full" />
+        <span className="m-skeleton-block mt-2 h-32 w-full rounded-xl" />
+      </div>
+    </div>
+  )
+}
 
 export interface CanvasPlaceOptions {
   onScreen: boolean
@@ -576,9 +603,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <div className="flex justify-center py-16">
-          <WorkSpinner className="size-6" />
-        </div>
+        <CanvasLoading board={boardView} />
       )
     ) : undefined
 
@@ -692,12 +717,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 setChanges(true)
               }}
               onConsent={askConsent}
-              className="flex-1"
+              className="m-loaded flex-1"
             />
           ) : record.version && !page ? (
-            <div className="flex flex-1 items-center justify-center">
-              <WorkSpinner className="size-6" />
-            </div>
+            <CanvasPageSkeleton label="Reading the canvas…" />
           ) : (
             <NoPage build={current.build} />
           )}
@@ -974,35 +997,43 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setStartFiles([])
   }
 
+  const loadingCanvas = host && offered && !read.list && !read.failed
   const dock =
-    !record && host && offered && read.list?.length ? (
-      <StartBox
-        choices={startChoices}
-        value={startChoice}
-        onChoice={setStartChoice}
-        text={ask}
-        onText={setAsk}
-        onSend={startFromBox}
-        placeholder={startChoice === "widget" ? "What should the widget show?" : "Make something…"}
-        label={startChoice === "widget" ? "Start a widget" : "Make something…"}
-        files={startFiles.map((f, i) => ({
-          name: f.name,
-          onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
-        }))}
-        before={
-          <button
-            type="button"
-            aria-label="Add files"
-            aria-haspopup="dialog"
-            aria-expanded={startPlus || undefined}
-            onClick={() => setStartPlus(true)}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-          </button>
-        }
-        after={(typed) => <StartSend typed={typed} />}
-      />
+    !record && host && offered && (read.list?.length || loadingCanvas) ? (
+      <div
+        aria-disabled={loadingCanvas || undefined}
+        className={loadingCanvas ? "pointer-events-none opacity-55" : undefined}
+      >
+        <StartBox
+          choices={startChoices}
+          value={startChoice}
+          onChoice={setStartChoice}
+          text={ask}
+          onText={setAsk}
+          onSend={startFromBox}
+          placeholder={
+            startChoice === "widget" ? "What should the widget show?" : "Make something…"
+          }
+          label={startChoice === "widget" ? "Start a widget" : "Make something…"}
+          files={startFiles.map((f, i) => ({
+            name: f.name,
+            onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+          }))}
+          before={
+            <button
+              type="button"
+              aria-label="Add files"
+              aria-haspopup="dialog"
+              aria-expanded={startPlus || undefined}
+              onClick={() => setStartPlus(true)}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <PlusIcon className="size-5" />
+            </button>
+          }
+          after={(typed) => (typed ? <StartSend /> : null)}
+        />
+      </div>
     ) : undefined
 
   return {

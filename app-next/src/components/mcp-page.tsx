@@ -38,6 +38,26 @@ import { useRead } from "@/lib/use-read"
 type Sheet =
   { kind: "server"; name: string } | { kind: "catalogue" } | { kind: "add"; entry: string }
 
+/** The Tools page's server sections while its list reads. */
+function ToolsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="tools" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <SettingsSection title="">
+        {[0, 1].map((row) => (
+          <div key={row} aria-hidden className="flex min-h-[64px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </SettingsSection>
+    </div>
+  )
+}
+
 export function McpPage({
   name,
   host,
@@ -57,7 +77,7 @@ export function McpPage({
   const close = () => setSheet(undefined)
 
   if (servers.read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s tools…</p>
+    return <ToolsSkeleton label={`Reading ${name}’s tools…`} />
   if (servers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => servers.again()} />}>{servers.read.said}</Banner>
@@ -97,7 +117,7 @@ export function McpPage({
   const open = sheet?.kind === "server" ? list.find((s) => s.name === sheet.name) : undefined
 
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {adds && (
         <div className="flex px-1">
           <button
@@ -114,7 +134,7 @@ export function McpPage({
         <p className="py-8 text-center text-muted-foreground">{name} has no MCP servers yet.</p>
       )}
       {mine.length > 0 && (
-        <SettingsSection title="Its servers">{mine.map((s) => row(s, true))}</SettingsSection>
+        <SettingsSection title="">{mine.map((s) => row(s, true))}</SettingsSection>
       )}
       {theirs.length > 0 && (
         <SettingsSection title="From Hermes plugins">
@@ -159,7 +179,7 @@ export function McpPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 
@@ -241,6 +261,32 @@ function ServerSheet({
   )
 }
 
+/** The Catalogue sheet's search and server rows while its list reads. */
+function CatalogueSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="catalogue" className="m-skeleton flex min-h-0 flex-1 flex-col gap-2">
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden
+        className="flex h-11 items-center gap-2 rounded-full bg-muted px-3.5 text-muted-foreground"
+      >
+        <span className="size-4 rounded-full border-2 border-current opacity-50" />
+        <span className="text-base">Search the Catalogue</span>
+      </div>
+      <div aria-hidden className="-mx-1 flex flex-1 flex-col gap-1 overflow-hidden">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div key={row} className="flex min-h-[60px] items-center gap-3 rounded-2xl px-3 py-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function CatalogueSheet({
   host,
   onClose,
@@ -267,7 +313,7 @@ function CatalogueSheet({
     <BottomSheet label="Add a server" onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title="Add a server" sub="From Hermes’s Catalogue" onClose={onClose} />
       {entries.read.state === "reading" && (
-        <p className="py-8 text-center text-muted-foreground">Reading the Catalogue…</p>
+        <CatalogueSkeleton label="Reading the Catalogue…" />
       )}
       {entries.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => entries.again()} />}>
@@ -275,7 +321,7 @@ function CatalogueSheet({
         </Banner>
       )}
       {entries.read.state === "read" && (
-        <>
+        <div className="m-loaded flex min-h-0 flex-1 flex-col gap-2">
           <SearchField value={query} onChange={setQuery} label="Search the Catalogue" />
           <div className="-mx-1 flex-1 overflow-y-auto">
             {shown.map((entry) => (
@@ -306,7 +352,7 @@ function CatalogueSheet({
               <p className="py-8 text-center text-muted-foreground">Nothing matches that.</p>
             )}
           </div>
-        </>
+        </div>
       )}
     </BottomSheet>
   )
@@ -350,14 +396,14 @@ function AddSheet({
     <BottomSheet label={`Add ${entry}`} onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title={`Add ${entry}`} onClose={onClose} />
       {values.read.state === "reading" && (
-        <p className="py-8 text-center text-muted-foreground">Reading what it needs…</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">Reading what it needs…</p>
       )}
       {values.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => values.again()} />}>{values.read.said}</Banner>
       )}
       {values.read.state === "read" && (
         <form
-          className="flex flex-col gap-3 overflow-y-auto"
+          className="m-loaded flex flex-col gap-3 overflow-y-auto"
           onSubmit={(event) => {
             event.preventDefault()
             if (!missing && !busy) void add()

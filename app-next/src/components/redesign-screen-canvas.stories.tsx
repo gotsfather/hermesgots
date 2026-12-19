@@ -166,6 +166,16 @@ export const Building: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the canvases",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Foreign: Story = {
   name: "From the Gallery",
   tags: ["works-today"],

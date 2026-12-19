@@ -28,20 +28,17 @@ import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { useNow } from "./use-now"
 import { ThinkingPicker } from "./thinking-chip"
 import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
-import { MessageActions, PlusSheet } from "./sheets"
+import { PlusSheet } from "./sheets"
 
 const noop = () => {}
 
 /** The prototype's voice: a press shows the waiting state and makes no network call. */
 const STORY_VOICE = { speak: () => new Promise<Blob>(() => {}) }
-
-/** The message the "Hold a message" frame holds: the overnight backup note. */
-const HELD =
-  "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
 
 const SUPER: Bot = {
   ...BOTS[0],
@@ -64,6 +61,10 @@ export function ChatLog({
   earlier?: boolean
   away?: boolean
 }) {
+  // The board's own clock: an age it draws is a distance back from now, so a story left open on a
+  // desk for an hour still shows the moment it names rather than an hour older.
+  const clock = useNow()
+  const when = (item: { ago?: number }) => (item.ago === undefined ? undefined : clock - item.ago)
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
       {earlier && (
@@ -85,6 +86,7 @@ export function ChatLog({
                 key={i}
                 text={x.t}
                 state={x.st}
+                at={when(x)}
                 botName={botName}
                 onAgain={() => {}}
                 onRemove={() => {}}
@@ -97,10 +99,21 @@ export function ChatLog({
                 text={x.t}
                 by={x.by ? botById(x.by) : undefined}
                 caret={x.caret}
+                at={when(x)}
+                thread={x.t}
+                onThread={noop}
                 routine={{ ...x.routine, onOpen: noop }}
               />
             ) : (
-              <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
+              <BotText
+                key={i}
+                text={x.t}
+                by={x.by ? botById(x.by) : undefined}
+                caret={x.caret}
+                at={when(x)}
+                thread={x.t}
+                onThread={noop}
+              />
             )
           case "work":
             return (
@@ -274,15 +287,6 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           {sheet === "plus" && (
             <PlusSheet botName={name} anchor={plusAnchor} onClose={() => setSheet(undefined)} />
           )}
-          {sheet === "actions" && (
-            <MessageActions
-              quote={HELD}
-              onClose={() => setSheet(undefined)}
-              onCopy={noop}
-              onSpeak={noop}
-              onThread={noop}
-            />
-          )}
           {calls.node}
           {toast && <Toast>{toast}</Toast>}
         </>
@@ -318,7 +322,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
 function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-      <CoinFace coin={bot} size={72} />
+      <span data-chat-greeting className="chat-greeting inline-flex">
+        <CoinFace coin={bot} size={72} />
+      </span>
       <div>
         <h2 className="text-xl font-semibold">Good morning</h2>
         <p className="text-sm text-muted-foreground">

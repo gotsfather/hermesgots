@@ -96,6 +96,16 @@ export const Reading: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the shelf",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ShelfScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Failed: Story = {
   name: "Couldn’t read it",
   tags: ["needs-plugin-work"],

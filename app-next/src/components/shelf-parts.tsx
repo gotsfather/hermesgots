@@ -39,7 +39,7 @@ import {
   type ShelfItem,
   type ShelfKind,
 } from "./shelf-data"
-import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
+import { EmptyState, FilterChips, LeadLine, StageList, WorkSpinner } from "./work-marks"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -102,6 +102,83 @@ export function ShelfCard({
         </span>
       </span>
     </button>
+  )
+}
+
+export function ShelfSkeleton({ label }: { label: string }) {
+  const device = useDevice()
+  return (
+    <div role="status" data-skeleton="shelf" className="m-skeleton flex flex-col gap-6">
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden
+        className={cn(
+          "grid items-start gap-3",
+          device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4">
+            <span className="flex items-center gap-2">
+              <span className="m-skeleton-block h-6 w-16 rounded-full" />
+              <span className="m-skeleton-block h-3 w-10 rounded-full" />
+            </span>
+            <span className="m-skeleton-block h-4 w-4/5 rounded-full" />
+            <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+            <span className="m-skeleton-block h-3 w-3/4 rounded-full" />
+            <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            <span className="mt-1 flex items-center gap-1.5 pt-1">
+              <span className="m-skeleton-block size-5 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The fixed part of Shelf while its cards load: real disabled filters, skeleton content. */
+export function ShelfLoading({ label }: { label: string }) {
+  const phone = useDevice() === "phone"
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
+        <LeadLine className="flex-1" parts={[{ t: "0 saved · " }, { t: "0 unread" }]} />
+        <div aria-hidden className="flex min-h-44 flex-col gap-4 rounded-3xl bg-muted/35 p-5">
+          <span className="m-skeleton-block h-5 w-32 rounded-full" />
+          <div className="flex gap-2">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="m-skeleton-block h-11 w-20 rounded-full" />
+            ))}
+          </div>
+          <span className="m-skeleton-block h-3 w-3/5 rounded-full" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <h2 className="text-[15px] font-semibold">Just saved</h2>
+          <div aria-hidden className="flex min-h-12 items-center gap-3 rounded-2xl bg-card p-3">
+            <span className="m-skeleton-block size-9 rounded-xl" />
+            <span className="flex flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-40 rounded-full" />
+              <span className="m-skeleton-block h-3 w-28 rounded-full" />
+            </span>
+          </div>
+        </div>
+      </div>
+      <section aria-label="Everything saved" className="flex flex-col gap-3">
+        <ShelfFilters
+          items={[]}
+          phone={phone}
+          filter="all"
+          onFilter={() => undefined}
+          who="all"
+          onWho={() => undefined}
+          nameOf={() => ""}
+          disabled
+        />
+        <ShelfSkeleton label={label} />
+      </section>
+    </div>
   )
 }
 
@@ -277,11 +354,21 @@ export function EmptyWays({ botName }: { botName: string }) {
 }
 
 /** A page's head: back to the shelf, and anything the page adds on the right. */
-export function ShelfPageHead({ onBack, children }: { onBack: () => void; children?: ReactNode }) {
+export function ShelfPageHead({
+  onBack,
+  coin,
+  children,
+}: {
+  onBack: () => void
+  coin?: Bot
+  children?: ReactNode
+}) {
   const phone = useDevice() === "phone"
   return (
     <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
       <BackButton to="Shelf" onClick={onBack} />
+      <span className="flex-1" />
+      {phone && coin && <CoinFace coin={coin} size={32} />}
       <span className="flex-1" />
       {children}
     </header>
@@ -345,6 +432,7 @@ function Fix({
 export function ItemPage({
   item,
   saver,
+  coin,
   why,
   onWhy,
   onUse,
@@ -357,6 +445,8 @@ export function ItemPage({
   item: ShelfItem
   /** The bot that saved or reads it. */
   saver: string
+  /** The saving bot's face, where more than one bot saves here. */
+  coin?: Bot
   /** The why being written, or null while it shows. */
   why: string | null
   onWhy: (v: string | null, save?: boolean) => void
@@ -377,6 +467,7 @@ export function ItemPage({
     >
       <div className="flex flex-col gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          {item.who === "bot" && coin && <CoinFace coin={coin} size={20} label={saver} />}
           <KindChip kind={item.kind} />
           <span className="truncate">{item.source}</span>
         </span>
@@ -616,18 +707,45 @@ export function AnswerPage({
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight">
           {answer.question}
         </h1>
-        {!waiting && (
+        {waiting ? (
+          <span
+            aria-hidden
+            className="m-skeleton-block h-4 w-40 rounded-full"
+          />
+        ) : (
           <p className="text-sm text-muted-foreground">
             Searched {answer.searched} · used {answer.used.length}
           </p>
         )}
       </div>
       {waiting ? (
-        <p className="flex items-center gap-2 text-muted-foreground">
-          <WorkSpinner /> Searching your shelf…
-        </p>
+        <div role="status" data-skeleton="shelf-answer" className="m-skeleton flex flex-col gap-5">
+          <span className="sr-only">Searching your shelf…</span>
+          <div aria-hidden className="flex flex-col gap-1">
+            <span className="m-skeleton-block h-5 w-full rounded-full" />
+            <span className="m-skeleton-block h-5 w-3/4 rounded-full" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h2 aria-hidden className="text-[15px] font-semibold">
+              Sources
+            </h2>
+            {[0, 1].map((source) => (
+              <div
+                key={source}
+                aria-hidden
+                className="flex items-start gap-3 rounded-2xl bg-muted/50 p-3"
+              >
+                <span className="m-skeleton-block size-6 shrink-0 rounded-full" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
+                  <span className="m-skeleton-block h-3 w-1/3 rounded-full" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
-        <>
+        <div className="m-loaded flex flex-col gap-5">
           <p className="text-lg text-pretty">{answer.text}</p>
           {answer.used.length > 0 && (
             <section aria-label="Sources" className="flex flex-col gap-2">
@@ -656,7 +774,7 @@ export function AnswerPage({
               </ol>
             </section>
           )}
-        </>
+        </div>
       )}
     </article>
   )
@@ -690,6 +808,7 @@ export function ShelfHome({
   empty,
   botName,
   inHub,
+  loading,
 }: {
   title: string
   lead: ReactNode
@@ -701,39 +820,50 @@ export function ShelfHome({
   botName: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
+  /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
+  loading?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >
       {phone && !inHub && <PhoneTop search="Search your shelf" />}
-      <HomeTitle title={title}>{!empty && lead}</HomeTitle>
-      {empty ? (
-        <EmptyWays botName={botName} />
+      {loading ? (
+        <>
+          <HomeTitle title={title} />
+          <ShelfLoading label="Reading your shelf…" />
+        </>
       ) : (
         <>
-          <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
-          {just}
-          <section aria-label="Everything saved" className="flex flex-col gap-3">
-            {filters}
-            {cards.length ? (
-              <div
-                className={cn(
-                  "grid gap-3",
-                  device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+          <HomeTitle title={title}>{!empty && lead}</HomeTitle>
+          {empty ? (
+            <EmptyWays botName={botName} />
+          ) : (
+            <>
+              <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
+              {just}
+              <section aria-label="Everything saved" className="flex flex-col gap-3">
+                {filters}
+                {cards.length ? (
+                  <div
+                    className={cn(
+                      "grid gap-3",
+                      device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+                    )}
+                  >
+                    {cards}
+                  </div>
+                ) : (
+                  <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
                 )}
-              >
-                {cards}
-              </div>
-            ) : (
-              <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
-            )}
-          </section>
+              </section>
+            </>
+          )}
         </>
       )}
     </div>
@@ -749,15 +879,18 @@ export function ShelfFilters({
   onWho,
   nameOf,
   phone,
+  disabled,
 }: {
   items: ShelfItem[]
-  phone: boolean
   filter: ShelfFilter
   onFilter: (f: ShelfFilter) => void
   who: string
   onWho: (w: string) => void
   /** A saving bot's name, by its id. */
   nameOf: (bot: string) => string
+  phone: boolean
+  /** Shown but not yet usable while the cards load. */
+  disabled?: boolean
 }) {
   const savers = saversOf(items)
   return (
@@ -766,13 +899,14 @@ export function ShelfFilters({
         label="Which kind"
         value={filter}
         onChange={onFilter}
+        disabled={disabled}
         items={[
           { key: "all", name: "All" },
           { key: "read", name: "Read" },
           { key: "watch", name: "Watch" },
           { key: "listen", name: "Listen" },
           { key: "notes", name: "Notes" },
-          { key: "done", name: "Done", count: items.filter((x) => x.done).length },
+          { key: "done", name: "Done", count: items.filter((x) => x.done).length || undefined },
         ]}
       />
       {!phone && savers.length > 0 && (
@@ -780,6 +914,7 @@ export function ShelfFilters({
           label="Who saved it"
           value={who}
           onChange={onWho}
+          disabled={disabled}
           items={[
             { key: "all", name: "Everyone" },
             { key: "you", name: "You" },

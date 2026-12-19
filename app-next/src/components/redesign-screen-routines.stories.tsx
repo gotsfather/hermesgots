@@ -46,6 +46,16 @@ export const Run: Story = {
   ),
 }
 
+export const RunReading: Story = {
+  name: "Reading a run",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="runreading" />
+    </Screen>
+  ),
+}
+
 export const New: Story = {
   name: "Set it up yourself",
   tags: ["works-today"],

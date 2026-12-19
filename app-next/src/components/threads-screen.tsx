@@ -21,13 +21,14 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode, type Ref } from "react"
+import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import type { Mention } from "@/lib/mention-marker"
+import { swapTabsAcross } from "@/lib/motion"
 import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
@@ -49,8 +50,6 @@ import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import { StartBox, StartSend } from "./start-box"
-import { ThinkingChip, ThinkingPicker } from "./thinking-chip"
-import type { Thinking } from "@/lib/thinking-level"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
 
@@ -116,8 +115,6 @@ export interface ThreadsListProps {
   shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
-  /** Thinking level control beside +; defaults to ThinkingChip when connected to a host. */
-  thinking?: ReactNode
 }
 
 /** Files, mentions and mode sent with the box's first message. */
@@ -131,7 +128,6 @@ export interface ThreadsSend {
 }
 
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
-// oxlint-disable-next-line react/only-export-components
 export function useThreadsList({
   botName,
   botId,
@@ -148,7 +144,6 @@ export function useThreadsList({
   onRemoved,
   shown = true,
   start = "all",
-  thinking,
 }: ThreadsListProps) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
@@ -159,7 +154,9 @@ export function useThreadsList({
   const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
-    ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }] : []),
+    ...(code
+      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
+      : []),
   ]
   // Threads always opens on Thread: the list stays mounted across pages, so returning to it
   // resets the choice and clears a Code session whose project chip was reset away. A story may
@@ -177,7 +174,11 @@ export function useThreadsList({
   const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
-  const pickPill = (next: Pill) => setPill(next)
+  const tabBody = useRef<HTMLDivElement>(null)
+  const pickPill = (next: Pill) => {
+    if (next === pill) return
+    swapTabsAcross(PILLS, pill, next, () => setPill(next), tabBody.current)
+  }
   // The page's own search: a field over the list, and the words typed in it.
   const [query, setQuery] = useState(start === "search" ? "quote" : "")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
@@ -250,8 +251,6 @@ export function useThreadsList({
 
   const pickedRows = rows.filter((r) => live.includes(r.id))
   const done = () => setPicked([])
-  const thinkingChip =
-    thinking ?? (connection && <ThinkingChip server={connection.server} apiKey={connection.key} />)
   const dock = selecting ? (
     <div
       role="toolbar"
@@ -350,27 +349,22 @@ export function useThreadsList({
         ) : undefined
       }
       before={
-        <>
-          <button
-            ref={plusAnchor}
-            type="button"
-            aria-label={
-              codeOn
-                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                : "Add a photo, file or skill"
-            }
-            aria-haspopup="dialog"
-            aria-expanded={plus}
-            onClick={() => setPlus((open) => !open)}
-            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-            {codeOn && <ModeBadge mode={mode} />}
-          </button>
-          {thinkingChip && (
-            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">{thinkingChip}</span>
-          )}
-        </>
+        <button
+          ref={plusAnchor}
+          type="button"
+          aria-label={
+            codeOn
+              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+              : "Add a photo, file or skill"
+          }
+          aria-haspopup="dialog"
+          aria-expanded={plus}
+          onClick={() => setPlus((open) => !open)}
+          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PlusIcon className="size-5" />
+          {codeOn && <ModeBadge mode={mode} />}
+        </button>
       }
       onTalk={
         onStartWith
@@ -380,7 +374,7 @@ export function useThreadsList({
             }
           : undefined
       }
-      after={(typed) => <StartSend typed={typed} />}
+      after={(typed) => (typed ? <StartSend /> : null)}
     />
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
@@ -601,11 +595,13 @@ export function useThreadsList({
       ) : (
         <div className="flex flex-col gap-3">
           {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
-          {rows.length === 0 ? (
-            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
-          ) : (
-            <AllView rows={rows} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
-          )}
+          <div ref={tabBody} className="flex flex-col gap-3">
+            {rows.length === 0 ? (
+              <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+            ) : (
+              <AllView rows={rows} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -651,7 +647,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           ? "heat"
           : "",
   )
-  const [thinking, setThinking] = useState<Thinking>("medium")
   /** Back leaves the page for the Main chat, as the hub's own Back does. */
   const [left, setLeft] = useState(false)
   // The code session choice works in a ready project on the host; the code story opens on it.
@@ -665,7 +660,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     shown: !open,
     onBack: () => setLeft(true),
     initialChoice: start === "code" ? "code" : undefined,
-    thinking: <ThinkingPicker level={thinking} onPick={setThinking} />,
     code: {
       projects: mockProjects,
       project: mockProjects[0],

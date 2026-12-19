@@ -144,10 +144,17 @@ export function PlaceList({
             aria-current={on ? "page" : undefined}
             onClick={() => onGo?.(id)}
             className={cn(
-              "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+              "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
+              on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
             )}
           >
+            {on && (
+              <span
+                data-side-active
+                aria-hidden
+                className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+              />
+            )}
             <span className="relative">
               <Icon className="size-[18px]" aria-hidden />
               {L.ring && (

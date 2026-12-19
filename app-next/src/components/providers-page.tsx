@@ -46,6 +46,26 @@ const SEARCH_FROM = 8
 
 type RowTarget = LlmProviderRow | SttProviderRow
 
+/** The Providers page's key rows while its host reads. */
+function ProvidersSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="providers" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <SettingsSection title="Providers">
+        {[0, 1].map((row) => (
+          <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </SettingsSection>
+    </div>
+  )
+}
+
 export function ProvidersPage({
   name,
   host,
@@ -85,7 +105,7 @@ export function ProvidersPage({
   })()
 
   if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s providers…</p>
+    return <ProvidersSkeleton label={`Reading ${name}’s providers…`} />
   if (llmOn && providers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => providers.again()} />}>
@@ -101,7 +121,7 @@ export function ProvidersPage({
   const row: RowTarget | undefined = sttRow ?? llmRow
   const total = block.providers.length + block.endpoints.length + sttRows.length
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {total >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
@@ -201,7 +221,7 @@ export function ProvidersPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

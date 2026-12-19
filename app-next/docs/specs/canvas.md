@@ -60,6 +60,8 @@ named, tagged or started unlike its line here fails the tests.
   Board, then canvases. The start box sits at the foot with Page and Widget, and the + sheet holds ideas and files.
 - **Change it** · `changes` · Works today · desktop
   Page beside its changes: the box, the build, versions to go back to.
+- **Reading the canvases** · `loading` · Works today · desktop
+  Canvas waits on its host read: skeleton cards in place of the board and canvases, then the content fades in.
 
 ### On a tablet
 
@@ -116,6 +118,12 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The plan is the bot’s own words, a sentence or two, and it can wait for your OK.
 - Checked on phone and tablet sizes, light and dark.
 - Every change is a version. Going back makes a new one.
+
+### Motion
+
+- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
+- Back from a canvas uses the backward slide.
+- Canvas while its host read is pending draws skeleton cards, and a canvas waiting on its page draws skeleton rows; the content fades in when it lands. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
 

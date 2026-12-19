@@ -64,9 +64,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
+- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
+- Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
+- The sidebar's Today and All threads are two real lists in one clipped track: the incoming list is mounted offscreen and inert for the 300 ms slide, then the outgoing list is removed so one list rests in the sidebar. The wrapper follows the visible list's height so the shorter one leaves no gap. Nothing fades.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's three buttons — Settings, Search, the plus — are 44 px squares.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 

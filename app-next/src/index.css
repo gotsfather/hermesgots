@@ -681,18 +681,6 @@
     transform: translateY(100%);
   }
 }
-@keyframes m-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes m-unpop {
-  to {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
 @keyframes m-slide-in {
   from {
     transform: translateX(-100%);
@@ -717,20 +705,58 @@
  * clip, so the clip never cuts them off. */
 @keyframes m-grow {
   from {
-    opacity: 0;
-    transform: scale(0.9);
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
   }
 }
 @keyframes m-shrink {
+  from {
+    clip-path: inset(-3rem);
+  }
   to {
-    opacity: 0;
-    transform: scale(0.94);
+    clip-path: inset(-3rem -3rem 100% -3rem);
   }
 }
 @keyframes m-row-in {
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+/* An anchored menu expands along y from the anchor edge. Negative insets keep the shadow and ring
+ * outside the clip, so the clip never cuts them off. */
+@keyframes m-menu-down-in {
+  from {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-up-in {
+  from {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-down-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+}
+@keyframes m-menu-up-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(100% -3rem -3rem -3rem);
   }
 }
 .m-scrim,
@@ -741,7 +767,14 @@
   animation: m-rise var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
 .m-card {
-  animation: m-pop var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom. */
+.m-menu {
+  animation: m-menu-down-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+.m-menu[data-side="up"] {
+  animation-name: m-menu-up-in;
 }
 .m-drawer {
   animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
@@ -790,7 +823,13 @@
 }
 [data-closing] .m-card,
 [data-closing].m-card {
-  animation: m-unpop var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu {
+  animation: m-menu-down-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu[data-side="up"] {
+  animation-name: m-menu-up-out;
 }
 [data-closing] .m-drawer {
   animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
@@ -854,12 +893,10 @@
     opacity: 0;
   }
 }
-:root[data-page="top"]::view-transition-old(hub-page),
-:root[data-page="morph"]::view-transition-old(hub-page) {
+:root[data-page="top"]::view-transition-old(hub-page) {
   animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
-:root[data-page="top"]::view-transition-new(hub-page),
-:root[data-page="morph"]::view-transition-new(hub-page) {
+:root[data-page="top"]::view-transition-new(hub-page) {
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
 }
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
@@ -910,6 +947,40 @@
 ::view-transition-old(hub-foot) {
   display: none;
 }
+/* Peers at one level slide out and in sideways by their order while fading: the old body slides
+ * 64px out and fades on the standard curve, then the new body slides in from the opposite 64px
+ * while fading in. The motion is linear over the slide so it reads as a slide rather than a fade,
+ * and the tab box clips horizontally so the shift never spills onto the page. A tab body is named
+ * only while a swap runs. */
+:root[data-swap="tabs"] .m-tab {
+  view-transition-name: hub-tab;
+}
+:root[data-swap="tabs"]::view-transition-old(hub-tab) {
+  animation:
+    m-tab-slide-out var(--dur-short4) linear both,
+    m-tab-fade-out var(--dur-short3) var(--ease-standard) both;
+}
+:root[data-swap="tabs"]::view-transition-new(hub-tab) {
+  animation:
+    m-tab-slide-in var(--dur-short4) linear var(--dur-short2) both,
+    m-tab-fade-in var(--dur-short3) var(--ease-standard) var(--dur-short2) both;
+}
+/* The tab body keeps its own height and position while it slides; the root stays still too so only
+ * the body moves, and the group clips the sideways travel to the tab's box. */
+:root[data-swap="tabs"]::view-transition-group(hub-tab),
+:root[data-swap="tabs"]::view-transition-group(root) {
+  animation: none;
+}
+:root[data-swap="tabs"]::view-transition-group(hub-tab) {
+  clip-path: inset(-100vh 0 -100vh 0);
+}
+/* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
+ * stale page direction. */
+:root[data-swap="tabs"]::view-transition-group(hub-page),
+:root[data-swap="tabs"]::view-transition-old(hub-page),
+:root[data-swap="tabs"]::view-transition-new(hub-page) {
+  animation: none;
+}
 /* Switching bots fades the sidebar's list and the page through, like a top-level destination:
  * the old content fades out, then the new content fades in after it. The list is named only while
  * a bot switch runs, so a page fade never captures it. */
@@ -930,6 +1001,26 @@
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
     both;
 }
+@keyframes m-tab-slide-out {
+  to {
+    transform: translateX(calc(var(--swap-dir, 1) * -64px));
+  }
+}
+@keyframes m-tab-slide-in {
+  from {
+    transform: translateX(calc(var(--swap-dir, 1) * 64px));
+  }
+}
+@keyframes m-tab-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-tab-fade-in {
+  from {
+    opacity: 0;
+  }
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -946,55 +1037,8 @@
     transform: translateX(calc(var(--page-dir, 1) * 8px));
   }
 }
-/* The bot's face grows into its profile and back: Material's container transform. The face is the
- * one element that persists (`bot-face`); the page fades through behind it. */
-:root[data-morph="face"] [data-bot-face] {
-  view-transition-name: bot-face;
-}
-/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
-:root[data-morph="face"] .m-head,
-:root[data-morph="face"] .m-page,
-:root[data-morph="face"] .m-foot {
-  view-transition-name: none;
-}
-:root[data-morph="face"]::view-transition {
-  background: var(--background);
-}
-:root[data-morph="face"]::view-transition-old(root) {
-  animation: m-face-page-out var(--dur-short2) var(--ease-standard-accelerate) both;
-}
-:root[data-morph="face"]::view-transition-new(root) {
-  animation: m-face-page-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
-}
-:root[data-morph="face"]::view-transition-group(bot-face) {
-  animation-duration: var(--dur-medium2);
-  animation-timing-function: var(--ease-standard);
-}
-:root[data-morph="face"]::view-transition-old(bot-face) {
-  animation: m-face-coin-out var(--dur-short2) var(--ease-standard-accelerate) both;
-}
-:root[data-morph="face"]::view-transition-new(bot-face) {
-  animation: m-face-coin-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
-}
-@keyframes m-face-page-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes m-face-page-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes m-face-coin-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes m-face-coin-in {
-  from {
-    opacity: 0;
-  }
+.chat-greeting {
+  transition: opacity var(--dur-medium1) var(--ease-standard);
 }
 
 /* The choice and target chips of StartBox: the row slides a choice away while its label fades
@@ -1026,6 +1070,7 @@
   .m-fade,
   .m-sheet,
   .m-card,
+  .m-menu,
   .m-drawer,
   .m-panel,
   .m-work-panel,
@@ -1041,6 +1086,7 @@
   [data-closing] .m-sheet,
   [data-closing] .m-card,
   [data-closing].m-card,
+  [data-closing] .m-menu,
   [data-closing] .m-drawer,
   [data-closing] .m-panel,
   [data-closing].m-panel,
@@ -1060,5 +1106,36 @@
   }
   ::view-transition-new(*) {
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+}
+
+/*
+ * Skeleton loaders: a list or detail waiting on a host read draws pulsing blocks in the shape of
+ * its rows or cards, sweeping from top left to bottom right on the M3 standard curve, and the
+ * content fades in on short3 when the read lands. Under reduced motion the blocks keep still and
+ * the content appears at once.
+ */
+@keyframes m-skeleton-pulse {
+  from {
+    background-color: var(--muted);
+  }
+  to {
+    background-color: color-mix(in oklch, var(--muted) 87%, var(--foreground));
+  }
+}
+.m-skeleton-block {
+  background-color: var(--muted);
+  animation: m-skeleton-pulse 1600ms var(--ease-standard) infinite alternate;
+}
+.m-loaded {
+  animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton-block {
+    animation: none !important;
+    background-color: var(--muted);
+  }
+  .m-loaded {
+    animation: none !important;
   }
 }

@@ -58,6 +58,7 @@ export type RoutinesStart =
   | "failing"
   | "running"
   | "run"
+  | "runreading"
   | "edit"
   | "new"
   | "delete"
@@ -70,6 +71,7 @@ const OPEN: Partial<Record<RoutinesStart, string>> = {
   failing: "backup",
   running: "papers",
   run: "fares",
+  runreading: "fares",
   edit: "fares",
   delete: "fares",
 }
@@ -161,10 +163,15 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         ],
   )
   const empty = routines.length === 0
+  const runLoading = start === "runreading"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>(
-    start === "run" || start === "edit" || start === "new" || start === "delete" ? start : "",
+    runLoading
+      ? "run"
+      : start === "run" || start === "edit" || start === "new" || start === "delete"
+        ? start
+        : "",
   )
   const [runIdx, setRunIdx] = useState(23)
   const [ran, setRan] = useState<string[]>([])
@@ -576,6 +583,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                 prompt={r.prompt}
                 tools={r.tools}
                 said={<p>{r.said}</p>}
+                loading={runLoading}
                 error={r.error}
                 failed={Boolean(run && !run.ok)}
                 bot={botName(r)}

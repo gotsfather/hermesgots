@@ -86,6 +86,16 @@ export const File: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "While it opens",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <PreviewerScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Failed: Story = {
   name: "Couldn’t open it",
   tags: ["works-today"],

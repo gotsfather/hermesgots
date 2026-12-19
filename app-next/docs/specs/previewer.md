@@ -56,6 +56,8 @@ named, tagged or started unlike its line here fails the tests.
   A file the app can’t draw says so and offers Download.
 - **Couldn’t open it** · `failed` · Works today · phone
   The host's own sentence, and Try again.
+- **While it opens** · `loading` · Works today · phone
+  A file while the host read is pending: skeleton rows in place of the picture or words, then the file fades in.
 
 ## Rules
 
@@ -78,6 +80,11 @@ The board's own measures and rules for this screen.
   gallery lists the files in the chat or folder as 112 px tiles in one horizontally snap-scrolling
   row (`snap-start`, `snap-always`), with no heading, always drawn whatever the file count, and
   starts scrolled to the opened file.
+
+### Motion
+
+- A note's Read and Write tabs and the Previous file and Next file arrows slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens
 
