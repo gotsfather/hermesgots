@@ -1266,23 +1266,15 @@
  */
 @keyframes m-skeleton-pulse {
   from {
-    background-position: 0% 0%;
-    opacity: 0.45;
+    background-color: var(--muted);
   }
   to {
-    background-position: 100% 100%;
-    opacity: 0.95;
+    background-color: color-mix(in oklch, var(--muted) 87%, var(--foreground));
   }
 }
 .m-skeleton-block {
-  background: linear-gradient(
-    100deg,
-    color-mix(in oklch, var(--muted) 86%, var(--foreground)) 35%,
-    color-mix(in oklch, var(--muted) 55%, var(--background)) 50%,
-    color-mix(in oklch, var(--muted) 86%, var(--foreground)) 65%
-  );
-  background-size: 250% 100%;
-  animation: m-skeleton-pulse 1200ms var(--ease-standard) infinite alternate;
+  background-color: var(--muted);
+  animation: m-skeleton-pulse 1600ms var(--ease-standard) infinite alternate;
 }
 .m-loaded {
   animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
@@ -1290,7 +1282,7 @@
 @media (prefers-reduced-motion: reduce) {
   .m-skeleton-block {
     animation: none !important;
-    background-position: 50% 50%;
+    background-color: var(--muted);
   }
   .m-loaded {
     animation: none !important;
