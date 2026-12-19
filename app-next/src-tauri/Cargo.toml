@@ -1,0 +1,22 @@
+[package]
+name = "gots"
+version = "0.1.0-beta"
+description = "Gots — a playful companion app for your Hermes Agent"
+authors = ["Gots Father"]
+license = "MIT"
+repository = "https://github.com/gotsfather/hermesgots"
+edition = "2024"
+rust-version = "1.92"
+
+[lib]
+name = "gots_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1" }
+
+[dependencies]
+log = "0.4"
+tauri = { version = "2.13.1" }
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
