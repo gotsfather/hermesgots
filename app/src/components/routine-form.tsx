@@ -87,7 +87,7 @@ function deliverChoices(stored: string): DeliverChoice[] {
   const botChats = stored.startsWith("gots") ? stored : "gots"
   const nowhere = stored === "" ? "" : "local"
   const choices: DeliverChoice[] = [
-    { id: botChats, label: BOT_CHATS, detail: "One row in this bot's chat list, for every run." },
+    { id: botChats, label: BOT_CHATS, detail: "Each run's answer lands in the chat it names, its main chat by default." },
     { id: nowhere, label: NOWHERE, detail: "The routine runs, and nothing is published anywhere." },
   ]
   if (!stored.startsWith("gots") && stored !== "" && stored !== "local") {

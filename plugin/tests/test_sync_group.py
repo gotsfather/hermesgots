@@ -402,7 +402,8 @@ class SyncGroupTest(unittest.TestCase):
             self.assertFalse(path.startswith(f"{plugin.PREFIX}/p/{{profile}}/sync/members"))
 
     def test_the_store_migrates_sync_group_tables_and_keeps_existing_documents(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 99)
+        # The version this feature landed at, and every later one: a later schema keeps the table.
+        self.assertGreaterEqual(SCHEMA_VERSION, 99)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         legacy = sqlite3.connect(self.path)
         try:
@@ -427,7 +428,7 @@ class SyncGroupTest(unittest.TestCase):
             member_columns = {row[1] for row in conn.execute("PRAGMA table_info(sync_members)")}
         finally:
             conn.close()
-        self.assertEqual(version, 99)
+        self.assertGreaterEqual(version, 99)
         self.assertEqual(
             group_columns, {"host_id", "group_id", "sync_server", "updated_at"}
         )

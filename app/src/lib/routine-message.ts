@@ -7,9 +7,8 @@
  * (`history.ts`) and the new thread's (`chat-next/fold.ts`) — and a routine's answer draws as a
  * message of the bot's own on either screen rather than folding into the reply above it.
  *
- * Nothing is written into a chat now: a delivery pushes a notification, and a run is read from the
- * routines section by the session Hermes's ledger names. So nothing draws a chip from here, and
- * nothing here asks a host for anything.
+ * A delivery writes one again since ADR 0276: the plugin appends the run's answer into a chat as
+ * this mark. Older transcripts keep theirs, and both folds read the mark from here.
  *
  * Import-free on purpose: the unit tier loads this file under `node --experimental-strip-types`.
  */

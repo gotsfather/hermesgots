@@ -42,7 +42,7 @@ export interface Routine {
   state: RoutineState
   /** How many runs in a row failed, for a failing routine. */
   streak?: number
-  /** Where its answer lands: the bot's chats, or nowhere but its run history. */
+  /** Where its answer lands: the bot's main chat, or nowhere but its run history. */
   deliver?: "chats" | "none"
   /** Made just now, so it has no runs yet. */
   fresh?: boolean
