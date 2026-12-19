@@ -16,7 +16,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import link
+from . import link, propagate
 
 logger = logging.getLogger(__name__)
 
@@ -173,10 +173,12 @@ def create_profile(
 
     linked = False
     base_url: Optional[str] = None
+    host_home: Optional[Path] = None
     try:
         for home in link.served_homes(adapter):
             if link.profile_name(home) != "default":
                 continue
+            host_home = home
             state = link.load_state(home)
             url = str(state.get("url") or "").strip()
             if not url:
@@ -188,10 +190,13 @@ def create_profile(
         logger.debug("gots: couldn't read this host's link for %s", canon, exc_info=True)
 
     api_key = _ensure_profile_api_key(profile_dir)
+    # A new profile is armed before its first load, so its routines deliver and its hooks run from
+    # the first turn rather than after a restart (ADR 0289). A propagation that fails is a warning:
+    # the profile exists and works, and the next startup or `hermes gots link` tries again.
     try:
-        link.enable_platform(profile_dir)
+        propagate.converge(profile_dir, host_home or link.root_home(profile_dir))
     except Exception:
-        logger.debug("gots: couldn't enable gots platform for %s", canon, exc_info=True)
+        logger.warning("gots: couldn't arm %s with Gots", canon, exc_info=True)
 
     warnings = list(getattr(result, "warnings", None) or [])
     return {

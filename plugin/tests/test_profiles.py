@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 from unittest.mock import patch
 
 import plugin
-from plugin import link, profiles
+from plugin import host_env, link, platform_gots, profiles, propagate
+from plugin.tests import _host
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 
@@ -190,7 +191,6 @@ class ProfilesTest(unittest.TestCase):
         with (
             patch.dict(sys.modules, self.fake["modules"]),
             patch.object(link, "served_homes", return_value=[self.root]),
-            patch.object(link, "enable_platform"),
         ):
             created = profiles.create_profile("Researcher", description="Deep dives")
             self.assertEqual(created["name"], "researcher")
@@ -211,7 +211,6 @@ class ProfilesTest(unittest.TestCase):
         with (
             patch.dict(sys.modules, self.fake["modules"]),
             patch.object(link, "served_homes", return_value=[self.root]),
-            patch.object(link, "enable_platform"),
         ):
             created = profiles.create_profile("coder")
         self.assertTrue(created["linked"])
@@ -219,6 +218,52 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(len(created["api_key"]), 64)
         self.assertNotIn("bot_id", created)
         self.assertFalse(link.state_path(self.root / "profiles" / "coder").exists())
+
+    def test_provision_propagates_new_profile(self) -> None:
+        """A profile created here is armed in the same flow, before its first load (ADR 0289)."""
+        source = propagate.plugin_dir(self.root)
+        source.mkdir(parents=True)
+        (source / "plugin.yaml").write_text('name: gots\nversion: "0.157.0"\n', encoding="utf-8")
+        configs = {
+            self.root / "config.yaml": {"plugins": {"enabled": ["gots"], "disabled": []}},
+            self.root / "profiles" / "coder" / "config.yaml": {
+                "plugins": {"enabled": ["other"], "disabled": []},
+                "platforms": {"gots": {"enabled": False}},
+            },
+        }
+        host, calls, _ = _host.hermes({}, others=configs)
+        host.start()
+        self.addCleanup(host.stop)
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.root]),
+        ):
+            created = profiles.create_profile("coder")
+        target = propagate.plugin_dir(self.root / "profiles" / "coder")
+        self.assertEqual(created["name"], "coder")
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(target.resolve(), source.resolve())
+        self.assertEqual(configs[self.root / "profiles" / "coder" / "config.yaml"]["plugins"]["enabled"],
+                         ["other", "gots"])
+        self.assertIs(configs[self.root / "profiles" / "coder" / "config.yaml"]["platforms"]["gots"]["enabled"],
+                      True)
+        self.assertEqual(
+            host_env.read_env(self.root / "profiles" / "coder").get(platform_gots.HOME_ENV_VAR),
+            platform_gots.HOME_CHANNEL,
+        )
+        self.assertEqual([key for _, key, _ in calls["write"]], ["plugins.enabled", "platforms.gots.enabled"])
+
+    def test_a_failed_propagation_keeps_the_new_profile(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.root]),
+            patch.object(propagate, "converge", side_effect=OSError("read-only home")),
+            self.assertLogs("plugin.profiles", level="WARNING") as logs,
+        ):
+            created = profiles.create_profile("coder")
+        self.assertEqual(created["name"], "coder")
+        self.assertTrue((self.root / "profiles" / "coder").is_dir())
+        self.assertTrue(any("coder" in line for line in logs.output))
 
 
 
