@@ -65,12 +65,13 @@ export const deviceIsOnline = () => deviceOnline
 /** Whether this device has no network at all. */
 export const deviceHasNoNetwork = () => !deviceOnline
 
-/** A read of this host could not be sent, or was sent and nothing answered. */
+/** A read of this host could not be sent, or was sent and nothing answered. Every failure moves the
+ *  moment, so the hold a failure starts is counted from the last one rather than from the first. */
 export function noteAway(host: { baseUrl: string }) {
   const key = hostKey(host)
-  if (away.has(key)) return
+  const was = away.has(key)
   away.set(key, Date.now())
-  tell()
+  if (!was) tell()
 }
 
 /** This host answered, whatever it said, so it is not away. */
@@ -88,9 +89,6 @@ export const AWAY_HOLD_MS = 30_000
  *  until the host answers — this is only about trying again. */
 export const awayHolds = (since: number | undefined, now: number) =>
   since !== undefined && now - since < AWAY_HOLD_MS
-
-/** Whether this host is held to be away: it did not answer the last time it was asked. */
-export const hostIsAway = (host: { baseUrl: string }) => away.has(hostKey(host))
 
 /** What a read of this host would find now. */
 export const reachFor = (host: { baseUrl: string }) =>

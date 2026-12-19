@@ -10,20 +10,26 @@ import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
 import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/project-board"
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
+import { mayAsk } from "@/lib/reach"
+import { useReach } from "@/lib/use-reach"
 
 /** How often the list is read again: soon while a project clones, now and then otherwise. */
 const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
 
-/** The server's projects, read again soon while one clones and now and then otherwise. */
+/** The server's projects, read again soon while one clones and now and then otherwise — and not at
+ *  all while this device has no network, which is what opening the app on a plane looks like. */
 export function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
   const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()
   const [round, setRound] = useState(0)
   const mine = held?.key === key ? held : undefined
   const cloning = Boolean(mine?.projects?.some((p) => p.status === "cloning"))
+  // A device with no network asks nothing, and the answer coming back asks at once.
+  const reach = useReach(host)
+  const asking = host ? mayAsk(reach) : false
   useEffect(() => {
-    if (!host || !offered) return
+    if (!host || !offered || !asking) return
     const controller = new AbortController()
     listProjects(
       host,
@@ -40,12 +46,12 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
         })),
     )
     return () => controller.abort()
-  }, [host, offered, key, round])
+  }, [host, offered, key, round, asking])
   useEffect(() => {
-    if (!host || !offered) return
+    if (!host || !offered || !asking) return
     const timer = setTimeout(() => setRound((n) => n + 1), cloning ? CLONING_MS : LIST_MS)
     return () => clearTimeout(timer)
-  }, [host, offered, cloning, round])
+  }, [host, offered, cloning, round, asking])
   return {
     projects: mine?.projects,
     failed: Boolean(mine?.failed),
@@ -70,8 +76,10 @@ export function useSessionPrs(
   const asked = ids.join("\n")
   const [held, setHeld] = useState<Record<string, PullRequest[]>>({})
   const [round, setRound] = useState(0)
+  // As the project list: no poll while this device has no network, and one as soon as it has.
+  const asking = mayAsk(useReach(host))
   useEffect(() => {
-    if (!host || !offered || !asked) return
+    if (!host || !offered || !asked || !asking) return
     const controller = new AbortController()
     const read = () =>
       readSessionPrs(
@@ -88,7 +96,7 @@ export function useSessionPrs(
       controller.abort()
       clearInterval(timer)
     }
-  }, [host, offered, asked, round])
+  }, [host, offered, asked, round, asking])
   return { held, reread: () => setRound((n) => n + 1) }
 }
 

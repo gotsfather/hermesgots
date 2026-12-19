@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import Dexie from "dexie"
 
-import { forgetReach, noteDevice, noteAway } from "@/lib/reach"
+import { AWAY_HOLD_MS, awayHolds, awaySince, forgetReach, noteDevice, noteAway } from "@/lib/reach"
 
 const HOST = "https://bot.example:8642/v1"
 const OTHER = "https://other.example:8642/v1"
@@ -53,6 +53,18 @@ async function openStore() {
     apiKey: "k",
     model: "hermes-agent",
     botId: "bubble",
+    createdAt: now,
+    updatedAt: now,
+  })
+  // A second bot on a host of its own, so a host's removal has something to remove.
+  await legacy.table("profiles").put({
+    id: "bot2",
+    name: "Second",
+    baseUrl: OTHER,
+    apiKey: "k",
+    model: "hermes-agent",
+    botId: "bubble",
+    hostId: "host1",
     createdAt: now,
     updatedAt: now,
   })
@@ -201,10 +213,15 @@ test("a bot, a host and the device take their answers with them", async () => {
   )
   assert.equal(await db.hostAnswers.where("host").equals(OTHER).count(), 1)
 
-  // A host still linked through another bot reads its answers again, so a removal takes only its own.
+  // A host's removal takes the answers of every bot it links, which is what that bot's own
+  // removal would have taken one at a time.
   await keepAnswer(OTHER, "meetings", "list", { list: true })
   await deleteHostBots("host1")
-  assert.equal(await db.hostAnswers.where("host").equals(OTHER).count(), 1)
+  assert.equal(
+    await db.hostAnswers.where("host").equals(OTHER).count(),
+    0,
+    "the host's bots took their answers with them",
+  )
 
   await keepAnswer(HOST, "meetings", "list", { list: true })
   await clearDeviceData()
@@ -224,4 +241,30 @@ test("a host marked away is not asked again by the next screen that opens on it"
   })
   assert.equal(asked, 0, "the host was not asked while it is held to be away")
   assert.equal(held.kept, true)
+})
+
+test("each failure starts the hold again, so a host that keeps failing is not asked every time", async () => {
+  noteAway({ baseUrl: HOST })
+  const first = awaySince({ baseUrl: HOST })
+  // A second failure a moment later moves the moment: the hold is counted from the last one.
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  noteAway({ baseUrl: HOST })
+  const second = awaySince({ baseUrl: HOST })
+  assert.ok(
+    first !== undefined && second !== undefined && second > first,
+    "the moment moved with the last failure",
+  )
+  assert.equal(awayHolds(second, second + AWAY_HOLD_MS - 1), true, "the hold stands")
+  assert.equal(awayHolds(second, second + AWAY_HOLD_MS), false, "and is over in its own time")
+})
+
+test("a host that answered nothing is not a copy a screen can draw", async () => {
+  const { readAnswer, forgetAnswer } = await import("@/lib/host-answers")
+  await forgetAnswer(HOST, "meetings", "empty")
+  // A route that answers with nothing at all, as a `204`-shaped read does.
+  const answered = await readAnswer<string>(HOST, "meetings", "empty", async () => undefined as never)
+  assert.equal(answered.kept, false)
+
+  noteDevice(false)
+  await assert.rejects(() => readAnswer(HOST, "meetings", "empty", async () => "unused"))
 })

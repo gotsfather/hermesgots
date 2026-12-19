@@ -11,6 +11,7 @@ import { pluginRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
 import { pluginRequest, readRefusal } from "@/lib/plugin-request"
 import { onReconnect } from "@/lib/reach"
+import { useReach } from "@/lib/use-reach"
 
 export interface HostConnection {
   baseUrl: string
@@ -83,7 +84,12 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
   const kept = answers.get(key)
   if (kept && Date.now() - kept.at < KEPT_MS) return kept.info
   const info = readAnswer(host.baseUrl, "plugin", "info", () => readPluginInfo(host))
-    .then((answer) => answer.value)
+    .then((answer) => {
+      // A copy that stood in is not kept for the memo's window: the host is asked again as soon as
+      // the hold on it is up, rather than answering stale capabilities for another five minutes.
+      if (answer.kept) answers.delete(key)
+      return answer.value
+    })
     .catch(() => {
       // A miss is asked again next time, rather than kept as a host with no features for minutes.
       if (answers.get(key)?.info === info) answers.delete(key)
@@ -107,6 +113,9 @@ export function usePluginInfo(host: HostConnection | undefined): PluginInfo | nu
   const apiKey = host?.apiKey
   const [answer, setAnswer] = useState<{ key: string; info: PluginInfo | null }>()
   const key = `${baseUrl}\n${apiKey}`
+  // This device's network coming back is what makes the capabilities worth asking again: the page
+  // drew them from a copy while it was gone.
+  const reach = useReach(host)
   useEffect(() => {
     if (baseUrl === undefined || apiKey === undefined) return
     let gone = false
@@ -116,7 +125,7 @@ export function usePluginInfo(host: HostConnection | undefined): PluginInfo | nu
     return () => {
       gone = true
     }
-  }, [baseUrl, apiKey])
+  }, [baseUrl, apiKey, reach])
   return answer?.key === key ? answer.info : undefined
 }
 

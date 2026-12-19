@@ -325,6 +325,25 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5).",
   },
 
+  {
+    item: "src/chat-next/api.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The rows keep on the device with the chat they belong to, so a visited chat opens without its host (step 6).",
+  },
+  {
+    item: "src/lib/thread-lines.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "A thread row's last line and the title Hermes gave a chat still called New chat, read from the session itself since no route lists either; both keep with the chat's rows (step 6).",
+  },
+  {
+    item: "src/lib/routines-today.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "A bot's routines still to run today, read once a minute while Threads or the profile shows; the last answer stands while its host cannot be asked (step 5).",
+  },
+
   // The build's asset groups, found by the worker's own configuration.
   {
     item: "**/*.{js,css,html,svg,png,woff2}",

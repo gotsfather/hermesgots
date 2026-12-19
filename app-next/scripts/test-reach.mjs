@@ -13,7 +13,6 @@ import {
   awaySince,
   deviceHasNoNetwork,
   forgetReach,
-  hostIsAway,
   mayAsk,
   noteAnswer,
   noteAway,
@@ -46,21 +45,19 @@ test("a read is asked only of a device with a network and a host that is not awa
 
 test("a host that stops answering is away, and its own address is what marks it", () => {
   noteAway(host)
-  assert.equal(hostIsAway(host), true)
   assert.equal(reachFor(host), "host-offline")
   assert.ok(awaySince(host), "the moment it stopped answering is kept")
   assert.equal(reachFor(other), "online", "and another host is not made away with it")
 
   noteAnswer(host)
-  assert.equal(hostIsAway(host), false)
   assert.equal(reachFor(host), "online")
 })
 
 test("the device going offline makes every host unreachable without marking any away", () => {
   noteDevice(false)
   assert.equal(deviceHasNoNetwork(), true)
+  // The host is not marked away: it was never asked, so nothing is known about it.
   assert.equal(reachFor(host), "device-offline")
-  assert.equal(hostIsAway(host), false, "the host was never asked")
 })
 
 test("coming back online fires the reconnect signal once, and only on the edge", () => {
@@ -130,5 +127,5 @@ test("a request with no network to send it is refused at once, with the reader's
     return true
   })
   assert.ok(Date.now() - started < 1000, "the read was not waited out")
-  assert.equal(hostIsAway(host), false, "and the host is not blamed for it")
+  assert.equal(reachFor(host), "device-offline", "and the host is not blamed for it")
 })

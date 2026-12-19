@@ -58,8 +58,11 @@ export async function keptAnswer<T>(
   return { value: row.body as T, at: row.at }
 }
 
-/** Keeps what a host answered, then trims if the budget is passed. */
+/** Keeps what a host answered, then trims if the budget is passed. An answer that is nothing is not
+ *  kept: a copy that reads back as `undefined` would say the host had answered when it had said
+ *  nothing, and a screen drawing it would show a state that was never the host's. */
 export async function keepAnswer(host: string, kind: string, item: string, body: unknown) {
+  if (body === undefined || body === null) return
   const size = answerBytes(body)
   if (size > KEPT_ANSWER_BYTES) return
   const key = answerKey(host, kind, item)

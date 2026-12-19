@@ -84,6 +84,9 @@ with no row fails the gates.
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
+| `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The rows keep on the device with the chat they belong to, so a visited chat opens without its host (step 6). |
+| `src/lib/thread-lines.ts` | cached | A thread row's last line and the title Hermes gave a chat still called New chat, read from the session itself since no route lists either; both keep with the chat's rows (step 6). |
+| `src/lib/routines-today.ts` | cached | A bot's routines still to run today, read once a minute while Threads or the profile shows; the last answer stands while its host cannot be asked (step 5). |
 
 ### asset
 

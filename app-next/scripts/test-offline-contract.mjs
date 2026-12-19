@@ -21,8 +21,13 @@ import {
 const root = path.join(import.meta.dirname, "..")
 const read = (file) => readFileSync(path.join(root, file), "utf8")
 
-/** Every file under `src` that asks a host, by the call it makes rather than by a list of names. */
+/** Every file under `src` that asks a host: one that goes through the plugin's calls, and one that
+ *  asks a Hermes route of its own through the seam in `net-watch.ts`. A local function that happens
+ *  to be called `ask` is no host read, so the import is what counts, never the word. */
 const HOST_CALL = /\b(?:pluginCall|pluginFetch|pluginBlob|pluginUpload|pluginRequest)\s*[<(]/
+const ASKS_SEAM = /\bask\b[^}]*\}\s*from\s*"[^"]*net-watch(?:\.ts)?"/
+/** The seam itself, which defines the call rather than making one. */
+const THE_SEAM = "src/lib/net-watch.ts"
 
 function sources(dir) {
   const found = []
@@ -34,8 +39,13 @@ function sources(dir) {
   return found
 }
 
+const asksAHost = (file) => {
+  const text = read(file)
+  return HOST_CALL.test(text) || ASKS_SEAM.test(text)
+}
+
 const hostReads = sources("src")
-  .filter((file) => HOST_CALL.test(read(file)))
+  .filter((file) => file !== THE_SEAM && asksAHost(file))
   .sort()
 
 /** The places the shell draws, off the union `components/places.ts` declares. */
