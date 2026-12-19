@@ -40,7 +40,7 @@ import {
   type ShelfItem,
   type ShelfKind,
 } from "./shelf-data"
-import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
+import { EmptyState, FilterChips, LeadLine, StageList, WorkSpinner } from "./work-marks"
 import { Skeleton } from "./skeleton"
 
 /** A kind's chip: its icon and name, in its own colour. */
@@ -145,9 +145,9 @@ export function ShelfLoading({ label }: { label: string }) {
   const phone = useDevice() === "phone"
   return (
     <div className="flex flex-col gap-6">
-      <div aria-hidden className="flex flex-col gap-4">
-        <span className="m-skeleton-block h-3.5 w-28 rounded-full" />
-        <div className="flex min-h-44 flex-col gap-4 rounded-3xl bg-muted/35 p-5">
+      <div className="flex flex-col gap-4">
+        <LeadLine className="flex-1" parts={[{ t: "0 saved · " }, { t: "0 unread" }]} />
+        <div aria-hidden className="flex min-h-44 flex-col gap-4 rounded-3xl bg-muted/35 p-5">
           <span className="m-skeleton-block h-5 w-32 rounded-full" />
           <div className="flex gap-2">
             {[0, 1, 2, 3].map((i) => (
@@ -157,8 +157,8 @@ export function ShelfLoading({ label }: { label: string }) {
           <span className="m-skeleton-block h-3 w-3/5 rounded-full" />
         </div>
         <div className="flex flex-col gap-2">
-          <span className="m-skeleton-block h-4 w-24 rounded-full" />
-          <div className="flex min-h-12 items-center gap-3 rounded-2xl bg-card p-3">
+          <h2 className="text-[15px] font-semibold">Just saved</h2>
+          <div aria-hidden className="flex min-h-12 items-center gap-3 rounded-2xl bg-card p-3">
             <span className="m-skeleton-block size-9 rounded-xl" />
             <span className="flex flex-1 flex-col gap-1.5">
               <span className="m-skeleton-block h-4 w-40 rounded-full" />
