@@ -65,7 +65,7 @@ test("the All threads row sits under the list and opens the page", async () => {
   )
 })
 
-test("the foot is one row: Settings, Search, then the plus", async () => {
+test("the foot is one row: Settings, the search field, then the plus", async () => {
   const went: string[] = []
   await mount(
     <SidebarFoot
@@ -78,13 +78,14 @@ test("the foot is one row: Settings, Search, then the plus", async () => {
     async () => {
       const row = find('button[aria-label="Settings"]')?.parentElement
       const labels = [...(row?.querySelectorAll("button") ?? [])].map((one) =>
-        one.getAttribute("aria-label"),
+        one.getAttribute("aria-label") ?? (one.textContent ?? "").trim(),
       )
       assert.deepEqual(
         labels,
         ["Settings", "Search", "New thread or code session"],
-        "Settings first, Search in the middle, the plus at the end",
+        "Settings first, the search field in the middle, the plus at the end",
       )
+      assert.equal(find('button[aria-label="Open the sidebar"]'), null, "nothing opens or folds")
       assert.equal(find('button[aria-label="Collapse the sidebar"]'), null, "no collapse in the foot")
       await click(find('button[aria-label="New thread or code session"]'))
       await settle()

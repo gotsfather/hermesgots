@@ -256,7 +256,6 @@ function WideHub({
   onNewThread,
   onNewCode,
   onSettings,
-  onExpand,
   wide,
   aside,
   children,
@@ -283,7 +282,6 @@ function WideHub({
           onFace={card}
           faceOpen={rosterOpen}
           workshop={workshop}
-          onExpand={onExpand}
           onNewThread={onNewThread}
           onNewCode={onNewCode}
           onSettings={onSettings}

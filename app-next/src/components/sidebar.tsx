@@ -11,7 +11,6 @@ import {
   CodeXmlIcon,
   HistoryIcon,
   MessageSquarePlusIcon,
-  PanelLeftOpenIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
@@ -92,10 +91,13 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
 export function SearchAnywhere({
   bot,
   phone,
+  label,
   onClick,
 }: {
-  bot: Bot
+  bot?: Bot
   phone?: boolean
+  /** Its words where the field is short, as in the sidebar's foot: "Search", with no shortcut. */
+  label?: string
   onClick?: () => void
 }) {
   return (
@@ -106,9 +108,9 @@ export function SearchAnywhere({
     >
       <SearchIcon className="size-4" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-left">
-        {phone ? `Search ${bot.name}` : "Search or go anywhere"}
+        {label ?? (phone && bot ? `Search ${bot.name}` : "Search or go anywhere")}
       </span>
-      {!phone && (
+      {!phone && !label && (
         <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">
           Ctrl K
         </kbd>
@@ -578,7 +580,7 @@ export function SidebarFoot({
     <div className="relative shrink-0">
       {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
       <div className="relative border-t border-border px-3 py-2">
-        <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             aria-label="Settings"
@@ -587,14 +589,9 @@ export function SidebarFoot({
           >
             <SettingsIcon className="size-5" aria-hidden />
           </button>
-          <button
-            type="button"
-            aria-label="Search"
-            onClick={onSearch}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <SearchIcon className="size-5" aria-hidden />
-          </button>
+          <div className="min-w-0 flex-1">
+            <SearchAnywhere label="Search" onClick={onSearch} />
+          </div>
           <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
         </div>
       </div>
@@ -648,7 +645,6 @@ export function Rail({
   lines = NO_LINES,
   places,
   onGo,
-  onExpand,
   peek,
   face,
   onFace,
@@ -666,8 +662,6 @@ export function Rail({
   /** The places built so far; every place when left out. */
   places?: Place[]
   onGo?: (p: Place) => void
-  /** Opens the full sidebar. */
-  onExpand?: () => void
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
@@ -728,17 +722,9 @@ export function Rail({
             </button>
           )
         })}
-      {/* The foot, stacked: the plus, Search under it, Settings at the bottom, then the way back
-          out to the full sidebar, and Workshop's square above them all. */}
+      {/* The foot, stacked: Workshop's square, then the plus, Search under it, Settings at the
+          bottom. */}
       <div className="mt-auto flex flex-col items-center gap-1">
-        <button
-          type="button"
-          aria-label="Open the sidebar"
-          onClick={onExpand}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PanelLeftOpenIcon aria-hidden className="size-5" />
-        </button>
         {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
         <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
         <button
