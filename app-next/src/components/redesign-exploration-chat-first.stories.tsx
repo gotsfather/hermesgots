@@ -30,6 +30,16 @@ export const MainChat: Story = {
   ),
 }
 
+export const WorkingPill: Story = {
+  name: "Main chat: ongoing action pill on bot coin",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatFirstPrototype start="working" />
+    </Screen>
+  ),
+}
+
 export const SidebarNew: Story = {
   name: "Sidebar: Today only, New chat + Settings at foot",
   tags: ["new-in-the-app"],

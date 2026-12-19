@@ -7,9 +7,11 @@
  *   activity pill, which opens the full step rail in a sheet (phone) or side panel (wide).
  * - Streamlines the sidebar/drawer:
  *   - Phone drawer drops the duplicate search bar (the floating header already has Search).
- *   - Sidebar shows Today only, with an `All threads` row that opens a dedicated All threads page.
- *   - Replaces the account row at the bottom with a `+ New` pill (pops upward for New thread or
- *     New code session) alongside Settings (and Collapse on desktop).
+ *   - Sidebar shows Pinned + Today (with Done capped at 5 behind Show more / Show less), plus an
+ *     `All threads` row that opens a dedicated All threads page (with no duplicate New button).
+ *   - Future routines in the sidebar open the routine itself; past routine runs open that run.
+ *   - Replaces the account row at the bottom with a `+ New chat` pill (pops upward for New thread
+ *     or New code session) alongside Settings (and Collapse on desktop).
  * - Contrasts Simple Chat (abstracted tool calls) against Code Sessions (full inline WorkRow,
  *   diffs, terminal cards, mode badge, and Work panel).
  */
@@ -17,6 +19,8 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   AudioLinesIcon,
+  CalendarClockIcon,
+  CheckCircle2Icon,
   ChevronRightIcon,
   CodeXmlIcon,
   FolderIcon,
@@ -53,7 +57,7 @@ import { FaceButton } from "./face-button"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { Toast } from "./hub"
-import { TODAY, TONE_CLASS, type SideGroup, type SideRow } from "./menu-data"
+import { TONE_CLASS, type LineTone } from "./menu-data"
 import { PageSheet } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
@@ -69,10 +73,13 @@ export type ExplorationPlace = "chat" | "canvas" | "research" | "meetings" | "sh
 
 export type ExplorationStart =
   | "main"
+  | "working"
   | "sidebar-new"
   | "all-threads"
   | "inspector"
   | "code-session"
+
+const DONE_LIMIT = 5
 
 const FIVE_PLACES: { id: ExplorationPlace; name: string; icon: LucideIcon; line?: string }[] = [
   { id: "chat", name: "Chat", icon: MessageCircleIcon },
@@ -80,6 +87,195 @@ const FIVE_PLACES: { id: ExplorationPlace; name: string; icon: LucideIcon; line?
   { id: "research", name: "Research", icon: TelescopeIcon, line: "Reading" },
   { id: "meetings", name: "Meetings", icon: AudioLinesIcon, line: "Record" },
   { id: "shelf", name: "Shelf", icon: LibraryBigIcon, line: "6 unread" },
+]
+
+interface ProtoSideRow {
+  id: string
+  title: string
+  line: string
+  icon: LucideIcon
+  kind: "chat" | "code" | "room" | "routine-future" | "routine-past"
+  tone?: LineTone
+  working?: boolean
+  done?: boolean
+  /** For routines: schedule or run details shown when opened. */
+  routineMeta?: {
+    schedule: string
+    when: string
+    prompt: string
+    output?: string
+  }
+}
+
+interface ProtoSideGroup {
+  name: string
+  pinned?: boolean
+  done?: boolean
+  rows: ProtoSideRow[]
+}
+
+const PINNED_ROWS: ProtoSideRow[] = [
+  {
+    id: "car-insurance",
+    title: "Car insurance renewal",
+    line: "2 questions to answer",
+    icon: MessageCircleIcon,
+    kind: "chat",
+    tone: "info",
+  },
+  {
+    id: "shelf-bottom",
+    title: "Promote Shelf to bottom 5",
+    line: "Gots app · PR checks passed",
+    icon: CodeXmlIcon,
+    kind: "code",
+  },
+]
+
+const BASE_TODAY_GROUPS: ProtoSideGroup[] = [
+  {
+    name: "Needs you",
+    rows: [
+      {
+        id: "sync-retry",
+        title: "Fix offline sync queue",
+        line: "Approve pnpm test",
+        icon: CodeXmlIcon,
+        kind: "code",
+        tone: "info",
+      },
+    ],
+  },
+  {
+    name: "Working",
+    rows: [
+      {
+        id: "heat-pump",
+        title: "Heat pump quotes",
+        line: "2 sub-agents at work",
+        icon: LayersIcon,
+        kind: "chat",
+        working: true,
+      },
+    ],
+  },
+  {
+    name: "Idle",
+    rows: [
+      {
+        id: "lisbon-trip",
+        title: "Lisbon weekend itinerary",
+        line: "Drafted 3 neighbourhoods near Alfama",
+        icon: MessageCircleIcon,
+        kind: "chat",
+      },
+      {
+        id: "design-room",
+        title: "Design review",
+        line: "Hermes & Scout · 4 messages",
+        icon: UsersIcon,
+        kind: "room",
+      },
+    ],
+  },
+  {
+    name: "Later",
+    rows: [
+      {
+        id: "routine-lisbon-fares",
+        title: "Watch Lisbon fares",
+        line: "Runs at 19:00",
+        icon: CalendarClockIcon,
+        kind: "routine-future",
+        routineMeta: {
+          schedule: "Daily at 19:00",
+          when: "Next run today at 19:00",
+          prompt: "Check direct flights AMS → LIS for the last weekend of January under €180.",
+        },
+      },
+      {
+        id: "routine-bins",
+        title: "Bin night reminder",
+        line: "Runs at 20:30",
+        icon: CalendarClockIcon,
+        kind: "routine-future",
+        routineMeta: {
+          schedule: "Tuesdays at 20:30",
+          when: "Next run today at 20:30",
+          prompt: "Remind me which bin goes out tomorrow morning based on the municipality calendar.",
+        },
+      },
+    ],
+  },
+  {
+    name: "Done",
+    done: true,
+    rows: [
+      {
+        id: "run-morning-brief",
+        title: "Morning brief",
+        line: "Ran at 07:00",
+        icon: CalendarClockIcon,
+        kind: "routine-past",
+        done: true,
+        routineMeta: {
+          schedule: "Weekdays at 07:00",
+          when: "Ran today at 07:00 · 11s",
+          prompt: "Summarise today’s calendar, overnight backup status, and urgent emails.",
+          output:
+            "2 meetings today (10:30 Design sync, 15:00 Dentist). Photo backup finished at 03:12 (+4.1 GB, no errors). No urgent emails.",
+        },
+      },
+      {
+        id: "done-auth-race",
+        title: "Fix token refresh race",
+        line: "Gots app · Resolved",
+        icon: CodeXmlIcon,
+        kind: "code",
+        done: true,
+      },
+      {
+        id: "done-dentist",
+        title: "Dentist confirmation",
+        line: "Archived",
+        icon: MessageCircleIcon,
+        kind: "chat",
+        done: true,
+      },
+      {
+        id: "done-readme",
+        title: "Update plugin README",
+        line: "Gots app · Resolved",
+        icon: CodeXmlIcon,
+        kind: "code",
+        done: true,
+      },
+      {
+        id: "done-grocery",
+        title: "Weekend grocery list",
+        line: "Archived",
+        icon: MessageCircleIcon,
+        kind: "chat",
+        done: true,
+      },
+      {
+        id: "done-invoice",
+        title: "Check December invoice",
+        line: "Archived",
+        icon: MessageCircleIcon,
+        kind: "chat",
+        done: true,
+      },
+      {
+        id: "done-storybook-ci",
+        title: "Fix Storybook build cache",
+        line: "Gots app · Resolved",
+        icon: CodeXmlIcon,
+        kind: "code",
+        done: true,
+      },
+    ],
+  },
 ]
 
 interface ActivityData {
@@ -329,6 +525,23 @@ type ActiveSurface =
   | { kind: "all-threads" }
   | { kind: "thread"; id: string; title: string }
   | { kind: "code"; id: string; title: string; project: string; branch: string; mode: SessionMode }
+  | {
+      kind: "routine"
+      id: string
+      title: string
+      schedule: string
+      when: string
+      prompt: string
+    }
+  | {
+      kind: "routine-run"
+      id: string
+      title: string
+      schedule: string
+      when: string
+      prompt: string
+      output: string
+    }
 
 const hermes: Bot = BOTS[0]
 
@@ -352,6 +565,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   const [pickedProject, setPickedProject] = useState(CODE_PROJECTS[0] ?? "Gots app")
   const [pickedMode, setPickedMode] = useState<SessionMode>("auto")
   const [codePrompt, setCodePrompt] = useState("")
+  const [doneExpanded, setDoneExpanded] = useState(false)
 
   const [allFilter, setAllFilter] = useState<ThreadFilter>("all")
   const [allQuery, setAllQuery] = useState("")
@@ -374,7 +588,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   const [mainItems, setMainItems] = useState<ProtoItem[]>(INITIAL_MAIN)
   const [sideLogs, setSideLogs] = useState<Record<string, ProtoItem[]>>({})
   const [codeItems, setCodeItems] = useState<ProtoItem[]>(INITIAL_CODE_ITEMS)
-  const [extraThreads, setExtraThreads] = useState<SideRow[]>([])
+  const [extraThreads, setExtraThreads] = useState<ProtoSideRow[]>([])
   const [extraArchive, setExtraArchive] = useState<ArchiveEntry[]>([])
 
   const [expandedMsgId, setExpandedMsgId] = useState<string | null>(
@@ -394,7 +608,9 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
 
   const [draft, setDraft] = useState("")
   const [plusOpen, setPlusOpen] = useState(false)
-  const [workingLine, setWorkingLine] = useState<string | null>(null)
+  const [workingLine, setWorkingLine] = useState<string | null>(
+    start === "working" ? "Checking calendar…" : null,
+  )
   const [toast, setToast] = useState("")
   const seq = useRef(1)
   const timers = useRef<number[]>([])
@@ -418,9 +634,9 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     schedule(() => setToast(""), 2400)
   }
 
-  const todayGroupsWithExtra: SideGroup[] = extraThreads.length
-    ? [{ name: "Working", rows: extraThreads }, ...TODAY]
-    : TODAY
+  const todayGroupsWithExtra: ProtoSideGroup[] = BASE_TODAY_GROUPS.map((g) =>
+    g.name === "Working" && extraThreads.length ? { ...g, rows: [...extraThreads, ...g.rows] } : g,
+  )
 
   const currentItems =
     active.kind === "main"
@@ -438,25 +654,48 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
             ])
           : []
 
-  const openThreadByRow = (row: SideRow) => {
+  const openSidebarRow = (row: ProtoSideRow) => {
     setPlace("chat")
     setInspector(null)
     setExpandedMsgId(null)
     setDrawerOpen(false)
     setNewMenuOpen(false)
-    const slug = row.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)
-    if (row.icon === CodeXmlIcon) {
+
+    if (row.kind === "routine-future" && row.routineMeta) {
+      setActive({
+        kind: "routine",
+        id: row.id,
+        title: row.title,
+        schedule: row.routineMeta.schedule,
+        when: row.routineMeta.when,
+        prompt: row.routineMeta.prompt,
+      })
+      return
+    }
+    if (row.kind === "routine-past" && row.routineMeta) {
+      setActive({
+        kind: "routine-run",
+        id: row.id,
+        title: row.title,
+        schedule: row.routineMeta.schedule,
+        when: row.routineMeta.when,
+        prompt: row.routineMeta.prompt,
+        output: row.routineMeta.output ?? "Completed with no errors.",
+      })
+      return
+    }
+    if (row.kind === "code") {
       setActive({
         kind: "code",
-        id: slug,
+        id: row.id,
         title: row.title,
         project: "Gots app",
-        branch: `feat/${slug}`,
+        branch: `feat/${row.id}`,
         mode: "accept_edits",
       })
-    } else {
-      setActive({ kind: "thread", id: slug, title: row.title })
+      return
     }
+    setActive({ kind: "thread", id: row.id, title: row.title })
   }
 
   const openArchiveEntry = (entry: ArchiveEntry) => {
@@ -481,10 +720,12 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   const startNewThread = (prompt?: string) => {
     const id = nextId("t")
     const title = prompt ? prompt.slice(0, 40) : "New thread"
-    const row: SideRow = {
+    const row: ProtoSideRow = {
+      id,
       title,
       line: prompt ? "Working…" : "Just started",
       icon: LayersIcon,
+      kind: "chat",
       working: Boolean(prompt),
     }
     setExtraThreads((prev) => [row, ...prev])
@@ -533,10 +774,12 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     const prompt = codePrompt.trim() || "Audit bottom navigation tokens"
     const id = nextId("code")
     const title = prompt.slice(0, 42)
-    const row: SideRow = {
+    const row: ProtoSideRow = {
+      id,
       title,
       line: `${pickedProject} · ${MODE_WORDS[pickedMode]}`,
       icon: CodeXmlIcon,
+      kind: "code",
       working: true,
     }
     setExtraThreads((prev) => [row, ...prev])
@@ -697,59 +940,81 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     { path: "app-next/src/components/floating-header.tsx", add: 6, rem: 1 },
   ]
 
-  const renderInteractiveGroups = (groups: SideGroup[]) => (
-    <div className="flex flex-col gap-3">
-      {groups.map((group) => (
-        <div key={group.name} className="flex flex-col gap-0.5">
-          <h3
+  const renderSidebarRow = (row: ProtoSideRow) => {
+    const Icon = row.icon
+    const isCurrent =
+      (active.kind === "thread" ||
+        active.kind === "code" ||
+        active.kind === "routine" ||
+        active.kind === "routine-run") &&
+      active.id === row.id
+    return (
+      <button
+        key={row.id}
+        type="button"
+        onClick={() => openSidebarRow(row)}
+        className={cn(
+          "flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-accent",
+          isCurrent && "bg-accent",
+          row.done && "opacity-75",
+        )}
+      >
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          {row.working ? (
+            <Spinner className="size-3.5 text-(--hub-fg)" />
+          ) : (
+            <Icon className="size-4" aria-hidden />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{row.title}</span>
+          <span
             className={cn(
-              "px-2.5 text-xs font-semibold",
-              group.name === "Needs you" ? "text-info" : "text-muted-foreground",
+              "block truncate text-xs",
+              row.tone ? TONE_CLASS[row.tone] : "text-muted-foreground",
             )}
           >
-            {group.name}
-          </h3>
-          {group.rows.map((row) => {
-            const Icon = row.icon
-            const isCurrent =
-              (active.kind === "thread" || active.kind === "code") && active.title === row.title
-            return (
+            {row.line}
+          </span>
+        </span>
+      </button>
+    )
+  }
+
+  const renderInteractiveGroups = (groups: ProtoSideGroup[]) => (
+    <div className="flex flex-col gap-3">
+      {groups.map((group) => {
+        const hasMore = Boolean(group.done && group.rows.length > DONE_LIMIT)
+        const visibleRows =
+          hasMore && !doneExpanded ? group.rows.slice(0, DONE_LIMIT) : group.rows
+        return (
+          <div key={group.name} className="flex flex-col gap-0.5">
+            <h3
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 text-xs font-semibold",
+                group.name === "Needs you" ? "text-info" : "text-muted-foreground",
+              )}
+            >
+              {group.pinned && <PinIcon className="size-3 shrink-0" aria-hidden />}
+              <span>{group.name}</span>
+            </h3>
+            {visibleRows.map(renderSidebarRow)}
+            {hasMore && (
               <button
-                key={`${group.name}-${row.title}`}
                 type="button"
-                onClick={() => openThreadByRow(row)}
-                className={cn(
-                  "flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-accent",
-                  isCurrent && "bg-accent",
-                )}
+                onClick={() => setDoneExpanded((v) => !v)}
+                className="flex h-9 w-full items-center rounded-xl px-2.5 text-left text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                  {row.working ? (
-                    <Spinner className="size-3.5 text-(--hub-fg)" />
-                  ) : (
-                    <Icon className="size-4" aria-hidden />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{row.title}</span>
-                  <span
-                    className={cn(
-                      "block truncate text-xs",
-                      row.tone ? TONE_CLASS[row.tone] : "text-muted-foreground",
-                    )}
-                  >
-                    {row.line}
-                  </span>
-                </span>
+                {doneExpanded ? "Show less" : "Show more"}
               </button>
-            )
-          })}
-        </div>
-      ))}
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 
-  /** Sidebar body: Today only (no Today/All switch), no search bar on phone, quiet All threads row at end. */
+  /** Sidebar body: Pinned + Today (Done with Show more / Show less), no search on phone, All threads row. */
   const renderSidebarBody = (inDrawer: boolean) => (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       <BotCard bot={hermes} others={1} />
@@ -786,6 +1051,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
           })}
         </nav>
       )}
+      {renderInteractiveGroups([{ name: "Pinned", pinned: true, rows: PINNED_ROWS }])}
       <div className="flex items-center justify-between px-2.5 pt-1">
         <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           Today
@@ -816,7 +1082,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     </div>
   )
 
-  /** Sidebar foot: pinned Workshop tiles, then `+ New` pill alongside Settings (no account row). */
+  /** Sidebar foot: pinned Workshop tiles, then `+ New chat` pill alongside Settings (no account row). */
   const renderSidebarFooter = (inDrawer: boolean) => (
     <div className="relative flex shrink-0 flex-col gap-2.5 border-t border-border p-3">
       <WorkshopPanel />
@@ -1138,10 +1404,78 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     )
   }
 
+  const renderRoutinePage = () => {
+    if (active.kind !== "routine" && active.kind !== "routine-run") return null
+    const isRun = active.kind === "routine-run"
+    return (
+      <div className="mx-auto flex max-w-[672px] flex-col gap-4 pb-8">
+        <div className="flex items-center gap-3 rounded-3xl bg-muted/60 p-4 ring-1 ring-border">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-(--hub-soft) text-(--hub-fg)">
+            {isRun ? (
+              <CheckCircle2Icon className="size-5" aria-hidden />
+            ) : (
+              <CalendarClockIcon className="size-5" aria-hidden />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold">{active.when}</div>
+            <div className="text-xs text-muted-foreground">{active.schedule}</div>
+          </div>
+          {!isRun && (
+            <button
+              type="button"
+              onClick={() => showToast(`Running “${active.title}” now`)}
+              className="h-9 shrink-0 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+            >
+              Run now
+            </button>
+          )}
+        </div>
+
+        {isRun && (
+          <div className="flex flex-col gap-2 rounded-3xl bg-card p-4 ring-1 ring-border">
+            <span className="text-xs font-semibold text-muted-foreground">Result</span>
+            <p className="text-sm leading-relaxed">{active.output}</p>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2 rounded-3xl bg-muted/40 p-4 ring-1 ring-border">
+          <span className="text-xs font-semibold text-muted-foreground">Instructions</span>
+          <p className="text-sm leading-relaxed text-muted-foreground">{active.prompt}</p>
+        </div>
+
+        {isRun && (
+          <div>
+            <button
+              type="button"
+              onClick={() =>
+                setActive({
+                  kind: "routine",
+                  id: active.id,
+                  title: active.title,
+                  schedule: active.schedule,
+                  when: `Next run · ${active.schedule}`,
+                  prompt: active.prompt,
+                })
+              }
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-xs font-semibold whitespace-nowrap text-foreground hover:bg-accent"
+            >
+              Open routine settings
+              <ChevronRightIcon className="size-3.5" aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const isCode = active.kind === "code"
+  const isNonChatSurface =
+    active.kind === "all-threads" || active.kind === "routine" || active.kind === "routine-run"
 
   const renderChatContent = () => {
     if (active.kind === "all-threads") return renderAllThreadsPage()
+    if (active.kind === "routine" || active.kind === "routine-run") return renderRoutinePage()
 
     if (place !== "chat") {
       const currentMeta = FIVE_PLACES.find((p) => p.id === place) ?? FIVE_PLACES[0]
@@ -1295,6 +1629,32 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     )
   }
 
+  const liveBot: Bot = workingLine ? { ...hermes, presence: "busy" } : hermes
+
+  const openLiveActivity = () => {
+    if (!workingLine) return
+    setInspector({
+      summary: workingLine,
+      title: workingLine,
+      sub: "Live activity",
+      steps: SAMPLE_STEPS_CALENDAR.slice(0, 2),
+    })
+  }
+
+  const renderCoinActivityPill = () =>
+    workingLine && !isCode ? (
+      <button
+        type="button"
+        onClick={openLiveActivity}
+        aria-label={`Current action: ${workingLine}. Open activity`}
+        className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md transition-colors hover:bg-accent"
+      >
+        <Spinner className="size-3 shrink-0 text-(--hub-fg)" />
+        <span className="truncate">{workingLine}</span>
+        <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      </button>
+    ) : null
+
   const renderTopBar = () => {
     if (active.kind === "all-threads") {
       return (
@@ -1311,14 +1671,25 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
               {hermes.name} · History &amp; archive
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => startNewThread()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+        </div>
+      )
+    }
+
+    if (active.kind === "routine" || active.kind === "routine-run") {
+      return (
+        <div className="flex items-center gap-2 border-b border-border/60 bg-background/90 px-3 py-2.5 backdrop-blur-md">
+          <FloatButton
+            aria-label="Back to Main chat"
+            onClick={() => setActive({ kind: "main" })}
           >
-            <PlusIcon className="size-3.5 shrink-0" aria-hidden />
-            New thread
-          </button>
+            <ArrowLeftIcon />
+          </FloatButton>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base font-semibold">{active.title}</h1>
+            <div className="truncate text-xs text-muted-foreground">
+              {active.kind === "routine-run" ? "Routine run" : "Routine"} · {hermes.name}
+            </div>
+          </div>
         </div>
       )
     }
@@ -1336,7 +1707,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
           >
             <ArrowLeftIcon />
           </FloatButton>
-          <CoinFace coin={hermes} size={36} />
+          <CoinFace coin={liveBot} size={36} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{active.title}</div>
             <div className="truncate text-xs text-muted-foreground">
@@ -1358,7 +1729,16 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       )
     }
 
-    if (!phone) return null
+    if (!phone) {
+      return (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3">
+          <div className="pointer-events-auto flex flex-col items-center">
+            <FaceButton bot={liveBot} others={0} />
+            {renderCoinActivityPill()}
+          </div>
+        </div>
+      )
+    }
 
     // Phone Main Chat header: Menu button carries the waiting count badge (2) now that Threads is gone
     return (
@@ -1377,7 +1757,10 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
             </FloatButton>
             <CountBadge count={2} className="pointer-events-none absolute -top-1 -right-1" />
           </span>
-          <FaceButton bot={hermes} others={1} />
+          <div className="flex flex-col items-center">
+            <FaceButton bot={liveBot} others={1} />
+            {renderCoinActivityPill()}
+          </div>
           <FloatButton aria-label={`Search ${hermes.name}`} className="mt-1">
             <SearchIcon />
           </FloatButton>
@@ -1416,10 +1799,24 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     </div>
   )
 
-  const composerDock = place === "chat" && active.kind !== "all-threads" && (
+  const composerDock = place === "chat" && !isNonChatSurface && (
     <div className="mx-auto w-full max-w-[672px]">
       {active.kind === "main" && !draft && (
         <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() =>
+              setWorkingLine((cur) => (cur ? null : "Checking calendar…"))
+            }
+            className={cn(
+              "h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap",
+              workingLine
+                ? "bg-(--hub-soft) text-(--hub-fg)"
+                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            {workingLine ? "Stop working" : "Simulate working"}
+          </button>
           <button
             type="button"
             onClick={() => setDraft("/thread Plan my Lisbon weekend")}
@@ -1515,7 +1912,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
         <main
           className={cn(
             "min-h-0 flex-1 overflow-y-auto px-4 pb-6 [scrollbar-gutter:stable]",
-            phone && active.kind === "main" ? "pt-[calc(var(--safe-top)+94px)]" : "pt-5",
+            active.kind === "main" ? "pt-[calc(var(--safe-top)+104px)]" : "pt-5",
           )}
         >
           {renderChatContent()}
@@ -1530,7 +1927,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
         )}
       </div>
 
-      {!phone && !isCode && active.kind !== "all-threads" && inspector && (
+      {!phone && !isCode && !isNonChatSurface && inspector && (
         <aside
           aria-label="Activity inspector"
           className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background p-4"
