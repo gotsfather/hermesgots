@@ -252,6 +252,15 @@ export const BotText = memo(function BotText({
         ),
       )}
       {endsInMedia && end && <ReplyEnd end={end} />}
+      {!caret && lastText < 0 && (
+        <BlockActions
+          id={`${blockId}-end`}
+          text=""
+          at={at}
+          thread={thread}
+          onThread={onThread}
+        />
+      )}
     </div>
   )
 })

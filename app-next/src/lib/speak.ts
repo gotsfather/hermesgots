@@ -23,18 +23,16 @@ export function blockWords(text: string) {
 
 /**
  * A message's own words, as its blocks hold them: joined in order, with a file's tag and the blank
- * space the tag left taken out. A message that names no file reads exactly as it is written.
+ * space the tag left taken out, and a block of nothing but space dropped rather than quoted as an
+ * empty paragraph.
  */
 export function replyWords(texts: string[]): string {
   const kept: string[] = []
-  let files = false
   for (const text of texts) {
     for (const part of mediaImages(text)) {
-      if (part.kind === "media") files = true
-      else kept.push(part.text)
+      if (part.kind === "text") kept.push(part.text)
     }
   }
-  if (!files) return texts.join("\n\n")
   return kept
     .map((text) => text.trim())
     .filter(Boolean)

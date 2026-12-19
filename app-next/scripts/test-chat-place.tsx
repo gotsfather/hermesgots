@@ -783,7 +783,8 @@ test("a reply ends on Copy, Read it aloud and Make it a thread, then how long ag
     createdAt: 1,
     updatedAt: 1,
   })
-  const sent = Math.floor(Date.now() / 1000) - 5 * 60
+  // Half a minute into the minute, so a clock read a few seconds late still says five.
+  const sent = Math.floor(Date.now() / 1000) - 5 * 60 - 30
   const fake = host()
   fake.setRows([
     { id: 1, role: "user", content: "Is the backup done?", timestamp: sent },
@@ -840,7 +841,8 @@ test("your own message ends on its age, Read it aloud and Copy, and offers no th
     createdAt: 1,
     updatedAt: 1,
   })
-  const sent = Math.floor(Date.now() / 1000) - 2 * 60 * 60
+  // Half an hour into the hour, so a clock read a few seconds late still says two.
+  const sent = Math.floor(Date.now() / 1000) - 2 * 60 * 60 - 30 * 60
   host().setRows([
     { id: 1, role: "user", content: "Is the backup done?", timestamp: sent },
     {

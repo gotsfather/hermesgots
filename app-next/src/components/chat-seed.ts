@@ -8,14 +8,14 @@ import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
-  | { k: "me"; t: string; st?: SendState; at?: number }
+  | { k: "me"; t: string; st?: SendState; /** How long before the board is drawn you sent it, in ms. */ ago?: number }
   | {
       k: "bot"
       t: string
       by?: string
       caret?: boolean
-      /** When the host wrote it, in ms, for the age the row ends on. */
-      at?: number
+      /** How long before the board is drawn the host wrote it, in ms: the age its row ends on. */
+      ago?: number
       /** The routine line above the words, in the prototype's own words. */
       routine?: { name: string; when?: string; runId?: string; jobId?: string }
     }
@@ -78,17 +78,16 @@ export interface ChatSeed {
   away?: boolean
 }
 
-/** The prototype's clock: every age its rows draw is read off this one moment. */
-const NOW = Date.now()
+/** The prototype's ages are distances back from the moment the board is drawn, never a fixed hour. */
 const MINUTE = 60_000
 
 const past: ChatItem[] = [
   { k: "day", t: "Yesterday" },
-  { k: "me", t: "Can you get three quotes for a heat pump?", at: NOW - 26 * 60 * MINUTE },
+  { k: "me", t: "Can you get three quotes for a heat pump?", ago: 26 * 60 * MINUTE },
   {
     k: "bot",
     t: "That’s a bigger job, so I set a sub-agent on it in the background. I’ll come back here when the quotes are in.",
-    at: NOW - 26 * 60 * MINUTE + 2 * MINUTE,
+    ago: 26 * 60 * MINUTE - 2 * MINUTE,
   },
   { k: "thread", t: "Heat pump quotes", sub: "Sub-agent at work · 2 of 3 quotes in" },
 ]
@@ -98,11 +97,11 @@ const news: ChatItem[] = [
   {
     k: "bot",
     t: "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual.",
-    at: NOW - 5 * MINUTE,
+    ago: 5 * MINUTE,
   },
 ]
 
-const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?", at: NOW - 7 * MINUTE }
+const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?", ago: 7 * MINUTE }
 
 const receiptQuestion = "Where should the drawer remember it was open?"
 const receiptChoices = ["On this device", "Synced to the host", "Not at all"]
@@ -375,10 +374,10 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [
           { k: "day", t: "Today" },
-          { k: "me", t: "Check backup.sh and tell me the upload cap", at: NOW - 6 * MINUTE },
+          { k: "me", t: "Check backup.sh and tell me the upload cap", ago: 6 * MINUTE },
           {
             k: "bot",
-            at: NOW - 5 * MINUTE,
+            ago: 5 * MINUTE,
             t: [
               "The script caps uploads at 2 MB/s.",
               "",

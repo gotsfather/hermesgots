@@ -107,6 +107,25 @@ test("every message carries when it was sent, and the reply's end carries its ow
   )
 })
 
+test("a reply whose last words are blank still ends on the block a reader sees", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Is it on?",
+        at: NOW,
+        parts: [
+          { kind: "text", text: "Yes, at 3:12." },
+          { kind: "text", text: "   " },
+        ],
+      }),
+    ],
+    now: NOW,
+  })
+  const words = rows.filter((row) => row.k === "bot")
+  assert.equal(words.length, 1, "a part of only space draws no row")
+  assert.equal(words[0].quote, "Yes, at 3:12.", "so the row that does draw carries the thread")
+})
+
 test("your own steer carries the moment it was sent", () => {
   const rows = chatRows({
     turns: [

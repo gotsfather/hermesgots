@@ -241,6 +241,11 @@ export function chatRows({
     const halted = stopped.has(origin + at)
     const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
     const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
+    // The last block of a reply a reader sees: a part holding only space draws no row, so the words a
+    // thread quotes are the last of them with something in it.
+    const lastWords = turn.parts.findLastIndex(
+      (part) => part.kind === "text" && Boolean(part.text.trim()),
+    )
     day(turn.at, id)
     const files = turn.files?.filter((file) => !file.host)
     if (drawsRequest(turn))
@@ -298,7 +303,7 @@ export function chatRows({
             id: key,
             t: part.text,
             ...(part.at !== undefined ? { at: part.at } : {}),
-            ...(index === lastText ? { quote: replyWords(replyTexts(turn)) } : {}),
+            ...(index === lastWords ? { quote: replyWords(replyTexts(turn)) } : {}),
             ...(routineForTurn && index === 0 ? { routine: routineForTurn } : {}),
             ...(live && last ? { caret: true } : {}),
             ...(halted && index === lastText ? { stopped: true } : {}),

@@ -430,3 +430,29 @@ test("a reply ending in a MEDIA tag keeps its end mark, and its held words lose 
     else delete (navigator as { clipboard?: unknown }).clipboard
   }
 })
+
+test("a reply that is only a file still ends on a thread symbol and its age", async () => {
+  let quoted: string | undefined
+  await mount(
+    <BotText
+      text={"MEDIA:/tmp/only.png"}
+      at={Date.now() - 5 * 60_000}
+      thread="the words it had"
+      onThread={(words) => {
+        quoted = words
+      }}
+    />,
+    async () => {
+      const row = find('[data-slot="reply-actions"]')
+      assert.ok(row, "a file's reply ends on a row")
+      assert.deepEqual(
+        [...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label")),
+        ["Make it a thread"],
+        "with nothing of its own to copy or read, it keeps the thread symbol alone",
+      )
+      assert.match(row.querySelector("time")?.textContent ?? "", /^\d+m ago$/, "and its age")
+      await click(row.querySelector('button[aria-label="Make it a thread"]'))
+      assert.equal(quoted, "the words it had")
+    },
+  )
+})

@@ -28,6 +28,7 @@ import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { useNow } from "./use-now"
 import { ThinkingPicker } from "./thinking-chip"
 import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
@@ -60,6 +61,10 @@ export function ChatLog({
   earlier?: boolean
   away?: boolean
 }) {
+  // The board's own clock: an age it draws is a distance back from now, so a story left open on a
+  // desk for an hour still shows the moment it names rather than an hour older.
+  const clock = useNow()
+  const when = (item: { ago?: number }) => (item.ago === undefined ? undefined : clock - item.ago)
   return (
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
       {earlier && (
@@ -81,7 +86,7 @@ export function ChatLog({
                 key={i}
                 text={x.t}
                 state={x.st}
-                at={x.at}
+                at={when(x)}
                 botName={botName}
                 onAgain={() => {}}
                 onRemove={() => {}}
@@ -94,7 +99,7 @@ export function ChatLog({
                 text={x.t}
                 by={x.by ? botById(x.by) : undefined}
                 caret={x.caret}
-                at={x.at}
+                at={when(x)}
                 thread={x.t}
                 onThread={noop}
                 routine={{ ...x.routine, onOpen: noop }}
@@ -105,7 +110,7 @@ export function ChatLog({
                 text={x.t}
                 by={x.by ? botById(x.by) : undefined}
                 caret={x.caret}
-                at={x.at}
+                at={when(x)}
                 thread={x.t}
                 onThread={noop}
               />
