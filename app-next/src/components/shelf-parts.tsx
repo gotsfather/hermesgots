@@ -708,7 +708,12 @@ export function AnswerPage({
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight">
           {answer.question}
         </h1>
-        {!waiting && (
+        {waiting ? (
+          <span
+            aria-hidden
+            className="m-skeleton-block h-4 w-40 rounded-full"
+          />
+        ) : (
           <p className="text-sm text-muted-foreground">
             Searched {answer.searched} · used {answer.used.length}
           </p>
@@ -717,13 +722,12 @@ export function AnswerPage({
       {waiting ? (
         <div role="status" data-skeleton="shelf-answer" className="m-skeleton flex flex-col gap-5">
           <span className="sr-only">Searching your shelf…</span>
-          <div aria-hidden className="flex flex-col gap-2">
+          <div aria-hidden className="flex flex-col gap-1">
             <span className="m-skeleton-block h-5 w-full rounded-full" />
-            <span className="m-skeleton-block h-5 w-11/12 rounded-full" />
             <span className="m-skeleton-block h-5 w-3/4 rounded-full" />
           </div>
           <div className="flex flex-col gap-2">
-            <h2 aria-hidden className="text-[15px] font-semibold opacity-50">
+            <h2 aria-hidden className="text-[15px] font-semibold">
               Sources
             </h2>
             {[0, 1].map((source) => (
