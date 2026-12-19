@@ -15,7 +15,7 @@ from plugin import link, platform_gots, propagate
 from plugin.tests import _host
 from plugin.tests._helpers import temp_hermes_home
 
-APP_ORIGINS = {"https://app.hermesgots.dev", "https://localhost"}
+APP_ORIGINS = {"https://app.hermesgots.dev", "https://localhost", "tauri://localhost"}
 
 
 def parser() -> argparse.ArgumentParser:
