@@ -42,7 +42,7 @@ function SkillsSkeleton({ label }: { label: string }) {
             <span className="m-skeleton-block inline-block h-4 w-20 rounded-full" />
           </div>
           <div className="divide-y divide-border/30 overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
-            {[0, 1].map((row) => (
+            {[0, 1, 2].map((row) => (
               <div key={row} className="flex min-h-[64px] items-center gap-3 px-5 py-3">
                 <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
                 <span className="flex min-w-0 flex-1 flex-col gap-1.5">
