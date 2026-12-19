@@ -51,22 +51,17 @@ function ProvidersSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="providers" className="m-skeleton flex flex-col gap-5">
       <span className="sr-only">{label}</span>
-      {[
-        { title: "Providers", rows: 3 },
-        { title: "Its own endpoints", rows: 1 },
-      ].map((section) => (
-        <SettingsSection key={section.title} title={section.title}>
-          {Array.from({ length: section.rows }, (_, row) => (
-            <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
-              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
-                <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
-              </span>
-            </div>
-          ))}
-        </SettingsSection>
-      ))}
+      <SettingsSection title="Providers">
+        {[0, 1].map((row) => (
+          <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </SettingsSection>
     </div>
   )
 }
