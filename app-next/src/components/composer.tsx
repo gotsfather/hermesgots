@@ -84,6 +84,13 @@ export interface FieldMark {
  * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
  * attached files standing as the topmost row inside it, above the words or voice surface.
  */
+/** Shared two-row geometry inside `ComposerBox` (40 px top row + 50 px controls row = 90 px). */
+export const COMPOSER_FIELD_ROW = "px-4 pt-3 pb-1"
+export const COMPOSER_STATUS_ROW = "flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1"
+export const COMPOSER_CONTROLS_PAD = "pt-0.5 pr-1.5 pb-1 pl-1"
+export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COMPOSER_CONTROLS_PAD}`
+export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
+
 export function ComposerBox({
   files,
   className,
@@ -206,7 +213,7 @@ export function PromptForm({
       >
         <div
           data-slot="composer-field"
-          className={cn("relative w-full min-w-0 px-4 pt-3 pb-1", fieldClassName)}
+          className={cn("relative w-full min-w-0", COMPOSER_FIELD_ROW, fieldClassName)}
         >
           <div className="relative">
             <textarea
@@ -255,10 +262,7 @@ export function PromptForm({
             )}
           </div>
         </div>
-        <div
-          data-slot="composer-controls"
-          className="flex min-h-[50px] items-center gap-1 pt-0.5 pr-1.5 pb-1 pl-1"
-        >
+        <div data-slot="composer-controls" className={COMPOSER_CONTROLS_ROW}>
           {before}
           <span className="ml-auto flex shrink-0 items-center gap-0.5">{after(typed)}</span>
         </div>

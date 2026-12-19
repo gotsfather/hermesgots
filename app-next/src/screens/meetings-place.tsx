@@ -68,6 +68,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
+import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
@@ -897,7 +898,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       >
         {recorder.state !== "idle" ? (
           <div className="flex flex-col">
-            <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+            <div className={COMPOSER_STATUS_ROW}>
               <span
                 aria-hidden
                 className={cn(
@@ -915,7 +916,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 {stamp(Math.floor(recorder.elapsed / 1000))}
               </span>
             </div>
-            <div className="flex min-h-[50px] items-center justify-end gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+            <div className={cn(COMPOSER_CONTROLS_ROW, "justify-end")}>
               <button
                 type="button"
                 aria-label="Stop recording"

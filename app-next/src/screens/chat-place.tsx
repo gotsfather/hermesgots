@@ -437,7 +437,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               type="button"
               aria-label={`Take ${file.name} out`}
               onClick={() => setStaged(staged.filter((one) => one.id !== id))}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+              className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-accent"
             >
               <XIcon className="size-3.5" aria-hidden />
             </button>
@@ -454,7 +454,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               type="button"
               aria-label={`Take ${one.name} out`}
               onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+              className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-accent"
             >
               <XIcon className="size-3.5" aria-hidden />
             </button>

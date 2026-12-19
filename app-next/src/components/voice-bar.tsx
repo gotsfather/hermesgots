@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { BARS } from "@/chat-next/take"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
+import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "./composer"
 
 const FLAT = Array<number>(BARS).fill(0)
 
@@ -82,9 +83,9 @@ export function VoiceBar({
       aria-label="Talking to the bot"
       data-slot="voice-bar"
       onPointerDownCapture={() => (pressed.current = true)}
-      className="flex flex-col rounded-[26px] bg-muted"
+      className="flex flex-col"
     >
-      <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+      <div className={COMPOSER_STATUS_ROW}>
         {failed ? (
           <p
             role="alert"
@@ -116,7 +117,7 @@ export function VoiceBar({
           </>
         )}
       </div>
-      <div className="flex min-h-[50px] items-center gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+      <div className={COMPOSER_CONTROLS_ROW}>
         <button
           type="button"
           aria-label={failed ? "Dismiss" : "Cancel"}

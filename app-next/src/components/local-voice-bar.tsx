@@ -14,12 +14,10 @@ import { keyboardClick } from "@/lib/keyboard-click"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
+import { COMPOSER_CONTROLS_PAD, COMPOSER_TWO_ROW_HEIGHT } from "./composer"
 import type { VoiceState } from "./voice-bar"
 
 const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
-
-/** The two-row composer's resting height (40 px field row + 50 px controls row). */
-const TWO_ROW_HEIGHT = 90
 
 export function LocalVoiceBar({
   state,
@@ -104,12 +102,12 @@ export function LocalVoiceBar({
       aria-label="Talking to the bot"
       data-slot="local-dictation"
       onPointerDownCapture={() => (pressed.current = true)}
-      className="overflow-hidden rounded-[26px] bg-muted"
+      className="overflow-hidden rounded-[26px]"
     >
       <div
         ref={shell}
         data-grown={grown ? "1" : "0"}
-        style={{ height: grown && panelHeight > 0 ? panelHeight : TWO_ROW_HEIGHT }}
+        style={{ height: grown && panelHeight > 0 ? panelHeight : COMPOSER_TWO_ROW_HEIGHT }}
         className="flex w-full items-end overflow-hidden transition-[height] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
       >
         <div className="w-full">
@@ -134,7 +132,12 @@ export function LocalVoiceBar({
             buttonColor={tokens.buttonColor}
             font={tokens.font}
             footer={
-              <div className="pointer-events-none absolute inset-0 z-[4] flex items-end justify-between pt-0.5 pr-1.5 pb-1 pl-1">
+              <div
+                className={cn(
+                  "pointer-events-none absolute inset-0 z-[4] flex items-end justify-between",
+                  COMPOSER_CONTROLS_PAD,
+                )}
+              >
                 <button
                   type="button"
                   aria-label="Cancel"

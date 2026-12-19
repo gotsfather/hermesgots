@@ -24,7 +24,14 @@ import { useState, type ReactNode } from "react"
 
 import { BOTS } from "./bots"
 import { ChangeBox } from "./canvas-parts"
-import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import {
+  COMPOSER_CONTROLS_ROW,
+  COMPOSER_STATUS_ROW,
+  Composer,
+  EdgeNote,
+  MadeChip,
+  SendChoice,
+} from "./composer"
 import { ThinkingButton, ThinkingLevels, ThinkingPicker } from "./thinking-chip"
 import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
 import { HubScope } from "./hub-scope"
@@ -235,7 +242,7 @@ function StagedDemo() {
                   type="button"
                   aria-label={`Take ${name} out`}
                   onClick={() => setHeld(held.filter((one) => one !== name))}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+                  className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-accent"
                 >
                   <XIcon className="size-3.5" aria-hidden />
                 </button>
@@ -575,7 +582,7 @@ function MeetingsDemo() {
     >
       {recording ? (
         <div className="flex flex-col">
-          <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+          <div className={COMPOSER_STATUS_ROW}>
             <span
               aria-hidden
               className="size-2 shrink-0 rounded-full bg-destructive motion-safe:animate-pulse"
@@ -584,7 +591,7 @@ function MeetingsDemo() {
               Recording 0:14
             </span>
           </div>
-          <div className="flex min-h-[50px] items-center justify-end gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+          <div className={`${COMPOSER_CONTROLS_ROW} justify-end`}>
             <button
               type="button"
               aria-label="Stop recording"

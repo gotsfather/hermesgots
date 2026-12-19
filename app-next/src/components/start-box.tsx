@@ -392,7 +392,7 @@ function StartBoxBase({
                     type="button"
                     aria-label={`Remove ${f.name}`}
                     onClick={f.onRemove}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
                   >
                     <XIcon aria-hidden className="size-3.5" />
                   </button>

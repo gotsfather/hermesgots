@@ -58,6 +58,7 @@ import {
   WorkCard,
   type Step,
 } from "./meeting-parts"
+import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "./composer"
 import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   AUDIO,
@@ -825,7 +826,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       >
         {rec ? (
           <div className="flex flex-col">
-            <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+            <div className={COMPOSER_STATUS_ROW}>
               <span
                 aria-hidden
                 className={cn(
@@ -840,7 +841,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                 {rec.paused ? "Paused" : "Recording"} {stamp(rec.sec)}
               </span>
             </div>
-            <div className="flex min-h-[50px] items-center justify-end gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+            <div className={cn(COMPOSER_CONTROLS_ROW, "justify-end")}>
               <button
                 type="button"
                 aria-label="Stop recording"

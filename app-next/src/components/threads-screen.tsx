@@ -276,6 +276,8 @@ export function useThreadsList({
 
   const pickedRows = rows.filter((r) => live.includes(r.id))
   const done = () => setPicked([])
+  const thinkingChip =
+    thinking ?? (connection && <ThinkingChip server={connection.server} apiKey={connection.key} />)
   const dock = selecting ? (
     <div
       role="toolbar"
@@ -391,14 +393,8 @@ export function useThreadsList({
             <PlusIcon className="size-5" />
             {codeOn && <ModeBadge mode={mode} />}
           </button>
-          {(thinking ??
-            (connection && (
-              <ThinkingChip server={connection.server} apiKey={connection.key} />
-            ))) && (
-            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
-              {thinking ??
-                (connection && <ThinkingChip server={connection.server} apiKey={connection.key} />)}
-            </span>
+          {thinkingChip && (
+            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">{thinkingChip}</span>
           )}
         </>
       }
