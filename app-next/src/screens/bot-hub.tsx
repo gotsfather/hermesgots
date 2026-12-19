@@ -469,10 +469,11 @@ function BotHubFor({
   // A routine still to run opens its own page, as its row in the sidebar says it will.
   const openLater = (r: LaterRow) => void navigate(`${botPath(bot.id, "routines")}/${encodeURIComponent(r.id)}`)
   const threads = useThreadsPlace(bot, bots, {
-    // The list and its lines are read only where they show: the All threads page, the profile, the
-    // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the menu.
+    // The list and its lines are read only where they show: the All threads page, the profile, Chat
+    // (whose menu button wears the wait count), the desktop's sidebar, or the phone's open drawer.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
-    onScreen: page === ALL_THREADS || page === "profile" || device !== "phone" || drawer,
+    onScreen:
+      page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
     shown: page === ALL_THREADS && opens === undefined,
     onBack: () => go("chat"),
     startCode: Boolean((location.state as { newCode?: boolean } | null)?.newCode),
