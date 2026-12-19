@@ -404,21 +404,29 @@ test("a reply ending in a MEDIA tag keeps its end mark, and its held words lose 
       "a stopped reply ending in a file keeps its ellipsis",
     )
   })
-  let held = ""
-  await mount(
-    <BotText
-      text={"Here:\n\nMEDIA:/tmp/a.png\n\nDone."}
-      onHold={(text: string) => {
-        held = text
-      }}
-    />,
-    async () => {
-      assert.equal((document.body.textContent ?? "").includes("MEDIA:"), false)
-      const box = find("[tabindex='0']")
-      await act(async () => {
-        box?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      assert.equal(held, "Here:\n\nDone.", "no blank lines added around the media")
+  const written: string[] = []
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
     },
-  )
+  })
+  try {
+    await mount(
+      <BotText text={"Here:\n\nMEDIA:/tmp/a.png\n\nDone."} />,
+      async () => {
+        assert.equal((document.body.textContent ?? "").includes("MEDIA:"), false)
+        const rows = [...document.querySelectorAll('[data-slot="reply-actions"]')]
+        assert.equal(rows.length, 2, "each run of words ends on its own row")
+        await click(rows[0].querySelector('button[aria-label="Copy this text"]'))
+        assert.deepEqual(written, ["Here:"], "a block copies its own words alone")
+      },
+    )
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard)
+    else delete (navigator as { clipboard?: unknown }).clipboard
+  }
 })

@@ -32,16 +32,12 @@ import { ThinkingPicker } from "./thinking-chip"
 import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
-import { MessageActions, PlusSheet } from "./sheets"
+import { PlusSheet } from "./sheets"
 
 const noop = () => {}
 
 /** The prototype's voice: a press shows the waiting state and makes no network call. */
 const STORY_VOICE = { speak: () => new Promise<Blob>(() => {}) }
-
-/** The message the "Hold a message" frame holds: the overnight backup note. */
-const HELD =
-  "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
 
 const SUPER: Bot = {
   ...BOTS[0],
@@ -85,6 +81,7 @@ export function ChatLog({
                 key={i}
                 text={x.t}
                 state={x.st}
+                at={x.at}
                 botName={botName}
                 onAgain={() => {}}
                 onRemove={() => {}}
@@ -97,10 +94,21 @@ export function ChatLog({
                 text={x.t}
                 by={x.by ? botById(x.by) : undefined}
                 caret={x.caret}
+                at={x.at}
+                thread={x.t}
+                onThread={noop}
                 routine={{ ...x.routine, onOpen: noop }}
               />
             ) : (
-              <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
+              <BotText
+                key={i}
+                text={x.t}
+                by={x.by ? botById(x.by) : undefined}
+                caret={x.caret}
+                at={x.at}
+                thread={x.t}
+                onThread={noop}
+              />
             )
           case "work":
             return (
@@ -273,15 +281,6 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <>
           {sheet === "plus" && (
             <PlusSheet botName={name} anchor={plusAnchor} onClose={() => setSheet(undefined)} />
-          )}
-          {sheet === "actions" && (
-            <MessageActions
-              quote={HELD}
-              onClose={() => setSheet(undefined)}
-              onCopy={noop}
-              onSpeak={noop}
-              onThread={noop}
-            />
           )}
           {calls.node}
           {toast && <Toast>{toast}</Toast>}

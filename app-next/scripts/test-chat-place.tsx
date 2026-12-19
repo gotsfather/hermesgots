@@ -773,7 +773,7 @@ test("no model pill sits on the box: the design has none for now", async () => {
   await db.profiles.clear()
 })
 
-test("holding a reply offers Copy, Read it aloud and Make it a thread, and reading it asks the host's voice", async () => {
+test("a reply ends on Copy, Read it aloud and Make it a thread, then how long ago it was written", async () => {
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -783,32 +783,85 @@ test("holding a reply offers Copy, Read it aloud and Make it a thread, and readi
     createdAt: 1,
     updatedAt: 1,
   })
+  const sent = Math.floor(Date.now() / 1000) - 5 * 60
   const fake = host()
   fake.setRows([
-    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
-    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: sent },
+    {
+      id: 2,
+      role: "assistant",
+      content: "Yes, at 3:12.",
+      finish_reason: "stop",
+      timestamp: sent,
+    },
+  ])
+  const written: string[] = []
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
+    },
+  })
+  await mount(screen, async () => {
+    await settle()
+    const row = find('[data-slot="reply-actions"]')
+    assert.ok(row, "the reply ends on its symbols")
+    assert.deepEqual(
+      [...(row?.querySelectorAll("button") ?? [])].map((one) => one.getAttribute("aria-label")),
+      ["Copy this text", "Read it aloud", "Make it a thread"],
+      "Copy, Read it aloud, then the thread symbol",
+    )
+    assert.equal(row?.querySelector("time")?.textContent, "5m ago", "and the age at its end")
+    await click(row?.querySelector('button[aria-label="Copy this text"]') ?? null)
+    assert.deepEqual(written, ["Yes, at 3:12."])
+    await click(row?.querySelector('button[aria-label="Read it aloud"]') ?? null)
+    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+    await click(row?.querySelector('button[aria-label="Make it a thread"]') ?? null)
+    await settle()
+    assert.match(
+      (find("textarea") as HTMLTextAreaElement | null)?.value ?? "",
+      /> Yes, at 3:12\./,
+      "the thread opens quoting the message",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("your own message ends on its age, Read it aloud and Copy, and offers no thread", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const sent = Math.floor(Date.now() / 1000) - 2 * 60 * 60
+  host().setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: sent },
+    {
+      id: 2,
+      role: "assistant",
+      content: "Yes, at 3:12.",
+      finish_reason: "stop",
+      timestamp: sent + 1,
+    },
   ])
   await mount(screen, async () => {
     await settle()
-    const reply = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].find((one) =>
-      one.textContent?.includes("Yes, at 3:12."),
+    const row = find('[data-slot="my-actions"]')
+    assert.ok(row, "your message ends on its own row")
+    assert.equal(row?.firstElementChild?.tagName, "TIME", "the age comes first")
+    assert.equal(row?.querySelector("time")?.textContent, "2h ago")
+    assert.deepEqual(
+      [...(row?.querySelectorAll("button") ?? [])].map((one) => one.getAttribute("aria-label")),
+      ["Read it aloud", "Copy this text"],
+      "the reply's row reversed, with no thread symbol",
     )
-    assert.ok(reply, "the reply can be held")
-    await act(async () => {
-      reply!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-    })
-    await settle()
-    const sheet = find('[role="dialog"][aria-label="Message options"]')
-    assert.ok(sheet, "the message's actions open")
-    assert.match(sheet?.textContent ?? "", /Copy/)
-    assert.match(sheet?.textContent ?? "", /Make it a thread/, "a reply can start a thread")
-    const sheetSpeak = [...(sheet?.querySelectorAll("button") ?? [])].find(
-      (one) => one.textContent?.trim() === "Read it aloud",
-    )
-    await click(sheetSpeak ?? null)
-    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
-    await leave()
-    assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -840,11 +893,12 @@ test("a reply block copies and reads aloud its words through the host's voice", 
   })
   await mount(screen, async () => {
     await settle()
-    const copy = find('button[aria-label="Copy this text"]')
+    const row = find('[data-slot="reply-actions"]')
+    const copy = row?.querySelector('button[aria-label="Copy this text"]')
     assert.ok(copy, "the reply block offers Copy")
     await click(copy)
     assert.deepEqual(written, ["Yes, at 3:12."])
-    const speak = find('button[aria-label="Read it aloud"]')
+    const speak = row?.querySelector('button[aria-label="Read it aloud"]')
     assert.ok(speak, "the reply block offers Read it aloud")
     await click(speak)
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
@@ -853,7 +907,7 @@ test("a reply block copies and reads aloud its words through the host's voice", 
   await db.profiles.clear()
 })
 
-test("reading another held message aloud speaks it while the first is still playing", async () => {
+test("reading a second reply aloud speaks it while the first is still playing", async () => {
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -863,12 +917,19 @@ test("reading another held message aloud speaks it while the first is still play
     createdAt: 1,
     updatedAt: 1,
   })
+  const sent = Math.round(Date.now() / 1000) - 60
   const fake = host()
   fake.setRows([
-    { id: 1, role: "user", content: "First question", timestamp: 1 },
-    { id: 2, role: "assistant", content: "First answer.", finish_reason: "stop", timestamp: 2 },
-    { id: 3, role: "user", content: "Second question", timestamp: 3 },
-    { id: 4, role: "assistant", content: "Second answer.", finish_reason: "stop", timestamp: 4 },
+    { id: 1, role: "user", content: "First question", timestamp: sent },
+    { id: 2, role: "assistant", content: "First answer.", finish_reason: "stop", timestamp: sent + 1 },
+    { id: 3, role: "user", content: "Second question", timestamp: sent + 2 },
+    {
+      id: 4,
+      role: "assistant",
+      content: "Second answer.",
+      finish_reason: "stop",
+      timestamp: sent + 3,
+    },
   ])
   class FakeAudio {
     src = ""
@@ -885,31 +946,17 @@ test("reading another held message aloud speaks it while the first is still play
   ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
   await mount(screen, async () => {
     await settle()
-    const replies = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].filter((one) =>
-      /First answer\.|Second answer\./.test(one.textContent ?? ""),
-    )
-    assert.equal(replies.length, 2, "both replies can be held")
-    const openSheet = async (reply: Element) => {
-      await act(async () => {
-        reply.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      await settle()
-      const sheet = find('[role="dialog"][aria-label="Message options"]')
-      assert.ok(sheet, "the message's actions open")
-      const row = [...(sheet?.querySelectorAll("button") ?? [])].find(
-        (one) => one.textContent?.trim() === "Read it aloud",
-      )
-      await click(row ?? null)
-    }
-    await openSheet(replies[0])
-    await leave()
+    const rows = [...document.querySelectorAll('[role="log"] [data-slot="reply-actions"]')]
+    assert.equal(rows.length, 2, "each reply ends on its own row")
+    await click(rows[0].querySelector('button[aria-label="Read it aloud"]'))
+    await settle()
     assert.deepEqual(fake.speaks, ["First answer."])
-    await openSheet(replies[1])
-    await leave()
+    await click(rows[1].querySelector('button[aria-label="Read it aloud"]'))
+    await settle()
     assert.deepEqual(
       fake.speaks,
       ["First answer.", "Second answer."],
-      "the second held message speaks instead of stopping the first",
+      "the second press speaks instead of stopping the first",
     )
   })
   await db.conversations.clear()

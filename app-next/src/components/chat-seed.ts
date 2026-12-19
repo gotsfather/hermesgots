@@ -8,12 +8,14 @@ import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
-  | { k: "me"; t: string; st?: SendState }
+  | { k: "me"; t: string; st?: SendState; at?: number }
   | {
       k: "bot"
       t: string
       by?: string
       caret?: boolean
+      /** When the host wrote it, in ms, for the age the row ends on. */
+      at?: number
       /** The routine line above the words, in the prototype's own words. */
       routine?: { name: string; when?: string; runId?: string; jobId?: string }
     }
@@ -49,7 +51,6 @@ export type ChatStart =
   | "plus"
   | "failed"
   | "offline"
-  | "actions"
   | "media"
   | "copy"
   | "diagram"
@@ -65,7 +66,7 @@ export interface ChatSeed {
   look?: OrbLook
   dock?: "approval" | "question"
   text?: string
-  sheet?: "plus" | "actions"
+  sheet?: "plus"
   offline?: boolean
   superAgent?: boolean
   made?: string
@@ -77,12 +78,17 @@ export interface ChatSeed {
   away?: boolean
 }
 
+/** The prototype's clock: every age its rows draw is read off this one moment. */
+const NOW = Date.now()
+const MINUTE = 60_000
+
 const past: ChatItem[] = [
   { k: "day", t: "Yesterday" },
-  { k: "me", t: "Can you get three quotes for a heat pump?" },
+  { k: "me", t: "Can you get three quotes for a heat pump?", at: NOW - 26 * 60 * MINUTE },
   {
     k: "bot",
     t: "That’s a bigger job, so I set a sub-agent on it in the background. I’ll come back here when the quotes are in.",
+    at: NOW - 26 * 60 * MINUTE + 2 * MINUTE,
   },
   { k: "thread", t: "Heat pump quotes", sub: "Sub-agent at work · 2 of 3 quotes in" },
 ]
@@ -92,10 +98,11 @@ const news: ChatItem[] = [
   {
     k: "bot",
     t: "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual.",
+    at: NOW - 5 * MINUTE,
   },
 ]
 
-const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?" }
+const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?", at: NOW - 7 * MINUTE }
 
 const receiptQuestion = "Where should the drawer remember it was open?"
 const receiptChoices = ["On this device", "Synced to the host", "Not at all"]
@@ -327,8 +334,6 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return { items: sizedItems, made: "2 files", call: sized }
     case "plus":
       return { items: [...past, ...news], sheet: "plus", made: "2 files" }
-    case "actions":
-      return { items: [...past, ...news], sheet: "actions", made: "2 files" }
     case "media":
       return {
         items: [
@@ -370,9 +375,10 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [
           { k: "day", t: "Today" },
-          { k: "me", t: "Check backup.sh and tell me the upload cap" },
+          { k: "me", t: "Check backup.sh and tell me the upload cap", at: NOW - 6 * MINUTE },
           {
             k: "bot",
+            at: NOW - 5 * MINUTE,
             t: [
               "The script caps uploads at 2 MB/s.",
               "",
