@@ -22,7 +22,6 @@ import {
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { RoutineFact } from "./routine-parts"
-import { Skeleton } from "./skeleton"
 import {
   FilterChips,
   GREEN_FILL,
@@ -402,7 +401,20 @@ export function RunPage({
             </p>
           )}
           {loading ? (
-            <Skeleton shape="rows" count={3} label="Reading this run…" />
+            <div role="status" data-skeleton="run" className="m-skeleton flex flex-col gap-3">
+              <span className="sr-only">Reading this run…</span>
+              {[0, 1].map((tool) => (
+                <div key={tool} aria-hidden className="flex items-center gap-2">
+                  <span className="m-skeleton-block size-4 shrink-0 rounded-sm" />
+                  <span className="m-skeleton-block h-3.5 w-40 rounded-full" />
+                </div>
+              ))}
+              <div aria-hidden className="flex flex-col gap-2 pt-1">
+                <span className="m-skeleton-block h-4 w-full rounded-full" />
+                <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
+                <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
+              </div>
+            </div>
           ) : reading ? (
             <p className="text-sm text-muted-foreground">{reading}</p>
           ) : null}
