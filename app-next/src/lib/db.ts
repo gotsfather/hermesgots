@@ -192,6 +192,43 @@ db.version(6)
   })
 // What a picture has painted, kept on the device so a returning chat draws it without the host.
 db.version(7).stores({ mediaCache: "key, at" })
+// Indexed flags for rooms and active pins so reads avoid full-table scans over `conversations`.
+db.version(8)
+  .stores({
+    conversations: "id, profileId, hermesSessionId, [profileId+updatedAt], _isRoom, _pinned",
+  })
+  .upgrade(async (tx) => {
+    await tx
+      .table<Conversation, string>("conversations")
+      .toCollection()
+      .modify((row) => {
+        if (row.room) row._isRoom = 1
+        else delete row._isRoom
+        if (row.pinned && !row.archived) row._pinned = 1
+        else delete row._pinned
+      })
+  })
+
+db.conversations.hook("creating", (_primKey, obj) => {
+  if (obj.room) obj._isRoom = 1
+  else delete obj._isRoom
+  if (obj.pinned && !obj.archived) obj._pinned = 1
+  else delete obj._pinned
+})
+
+db.conversations.hook("updating", (modifications, _primKey, obj) => {
+  const patch = modifications as Partial<Conversation>
+  const room = "room" in patch ? patch.room : obj.room
+  const pinned = "pinned" in patch ? patch.pinned : obj.pinned
+  const archived = "archived" in patch ? patch.archived : obj.archived
+  const nextIsRoom = room ? 1 : undefined
+  const nextPinned = pinned && !archived ? 1 : undefined
+  // Only write flags that changed so unchanged updates don't wake live queries on those indexes.
+  const extra: Partial<Conversation> = {}
+  if (obj._isRoom !== nextIsRoom) extra._isRoom = nextIsRoom
+  if (obj._pinned !== nextPinned) extra._pinned = nextPinned
+  return extra
+})
 
 /** Drops recordings and their sound together. */
 export async function dropRecordings(ids: string[]) {

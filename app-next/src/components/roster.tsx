@@ -68,7 +68,10 @@ export function Roster({
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const { open, closing, onOpenChange } = useOverlayOpen(onClose)
   // Rows follow the panel out of the face 24ms apart, counted down the whole list.
-  let row = 0
+  const groupOffsets = groups.reduce<number[]>((acc, _g, idx) => {
+    acc.push(idx === 0 ? 0 : acc[idx - 1] + groups[idx - 1].bots.length)
+    return acc
+  }, [])
   return (
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <Dialog.Root open={open} modal={false} onOpenChange={onOpenChange}>
@@ -148,11 +151,11 @@ export function Roster({
                   </h3>
                 )}
                 <ul>
-                  {g.bots.map((b) => (
+                  {g.bots.map((b, j) => (
                     <li
                       key={b.id}
                       className="m-roster-row"
-                      style={{ "--i": Math.min(row++, 10) } as CSSProperties}
+                      style={{ "--i": Math.min(groupOffsets[i] + j, 10) } as CSSProperties}
                     >
                       <RosterRow bot={b} withHost={flat} lit={b.id === sliding} onPick={onPick} />
                     </li>

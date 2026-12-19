@@ -458,15 +458,47 @@ const givenAnswer = (answer: Answer): ClarifyResponse => ({
 /** The transcript's turns, the archive folded in where the reader has asked for it. */
 type FoldInput = Partial<Pick<ThreadState, "archived">> & FoldOptions
 
+interface FoldedCache {
+  archived?: Row[]
+  partial: boolean
+  showReminders: boolean
+  summaries?: FoldOptions["summaries"]
+  turns: Turn[]
+}
+
+// `rows` array identity is the invariant: every reducer branch constructs a new array and
+// `foldTurns` never mutates its input.
+const foldedCache = new WeakMap<Row[], FoldedCache>()
+
 export const foldedOf = (
   rows: Row[],
   { archived, partial, showReminders = false, summaries }: FoldInput = {},
-) =>
-  foldTurns(archived ? withArchive(rows, archived) : rows, {
-    partial: Boolean(partial) && !archived,
+): Turn[] => {
+  const isPartial = Boolean(partial) && !archived
+  const cached = foldedCache.get(rows)
+  if (
+    cached &&
+    cached.archived === archived &&
+    cached.partial === isPartial &&
+    cached.showReminders === showReminders &&
+    cached.summaries === summaries
+  ) {
+    return cached.turns
+  }
+  const turns = foldTurns(archived ? withArchive(rows, archived) : rows, {
+    partial: isPartial,
     showReminders,
     summaries,
   })
+  foldedCache.set(rows, {
+    archived,
+    partial: isPartial,
+    showReminders,
+    summaries,
+    turns,
+  })
+  return turns
+}
 
 /** How much of a reply a turn holds: its calls, and the characters of the words it wrote. */
 function reach(turn: Turn) {

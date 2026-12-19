@@ -983,9 +983,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         text={ask}
         onText={setAsk}
         onSend={startFromBox}
-        placeholder={
-          startChoice === "widget" ? "What should the widget show?" : "Make something…"
-        }
+        placeholder={startChoice === "widget" ? "What should the widget show?" : "Make something…"}
         label={startChoice === "widget" ? "Start a widget" : "Make something…"}
         files={startFiles.map((f, i) => ({
           name: f.name,
@@ -1003,7 +1001,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             <PlusIcon className="size-5" />
           </button>
         }
-        after={(typed) => (typed ? <StartSend /> : null)}
+        after={(typed) => <StartSend typed={typed} />}
       />
     ) : undefined
 

@@ -28,6 +28,8 @@ import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { ThinkingPicker } from "./thinking-chip"
+import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
@@ -155,6 +157,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [picks, setPicks] = useState(["Lint", "Tests"])
   const [page, setPage] = useState(1)
   const [toast, setToast] = useState("")
+  const [thinking, setThinking] = useState<Thinking>("medium")
   const name = bot.name
   const answered = (
     t: string,
@@ -257,6 +260,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         plusOpen={sheet === "plus"}
         busy={busy}
         edge={edge}
+        tools={<ThinkingPicker level={thinking} onPick={setThinking} />}
       />
     )
   return (

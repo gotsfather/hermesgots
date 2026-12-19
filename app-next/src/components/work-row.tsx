@@ -19,11 +19,12 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
 import { exitOf, linesOf } from "@/chat-next/steps"
+import { equal } from "@/lib/equal"
 import { fileNameOf } from "@/lib/media-kind"
 import { EXIT_MS, reducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
@@ -68,7 +69,20 @@ interface WorkRowProps {
   defaultOpen?: boolean
 }
 
-export function WorkRow({
+function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
+  return (
+    a.title === b.title &&
+    a.sub === b.sub &&
+    a.added === b.added &&
+    a.removed === b.removed &&
+    a.done === b.done &&
+    a.stopped === b.stopped &&
+    a.defaultOpen === b.defaultOpen &&
+    (a.steps === b.steps || (a.steps.length === b.steps.length && equal(a.steps, b.steps)))
+  )
+}
+
+export const WorkRow = memo(function WorkRow({
   title,
   sub,
   added,
@@ -177,7 +191,7 @@ export function WorkRow({
       )}
     </div>
   )
-}
+}, sameWorkRow)
 
 /** The mark beside the block's title: a spinner at work, a square once stopped, else the mark of
  * its last step, so the folded block ends the way the open rail does. */

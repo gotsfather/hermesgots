@@ -226,7 +226,11 @@ test("Meetings starts Record, Upload and Ask from the bottom box", async () => {
       assert.equal(box()?.placeholder, "Ask about this meeting")
       assert.ok(labelled("Meeting: Pricing review"))
       assert.equal(hidden(labelled("Meeting: Pricing review")), false)
-      assert.equal(find('form button[type="submit"]'), null)
+      assert.equal(
+        (find('form button[type="submit"]') as HTMLButtonElement | null)?.disabled,
+        true,
+        "Ask stands in the box, muted until there are words",
+      )
 
       await click(radios[2])
       await settle()
@@ -312,10 +316,13 @@ test("a host that can't transcribe fades Record and says why", async () => {
         ][0]
         assert.equal(rowButton?.getAttribute("aria-disabled"), "true")
         assert.equal(labelled("Start recording")?.getAttribute("aria-disabled"), "true")
+        const box = find('[data-slot="composer-box"]')
         assert.match(
-          document.body.textContent ?? "",
+          box?.textContent ?? "",
           /Hermes can’t transcribe audio\. Upload a transcript instead\./,
+          "the error stands inside the composer box, not above it",
         )
+        assert.ok(box?.querySelector('[role="alert"]'), "marked as an alert inside the box")
       })
     },
     (path, init) =>

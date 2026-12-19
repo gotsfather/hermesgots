@@ -63,6 +63,10 @@ function mermaidChunksPlugin() {
   }
 }
 
+const CANVAS_CSS = "assets/canvas-css/"
+const CANVAS_CSS_MODULE =
+  /(?:\/src\/lib\/canvas-tailwind\.ts$|node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?tailwindcss\/)/
+
 function commit() {
   // Netlify exposes the deployed commit; fall back to git locally.
   if (process.env.COMMIT_REF) return process.env.COMMIT_REF.slice(0, 7)
@@ -86,7 +90,17 @@ export default defineConfig(({ mode }) => {
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
     },
     build: {
-      rolldownOptions: { output: { chunkFileNames: mermaid.fileNames } },
+      rolldownOptions: {
+        output: {
+          chunkFileNames: (chunk) => {
+            const named = mermaid.fileNames(chunk)
+            if (named.startsWith(MERMAID)) return named
+            if (chunk.moduleIds.some((id) => CANVAS_CSS_MODULE.test(id)))
+              return `${CANVAS_CSS}[name]-[hash].js`
+            return named
+          },
+        },
+      },
     },
     plugins: [
       mermaid.plugin,
@@ -146,15 +160,14 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-          // A diagram is fetched the first time a reply holds one, and never at install: mermaid's
-          // chunks are about 5 MB, which is not what a phone should pay for to read a chat.
-          globIgnores: [`${MERMAID}**`],
+          // A diagram or canvas Tailwind compiler is fetched the first time one opens, and never
+          // at install: mermaid's chunks are about 5 MB and canvas-tailwind is ~320 kB.
+          globIgnores: [`${MERMAID}**`, `${CANVAS_CSS}**`],
           navigateFallback: "/index.html",
           // Netlify Identity, the account functions and the sign-in page must always reach the network.
           navigateFallbackDenylist: [/^\/\.netlify\//, /^\/auth\//],
-          // Never let the service worker touch calls to the Hermes server. The one route below is
-          // mermaid's, and workbox takes a partial RegExp match only from this origin, so a third
-          // party's copy of the path is never answered from this cache.
+          // Never let the service worker touch calls to the Hermes server. The routes below are
+          // on-demand assets from this origin, so a third party's copy is never answered from cache.
           runtimeCaching: [
             {
               // A RegExp's source escapes its slashes, so the path is escaped as it goes in.
@@ -163,6 +176,15 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: "gots-mermaid",
                 expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              urlPattern: new RegExp(`\\/${CANVAS_CSS.replaceAll("/", "\\/")}[^/]+\\.js$`),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "gots-canvas-css",
+                expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 30 },
                 cacheableResponse: { statuses: [200] },
               },
             },

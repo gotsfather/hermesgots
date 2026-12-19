@@ -4,6 +4,7 @@
  * one transaction so two writers never undo each other's field.
  */
 import { db, type Profile } from "@/lib/db"
+import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
   /** This browser's Web Push identity: a device id and the VAPID key pair made for it. */
@@ -24,6 +25,12 @@ export interface DeviceSettings {
   smartCleanup?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
   bubbleProfileId?: string
+  /**
+   * How hard the bot thinks about the messages this device sends: a level of Hermes's ladder, or
+   * unset for the level the bot is configured with (`thinking-level.ts`, ADR 0288). Local: how much
+   * thinking a reader wants is how this device is being read, not a fact about the account.
+   */
+  thinking?: Thinking
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */

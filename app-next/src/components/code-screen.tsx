@@ -8,18 +8,19 @@ import {
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
+  FolderIcon,
   MapIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
   ShieldAlertIcon,
   SquareIcon,
   Trash2Icon,
-  ChevronDownIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { sessionProgress, type FileChange } from "@/lib/session-work"
 import type { PullRequest } from "@/lib/project-board"
+import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -47,6 +48,8 @@ import {
   type SessionState,
 } from "./code-data"
 import { ModeBadge } from "./mode-badge"
+import { StartBox, StartSend } from "./start-box"
+import { ThinkingPicker } from "./thinking-chip"
 import {
   NeedCard,
   PlanCard,
@@ -129,6 +132,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
   const [showDone, setShowDone] = useState(false)
   const [startIdx, setStartIdx] = useState(0)
+  const [thinking, setThinking] = useState<Thinking>("medium")
   const [homeText, setHomeText] = useState("")
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
@@ -335,36 +339,63 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const box = (() => {
     if (!s)
       return (
-        <AskBox
-          label={
-            phone
-              ? "What should it build?"
-              : superAgent
-                ? `What should get built in ${project}?`
-                : `What should Hermes build in ${project}?`
-          }
-          value={homeText}
-          onChange={setHomeText}
-          before={
-            <button
-              type="button"
-              aria-label={`Change project: ${project}`}
-              onClick={() => setStartIdx(startIdx + 1)}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
-            >
-              {project}
-              <ChevronDownIcon aria-hidden className="size-4 text-muted-foreground" />
-            </button>
-          }
-          onSend={() => {
-            const id = `n${sessions.length + 2}`
-            setSessions([makeSession(id, homeText.trim(), project), ...sessions])
-            setFresh([id, ...fresh])
-            setHomeText("")
-            setChip("all")
-            say(`Started a session in ${project} on its own branch`)
-          }}
-        />
+        <FootSlot>
+          <StartBox
+            className="px-0"
+            choices={[]}
+            value="code"
+            text={homeText}
+            onText={setHomeText}
+            placeholder={
+              phone
+                ? "What should it build?"
+                : superAgent
+                  ? `What should get built in ${project}?`
+                  : `What should Hermes build in ${project}?`
+            }
+            label={
+              phone
+                ? "What should it build?"
+                : superAgent
+                  ? `What should get built in ${project}?`
+                  : `What should Hermes build in ${project}?`
+            }
+            target={
+              <StartBox.Target
+                icon={FolderIcon}
+                name={project}
+                label={`Project: ${project}`}
+                onClick={() => setStartIdx(startIdx + 1)}
+              />
+            }
+            before={
+              <>
+                <button
+                  type="button"
+                  aria-label="Add a photo, file or skill. Mode: Accept edits"
+                  onClick={() => say("Opens the add sheet")}
+                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <PlusIcon className="size-5" />
+                  <ModeBadge mode="accept_edits" />
+                </button>
+                <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+                  <ThinkingPicker level={thinking} onPick={setThinking} />
+                </span>
+              </>
+            }
+            onTalk={() => say("Starts a voice session")}
+            onSend={() => {
+              const id = `n${sessions.length + 2}`
+              setSessions([makeSession(id, homeText.trim(), project), ...sessions])
+              setFresh([id, ...fresh])
+              setHomeText("")
+              setChip("all")
+              say(`Started a session in ${project} on its own branch`)
+            }}
+            after={(typed) => <StartSend typed={typed} />}
+          />
+        </FootSlot>
       )
     if (s.state === "approval")
       return (
@@ -505,12 +536,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               onClose={() => setSheet("")}
               flush
             >
-              <WorkPanel
-                session={s}
-                onGithub={github}
-                onSay={say}
-                onFile={openFile}
-              />
+              <WorkPanel session={s} onGithub={github} onSay={say} onFile={openFile} />
             </PageSheet>
           )}
           {s && sheet === "file" && phone && (
@@ -705,13 +731,7 @@ function SessionPage({
   const bot = superAgent ? (BOTS.find((b) => b.id === s.who) ?? BOTS[0]) : BOTS[0]
   const viewing = file !== "" && editedOf(s).some((change) => change.path === file)
   const edited = viewing ? (
-    <ChangeSheet
-      key="file"
-      changes={editedOf(s)}
-      path={file}
-      onClose={onCloseFile}
-      embedded
-    />
+    <ChangeSheet key="file" changes={editedOf(s)} path={file} onClose={onCloseFile} embedded />
   ) : null
   const items = s.todos.map(([content, kind]) => ({
     content,
@@ -745,9 +765,7 @@ function SessionPage({
     <span className="min-w-0 flex-1">
       <span className="block truncate font-semibold">{s.title}</span>
       {phone && head ? (
-        <span
-          className={cn("block truncate text-xs leading-tight", progressLineClass(head.tone))}
-        >
+        <span className={cn("block truncate text-xs leading-tight", progressLineClass(head.tone))}>
           {head.line}
         </span>
       ) : (
@@ -826,14 +844,7 @@ function SessionPage({
         </div>
         {!phone && (hasWork(s) || viewing) && (
           <WorkAside device={device}>
-            {edited ?? (
-              <WorkPanel
-                session={s}
-                onGithub={onGithub}
-                onSay={onSay}
-                onFile={onFile}
-              />
-            )}
+            {edited ?? <WorkPanel session={s} onGithub={onGithub} onSay={onSay} onFile={onFile} />}
           </WorkAside>
         )}
       </div>

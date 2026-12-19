@@ -58,6 +58,7 @@ import {
   WorkCard,
   type Step,
 } from "./meeting-parts"
+import { COMPOSER_SINGLE_ROW } from "./composer"
 import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   AUDIO,
@@ -739,9 +740,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     <FootSlot>
       <StartBox
         className="px-0"
-        choices={startChoices.map((c) =>
-          c.id === "record" ? { ...c, off: !canHear } : c,
-        )}
+        choices={startChoices.map((c) => (c.id === "record" ? { ...c, off: !canHear } : c))}
         targetAlways
         value={startChoice}
         onChoice={(id) => {
@@ -818,11 +817,15 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                 Choose
               </StartButton>
             )
-          return typed ? <StartButton type="submit">Ask</StartButton> : null
+          return (
+            <StartButton type="submit" disabled={!typed}>
+              Ask
+            </StartButton>
+          )
         }}
       >
         {rec ? (
-          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-4">
+          <div className={COMPOSER_SINGLE_ROW}>
             <span
               aria-hidden
               className={cn(
@@ -831,7 +834,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
               )}
             />
             <span
-              className="min-w-0 flex-1 text-sm font-medium tabular-nums"
+              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
               aria-live="off"
             >
               {rec.paused ? "Paused" : "Recording"} {stamp(rec.sec)}
