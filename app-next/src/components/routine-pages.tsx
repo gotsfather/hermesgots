@@ -327,7 +327,7 @@ export function RoutinePage({
                     ? "The answer stays in its run history"
                     : landing.to === "other"
                       ? "Set on the host"
-                      : `Each run’s answer lands in ${bot}’s main chat`
+                      : `Each run’s answer arrives as a message from ${bot}`
                 }
               />
               <RoutineFact
@@ -472,7 +472,7 @@ export function FormSheet({
     ...(f.deliver === "keep" || initial.deliver === "keep"
       ? [["keep", keepName ?? "As it is now", "Where it delivers now"] as const]
       : []),
-    ["chats", bot, `Each run’s answer lands in ${bot}’s main chat`] as const,
+    ["chats", bot, `Each run’s answer arrives as a message from ${bot}`] as const,
     ["none", "Nowhere", "The answer stays in its run history"] as const,
   ]
   const offered = [...new Set([...skills, ...f.skills])]
