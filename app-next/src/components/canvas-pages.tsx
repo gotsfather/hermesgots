@@ -41,7 +41,6 @@ import { OptionsMenu } from "./options-menu"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { Skeleton } from "./skeleton"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
 
 /**
@@ -96,7 +95,7 @@ export function CanvasHome({
       {loading ? (
         <>
           <HomeTitle title={title} />
-          <Skeleton shape="cards" count={6} label="Reading your canvases…" />
+          <CanvasLoading />
         </>
       ) : (
         <>
@@ -161,6 +160,60 @@ export function CanvasHome({
           )}
         </>
       )}
+    </div>
+  )
+}
+
+export function CanvasLoading() {
+  const device = useDevice()
+  const phone = device === "phone"
+  const grid = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
+  return (
+    <div role="status" data-skeleton="canvas" className="m-skeleton flex flex-col gap-6">
+      <span className="sr-only">Reading your canvases…</span>
+      <LeadLine parts={[{ t: "0 widgets on your board." }]} />
+      <section aria-label="Your board" className="flex flex-col gap-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          Your board <span className="font-medium text-muted-foreground tabular-nums">0</span>
+        </h2>
+        <div aria-hidden className={cn("grid gap-3", grid)}>
+          {[0, 1, 2].map((tile) => (
+            <div key={tile} className="flex h-28 flex-col justify-end gap-1.5 rounded-2xl bg-muted/40 p-4">
+              <span className="m-skeleton-block h-3 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <section aria-label="Canvases" className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+          <PillButton size={44} disabled>
+            Gallery
+          </PillButton>
+        </div>
+        <FilterChips
+          label="Which canvases"
+          value="all"
+          onChange={() => undefined}
+          disabled
+          items={[{ key: "all", name: "All" }]}
+        />
+        <div aria-hidden className={cn("grid gap-3", grid)}>
+          {[0, 1, 2].map((card) => (
+            <div key={card} className="overflow-hidden rounded-3xl bg-card ring-1 ring-border/40">
+              <div className="m-skeleton-block h-24" />
+              <div className="flex items-center gap-2.5 p-3.5">
+                <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+                  <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

@@ -33,6 +33,7 @@ import { CanvasFrame } from "@/components/canvas-frame"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  CanvasLoading,
   CanvasStartSheet,
   GallerySheet,
   MakeSheet,
@@ -576,7 +577,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <Skeleton shape="cards" count={6} label="Reading your canvases…" />
+        <CanvasLoading />
       )
     ) : undefined
 
