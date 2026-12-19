@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 
 import type { Profile } from "@/lib/db"
+import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
 import { pluginCall } from "@/lib/plugin-info"
 
@@ -110,6 +111,26 @@ export function parseLiveRuns(body: unknown): LiveRuns {
   }
 }
 
+function sameSet(a: Set<string>, b: Set<string>) {
+  if (a.size !== b.size) return false
+  for (const item of a) if (!b.has(item)) return false
+  return true
+}
+
+/** Whether two live-runs snapshots carry the same state, so identical polls announce nothing. */
+export function sameLiveRuns(a: LiveRuns | undefined, b: LiveRuns): boolean {
+  if (!a) return false
+  return (
+    sameSet(a.running, b.running) &&
+    sameSet(a.approval, b.approval) &&
+    equal(a.runs, b.runs) &&
+    equal(a.waiting, b.waiting) &&
+    equal(a.subagents, b.subagents) &&
+    equal(a.waking, b.waking) &&
+    equal(a.ended, b.ended)
+  )
+}
+
 const answers = new Map<string, LiveRuns>()
 interface Watch {
   count: number
@@ -120,10 +141,15 @@ interface Watch {
 
 const watchers = new Map<string, Watch>()
 const listeners = new Set<() => void>()
-let version = 0
+
+function subscribeRuns(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
 
 function announce() {
-  version += 1
   for (const listener of listeners) listener()
 }
 
@@ -142,8 +168,11 @@ async function poll(first: Profile, chain: number) {
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       })
       if (!ours()) return
-      answers.set(bot.id, parseLiveRuns(body))
-      announce()
+      const next = parseLiveRuns(body)
+      if (!sameLiveRuns(answers.get(bot.id), next)) {
+        answers.set(bot.id, next)
+        announce()
+      }
     } catch {
       // An older plugin or an unreachable host: the last answer stands until one comes.
     }
@@ -165,6 +194,25 @@ function restart(bot: Profile) {
 /** Asks for this bot's runs again now, after the reader did something that moves one. */
 export function refreshRuns(bot: Profile) {
   restart(bot)
+}
+
+const EMPTY_RUNS = new Map<string, LiveRuns>()
+const snapshots = new Map<string, { from: (LiveRuns | undefined)[]; map: Map<string, LiveRuns> }>()
+
+function snapshotFor(key: string): Map<string, LiveRuns> {
+  if (!key) return EMPTY_RUNS
+  const ids = key.split(",")
+  const cached = snapshots.get(key)
+  if (
+    cached &&
+    cached.from.length === ids.length &&
+    ids.every((id, i) => cached.from[i] === answers.get(id))
+  )
+    return cached.map
+  const from = ids.map((id) => answers.get(id))
+  const map = new Map(ids.map((id, i) => [id, from[i] ?? NO_RUNS]))
+  snapshots.set(key, { from, map })
+  return map
 }
 
 /** The runs of the bots named, polled while the calling screen shows. */
@@ -199,16 +247,10 @@ export function useLiveRuns(bots: Profile[]): Map<string, LiveRuns> {
           if (watchers.has(id)) return
           known.delete(id)
           answers.delete(id)
+          for (const k of snapshots.keys()) if (k.split(",").includes(id)) snapshots.delete(k)
         }, RUNS_MS)
       }
     }
   }, [key])
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => version,
-  )
-  return new Map(bots.map((bot) => [bot.id, answers.get(bot.id) ?? NO_RUNS]))
+  return useSyncExternalStore(subscribeRuns, () => snapshotFor(key))
 }

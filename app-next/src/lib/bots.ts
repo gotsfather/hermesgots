@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { updateProfile, type Profile } from "@/lib/db"
 import {
@@ -14,6 +14,7 @@ import { syncNow } from "@/lib/sync"
 
 /** How long a host gets to answer before its bot reads as offline. */
 const HEALTH_TIMEOUT_MS = 6000
+const NO_HOSTS: Record<string, boolean> = {}
 
 /** The host a bot runs on, as people know it: its address's host name. */
 export function hostLabel(baseUrl: string) {
@@ -53,10 +54,15 @@ export function useHostAnswers(bots: Profile[]) {
     return () => controller.abort()
   }, [key])
   // Answers from an earlier list are dropped, so a bot never shows its old host's answer.
-  const byHost = answers?.key === key ? answers.byHost : {}
-  return Object.fromEntries(
-    bots.map((bot) => [bot.id, byHost[hostOriginUrl(bot.baseUrl)]]),
-  ) as Record<string, boolean | undefined>
+  const byHost = answers?.key === key ? answers.byHost : NO_HOSTS
+  return useMemo(
+    () =>
+      Object.fromEntries(bots.map((bot) => [bot.id, byHost[hostOriginUrl(bot.baseUrl)]])) as Record<
+        string,
+        boolean | undefined
+      >,
+    [bots, byHost],
+  )
 }
 
 /**
