@@ -20,15 +20,9 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   }, [bridge])
 
   useEffect(() => {
-    if (!available) return
-    let live = true
-    void bridge.state().then((next) => {
-      if (live && next) setState(next)
-    })
-    return () => {
-      live = false
-    }
-  }, [available, bridge])
+    // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
+    if (available) void refresh()
+  }, [available, refresh])
 
   const downloading = state?.models.some((one) => one.phase === "downloading") ?? false
   useEffect(() => {

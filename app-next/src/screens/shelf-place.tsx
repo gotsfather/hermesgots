@@ -269,6 +269,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         const blob = await readShelfFile(host, x.id)
         const view = previewView(blob.type || undefined, x.file)
         // A file the Previewer can't draw, such as a PDF, opens in the browser as it did.
+        // Revoke after a minute to bound memory; reloading the opened tab after that won't work.
         if (view === "file") {
           const url = URL.createObjectURL(blob)
           window.open(url, "_blank", "noopener")

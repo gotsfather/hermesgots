@@ -118,15 +118,9 @@ export function BubbleSettings({
   }, [bridge])
 
   useEffect(() => {
-    if (!available) return
-    let live = true
-    void bridge.state().then((next) => {
-      if (live) setState(next)
-    })
-    return () => {
-      live = false
-    }
-  }, [available, bridge])
+    // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
+    if (available) void refresh()
+  }, [available, refresh])
 
   const start = useCallback(
     async (finishedStep: boolean) => {

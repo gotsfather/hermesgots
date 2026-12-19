@@ -5,7 +5,6 @@
  * is, and only the code is a block of its own, square and full width. Only the edits the chat holds:
  * a file changed by a command, or the branch's whole diff, is the host's to show.
  */
-import { createElement } from "react"
 import { XIcon } from "lucide-react"
 
 import { editDiffOf, type DiffLine } from "@/chat-next/steps"
@@ -52,6 +51,7 @@ export function ChangeSheet({
   const parts = change.path.split("/").filter(Boolean)
   const name = parts.at(-1) ?? change.path
   const folder = parts.slice(0, -1).join("/")
+  const Icon = fileIconOf(change.path)
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head.
   const sheet = device === "phone" && !embedded
   return (
@@ -61,9 +61,8 @@ export function ChangeSheet({
           aria-hidden
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
         >
-          {createElement(fileIconOf(change.path), {
-            className: "size-5 text-muted-foreground",
-          })}
+          {/* oxlint-disable-next-line react/static-components -- fileIconOf returns a static icon reference from FILE_ICON */}
+          <Icon className="size-5 text-muted-foreground" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold" title={change.path}>

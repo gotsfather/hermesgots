@@ -167,7 +167,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
     onScreen,
     has(F.runs),
-    asking.some((a) => !a.answered) || hasStarted(started),
+    asking.some((a) => !a.answered) || hasStarted(started, now),
   )
   const routines = read.routines
   const runs = read.runs
@@ -840,8 +840,8 @@ function plainOf(text: string) {
     .trim()
 }
 
-const hasStarted = (started: Record<string, number>) =>
-  Object.values(started).some((at) => Date.now() - at < STARTED_MS)
+const hasStarted = (started: Record<string, number>, now: number) =>
+  Object.values(started).some((at) => now - at < STARTED_MS)
 
 /**
  * The bot's routines and their runs, read while Routines shows: once a minute, and every few seconds

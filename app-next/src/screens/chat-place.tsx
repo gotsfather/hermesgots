@@ -219,9 +219,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [plus, setPlus] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
-  const [staged, setStaged] = useState<Staged[]>(() =>
-    sendNow !== undefined ? [] : stagedFrom(startFiles),
-  )
+  const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   /** Files quoted from an open Previewer, already on the host, for the next message. */
   const [quoted, setQuoted] = useState<Attachment[]>([])
   // What a share brought that the box can't take is said once, never dropped without a word.
@@ -232,9 +230,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     for (const refusal of stage([], startFiles).refusals) tell(refusal)
   }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
-  const [mentions, setMentions] = useState<Mention[]>(() =>
-    sendNow !== undefined ? [] : (sendMentions ?? []),
-  )
+  const [mentions, setMentions] = useState<Mention[]>(() => sendMentions ?? [])
   // The Threads box's message starts its thread here, once per thread, with its files and mentions.
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
@@ -243,6 +239,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (!sendNow.trim() && !files.length) return
     sentNow.current = driver
     const named = (sendMentions ?? []).filter((one) => sendNow.includes(`@${one.name}`))
+    void Promise.resolve().then(() => {
+      setStaged([])
+      setMentions([])
+    })
     void driver.send(sendNow, { files, mentions: named })
   }, [driver, opens, sendNow, startFiles, sendMentions])
   /** The reply held for its actions. */
@@ -501,7 +501,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
    * goes when the host says it can hear again, and on its own after a while either way.
    */
   const [micNote, setMicNote] = useState<string>()
-  const shownMicNote = hears?.ready ? undefined : micNote
   useEffect(() => {
     if (server === undefined || key === undefined) return
     let live = true
@@ -509,8 +508,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const answer = await readDictation({ server, key }).catch(() => undefined)
       const setup = await localTakeSetup()
       if (!live) return
-      if (!setup.local) return setHears(answer)
-      setHears(setup.problem ? { ready: false, reason: setup.problem } : { ready: true })
+      const next = !setup.local
+        ? answer
+        : setup.problem
+          ? { ready: false, reason: setup.problem }
+          : { ready: true }
+      setHears(next)
+      if (next?.ready) setMicNote(undefined)
     })()
     return () => {
       live = false
@@ -519,10 +523,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // The note is a passing sentence, not a state of the screen: a host that can hear again takes it
   // away, and so does the clock, since nothing here has to be acted on.
   useEffect(() => {
-    if (!shownMicNote) return
+    if (!micNote) return
     const timer = window.setTimeout(() => setMicNote(undefined), MIC_NOTE_MS)
     return () => window.clearTimeout(timer)
-  }, [shownMicNote])
+  }, [micNote])
   const textNow = useRef(text)
   useEffect(() => {
     textNow.current = text
@@ -756,7 +760,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const micSay = shownMicNote ? <EdgeNote>{shownMicNote}</EdgeNote> : null
+  const micSay = micNote ? <EdgeNote>{micNote}</EdgeNote> : null
   const edgeWith = (steps = true) =>
     micSay || note || (steps && todos) ? (
       <>
