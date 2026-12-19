@@ -1,0 +1,1238 @@
+/**
+ * Interactive UX exploration prototype:
+ * - Drops the standalone Threads screen and promotes Shelf into the 5 bottom places
+ *   (Chat, Canvas, Research, Meetings, Shelf).
+ * - Makes Main Chat the center: `/thread <prompt>` spawns a side thread and drops a launch card
+ *   in Main; simple replies stay calm by default, and tapping a finished message reveals its
+ *   activity pill, which opens the full step rail in a sheet (phone) or side panel (wide).
+ * - Starts both new threads and new code sessions from the sidebar/drawer `+ New` control.
+ * - Contrasts Simple Chat (abstracted tool calls) against Code Sessions (full inline WorkRow,
+ *   diffs, terminal cards, mode badge, and Work panel).
+ */
+import {
+  ArrowLeftIcon,
+  AudioLinesIcon,
+  ChevronRightIcon,
+  CodeXmlIcon,
+  FolderIcon,
+  FrameIcon,
+  LayersIcon,
+  LibraryBigIcon,
+  MenuIcon,
+  MessageCircleIcon,
+  MessageSquarePlusIcon,
+  PlusIcon,
+  SearchIcon,
+  SparklesIcon,
+  TelescopeIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+
+import type { Step } from "@/chat-next/rows"
+import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
+import { cn } from "@/lib/utils"
+import { BOTS, type Bot } from "./bots"
+import { BotText, DayLine, MyBubble } from "./chat-parts"
+import { CODE_PROJECTS } from "./code-data"
+import { WorkAside, WorkList } from "./code-parts"
+import { CoinFace } from "./coin-face"
+import { Composer } from "./composer"
+import { FaceButton } from "./face-button"
+import { FloatButton } from "./float-button"
+import { HubScope } from "./hub-scope"
+import { Toast } from "./hub"
+import { ALL, TODAY, TONE_CLASS, type SideGroup, type SideRow } from "./menu-data"
+import { PageSheet } from "./page-frame"
+import { PhoneMenuDrawer } from "./phone-drawer"
+import { Presence } from "./presence"
+import { useDevice } from "./responsive"
+import { BotCard, SearchAnywhere, SidebarFoot, SidebarFrame, ViewSwitch } from "./sidebar"
+import { CountBadge } from "./status-marks"
+import { Spinner } from "./ui/spinner"
+import { Orb } from "./ui/thinking-orbs"
+import { WorkRow } from "./work-row"
+
+export type ExplorationPlace = "chat" | "canvas" | "research" | "meetings" | "shelf"
+
+export type ExplorationStart = "main" | "sidebar-new" | "inspector" | "code-session"
+
+const FIVE_PLACES: { id: ExplorationPlace; name: string; icon: LucideIcon; line?: string }[] = [
+  { id: "chat", name: "Chat", icon: MessageCircleIcon },
+  { id: "canvas", name: "Canvas", icon: FrameIcon, line: "3" },
+  { id: "research", name: "Research", icon: TelescopeIcon, line: "Reading" },
+  { id: "meetings", name: "Meetings", icon: AudioLinesIcon, line: "Record" },
+  { id: "shelf", name: "Shelf", icon: LibraryBigIcon, line: "6 unread" },
+]
+
+interface ActivityData {
+  summary: string
+  title: string
+  sub: string
+  added?: number
+  removed?: number
+  steps: Step[]
+}
+
+type ProtoItem =
+  | { k: "day"; id: string; label: string }
+  | { k: "me"; id: string; text: string }
+  | {
+      k: "bot"
+      id: string
+      text: string
+      activity?: ActivityData
+    }
+  | {
+      k: "thread-card"
+      id: string
+      threadId: string
+      title: string
+      sub: string
+      status: "working" | "done"
+    }
+
+const SAMPLE_STEPS_CALENDAR: Step[] = [
+  {
+    kind: "thought",
+    t: "Check Thursday’s calendar and the last email from the dentist so I can suggest two open slots.",
+  },
+  {
+    kind: "read",
+    t: "Checked calendar and inbox",
+    items: ["Google Calendar · Thu 19 Dec", "Gmail · Dr. Vermeer confirmation"],
+  },
+  {
+    kind: "web",
+    t: "Checked tram times to Oud-West",
+    input: "GVB line 17 Centraal to Overtoom",
+  },
+]
+
+const SAMPLE_STEPS_BACKUP: Step[] = [
+  {
+    kind: "thought",
+    t: "Look at last night’s restic log to see which folder grew and why the upload took longer.",
+  },
+  {
+    kind: "read",
+    t: "Read backup.log",
+    input: "/var/log/restic/backup.log",
+  },
+  {
+    kind: "command",
+    t: "Ran a command",
+    input: "restic snapshots --last 2 --compact",
+    dir: "~/Pictures",
+    output: [
+      "ID        Time                 Host    Paths",
+      "---------------------------------------------------",
+      "8f12c9a0  2026-12-18 03:04:11  mac-m4  ~/Pictures",
+      "c4b8e211  2026-12-19 03:12:44  mac-m4  ~/Pictures (+4.1 GB)",
+    ],
+    exit: 0,
+  },
+]
+
+const CODE_STEPS: Step[] = [
+  {
+    kind: "thought",
+    t: "Move Shelf into ROW_PLACES, drop Threads from the bottom bar, and move the wait badge to the phone menu button.",
+  },
+  {
+    kind: "read",
+    t: "Read places.ts and floating-header.tsx",
+    items: ["app-next/src/components/places.ts", "app-next/src/components/floating-header.tsx"],
+  },
+  {
+    kind: "edit",
+    t: "Edited places.ts",
+    input: "app-next/src/components/places.ts",
+    added: 3,
+    removed: 2,
+    diff: [
+      { k: "ctx", n: 26, t: "export const ROW_PLACES: readonly Place[] = [" },
+      { k: "del", n: 27, t: '  "chat", "threads", "canvas", "research", "meetings",' },
+      { k: "add", n: 27, t: '  "chat", "canvas", "research", "meetings", "shelf",' },
+      { k: "ctx", n: 28, t: "]" },
+    ],
+  },
+  {
+    kind: "command",
+    t: "Ran a command",
+    input: "pnpm test && pnpm typecheck",
+    dir: "app-next",
+    output: [
+      "✔ places row renders 5 places including Shelf (14ms)",
+      "✔ menu button carries waiting badge on phone (8ms)",
+      "All 42 tests passed.",
+    ],
+    exit: 0,
+  },
+]
+
+const INITIAL_MAIN: ProtoItem[] = [
+  { k: "day", id: "d1", label: "Today" },
+  { k: "me", id: "m1", text: "Why did last night’s photo backup take so long?" },
+  {
+    k: "bot",
+    id: "b1",
+    text: "The photo folder grew by 4.1 GB yesterday—mostly raw clips from your walk—so restic uploaded more than usual. It finished cleanly at 3:12 with no errors.",
+    activity: {
+      summary: "Checked 2 sources · 9s",
+      title: "Worked for 9s",
+      sub: "3 steps",
+      steps: SAMPLE_STEPS_BACKUP,
+    },
+  },
+  { k: "me", id: "m2", text: "Can I move my dentist appointment to Thursday afternoon?" },
+  {
+    k: "bot",
+    id: "b2",
+    text: "You’re free Thursday between **14:00 and 16:30**, and tram 17 gets you there in 18 minutes. Want me to draft a quick email to Dr. Vermeer’s clinic?",
+    activity: {
+      summary: "Checked calendar & transit · 12s",
+      title: "Worked for 12s",
+      sub: "3 steps",
+      steps: SAMPLE_STEPS_CALENDAR,
+    },
+  },
+]
+
+const INITIAL_CODE_ITEMS: ProtoItem[] = [
+  { k: "day", id: "cd1", label: "Today" },
+  {
+    k: "me",
+    id: "cm1",
+    text: "Move Shelf into the 5 bottom places and move the waiting badge onto the phone menu button.",
+  },
+  {
+    k: "bot",
+    id: "cb1",
+    text: "Done. `ROW_PLACES` now holds `chat`, `canvas`, `research`, `meetings`, and `shelf`. The phone menu button carries the waiting count badge, and all 42 tests pass.",
+    activity: {
+      summary: "Worked for 34s · 4 steps",
+      title: "Worked for 34s",
+      sub: "4 steps",
+      added: 3,
+      removed: 2,
+      steps: CODE_STEPS,
+    },
+  },
+]
+
+type ActiveConversation =
+  | { kind: "main" }
+  | { kind: "thread"; id: string; title: string }
+  | { kind: "code"; id: string; title: string; project: string; branch: string; mode: SessionMode }
+
+const hermes: Bot = BOTS[0]
+
+const PHONE_ALL: SideGroup[] = (() => {
+  const rows = TODAY.flatMap((g) => g.rows)
+  return [
+    { name: "Pinned", rows: rows.slice(0, 2) },
+    { name: "Recent", rows: rows.slice(2) },
+  ]
+})()
+
+export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStart }) {
+  const device = useDevice()
+  const phone = device === "phone"
+  const desktop = device === "desktop"
+
+  const [place, setPlace] = useState<ExplorationPlace>("chat")
+  const [drawerOpen, setDrawerOpen] = useState(start === "sidebar-new")
+  const [newMenuOpen, setNewMenuOpen] = useState(start === "sidebar-new")
+  const [newCodeModal, setNewCodeModal] = useState(false)
+  const [pickedProject, setPickedProject] = useState(CODE_PROJECTS[0] ?? "Gots app")
+  const [pickedMode, setPickedMode] = useState<SessionMode>("auto")
+  const [codePrompt, setCodePrompt] = useState("")
+  const [view, setView] = useState<"today" | "all">("today")
+
+  const [active, setActive] = useState<ActiveConversation>(() =>
+    start === "code-session"
+      ? {
+          kind: "code",
+          id: "storybook",
+          title: "Promote Shelf to bottom 5",
+          project: "Gots app",
+          branch: "feat/shelf-bottom-row",
+          mode: "accept_edits",
+        }
+      : { kind: "main" },
+  )
+
+  const [mainItems, setMainItems] = useState<ProtoItem[]>(INITIAL_MAIN)
+  const [sideLogs, setSideLogs] = useState<Record<string, ProtoItem[]>>({})
+  const [codeItems, setCodeItems] = useState<ProtoItem[]>(INITIAL_CODE_ITEMS)
+  const [extraThreads, setExtraThreads] = useState<SideRow[]>([])
+
+  const [expandedMsgId, setExpandedMsgId] = useState<string | null>(
+    start === "inspector" ? "b2" : null,
+  )
+  const [inspector, setInspector] = useState<ActivityData | null>(
+    start === "inspector"
+      ? {
+          summary: "Checked calendar & transit · 12s",
+          title: "Worked for 12s",
+          sub: "3 steps",
+          steps: SAMPLE_STEPS_CALENDAR,
+        }
+      : null,
+  )
+  const [workSheetOpen, setWorkSheetOpen] = useState(false)
+
+  const [draft, setDraft] = useState("")
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [workingLine, setWorkingLine] = useState<string | null>(null)
+  const [toast, setToast] = useState("")
+  const seq = useRef(1)
+  const timers = useRef<number[]>([])
+
+  const nextId = (prefix: string) => `${prefix}-${seq.current++}`
+
+  useEffect(() => {
+    const list = timers.current
+    return () => {
+      for (const id of list) window.clearTimeout(id)
+    }
+  }, [])
+
+  const schedule = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms)
+    timers.current.push(id)
+  }
+
+  const showToast = (msg: string) => {
+    setToast(msg)
+    schedule(() => setToast(""), 2400)
+  }
+
+  const todayGroupsWithExtra: SideGroup[] = extraThreads.length
+    ? [{ name: "Working", rows: extraThreads }, ...TODAY]
+    : TODAY
+
+  const currentItems =
+    active.kind === "main"
+      ? mainItems
+      : active.kind === "code"
+        ? codeItems
+        : (sideLogs[active.id] ?? [
+            { k: "day", id: "sd1", label: "Today" },
+            {
+              k: "bot",
+              id: "sb0",
+              text: `Focused side thread for **${active.title}**. Everything stays quiet here—tap any reply to inspect its steps.`,
+            },
+          ])
+
+  const openThreadByRow = (row: SideRow) => {
+    setPlace("chat")
+    setInspector(null)
+    setExpandedMsgId(null)
+    setDrawerOpen(false)
+    const slug = row.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)
+    if (row.icon === CodeXmlIcon) {
+      setActive({
+        kind: "code",
+        id: slug,
+        title: row.title,
+        project: "Gots app",
+        branch: `feat/${slug}`,
+        mode: "accept_edits",
+      })
+    } else {
+      setActive({ kind: "thread", id: slug, title: row.title })
+    }
+  }
+
+  const startNewThread = (prompt?: string) => {
+    const id = nextId("t")
+    const title = prompt ? prompt.slice(0, 40) : "New thread"
+    const row: SideRow = {
+      title,
+      line: prompt ? "Working…" : "Just started",
+      icon: LayersIcon,
+      working: Boolean(prompt),
+    }
+    setExtraThreads((prev) => [row, ...prev])
+    setSideLogs((prev) => ({
+      ...prev,
+      [id]: prompt
+        ? [
+            { k: "day", id: `${id}-d`, label: "Today" },
+            { k: "me", id: `${id}-m`, text: prompt },
+            {
+              k: "bot",
+              id: `${id}-b`,
+              text: `On it. I’ve pulled together a first draft for “${prompt}”. Tap this message if you want to inspect the steps I ran.`,
+              activity: {
+                summary: "Searched 2 sources · 8s",
+                title: "Worked for 8s",
+                sub: "2 steps",
+                steps: SAMPLE_STEPS_CALENDAR.slice(0, 2),
+              },
+            },
+          ]
+        : [{ k: "day", id: `${id}-d`, label: "Today" }],
+    }))
+    setNewMenuOpen(false)
+    setDrawerOpen(false)
+    setPlace("chat")
+    if (!prompt) {
+      setActive({ kind: "thread", id, title })
+      showToast("Started a new thread")
+    }
+    return { id, title }
+  }
+
+  const startNewCodeSession = () => {
+    const prompt = codePrompt.trim() || "Audit bottom navigation tokens"
+    const id = nextId("code")
+    const title = prompt.slice(0, 42)
+    const row: SideRow = {
+      title,
+      line: `${pickedProject} · ${MODE_WORDS[pickedMode]}`,
+      icon: CodeXmlIcon,
+      working: true,
+    }
+    setExtraThreads((prev) => [row, ...prev])
+    setCodeItems([
+      { k: "day", id: `${id}-d`, label: "Today" },
+      { k: "me", id: `${id}-m`, text: prompt },
+      ...INITIAL_CODE_ITEMS.slice(2),
+    ])
+    setNewCodeModal(false)
+    setNewMenuOpen(false)
+    setDrawerOpen(false)
+    setCodePrompt("")
+    setPlace("chat")
+    setActive({
+      kind: "code",
+      id,
+      title,
+      project: pickedProject,
+      branch: `feat/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20)}`,
+      mode: pickedMode,
+    })
+    showToast(`Started code session in ${pickedProject}`)
+  }
+
+  const handleSend = () => {
+    const text = draft.trim()
+    if (!text) return
+    setDraft("")
+
+    // `/thread <prompt>` from Main Chat spawns a side thread and leaves a compact launch card in Main
+    if (active.kind === "main" && text.toLowerCase().startsWith("/thread")) {
+      const prompt = text.replace(/^\/thread\s*/i, "").trim() || "New side topic"
+      const { id, title } = startNewThread(prompt)
+      const userId = nextId("u")
+      const cardId = nextId("tc")
+      setMainItems((prev) => [
+        ...prev,
+        { k: "me", id: userId, text },
+        {
+          k: "thread-card",
+          id: cardId,
+          threadId: id,
+          title,
+          sub: "Running in a side thread · Tap to open",
+          status: "working",
+        },
+      ])
+      schedule(() => {
+        setMainItems((prev) =>
+          prev.map((item) =>
+            item.k === "thread-card" && item.threadId === id
+              ? { ...item, sub: "Ready in side thread · Tap to open", status: "done" }
+              : item,
+          ),
+        )
+      }, 1400)
+      return
+    }
+
+    const msgId = nextId("u")
+    if (active.kind === "main") {
+      const replyId = nextId("r")
+      setMainItems((prev) => [...prev, { k: "me", id: msgId, text }])
+      setWorkingLine("Checking your notes…")
+      schedule(() => setWorkingLine("Reading 2 sources…"), 700)
+      schedule(() => {
+        setWorkingLine(null)
+        setMainItems((prev) => [
+          ...prev,
+          {
+            k: "bot",
+            id: replyId,
+            text: "Got it—I checked your notes and put together a clean answer. Tap this message whenever you want to inspect what I ran under the hood.",
+            activity: {
+              summary: "Checked 2 sources · 6s",
+              title: "Worked for 6s",
+              sub: "3 steps",
+              steps: SAMPLE_STEPS_CALENDAR,
+            },
+          },
+        ])
+      }, 1500)
+      return
+    }
+
+    if (active.kind === "code") {
+      const replyId = nextId("cr")
+      setCodeItems((prev) => [
+        ...prev,
+        { k: "me", id: msgId, text },
+        {
+          k: "bot",
+          id: replyId,
+          text: "Updated the component and verified the suite—diffs and test output are inline above.",
+          activity: {
+            summary: "Worked for 19s · 4 steps",
+            title: "Worked for 19s",
+            sub: "4 steps",
+            added: 8,
+            removed: 3,
+            steps: CODE_STEPS,
+          },
+        },
+      ])
+      return
+    }
+
+    const threadId = active.id
+    const replyId = nextId("sr")
+    setSideLogs((prev) => ({
+      ...prev,
+      [threadId]: [
+        ...(prev[threadId] ?? []),
+        { k: "me", id: msgId, text },
+        {
+          k: "bot",
+          id: replyId,
+          text: "Done. Everything in this side thread stays separated from Main Chat.",
+          activity: {
+            summary: "2 steps · 4s",
+            title: "Worked for 4s",
+            sub: "2 steps",
+            steps: SAMPLE_STEPS_BACKUP.slice(0, 2),
+          },
+        },
+      ],
+    }))
+  }
+
+  const branchFromMessage = (msgText: string) => {
+    const title = msgText.slice(0, 38)
+    const { id } = startNewThread(title)
+    setExpandedMsgId(null)
+    setActive({ kind: "thread", id, title })
+    showToast("Branched into a side thread")
+  }
+
+  const panelSteps = [
+    { t: "Move Shelf into ROW_PLACES", kind: "done" as const },
+    { t: "Add waiting badge to phone menu button", kind: "done" as const },
+    { t: "Update Storybook stories and run checks", kind: "doing" as const },
+  ]
+  const panelChanges = [
+    { path: "app-next/src/components/places.ts", add: 3, rem: 2 },
+    { path: "app-next/src/components/floating-header.tsx", add: 6, rem: 1 },
+  ]
+
+  const renderInteractiveGroups = (groups: SideGroup[]) => (
+    <div className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <div key={group.name} className="flex flex-col gap-0.5">
+          <h3
+            className={cn(
+              "px-2.5 text-xs font-semibold",
+              group.name === "Needs you" ? "text-info" : "text-muted-foreground",
+            )}
+          >
+            {group.name}
+          </h3>
+          {group.rows.map((row) => {
+            const Icon = row.icon
+            const isCurrent = active.kind !== "main" && active.title === row.title
+            return (
+              <button
+                key={`${group.name}-${row.title}`}
+                type="button"
+                onClick={() => openThreadByRow(row)}
+                className={cn(
+                  "flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-accent",
+                  isCurrent && "bg-accent",
+                )}
+              >
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  {row.working ? (
+                    <Spinner className="size-3.5 text-(--hub-fg)" />
+                  ) : (
+                    <Icon className="size-4" aria-hidden />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{row.title}</span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      row.tone ? TONE_CLASS[row.tone] : "text-muted-foreground",
+                    )}
+                  >
+                    {row.line}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+
+  const renderSidebarBody = (inDrawer: boolean) => (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <BotCard bot={hermes} others={1} />
+      <SearchAnywhere bot={hermes} phone={inDrawer} />
+      {!inDrawer && (
+        <nav aria-label="Places" className="flex flex-col gap-1">
+          {FIVE_PLACES.map(({ id, name, icon: Icon, line }) => {
+            const on = id === place && active.kind === "main"
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={on ? "page" : undefined}
+                onClick={() => {
+                  setPlace(id)
+                  if (id === "chat") setActive({ kind: "main" })
+                }}
+                className={cn(
+                  "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap",
+                  on
+                    ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                    : "font-medium hover:bg-accent",
+                )}
+              >
+                <Icon className="size-[18px] shrink-0" aria-hidden />
+                <span className="flex-1 truncate">{name}</span>
+                {line && (
+                  <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">
+                    {line}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+      )}
+      <div className="relative flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <ViewSwitch view={view} onView={setView} />
+        </div>
+        <button
+          type="button"
+          aria-expanded={newMenuOpen}
+          aria-label="New thread or code session"
+          onClick={() => setNewMenuOpen((o) => !o)}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-(--hub-soft) px-3.5 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90"
+        >
+          <PlusIcon className="size-4 shrink-0" aria-hidden />
+          New
+        </button>
+        {newMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Start new"
+            className="absolute top-12 right-0 z-30 w-56 rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => startNewThread()}
+              className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
+            >
+              <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+              <span className="truncate">New thread</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setNewMenuOpen(false)
+                setNewCodeModal(true)
+              }}
+              className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
+            >
+              <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+              <span className="truncate">New code session</span>
+            </button>
+          </div>
+        )}
+      </div>
+      {renderInteractiveGroups(
+        view === "all" ? (inDrawer ? PHONE_ALL : ALL) : todayGroupsWithExtra,
+      )}
+    </div>
+  )
+
+  const renderBottomFiveRow = () => {
+    const at = FIVE_PLACES.findIndex((p) => p.id === place)
+    return (
+      <nav
+        aria-label="Places"
+        className="relative grid h-14 px-2"
+        style={{ gridTemplateColumns: `repeat(${FIVE_PLACES.length}, minmax(0, 1fr))` }}
+      >
+        {at >= 0 && (
+          <span
+            aria-hidden
+            className="absolute inset-y-1.5 left-2 rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
+            style={{
+              width: `calc((100% - 16px) / ${FIVE_PLACES.length})`,
+              transform: `translateX(${at * 100}%)`,
+            }}
+          />
+        )}
+        {FIVE_PLACES.map(({ id, name, icon: Icon }) => {
+          const on = id === place
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={on ? "page" : undefined}
+              onClick={() => {
+                setPlace(id)
+                if (id === "chat") setActive({ kind: "main" })
+              }}
+              className={cn(
+                "relative flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] whitespace-nowrap",
+                on ? "font-semibold text-(--hub-fg)" : "font-medium text-muted-foreground",
+              )}
+            >
+              <Icon className="size-5 shrink-0" aria-hidden />
+              {name}
+            </button>
+          )
+        })}
+      </nav>
+    )
+  }
+
+  const renderTabletRail = () => (
+    <aside className="flex w-20 shrink-0 flex-col items-center gap-3 border-r border-border bg-sidebar py-3">
+      <CoinFace coin={hermes} size={44} />
+      <button
+        type="button"
+        aria-label="New thread or code session"
+        onClick={() => setDrawerOpen(true)}
+        className="flex size-11 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg)"
+      >
+        <PlusIcon className="size-5" aria-hidden />
+      </button>
+      <nav aria-label="Places" className="flex flex-1 flex-col items-center gap-1">
+        {FIVE_PLACES.map(({ id, name, icon: Icon }) => {
+          const on = id === place && active.kind === "main"
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setPlace(id)
+                if (id === "chat") setActive({ kind: "main" })
+              }}
+              className={cn(
+                "flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] whitespace-nowrap",
+                on
+                  ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                  : "font-medium text-muted-foreground hover:bg-accent",
+              )}
+            >
+              <Icon className="size-5 shrink-0" aria-hidden />
+              {name}
+            </button>
+          )
+        })}
+      </nav>
+    </aside>
+  )
+
+  const isCode = active.kind === "code"
+
+  const renderChatContent = () => {
+    if (place !== "chat") {
+      const currentMeta = FIVE_PLACES.find((p) => p.id === place) ?? FIVE_PLACES[0]
+      const PlaceIcon = currentMeta.icon
+      return (
+        <div className="mx-auto flex max-w-[672px] flex-col items-center justify-center gap-4 py-20 text-center">
+          <div className="flex size-14 items-center justify-center rounded-3xl bg-(--hub-soft) text-(--hub-fg)">
+            <PlaceIcon className="size-7" aria-hidden />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold">{currentMeta.name}</h2>
+            <p className="text-sm text-muted-foreground">
+              {place === "shelf"
+                ? "Shelf now sits directly in the 5 bottom places—one tap from Main Chat."
+                : `${currentMeta.name} sits beside Chat and Shelf in the 5 places.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPlace("chat")}
+            className="h-11 rounded-full bg-(--hub-soft) px-5 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
+          >
+            Back to Chat
+          </button>
+        </div>
+      )
+    }
+
+    return (
+      <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+        {currentItems.map((item) => {
+          if (item.k === "day") return <DayLine key={item.id} label={item.label} />
+          if (item.k === "me") {
+            return <MyBubble key={item.id} text={item.text} botName={hermes.name} />
+          }
+          if (item.k === "thread-card") {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() =>
+                  setActive({ kind: "thread", id: item.threadId, title: item.title })
+                }
+                className="flex w-full items-center gap-3 rounded-2xl bg-muted/70 px-4 py-3 text-left ring-1 ring-border transition-colors hover:bg-accent"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)">
+                  <LayersIcon className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{item.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>
+                </span>
+                <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            )
+          }
+
+          // Code session: full inline WorkRow above the bot reply
+          if (isCode && item.activity) {
+            return (
+              <div key={item.id} className="flex flex-col gap-3">
+                <WorkRow
+                  title={item.activity.title}
+                  sub={item.activity.sub}
+                  added={item.activity.added}
+                  removed={item.activity.removed}
+                  steps={item.activity.steps}
+                  done
+                  defaultOpen
+                />
+                <BotText text={item.text} />
+              </div>
+            )
+          }
+
+          // Simple chat: calm reply; tap message to reveal activity & actions
+          const isExpanded = expandedMsgId === item.id
+          return (
+            <div key={item.id} className="flex flex-col gap-1.5">
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={isExpanded}
+                onClick={() => setExpandedMsgId(isExpanded ? null : item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    setExpandedMsgId(isExpanded ? null : item.id)
+                  }
+                }}
+                className={cn(
+                  "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  isExpanded && "bg-muted/60",
+                )}
+              >
+                <BotText text={item.text} />
+              </div>
+              {isExpanded && (
+                <div className="flex flex-wrap items-center gap-2 pl-1">
+                  {item.activity && (
+                    <button
+                      type="button"
+                      onClick={() => setInspector(item.activity ?? null)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent"
+                    >
+                      <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
+                      <span>{item.activity.summary}</span>
+                      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                  )}
+                  {active.kind === "main" && (
+                    <button
+                      type="button"
+                      onClick={() => branchFromMessage(item.text)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      <LayersIcon className="size-3.5 shrink-0" aria-hidden />
+                      Make it a thread
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        {workingLine && !isCode && (
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+              <Orb state="searching" />
+              <span>{workingLine}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setInspector({
+                  summary: workingLine,
+                  title: workingLine,
+                  sub: "Live activity",
+                  steps: SAMPLE_STEPS_CALENDAR.slice(0, 2),
+                })
+              }
+              className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              Details
+              <ChevronRightIcon className="size-3.5 shrink-0" aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const renderTopBar = () => {
+    if (active.kind !== "main") {
+      return (
+        <div className="flex items-center gap-2 border-b border-border/60 bg-background/90 px-3 py-2.5 backdrop-blur-md">
+          <FloatButton
+            aria-label="Back to Main chat"
+            onClick={() => {
+              setActive({ kind: "main" })
+              setInspector(null)
+              setExpandedMsgId(null)
+            }}
+          >
+            <ArrowLeftIcon />
+          </FloatButton>
+          <CoinFace coin={hermes} size={36} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{active.title}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {active.kind === "code"
+                ? `${active.project} · ${active.branch}`
+                : "Side thread · Calm view"}
+            </div>
+          </div>
+          {active.kind === "code" && phone && (
+            <button
+              type="button"
+              onClick={() => setWorkSheetOpen(true)}
+              className="h-9 rounded-full bg-muted px-3 text-xs font-semibold whitespace-nowrap text-foreground ring-1 ring-border"
+            >
+              Work
+            </button>
+          )}
+        </div>
+      )
+    }
+
+    if (!phone) return null
+
+    // Phone Main Chat header: Menu button carries the waiting count badge (2) now that Threads is gone
+    return (
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
+        <div
+          aria-hidden
+          className="absolute inset-x-0 top-0 h-[calc(92px+var(--safe-top))] bg-linear-to-b from-background via-background/85 to-transparent"
+        />
+        <div className="pointer-events-auto relative mt-[calc(var(--safe-top)+8px)] flex items-start justify-between px-3">
+          <span className="relative mt-1">
+            <FloatButton
+              aria-label="Menu, 2 threads need you"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <MenuIcon />
+            </FloatButton>
+            <CountBadge count={2} className="pointer-events-none absolute -top-1 -right-1" />
+          </span>
+          <FaceButton bot={hermes} others={1} />
+          <FloatButton aria-label={`Search ${hermes.name}`} className="mt-1">
+            <SearchIcon />
+          </FloatButton>
+        </div>
+      </div>
+    )
+  }
+
+  const renderActivityBody = (data: ActivityData) => (
+    <div className="flex flex-col gap-3">
+      {!phone && (
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold">Activity</h3>
+            <p className="text-xs text-muted-foreground">{data.summary}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close activity"
+            onClick={() => setInspector(null)}
+            className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <XIcon className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+      <WorkRow
+        title={data.title}
+        sub={data.sub}
+        added={data.added}
+        removed={data.removed}
+        steps={data.steps}
+        done
+        defaultOpen
+      />
+    </div>
+  )
+
+  const composerDock = place === "chat" && (
+    <div className="mx-auto w-full max-w-[672px]">
+      {active.kind === "main" && !draft && (
+        <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => setDraft("/thread Plan my Lisbon weekend")}
+            className="h-8 shrink-0 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Try /thread
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setExpandedMsgId("b2")
+              setInspector(null)
+            }}
+            className="h-8 shrink-0 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Tap a reply
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setActive({
+                kind: "code",
+                id: "storybook",
+                title: "Promote Shelf to bottom 5",
+                project: "Gots app",
+                branch: "feat/shelf-bottom-row",
+                mode: "accept_edits",
+              })
+            }
+            className="h-8 shrink-0 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Open a code session
+          </button>
+        </div>
+      )}
+      <Composer
+        botName={hermes.name}
+        value={draft}
+        onChange={setDraft}
+        onSend={handleSend}
+        onPlus={() => setPlusOpen((o) => !o)}
+        plusOpen={plusOpen}
+        mode={active.kind === "code" ? active.mode : undefined}
+        placeholder={
+          active.kind === "code"
+            ? `Message ${hermes.name} in ${active.project}…`
+            : active.kind === "main"
+              ? `Message ${hermes.name} or type /thread…`
+              : `Message ${hermes.name}…`
+        }
+      />
+      {plusOpen && (
+        <div className="mt-2 flex flex-wrap gap-2 rounded-2xl bg-popover p-2 shadow-lg ring-1 ring-border">
+          <button
+            type="button"
+            onClick={() => {
+              setPlusOpen(false)
+              setDraft("/thread ")
+            }}
+            className="inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
+          >
+            <LayersIcon className="size-4 text-(--hub-fg)" aria-hidden />
+            Start a side thread
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPlusOpen(false)
+              setNewCodeModal(true)
+            }}
+            className="inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
+          >
+            <CodeXmlIcon className="size-4 text-info" aria-hidden />
+            Start a code session
+          </button>
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <HubScope bot={hermes} className="relative flex size-full bg-background text-foreground">
+      {desktop && (
+        <SidebarFrame>
+          {renderSidebarBody(false)}
+          <SidebarFoot />
+        </SidebarFrame>
+      )}
+      {!phone && !desktop && renderTabletRail()}
+
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {renderTopBar()}
+        <main
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto px-4 pb-6 [scrollbar-gutter:stable]",
+            phone && active.kind === "main" ? "pt-[calc(var(--safe-top)+94px)]" : "pt-5",
+          )}
+        >
+          {renderChatContent()}
+        </main>
+        <div className="shrink-0 px-4 pt-2 pb-[calc(var(--safe-bottom)+8px)]">
+          {composerDock}
+          {phone && active.kind === "main" && <div className="mt-2">{renderBottomFiveRow()}</div>}
+        </div>
+      </div>
+
+      {!phone && !isCode && inspector && (
+        <aside
+          aria-label="Activity inspector"
+          className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background p-4"
+        >
+          {renderActivityBody(inspector)}
+        </aside>
+      )}
+
+      {!phone && isCode && (
+        <WorkAside device={device}>
+          <WorkList steps={panelSteps} changes={panelChanges} />
+        </WorkAside>
+      )}
+
+      <Presence>
+        {drawerOpen && (
+          <PhoneMenuDrawer onClose={() => setDrawerOpen(false)}>
+            {renderSidebarBody(true)}
+            <SidebarFoot />
+          </PhoneMenuDrawer>
+        )}
+      </Presence>
+
+      <Presence>
+        {phone && inspector && (
+          <PageSheet
+            title="Activity"
+            sub={inspector.summary}
+            onClose={() => setInspector(null)}
+          >
+            {renderActivityBody(inspector)}
+          </PageSheet>
+        )}
+      </Presence>
+
+      <Presence>
+        {phone && workSheetOpen && isCode && (
+          <PageSheet
+            title={active.title}
+            sub={`${active.project} · ${active.branch}`}
+            onClose={() => setWorkSheetOpen(false)}
+          >
+            <WorkList steps={panelSteps} changes={panelChanges} />
+          </PageSheet>
+        )}
+      </Presence>
+
+      <Presence>
+        {newCodeModal && (
+          <PageSheet title="New code session" onClose={() => setNewCodeModal(false)}>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Project</span>
+                <div className="flex flex-wrap gap-2">
+                  {CODE_PROJECTS.map((proj) => (
+                    <button
+                      key={proj}
+                      type="button"
+                      onClick={() => setPickedProject(proj)}
+                      className={cn(
+                        "inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap ring-1",
+                        pickedProject === proj
+                          ? "bg-(--hub-soft) text-(--hub-fg) ring-(--hub)/40"
+                          : "bg-muted text-foreground ring-border hover:bg-accent",
+                      )}
+                    >
+                      <FolderIcon className="size-4 shrink-0" aria-hidden />
+                      {proj}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Mode</span>
+                <div className="flex gap-2">
+                  {(["plan", "accept_edits", "auto"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setPickedMode(m)}
+                      className={cn(
+                        "h-10 flex-1 rounded-full text-sm font-medium whitespace-nowrap ring-1",
+                        pickedMode === m
+                          ? "bg-(--hub-soft) text-(--hub-fg) ring-(--hub)/40"
+                          : "bg-muted text-foreground ring-border hover:bg-accent",
+                      )}
+                    >
+                      {MODE_WORDS[m]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                value={codePrompt}
+                onChange={(e) => setCodePrompt(e.target.value)}
+                placeholder={`What should ${hermes.name} build in ${pickedProject}?`}
+                className="w-full resize-none rounded-2xl bg-muted p-3 text-sm outline-none ring-1 ring-border focus:ring-ring"
+              />
+              <button
+                type="button"
+                onClick={startNewCodeSession}
+                className="h-11 w-full rounded-full bg-(--hub) text-sm font-semibold whitespace-nowrap text-primary-foreground"
+              >
+                Start code session
+              </button>
+            </div>
+          </PageSheet>
+        )}
+      </Presence>
+
+      {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
