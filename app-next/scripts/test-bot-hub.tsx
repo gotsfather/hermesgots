@@ -567,7 +567,7 @@ test("Alt+1 opens the first bot in Roster's order", async () => {
   }
 })
 
-test("a canvas card morphs into the canvas", async () => {
+test("a canvas card opens with forward motion", async () => {
   const canvas = {
     id: "c1",
     title: "Plant log",
@@ -625,14 +625,10 @@ test("a canvas card morphs into the canvas", async () => {
           [...document.querySelectorAll('section[aria-label="Canvases"] button')].find((b) =>
             b.textContent?.includes("Plant log"),
           ) ?? null
-        assert.ok(card?.classList.contains("m-morph"), "the canvas card carries the shared class")
+        assert.ok(card && !card.classList.contains("m-morph"), "the canvas card is a plain card")
         await click(card)
-        assert.equal(root.dataset.page, "morph", "a card opens with the morph pattern")
-        const detail = find("main header")
-        assert.ok(
-          detail?.classList.contains("m-morph"),
-          "the detail header carries the shared class",
-        )
+        assert.equal(root.dataset.page, "forward", "a card opens forward")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "1", "forward moves in from the right")
         await vt.endAll()
         await click(find('button[aria-label="Back to Canvas"]'))
         assert.equal(root.dataset.page, "back", "Back keeps the backward slide")
@@ -1918,7 +1914,7 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   }
 })
 
-test("the face morphs into the profile and back to chat", async () => {
+test("the profile opens forward and returns back", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1949,29 +1945,28 @@ test("the face morphs into the profile and back to chat", async () => {
         await settle()
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
         assert.equal(calls, 1, "opening the profile runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "the move is a face morph")
+        assert.equal(root.dataset.page, "forward", "the profile opens forward")
         assert.equal(faces(), 1, "the profile's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+        assert.equal(root.dataset.page, undefined, "the page flag clears when the transition ends")
 
         await click(find('button[aria-label="Back"]'))
         await settle()
         assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
         assert.equal(calls, 2, "back runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(root.dataset.page, "back", "back runs backward")
         assert.equal(faces(), 1, "the chat header's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+        assert.equal(root.dataset.page, undefined, "the page flag clears after back")
       },
     )
   } finally {
     delete doc.startViewTransition
-    delete root.dataset.morph
-    await db.profiles.clear()
+        await db.profiles.clear()
   }
 })
 
-test("the face morphs into the profile from Threads too", async () => {
+test("Threads opens the profile forward too", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -2002,24 +1997,23 @@ test("the face morphs into the profile from Threads too", async () => {
         await settle()
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
         assert.equal(calls, 1, "opening the profile from Threads runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "the Threads face morphs into the profile too")
+        assert.equal(root.dataset.page, "forward", "Threads opens the profile forward")
         assert.equal(faces(), 1, "the profile's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+        assert.equal(root.dataset.page, undefined, "the page flag clears when the transition ends")
 
         await click(find('button[aria-label="Back"]'))
         await settle()
         assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
         assert.equal(calls, 2, "back runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(root.dataset.page, "back", "back runs backward")
         await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
+        assert.equal(root.dataset.page, undefined, "the page flag clears after back")
       },
     )
   } finally {
     delete doc.startViewTransition
-    delete root.dataset.morph
-    await db.profiles.clear()
+        await db.profiles.clear()
   }
 })
 
@@ -3140,10 +3134,10 @@ test("Browser settings show a skeleton while loading, then open from the cache n
   try {
     await mount(screen(), async () => {
       await settle()
-      assert.ok(find('[data-skeleton="rows"]'), "skeleton rows while its settings load")
-      assert.doesNotMatch(find("main")?.textContent ?? "", /Browses with/, "nothing drawn before the answer")
+      assert.ok(find('[data-skeleton="web-browser"]'), "the browser page skeleton while its settings load")
+      assert.doesNotMatch(find("main")?.textContent ?? "", /Your Chrome and built-in/, "nothing loaded drawn before the answer")
       release()
-      await until(() => /Browses with/.test(find("main")?.textContent ?? ""), "browser settings draw")
+      await until(() => !document.querySelector('[data-skeleton="web-browser"]'), "browser settings draw")
       assert.equal(reads, 1)
     })
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -3158,8 +3152,8 @@ test("Browser settings show a skeleton while loading, then open from the cache n
     }) as typeof fetch
     await mount(screen(), async () => {
       await settle()
-      assert.match(find("main")?.textContent ?? "", /Browses withBuilt-in/, "cached settings draw at once")
-      absent('[data-skeleton="rows"]', "no skeleton over cached settings")
+      assert.equal(document.querySelector('[data-skeleton="web-browser"]'), null, "cached settings draw at once")
+      absent('[data-skeleton="web-browser"]', "no skeleton over cached settings")
       assert.equal(reads, 1, "no second read inside the window")
     })
   } finally {

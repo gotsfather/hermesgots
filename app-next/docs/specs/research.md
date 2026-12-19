@@ -120,10 +120,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Opening a card is a container transform: the card grows into the mission’s header on `--dur-long2`
-  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
-  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
-  in.
+- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
 - Back from a mission uses the backward slide.
 
 ### What this needs, honestly

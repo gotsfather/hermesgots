@@ -15,7 +15,6 @@ import {
 import type { ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
-import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -49,10 +48,10 @@ export function ProjectCard({
     <div className="relative">
       <button
         type="button"
-        onClick={morphOnClick(onOpen)}
+        onClick={onOpen}
         aria-label={`${p.name}: ${flowWord(p, !!cloning)}`}
         className={cn(
-          "m-morph flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
+          "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
           p.archived && "opacity-70",
         )}

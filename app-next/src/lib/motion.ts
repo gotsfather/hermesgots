@@ -5,7 +5,7 @@
  * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
  * "Things that come and go".
  */
-import { createContext, useContext, type MouseEvent } from "react"
+import { createContext, useContext } from "react"
 import { flushSync } from "react-dom"
 
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
@@ -47,8 +47,8 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
   })
 }
 
-/** The M3 pattern a page change runs: top fades through, forward and back slide, morph grows a card. */
-export type PagePattern = "top" | "forward" | "back" | "morph" | "settings"
+/** The M3 pattern a page change runs: top fades through, forward and back slide. */
+export type PagePattern = "top" | "forward" | "back" | "settings"
 
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
 let paging = 0
@@ -71,50 +71,6 @@ export function changePage(
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
   })
-}
-
-/** The face morph under way; an earlier one that ends late leaves the flag to the newer one. */
-let morphing = 0
-
-/**
- * Opens or leaves the bot's profile with Material's container transform: the face grows between the
- * chat header and its place on the profile while the rest of the page fades through behind it
- * (`data-morph="face"` in `src/index.css`). Where the browser can't, or reduced motion is on, the
- * page just changes.
- */
-export function morphFace(change: () => void | Promise<void>, dir: "forward" | "back" = "forward") {
-  const root = document.documentElement
-  let mine: number | undefined
-  const t = transition(change, () => {
-    mine = ++morphing
-    root.dataset.morph = "face"
-    root.dataset.morphDir = dir
-  })
-  void t?.finished.finally(() => {
-    if (mine !== undefined && morphing === mine) {
-      delete root.dataset.morph
-      delete root.dataset.morphDir
-    }
-  })
-}
-
-/**
- * Leaves the shared card name on the tapped card only, so a list's other cards don't cancel the
- * morph. Called as a card opens, before the view transition takes its snapshots.
- */
-export function markMorphCard(el: Element) {
-  const scope = el.closest(".m-page") ?? document
-  for (const one of scope.querySelectorAll(".m-morph"))
-    if (one !== el) one.classList.remove("m-morph")
-  el.classList.add("m-morph")
-}
-
-/** A card's click: names its morph root and opens it. */
-export function morphOnClick(onOpen?: () => void) {
-  return (event: MouseEvent<HTMLElement>) => {
-    markMorphCard(event.currentTarget.closest(".m-morph") ?? event.currentTarget)
-    onOpen?.()
-  }
 }
 
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */

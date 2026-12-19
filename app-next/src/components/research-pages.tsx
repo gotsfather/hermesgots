@@ -301,7 +301,7 @@ export function MissionPage({
       ) : (
         <header
           className={cn(
-            "m-morph sticky top-0 z-10 flex h-[68px] shrink-0 items-center gap-2.5 border-b bg-background px-3",
+            "sticky top-0 z-10 flex h-[68px] shrink-0 items-center gap-2.5 border-b bg-background px-3",
             past ? "border-border" : "border-transparent",
           )}
         >

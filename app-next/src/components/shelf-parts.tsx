@@ -20,7 +20,6 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -79,8 +78,8 @@ export function ShelfCard({
   return (
     <button
       type="button"
-      onClick={morphOnClick(onOpen)}
-      className="m-morph flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      onClick={onOpen}
+      className="flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex items-center gap-2">
         <KindChip kind={item.kind} />
@@ -259,8 +258,8 @@ export function PickCard({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={morphOnClick(onStart)}
-                className="m-morph inline-flex h-11 items-center gap-1.5 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground"
+                onClick={onStart}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground"
               >
                 {item.kind === "watch"
                   ? "Watch now"
@@ -291,8 +290,8 @@ export function JustSaved({ items, onOpen }: { items: ShelfItem[]; onOpen: (id: 
           <li key={x.id}>
             <button
               type="button"
-              onClick={morphOnClick(() => onOpen(x.id))}
-              className="m-morph flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-muted"
+              onClick={() => onOpen(x.id)}
+              className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-muted"
             >
               <KindChip kind={x.kind} />
               <span className="min-w-0 flex-1">
@@ -462,11 +461,11 @@ export function ItemPage({
   return (
     <article
       className={cn(
-        "m-morph-page mx-auto flex w-full max-w-[720px] flex-col gap-6",
+        "mx-auto flex w-full max-w-[720px] flex-col gap-6",
         phone ? "px-4 pb-10" : "px-7 pt-2 pb-10",
       )}
     >
-      <div className="m-morph flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
           {item.who === "bot" && coin && <CoinFace coin={coin} size={20} label={saver} />}
           <KindChip kind={item.kind} />

@@ -896,46 +896,8 @@
 :root[data-page="top"]::view-transition-old(hub-page) {
   animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
-:root[data-page="morph"]::view-transition-old(root) {
-  /* The old root still carries the page header and list behind the named card. Hide it for the
-   * morph; the new root and the named card carry the destination page and the container. */
-  animation: none;
-  opacity: 0;
-}
-:root[data-page="morph"]::view-transition-old(hub-page) {
-  /* The destination page and shared container carry the morph; an old-page fade leaves the list
-   * and its header ghosting under the card on the way in. */
-  animation: none;
-  opacity: 0;
-}
 :root[data-page="top"]::view-transition-new(hub-page) {
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
-}
-:root[data-page="morph"]::view-transition-new(hub-page) {
-  /* The incoming page is opaque so the old page in the root snapshot cannot ghost through the
-   * detail content while the card is growing into it. */
-  background: var(--background);
-  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
-}
-@media (max-width: 1023px) {
-  /* On a phone the old page snapshot sits above the new one, so its Shelf header stays visible and
-   * swaps at the end. Hide the old page immediately; the named card keeps its own snapshot, and the
-   * new page is present from the first frame. */
-  :root[data-page="morph"]::view-transition-old(hub-page) {
-    animation: none;
-    opacity: 0;
-  }
-  :root[data-page="morph"]::view-transition-new(hub-page) {
-    animation: none;
-  }
-  :root[data-page="morph"]::view-transition-group(hub-morph) {
-    animation-duration: 650ms;
-  }
-  :root[data-page="morph"] .m-morph-page > :not(.m-morph) {
-    /* Hold the body until the title container is nearly in place; showing it earlier makes it sit
-     * under the travelling title and get covered. */
-    animation: m-fade-in var(--dur-medium1) var(--ease-emphasized-decelerate) 250ms both;
-  }
 }
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
  * travel the page itself, further than a drill-down, so forward and Back read as direction rather
@@ -964,30 +926,6 @@
   from {
     transform: translateX(calc(var(--page-dir, 1) * 48px));
   }
-}
-/* Container transform: a card grows into its detail header only while a morph runs. The root morph
- * flag names the shared part, the tapped card keeps the name so a list's other cards never share
- * it, and the rest of the page fades out quickly before the new page fades in. */
-:root[data-page="morph"] .m-morph {
-  /* A card can sit on a translucent surface. While it is the shared container, give it an opaque
-   * face so the destination page cannot ghost through it during the grow. */
-  background-color: var(--background);
-  view-transition-name: hub-morph;
-}
-:root[data-page="morph"]::view-transition-group(hub-morph) {
-  animation-duration: var(--dur-long2);
-  animation-timing-function: var(--ease-emphasized-decelerate);
-}
-:root[data-page="morph"]::view-transition-old(hub-morph) {
-  /* The card snapshot is not the destination. Hide it and let the destination title container
-   * travel from the card's box; otherwise its old words linger over the new page. */
-  animation: none;
-  opacity: 0;
-}
-:root[data-page="morph"]::view-transition-new(hub-morph) {
-  /* The shared box carries the motion; a second opacity ramp made the header read as a fade
-   * instead of a container growing into its place on the page. */
-  animation: none;
 }
 /* The header and the bottom's box and row float over the page, so they move as themselves: they
  * stay still, and the page sliding under them never draws over them. */
@@ -1099,95 +1037,8 @@
     transform: translateX(calc(var(--page-dir, 1) * 8px));
   }
 }
-/* The bot's face grows into its profile and back: Material's container transform. The face is the
- * one element that persists (`bot-face`); the page fades through behind it. */
-:root[data-morph="face"] [data-bot-face] {
-  view-transition-name: bot-face;
-}
-/* The sidebar is not part of the page fade: name it so the root snapshots cannot take it with
- * them. The new sidebar is shown for the whole move and the old one is dropped. */
-:root[data-morph="face"] aside[aria-label="Sidebar"] {
-  view-transition-name: hub-side;
-}
-:root[data-morph="face"] aside[aria-label="Sidebar"] [data-side-active] {
-  view-transition-name: hub-side-active;
-}
-/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
-:root[data-morph="face"] .m-head,
-:root[data-morph="face"] .m-page,
-:root[data-morph="face"] .m-foot {
-  view-transition-name: none;
-}
-:root[data-morph="face"]::view-transition {
-  background: var(--background);
-}
-:root[data-morph="face"]::view-transition-old(root) {
-  /* Keep the source page under the destination until the new page has faded in. */
-  animation: m-face-page-out var(--dur-short3) var(--ease-standard-accelerate) var(--dur-short3) both;
-}
-:root[data-morph="face"]::view-transition-new(root) {
-  animation: m-face-page-in var(--dur-short3) var(--ease-emphasized-decelerate) both;
-}
-:root[data-morph="face"][data-morph-dir="back"]::view-transition-old(root) {
-  animation: none;
-  opacity: 0;
-}
-:root[data-morph="face"][data-morph-dir="back"]::view-transition-new(root) {
-  /* Back needs the chat page under the face before it starts shrinking. */
-  animation: none;
-  opacity: 1;
-}
-:root[data-morph="face"]::view-transition-group(bot-face) {
-  animation-duration: var(--dur-medium2);
-  animation-timing-function: var(--ease-standard);
-}
-:root[data-morph="face"]::view-transition-old(bot-face) {
-  /* The face is one continuous object; the group geometry carries it. */
-  animation: none;
-  opacity: 0;
-}
-:root[data-morph="face"]::view-transition-new(bot-face) {
-  animation: none;
-  opacity: 1;
-}
-:root[data-morph="face"]::view-transition-group(hub-side) {
-  animation: none;
-}
-:root[data-morph="face"]::view-transition-old(hub-side) {
-  animation: none;
-  opacity: 0;
-}
-:root[data-morph="face"]::view-transition-new(hub-side) {
-  animation: none;
-  opacity: 1;
-}
-:root[data-morph="face"]::view-transition-group(hub-side-active) {
-  animation: none;
-}
-:root[data-morph="face"]::view-transition-old(hub-side-active) {
-  animation: m-fade-out var(--dur-medium1) var(--ease-standard) both;
-}
-:root[data-morph="face"]::view-transition-new(hub-side-active) {
-  animation: m-fade-in var(--dur-medium1) var(--ease-standard) both;
-}
-@keyframes m-face-page-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes m-face-page-in {
-  from {
-    opacity: 0;
-  }
-}
-
 .chat-greeting {
   transition: opacity var(--dur-medium1) var(--ease-standard);
-}
-:root[data-morph="face"][data-morph-dir="back"] .chat-greeting {
-  /* The shared face is landing in the header; hide the chat page's own greeting face until it
-   * has arrived, then let the greeting fade back in. */
-  opacity: 0;
 }
 
 /* The choice and target chips of StartBox: the row slides a choice away while its label fades

@@ -112,10 +112,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Opening a card is a container transform: the card grows into the routine’s header on `--dur-long2`
-  with `--ease-emphasized-decelerate`; the old card leaves on `--dur-medium1` with
-  `--ease-emphasized-accelerate`, and the rest of the page fades out quickly before the detail fades
-  in.
+- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
 - Back from a routine uses the backward slide.
 - A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade.
 

@@ -122,7 +122,7 @@ export function RoutinePage({
   return (
     <div className="flex flex-col">
       <header
-        className={cn("m-morph flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
+        className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
       >
         <BackButton to="Routines" onClick={onBack} />
         {face}

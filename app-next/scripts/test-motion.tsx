@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, morphFace, swapBot } from "@/lib/motion"
+import { changePage, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -34,64 +34,6 @@ test("an earlier bot switch ending late leaves the newer switch its fade", async
   }
 })
 
-test("the face morph flag stays until the transition ends", async () => {
-  const doc = document as Document & { startViewTransition?: unknown }
-  const ends: (() => void)[] = []
-  const seen: (string | undefined)[] = []
-  doc.startViewTransition = (update: () => void) => {
-    seen.push(document.documentElement.dataset.morph)
-    update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const root = document.documentElement
-  try {
-    morphFace(() => undefined)
-    morphFace(() => undefined, "back")
-    assert.equal(seen[0], "face", "the flag is on the root before the old snapshot")
-    assert.equal(root.dataset.morph, "face")
-    assert.equal(root.dataset.morphDir, "back", "the latest face morph keeps its direction")
-    ends[0]()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    assert.equal(root.dataset.morph, "face", "the first morph ending leaves the second its flag")
-    assert.equal(root.dataset.morphDir, "back", "the first morph ending leaves the second its direction")
-    ends[1]()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    assert.equal(root.dataset.morph, undefined, "the last morph clears it")
-    assert.equal(root.dataset.morphDir, undefined, "the last morph clears its direction")
-  } finally {
-    delete doc.startViewTransition
-    delete root.dataset.morph
-    delete root.dataset.morphDir
-  }
-})
-
-test("a face morph that does not run leaves the running morph its flag", async () => {
-  const doc = document as Document & { startViewTransition?: unknown }
-  const ends: (() => void)[] = []
-  doc.startViewTransition = (update: () => void) => {
-    update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const root = document.documentElement
-  try {
-    morphFace(() => undefined)
-    assert.equal(root.dataset.morph, "face")
-    delete doc.startViewTransition
-    let ran = false
-    morphFace(() => {
-      ran = true
-    })
-    assert.equal(ran, true, "the page still changes without a view transition")
-    assert.equal(root.dataset.morph, "face")
-    ends[0]()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    assert.equal(root.dataset.morph, undefined, "the running morph still clears its flag")
-  } finally {
-    delete doc.startViewTransition
-    delete root.dataset.morph
-  }
-})
-
 test("reduced motion fades a page briefly", () => {
   const doc = document as Document & { startViewTransition?: unknown }
   const root = document.documentElement
@@ -116,6 +58,35 @@ test("reduced motion fades a page briefly", () => {
   }
 })
 
+test("page changes carry forward and back direction", () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const root = document.documentElement
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    void update()
+    return { finished: Promise.resolve() }
+  }
+  try {
+    changePage(() => undefined, "forward", 1)
+    assert.equal(root.dataset.page, "forward", "opening a card is a forward page change")
+    assert.equal(root.style.getPropertyValue("--page-dir"), "1", "forward enters from the right")
+    changePage(() => undefined, "back", -1)
+    assert.equal(root.dataset.page, "back", "Back is a backward page change")
+    assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "back enters from the left")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+  }
+})
+
+test("container transforms are gone", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  assert.ok(!css.includes('data-morph'), "no face morph flag remains")
+  assert.ok(!css.includes('data-page="morph"'), "no morph page pattern remains")
+  assert.ok(!css.includes('m-morph'), "no shared card class remains")
+  assert.ok(!css.includes('bot-face'), "no shared face view-transition name remains")
+})
+
 test("the motion tokens are the M3 easing and duration values", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const tokens: Record<string, string> = {
@@ -137,49 +108,6 @@ test("the motion tokens are the M3 easing and duration values", () => {
     assert.equal(found, value, `--${name} is the M3 value`)
   }
   assert.ok(!css.includes("--ease-glide"), "the old glide curve is gone")
-})
-
-test("the face stays continuous and the desktop sidebar holds still", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
-  assert.match(
-    css,
-    /:root\[data-morph="face"\] aside\[aria-label="Sidebar"\]\s*\{\s*view-transition-name:\s*hub-side;/,
-    "the whole desktop sidebar is named out of the root snapshots",
-  )
-  assert.match(
-    css,
-    /:root\[data-morph="face"\] aside\[aria-label="Sidebar"\] \[data-side-active\]\s*\{\s*view-transition-name:\s*hub-side-active;/,
-    "the active row is its own shared element",
-  )
-  for (const part of ["old", "new"]) {
-    const rule = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(bot-face)`)
-    assert.notEqual(rule, -1, `the ${part} face snapshot exists`)
-    const text = css.slice(rule, css.indexOf("}", rule) + 1)
-    assert.match(text, /animation:\s*none;/, `the ${part} face does not fade`)
-  }
-  const face = (part: string) => {
-    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(bot-face)`)
-    return css.slice(at, css.indexOf("}", at) + 1)
-  }
-  assert.match(face("old"), /opacity:\s*0;/, "the old face is dropped")
-  assert.match(face("new"), /opacity:\s*1;/, "the new face is visible from the first frame")
-  const sidebar = (part: string) => {
-    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(hub-side)`)
-    assert.notEqual(at, -1, `the ${part} sidebar snapshot exists`)
-    return css.slice(at, css.indexOf("}", at) + 1)
-  }
-  assert.match(sidebar("old"), /animation:\s*none;[\s\S]*opacity:\s*0;/, "the old sidebar is dropped")
-  assert.match(sidebar("new"), /animation:\s*none;[\s\S]*opacity:\s*1;/, "the new sidebar stays still")
-  const active = (part: string) => {
-    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(hub-side-active)`)
-    assert.notEqual(at, -1, `the ${part} active row snapshot exists`)
-    return css.slice(at, css.indexOf("}", at) + 1)
-  }
-  assert.match(active("old"), /animation:\s*m-fade-out/, "the old highlight fades away")
-  assert.match(active("new"), /animation:\s*m-fade-in/, "the returning highlight fades back in")
-  const group = css.indexOf(':root[data-morph="face"]::view-transition-group(hub-side)')
-  assert.notEqual(group, -1, "the sidebar group is stilled")
-  assert.match(css.slice(group, css.indexOf("}", group) + 1), /animation:\s*none;/, "the sidebar has no group motion")
 })
 
 test("Roster expands from the face and keeps its 200ms stagger", () => {

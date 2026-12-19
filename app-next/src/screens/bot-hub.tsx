@@ -57,7 +57,7 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -357,7 +357,7 @@ function BotHubFor({
   const boardOpener = (path: string) => (id?: string) => {
     if (id) {
       boardPushed.current = true
-      changePage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "morph", 1)
+      turnPage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     } else if (boardPushed.current) {
       boardPushed.current = false
       changePage(goBack, "back", -1)
@@ -551,15 +551,14 @@ function BotHubFor({
     if (next === "chat" && overChat.current.length) {
       const steps = overChat.current.length
       overChat.current = []
-      if (page === "profile" && !still) morphFace(() => goBack(steps), "back")
+      if (page === "profile" && !still) turnPage(() => goBack(steps), "back", -1, still)
       else turnPage(() => goBack(steps), "top", 1, still)
       return
     }
     const push = page === "chat"
     const change = () => void navigate(to, { replace: !push })
-    // The bot's face grows into its profile and back: Material's container transform.
-    if (!still && (next === "profile" || (page === "profile" && next === "chat")))
-      morphFace(change, next === "profile" ? "forward" : "back")
+    if (next === "profile") turnPage(change, "forward", 1, still)
+    else if (page === "profile" && next === "chat") turnPage(change, "back", -1, still)
     else turnPage(change, "top", 1, still)
   }
 

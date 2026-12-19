@@ -19,7 +19,6 @@ import {
 import { createElement, type ReactNode } from "react"
 
 import type { Face } from "@/lib/face"
-import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import {
@@ -210,8 +209,8 @@ export function WidgetTile({
       <button
         type="button"
         aria-label={editing ? `${title}, ${sizeWords(size)}` : `Open ${title}`}
-        onClick={editing ? undefined : morphOnClick(onOpen)}
-        className="m-morph size-full overflow-hidden rounded-[26px] bg-card ring-1 ring-border"
+        onClick={editing ? undefined : onOpen}
+        className="size-full overflow-hidden rounded-[26px] bg-card ring-1 ring-border"
       >
         {children}
       </button>
@@ -347,9 +346,9 @@ export function CanvasCard({
   return (
     <button
       type="button"
-      onClick={morphOnClick(onOpen)}
+      onClick={onOpen}
       className={cn(
-        "m-morph flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+        "flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
         canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
         canvas.archived && "opacity-60",
       )}
@@ -423,7 +422,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "m-morph flex items-center gap-2 border-b border-border",
+        "flex items-center gap-2 border-b border-border",
         phone ? "px-2 py-2" : "px-4 py-3",
       )}
     >

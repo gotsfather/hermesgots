@@ -670,7 +670,7 @@ legacy duration and easing tokens; Expressive springs are not used.
 | `--dur-short2` | `100ms` | the reduced-motion fade |
 | `--dur-short3` | `150ms` | a short fade, such as a top-level page fade |
 | `--dur-short4` | `200ms` | a layer or menu leaving; Roster growing |
-| `--dur-medium1` | `250ms` | a detail leaving a container transform |
+| `--dur-medium1` | `250ms` | the detail page leaving backward |
 | `--dur-medium2` | `300ms` | a layer or page entering |
 | `--dur-long2` | `500ms` | a card growing into its detail |
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | the reduced-motion fade |
@@ -739,7 +739,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Sidebar Today/All switch | Lateral | Have | `ThreadSlide` in `src/components/sidebar.tsx` mounts the incoming real list offscreen and inert for the 300 ms slide, moves a 200%-wide track one full list width on `--dur-medium2` linear, lands on the transform's `transitionend`, then drops the outgoing list and snaps the track back with transitions off so the resting list never slides a second time. The wrapper height follows the visible list via `ResizeObserver`, so the shorter list never leaves a gap. Reduced motion drops the transition. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
 | Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
-| Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Container transform | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "morph", 1)`. `morphOnClick` names the tapped card/tile/row on open, the detail headers carry `.m-morph`, and `:root[data-page="morph"]` grows `hub-morph` on `--dur-long2` with decelerate, leaves it on `--dur-medium1` with accelerate, and fades `hub-page` through on `--dur-short3`. |
+| Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
@@ -775,37 +775,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   closes. The header stays put while the chevron turns. The motion is `.work-fold` in
   `src/index.css`; reduced motion snaps it.
 - **The bot's face grows into its profile.** Opening the profile from the face is Material's
-  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
-  persists, growing from the header to its 104 px place over `--dur-medium2` on the standard curve
-  (`--ease-standard`). The face snapshot stays continuously visible: the old one is dropped and the
-  new one is drawn from the first frame. Forward, the destination page fades in over
-  `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the chat
-  page until the face has shrunk into its header, because the chat's own greeting face would
-  otherwise double under the moving one; the chat greeting itself waits until the face has landed.
-  Forward, the source page stays under the profile until the profile has faded in, then leaves. The
-  desktop sidebar and its active row are separate shared elements: the sidebar stays still while the
-  active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
-  `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
-  under it.
-- **Pages fade through or slide.** Opening a top-level destination — a place, Workshop, search or
-  Profile, from the sidebar, rail, phone menu, row of places or Workshop — fades the old page out on
-  `--ease-emphasized-accelerate` and fades the new page in after it, each on `--dur-short3` with no
-  slide (`changePage` in `src/lib/motion.ts`). A drill-down — a thread, a project, a code session, a
-  canvas, a research mission, a meeting, a routine, a shelf item or a settings page under the
-  profile — slides the new page 8px in from the side it sits on as the old one fades out, and Back
-  slides the other way; the header, the row of places and the sidebar stay still. Settings' list is a
-  top-level destination and fades through; each option is a child page and slides 48px in the page's
-  direction, with Back reversing it. While the phone's menu is open or opening, the page underneath
-  changes without motion, since a transitioning page would be drawn over the menu (`turnPage` in
-  `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
-- **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
-  scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
-  the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
-  progress. The motion is in `src/index.css` under `.bc-*`.
-- **Reduced motion fades briefly.** Transitions keep a 100ms fade on `--ease-standard`; the named
-  group transforms stop. Coins, rings, carets and spinners keep still.
-- Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
-  app doesn't have yet. Tag designs that use them as New in the app.
+  forward page change on the page itself: `changePage` with `"forward"` on the way in and
+  `"back"` on the way out. The face is not a shared element; the page slides as one surface.
 
 ## Voice & Content Strategy
 

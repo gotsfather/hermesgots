@@ -6,7 +6,6 @@
 import { CheckIcon, LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { morphOnClick } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
 import {
@@ -141,8 +140,8 @@ export function WorkCard({
     >
       <button
         type="button"
-        onClick={morphOnClick(onOpen)}
-        className="m-morph flex flex-col gap-0.5 text-left"
+        onClick={onOpen}
+        className="flex flex-col gap-0.5 text-left"
       >
         <span className="font-semibold">{title}</span>
         <span className="text-sm text-muted-foreground">{sub}</span>
@@ -235,8 +234,8 @@ export function TodoRow({
           </span>
           <button
             type="button"
-            onClick={morphOnClick(onOpen)}
-            className="m-morph group/chip -my-2 inline-flex h-11 max-w-full items-center"
+            onClick={onOpen}
+            className="group/chip -my-2 inline-flex h-11 max-w-full items-center"
           >
             <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] group-hover/chip:bg-accent">
               <span className="truncate">{from}</span>
@@ -322,9 +321,9 @@ export function MeetingCard({
   return (
     <button
       type="button"
-      onClick={morphOnClick(onOpen)}
+      onClick={onOpen}
       className={cn(
-        "m-morph flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
+        "flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
         fresh && "motion-safe:animate-in motion-safe:fade-in",
       )}
     >

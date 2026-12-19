@@ -26,10 +26,10 @@ test("upcoming shows skeleton rows, then fades the rows in", async () => {
     return <Upcoming name="Hermes" jobs={jobs} />
   }
   await mount(<Harness />, async () => {
-    const skeleton = document.querySelector('[data-skeleton="rows"]')
+    const skeleton = document.querySelector('[data-skeleton="upcoming"]')
     assert.ok(skeleton, "upcoming shows skeleton rows while the routines read is pending")
     assert.ok(
-      skeleton.querySelectorAll("[data-skeleton-block]").length > 0,
+      skeleton.querySelectorAll(".m-skeleton-block").length > 0,
       "the skeleton draws pulsing blocks",
     )
     assert.ok(skeleton.querySelector("[aria-hidden]"), "the blocks are hidden from screen readers")
@@ -38,8 +38,7 @@ test("upcoming shows skeleton rows, then fades the rows in", async () => {
       /Reading Hermes’s routines…/,
       "screen readers hear a status",
     )
-    assert.equal(skeleton.querySelector("p"), null, "the wait is not a text row")
-    assert.equal(document.querySelector("section"), null, "no rows draw before the read lands")
+    assert.ok(skeleton.querySelector("section"), "the wait reserves the routines card")
 
     await act(async () => resolve(JOBS))
     await settle()
