@@ -89,6 +89,14 @@ export interface ModelChooserProps {
    * none means something else, or `null` for no such row.
    */
   none?: { title: string; line: string } | null
+  /**
+   * What a model row says under its name, where the catalogue can't say it — another route's own
+   * list, such as the host's speech models, which carries a download and a measurement instead of
+   * BenchLM's facts.
+   */
+  detail?: (provider: string, model: string) => string
+  /** Whether BenchLM ranks this list: off for one it doesn't, which draws no score and no sort. */
+  ranked?: boolean
 }
 
 /** The picker itself, the same inside the sheet and the popover. */
@@ -104,6 +112,8 @@ export function ModelChooser({
   onClose,
   title = "Model",
   none,
+  detail,
+  ranked = true,
 }: ModelChooserProps) {
   const [drilled, setDrilled] = useState<string>()
   const [query, setQuery] = useState("")
@@ -119,16 +129,18 @@ export function ModelChooser({
     words.every((word) => `${row.model} ${row.provider.name}`.toLowerCase().includes(word)),
   )
   const rows: Row[] = flat
-    ? sortModels(
-        matching,
-        sort.key,
-        (row) => row.model,
-        (row) => {
-          const facts = factsOf(catalog, row.provider.slug, row.model)
-          return { cost: facts.cost, context: facts.context, score: benchScore(row.model) }
-        },
-        sort.dir,
-      )
+    ? ranked
+      ? sortModels(
+          matching,
+          sort.key,
+          (row) => row.model,
+          (row) => {
+            const facts = factsOf(catalog, row.provider.slug, row.model)
+            return { cost: facts.cost, context: facts.context, score: benchScore(row.model) }
+          },
+          sort.dir,
+        )
+      : matching
     : recent.flatMap((pick) => {
         const one = providers.find((p) => p.slug === pick.provider)
         return [
@@ -196,7 +208,7 @@ export function ModelChooser({
             className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none"
           />
         </label>
-        {flat && (
+        {flat && ranked && (
           <button
             type="button"
             aria-label={`Sort by ${sortItem.label}, ${sortItem.words[sort.dir].toLowerCase()} first`}
@@ -262,6 +274,8 @@ export function ModelChooser({
                   key={`${row.provider.slug}/${row.model}`}
                   row={row}
                   catalog={catalog}
+                  detail={detail?.(row.provider.slug, row.model)}
+                  ranked={ranked}
                   on={samePick(chosen, { provider: row.provider.slug, model: row.model })}
                   onPick={() => onPick({ provider: row.provider.slug, model: row.model })}
                 />
@@ -272,6 +286,7 @@ export function ModelChooser({
                   <ProviderRow
                     key={one.slug}
                     provider={one}
+                    ranked={ranked}
                     onOpen={() => {
                       setDrilled(one.slug)
                       setSortOpen(false)
@@ -282,7 +297,7 @@ export function ModelChooser({
                 <Note>{botName}’s host lists no other models to pick.</Note>
               )}
               {flat && rows.length === 0 && <Note>No model matches “{query.trim()}”</Note>}
-              {date && (rows.length > 0 || !flat) && (
+              {ranked && date && (rows.length > 0 || !flat) && (
                 <p className="px-2.5 pt-3 text-center text-xs text-muted-foreground">
                   Scores: BenchLM overall, {date}
                 </p>
@@ -354,21 +369,31 @@ function Mark({ provider }: { provider: ModelProvider }) {
 function ModelRow({
   row,
   catalog,
+  detail,
+  ranked,
   on,
   onPick,
 }: {
   row: Row
   catalog?: Catalog
+  /** What the row says under the model's name, where another route's list names it. */
+  detail?: string
+  /** Whether BenchLM ranks it: a list it doesn't carries no score. */
+  ranked: boolean
   on: boolean
   onPick: () => void
 }) {
   const facts = factsOf(catalog, row.provider.slug, row.model)
-  const score = benchScore(row.model)
+  const score = ranked ? benchScore(row.model) : undefined
   return (
     <button
       type="button"
       onClick={onPick}
-      aria-label={`${row.model}, ${row.provider.name}, ${score !== undefined ? `BenchLM score ${score}` : "not ranked by BenchLM"}`}
+      aria-label={
+        ranked
+          ? `${row.model}, ${row.provider.name}, ${score !== undefined ? `BenchLM score ${score}` : "not ranked by BenchLM"}`
+          : `${row.model}, ${row.provider.name}`
+      }
       className={cn(
         "flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2 text-left",
         on ? "bg-primary/10" : "hover:bg-muted",
@@ -381,46 +406,69 @@ function ModelRow({
           aria-hidden
           className="flex items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums"
         >
-          {facts.tier ? (
-            <span>
-              {"$".repeat(facts.tier)}
-              <span className="text-muted-foreground/40">{"$".repeat(TOP_TIER - facts.tier)}</span>
-            </span>
+          {detail !== undefined ? (
+            detail
           ) : (
-            <span>—</span>
-          )}
-          {facts.listed && (
             <>
-              <EyeIcon className={cn("size-3.5", !facts.vision && "opacity-30")} />
-              <BrainIcon className={cn("size-3.5", !facts.reasoning && "opacity-30")} />
-              {facts.context ? <span>{contextWords(facts.context)}</span> : null}
+              {facts.tier ? (
+                <span>
+                  {"$".repeat(facts.tier)}
+                  <span className="text-muted-foreground/40">
+                    {"$".repeat(TOP_TIER - facts.tier)}
+                  </span>
+                </span>
+              ) : (
+                <span>—</span>
+              )}
+              {facts.listed && (
+                <>
+                  <EyeIcon className={cn("size-3.5", !facts.vision && "opacity-30")} />
+                  <BrainIcon className={cn("size-3.5", !facts.reasoning && "opacity-30")} />
+                  {facts.context ? <span>{contextWords(facts.context)}</span> : null}
+                </>
+              )}
             </>
           )}
         </span>
       </span>
-      <span aria-hidden className="flex min-w-11 shrink-0 flex-col items-end gap-px tabular-nums">
-        <span
-          className={cn(
-            "text-[17px] font-semibold",
-            score === undefined && "text-muted-foreground",
-          )}
-        >
-          {score ?? "?"}
+      {ranked && (
+        <span aria-hidden className="flex min-w-11 shrink-0 flex-col items-end gap-px tabular-nums">
+          <span
+            className={cn(
+              "text-[17px] font-semibold",
+              score === undefined && "text-muted-foreground",
+            )}
+          >
+            {score ?? "?"}
+          </span>
+          <span className="h-1 w-10 overflow-hidden rounded-full bg-muted">
+            <span
+              className="block h-1 rounded-full bg-primary"
+              style={{ width: `${score ?? 0}%` }}
+            />
+          </span>
         </span>
-        <span className="h-1 w-10 overflow-hidden rounded-full bg-muted">
-          <span className="block h-1 rounded-full bg-primary" style={{ width: `${score ?? 0}%` }} />
-        </span>
-      </span>
+      )}
       <span className="flex w-[18px] shrink-0">{on && <Chosen />}</span>
     </button>
   )
 }
 
-function ProviderRow({ provider, onOpen }: { provider: ModelProvider; onOpen: () => void }) {
-  const scores = provider.models.flatMap((model) => {
-    const score = benchScore(model)
-    return score === undefined ? [] : [score]
-  })
+function ProviderRow({
+  provider,
+  ranked,
+  onOpen,
+}: {
+  provider: ModelProvider
+  ranked: boolean
+  onOpen: () => void
+}) {
+  const scores = ranked
+    ? provider.models.flatMap((model) => {
+        const score = benchScore(model)
+        return score === undefined ? [] : [score]
+      })
+    : []
   const count = provider.models.length
   return (
     <button
