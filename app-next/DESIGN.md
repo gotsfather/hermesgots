@@ -781,10 +781,12 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   new one is drawn from the first frame. Forward, the destination page fades in over
   `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the chat
   page until the face has shrunk into its header, because the chat's own greeting face would
-  otherwise double under the moving one. The desktop sidebar is named out of the root snapshots and
-  its source snapshot is held for the whole move, so its active row does not flash on the first
-  frame. Back runs it the other way. The rule is `data-morph="face"` with `data-morph-dir` in
-  `src/index.css`; it is the one page move that does not follow the page pattern under it.
+  otherwise double under the moving one; the chat greeting itself waits until the face has landed.
+  Forward, the source page stays under the profile until the profile has faded in, then leaves. The
+  desktop sidebar and its active row are separate shared elements: the sidebar stays still while the
+  active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
+  `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
+  under it.
 - **Pages fade through or slide.** Opening a top-level destination — a place, Workshop, search or
   Profile, from the sidebar, rail, phone menu, row of places or Workshop — fades the old page out on
   `--ease-emphasized-accelerate` and fades the new page in after it, each on `--dur-short3` with no

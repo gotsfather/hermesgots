@@ -499,7 +499,9 @@ function Empty({
 }) {
   return (
     <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center">
-      <CoinFace coin={bot} size={96} />
+      <span data-chat-greeting className="chat-greeting inline-flex">
+        <CoinFace coin={bot} size={96} />
+      </span>
       <div className="flex flex-col items-center gap-1">
         <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
         <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>

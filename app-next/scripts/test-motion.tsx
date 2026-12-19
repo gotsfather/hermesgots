@@ -146,6 +146,11 @@ test("the face stays continuous and the desktop sidebar holds still", () => {
     /:root\[data-morph="face"\] aside\[aria-label="Sidebar"\]\s*\{\s*view-transition-name:\s*hub-side;/,
     "the whole desktop sidebar is named out of the root snapshots",
   )
+  assert.match(
+    css,
+    /:root\[data-morph="face"\] aside\[aria-label="Sidebar"\] \[data-side-active\]\s*\{\s*view-transition-name:\s*hub-side-active;/,
+    "the active row is its own shared element",
+  )
   for (const part of ["old", "new"]) {
     const rule = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(bot-face)`)
     assert.notEqual(rule, -1, `the ${part} face snapshot exists`)
@@ -163,8 +168,15 @@ test("the face stays continuous and the desktop sidebar holds still", () => {
     assert.notEqual(at, -1, `the ${part} sidebar snapshot exists`)
     return css.slice(at, css.indexOf("}", at) + 1)
   }
-  assert.match(sidebar("old"), /animation:\s*none;[\s\S]*opacity:\s*1;/, "the source sidebar is held through the morph")
-  assert.match(sidebar("new"), /animation:\s*none;[\s\S]*opacity:\s*0;/, "the destination sidebar waits until the morph ends")
+  assert.match(sidebar("old"), /animation:\s*none;[\s\S]*opacity:\s*0;/, "the old sidebar is dropped")
+  assert.match(sidebar("new"), /animation:\s*none;[\s\S]*opacity:\s*1;/, "the new sidebar stays still")
+  const active = (part: string) => {
+    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(hub-side-active)`)
+    assert.notEqual(at, -1, `the ${part} active row snapshot exists`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  assert.match(active("old"), /animation:\s*m-fade-out/, "the old highlight fades away")
+  assert.match(active("new"), /animation:\s*m-fade-in/, "the returning highlight fades back in")
   const group = css.indexOf(':root[data-morph="face"]::view-transition-group(hub-side)')
   assert.notEqual(group, -1, "the sidebar group is stilled")
   assert.match(css.slice(group, css.indexOf("}", group) + 1), /animation:\s*none;/, "the sidebar has no group motion")

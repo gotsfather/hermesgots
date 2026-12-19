@@ -1113,6 +1113,9 @@
 :root[data-morph="face"] aside[aria-label="Sidebar"] {
   view-transition-name: hub-side;
 }
+:root[data-morph="face"] aside[aria-label="Sidebar"] [data-side-active] {
+  view-transition-name: hub-side-active;
+}
 /* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
 :root[data-morph="face"] .m-head,
 :root[data-morph="face"] .m-page,
@@ -1123,17 +1126,20 @@
   background: var(--background);
 }
 :root[data-morph="face"]::view-transition-old(root) {
-  /* Hide the old page; its greeting face otherwise doubles behind the growing profile face. */
-  animation: none;
-  opacity: 0;
+  /* Keep the source page under the destination until the new page has faded in. */
+  animation: m-face-page-out var(--dur-short3) var(--ease-standard-accelerate) var(--dur-short3) both;
 }
 :root[data-morph="face"]::view-transition-new(root) {
   animation: m-face-page-in var(--dur-short3) var(--ease-emphasized-decelerate) both;
 }
+:root[data-morph="face"][data-morph-dir="back"]::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
 :root[data-morph="face"][data-morph-dir="back"]::view-transition-new(root) {
-  /* On Back, hold the chat page until the face has shrunk into its header; otherwise its own
-   * greeting face shows while the shared face is still travelling. */
-  animation: m-face-page-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-medium2) both;
+  /* Back needs the chat page under the face before it starts shrinking. */
+  animation: none;
+  opacity: 1;
 }
 :root[data-morph="face"]::view-transition-group(bot-face) {
   animation-duration: var(--dur-medium2);
@@ -1152,19 +1158,40 @@
   animation: none;
 }
 :root[data-morph="face"]::view-transition-old(hub-side) {
-  /* Hold the source sidebar for the whole face move; swapping its active row on the first frame
-   * is what reads as a flicker. */
   animation: none;
-  opacity: 1;
+  opacity: 0;
 }
 :root[data-morph="face"]::view-transition-new(hub-side) {
   animation: none;
-  opacity: 0;
+  opacity: 1;
+}
+:root[data-morph="face"]::view-transition-group(hub-side-active) {
+  animation: none;
+}
+:root[data-morph="face"]::view-transition-old(hub-side-active) {
+  animation: m-fade-out var(--dur-medium1) var(--ease-standard) both;
+}
+:root[data-morph="face"]::view-transition-new(hub-side-active) {
+  animation: m-fade-in var(--dur-medium1) var(--ease-standard) both;
+}
+@keyframes m-face-page-out {
+  to {
+    opacity: 0;
+  }
 }
 @keyframes m-face-page-in {
   from {
     opacity: 0;
   }
+}
+
+.chat-greeting {
+  transition: opacity var(--dur-medium1) var(--ease-standard);
+}
+:root[data-morph="face"][data-morph-dir="back"] .chat-greeting {
+  /* The shared face is landing in the header; hide the chat page's own greeting face until it
+   * has arrived, then let the greeting fade back in. */
+  opacity: 0;
 }
 
 /* The choice and target chips of StartBox: the row slides a choice away while its label fades
