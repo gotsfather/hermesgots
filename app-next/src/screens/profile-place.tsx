@@ -84,8 +84,18 @@ import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { STT_KEYS, sttProviderRows } from "@/lib/stt-providers"
 import { useSttProviders } from "@/lib/stt-host"
+import {
+  SPEECH_MODEL,
+  changeSpeech,
+  readSpeech,
+  speechDetail,
+  speechLine,
+  speechMenu,
+  speechPick,
+  type SpeechRead,
+} from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
-import { useRead } from "@/lib/use-read"
+import { useRead, type Read } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
@@ -119,6 +129,7 @@ const CHOOSER_TITLES = {
   model: "Model",
   fallback: "Fallback model",
   subagent: "Subagent model",
+  speech: "Speech to text",
 } as const
 
 /** The three files, as the profile names them and in its order. */
@@ -135,6 +146,7 @@ type Sheet =
   | { kind: "model" }
   | { kind: "fallback" }
   | { kind: "subagent" }
+  | { kind: "speech" }
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
@@ -300,6 +312,30 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const sttBlock = stt.read.state === "read" ? stt.read.value : undefined
   const hears = sttBlock?.fields.some((f) => f.key === DICTATION_KEY) ? sttBlock : undefined
+  // The model its takes are heard on — who hears them, and on what — read from the host's own
+  // speech settings, which is the catalogue its Dictation tab measures.
+  const speechModelOn = has(SPEECH_MODEL) && !settings && host
+  const speechModel = useRead<SpeechRead>(
+    (signal) =>
+      speechModelOn ? readSpeech(speechModelOn, signal) : new Promise<SpeechRead>(() => undefined),
+    `Couldn’t read ${name}’s speech model.`,
+    speechModelOn ? `${speechModelOn.baseUrl}\n${speechModelOn.apiKey}` : "",
+  )
+  const shownSpeech = speechModel.read.state === "read" ? speechModel.read.value : undefined
+  const pickSpeech = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    if (!host || !shownSpeech || !pick) return
+    const held = shownSpeech.providers.find((one) => one.name === pick.provider)
+    if (held?.chosen && held.inUse === pick.model) return
+    try {
+      speechModel.keep(
+        await changeSpeech(host, pick.provider, pick.model, shownSpeech.provider.name),
+      )
+      tell(`${name} hears takes on ${pick.model}`)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change its speech model."))
+    }
+  }
   const [hearSaving, setHearSaving] = useState(false)
   const setHearing = async (on: boolean) => {
     if (!host) return
@@ -426,9 +462,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           <RightNow {...counts} onOpen={onThreads} />
           {has("profile_files") &&
             (files.failed && !shownFiles ? (
-              <p className="text-sm text-muted-foreground">
-                {name}’s host didn’t send its files.
-              </p>
+              <p className="text-sm text-muted-foreground">{name}’s host didn’t send its files.</p>
             ) : (
               <FileTiles
                 disabled={!shownFiles}
@@ -448,7 +482,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 }}
               />
             ))}
-          {(has("host_model") || has("fallbacks")) && (
+          {(has("host_model") || has("fallbacks") || Boolean(speechModelOn)) && (
             <SettingsSection title="Models">
               {has("host_model") && (
                 <SettingsRow
@@ -467,6 +501,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   onClick={() => setSheet({ kind: "fallback" })}
                 />
               )}
+              {speechModelOn && (
+                <SettingsRow
+                  icon={AudioLinesIcon}
+                  title="Speech to text"
+                  value={speechWords(speechModel.read)}
+                  disabled={!shownSpeech}
+                  onClick={() => setSheet({ kind: "speech" })}
+                />
+              )}
             </SettingsSection>
           )}
           {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
@@ -479,11 +522,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 />
               )}
               {has(MCP_FEATURES.list) && (
-                <SettingsRow
-                  icon={WrenchIcon}
-                  title="Tools"
-                  onClick={() => onSettings("tools")}
-                />
+                <SettingsRow icon={WrenchIcon} title="Tools" onClick={() => onSettings("tools")} />
               )}
               {has(WEBBRIDGE_FEATURE) && (
                 <SettingsRow
@@ -649,7 +688,10 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )}
       </Presence>
       <Presence>
-        {(sheet?.kind === "model" || sheet?.kind === "fallback" || sheet?.kind === "subagent") && (
+        {(sheet?.kind === "model" ||
+          sheet?.kind === "fallback" ||
+          sheet?.kind === "subagent" ||
+          sheet?.kind === "speech") && (
           <BottomSheet
             label={CHOOSER_TITLES[sheet.kind]}
             onClose={close}
@@ -664,32 +706,56 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   ? null
                   : sheet.kind === "fallback"
                     ? { title: "No fallback", line: `Only ${name}’s own model` }
-                    : { title: "Same as Model", line: `Subagents run on ${name}’s own model` }
+                    : sheet.kind === "subagent"
+                      ? { title: "Same as Model", line: `Subagents run on ${name}’s own model` }
+                      : null
               }
-              menu={models.menu}
-              catalog={models.catalog}
+              menu={
+                sheet.kind === "speech"
+                  ? shownSpeech
+                    ? speechMenu(shownSpeech)
+                    : speechModel.read.state === "failed"
+                      ? null
+                      : undefined
+                  : models.menu
+              }
+              catalog={sheet.kind === "speech" ? undefined : models.catalog}
+              // The host's speech models are another catalogue: `local`'s carries a download and a
+              // measurement instead of BenchLM's facts, which rank nothing here.
+              detail={
+                sheet.kind === "speech"
+                  ? (provider, model) => speechDetail(shownSpeech, provider, model)
+                  : undefined
+              }
+              ranked={sheet.kind !== "speech"}
               recent={
                 sheet.kind === "model"
                   ? [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
                   : sheet.kind === "fallback"
                     ? [...(shownChain ?? [])]
-                    : [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
+                    : sheet.kind === "subagent"
+                      ? [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
+                      : []
               }
               chosen={
                 sheet.kind === "model"
                   ? models.own
                   : sheet.kind === "fallback"
                     ? shownChain?.[0]
-                    : shownSubagent?.pick
+                    : sheet.kind === "subagent"
+                      ? shownSubagent?.pick
+                      : speechPick(shownSpeech)
               }
               onPick={(pick) =>
                 void (sheet.kind === "model"
                   ? pickModel(pick)
                   : sheet.kind === "fallback"
                     ? pickFallback(pick)
-                    : pickSubagent(pick))
+                    : sheet.kind === "subagent"
+                      ? pickSubagent(pick)
+                      : pickSpeech(pick))
               }
-              onRefresh={models.refresh}
+              onRefresh={sheet.kind === "speech" ? speechModel.again : models.refresh}
               onClose={close}
             />
           </BottomSheet>
@@ -740,4 +806,10 @@ function chainWords(chain: ModelChoice[] | undefined, failed: boolean) {
   if (!chain) return failed ? "Couldn’t read it" : " "
   if (!chain.length) return NOT_SET
   return chain.length > 1 ? `${chain[0].model}, and ${chain.length - 1} more` : chain[0].model
+}
+
+/** The Speech to text row's value: who hears its takes and on what, or a read still owed. */
+function speechWords(read: Read<SpeechRead>) {
+  if (read.state === "read") return speechLine(read.value)
+  return read.state === "failed" ? "Couldn’t read it" : " "
 }
