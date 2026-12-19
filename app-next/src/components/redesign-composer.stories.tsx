@@ -113,68 +113,9 @@ export const VoiceHosted: Story = {
   render: () => <VoiceHostedDemo />,
 }
 
-/** Local speech-to-text (Dictation Dune) inside the same box: tap the mic to watch it glide open from the two-row height. */
+/** Local speech-to-text (Dictation Dune) inside the same box: tap the mic or switch states (listening, writing, tidying) to watch it glide open from the two-row height. */
 export const VoiceLocal: Story = {
   render: () => <VoiceLocalDemo />,
-}
-
-/** With Local Transcription on in Settings, the composer's take is the Dune animation inside the same box. */
-export const LocalDictation: Story = {
-  render: () => (
-    <Composer
-      botName="Hermes"
-      value=""
-      voice={
-        <LocalVoiceBar
-          state="listening"
-          words={["Pack", "the", "tent", "and", "the", "blue"]}
-          levels={[0.35, 0.7]}
-          onCancel={() => undefined}
-          onStop={() => undefined}
-          onSend={() => undefined}
-        />
-      }
-    />
-  ),
-}
-
-/** While the phone writes a local take down the same box says so, its controls waiting. */
-export const LocalDictationWriting: Story = {
-  render: () => (
-    <Composer
-      botName="Hermes"
-      value=""
-      voice={
-        <LocalVoiceBar
-          state="hearing"
-          words={["Pack", "the", "tent", "and", "the", "blue", "kettle"]}
-          onCancel={() => undefined}
-          onStop={() => undefined}
-          onSend={() => undefined}
-        />
-      }
-    />
-  ),
-}
-
-/** When Smart cleanup has the words, the stage reads Tidying while the time hides. */
-export const LocalDictationCleaning: Story = {
-  render: () => (
-    <Composer
-      botName="Hermes"
-      value=""
-      voice={
-        <LocalVoiceBar
-          state="hearing"
-          cleaning
-          words={["Pack", "the", "tent", "and", "the", "blue", "kettle"]}
-          onCancel={() => undefined}
-          onStop={() => undefined}
-          onSend={() => undefined}
-        />
-      }
-    />
-  ),
 }
 
 /** Threads composer: Thread / Code session choices above, staged files inside top, + and thinking chip bottom-left, mic and Send bottom-right. */
@@ -182,7 +123,7 @@ export const Threads: Story = {
   render: () => <ThreadsDemo />,
 }
 
-/** Research composer: kind choices above, worded Start pill bottom-right (muted until typed). */
+/** Research composer: kind choices above, send icon button bottom-right (muted until typed). */
 export const Research: Story = {
   render: () => <ResearchDemo />,
 }
