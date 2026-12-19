@@ -1,12 +1,12 @@
 /**
  * Host detail, Hermes peers, and External agents UI components for `app-next`:
  * - `HostDetailView`: Settings › Hosts › <Host> — bots on this host, its Hermes peers (scoped to
- *   this host only), and its external agents.
- * - `PeerSheet`: bottom sheet (or centred card from 1024 px) for adding, editing, or removing a
- *   Hermes peer on this host.
+ *   this host only, each with an enable/disable toggle and tap-to-edit), and its external agents.
+ * - `PeerEditor`: full-page screen for adding or editing a Hermes peer on this host, with header
+ *   Delete on edit and Samsung One UI `Cancel | Save` actions on the page floor.
  * - `ExternalAgentEditor`: full-page screen with Outbound | Inbound tabs, consistent 48 px filled
- *   fields and Kind dropdown, header Delete, Bearer token generation/regeneration, and page-floor
- *   Cancel | Save actions.
+ *   fields and Kind dropdown, header Delete on edit, Bearer token generation/regeneration, and the
+ *   same Samsung One UI `Cancel | Save` actions on the page floor.
  */
 import {
   ArrowLeftIcon,
@@ -30,7 +30,7 @@ import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-part
 import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
-import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
+import { AskOnce } from "@/components/sheets"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +48,9 @@ export interface HostPeerItem {
   name: string
   url: string
   keySet: boolean
+  /** Enabled by default when the two hosts can reach each other; toggled in place on the host page. */
+  enabled: boolean
+  reachable: boolean
 }
 
 export interface ExternalAgentItem {
@@ -61,7 +64,7 @@ export interface ExternalAgentItem {
   hasInbound: boolean
 }
 
-export const KIND_OPTIONS: readonly {
+const KIND_OPTIONS: readonly {
   value: ExternalAgentKind
   label: string
   slug?: string
@@ -107,6 +110,9 @@ const KIND_LABELS: Record<ExternalAgentKind, string> = {
 const FIELD =
   "h-12 w-full rounded-full bg-muted px-4 text-base text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
+const ACTION_CLASS =
+  "flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-base whitespace-nowrap text-foreground transition-colors hover:bg-background/40 disabled:opacity-50"
+
 function Field({
   id,
   label,
@@ -122,6 +128,56 @@ function Field({
         {label}
       </label>
       {children}
+    </div>
+  )
+}
+
+/** Sticky page-floor foot for edit screens (ADR 0266). */
+function FormFoot({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-form-foot
+      className="sticky bottom-0 z-10 mt-auto -mb-[max(2rem,var(--safe-bottom))] flex shrink-0 flex-col bg-gradient-to-t from-background from-40% via-background/95 to-transparent px-1 pt-4 pb-[max(2rem,var(--safe-bottom))]"
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Samsung One UI edit action bar (ADR 0105): one neutral muted pill holding Cancel (regular) and
+ * Save (medium), separated by a hairline with clear spacing so the buttons never touch it.
+ */
+function FormActions({
+  onCancel,
+  onSave,
+  saveLabel = "Save",
+  disabled,
+  submit,
+}: {
+  onCancel?: () => void
+  onSave?: () => void
+  saveLabel?: string
+  disabled?: boolean
+  submit?: boolean
+}) {
+  return (
+    <div
+      data-form-actions
+      className="mx-auto flex w-fit max-w-full items-center gap-1 rounded-full bg-muted p-1"
+    >
+      <button type="button" onClick={onCancel} className={ACTION_CLASS}>
+        Cancel
+      </button>
+      <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" />
+      <button
+        type={submit ? "submit" : "button"}
+        disabled={disabled}
+        onClick={submit ? undefined : onSave}
+        className={cn(ACTION_CLASS, "font-medium")}
+      >
+        {saveLabel}
+      </button>
     </div>
   )
 }
@@ -147,6 +203,7 @@ export function HostDetailView({
   agents,
   onBack,
   onToggleBot,
+  onTogglePeer,
   onAddPeer,
   onEditPeer,
   onAddAgent,
@@ -159,6 +216,7 @@ export function HostDetailView({
   agents: ExternalAgentItem[]
   onBack?: () => void
   onToggleBot?: (botId: string, shown: boolean) => void
+  onTogglePeer?: (name: string, enabled: boolean) => void
   onAddPeer?: () => void
   onEditPeer?: (peer: HostPeerItem) => void
   onAddAgent?: () => void
@@ -209,14 +267,43 @@ export function HostDetailView({
           <p className="m-0 px-4 py-4 text-sm text-muted-foreground">No Hermes peers yet.</p>
         ) : (
           peers.map((peer) => (
-            <SettingsRow
-              key={peer.name}
-              icon={ServerIcon}
-              title={peer.name}
-              value={peer.keySet ? "Key set" : NOT_SET}
-              sub={peer.url.replace(/^https?:\/\//, "")}
-              onClick={() => onEditPeer?.(peer)}
-            />
+            <div key={peer.name} className="flex min-h-[60px] items-stretch">
+              <button
+                type="button"
+                onClick={() => onEditPeer?.(peer)}
+                className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-accent"
+              >
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <ServerIcon className="size-4.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base">{peer.name}</span>
+                  <span
+                    className={cn(
+                      "block truncate text-[13px]",
+                      !peer.enabled
+                        ? "text-muted-foreground"
+                        : peer.reachable
+                          ? "text-(--hub-fg)"
+                          : "text-warning-ink",
+                    )}
+                  >
+                    {!peer.enabled ? "Off" : peer.reachable ? "Reachable" : "Unreachable"}
+                  </span>
+                  <span className="block truncate text-[13px] text-muted-foreground">
+                    {peer.url.replace(/^https?:\/\//, "")}
+                  </span>
+                </span>
+              </button>
+              <div className="flex shrink-0 items-center pr-4 pl-2">
+                <Switch
+                  checked={peer.enabled}
+                  onCheckedChange={(on) => onTogglePeer?.(peer.name, on)}
+                  aria-label={`Enable ${peer.name}`}
+                  className="data-checked:bg-(--hub)"
+                />
+              </div>
+            </div>
           ))
         )}
         <SettingsRow icon={PlusIcon} title="Add Hermes peer" onClick={onAddPeer} />
@@ -254,43 +341,75 @@ export function HostDetailView({
   )
 }
 
-export function PeerSheet({
+export function PeerEditor({
   peer,
-  askRemove = false,
-  onClose,
+  initialAskDelete = false,
+  onBack,
   onSave,
   onRemove,
 }: {
   /** Present when editing an existing peer; omitted when adding one. */
   peer?: HostPeerItem
   /** Seeds the remove confirmation open for Storybook review. */
-  askRemove?: boolean
-  onClose?: () => void
+  initialAskDelete?: boolean
+  onBack?: () => void
   onSave?: (draft: { name: string; url: string; apiKey: string }) => void
   onRemove?: (name: string) => void
 }) {
+  const device = useDevice()
+  const wide = device !== "phone"
+  const desktop = device === "desktop"
+  const editing = Boolean(peer)
+
   const [name, setName] = useState(peer?.name ?? "")
   const [url, setUrl] = useState(peer?.url ?? "")
   const [apiKey, setApiKey] = useState("")
-  const [confirmRemove, setConfirmRemove] = useState(askRemove)
-  const editing = Boolean(peer)
+  const [confirmRemove, setConfirmRemove] = useState(initialAskDelete)
   const canSave = Boolean(name.trim() && url.trim())
 
   return (
     <>
-      <BottomSheet label={editing ? `Edit ${peer?.name}` : "Add Hermes peer"} onClose={onClose}>
-        <SheetHead
-          title={editing ? `Edit ${peer?.name}` : "Add Hermes peer"}
-          onClose={onClose ?? (() => {})}
-        />
-        <form
-          className="flex flex-col gap-4 pt-1"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!canSave) return
-            onSave?.({ name: name.trim(), url: url.trim(), apiKey: apiKey.trim() })
-          }}
-        >
+      <form
+        className="mx-auto flex min-h-full w-full max-w-[600px] flex-col gap-5 pb-[max(2rem,var(--safe-bottom))]"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!canSave) return
+          onSave?.({ name: name.trim(), url: url.trim(), apiKey: apiKey.trim() })
+        }}
+      >
+        <div className="flex min-h-14 items-center gap-2">
+          {wide ? (
+            <BackButton to="Host" onClick={onBack} />
+          ) : (
+            <FloatButton aria-label="Back" onClick={onBack}>
+              <ArrowLeftIcon />
+            </FloatButton>
+          )}
+          <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+            {editing ? peer?.name : "Add Hermes peer"}
+          </h1>
+          {editing &&
+            (desktop ? (
+              <button
+                type="button"
+                onClick={() => setConfirmRemove(true)}
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
+              >
+                <Trash2Icon className="size-4" aria-hidden />
+                Remove
+              </button>
+            ) : (
+              <FloatButton
+                aria-label={`Remove ${peer?.name}`}
+                onClick={() => setConfirmRemove(true)}
+                className="text-destructive-ink"
+              >
+                <Trash2Icon />
+              </FloatButton>
+            ))}
+        </div>
+
+        <div className="flex flex-col gap-4">
           <Field id="peer-name" label="Name">
             <input
               id="peer-name"
@@ -321,39 +440,13 @@ export function PeerSheet({
               className={FIELD}
             />
           </Field>
+        </div>
 
-          {editing && (
-            <button
-              type="button"
-              onClick={() => setConfirmRemove(true)}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
-            >
-              <Trash2Icon className="size-4" aria-hidden />
-              Remove peer
-            </button>
-          )}
+        <FormFoot>
+          <FormActions onCancel={onBack} disabled={!canSave} submit />
+        </FormFoot>
+      </form>
 
-          <div className="flex items-center justify-center pt-1">
-            <div className="inline-flex items-center overflow-hidden rounded-full bg-muted p-1">
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-10 rounded-full px-5 text-sm font-medium whitespace-nowrap hover:bg-accent"
-              >
-                Cancel
-              </button>
-              <span aria-hidden className="h-5 w-px bg-border" />
-              <button
-                type="submit"
-                disabled={!canSave}
-                className="h-10 rounded-full bg-(--hub) px-6 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-40"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </form>
-      </BottomSheet>
       <Presence>
         {confirmRemove && peer && (
           <AskOnce
@@ -530,7 +623,11 @@ export function ExternalAgentEditor({
                   )}
                 >
                   <span className="inline-flex min-w-0 items-center gap-2.5">
-                    <ProviderMark slug={kindOption.slug} name={kindOption.label} className="size-4.5 shrink-0" />
+                    <ProviderMark
+                      slug={kindOption.slug}
+                      name={kindOption.label}
+                      className="size-4.5 shrink-0"
+                    />
                     <span className="truncate">{kindOption.label}</span>
                   </span>
                   <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -680,35 +777,22 @@ export function ExternalAgentEditor({
           </div>
         )}
 
-        <div className="mt-auto flex items-center justify-center pt-6">
-          <div className="inline-flex items-center overflow-hidden rounded-full bg-muted p-1">
-            <button
-              type="button"
-              onClick={onBack}
-              className="h-10 rounded-full px-5 text-sm font-medium whitespace-nowrap hover:bg-accent"
-            >
-              Cancel
-            </button>
-            <span aria-hidden className="h-5 w-px bg-border" />
-            <button
-              type="button"
-              disabled={!canSave}
-              onClick={() =>
-                onSave?.({
-                  name: name.trim(),
-                  kind,
-                  url: url.trim(),
-                  apiKeyEnv: apiKeyEnv.trim(),
-                  model: model.trim(),
-                  hasInbound: hasToken,
-                })
-              }
-              className="h-10 rounded-full bg-(--hub) px-6 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-40"
-            >
-              Save
-            </button>
-          </div>
-        </div>
+        <FormFoot>
+          <FormActions
+            onCancel={onBack}
+            disabled={!canSave}
+            onSave={() =>
+              onSave?.({
+                name: name.trim(),
+                kind,
+                url: url.trim(),
+                apiKeyEnv: apiKeyEnv.trim(),
+                model: model.trim(),
+                hasInbound: hasToken,
+              })
+            }
+          />
+        </FormFoot>
       </div>
 
       <Presence>

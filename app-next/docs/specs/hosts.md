@@ -22,22 +22,25 @@ line here fails the tests.
 
 - **A host** · `host` · New in the app
   The host detail page: bots on this host with their coins and Show in Gots switches, its Hermes
-  peers, and its external agents wearing their vendor marks.
+  peers with an in-place enable/disable toggle (on by default when reachable) and tap-to-edit, and
+  its external agents wearing their vendor marks.
 - **No peers or agents yet** · `empty` · New in the app
   Clean empty lines under Hermes peers and External agents, each with its Add row.
 
 ### Hermes peers
 
 - **Add a Hermes peer** · `peer-add` · New in the app
-  Bottom sheet (centred card from 1024 px) with Name, URL and API key fields, scoped to this host.
+  Full-page screen with Name, URL and API key fields, scoped to this host, and the neutral
+  Cancel | Save bar on the page floor.
 - **Edit a Hermes peer** · `peer-edit` · New in the app
-  Existing peer with its URL, optional replacement key, and Remove peer.
+  Same full-page screen for an existing peer, with header Remove (AskOnce) and Cancel | Save on the
+  page floor.
 
 ### External agents
 
 - **External agent, outbound** · `agent-outbound` · New in the app
   Full-page editor with Outbound and Inbound segmented tabs, filled 48 px fields and Kind dropdown,
-  Test connection, and Cancel | Save at the page floor.
+  Test connection, and the neutral Cancel | Save bar on the page floor.
 - **Connection tested** · `agent-tested` · New in the app
   Outbound tab showing an inline pass result beside Test connection.
 - **External agent, inbound** · `agent-inbound` · New in the app
@@ -56,19 +59,26 @@ line here fails the tests.
 ### Host scope
 
 - Hermes peers belong to one Hermes host at a time; there is no "Connect all hosts" button.
+- Already-synced Hermes peers appear as two-column toggle rows: the switch enables or disables the
+  peer in place (enabled by default when the two hosts can reach each other), and tapping the row
+  opens the full-page edit screen.
 - External agents live under Settings › Hosts › <Host>. On a single-profile host this works today;
   sharing one host's external agents across every profile on a multi-profile host needs a small
   plugin fallback in `external_agents.py` and `mcp_bridge.py`.
 
-### External agent editor
+### Edit screens and action bar
 
-- Full-page screen, never a bottom sheet.
+- Adding and editing are consistent: both Hermes peers and External agents use full-page screens,
+  never a bottom sheet.
+- Edit actions follow Samsung One UI (ADR 0105, ADR 0266): one neutral muted pill on the page
+  floor holding Cancel (regular) and Save (medium), with no primary accent fill and clear spacing on
+  both sides of the hairline divider.
 - Outbound and Inbound switch via `Segmented` at the top, with no extra navigation buttons between
   tabs.
 - Kind dropdown matches the 48 px height and filled pill shape of the text inputs.
 - The Bearer token heading stays visible in every state (before generation, just generated, and when
   returning to regenerate).
-- Cancel and Save sit together at the bottom on both tabs. Delete sits in the top bar on edit.
+- Delete/Remove sits in the top bar on edit and asks once.
 
 ### Mention menu (`@`)
 

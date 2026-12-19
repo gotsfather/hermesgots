@@ -1,6 +1,7 @@
 /**
  * Hosts and agents (`docs/specs/hosts.md`): Settings › Hosts › <Host>, its Hermes peers (scoped to
- * that host only), and its external agents (full-page Outbound / Inbound editor).
+ * that host only, with an in-place toggle to enable/disable and full-page add/edit screens), and
+ * its external agents (full-page Outbound / Inbound editor).
  */
 import { useState } from "react"
 
@@ -8,12 +9,11 @@ import { BOTS, botById } from "./bots"
 import {
   ExternalAgentEditor,
   HostDetailView,
-  PeerSheet,
+  PeerEditor,
   type ExternalAgentItem,
   type HostPeerItem,
 } from "./host-agents-parts"
 import { HubScope } from "./hub-scope"
-import { Presence } from "./presence"
 
 export type HostsStart =
   | "host"
@@ -31,8 +31,20 @@ const HOST_NAME = "Home Server"
 const HOST_URL = "https://home-server.ts.net:8642"
 
 const SEED_PEERS: HostPeerItem[] = [
-  { name: "mac-mini", url: "https://mac-mini.ts.net:8642", keySet: true },
-  { name: "work-box", url: "https://work-box.ts.net:8642", keySet: false },
+  {
+    name: "mac-mini",
+    url: "https://mac-mini.ts.net:8642",
+    keySet: true,
+    enabled: true,
+    reachable: true,
+  },
+  {
+    name: "work-box",
+    url: "https://work-box.ts.net:8642",
+    keySet: true,
+    enabled: false,
+    reachable: false,
+  },
 ]
 
 const SEED_AGENTS: ExternalAgentItem[] = [
@@ -78,8 +90,8 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
     start === "empty" ? [] : SEED_AGENTS,
   )
 
-  const [peerSheet, setPeerSheet] = useState<"add" | HostPeerItem | null>(() =>
-    start === "peer-add" ? "add" : start === "peer-edit" ? SEED_PEERS[0] : null,
+  const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(() =>
+    start === "peer-add" ? "new" : start === "peer-edit" ? SEED_PEERS[0] : null,
   )
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(() => {
     if (start === "agent-outbound" || start === "agent-tested" || start === "agent-inbound") {
@@ -102,7 +114,31 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
       className="relative flex size-full flex-col bg-background text-foreground"
     >
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(0.5rem,var(--safe-top))]">
-        {editingAgent ? (
+        {editingPeer ? (
+          <PeerEditor
+            peer={editingPeer === "new" ? undefined : editingPeer}
+            onBack={() => setEditingPeer(null)}
+            onSave={(draft) => {
+              const prev = editingPeer === "new" ? undefined : editingPeer
+              const next: HostPeerItem = {
+                name: draft.name,
+                url: draft.url,
+                keySet: Boolean(draft.apiKey) || Boolean(prev?.keySet),
+                enabled: prev ? prev.enabled : true,
+                reachable: prev ? prev.reachable : true,
+              }
+              setPeers((list) => {
+                const exists = list.some((p) => p.name === next.name)
+                return exists ? list.map((p) => (p.name === next.name ? next : p)) : [...list, next]
+              })
+              setEditingPeer(null)
+            }}
+            onRemove={(peerName) => {
+              setPeers((list) => list.filter((p) => p.name !== peerName))
+              setEditingPeer(null)
+            }}
+          />
+        ) : editingAgent ? (
           <ExternalAgentEditor
             hostUrl={HOST_URL}
             agent={editingAgent === "new" ? undefined : editingAgent}
@@ -161,38 +197,16 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             onToggleBot={(id, shown) =>
               setBots((prev) => prev.map((b) => (b.id === id ? { ...b, shown } : b)))
             }
-            onAddPeer={() => setPeerSheet("add")}
-            onEditPeer={(peer) => setPeerSheet(peer)}
+            onTogglePeer={(peerName, enabled) =>
+              setPeers((prev) => prev.map((p) => (p.name === peerName ? { ...p, enabled } : p)))
+            }
+            onAddPeer={() => setEditingPeer("new")}
+            onEditPeer={(peer) => setEditingPeer(peer)}
             onAddAgent={() => setEditingAgent("new")}
             onEditAgent={(agent) => setEditingAgent(agent)}
           />
         )}
       </main>
-
-      <Presence>
-        {peerSheet && (
-          <PeerSheet
-            peer={peerSheet === "add" ? undefined : peerSheet}
-            onClose={() => setPeerSheet(null)}
-            onSave={(draft) => {
-              const next: HostPeerItem = {
-                name: draft.name,
-                url: draft.url,
-                keySet: Boolean(draft.apiKey) || (peerSheet !== "add" && peerSheet.keySet),
-              }
-              setPeers((prev) => {
-                const exists = prev.some((p) => p.name === next.name)
-                return exists ? prev.map((p) => (p.name === next.name ? next : p)) : [...prev, next]
-              })
-              setPeerSheet(null)
-            }}
-            onRemove={(peerName) => {
-              setPeers((prev) => prev.filter((p) => p.name !== peerName))
-              setPeerSheet(null)
-            }}
-          />
-        )}
-      </Presence>
     </HubScope>
   )
 }
