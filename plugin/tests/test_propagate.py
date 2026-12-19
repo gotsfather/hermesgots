@@ -222,14 +222,13 @@ class PropagateTest(unittest.TestCase):
     def test_an_env_that_refuses_the_channel_is_reported_not_called_armed(self) -> None:
         coder = self.profile("coder", enabled=["gots"])
         env = coder / ".env"
-        env.write_text("", encoding="utf-8")
-        os.chmod(env, 0o444)
-        try:
-            first = propagate.converge(coder, self.default)
-            second = propagate.converge(coder, self.default)
-            summary = propagate.propagate([coder], source=self.default)
-        finally:
-            os.chmod(env, 0o644)
+        # A directory where the file belongs, not a `0o444` file: the development image runs the suite
+        # as root, and root writes straight through a permission bit, so that refusal answered
+        # "changed" there and "failed" here. Nothing writes a directory, whoever it is.
+        env.mkdir()
+        first = propagate.converge(coder, self.default)
+        second = propagate.converge(coder, self.default)
+        summary = propagate.propagate([coder], source=self.default)
         self.assertEqual(first["outcome"], "failed")
         self.assertIn(platform_gots.HOME_ENV_VAR, first["reason"])
         self.assertEqual(second["outcome"], "failed")
