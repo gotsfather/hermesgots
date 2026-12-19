@@ -135,21 +135,30 @@ function HostSettingsSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="host-settings" className="m-skeleton flex flex-col gap-5">
       <span className="sr-only">{label}</span>
+      <section aria-hidden>
+        <div className="overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
+          <div className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+            </span>
+          </div>
+        </div>
+      </section>
       {[0, 1].map((section) => (
         <section key={section} aria-hidden className="flex flex-col gap-2">
           <div className="px-5">
             <span className="m-skeleton-block inline-block h-4 w-20 rounded-full" />
           </div>
-          <div className="divide-y divide-border/30 overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="flex min-h-[60px] items-center gap-3 px-5 py-3">
-                <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
-                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
-                  <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
-                </span>
-              </div>
-            ))}
+          <div className="overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
+            <div className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+              </span>
+            </div>
           </div>
         </section>
       ))}
