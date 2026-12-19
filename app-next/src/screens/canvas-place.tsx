@@ -973,37 +973,43 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setStartFiles([])
   }
 
+  const loadingCanvas = host && offered && !read.list && !read.failed
   const dock =
-    !record && host && offered && read.list?.length ? (
-      <StartBox
-        choices={startChoices}
-        value={startChoice}
-        onChoice={setStartChoice}
-        text={ask}
-        onText={setAsk}
-        onSend={startFromBox}
-        placeholder={
-          startChoice === "widget" ? "What should the widget show?" : "Make something…"
-        }
-        label={startChoice === "widget" ? "Start a widget" : "Make something…"}
-        files={startFiles.map((f, i) => ({
-          name: f.name,
-          onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
-        }))}
-        before={
-          <button
-            type="button"
-            aria-label="Add files"
-            aria-haspopup="dialog"
-            aria-expanded={startPlus || undefined}
-            onClick={() => setStartPlus(true)}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-          </button>
-        }
-        after={(typed) => (typed ? <StartSend /> : null)}
-      />
+    !record && host && offered && (read.list?.length || loadingCanvas) ? (
+      <div
+        aria-disabled={loadingCanvas || undefined}
+        className={loadingCanvas ? "pointer-events-none opacity-55" : undefined}
+      >
+        <StartBox
+          choices={startChoices}
+          value={startChoice}
+          onChoice={setStartChoice}
+          text={ask}
+          onText={setAsk}
+          onSend={startFromBox}
+          placeholder={
+            startChoice === "widget" ? "What should the widget show?" : "Make something…"
+          }
+          label={startChoice === "widget" ? "Start a widget" : "Make something…"}
+          files={startFiles.map((f, i) => ({
+            name: f.name,
+            onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+          }))}
+          before={
+            <button
+              type="button"
+              aria-label="Add files"
+              aria-haspopup="dialog"
+              aria-expanded={startPlus || undefined}
+              onClick={() => setStartPlus(true)}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <PlusIcon className="size-5" />
+            </button>
+          }
+          after={(typed) => (typed ? <StartSend /> : null)}
+        />
+      </div>
     ) : undefined
 
   return {
