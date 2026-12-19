@@ -16,16 +16,6 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Today: Story = {
-  name: "Today",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ThreadsScreen start="today" />
-    </Screen>
-  ),
-}
-
 export const All: Story = {
   name: "All",
   tags: ["new-in-the-app"],

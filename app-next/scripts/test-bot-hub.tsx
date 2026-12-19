@@ -1,11 +1,12 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
- * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat and Threads are built, and the whole shell is there: the row of
- * places, search and Workshop each open a page that says it isn't built yet.
+ * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
+ * All threads and the whole shell are there: the row of places, search and Workshop each open a
+ * page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useState } from "react"
+import { act } from "react"
 import {
   MemoryRouter,
   Route,
@@ -18,13 +19,6 @@ import {
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
-import { NO_RUNS } from "@/lib/live-runs"
-import { threadsOf } from "@/lib/threads"
-import { DeviceProvider } from "@/components/responsive"
-import { ALL, TODAY } from "@/components/menu-data"
-import { ThreadGroups, ThreadSideList } from "@/components/sidebar"
-import { ThreadsScreen } from "@/components/threads-screen"
-import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
@@ -181,17 +175,17 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
       const row = [...document.querySelectorAll('nav[aria-label="Places"] button')]
       assert.deepEqual(
         row.map((b) => b.getAttribute("aria-label")),
-        ["Chat", "Threads", "Canvas", "Research", "Meetings"],
-        "the row under the box keeps its five places",
+        ["Chat", "Canvas", "Research", "Meetings", "Shelf"],
+        "the row under the box keeps its five places, with Shelf in Threads’ place",
       )
-      await click(find('button[aria-label="Menu"]'))
+      await click(find('button[aria-label^="Menu"]'))
       const menu = find('aside[aria-label="Menu"]')
       assert.ok(menu, "the menu opens")
-      assert.match(menu?.textContent ?? "", /Search Hermes/)
-      assert.match(
-        menu?.querySelector('nav[aria-label="Places"]')?.textContent ?? "",
-        /Shelf/,
-        "Shelf lives in the menu",
+      assert.doesNotMatch(menu?.textContent ?? "", /Search Hermes/, "the drawer draws no search field")
+      assert.equal(
+        menu?.querySelector('nav[aria-label="Places"]'),
+        null,
+        "the drawer lists no places: the row under the box has them",
       )
       const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
@@ -356,7 +350,7 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
   const vt = installViewTransitions()
   try {
     await mount(
-      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
         <Routes>
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         </Routes>
@@ -365,7 +359,8 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         await settle()
         await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
         assert.equal(root.dataset.page, "top", "a nav destination fades through")
-        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+        await click(find('button[aria-label^="Menu"]'))
+        await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
         await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
         assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
       },
@@ -381,7 +376,7 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
       </MemoryRouter>,
       async () => {
         await settle()
-        await click(find('button[aria-label="Menu"]'))
+        await click(find('button[aria-label^="Menu"]'))
         const tiles = [
           ...(find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"]`)?.querySelectorAll(
             "button",
@@ -490,67 +485,6 @@ test("Roster's order lists bots and Alt+1 opens its first bot, not created-at or
   }
 })
 
-test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([
-    chat("main", { main: true, title: "Bot Chat" }),
-    chat("car", {
-      title: "Car insurance renewal",
-      lastLine: "The cheaper quote leaves out cover.",
-    }),
-    chat("login", { title: "Fix the login bug", projectId: "proj" }),
-    chat("old", { title: "Old flat move", archived: true }),
-    chat("canvas", { title: "A canvas's own chat", canvasId: "c1" }),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-      <NavigationType />
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /needs? you · \d+ working/, "Today opens first")
-      assert.match(main(), /Car insurance renewal/)
-      assert.match(main(), /The cheaper quote leaves out cover\./, "with its last line")
-      assert.doesNotMatch(main(), /Bot Chat/, "Chat is no thread")
-      assert.doesNotMatch(main(), /canvas's own/, "nor is a canvas's chat")
-      await click(find('[role="tab"][aria-selected="false"]'))
-      await until(
-        () => !document.querySelector('[data-thread-pane="today"]'),
-        "the Threads slide lands",
-      )
-      assert.match(main(), /Fix the login bug/)
-      assert.doesNotMatch(main(), /Old flat move/, "archived rows wait under Archived")
-
-      const row = find('button[aria-label^="Chat, Car insurance renewal"]')
-      await act(async () => {
-        row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      assert.ok(find('[role="toolbar"][aria-label="1 selected"]'), "a hold starts selecting")
-      assert.ok(
-        find('[role="toolbar"] button[aria-label="Resolve"]')?.hasAttribute("disabled"),
-        "Resolve is for sessions only",
-      )
-      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
-      await settle()
-      assert.equal((await db.conversations.get("car"))?.archived, true, "archived here")
-      assert.doesNotMatch(main(), /Car insurance renewal/)
-
-      await click(find('button[aria-label^="Coding session, Fix the login bug"]'))
-      await settle()
-      assert.match(find("h2")?.textContent ?? "", /Fix the login bug/, "the thread opens")
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "with its own box")
-      assert.ok((await db.conversations.get("login"))?.readAt, "and is read")
-      await click(find('button[aria-label="Back to threads"]'))
-      assert.match(main(), /Fix the login bug/, "back on the list")
-    },
-  )
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
 
 test("a thread opened over Chat goes back to the list, and Chat is still a step back", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
@@ -564,7 +498,7 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('button[aria-label="Menu"]'))
+      await click(find('button[aria-label^="Menu"]'))
       const row = [...document.querySelectorAll('aside[aria-label="Menu"] button')].find((b) =>
         b.textContent?.includes("Car insurance renewal"),
       )
@@ -572,14 +506,15 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       await settle()
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
-      await click(find('button[aria-label="Back to threads"]'))
+      await click(find('button[aria-label="Back to All threads"]'))
       await settle()
       assert.equal(
         find("[data-nav]")?.getAttribute("data-nav"),
         "REPLACE",
         "the list takes its place",
       )
-      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      assert.match(find("h1")?.textContent ?? "", /All threads/, "the list names itself")
+      await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens, not the thread")
       absent("h2", "with no thread's header")
@@ -602,130 +537,25 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+      await click(find('button[aria-label^="Menu"]'))
+      await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
-      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      await click(find('button[aria-label="Back to All threads"]'))
+      await settle()
+      await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens on the first press")
       absent("h2", "with no thread's header")
-      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
     },
   )
   await db.conversations.clear()
   await db.profiles.clear()
 })
 
-test("the phone menu draws the Today and All threads switch and groups like the web sidebar", async () => {
-  const now = Date.now()
-  const today = now - 60_000
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  const archived = Array.from({ length: 6 }, (_, i) =>
-    chat(`done${i + 1}`, {
-      title: `Done row ${i + 1}`,
-      archived: true,
-      archivedAt: today + i,
-      createdAt: now - 120_000,
-      updatedAt: now - 240_000,
-    }),
-  )
-  await db.conversations.bulkPut([
-    chat("car", { title: "Car insurance renewal", updatedAt: today }),
-    ...archived,
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await click(find('button[aria-label="Menu"]'))
-      const menu = () => find('aside[aria-label="Menu"]')
-      assert.ok(menu(), "the menu opens")
-      const pill = menu()?.querySelector('[role="tablist"][aria-label="Which threads"]')
-      assert.ok(pill, "the drawer draws the shared Today / All threads switch")
-      const tabs = [...(pill?.querySelectorAll('button[role="tab"]') ?? [])]
-      assert.deepEqual(
-        tabs.map((b) => b.textContent),
-        ["Today", "All threads"],
-      )
-      assert.equal(tabs[0]?.getAttribute("aria-selected"), "true", "Today opens first")
-      assert.doesNotMatch(menu()?.textContent ?? "", /Pinned and recent/, "the flat list is gone")
-      await until(
-        () =>
-          /Car insurance renewal/.test(
-            menu()?.querySelector('section[aria-label="Idle"]')?.textContent ?? "",
-          ),
-        "today's live thread is in Idle",
-      )
-      const done = () => menu()?.querySelector('section[aria-label="Done"]')?.textContent ?? ""
-      assert.equal(
-        menu()?.querySelector('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
-        "Done6",
-        "the Done heading counts every closed row",
-      )
-      assert.doesNotMatch(done(), /Done row 1/, "the sixth closed row waits behind Show more")
-      const show = [...(menu()?.querySelectorAll("button") ?? [])].find(
-        (b) => b.textContent?.trim() === "Show more",
-      )
-      await click(show ?? null)
-      assert.match(done(), /Done row 1/, "Show more reveals the oldest closed row")
-      await click(tabs[1] ?? null)
-      assert.equal(tabs[1]?.getAttribute("aria-selected"), "true", "All threads is selected")
-      const recent = () => menu()?.querySelector('section[aria-label="Recent"]')?.textContent ?? ""
-      assert.match(recent(), /Car insurance renewal/, "All lists this bot's recent threads")
-      assert.doesNotMatch(recent(), /Done row 1/, "closed threads stay out of All")
 
-      const row = [...(menu()?.querySelectorAll("button") ?? [])].find((b) =>
-        b.textContent?.includes("Car insurance renewal"),
-      )
-      await click(row ?? null)
-      await settle()
-      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "a drawer row opens it")
-    },
-  )
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
-
-test("the phone menu opens on All with no switch when nothing is for today", async () => {
-  const lastWeek = Date.now() - 6 * 86_400_000
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([
-    chat("trip", {
-      title: "Trip to Lisbon",
-      createdAt: lastWeek - 60_000,
-      updatedAt: lastWeek,
-    }),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await click(find('button[aria-label="Menu"]'))
-      const menu = () => find('aside[aria-label="Menu"]')
-      assert.ok(menu(), "the menu opens")
-      assert.equal(
-        menu()?.querySelector('[role="tablist"][aria-label="Which threads"]'),
-        null,
-        "no Today and All switch",
-      )
-      assert.ok(menu()?.querySelector('section[aria-label="Recent"]'), "All is showing")
-      assert.equal(menu()?.querySelector('section[aria-label="Idle"]'), null, "not Today")
-      assert.match(menu()?.textContent ?? "", /Trip to Lisbon/, "with the bot's thread")
-    },
-  )
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
 
 test("the phone gear opens Settings as a screen of its own", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
@@ -737,7 +567,7 @@ test("the phone gear opens Settings as a screen of its own", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('button[aria-label="Menu"]'))
+      await click(find('button[aria-label^="Menu"]'))
       await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
       await settle()
       assert.equal(find("h1")?.textContent, "Settings", "Settings draws as its own screen")
@@ -749,7 +579,7 @@ test("the phone gear opens Settings as a screen of its own", async () => {
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back returns to Chat")
 
-      await click(find('button[aria-label="Menu"]'))
+      await click(find('button[aria-label^="Menu"]'))
       await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
       await settle()
       await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
@@ -850,7 +680,7 @@ test("system back from Developer returns to the Settings list", async () => {
       </MemoryRouter>,
       async () => {
         await settle()
-        await click(find('button[aria-label="Menu"]'))
+        await click(find('button[aria-label^="Menu"]'))
         await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
         await until(() => find("h1")?.textContent === "Settings", "the Settings list")
         const developer = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
@@ -876,350 +706,11 @@ test("system back from Developer returns to the Settings list", async () => {
   }
 })
 
-test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
-  const now = Date.now()
-  const today = now - 60_000
-  const before = now - 2 * 86_400_000
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([
-    chat("live", { title: "Car insurance renewal", updatedAt: today }),
-    chat("arch", {
-      title: "Archived today",
-      archived: true,
-      archivedAt: today,
-      createdAt: before,
-      updatedAt: before,
-    }),
-    chat("archOld", {
-      title: "Archived before",
-      archived: true,
-      archivedAt: before,
-      updatedAt: today,
-    }),
-    chat("res", {
-      title: "Resolved today",
-      projectId: "proj",
-      resolvedAt: today,
-      createdAt: before,
-      updatedAt: before + 60_000,
-    }),
-    chat("resOld", {
-      title: "Resolved before",
-      projectId: "proj",
-      resolvedAt: before,
-      updatedAt: today,
-    }),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      const idle = () => find('section[aria-label="Idle"]')?.textContent ?? ""
-      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-      assert.match(idle(), /Car insurance renewal/, "today's finished thread is in Idle")
-      assert.doesNotMatch(done(), /Car insurance renewal/, "Done holds closed threads only")
-      assert.match(done(), /Archived today/, "archived today is in Done")
-      assert.match(done(), /Resolved today/, "resolved today is in Done")
-      assert.doesNotMatch(main(), /Archived before/, "older archives stay out of Today")
-      assert.doesNotMatch(main(), /Resolved before/, "older resolved rows stay out of Today")
 
-      const row = () => find('button[aria-label^="Chat, Car insurance renewal"]')
-      const hold = async (el: Element | null) =>
-        act(async () => {
-          el!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-        })
-      await hold(row())
-      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
-      assert.ok(
-        (await db.conversations.get("live"))?.archivedAt,
-        "archiving records when it happened",
-      )
-      await until(
-        () => /Car insurance renewal/.test(done()),
-        "what was archived today moves to Done",
-      )
-      await hold(row())
-      await click(find('[role="toolbar"] button[aria-label="Unarchive"]'))
-      assert.equal(
-        (await db.conversations.get("live"))?.archivedAt,
-        undefined,
-        "unarchiving clears it",
-      )
-      await until(() => /Car insurance renewal/.test(idle()), "unarchiving returns it to Idle")
-    },
-  )
-  const rows = threadsOf(await db.conversations.toArray(), NO_RUNS, now)
-  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
-    const text = document.body.textContent ?? ""
-    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Car insurance renewal/)
-    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Archived today/)
-    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Resolved today/)
-    assert.doesNotMatch(text, /Archived before|Resolved before/)
-  })
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
 
-test("Today orders Working, Idle and Done and counts them on Threads and the sidebar", async () => {
-  const rows: Thread[] = [
-    {
-      id: "wait",
-      kind: "chat",
-      title: "Waiting thread",
-      line: "",
-      when: "",
-      day: 0,
-      state: "waiting",
-      reason: "2 questions to answer",
-    },
-    {
-      id: "work",
-      kind: "chat",
-      title: "Working thread",
-      line: "",
-      when: "",
-      day: 0,
-      state: "working",
-    },
-    { id: "idle1", kind: "chat", title: "Idle one", line: "", when: "", day: 0 },
-    { id: "idle2", kind: "chat", title: "Idle two", line: "", when: "", day: 0 },
-    {
-      id: "done1",
-      kind: "chat",
-      title: "Done one",
-      line: "",
-      when: "",
-      day: 0,
-      archived: true,
-      closedDay: 0,
-    },
-  ]
 
-  await mount(
-    <DeviceProvider device="phone">
-      <ThreadsScreen start="today" />
-    </DeviceProvider>,
-    async () => {
-      const sections = [...document.querySelectorAll("section[aria-label]")]
-      const names = sections.map((s) => s.getAttribute("aria-label"))
-      assert.deepEqual(names, ["Needs you", "Working", "Idle", "Later", "Done"])
-      const heading = (name: string) =>
-        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
-      assert.equal(heading("Working"), "Working2")
-      assert.equal(heading("Idle"), "Idle3")
-      assert.equal(heading("Done"), "Done6")
-      assert.doesNotMatch(document.body.textContent ?? "", /Working now/)
-    },
-  )
 
-  await mount(
-    <ThreadSideList
-      rows={rows}
-      view="today"
-      later={[{ id: "bin", title: "Bin day", time: "19:30", line: "Every Tuesday" }]}
-      onOpen={() => undefined}
-    />,
-    async () => {
-      const sections = [...document.querySelectorAll("section[aria-label]")]
-      assert.deepEqual(
-        sections.map((s) => s.getAttribute("aria-label")),
-        ["Needs you", "Working", "Idle", "Done", "Later"],
-        "Later is drawn last in the DOM and placed before Done by flex order",
-      )
-      const heading = (name: string) =>
-        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
-      assert.equal(heading("Working"), "Working1")
-      assert.equal(heading("Idle"), "Idle2")
-      assert.equal(heading("Done"), "Done1")
-      assert.equal(find('section[aria-label="Done"]')?.getAttribute("style"), "order: 2;")
-      assert.equal(find('section[aria-label="Later"]')?.getAttribute("style"), "order: 1;")
-      assert.doesNotMatch(document.body.textContent ?? "", /Working now|working/)
-    },
-  )
-})
 
-test("Done shows five recent rows and toggles the rest on Threads and the sidebar", async () => {
-  await mount(
-    <DeviceProvider device="phone">
-      <ThreadsScreen start="today" />
-    </DeviceProvider>,
-    async () => {
-      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-      assert.match(done(), /Tidy the changelog/)
-      assert.doesNotMatch(done(), /Old invoice/, "the sixth closed row waits behind Show more")
-      const toggle = (label: string) =>
-        [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
-        null
-      await click(toggle("Show more"))
-      assert.ok(find('button[aria-expanded="true"]'), "the toggle says it is open")
-      assert.match(done(), /Old invoice/, "Show more reveals the rest")
-      await click(toggle("Show less"))
-      assert.doesNotMatch(done(), /Old invoice/, "Show less folds them back")
-    },
-  )
-
-  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
-    id: `done${i + 1}`,
-    kind: "chat",
-    title: `Done row ${i + 1}`,
-    line: "",
-    when: "",
-    day: 0,
-    archived: true,
-    closedDay: 0,
-    closedAt: 1_000 + i,
-  }))
-  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
-    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-    assert.equal(
-      find('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
-      "Done6",
-      "the heading still counts every closed row",
-    )
-    assert.match(done(), /Done row 6/, "newest closed first")
-    assert.match(done(), /Done row 2/)
-    assert.doesNotMatch(done(), /Done row 1/, "the sixth row waits behind Show more")
-    const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
-    await click(toggle("Show more"))
-    assert.match(done(), /Done row 1/, "Show more reveals the oldest")
-    await click(toggle("Show less"))
-    assert.doesNotMatch(done(), /Done row 1/, "Show less folds it back")
-  })
-})
-
-test("a row archived in the prototype leads Done and keeps the recent five", async () => {
-  await mount(
-    <DeviceProvider device="phone">
-      <ThreadsScreen start="today" />
-    </DeviceProvider>,
-    async () => {
-      const row = find('button[aria-label^="Chat, Letter from the dentist"]')
-      assert.ok(row, "the row is in Idle")
-      await act(async () => {
-        row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
-      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-      assert.match(done(), /Letter from the dentist/, "the newly archived row shows in Done")
-      assert.ok(
-        done().indexOf("Letter from the dentist") < done().indexOf("Tidy the changelog"),
-        "the newly archived row leads Done",
-      )
-      assert.doesNotMatch(done(), /Old invoice/, "Done still shows only the recent five")
-    },
-  )
-})
-
-test("Show more folds back when Today is left and reopened on the sidebar", async () => {
-  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
-    id: `done${i + 1}`,
-    kind: "chat",
-    title: `Done row ${i + 1}`,
-    line: "",
-    when: "",
-    day: 0,
-    archived: true,
-    closedDay: 0,
-    closedAt: 1_000 + i,
-  }))
-  function ViewHarness() {
-    const [view, setView] = useState<"today" | "all">("today")
-    return (
-      <>
-        <button type="button" onClick={() => setView(view === "today" ? "all" : "today")}>
-          Switch view
-        </button>
-        <ThreadSideList rows={rows} view={view} onOpen={() => undefined} />
-      </>
-    )
-  }
-  await mount(<ViewHarness />, async () => {
-    const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
-    await click(toggle("Show more"))
-    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done row 1/)
-    await click(toggle("Switch view"))
-    await click(toggle("Switch view"))
-    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-    assert.doesNotMatch(done(), /Done row 1/, "returning to Today folds the extra Done rows")
-    assert.ok(toggle("Show more"), "with Show more offered again")
-  })
-
-  function GroupsHarness() {
-    const [all, setAll] = useState(false)
-    return (
-      <>
-        <button type="button" onClick={() => setAll(!all)}>
-          Switch groups
-        </button>
-        <ThreadGroups groups={all ? ALL : TODAY} />
-      </>
-    )
-  }
-  await mount(<GroupsHarness />, async () => {
-    const toggle = (label: string) =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null
-    await click(toggle("Show more"))
-    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Old invoice/)
-    await click(toggle("Switch groups"))
-    await click(toggle("Switch groups"))
-    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
-    assert.doesNotMatch(done(), /Old invoice/, "returning to Today folds the extra Done rows")
-    assert.ok(toggle("Show more"), "with Show more offered again")
-  })
-})
-
-test("the Threads box's + opens its add sheet in place without starting a thread; Today leaves out empty groups", async () => {
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
-      absent('section[aria-label="Working"]', "nor is anything working")
-      assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
-      const plus = () => find('button[aria-label="Add a photo, file or skill"]')
-      await click(plus())
-      await settle()
-      assert.ok(find('[role="dialog"][aria-label="Add to your message"]'), "the add sheet is up")
-      assert.ok(
-        find('textarea[aria-label="Start a new thread with Hermes"]'),
-        "the Threads box is still there",
-      )
-      assert.equal(find("h2")?.textContent ?? "", "", "no new thread opened")
-      assert.equal(
-        [...document.querySelectorAll("button")].find(
-          (b) => b.textContent?.trim() === "Start a code session",
-        ) ?? null,
-        null,
-        "+ has no code session row",
-      )
-      assert.equal((await db.conversations.toArray()).length, 1, "no chat was made")
-      assert.equal(plus()?.getAttribute("aria-expanded"), "true", "+ says the menu is open")
-      await click(plus())
-      await settle()
-      assert.equal(
-        find('[role="dialog"][aria-label="Add to your message"]'),
-        null,
-        "pressing + again closes it",
-      )
-    },
-  )
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
 
 test("the Threads box stages files and picks skills and mentions from + and / @ in place", async () => {
   const realFetch = globalThis.fetch
@@ -1540,7 +1031,7 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
           ),
           "and asks the plugin for its worktree in that mode",
         )
-        await click(find('button[aria-label="Back to threads"]'))
+        await click(find('button[aria-label="Back to All threads"]'))
         await settle()
         await settle()
         assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
@@ -1560,65 +1051,6 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
   }
 })
 
-test("the Threads box opens on Thread again after leaving the list", async () => {
-  const realFetch = globalThis.fetch
-  const projects = [
-    {
-      id: "gots",
-      name: "Gots",
-      created_at: 1_760_000_000,
-      status: "ready",
-      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
-    },
-  ]
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const at = url.indexOf("/api/plugins/gots")
-    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
-    if (init?.method === "POST" || init?.body) return new Response(JSON.stringify({ ok: true }))
-    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
-    if (path === "/projects") return new Response(JSON.stringify({ projects }))
-    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
-    return new Response(JSON.stringify({}))
-  }) as typeof fetch
-  await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-leave.invalid/v1" },
-  ])
-  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await settle()
-        await settle()
-        await settle()
-        const radios = () => [
-          ...document.querySelectorAll(
-            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
-          ),
-        ]
-        await click(radios()[1])
-        await settle()
-        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session is picked")
-        await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
-        await settle()
-        await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
-        await settle()
-        await settle()
-        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
-        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
-      },
-    )
-  } finally {
-    globalThis.fetch = realFetch
-    await db.conversations.clear()
-    await db.profiles.clear()
-  }
-})
 
 test("the Threads box has no choice row where the host runs no sessions", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
@@ -1681,11 +1113,11 @@ test("on a Workshop page, the menu's bot card still opens Roster", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('[aria-label="Menu"]'))
+      await click(find('[aria-label^="Menu"]'))
       await click(find('[aria-label^="Projects"]'))
       await leave()
       assert.equal(find('textarea[aria-label="Message Hermes"]'), null, "Projects is open")
-      await click(find('[aria-label="Menu"]'))
+      await click(find('[aria-label^="Menu"]'))
       await click(find('[aria-label$="Switch bots"]'))
       await leave()
       assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
@@ -1921,57 +1353,6 @@ test("the face morphs into the profile and back to chat", async () => {
   }
 })
 
-test("the face morphs into the profile from Threads too", async () => {
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  const doc = document as Document & { startViewTransition?: unknown }
-  const ends: (() => void)[] = []
-  let calls = 0
-  doc.startViewTransition = (update: () => void | Promise<void>) => {
-    calls += 1
-    update()
-    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
-  }
-  const root = document.documentElement
-  const finish = async () => {
-    await act(async () => {
-      ends.shift()?.()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-  }
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        const faces = () => document.querySelectorAll("[data-bot-face]").length
-        assert.equal(faces(), 1, "the Threads header's face is marked")
-        await click(find('button[aria-label*="Tap for its profile"]'))
-        await settle()
-        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
-        assert.equal(calls, 1, "opening the profile from Threads runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "the Threads face morphs into the profile too")
-        assert.equal(faces(), 1, "the profile's face is the one marked face")
-        await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
-
-        await click(find('button[aria-label="Back"]'))
-        await settle()
-        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
-        assert.equal(calls, 2, "back runs in a view transition")
-        assert.equal(root.dataset.morph, "face", "back is a face morph too")
-        await finish()
-        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
-      },
-    )
-  } finally {
-    delete doc.startViewTransition
-    delete root.dataset.morph
-    await db.profiles.clear()
-  }
-})
 
 test("a profile holds its fallback row until the chain is read, and keeps a bot on another host to move to", async () => {
   await db.profiles.bulkPut([
@@ -2865,44 +2246,6 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
   }
 })
 
-test("with nothing for today, Threads opens on All with no switch; the header's search finds threads", async () => {
-  const lastWeek = Date.now() - 6 * 86_400_000
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([
-    chat("trip", { title: "Trip to Lisbon", createdAt: lastWeek - 60_000, updatedAt: lastWeek }),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      absent('[role="tablist"][aria-label="Which threads"]', "no Today and All switch")
-      assert.match(main(), /Trip to Lisbon/, "All is showing")
-      assert.ok(find('[role="tablist"][aria-label="Filter threads"]'), "with its pills")
-      absent('main input[type="search"]', "and no search box in the list")
-
-      await click(find('button[aria-label="Search Hermes"]'))
-      const box = find('input[aria-label="Search Hermes’s threads"]') as HTMLInputElement | null
-      assert.ok(box, "the header's magnifier opens a field over the list")
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-          box,
-          "lisbon",
-        )
-        box!.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-      assert.ok(find('section[aria-label="Found"]'), "and finds the thread")
-      await click(find('button[aria-label="Close search"]'))
-      absent('input[aria-label="Search Hermes’s threads"]', "Close puts the list back")
-    },
-  )
-  await db.conversations.clear()
-  await db.profiles.clear()
-})
 
 test("the profile lists speech-to-text keys under Providers, and its page writes a speech key", async () => {
   await db.profiles.bulkPut([

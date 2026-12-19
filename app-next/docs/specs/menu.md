@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search, and the same Today and All threads switch sits under it. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then this bot's threads as Pinned and Today. Projects, Code, Routines and Rooms are pinned at the bottom, above a bar pairing `+ New chat` with Settings. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, and without a search field: the floating header's own magnifier is one tap away behind it. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,9 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places: the bot card, search for this bot, Today or All threads with this bot’s threads, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
-- **The menu on All threads** · `open-all` · New in the app · phone
-  The same drawer on All threads: Pinned and Recent with this bot’s threads, still above the pinned four.
+  The sidebar minus the places and without a search field: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above `+ New chat` and Settings.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -31,8 +29,6 @@ unlike its line here fails the tests.
 
 - **The sidebar** · `full` · New in the app · desktop
   Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next, with Idle for today’s finished threads and Done for what was resolved or archived today.
-- **All threads** · `all` · New in the app · desktop
-  The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
 
 ### The pinned four, and when the bot is offline
 
@@ -70,7 +66,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The Today or All threads switch is 44 px, the same sliding pill the Threads screen draws.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's `+ New chat` pill and its Settings button are 44 px tall.
 - Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
@@ -78,9 +74,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
-- The five places, each with one live line: “1 needs you”, a count, Reading, Record.
-- Today or All threads, grouped by what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. The phone drawer draws the same switch and groups.
-- Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
+- The five places, each with one live line: a count, Reading, Record, 4 unread.
+- Pinned, then Today grouped by what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. Under them, the `All threads` row opens the page that holds the whole history.
+- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then `+ New chat`, whose menu offers New thread and New code session, beside Settings, and the collapse button on a wide screen.
 
 ### What’s already in the app
 

@@ -6,35 +6,30 @@
  * in the row under its composer.
  */
 import {
+  ChevronRightIcon,
   ChevronsUpDownIcon,
+  CodeXmlIcon,
   HistoryIcon,
+  MessageSquarePlusIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  PlusIcon,
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
-import { Segmented } from "./segmented"
 import { CountBadge } from "./status-marks"
 import {
   DONE_SHOWN,
   KIND_ICON,
   todayGroups,
-  todayIsEmpty,
   type LaterRow,
   type Thread,
 } from "./threads-data"
@@ -174,161 +169,6 @@ export function PlaceList({
   )
 }
 
-/**
- * Today and All as a real two-list slide, but only while it runs: the incoming list is mounted
- * offscreen for the 300ms slide, then the outgoing one is dropped and the sidebar rests with one
- * list. The wrapper follows the visible list's height so a shorter list never leaves the other's
- * empty space under it. The moving-in pane is inert until it is the one landing.
- */
-const THREAD_SLIDE_MS = 300
-
-export function ThreadSlide({
-  view,
-  today,
-  all,
-}: {
-  view: "today" | "all"
-  today: ReactNode
-  all: ReactNode
-}) {
-  const todayRef = useRef<HTMLDivElement>(null)
-  const allRef = useRef<HTMLDivElement>(null)
-  const [heights, setHeights] = useState({ today: 0, all: 0 })
-  const [shown, setShown] = useState<"today" | "all">(view)
-  const [pair, setPair] = useState<{ from: "today" | "all"; to: "today" | "all" } | null>(null)
-  const [sliding, setSliding] = useState(false)
-  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
-  // unmounted at the transform's landing position, so the reset is a snap under the new list.
-  const land = () => {
-    if (!pair) return
-    setShown(pair.to)
-    setPair(null)
-    setSliding(false)
-  }
-
-  const measure = () => {
-    setHeights((prev) => {
-      const next = { ...prev }
-      if (todayRef.current) next.today = todayRef.current.offsetHeight
-      if (allRef.current) next.all = allRef.current.offsetHeight
-      return prev.today === next.today && prev.all === next.all ? prev : next
-    })
-  }
-  // Rows can arrive after the first paint (and "Show more" changes them later), so measure when the
-  // pane pair or view changes, and let the observer catch later content height changes. Measuring on
-  // every render would force layout again halfway through the slide, when the sliding state flips.
-  useLayoutEffect(measure, [pair, shown])
-  useLayoutEffect(() => {
-    const panes = [todayRef.current, allRef.current].filter(Boolean)
-    const observer = new ResizeObserver(measure)
-    for (const pane of panes) if (pane) observer.observe(pane)
-    return () => observer.disconnect()
-  }, [pair, shown])
-
-  // Start a slide when the local view changes; a change that lands mid-slide waits for the next
-  // one rather than cutting the current transition short.
-  if (!pair && view !== shown) {
-    setPair({ from: shown, to: view })
-    setSliding(false)
-  }
-  // The pair is painted at its start position first, then the transform target changes on the next
-  // frame so the track actually transitions instead of jumping.
-  useEffect(() => {
-    if (!pair) return
-    let inner = 0
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setSliding(true))
-    })
-    return () => {
-      cancelAnimationFrame(outer)
-      if (inner) cancelAnimationFrame(inner)
-    }
-  }, [pair])
-
-  // The transform's `transitionend` lands the pair; this timer only covers a browser that never
-  // fires it (or reduced motion's disabled transition).
-  const onLand = useEffectEvent(land)
-  useEffect(() => {
-    if (!pair || !sliding) return
-    const timer = setTimeout(onLand, THREAD_SLIDE_MS + 80)
-    return () => clearTimeout(timer)
-  }, [pair, sliding])
-
-  const forward = pair ? pair.to === "all" && pair.from === "today" : true
-  const panes = pair ? (forward ? [pair.from, pair.to] : [pair.to, pair.from]) : [shown]
-  const active = pair ? (sliding ? pair.to : pair.from) : shown
-  const heightView = pair ? (sliding ? pair.to : pair.from) : shown
-  const transform = pair
-    ? forward
-      ? sliding
-        ? "translateX(-50%)"
-        : "translateX(0)"
-      : sliding
-        ? "translateX(0)"
-        : "translateX(-50%)"
-    : "translateX(0)"
-  // Swapping the two-pane track for the resting single pane must not animate: the outgoing pane is
-  // unmounted at the transform's landing position, so the reset is a snap under the new list.
-  return (
-    <div
-      data-thread-track
-      className="relative shrink-0 overflow-hidden transition-[height] duration-[var(--dur-short4)] ease-[var(--ease-standard)] motion-reduce:transition-none"
-      style={{ height: heights[heightView] ? `${heights[heightView]}px` : undefined }}
-    >
-      <div
-        className="absolute top-0 left-0 flex w-[200%] items-start transition-transform duration-[var(--dur-medium2)] ease-linear motion-reduce:transition-none"
-        style={{ transform, transition: sliding ? undefined : "none" }}
-        onTransitionEnd={(event) => {
-          if (event.target !== event.currentTarget || event.propertyName !== "transform") return
-          land()
-        }}
-      >
-        {panes.map((pane) => (
-          <div
-            key={pane}
-            ref={pane === "today" ? todayRef : allRef}
-            data-thread-pane={pane}
-            aria-hidden={pane !== active ? true : undefined}
-            inert={pane !== active ? true : undefined}
-            className="w-1/2 shrink-0"
-          >
-            {pane === "today" ? today : all}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/**
- * Today or All threads: the one switch both the Threads list and the sidebar draw, so its height,
- * gutter and sliding pill stay in step.
- */
-export function ViewSwitch({
-  view,
-  onView,
-}: {
-  view: "today" | "all"
-  onView?: (v: "today" | "all") => void
-}) {
-  const pick = (next: "today" | "all") => {
-    if (next === view) return
-    onView?.(next)
-  }
-  return (
-    <Segmented
-      label="Which threads"
-      options={[
-        { value: "today", label: "Today" },
-        { value: "all", label: "All threads" },
-      ]}
-      value={view}
-      onChange={pick}
-      className="shrink-0"
-    />
-  )
-}
-
 export function ThreadGroups({
   groups,
   superAgent,
@@ -409,57 +249,47 @@ export function ThreadGroups({
 }
 
 /**
- * A bot's real threads under the places: Today's waits, runs and finished rows, or All's pins and
- * newest rows. Each opens its thread; the one open now is marked.
+ * A bot's real threads under the places, as the sidebar draws them: Pinned first, then Today's
+ * waits, runs and finished rows, with Done's five most recent behind Show more. Each opens its
+ * thread; the one open now is marked.
  */
 export function ThreadSideList({
   rows,
-  view,
   current,
   later = [],
   onOpen,
   onLater,
 }: {
   rows: Thread[]
-  view: "today" | "all"
   current?: string
   /** Today's routines still to run, listed under what is moving. */
   later?: LaterRow[]
   onOpen: (t: Thread) => void
+  /** A routine still to run: opens that routine's own page. */
   onLater?: (r: LaterRow) => void
 }) {
   const { live, need, working, idle, done } = todayGroups(rows)
-  const [seenView, setSeenView] = useState(view)
   const [allDone, setAllDone] = useState(false)
-  if (seenView !== view) {
-    setSeenView(view)
-    setAllDone(false)
-  }
-  // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
-  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
-    view === "today"
-      ? [
-          { id: "need", name: "Needs you", urgent: true, rows: need },
-          {
-            id: "working",
-            name: "Working",
-            note: `${working.length}`,
-            rows: working,
-          },
-          { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
-          {
-            id: "done",
-            name: "Done",
-            note: `${done.length}`,
-            rows: allDone ? done : done.slice(0, DONE_SHOWN),
-          },
-        ]
-      : [
-          { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
-          { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
-        ]
+  // Each group's place in the list: Pinned first, then Later between Idle and Done.
+  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] = [
+    { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+    { id: "need", name: "Needs you", urgent: true, rows: need },
+    {
+      id: "working",
+      name: "Working",
+      note: `${working.length}`,
+      rows: working,
+    },
+    { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
+    {
+      id: "done",
+      name: "Done",
+      note: `${done.length}`,
+      rows: allDone ? done : done.slice(0, DONE_SHOWN),
+    },
+  ]
   const shown = groups.filter((g) => g.rows.length)
-  const laterShown = view === "today" ? later : []
+  const laterShown = later
   if (!shown.length && !laterShown.length)
     return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
   return (
@@ -575,8 +405,8 @@ export function ThreadSideList({
 }
 
 /**
- * Today or All threads with the list under it: one part for the docked sidebar and the phone
- * drawer, so the switch, its empty-day rule and the rows stay in step.
+ * The sidebar's threads: Pinned, then Today's groups, then the row that opens the All threads page.
+ * One part for the docked sidebar and the phone drawer, so the list and its row stay in step.
  */
 export function SidebarThreads({
   rows,
@@ -584,6 +414,8 @@ export function SidebarThreads({
   current,
   onOpen,
   onLater,
+  onAll,
+  allCurrent,
 }: {
   rows: Thread[]
   /** Today's routines still to run, listed under what is moving. */
@@ -591,57 +423,62 @@ export function SidebarThreads({
   current?: string
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
+  /** Opens the All threads page: the row under the list, and the way to the whole history. */
+  onAll?: () => void
+  /** Whether the All threads page is the page open now. */
+  allCurrent?: boolean
 }) {
-  const [view, setView] = useState<"today" | "all">("today")
-  // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
-  const todayEmpty = todayIsEmpty(rows, later ?? [])
-  const shownView = todayEmpty ? "all" : view
   return (
-    <>
-      {!todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
-      <ThreadSlide
-        view={shownView}
-        today={
-          <ThreadSideList
-            rows={rows}
-            later={later}
-            view="today"
-            current={current}
-            onOpen={onOpen}
-            onLater={onLater}
-          />
-        }
-        all={
-          <ThreadSideList
-            rows={rows}
-            later={later}
-            view="all"
-            current={current}
-            onOpen={onOpen}
-            onLater={onLater}
-          />
-        }
+    <div className="flex flex-col gap-2">
+      <ThreadSideList
+        rows={rows}
+        later={later}
+        current={current}
+        onOpen={onOpen}
+        onLater={onLater}
       />
-    </>
+      <button
+        type="button"
+        aria-label="All threads"
+        aria-current={allCurrent ? "page" : undefined}
+        onClick={onAll}
+        className={cn(
+          "mt-1 flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap",
+          allCurrent
+            ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <HistoryIcon className="size-[18px] shrink-0" aria-hidden />
+        <span className="flex-1 truncate">All threads</span>
+        <ChevronRightIcon className="size-4 shrink-0 opacity-60" aria-hidden />
+      </button>
+    </div>
   )
 }
 
 /**
  * The desktop's 320 px sidebar. Whatever a screen lists in it scrolls, top to bottom; Workshop stays
- * pinned under it, then you and the collapse button. The menu, every place and every Workshop screen
- * draw it the same way, and a Workshop screen marks its own tile.
+ * pinned under it, then New chat and Settings. The menu, every place and every Workshop screen draw
+ * it the same way, and a Workshop screen marks its own tile.
  */
 export function SidebarFrame({
   children,
   workshop,
-  you,
+  onNewThread,
+  onNewCode,
+  onSettings,
+  collapse,
   onCollapse,
 }: {
   children: ReactNode
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
   workshop?: WorkshopProps | false
-  /** Drawn in place of the you row's stand-in. */
-  you?: ReactNode
+  onNewThread?: () => void
+  onNewCode?: () => void
+  onSettings?: () => void
+  /** Draws the button that folds the sidebar into the rail. */
+  collapse?: boolean
   onCollapse?: () => void
 }) {
   return (
@@ -652,14 +489,21 @@ export function SidebarFrame({
       <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         {children}
       </div>
-      <SidebarFoot workshop={workshop} you={you} collapse onCollapse={onCollapse} />
+      <SidebarFoot
+        workshop={workshop}
+        onNewThread={onNewThread}
+        onNewCode={onNewCode}
+        onSettings={onSettings}
+        collapse={collapse}
+        onCollapse={onCollapse}
+      />
     </aside>
   )
 }
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the places, then Today or All. The hub and the menu board
+ * the screen opens it there), search, the places, then Today. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({
@@ -672,7 +516,6 @@ export function DockedSidebar({
   place,
   lines,
   onGo,
-  view: firstView = "today",
 }: {
   bot: Bot
   others?: number
@@ -685,101 +528,117 @@ export function DockedSidebar({
   place?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
-  /** The list it starts on. */
-  view?: "today" | "all"
 }) {
-  const [view, setView] = useState(firstView)
-  // A bot that's away has only its last day to show, whichever list is picked.
+  // A bot that's away has only its last day to show.
   const away = bot.presence === "offline"
-  const groupsFor = (which: "today" | "all") => (away ? AWAY : which === "all" ? ALL : TODAY)
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
       {roster}
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
-      <ViewSwitch view={view} onView={setView} />
-      <ThreadSlide
-        view={view}
-        today={<ThreadGroups groups={groupsFor("today")} superAgent={superAgent} />}
-        all={<ThreadGroups groups={groupsFor("all")} superAgent={superAgent} />}
-      />
+      <ThreadGroups groups={away ? AWAY : TODAY} superAgent={superAgent} />
     </SidebarFrame>
   )
 }
 
-/** Workshop and you, the foot the sidebar and the phone's menu share. */
+/**
+ * Workshop and the two actions, the foot the sidebar and the phone's menu share: this bot's four
+ * Workshop tiles above a hairline, then `+ New chat` beside Settings, with Collapse on a wide
+ * screen. New chat pops a menu upward over them for a side thread or a code session.
+ */
 export function SidebarFoot({
   workshop,
-  you,
-  collapse,
-  onCollapse,
-}: {
-  workshop?: WorkshopProps | false
-  you?: ReactNode
-  collapse?: boolean
-  onCollapse?: () => void
-}) {
-  return (
-    <div className="shrink-0">
-      {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
-      <div className="border-t border-border px-1 py-2">
-        {you ?? <YouRow collapse={collapse} onCollapse={onCollapse} />}
-      </div>
-    </div>
-  )
-}
-
-/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
-export function YouRow({
-  name = "You",
-  line,
-  action,
+  onNewThread,
+  onNewCode,
   onSettings,
   collapse,
   onCollapse,
 }: {
-  name?: string
-  /** A second line under the name, as "Signed in". */
-  line?: string
-  /** Drawn in place of the Settings button. */
-  action?: ReactNode
+  workshop?: WorkshopProps | false
+  /** Starts a new side thread with this bot. */
+  onNewThread?: () => void
+  /** Opens the picker that starts a code session. */
+  onNewCode?: () => void
   onSettings?: () => void
+  /** Draws the button that folds the sidebar, as a desktop does. */
   collapse?: boolean
   onCollapse?: () => void
 }) {
+  const [menu, setMenu] = useState(false)
+  const pick = (then: () => void) => () => {
+    setMenu(false)
+    then()
+  }
   return (
-    <div className="flex items-center gap-2 px-2">
-      <span
-        aria-hidden
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold"
-      >
-        {name.charAt(0).toUpperCase()}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{name}</span>
-        {line && <span className="block truncate text-xs text-muted-foreground">{line}</span>}
-      </span>
-      {action ?? (
-        <button
-          type="button"
-          aria-label="Settings"
-          onClick={onSettings}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <SettingsIcon className="size-5" />
-        </button>
-      )}
-      {collapse && (
-        <button
-          type="button"
-          aria-label="Collapse the sidebar"
-          onClick={onCollapse}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PanelLeftCloseIcon className="size-5" />
-        </button>
-      )}
+    <div className="relative shrink-0">
+      {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
+      <div className="border-t border-border px-3 py-2">
+        {menu && (
+          <div
+            role="menu"
+            aria-label="Start new"
+            className="absolute right-3 bottom-full left-3 mb-1 z-30 rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={pick(() => onNewThread?.())}
+              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+            >
+              <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">New thread</span>
+                <span className="block truncate text-xs text-muted-foreground">Calm side chat</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={pick(() => onNewCode?.())}
+              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+            >
+              <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">New code session</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  Project, branch &amp; diffs
+                </span>
+              </span>
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={menu}
+            aria-label="New thread or code session"
+            onClick={() => setMenu((open) => !open)}
+            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90"
+          >
+            <PlusIcon className="size-4 shrink-0" aria-hidden />
+            New chat
+          </button>
+          <button
+            type="button"
+            aria-label="Settings"
+            onClick={onSettings}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <SettingsIcon className="size-5" aria-hidden />
+          </button>
+          {collapse && (
+            <button
+              type="button"
+              aria-label="Collapse the sidebar"
+              onClick={onCollapse}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <PanelLeftCloseIcon className="size-5" aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -890,11 +749,6 @@ export function Rail({
 
 const PEEK_ROWS: Record<Place, string[]> = {
   chat: ["Thursday plumber", "Morning check-in"],
-  threads: [
-    "Heat pump quotes, needs you",
-    "Fix the router’s DNS, step 3 of 5",
-    "Smoother drawer in Gots, checks running",
-  ],
   canvas: ["Family calendar", "Energy use", "Holiday packing"],
   research: ["Best e-bike for city trips, reading 14 sources"],
   meetings: ["Weekly team sync, 3 to-dos for you", "Tap Record to start"],

@@ -7,7 +7,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { Bot } from "@/components/bots"
-import type { LaterRow, Thread } from "@/components/threads-data"
+import type { Thread } from "@/components/threads-data"
 import { useThreadsList, type ThreadsSend } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
@@ -44,23 +44,27 @@ export function useThreadsPlace(
     onStartWith,
     onStartCode,
     onProjects,
-    onLater,
     onRemoved,
+    onBack,
+    startCode,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
-    /** Whether the Threads list is the page open now: opening it again starts on Thread. */
+    /** Whether the All threads page is the page open now: opening it again starts on Thread. */
     shown?: boolean
     onOpen: (t: Thread) => void
+    /** Back out of the page, to the Main chat it was opened over. */
+    onBack?: () => void
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
     /** Starts a new thread as a code session in the project. */
     onStartCode?: (text: string, projectId: string, extra?: ThreadsSend) => void
     /** Opens Projects where there is none ready. */
     onProjects?: () => void
-    onLater: (r: LaterRow) => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
+    /** Opens the box on the Code session step: the sidebar's + New code session lands here. */
+    startCode?: boolean
   },
 ) {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -139,11 +143,6 @@ export function useThreadsPlace(
     if (onScreen && dueKey) fill()
   }, [onScreen, dueKey])
 
-  const today = new Date(now).toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  })
   const marks = {
     pin: (t: Thread) => (profile ? togglePin(profile, t.id) : undefined),
     mute: (t: Thread) => toggleMute(t.id),
@@ -159,12 +158,11 @@ export function useThreadsPlace(
     botId: bot.id,
     connection: host && { server: host.baseUrl, key: host.apiKey },
     rows,
-    later,
-    today,
     shown,
+    onBack,
+    initialChoice: startCode ? "code" : undefined,
     marks,
     onOpen,
-    onLater,
     onNew,
     onStartWith,
     code: canCode

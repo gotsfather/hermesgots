@@ -1,0 +1,121 @@
+/**
+ * The sidebar the chat-first app draws: Pinned and Today with Done's five rows behind Show more, the
+ * All threads row under them, a foot pairing New chat with Settings, and the page that row opens.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { DeviceProvider } from "@/components/responsive"
+import { SidebarFoot, SidebarThreads, ThreadSideList } from "@/components/sidebar"
+import { ThreadsScreen } from "@/components/threads-screen"
+import type { Thread } from "@/components/threads-data"
+import { click, find, mount, settle } from "./component-kit"
+
+const thread = (id: string, over: Partial<Thread> = {}): Thread => ({
+  id,
+  kind: "chat",
+  title: id,
+  line: "",
+  when: "",
+  day: 0,
+  ...over,
+})
+
+const rows: Thread[] = [
+  thread("pinned one", { pinned: true }),
+  thread("waiting one", { state: "waiting", reason: "2 questions to answer" }),
+  thread("working one", { state: "working" }),
+  thread("idle one"),
+  ...Array.from({ length: 6 }, (_, i) => thread(`done ${i + 1}`, { archived: true, closedDay: 0 })),
+]
+
+test("the sidebar lists Pinned and Today, and Done's sixth row waits behind Show more", async () => {
+  await mount(<ThreadSideList rows={rows} onOpen={() => undefined} />, async () => {
+    const names = [...document.querySelectorAll("section[aria-label]")].map((one) =>
+      one.getAttribute("aria-label"),
+    )
+    assert.deepEqual(names, ["Pinned", "Needs you", "Working", "Idle", "Done"])
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.match(done(), /done 5/)
+    assert.doesNotMatch(done(), /done 6/, "the sixth closed row waits behind Show more")
+    assert.equal(
+      find('section[aria-label="Done"] h3')?.textContent,
+      "Done6",
+      "the heading counts what it holds, with no words about a page",
+    )
+    const more = [...document.querySelectorAll("button")].find(
+      (one) => one.textContent?.trim() === "Show more",
+    )
+    await click(more ?? null)
+    assert.match(done(), /done 6/, "Show more reveals the rest")
+  })
+})
+
+test("the All threads row sits under the list and opens the page", async () => {
+  let opened = 0
+  await mount(
+    <SidebarThreads rows={rows} onOpen={() => undefined} onAll={() => (opened += 1)} />,
+    async () => {
+      const all = find('button[aria-label="All threads"]')
+      assert.ok(all, "the row is there")
+      assert.match(all.textContent ?? "", /All threads/)
+      await click(all)
+      assert.equal(opened, 1, "and opens the page it names")
+    },
+  )
+})
+
+test("the foot pairs New chat with Settings, and New chat offers the two starts", async () => {
+  const started: string[] = []
+  await mount(
+    <SidebarFoot
+      workshop={false}
+      onNewThread={() => started.push("thread")}
+      onNewCode={() => started.push("code")}
+      onSettings={() => started.push("settings")}
+    />,
+    async () => {
+      const start = find('button[aria-label="New thread or code session"]')
+      assert.ok(start?.textContent?.includes("New chat"), "the primary pill says New chat")
+      const settings = find('button[aria-label="Settings"]')
+      assert.ok(settings, "Settings stands beside it")
+      assert.equal(
+        start?.parentElement,
+        settings?.parentElement,
+        "one bar, two controls, nothing between them",
+      )
+      await click(start)
+      const menu = find('[role="menu"][aria-label="Start new"]')
+      assert.ok(menu, "the menu pops from the foot")
+      const items = [...menu.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent)
+      assert.deepEqual(items, ["New threadCalm side chat", "New code sessionProject, branch & diffs"])
+      await click([...menu.querySelectorAll('[role="menuitem"]')][1])
+      assert.deepEqual(started, ["code"], "New code session opens its picker")
+      assert.equal(find('[role="menu"][aria-label="Start new"]'), null, "and the menu closes")
+    },
+  )
+})
+
+test("All threads is a page of its own: a Back bar, its own search, no places row", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="all" />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find("h1")?.textContent, "All threads", "the page names itself")
+      assert.ok(find('button[aria-label="Back to Main chat"]'), "with a way back to Main chat")
+      assert.equal(
+        document.querySelector('nav[aria-label="Places"]'),
+        null,
+        "and no row of places: it is a step off the hub",
+      )
+      const field = find('input[aria-label="Search Hermes’s threads"]')
+      assert.ok(field, "its own search field, always drawn")
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      set?.call(field, "changelog")
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+      await settle()
+      assert.match(document.body.textContent ?? "", /Tidy the changelog/, "and it filters the list")
+    },
+  )
+})

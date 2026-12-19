@@ -37,16 +37,6 @@ export const Open: Story = {
   ),
 }
 
-export const OpenAll: Story = {
-  name: "The menu on All threads",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <MenuScreen start="open-all" />
-    </Screen>
-  ),
-}
-
 export const Settings: Story = {
   name: "Settings",
   tags: ["works-today"],
@@ -63,16 +53,6 @@ export const Full: Story = {
   render: () => (
     <Screen>
       <MenuScreen start="full" />
-    </Screen>
-  ),
-}
-
-export const All: Story = {
-  name: "All threads",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <MenuScreen start="all" />
     </Screen>
   ),
 }

@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
-import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
+import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
@@ -33,7 +33,6 @@ import {
   SidebarFrame,
   SidebarThreads,
   ThreadGroups,
-  ViewSwitch,
 } from "./sidebar"
 
 /** What the hub draws on every device. */
@@ -59,6 +58,8 @@ interface FrameProps {
   head?: ReactNode
   /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
   over?: ReactNode
+  /** The live pill the face wears while a simple chat works, which opens the activity. */
+  activity?: ReactNode
   /** The places built so far; every place when left out. A phone with one place has no row. */
   places?: Place[]
   lines?: Record<Place, PlaceLine>
@@ -72,8 +73,10 @@ interface FrameProps {
   threads?: SideThreads
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
   workshop?: WorkshopProps | false
-  /** Drawn in place of the you row's stand-in. */
-  you?: ReactNode
+  /** The sidebar's foot: a new side thread, a new code session, and Settings. */
+  onNewThread?: () => void
+  onNewCode?: () => void
+  onSettings?: () => void
   /** A desktop folded to the rail, and the buttons that fold and unfold it. */
   collapsed?: boolean
   onCollapse?: () => void
@@ -89,8 +92,9 @@ interface FrameProps {
   className?: string
 }
 
-/** What only a phone's hub draws: the floating header's own states and the row of places' count. */
+/** What only a phone's hub draws: the floating header's own states and the count on its menu. */
 interface PhoneProps {
+  /** This bot's threads and sessions waiting on the reader, on the menu button's corner. */
   waiting?: number
   holding?: boolean
   onMenu?: () => void
@@ -106,6 +110,9 @@ export interface SideThreads {
   current?: string
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
+  /** Opens the All threads page: the row under the list. */
+  onAll?: () => void
+  allCurrent?: boolean
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -133,6 +140,7 @@ function PhoneHub({
   dock,
   head,
   over,
+  activity,
   bare,
   noRow,
   places,
@@ -161,12 +169,14 @@ function PhoneHub({
           className="m-head"
           bot={bot}
           others={others}
+          waiting={waiting}
           open={rosterOpen}
           holding={holding}
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
           onMenu={onMenu}
           onSearch={onSearch}
+          activity={activity}
           noSearch={noSearch}
           noProfile={noProfile}
         >
@@ -212,7 +222,6 @@ function PhoneHub({
           {row && (
             <PlacesRow
               current={place}
-              waiting={waiting}
               places={places}
               onGo={onGo}
               className={cn("mb-2", !dock && "mt-3")}
@@ -246,7 +255,9 @@ function WideHub({
   noThreads,
   threads,
   workshop,
-  you,
+  onNewThread,
+  onNewCode,
+  onSettings,
   onCollapse,
   onExpand,
   wide,
@@ -255,7 +266,6 @@ function WideHub({
   className,
   rail,
 }: FrameProps & { rail: boolean }) {
-  const [view, setView] = useState<"today" | "all">("today")
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
   return (
@@ -279,7 +289,14 @@ function WideHub({
           onExpand={onExpand}
         />
       ) : (
-        <SidebarFrame workshop={workshop} you={you} onCollapse={onCollapse}>
+        <SidebarFrame
+          workshop={workshop}
+          onNewThread={onNewThread}
+          onNewCode={onNewCode}
+          onSettings={onSettings}
+          collapse
+          onCollapse={onCollapse}
+        >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
           {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
@@ -287,13 +304,8 @@ function WideHub({
             (threads ? (
               <SidebarThreads {...threads} />
             ) : (
-              <>
-                <ViewSwitch view={view} onView={setView} />
-                {/* A bot that is away has only its last day to show, whichever list is picked. */}
-                <ThreadGroups
-                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-                />
-              </>
+              // A bot that is away has only its last day to show.
+              <ThreadGroups groups={bot.presence === "offline" ? AWAY : TODAY} />
             ))}
         </SidebarFrame>
       )}

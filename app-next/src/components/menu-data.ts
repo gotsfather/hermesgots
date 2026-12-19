@@ -25,7 +25,6 @@ export interface PlaceLine {
 
 export const PLACE_LINES: Record<Place, PlaceLine> = {
   chat: { line: "" },
-  threads: { line: "1 needs you", tone: "info", dot: true },
   canvas: { line: "4" },
   research: { line: "Reading", ring: true },
   meetings: { line: "Record" },
@@ -35,7 +34,6 @@ export const PLACE_LINES: Record<Place, PlaceLine> = {
 /** No live lines yet: every place is quiet. */
 export const NO_LINES: Record<Place, PlaceLine> = {
   chat: { line: "" },
-  threads: { line: "" },
   canvas: { line: "" },
   research: { line: "" },
   meetings: { line: "" },
@@ -44,7 +42,6 @@ export const NO_LINES: Record<Place, PlaceLine> = {
 
 export const AWAY_LINES: Record<Place, PlaceLine> = {
   chat: { line: "Offline" },
-  threads: { line: "" },
   canvas: { line: "4" },
   research: { line: "" },
   meetings: { line: "" },

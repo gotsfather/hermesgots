@@ -3,17 +3,9 @@ import { useState } from "react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
-import { ALL, AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { Place } from "./places"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SearchAnywhere,
-  ThreadGroups,
-  ViewSwitch,
-  YouRow,
-} from "./sidebar"
+import { BotCard, PlaceList, Rail, SearchAnywhere, ThreadGroups } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
 
 const hermes = BOTS[0]
@@ -50,9 +42,6 @@ export const Places: Story = {
 export const PlacesOffline: Story = {
   render: () => <PlaceList current="chat" lines={AWAY_LINES} />,
 }
-export const Threads: Story = {
-  render: () => <ThreadsDemo />,
-}
 /** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
 export const Workshop: Story = {
   name: "Projects, Code, Routines and Rooms",
@@ -64,8 +53,7 @@ export const WorkshopOnCode: Story = {
     <WorkshopPanel current="code" lines={{ code: { line: "3 working", tone: "green" } }} />
   ),
 }
-export const You: Story = { render: () => <YouRow collapse /> }
-/** The tablet's 80 px rail, with the peek card for Threads. */
+/** The rail's 80 px icons, with the peek card a hovered place opens. */
 export const RailWithPeek: Story = {
   decorators: [
     (Story) => (
@@ -74,7 +62,7 @@ export const RailWithPeek: Story = {
       </HubScope>
     ),
   ],
-  render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek="threads" />,
+  render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek="shelf" />,
 }
 /** The rail's Workshop square, open: the four with their live lines, beside the rail. */
 export const RailWorkshopOpen: Story = {
@@ -93,17 +81,7 @@ function PlacesDemo() {
   return <PlaceList current={place} lines={PLACE_LINES} onGo={setPlace} />
 }
 
-function ThreadsDemo({ view = "today" }: { view?: "today" | "all" }) {
-  const [picked, setView] = useState<"today" | "all">(view)
-  return (
-    <>
-      <ViewSwitch view={picked} onView={setView} />
-      <ThreadGroups groups={picked === "today" ? TODAY : ALL} />
-    </>
-  )
-}
-
-/** The switch's other side: All threads, with the sliding pill moved over. */
-export const ThreadsAll: Story = {
-  render: () => <ThreadsDemo view="all" />,
+/** Today's groups as the sidebar draws them, under Pinned. */
+export const Threads: Story = {
+  render: () => <ThreadGroups groups={TODAY} />,
 }

@@ -32,20 +32,14 @@ import { FaceButton } from "@/components/face-button"
 import { FaceBar, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
-import { PLACES, sidebarOnly, type Place } from "@/components/places"
+import { PLACES, type Place } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
-import {
-  BotCard,
-  PlaceList,
-  SearchAnywhere,
-  SidebarFoot,
-  SidebarThreads,
-  YouRow,
-} from "@/components/sidebar"
-import { todayCounts, type Thread } from "@/components/threads-data"
+import { BotCard, SidebarFoot, SidebarThreads } from "@/components/sidebar"
+import { ALL_THREADS } from "@/components/places"
+import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
@@ -220,12 +214,13 @@ const CodeSessionBridge = lazy(() =>
 )
 
 /**
- * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
- * Settings and the bot's profile.
+ * Every page of a bot's hub, in the order a slide between them reads: places, All threads, Workshop,
+ * search, Settings and the bot's profile.
  */
-type Page = Place | WorkshopId | "search" | "settings" | "profile"
+type Page = Place | typeof ALL_THREADS | WorkshopId | "search" | "settings" | "profile"
 const PAGES: Page[] = [
   ...PLACES.map((p) => p.id),
+  ALL_THREADS,
   ...WORKSHOP.map((w) => w.id),
   "search",
   "settings",
@@ -471,14 +466,16 @@ function BotHubFor({
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
-  // A routine's next run opens on the profile's Upcoming tab, which lists every run to come.
-  const openLater = () => go("profile", "upcoming")
+  // A routine still to run opens its own page, as its row in the sidebar says it will.
+  const openLater = (r: LaterRow) => void navigate(`${botPath(bot.id, "routines")}/${encodeURIComponent(r.id)}`)
   const threads = useThreadsPlace(bot, bots, {
-    // The list and its lines are read only where they show: the Threads page, the profile, the
-    // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
+    // The list and its lines are read only where they show: the All threads page, the profile, the
+    // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the menu.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
-    onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
-    shown: page === "threads" && opens === undefined,
+    onScreen: page === ALL_THREADS || page === "profile" || device !== "phone" || drawer,
+    shown: page === ALL_THREADS && opens === undefined,
+    onBack: () => go("chat"),
+    startCode: Boolean((location.state as { newCode?: boolean } | null)?.newCode),
     onOpen: openRow,
     onNew: (text, extra) =>
       openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
@@ -493,7 +490,6 @@ function BotHubFor({
         mentions: extra?.mentions,
       }),
     onProjects: () => go("projects"),
-    onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
@@ -748,25 +744,21 @@ function BotHubFor({
     }
     changePage(() => go("chat", undefined, true), "top", -1)
   }
-  const you = (
-    <You
-      collapse={device !== "phone"}
-      onCollapse={() => fold(true)}
-      onSettings={() => go("settings")}
-    />
-  )
-
   const placeLines: Record<Place, PlaceLine> = {
     ...NO_LINES,
-    ...(threads.waiting && {
-      threads: {
-        line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
-        tone: "info" as const,
-        dot: true,
-      },
-    }),
     // Known once Shelf has been open: it reads the host only while it shows.
     ...(shelfUnread > 0 && { shelf: { line: `${shelfUnread} unread` } }),
+  }
+
+  /** The foot's New code session: All threads, with its box already on the Code session step. */
+  const startCode = () => {
+    setDrawer(false)
+    closeRoster()
+    turnPage(
+      () => void navigate(botPath(bot.id, ALL_THREADS), { state: { newCode: true } }),
+      "top",
+      1,
+    )
   }
 
   const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
@@ -801,7 +793,7 @@ function BotHubFor({
                 .join(" · ")
         }
         lineTone={session ? "mono" : "info"}
-        backTo={fromBoard ?? "threads"}
+        backTo={fromBoard ?? "All threads"}
         onBack={leaveThread}
         progress={codeSession?.on ? codeSession.progress : null}
         onMenu={
@@ -902,8 +894,7 @@ function BotHubFor({
       place={place}
       lines={placeLines}
       onGo={go}
-      // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
-      onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
+      onSearch={() => go("search")}
       waiting={threads.waiting}
       threads={{
         rows: threads.rows,
@@ -911,6 +902,8 @@ function BotHubFor({
         current: opens ?? undefined,
         onOpen: openRow,
         onLater: openLater,
+        onAll: () => go(ALL_THREADS),
+        allCurrent: page === ALL_THREADS && opens === undefined,
       }}
       // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
       bare={
@@ -918,6 +911,7 @@ function BotHubFor({
         (isWorkshop(page) ||
           page === "settings" ||
           page === "profile" ||
+          page === ALL_THREADS ||
           opens !== undefined ||
           ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
             Boolean(thread)))
@@ -926,13 +920,16 @@ function BotHubFor({
         isWorkshop(page) ||
         page === "settings" ||
         page === "profile" ||
+        page === ALL_THREADS ||
         ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
           Boolean(thread))
       }
       wide={activeMeta?.wide}
       aside={aside}
       workshop={workshop}
-      you={you}
+      onNewThread={() => openThread("new")}
+      onNewCode={startCode}
+      onSettings={() => go("settings")}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
       onCollapse={() => fold(true)}
       onExpand={() => fold(false)}
@@ -982,33 +979,32 @@ function BotHubFor({
                     current={opens ?? undefined}
                     onOpen={openRow}
                     onLater={openLater}
+                    onAll={() => go(ALL_THREADS)}
+                    allCurrent={page === ALL_THREADS && opens === undefined}
                   />
                 }
-                you={you}
                 workshop={workshop}
+                onNewThread={() => {
+                  setDrawer(false)
+                  openThread("new")
+                }}
+                onNewCode={() => {
+                  setDrawer(false)
+                  startCode()
+                }}
+                onSettings={() => go("settings")}
                 onBot={() => {
                   setDrawer(false)
                   setRosterAnchor("face")
                   setRosterOpen(true)
                 }}
-                onSearch={() => go("search")}
-                places={
-                  sidebarOnly().length > 0 && (
-                    <PlaceList
-                      current={isPlace(page) ? page : undefined}
-                      lines={placeLines}
-                      places={sidebarOnly().map((p) => p.id)}
-                      onGo={go}
-                    />
-                  )
-                }
                 onClose={() => setDrawer(false)}
               />
             )}
           </Presence>
           <Presence>{page === "chat" && chat.sheetWith({})}</Presence>
           <div ref={setSheetHost} className="contents" />
-          {page === "threads" && threads.over}
+          {page === ALL_THREADS && threads.over}
           <div ref={setOverHost} className="contents" />
           <Presence>
             {newBot && (
@@ -1295,57 +1291,47 @@ function readFolded(): Partial<Record<Device, boolean>> {
 }
 
 /**
- * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
- * for Roster), search for this bot, the places only the sidebar holds, then Today or All threads
- * with this bot's threads, and Workshop pinned at the foot above you. It slides in from the left over
- * a dimmed screen, and out again.
+ * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
+ * and Today with the All threads row under them, and the foot's Workshop, New chat and Settings. No
+ * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
+ * left over a dimmed screen, and out again.
  */
 function Drawer({
   bot,
   others,
   threads,
-  you,
   workshop,
+  onNewThread,
+  onNewCode,
+  onSettings,
   onBot,
-  onSearch,
   onClose,
-  places,
 }: {
   bot: Bot
   others: number
-  /** The places only the sidebar holds, such as Shelf. */
-  places?: ReactNode
-  /** Today or All threads with this bot's threads, under search. */
+  /** Pinned and Today with this bot's threads, and the All threads row under them. */
   threads: ReactNode
-  you: ReactNode
   workshop: WorkshopProps
+  onNewThread: () => void
+  onNewCode: () => void
+  onSettings: () => void
   onBot: () => void
-  onSearch: () => void
   onClose: () => void
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
       <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
         <BotCard bot={bot} others={others} onClick={onBot} />
-        <SearchAnywhere bot={bot} phone onClick={onSearch} />
-        {places}
         {threads}
       </div>
-      <SidebarFoot workshop={workshop} you={you} />
+      <SidebarFoot
+        workshop={workshop}
+        onNewThread={onNewThread}
+        onNewCode={onNewCode}
+        onSettings={onSettings}
+      />
     </PhoneMenuDrawer>
   )
-}
-
-function You({
-  collapse,
-  onCollapse,
-  onSettings,
-}: {
-  collapse?: boolean
-  onCollapse?: () => void
-  onSettings: () => void
-}) {
-  return <YouRow name="You" collapse={collapse} onCollapse={onCollapse} onSettings={onSettings} />
 }
 
 function threadsRow(rows: Thread[], id: string) {

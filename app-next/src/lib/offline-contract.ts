@@ -39,10 +39,10 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you (step 6).",
   },
   {
-    item: "threads",
-    kind: "place",
+    item: "all-threads",
+    kind: "screen",
     contract: "local",
-    note: "The chat list, its pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
+    note: "All threads is a page pushed over the hub, and its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
   },
   {
     item: "canvas",

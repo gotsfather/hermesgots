@@ -1,8 +1,9 @@
 /**
  * The header with no bar: three floating buttons over a fade, so content scrolls up under them and
- * never behind words. The menu on the left, the face in the middle, search on the right. Whatever
- * the face opens, Roster, hangs from `children` under it. All of it stands 8px below the phone's
- * status bar and camera (`--safe-top`), never under them.
+ * never behind words. The menu on the left, the face in the middle, search on the right, and under
+ * the face the compact pill saying what the bot is doing while a simple chat works, which opens the
+ * live activity. Whatever the face opens, Roster, hangs from `children` under it. All of it stands
+ * 8px below the phone's status bar and camera (`--safe-top`), never under them.
  */
 import { MenuIcon, SearchIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -11,16 +12,22 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FaceButton } from "./face-button"
 import { FloatButton } from "./float-button"
+import { CountBadge } from "./status-marks"
 
 interface FloatingHeaderProps {
   bot: Bot
+  /** How many other bots wait on the reader or failed, on the face's corner. */
   others: number
+  /** This bot's threads and sessions waiting on the reader, on the menu button's corner. */
+  waiting?: number
   open?: boolean
   holding?: boolean
   onMenu?: () => void
   onSearch?: () => void
   onFaceTap?: () => void
   onFaceHold?: () => void
+  /** The live pill under the face: what the bot is doing now, while a simple chat works. */
+  activity?: ReactNode
   /** Leaves out the search button, while search isn't built. */
   noSearch?: boolean
   /** Taps the face for Roster too, while the profile isn't built. */
@@ -32,12 +39,14 @@ interface FloatingHeaderProps {
 export function FloatingHeader({
   bot,
   others,
+  waiting = 0,
   open,
   holding,
   onMenu,
   onSearch,
   onFaceTap,
   onFaceHold,
+  activity,
   noSearch,
   noProfile,
   children,
@@ -50,18 +59,31 @@ export function FloatingHeader({
         className="absolute inset-x-0 top-0 h-[calc(92px+var(--safe-top))] bg-linear-to-b from-background via-background/85 to-transparent"
       />
       <div className="pointer-events-auto relative mt-[calc(var(--safe-top)+8px)] flex items-start justify-between px-3">
-        <FloatButton aria-label="Menu" onClick={onMenu} className="mt-1">
-          <MenuIcon />
-        </FloatButton>
-        <FaceButton
-          bot={bot}
-          others={others}
-          open={open}
-          holding={holding}
-          onTap={onFaceTap}
-          onHold={onFaceHold}
-          noProfile={noProfile}
-        />
+        <span className="relative mt-1">
+          <FloatButton
+            aria-label={
+              waiting > 0
+                ? `Menu, ${waiting} ${waiting === 1 ? "thread needs" : "threads need"} you`
+                : "Menu"
+            }
+            onClick={onMenu}
+          >
+            <MenuIcon />
+          </FloatButton>
+          <CountBadge count={waiting} className="pointer-events-none absolute -top-1 -right-1" />
+        </span>
+        <div className="flex flex-col items-center">
+          <FaceButton
+            bot={bot}
+            others={others}
+            open={open}
+            holding={holding}
+            onTap={onFaceTap}
+            onHold={onFaceHold}
+            noProfile={noProfile}
+          />
+          {activity}
+        </div>
         {noSearch ? (
           <span aria-hidden className="mt-1 size-12" />
         ) : (
