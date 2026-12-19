@@ -145,3 +145,62 @@ def converge(target: Path, source: Path) -> Dict[str, Any]:
             took.append(platform_gots.HOME_ENV_VAR)
     return {"name": name, "outcome": "changed" if took else UNCHANGED, "took": took, "plugin": shape}
 
+
+def propagate(homes: Iterable[Path], source: Optional[Path] = None) -> Dict[str, Any]:
+    """Arms every profile the host serves but ``default`` with Gots, and summarises the work.
+
+    ``source`` is the ``default`` home to propagate from, and defaults to the profile this process
+    runs as. Only ``default`` propagates: a named profile must never arm its neighbours or overwrite
+    the host's own copy, so a source that is not ``default`` is refused whole rather than partly.
+
+    One profile's trouble is that profile's: an unreadable or unwritable home is reported under
+    ``failed`` and the rest are still taken, since a host that arms eight of nine profiles is worth
+    more than one that gives up on the first.
+    """
+    if source is None:
+        from hermes_constants import get_hermes_home
+
+        source = Path(get_hermes_home())
+    summary: Dict[str, Any] = {
+        "object": "gots.propagation",
+        "source": str(source),
+        "changed": [],
+        "unchanged": [],
+        "skipped": {},
+        "failed": {},
+    }
+    if host_env.profile_name(source) != "default":
+        summary["refused"] = "only the default profile propagates Gots"
+        return summary
+    for home in homes:
+        home = Path(home)
+        if host_env.profile_name(home) == "default":
+            continue
+        try:
+            result = converge(home, source)
+        except Exception as error:
+            logger.warning("gots: couldn't arm %s with Gots", home, exc_info=True)
+            summary["failed"][host_env.profile_name(home)] = str(error) or error.__class__.__name__
+            continue
+        name = result["name"]
+        if result["outcome"] == "changed":
+            summary["changed"].append(name)
+        elif result["outcome"] == UNCHANGED:
+            summary["unchanged"].append(name)
+        else:
+            summary["skipped"][name] = result.get("reason", result["outcome"])
+    return summary
+
+
+def describe(summary: Dict[str, Any]) -> str:
+    """One line naming what a propagation did, for a log line or a CLI's own report."""
+    if summary.get("refused"):
+        return summary["refused"]
+    parts = [f"{len(summary['changed'])} armed"]
+    if summary["unchanged"]:
+        parts.append(f"{len(summary['unchanged'])} already armed")
+    if summary["skipped"]:
+        parts.append(f"{len(summary['skipped'])} skipped ({', '.join(summary['skipped'])})")
+    if summary["failed"]:
+        parts.append(f"{len(summary['failed'])} failed ({', '.join(summary['failed'])})")
+    return ", ".join(parts)

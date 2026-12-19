@@ -112,6 +112,16 @@ class PropagateTest(unittest.TestCase):
         self.assertFalse(propagate.plugin_dir(coder).exists())
         self.assertEqual(self.configs[coder / "config.yaml"]["plugins"]["enabled"], [])
 
+    def test_only_the_default_profile_propagates(self) -> None:
+        coder = self.profile("coder")
+        other = self.profile("other")
+        refused = propagate.propagate([coder, other], source=coder)
+        self.assertEqual(refused["refused"], "only the default profile propagates Gots")
+        self.assertEqual(refused["changed"], [])
+        self.assertFalse(propagate.plugin_dir(coder).exists())
+        with patch("hermes_constants.get_hermes_home", create=True, return_value=str(coder)):
+            self.assertIn("refused", propagate.propagate([other]))
+
     def test_a_host_that_refuses_symlinks_gets_a_copy_that_follows_defaults_version(self) -> None:
         coder = self.profile("coder")
         source = propagate.plugin_dir(self.default)
@@ -136,6 +146,43 @@ class PropagateTest(unittest.TestCase):
         self.assertEqual(third["plugin"], propagate.COPIED)
         self.assertEqual(propagate.manifest_version(target), "0.158.0")
         self.assertFalse((target / "kept.txt").exists())
+
+
+    def test_propagate_served_batch(self) -> None:
+        coder = self.profile("coder", enabled=[])
+        writer = self.profile("writer", enabled=["gots"])
+        alpha = self.profile("alpha", enabled=[], disabled=["gots"])
+        summary = propagate.propagate([self.default, coder, writer, alpha], source=self.default)
+        self.assertEqual(summary["changed"], ["coder", "writer"])
+        self.assertEqual(summary["unchanged"], [])
+        self.assertEqual(summary["skipped"], {"alpha": "disabled"})
+        self.assertEqual(summary["failed"], {})
+        # `default` is never in the loop: it is the source every other profile is linked to.
+        self.assertNotIn("default", summary["changed"] + summary["unchanged"])
+        self.assertNotIn("default", summary["skipped"])
+        self.assertTrue(propagate.plugin_dir(coder).is_symlink())
+        self.assertTrue(propagate.plugin_dir(writer).is_symlink())
+        self.assertFalse(propagate.plugin_dir(alpha).exists())
+        # A second pass has nothing left to do anywhere.
+        again = propagate.propagate([self.default, coder, writer, alpha], source=self.default)
+        self.assertEqual(again["changed"], [])
+        self.assertEqual(again["unchanged"], ["coder", "writer"])
+
+    def test_one_unwritable_profile_does_not_stop_the_others(self) -> None:
+        coder = self.profile("coder", enabled=[])
+        writer = self.profile("writer", enabled=[])
+        broken = self.default / "profiles" / "broken"
+        broken.parent.mkdir(parents=True, exist_ok=True)
+        broken.write_text("a profile home that is not a directory\n", encoding="utf-8")
+        with self.assertLogs("plugin.propagate", level="WARNING") as logs:
+            summary = propagate.propagate([coder, broken, writer], source=self.default)
+        self.assertTrue(any("broken" in line for line in logs.output))
+        self.assertEqual(summary["changed"], ["coder", "writer"])
+        self.assertEqual(list(summary["failed"]), ["broken"])
+        self.assertTrue(summary["failed"]["broken"])
+        self.assertTrue(propagate.plugin_dir(coder).is_symlink())
+        self.assertTrue(propagate.plugin_dir(writer).is_symlink())
+
 
 
 if __name__ == "__main__":
