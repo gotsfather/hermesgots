@@ -1,14 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { BotIcon, SparklesIcon } from "lucide-react"
+import { BotIcon, MessageSquareIcon, ServerIcon, SparklesIcon } from "lucide-react"
 import { useState } from "react"
 
-import { BOTS } from "./bots"
+import { BOTS, botById } from "./bots"
+import { CoinFace } from "./coin-face"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
+import { ProviderMark } from "./provider-marks"
 
 const meta = {
   title: "Redesign/Molecules/Composer and places",
@@ -188,4 +190,75 @@ export const LocalDictationCleaning: Story = {
       />
     </HubScope>
   ),
+}
+
+/** Typing `@` lists bots with their coin, Hermes peers, external agents with their vendor mark, and threads. */
+export const MentionAgents: Story = {
+  name: "Mention bots and agents",
+  render: () => <MentionAgentsDemo />,
+}
+
+function MentionAgentsDemo() {
+  const [text, setText] = useState("Ask @")
+  const scout = botById("scout")
+  const chef = botById("chef")
+  return (
+    <div className="pt-[300px]">
+      <Composer
+        botName="Hermes"
+        value={text}
+        onChange={setText}
+        menu={
+          <PickMenu
+            label="Mention a bot, agent or thread"
+            items={[
+              {
+                key: "bot:scout",
+                name: scout.name,
+                sub: "Bot",
+                leading: <CoinFace coin={scout} size={24} />,
+              },
+              {
+                key: "bot:chef",
+                name: chef.name,
+                sub: "Bot",
+                leading: <CoinFace coin={chef} size={24} />,
+              },
+              {
+                key: "peer:mac-mini/ops",
+                name: "ops",
+                sub: "Mac Mini · Hermes peer",
+                icon: ServerIcon,
+              },
+              {
+                key: "external:claude",
+                name: "Claude",
+                sub: "External · Anthropic",
+                leading: <ProviderMark slug="anthropic" name="Claude" className="size-4.5" />,
+              },
+              {
+                key: "external:chatgpt",
+                name: "ChatGPT",
+                sub: "External · OpenAI",
+                leading: <ProviderMark slug="openai" name="ChatGPT" className="size-4.5" />,
+              },
+              {
+                key: "external:antigravity",
+                name: "Antigravity",
+                sub: "External · MCP",
+                leading: <ProviderMark name="Antigravity" className="size-4.5" />,
+              },
+              {
+                key: "session:s1",
+                name: "Car insurance renewal",
+                sub: "Thread",
+                icon: MessageSquareIcon,
+              },
+            ]}
+            onPick={(item) => setText(`Ask @${item.name} `)}
+          />
+        }
+      />
+    </div>
+  )
 }

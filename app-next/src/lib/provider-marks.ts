@@ -49,6 +49,7 @@ type ProviderMarkKey = keyof typeof PROVIDER_MARKS
  */
 const ALIASES: Record<string, ProviderMarkKey> = {
   openai: "openai",
+  chatgpt: "openai",
   anthropic: "anthropic",
   claude: "anthropic",
   google: "googlegemini",
