@@ -12,7 +12,7 @@ import os
 import re
 import socket
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +163,59 @@ def apply_env(home: Path, changes: Dict[str, str]) -> None:
 # Where a profile turns Gots on as a delivery platform (ADR 0081). Hermes reads it at startup, so a
 # write only takes effect after a restart — which is why the link step says so.
 PLATFORM_KEY = "platforms.gots.enabled"
+# The plugin's own name, and the allow-list Hermes loads it from (ADR 0289).
+PLUGIN_NAME = "gots"
+PLUGIN_ENABLED_KEY = "plugins.enabled"
+
+
+def _names(value: Any) -> List[str]:
+    """A plugin list as Hermes reads it: a list of names, and nothing at all for anything else.
+
+    A key typed by hand as ``plugins.enabled: gots`` is a string, and iterating it would write g, o,
+    t, s into the file; Hermes reads that key as "nothing enabled" too, so the same answer is kept.
+    """
+    if not isinstance(value, list):
+        return []
+    return [str(one).strip() for one in value if str(one).strip()]
+
+
+def _plugin_flags(home: Path) -> Tuple[List[str], List[str]]:
+    """The profile's ``(enabled, disabled)`` plugin names, read once the way Hermes reads them."""
+    from . import config_keys
+
+    config = config_keys.load(home / "config.yaml")
+    plugins = config.get("plugins")
+    if not isinstance(plugins, dict):
+        return [], []
+    return _names(plugins.get("enabled")), _names(plugins.get("disabled"))
+
+
+def plugin_disabled(home: Path, name: str = PLUGIN_NAME) -> bool:
+    """Whether this profile lists ``name`` in ``plugins.disabled`` — its opt-out, which nothing overrides."""
+    _, disabled = _plugin_flags(home)
+    return name in disabled
+
+
+def enable_plugin(home: Path, name: str = PLUGIN_NAME) -> bool:
+    """Adds one plugin to the profile's ``plugins.enabled``; True when the file changed.
+
+    Hermes loads a plugin per profile and only where ``plugins.enabled`` names it, so a profile the host
+    serves needs this line as well as the directory. ``plugins.disabled`` wins over the allow-list, so a
+    profile that opted out is refused here rather than re-enabled behind the operator's back. The write
+    is one dotted key carrying the whole list, through the same round-trip writer ``enable_platform``
+    uses, so the rest of the file and its comments stay as the user wrote them.
+    """
+    enabled, disabled = _plugin_flags(home)
+    if name in disabled or name in enabled:
+        return False
+    from . import config_keys
+
+    try:
+        config_keys.write(home / "config.yaml", PLUGIN_ENABLED_KEY, enabled + [name])
+    except Exception:
+        logger.warning("gots: couldn't enable %s in %s", name, home / "config.yaml", exc_info=True)
+        return False
+    return True
 
 
 def enable_platform(home: Path) -> bool:

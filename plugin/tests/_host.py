@@ -25,7 +25,9 @@ class Result:
 def hermes(config, results=(), others=None):
     calls = {"switch": [], "write": []}
     answers = list(results)
-    homes = dict(others or {})
+    # The caller's own mapping, not a copy: a case that gives a profile its config after the patch
+    # started — a profile the propagation creates or arms — must be read from that mapping.
+    homes = others if others is not None else {}
 
     def switch_model(**kwargs):
         calls["switch"].append(kwargs)
@@ -57,11 +59,10 @@ def hermes(config, results=(), others=None):
     def atomic_roundtrip_yaml_update(path, key, value):
         calls["write"].append((path, key, value))
         target = homes.get(path, config)
-        if "." in key:
-            section, name = key.split(".", 1)
-            target = target.setdefault(section, {})
-        else:
-            name = key
+        parts = key.split(".")
+        for part in parts[:-1]:
+            target = target.setdefault(part, {})
+        name = parts[-1]
         if value is None:
             target.pop(name, None)
         else:
