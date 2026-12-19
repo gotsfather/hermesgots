@@ -584,18 +584,26 @@ export interface ThreadLaunch {
 }
 
 /** The compact card a `/thread` leaves in Main: the thread's name, and a tap opens it. */
-export function LaunchCard({ card, onOpen }: { card: ThreadLaunch; onOpen?: (id: string) => void }) {
-  const line = card.failed
-    ? "Couldn’t start it · Open to try again"
-    : card.working
-      ? "Running in a side thread · Tap to open"
-      : "Ready in side thread · Tap to open"
+export function LaunchCard({
+  card,
+  onOpen,
+}: {
+  card: ThreadLaunch
+  onOpen?: (id: string) => void
+}) {
+  const line = !card.id
+    ? "Starting…"
+    : card.failed
+      ? "Couldn’t start it · Open to try again"
+      : card.working
+        ? "Running in a side thread · Tap to open"
+        : "Ready in side thread · Tap to open"
   return (
     <button
       type="button"
-      disabled={!card.id}
+      aria-disabled={!card.id || undefined}
       onClick={() => card.id && onOpen?.(card.id)}
-      className="flex w-full items-center gap-3 rounded-2xl bg-muted/70 px-4 py-3 text-left ring-1 ring-border transition-colors hover:bg-accent disabled:opacity-70 disabled:hover:bg-muted/70"
+      className="flex w-full items-center gap-3 rounded-2xl bg-muted/70 px-4 py-3 text-left ring-1 ring-border transition-colors hover:bg-accent aria-disabled:opacity-70 aria-disabled:hover:bg-muted/70"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)">
         <LayersIcon className="size-5" aria-hidden />

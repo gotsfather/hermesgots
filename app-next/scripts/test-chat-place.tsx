@@ -900,12 +900,19 @@ test("/thread in Main starts a side thread off screen and leaves a card where it
     const ready = [...document.querySelectorAll("button")].find((one) =>
       /Plan my Lisbon weekend/.test(one.textContent ?? ""),
     )
-    assert.equal(ready?.hasAttribute("disabled"), false, "the card is tappable once the chat exists")
+    assert.equal(ready?.hasAttribute("aria-disabled"), false, "the card is tappable once the chat exists")
     await click(ready ?? null)
     await settle()
     assert.ok(
       find('button[aria-label="Back to Main chat"]'),
       "a thread opened from Main's card goes back to Main",
+    )
+    assert.equal(
+      [...document.querySelectorAll('[role="log"] button')].filter((one) =>
+        /side thread/.test(one.textContent ?? ""),
+      ).length,
+      0,
+      "Main's cards stay in Main, not in the thread they opened",
     )
   })
   await db.conversations.clear()

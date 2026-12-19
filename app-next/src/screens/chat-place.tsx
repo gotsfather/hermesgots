@@ -960,7 +960,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   host={host}
                   calm={calm}
                   onOpenActivity={setActivity}
-                  cards={launches}
+                  cards={opens === undefined ? launches : undefined}
                   onOpenThread={onOpenThread}
                   onWorking={setDoing}
                   onRemoveQueued={(id) =>
