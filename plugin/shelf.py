@@ -9,8 +9,9 @@ item names the bot that saved it. An item goes reading → ready, or failed with
 - **Read.** A link is fetched by the host (public addresses only: a name that resolves to a private,
   loopback or link-local address is refused, at every redirect). HTML loses its markup and keeps its
   headings; a PDF is read only when the host has ``pypdf``; a text file is read as it is. A video or
-  podcast on a media host is read from its captions when the host has ``yt-dlp`` and a JS runtime
-  (node or deno), and from its page words only otherwise, with the item saying so.
+  podcast on a media host is read from its captions when a JS runtime (node or deno) lets
+  ``yt-dlp`` run — the host's own copy, or one Hermes installs into its isolated tool environment on
+  the first save that needs it — and from its page words only otherwise, with the item saying so.
 - **Write.** The text is cut into parts at its headings, or every ~1200 words where it has none. One
   call to the saving profile's own model (``ctx.llm``) names the item and writes its take, summary,
   key points, tags and a title for each part, from the text alone. Minutes are words / 230.

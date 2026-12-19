@@ -482,6 +482,14 @@ class ShelfTest(unittest.TestCase):
                 shelf.to_text(b"%PDF-1.7 ...", "application/pdf")
         self.assertIn("PDF", str(refused.exception))
 
+    def test_plugin_manifest_declares_no_python_dependencies(self):
+        # A manifest dependency is what asks an operator to consent on every update and what
+        # makes an unattended `hermes plugins update` stop at `deps_declined`.
+        manifest = Path(__file__).resolve().parents[1] / "plugin.yaml"
+        text = manifest.read_text(encoding="utf-8")
+        self.assertNotIn("python_dependencies", text)
+        self.assertNotIn("yt-dlp>=", text)
+
     # -- edits
 
     def test_edits_are_held_to_their_shape(self):

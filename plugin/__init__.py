@@ -1023,7 +1023,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "meeting_audio",
                     # The host's shelf, its search and questions asked of it (shelf.py); PDFs are read
                     # only where the host has a PDF reader, and video/podcast captions only where it
-                    # has yt-dlp and a JS runtime (node or deno), else the item reads its page only.
+                    # can run yt-dlp — its own copy, or the isolated one Hermes installs on demand —
+                    # beside a JS runtime (node or deno), else the item reads its page only
+                    # (captions.py, ADR 0289).
                     "shelf",
                     "shelf_ask",
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
