@@ -131,7 +131,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A simple chat's steps
 
-- A simple chat — Main and its side threads — keeps its steps out of the stream. Each finished reply is prose; a tap on it reveals one pill, “Worked for 3s · 5 steps”, and nothing else.
+- A simple chat — Main and its side threads — keeps its steps out of the stream. Each finished reply is prose; a tap on its words reveals one pill, “Worked for 3s · 5 steps”, under the reply's own row, and nothing else. A tap on Copy, Read it aloud, Make it a thread or a link does only what it says, and the keyboard reaches the pill through a “Show how it worked” button that appears on focus.
 - The pill opens the activity: the sheet on a phone, a 400 px panel beside the chat from 1024 px, the way a code session’s Work panel sits. Its heading is the stretch, “Worked for 3s”, with “5 steps” under it, and every step shows underneath as the stream draws it — the timeline without the row that folds it.
 - A reply still being written is not wrapped, and a code session is never calm: its work block, diffs and Work panel stay in the stream.
 

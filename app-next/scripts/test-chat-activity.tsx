@@ -29,13 +29,16 @@ test("a finished reply keeps its work until it is tapped, then offers one pill",
       <p>Tonight’s backup finished at 3:12 with no errors.</p>
     </ActivityReveal>,
     async () => {
-      assert.equal(find("button"), null, "no pill until the reply is tapped")
-      const reply = find('[data-reveal][role="button"]')
-      assert.ok(reply, "the reply itself is the control")
-      assert.equal(reply.getAttribute("aria-expanded"), "false", "and says it is closed")
+      const pills = () => [...document.querySelectorAll("button")].filter((one) => /Worked for/.test(one.textContent ?? ""))
+      assert.equal(pills().length, 0, "no pill until the reply is tapped")
+      const reply = find("[data-reveal]")
+      assert.ok(reply, "the reply's words take the tap")
+      assert.equal(reply.getAttribute("role"), null, "but the reply is not itself a button: it holds real ones")
+      const key = find('button[aria-expanded]')
+      assert.equal(key?.textContent, "Show how it worked", "a keyboard reaches the same pill by its own button")
       await click(reply)
-      assert.equal(reply.getAttribute("aria-expanded"), "true")
-      const pill = find("button")
+      assert.equal(key?.getAttribute("aria-expanded"), "true")
+      const pill = pills()[0]
       assert.equal(
         pill?.textContent?.trim(),
         "Worked for 9s · 1 step",
@@ -85,4 +88,23 @@ test("the rail names the work once and shows every step under it", async () => {
       },
     )
   }
+})
+
+test("a tap on a reply's own buttons leaves the work hidden", async () => {
+  const copied: string[] = []
+  await mount(
+    <ActivityReveal work={work}>
+      <p>Done.</p>
+      <div data-slot="reply-actions">
+        <button type="button" aria-label="Copy this text" onClick={() => copied.push("Done.")} />
+      </div>
+    </ActivityReveal>,
+    async () => {
+      await click(find('button[aria-label="Copy this text"]'))
+      assert.deepEqual(copied, ["Done."], "Copy still copies")
+      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and the pill stays away")
+      await click(find("p"))
+      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), "true", "a tap on the words reveals it")
+    },
+  )
 })

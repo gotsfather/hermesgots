@@ -43,24 +43,34 @@ export function ActivityReveal({
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col gap-1.5">
+      {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
+          that selects text. Not a button itself: the reply holds real ones. */}
       <div
         data-reveal=""
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return
-          event.preventDefault()
+        data-open={open || undefined}
+        onClick={(event) => {
+          if ((event.target as Element).closest("button, a, input, textarea, [data-slot]")) return
+          if (window.getSelection()?.toString()) return
           setOpen((was) => !was)
         }}
         className={cn(
-          "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50",
           open && "bg-muted/60",
         )}
       >
         {children}
       </div>
+      {work && (
+        // The keyboard's way to the same pill: hidden until it holds focus.
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((was) => !was)}
+          className="sr-only self-start rounded-full px-3 text-xs font-medium focus-visible:not-sr-only focus-visible:inline-flex focus-visible:h-11 focus-visible:items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {open ? "Hide how it worked" : "Show how it worked"}
+        </button>
+      )}
       {open && work && (
         <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
           <button
