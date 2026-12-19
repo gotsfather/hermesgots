@@ -41,7 +41,6 @@ import {
   type ShelfKind,
 } from "./shelf-data"
 import { EmptyState, FilterChips, LeadLine, StageList, WorkSpinner } from "./work-marks"
-import { Skeleton } from "./skeleton"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -716,7 +715,32 @@ export function AnswerPage({
         )}
       </div>
       {waiting ? (
-        <Skeleton shape="rows" count={3} label="Searching your shelf…" />
+        <div role="status" data-skeleton="shelf-answer" className="m-skeleton flex flex-col gap-5">
+          <span className="sr-only">Searching your shelf…</span>
+          <div aria-hidden className="flex flex-col gap-2">
+            <span className="m-skeleton-block h-5 w-full rounded-full" />
+            <span className="m-skeleton-block h-5 w-11/12 rounded-full" />
+            <span className="m-skeleton-block h-5 w-3/4 rounded-full" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h2 aria-hidden className="text-[15px] font-semibold opacity-50">
+              Sources
+            </h2>
+            {[0, 1, 2].map((source) => (
+              <div
+                key={source}
+                aria-hidden
+                className="flex items-start gap-3 rounded-2xl bg-muted/50 p-3"
+              >
+                <span className="m-skeleton-block size-6 shrink-0 rounded-full" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
+                  <span className="m-skeleton-block h-3 w-1/3 rounded-full" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="m-loaded flex flex-col gap-5">
           <p className="text-lg text-pretty">{answer.text}</p>
