@@ -1,9 +1,10 @@
 /**
  * Interactive UX exploration stories:
- * - Shelf promoted into the 5 bottom places (dropping the standalone Threads screen).
+ * - Shelf promoted into the 5 bottom places (dropping the standalone Threads tab).
  * - Main Chat at the center with `/thread` launch cards and calm replies (tap a message to reveal
  *   and inspect tool activity in a sheet/panel).
- * - Sidebar/drawer `+ New` control starting both side threads and code sessions.
+ * - Streamlined sidebar/drawer: Today only, no search bar on phone, `All threads` opens its own
+ *   full page, and `+ New chat` + Settings sit together at the bottom in place of the account row.
  * - Contrast between Simple Chat (abstracted tool calls) and Code Sessions (detailed workbench).
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
@@ -30,11 +31,21 @@ export const MainChat: Story = {
 }
 
 export const SidebarNew: Story = {
-  name: "Sidebar: new thread or code session",
+  name: "Sidebar: Today only, New chat + Settings at foot",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ChatFirstPrototype start="sidebar-new" />
+    </Screen>
+  ),
+}
+
+export const AllThreadsPage: Story = {
+  name: "All threads: dedicated history page",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatFirstPrototype start="all-threads" />
     </Screen>
   ),
 }

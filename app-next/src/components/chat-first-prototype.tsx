@@ -1,30 +1,40 @@
 /**
  * Interactive UX exploration prototype:
- * - Drops the standalone Threads screen and promotes Shelf into the 5 bottom places
+ * - Drops the standalone Threads tab and promotes Shelf into the 5 bottom places
  *   (Chat, Canvas, Research, Meetings, Shelf).
  * - Makes Main Chat the center: `/thread <prompt>` spawns a side thread and drops a launch card
  *   in Main; simple replies stay calm by default, and tapping a finished message reveals its
  *   activity pill, which opens the full step rail in a sheet (phone) or side panel (wide).
- * - Starts both new threads and new code sessions from the sidebar/drawer `+ New` control.
+ * - Streamlines the sidebar/drawer:
+ *   - Phone drawer drops the duplicate search bar (the floating header already has Search).
+ *   - Sidebar shows Today only, with an `All threads` row that opens a dedicated All threads page.
+ *   - Replaces the account row at the bottom with a `+ New` pill (pops upward for New thread or
+ *     New code session) alongside Settings (and Collapse on desktop).
  * - Contrasts Simple Chat (abstracted tool calls) against Code Sessions (full inline WorkRow,
  *   diffs, terminal cards, mode badge, and Work panel).
  */
 import {
+  ArchiveIcon,
   ArrowLeftIcon,
   AudioLinesIcon,
   ChevronRightIcon,
   CodeXmlIcon,
   FolderIcon,
   FrameIcon,
+  HistoryIcon,
   LayersIcon,
   LibraryBigIcon,
   MenuIcon,
   MessageCircleIcon,
   MessageSquarePlusIcon,
+  PanelLeftCloseIcon,
+  PinIcon,
   PlusIcon,
   SearchIcon,
+  SettingsIcon,
   SparklesIcon,
   TelescopeIcon,
+  UsersIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -43,20 +53,26 @@ import { FaceButton } from "./face-button"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { Toast } from "./hub"
-import { ALL, TODAY, TONE_CLASS, type SideGroup, type SideRow } from "./menu-data"
+import { TODAY, TONE_CLASS, type SideGroup, type SideRow } from "./menu-data"
 import { PageSheet } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
-import { BotCard, SearchAnywhere, SidebarFoot, SidebarFrame, ViewSwitch } from "./sidebar"
+import { BotCard, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { CountBadge } from "./status-marks"
 import { Spinner } from "./ui/spinner"
 import { Orb } from "./ui/thinking-orbs"
 import { WorkRow } from "./work-row"
+import { WorkshopPanel } from "./workshop"
 
 export type ExplorationPlace = "chat" | "canvas" | "research" | "meetings" | "shelf"
 
-export type ExplorationStart = "main" | "sidebar-new" | "inspector" | "code-session"
+export type ExplorationStart =
+  | "main"
+  | "sidebar-new"
+  | "all-threads"
+  | "inspector"
+  | "code-session"
 
 const FIVE_PLACES: { id: ExplorationPlace; name: string; icon: LucideIcon; line?: string }[] = [
   { id: "chat", name: "Chat", icon: MessageCircleIcon },
@@ -92,6 +108,92 @@ type ProtoItem =
       sub: string
       status: "working" | "done"
     }
+
+type ThreadFilter = "all" | "unread" | "code" | "rooms" | "archived"
+
+interface ArchiveEntry {
+  id: string
+  title: string
+  line: string
+  kind: "chat" | "code" | "room"
+  group: "Pinned" | "Today" | "Yesterday" | "This week" | "Earlier"
+  unread?: boolean
+  archived?: boolean
+  project?: string
+  when: string
+}
+
+const ARCHIVE_ENTRIES: ArchiveEntry[] = [
+  {
+    id: "car-insurance",
+    title: "Car insurance renewal",
+    line: "2 questions to answer",
+    kind: "chat",
+    group: "Pinned",
+    unread: true,
+    when: "09:14",
+  },
+  {
+    id: "shelf-bottom",
+    title: "Promote Shelf to bottom 5",
+    line: "Gots app · PR checks passed",
+    kind: "code",
+    group: "Pinned",
+    project: "Gots app",
+    when: "10:42",
+  },
+  {
+    id: "lisbon-trip",
+    title: "Lisbon weekend itinerary",
+    line: "Drafted 3 neighbourhoods near Alfama",
+    kind: "chat",
+    group: "Today",
+    unread: true,
+    when: "11:05",
+  },
+  {
+    id: "design-room",
+    title: "Design review",
+    line: "Hermes & Scout · 4 messages",
+    kind: "room",
+    group: "Today",
+    when: "08:30",
+  },
+  {
+    id: "auth-refresh",
+    title: "Fix token refresh race",
+    line: "Gots app · Resolved",
+    kind: "code",
+    group: "Yesterday",
+    project: "Gots app",
+    when: "Yesterday",
+  },
+  {
+    id: "heat-pump",
+    title: "Heat pump quotes",
+    line: "3 installers compared in a table",
+    kind: "chat",
+    group: "Yesterday",
+    when: "Yesterday",
+  },
+  {
+    id: "tax-receipts",
+    title: "Q4 travel receipts",
+    line: "Grouped 14 PDFs by trip",
+    kind: "chat",
+    group: "This week",
+    when: "Mon",
+  },
+  {
+    id: "visa-photos",
+    title: "Visa photos",
+    line: "Cropped to 35×45 mm",
+    kind: "chat",
+    group: "Earlier",
+    archived: true,
+    when: "Nov 28",
+  },
+]
 
 const SAMPLE_STEPS_CALENDAR: Step[] = [
   {
@@ -222,20 +324,21 @@ const INITIAL_CODE_ITEMS: ProtoItem[] = [
   },
 ]
 
-type ActiveConversation =
+type ActiveSurface =
   | { kind: "main" }
+  | { kind: "all-threads" }
   | { kind: "thread"; id: string; title: string }
   | { kind: "code"; id: string; title: string; project: string; branch: string; mode: SessionMode }
 
 const hermes: Bot = BOTS[0]
 
-const PHONE_ALL: SideGroup[] = (() => {
-  const rows = TODAY.flatMap((g) => g.rows)
-  return [
-    { name: "Pinned", rows: rows.slice(0, 2) },
-    { name: "Recent", rows: rows.slice(2) },
-  ]
-})()
+const FILTERS: { id: ThreadFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "unread", label: "Unread" },
+  { id: "code", label: "Code" },
+  { id: "rooms", label: "Rooms" },
+  { id: "archived", label: "Archived" },
+]
 
 export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStart }) {
   const device = useDevice()
@@ -249,25 +352,30 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   const [pickedProject, setPickedProject] = useState(CODE_PROJECTS[0] ?? "Gots app")
   const [pickedMode, setPickedMode] = useState<SessionMode>("auto")
   const [codePrompt, setCodePrompt] = useState("")
-  const [view, setView] = useState<"today" | "all">("today")
 
-  const [active, setActive] = useState<ActiveConversation>(() =>
-    start === "code-session"
-      ? {
-          kind: "code",
-          id: "storybook",
-          title: "Promote Shelf to bottom 5",
-          project: "Gots app",
-          branch: "feat/shelf-bottom-row",
-          mode: "accept_edits",
-        }
-      : { kind: "main" },
-  )
+  const [allFilter, setAllFilter] = useState<ThreadFilter>("all")
+  const [allQuery, setAllQuery] = useState("")
+
+  const [active, setActive] = useState<ActiveSurface>(() => {
+    if (start === "code-session") {
+      return {
+        kind: "code",
+        id: "storybook",
+        title: "Promote Shelf to bottom 5",
+        project: "Gots app",
+        branch: "feat/shelf-bottom-row",
+        mode: "accept_edits",
+      }
+    }
+    if (start === "all-threads") return { kind: "all-threads" }
+    return { kind: "main" }
+  })
 
   const [mainItems, setMainItems] = useState<ProtoItem[]>(INITIAL_MAIN)
   const [sideLogs, setSideLogs] = useState<Record<string, ProtoItem[]>>({})
   const [codeItems, setCodeItems] = useState<ProtoItem[]>(INITIAL_CODE_ITEMS)
   const [extraThreads, setExtraThreads] = useState<SideRow[]>([])
+  const [extraArchive, setExtraArchive] = useState<ArchiveEntry[]>([])
 
   const [expandedMsgId, setExpandedMsgId] = useState<string | null>(
     start === "inspector" ? "b2" : null,
@@ -319,20 +427,23 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       ? mainItems
       : active.kind === "code"
         ? codeItems
-        : (sideLogs[active.id] ?? [
-            { k: "day", id: "sd1", label: "Today" },
-            {
-              k: "bot",
-              id: "sb0",
-              text: `Focused side thread for **${active.title}**. Everything stays quiet here—tap any reply to inspect its steps.`,
-            },
-          ])
+        : active.kind === "thread"
+          ? (sideLogs[active.id] ?? [
+              { k: "day", id: "sd1", label: "Today" },
+              {
+                k: "bot",
+                id: "sb0",
+                text: `Focused side thread for **${active.title}**. Everything stays quiet here—tap any reply to inspect its steps.`,
+              },
+            ])
+          : []
 
   const openThreadByRow = (row: SideRow) => {
     setPlace("chat")
     setInspector(null)
     setExpandedMsgId(null)
     setDrawerOpen(false)
+    setNewMenuOpen(false)
     const slug = row.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)
     if (row.icon === CodeXmlIcon) {
       setActive({
@@ -348,6 +459,25 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     }
   }
 
+  const openArchiveEntry = (entry: ArchiveEntry) => {
+    setPlace("chat")
+    setInspector(null)
+    setExpandedMsgId(null)
+    setDrawerOpen(false)
+    if (entry.kind === "code") {
+      setActive({
+        kind: "code",
+        id: entry.id,
+        title: entry.title,
+        project: entry.project ?? "Gots app",
+        branch: `feat/${entry.id}`,
+        mode: "accept_edits",
+      })
+    } else {
+      setActive({ kind: "thread", id: entry.id, title: entry.title })
+    }
+  }
+
   const startNewThread = (prompt?: string) => {
     const id = nextId("t")
     const title = prompt ? prompt.slice(0, 40) : "New thread"
@@ -358,6 +488,17 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       working: Boolean(prompt),
     }
     setExtraThreads((prev) => [row, ...prev])
+    setExtraArchive((prev) => [
+      {
+        id,
+        title,
+        line: row.line,
+        kind: "chat",
+        group: "Today",
+        when: "Just now",
+      },
+      ...prev,
+    ])
     setSideLogs((prev) => ({
       ...prev,
       [id]: prompt
@@ -399,6 +540,18 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       working: true,
     }
     setExtraThreads((prev) => [row, ...prev])
+    setExtraArchive((prev) => [
+      {
+        id,
+        title,
+        line: row.line,
+        kind: "code",
+        group: "Today",
+        project: pickedProject,
+        when: "Just now",
+      },
+      ...prev,
+    ])
     setCodeItems([
       { k: "day", id: `${id}-d`, label: "Today" },
       { k: "me", id: `${id}-m`, text: prompt },
@@ -503,6 +656,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       return
     }
 
+    if (active.kind !== "thread") return
     const threadId = active.id
     const replyId = nextId("sr")
     setSideLogs((prev) => ({
@@ -557,7 +711,8 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
           </h3>
           {group.rows.map((row) => {
             const Icon = row.icon
-            const isCurrent = active.kind !== "main" && active.title === row.title
+            const isCurrent =
+              (active.kind === "thread" || active.kind === "code") && active.title === row.title
             return (
               <button
                 key={`${group.name}-${row.title}`}
@@ -594,10 +749,11 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     </div>
   )
 
+  /** Sidebar body: Today only (no Today/All switch), no search bar on phone, quiet All threads row at end. */
   const renderSidebarBody = (inDrawer: boolean) => (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       <BotCard bot={hermes} others={1} />
-      <SearchAnywhere bot={hermes} phone={inDrawer} />
+      {!inDrawer && <SearchAnywhere bot={hermes} />}
       {!inDrawer && (
         <nav aria-label="Places" className="flex flex-col gap-1">
           {FIVE_PLACES.map(({ id, name, icon: Icon, line }) => {
@@ -630,53 +786,107 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
           })}
         </nav>
       )}
-      <div className="relative flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <ViewSwitch view={view} onView={setView} />
+      <div className="flex items-center justify-between px-2.5 pt-1">
+        <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Today
+        </span>
+      </div>
+      {renderInteractiveGroups(todayGroupsWithExtra)}
+      <button
+        type="button"
+        aria-current={active.kind === "all-threads" ? "page" : undefined}
+        onClick={() => {
+          setPlace("chat")
+          setActive({ kind: "all-threads" })
+          setInspector(null)
+          setDrawerOpen(false)
+          setNewMenuOpen(false)
+        }}
+        className={cn(
+          "mt-1 flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-medium whitespace-nowrap",
+          active.kind === "all-threads"
+            ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <HistoryIcon className="size-4 shrink-0" aria-hidden />
+        <span className="flex-1 truncate">All threads</span>
+        <ChevronRightIcon className="size-4 shrink-0 opacity-60" aria-hidden />
+      </button>
+    </div>
+  )
+
+  /** Sidebar foot: pinned Workshop tiles, then `+ New` pill alongside Settings (no account row). */
+  const renderSidebarFooter = (inDrawer: boolean) => (
+    <div className="relative flex shrink-0 flex-col gap-2.5 border-t border-border p-3">
+      <WorkshopPanel />
+      {newMenuOpen && (
+        <div
+          role="menu"
+          aria-label="Start new"
+          className="absolute right-3 bottom-16 left-3 z-30 rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => startNewThread()}
+            className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+          >
+            <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">New thread</span>
+              <span className="block truncate text-xs text-muted-foreground">Calm side chat</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setNewMenuOpen(false)
+              setNewCodeModal(true)
+            }}
+            className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+          >
+            <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">New code session</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                Project, branch &amp; diffs
+              </span>
+            </span>
+          </button>
         </div>
+      )}
+      <div className="flex items-center gap-2 pt-0.5">
         <button
           type="button"
           aria-expanded={newMenuOpen}
           aria-label="New thread or code session"
           onClick={() => setNewMenuOpen((o) => !o)}
-          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-(--hub-soft) px-3.5 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90"
         >
           <PlusIcon className="size-4 shrink-0" aria-hidden />
-          New
+          New chat
         </button>
-        {newMenuOpen && (
-          <div
-            role="menu"
-            aria-label="Start new"
-            className="absolute top-12 right-0 z-30 w-56 rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={() => showToast("Opens Settings")}
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <SettingsIcon className="size-[18px]" aria-hidden />
+        </button>
+        {!inDrawer && (
+          <button
+            type="button"
+            aria-label="Collapse sidebar"
+            onClick={() => showToast("Collapses to rail")}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => startNewThread()}
-              className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
-            >
-              <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
-              <span className="truncate">New thread</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setNewMenuOpen(false)
-                setNewCodeModal(true)
-              }}
-              className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
-            >
-              <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
-              <span className="truncate">New code session</span>
-            </button>
-          </div>
+            <PanelLeftCloseIcon className="size-[18px]" aria-hidden />
+          </button>
         )}
       </div>
-      {renderInteractiveGroups(
-        view === "all" ? (inDrawer ? PHONE_ALL : ALL) : todayGroupsWithExtra,
-      )}
     </div>
   )
 
@@ -726,14 +936,6 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   const renderTabletRail = () => (
     <aside className="flex w-20 shrink-0 flex-col items-center gap-3 border-r border-border bg-sidebar py-3">
       <CoinFace coin={hermes} size={44} />
-      <button
-        type="button"
-        aria-label="New thread or code session"
-        onClick={() => setDrawerOpen(true)}
-        className="flex size-11 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg)"
-      >
-        <PlusIcon className="size-5" aria-hidden />
-      </button>
       <nav aria-label="Places" className="flex flex-1 flex-col items-center gap-1">
         {FIVE_PLACES.map(({ id, name, icon: Icon }) => {
           const on = id === place && active.kind === "main"
@@ -758,12 +960,189 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
           )
         })}
       </nav>
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          aria-label="All threads"
+          onClick={() => {
+            setPlace("chat")
+            setActive({ kind: "all-threads" })
+          }}
+          className={cn(
+            "flex size-11 items-center justify-center rounded-full",
+            active.kind === "all-threads"
+              ? "bg-(--hub-soft) text-(--hub-fg)"
+              : "bg-muted text-muted-foreground hover:bg-accent",
+          )}
+        >
+          <HistoryIcon className="size-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="New chat"
+          onClick={() => setDrawerOpen(true)}
+          className="flex size-11 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg)"
+        >
+          <PlusIcon className="size-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={() => showToast("Opens Settings")}
+          className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent"
+        >
+          <SettingsIcon className="size-[18px]" aria-hidden />
+        </button>
+      </div>
     </aside>
   )
+
+  const renderAllThreadsPage = () => {
+    const entries = [...extraArchive, ...ARCHIVE_ENTRIES]
+    const q = allQuery.trim().toLowerCase()
+    const filtered = entries.filter((entry) => {
+      if (allFilter === "archived") {
+        if (!entry.archived) return false
+      } else {
+        if (entry.archived) return false
+        if (allFilter === "unread" && !entry.unread) return false
+        if (allFilter === "code" && entry.kind !== "code") return false
+        if (allFilter === "rooms" && entry.kind !== "room") return false
+      }
+      if (q && !entry.title.toLowerCase().includes(q) && !entry.line.toLowerCase().includes(q)) {
+        return false
+      }
+      return true
+    })
+
+    const groupOrder: ArchiveEntry["group"][] = [
+      "Pinned",
+      "Today",
+      "Yesterday",
+      "This week",
+      "Earlier",
+    ]
+
+    return (
+      <div className="mx-auto flex max-w-[672px] flex-col gap-4 pb-8">
+        <div className="flex items-center gap-2 rounded-full bg-muted px-3.5 ring-1 ring-border">
+          <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={allQuery}
+            onChange={(e) => setAllQuery(e.target.value)}
+            placeholder={`Search ${hermes.name}’s threads`}
+            aria-label={`Search ${hermes.name}’s threads`}
+            className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+          {allQuery && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setAllQuery("")}
+              className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          {FILTERS.map((f) => {
+            const on = allFilter === f.id
+            return (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setAllFilter(f.id)}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap",
+                  on
+                    ? "bg-(--hub-soft) text-(--hub-fg)"
+                    : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                {f.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            No threads match this filter.
+          </div>
+        ) : (
+          groupOrder.map((groupName) => {
+            const rows = filtered.filter((e) => e.group === groupName)
+            if (rows.length === 0) return null
+            return (
+              <section key={groupName} className="flex flex-col gap-1.5">
+                <h2 className="flex items-center gap-1.5 px-1 text-xs font-semibold text-muted-foreground">
+                  {groupName === "Pinned" && <PinIcon className="size-3.5" aria-hidden />}
+                  <span>{groupName}</span>
+                  <span className="opacity-60">· {rows.length}</span>
+                </h2>
+                <div className="flex flex-col gap-1">
+                  {rows.map((entry) => {
+                    const Icon =
+                      entry.kind === "code"
+                        ? CodeXmlIcon
+                        : entry.kind === "room"
+                          ? UsersIcon
+                          : entry.archived
+                            ? ArchiveIcon
+                            : MessageCircleIcon
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => openArchiveEntry(entry)}
+                        className="flex min-h-16 w-full items-center gap-3 rounded-[18px] bg-muted/50 px-3.5 py-2.5 text-left transition-colors hover:bg-accent"
+                      >
+                        <span
+                          className={cn(
+                            "flex size-10 shrink-0 items-center justify-center rounded-2xl",
+                            entry.kind === "code"
+                              ? "bg-info/12 text-info"
+                              : "bg-(--hub-soft) text-(--hub-fg)",
+                          )}
+                        >
+                          <Icon className="size-5" aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-sm font-semibold">{entry.title}</span>
+                            {entry.unread && (
+                              <span
+                                aria-label="Unread"
+                                className="size-2 shrink-0 rounded-full bg-info"
+                              />
+                            )}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {entry.line}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{entry.when}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )
+          })
+        )}
+      </div>
+    )
+  }
 
   const isCode = active.kind === "code"
 
   const renderChatContent = () => {
+    if (active.kind === "all-threads") return renderAllThreadsPage()
+
     if (place !== "chat") {
       const currentMeta = FIVE_PLACES.find((p) => p.id === place) ?? FIVE_PLACES[0]
       const PlaceIcon = currentMeta.icon
@@ -917,6 +1296,33 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
   }
 
   const renderTopBar = () => {
+    if (active.kind === "all-threads") {
+      return (
+        <div className="flex items-center gap-2 border-b border-border/60 bg-background/90 px-3 py-2.5 backdrop-blur-md">
+          <FloatButton
+            aria-label="Back to Main chat"
+            onClick={() => setActive({ kind: "main" })}
+          >
+            <ArrowLeftIcon />
+          </FloatButton>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-semibold">All threads</h1>
+            <div className="truncate text-xs text-muted-foreground">
+              {hermes.name} · History &amp; archive
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => startNewThread()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+          >
+            <PlusIcon className="size-3.5 shrink-0" aria-hidden />
+            New thread
+          </button>
+        </div>
+      )
+    }
+
     if (active.kind !== "main") {
       return (
         <div className="flex items-center gap-2 border-b border-border/60 bg-background/90 px-3 py-2.5 backdrop-blur-md">
@@ -1010,7 +1416,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
     </div>
   )
 
-  const composerDock = place === "chat" && (
+  const composerDock = place === "chat" && active.kind !== "all-threads" && (
     <div className="mx-auto w-full max-w-[672px]">
       {active.kind === "main" && !draft && (
         <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-0.5">
@@ -1099,7 +1505,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
       {desktop && (
         <SidebarFrame>
           {renderSidebarBody(false)}
-          <SidebarFoot />
+          {renderSidebarFooter(false)}
         </SidebarFrame>
       )}
       {!phone && !desktop && renderTabletRail()}
@@ -1114,13 +1520,17 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
         >
           {renderChatContent()}
         </main>
-        <div className="shrink-0 px-4 pt-2 pb-[calc(var(--safe-bottom)+8px)]">
-          {composerDock}
-          {phone && active.kind === "main" && <div className="mt-2">{renderBottomFiveRow()}</div>}
-        </div>
+        {(composerDock || (phone && active.kind === "main")) && (
+          <div className="shrink-0 px-4 pt-2 pb-[calc(var(--safe-bottom)+8px)]">
+            {composerDock}
+            {phone && active.kind === "main" && (
+              <div className="mt-2">{renderBottomFiveRow()}</div>
+            )}
+          </div>
+        )}
       </div>
 
-      {!phone && !isCode && inspector && (
+      {!phone && !isCode && active.kind !== "all-threads" && inspector && (
         <aside
           aria-label="Activity inspector"
           className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background p-4"
@@ -1139,7 +1549,7 @@ export function ChatFirstPrototype({ start = "main" }: { start?: ExplorationStar
         {drawerOpen && (
           <PhoneMenuDrawer onClose={() => setDrawerOpen(false)}>
             {renderSidebarBody(true)}
-            <SidebarFoot />
+            {renderSidebarFooter(true)}
           </PhoneMenuDrawer>
         )}
       </Presence>
