@@ -29,17 +29,12 @@ function SubAgentSkeleton({ label }: { label: string }) {
           <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
         </div>
       </div>
-      <div aria-hidden className="flex flex-col gap-2">
-        {[0, 1].map((work) => (
-          <div key={work} className="flex items-center gap-2">
-            <span className="m-skeleton-block size-4 shrink-0 rounded-sm" />
-            <span className="m-skeleton-block h-3.5 w-2/3 rounded-full" />
-          </div>
-        ))}
+      <div aria-hidden className="flex items-center gap-2">
+        <span className="m-skeleton-block size-6 shrink-0 rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-16 rounded-full" />
       </div>
       <div aria-hidden className="flex flex-col gap-1.5">
         <span className="m-skeleton-block h-4 w-full rounded-full" />
-        <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
         <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
       </div>
     </div>
