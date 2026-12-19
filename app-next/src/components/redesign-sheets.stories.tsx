@@ -58,7 +58,11 @@ export const ModelPicker: Story = {
     />
   ),
 }
-/** The same picker as Model, over the host's speech models: the provider first, then its catalogue. */
+/**
+ * The same picker as Model, over the host's speech models: the provider first, then its catalogue.
+ * Drawn bare like the model picker above, since a static board cannot play a drawer's entry — the
+ * app raises it in the same sheet as Model.
+ */
 export const SpeechModels: Story = {
   name: "Speech picker",
   render: () => <SpeechPickerDemo />,
