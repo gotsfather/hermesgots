@@ -35,10 +35,10 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
+  ShelfSkeleton,
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
-import { Skeleton } from "@/components/skeleton"
 import { EmptyState, LeadLine } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
@@ -311,7 +311,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <Skeleton shape="cards" count={6} label="Reading your shelf…" />
+        <ShelfSkeleton label="Reading your shelf…" />
       )
     ) : undefined
 

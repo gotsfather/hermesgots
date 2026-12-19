@@ -107,6 +107,44 @@ export function ShelfCard({
   )
 }
 
+export function ShelfSkeleton({ label }: { label: string }) {
+  const device = useDevice()
+  return (
+    <div role="status" data-skeleton="shelf" className="m-skeleton flex flex-col gap-6">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="flex flex-wrap gap-2">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="m-skeleton-block h-8 w-16 rounded-full" />
+        ))}
+      </div>
+      <div
+        aria-hidden
+        className={cn(
+          "grid items-start gap-3",
+          device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex min-w-0 flex-col gap-2 rounded-[22px] bg-muted/50 p-4">
+            <span className="flex items-center gap-2">
+              <span className="m-skeleton-block h-6 w-16 rounded-full" />
+              <span className="m-skeleton-block h-3 w-10 rounded-full" />
+            </span>
+            <span className="m-skeleton-block h-4 w-4/5 rounded-full" />
+            <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+            <span className="m-skeleton-block h-3 w-3/4 rounded-full" />
+            <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            <span className="mt-1 flex items-center gap-1.5 pt-1">
+              <span className="m-skeleton-block size-5 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** A chip on the dark pick card: the time chosen in light, the rest faint. */
 function DarkChip({
   on,
@@ -732,7 +770,7 @@ export function ShelfHome({
       {loading ? (
         <>
           <HomeTitle title={title} />
-          <Skeleton shape="cards" count={6} label="Reading your shelf…" />
+          <ShelfSkeleton label="Reading your shelf…" />
         </>
       ) : (
         <>
