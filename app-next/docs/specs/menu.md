@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, and without a search field: the floating header's own magnifier is one tap away behind it. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, with the same foot. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places and without a search field: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
+  The sidebar minus the places: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -47,9 +47,9 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet starts here; today one setting starts open everywhere.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Workshop's square, the plus, Search and Settings stacked at its foot.
 - **Hover a place** · `peek` · Works today · tablet
-  Today’s peek: after 350 ms a card shows what the place holds. Click the panel button to open the sidebar again.
+  Today’s peek: after 350 ms a card shows what the place holds.
 
 ### Later
 
@@ -64,16 +64,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 250 ms and out in 160 ms, and its bot card starts 12 px under the status bar.
+- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
+- Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's three buttons — Settings, Search, the plus — are 44 px squares.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
 ### Top to bottom
 
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
-- Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: a count, Reading, Record, 4 unread.
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. Under them, the `All threads` row opens the page that holds the whole history.
 - Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each.
@@ -91,7 +91,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Nine feature rows become five places and four pinned tiles.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
-- Search or go anywhere is new: the app has no Ctrl K search today.
+- Search in the foot is new: it opens the search page.
 - Rooms get a row; today they only show in the Home tree.
 
 ### Many bots
@@ -105,7 +105,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.
-- New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the four pinned tiles, search, the tablet starting on the rail.
+- New in the app: the bot card and its Roster, the five places with live lines, Pinned and Today here with All threads as a page, the four pinned tiles, search in the foot, the tablet always on the rail.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.

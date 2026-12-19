@@ -31,6 +31,59 @@ import { tell } from "@/lib/tell"
 /** Past this many skills the page offers a search. */
 const SEARCH_FROM = 8
 
+/** The skills page's category sections while its list reads. */
+function SkillsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="skills" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((section) => (
+        <section key={section} aria-hidden className="flex flex-col gap-2">
+          <div className="px-5">
+            <span className="m-skeleton-block inline-block h-4 w-20 rounded-full" />
+          </div>
+          <div className="divide-y divide-border/30 overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex min-h-[64px] items-center gap-3 px-5 py-3">
+                <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                  <span className="m-skeleton-block h-3 w-3/5 rounded-full" />
+                </span>
+                <span className="m-skeleton-block h-6 w-10 shrink-0 rounded-full" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** The SKILL.md sheet while its file reads: code-shaped lines in the same dark block. */
+function SkillSheetSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      data-skeleton="skill"
+      className="m-skeleton flex min-h-40 flex-1 flex-col gap-2 rounded-2xl bg-muted p-3"
+    >
+      <span className="sr-only">{label}</span>
+      {[
+        "w-3/4",
+        "w-1/2",
+        "w-5/6",
+        "w-2/3",
+        "w-1/3",
+        "w-4/5",
+        "w-1/2",
+        "w-3/5",
+      ].map((width, i) => (
+        <span key={i} aria-hidden className={`m-skeleton-block h-3.5 rounded-sm ${width}`} />
+      ))}
+    </div>
+  )
+}
+
 export function SkillsPage({
   name,
   host,
@@ -93,7 +146,7 @@ export function SkillsPage({
   }
 
   if (read.state === "reading")
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s skills…</p>
+    return <SkillsSkeleton label={`Reading ${name}’s skills…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => list.again()} />}>{read.said}</Banner>
   if (!read.value.length)
@@ -102,7 +155,7 @@ export function SkillsPage({
   const switches = has(SKILL_FEATURES.write)
   const opens = has(SKILL_FEATURES.view)
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {read.value.length >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label={`Search ${name}’s skills`} />
       )}
@@ -160,7 +213,7 @@ export function SkillsPage({
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 
@@ -196,9 +249,13 @@ function SkillSheet({
     <>
       <BottomSheet label={skill} onClose={onClose} className="max-h-[90dvh]">
         <SheetHead title={skill} sub="SKILL.md" onClose={onClose} />
-        <pre className="min-h-40 flex-1 overflow-auto rounded-2xl bg-muted p-3 font-mono text-sm whitespace-pre-wrap">
-          {failed ?? view?.content ?? "Reading…"}
-        </pre>
+        {!failed && view?.content === undefined ? (
+          <SkillSheetSkeleton label={`Reading ${skill}`} />
+        ) : (
+          <pre className="m-loaded min-h-40 flex-1 overflow-auto rounded-2xl bg-muted p-3 font-mono text-sm whitespace-pre-wrap">
+            {failed ?? view?.content}
+          </pre>
+        )}
         {onRemove && (
           <div className="flex pt-1">
             <button

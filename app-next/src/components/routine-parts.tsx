@@ -34,7 +34,11 @@ export function FailCard({
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-destructive/40">
-      <button type="button" onClick={onOpen} className="flex flex-col gap-0.5 text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex flex-col gap-0.5 text-left"
+      >
         <span className="text-[13px] font-semibold text-destructive-ink">{why}</span>
         <span className="font-semibold">{name}</span>
         <span className="text-sm text-muted-foreground">{sched}</span>

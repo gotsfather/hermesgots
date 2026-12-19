@@ -11,8 +11,6 @@
  * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -21,7 +19,6 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { createPortal } from "react-dom"
 import { CheckCheckIcon, ChevronRightIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
@@ -53,164 +50,28 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphFace, changePage, swapBot, type PagePattern } from "@/lib/motion"
+import { changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
-import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
-import { useShelfUnread } from "@/lib/shelf-unread"
-import { markRead, reopenThread } from "@/lib/thread-marks"
-import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
 import { Spinner } from "@/components/ui/spinner"
-import { useChatPlace, type ChatPlace } from "./chat-place"
-import type { CodeSessionOptions, CodeSessionPlace } from "./code-session"
-import type { PlaceMeta, PlaceSlots } from "./place-slots"
+import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
+import { markRead, reopenThread } from "@/lib/thread-marks"
+import { useChatPlace } from "./chat-place"
+import { NewBotSheet } from "./new-bot-sheet"
+import { useProfilePlace } from "./profile-place"
+import { useProjectsPlace } from "./projects-place"
+import { useCodePlace } from "./code-place"
+import { useRoutinesPlace } from "./routines-place"
+import { useMeetingsPlace } from "./meetings-place"
+import { useCanvasPlace } from "./canvas-place"
+import { useResearchPlace } from "./research-place"
+import { useShelfPlace } from "./shelf-place"
+import { useCodeSession } from "./code-session"
+import { subpageAt, subpageBack, subpageSegment } from "@/lib/profile-subpages"
+import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
+import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
-
-const NewBotSheet = lazy(() => import("./new-bot-sheet").then((m) => ({ default: m.NewBotSheet })))
-const SettingsPage = lazy(() =>
-  import("./settings-place").then((m) => ({ default: m.SettingsPage })),
-)
-const ProfilePlace = lazy(() =>
-  import("./profile-place").then(({ useProfilePlace }) => ({
-    default: function ProfilePlace({
-      bot,
-      bots,
-      options,
-      render,
-    }: {
-      bot: Bot
-      bots: Bot[]
-      options: Parameters<typeof useProfilePlace>[2]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useProfilePlace(bot, bots, options))
-    },
-  })),
-)
-const ProjectsPlace = lazy(() =>
-  import("./projects-place").then(({ useProjectsPlace }) => ({
-    default: function ProjectsPlace({
-      bot,
-      bots,
-      options,
-      render,
-    }: {
-      bot: Bot
-      bots: Bot[]
-      options: Parameters<typeof useProjectsPlace>[2]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useProjectsPlace(bot, bots, options))
-    },
-  })),
-)
-const CodePlace = lazy(() =>
-  import("./code-place").then(({ useCodePlace }) => ({
-    default: function CodePlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useCodePlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useCodePlace(bot, options))
-    },
-  })),
-)
-const RoutinesPlace = lazy(() =>
-  import("./routines-place").then(({ useRoutinesPlace }) => ({
-    default: function RoutinesPlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useRoutinesPlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useRoutinesPlace(bot, options))
-    },
-  })),
-)
-const MeetingsPlace = lazy(() =>
-  import("./meetings-place").then(({ useMeetingsPlace }) => ({
-    default: function MeetingsPlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useMeetingsPlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useMeetingsPlace(bot, options))
-    },
-  })),
-)
-const CanvasPlace = lazy(() =>
-  import("./canvas-place").then(({ useCanvasPlace }) => ({
-    default: function CanvasPlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useCanvasPlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useCanvasPlace(bot, options))
-    },
-  })),
-)
-const ResearchPlace = lazy(() =>
-  import("./research-place").then(({ useResearchPlace }) => ({
-    default: function ResearchPlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useResearchPlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useResearchPlace(bot, options))
-    },
-  })),
-)
-const ShelfPlace = lazy(() =>
-  import("./shelf-place").then(({ useShelfPlace }) => ({
-    default: function ShelfPlace({
-      bot,
-      options,
-      render,
-    }: {
-      bot: Bot
-      options: Parameters<typeof useShelfPlace>[1]
-      render: (slots: PlaceSlots) => ReactNode
-    }) {
-      return render(useShelfPlace(bot, options))
-    },
-  })),
-)
-const CodeSessionBridge = lazy(() =>
-  import("./code-session").then(({ useCodeSession }) => ({
-    default: function CodeSessionBridge({
-      bot,
-      chat,
-      options,
-      render,
-    }: {
-      bot: Bot
-      chat: ChatPlace
-      options: CodeSessionOptions
-      render: (session: CodeSessionPlace) => ReactNode
-    }) {
-      return render(useCodeSession(bot, chat, options))
-    },
-  })),
-)
 
 /**
  * Every page of a bot's hub, in the order a slide between them reads: places, All threads, Workshop,
@@ -303,20 +164,13 @@ function BotHub() {
     )
     return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
   }
-  const route = rest ?? ""
-  const [head, sub, more, extra] = route.split("/")
+  const [head, sub, more] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
-  const runId = page === "routines" && sub === "run" && more && !extra ? more : undefined
-  // The router hands this splat back already decoded, so a host's own URL arrives with its slashes
-  // restored: everything past `settings/hosts/` is the key, not a segment to split on.
-  const hostKey =
-    page === "settings" && sub === "hosts" && more
-      ? route.slice("settings/hosts/".length)
-      : undefined
+  const runId = page === "routines" && sub === "run" && more ? more : undefined
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
-  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
@@ -331,12 +185,7 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (
-    !page ||
-    (!runId && !hostKey && more !== undefined) ||
-    (extra !== undefined && !hostKey) ||
-    !under
-  )
+  if (!page || (!runId && more !== undefined) || !under)
     return <Navigate to={botPath(bot.id)} replace />
   return (
     <BotHubFor
@@ -346,7 +195,6 @@ function BotHub() {
       page={page}
       thread={runId ? undefined : sub || undefined}
       runId={runId}
-      hostKey={hostKey}
     />
   )
 }
@@ -358,7 +206,6 @@ function BotHubFor({
   page,
   thread,
   runId,
-  hostKey,
 }: {
   bot: Bot
   bots: Bot[]
@@ -368,8 +215,6 @@ function BotHubFor({
   thread?: string
   /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
   runId?: string
-  /** The host open on Settings › Hosts, from `/bot/:bot/settings/hosts/:host`. */
-  hostKey?: string
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -406,16 +251,13 @@ function BotHubFor({
   const navType = useNavigationType()
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
-  const goBack = useCallback(
-    (steps = 1) =>
-      new Promise<void>((resolve) => {
-        landed.current = resolve
-        void navigate(-steps)
-        // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
-        setTimeout(resolve, 600)
-      }),
-    [navigate],
-  )
+  const goBack = (steps = 1) =>
+    new Promise<void>((resolve) => {
+      landed.current = resolve
+      void navigate(-steps)
+      // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
+      setTimeout(resolve, 600)
+    })
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /**
    * The board a thread was opened from, Projects, Code, Routines or Meetings, so its Back steps back there and names it.
@@ -501,25 +343,160 @@ function BotHubFor({
     setFromBoard(null)
     changePage(goBack, "back", -1)
   }
+  const codeSession = useCodeSession(bot, chat, {
+    chatId: opens ?? undefined,
+    onScreen: opens !== undefined,
+    onBack: leaveThread,
+  })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
   const boardPushed = useRef(false)
   const boardOpener = (path: string) => (id?: string) => {
     if (id) {
       boardPushed.current = true
-      changePage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
+      turnPage(() => void navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     } else if (boardPushed.current) {
       boardPushed.current = false
       changePage(goBack, "back", -1)
     } else changePage(() => void navigate(path, { replace: true }), "back", -1)
   }
   const projectsPath = botPath(bot.id, "projects")
+  const projectsPage = useProjectsPlace(bot, bots, {
+    onScreen: page === "projects",
+    open: page === "projects" ? thread : undefined,
+    onOpen: boardOpener(projectsPath),
+    onThread: (id) => {
+      setFromBoard("Projects")
+      openThread(id)
+    },
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
+  const codePage = useCodePlace(bot, {
+    onScreen: page === "code",
+    onThread: (id) => {
+      setFromBoard("Code")
+      openThread(id)
+    },
+    onStart: (projectId, words) => {
+      setFromBoard("Code")
+      openThread("new", { send: words, projectId })
+    },
+    onProjects: () => go("projects"),
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
   const routinesPath = botPath(bot.id, "routines")
+  const routinesPage = useRoutinesPlace(bot, {
+    onScreen: page === "routines",
+    open: page === "routines" ? thread : undefined,
+    openRun: page === "routines" ? runId : undefined,
+    onOpen: boardOpener(routinesPath),
+    onThread: (id) => {
+      setFromBoard("Routines")
+      openThread(id)
+    },
+    onAsk: (words) => {
+      setFromBoard("Routines")
+      openThread("new", { quote: words })
+    },
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
   const meetingsPath = botPath(bot.id, "meetings")
+  const meetingsPage = useMeetingsPlace(bot, {
+    onScreen: page === "meetings",
+    open: page === "meetings" ? thread : undefined,
+    onOpen: boardOpener(meetingsPath),
+    onStart: (projectId, words) => {
+      setFromBoard("Meetings")
+      openThread("new", { quote: words, projectId })
+    },
+  })
   const researchPath = botPath(bot.id, "research")
+  const researchPage = useResearchPlace(bot, {
+    onScreen: page === "research",
+    open: page === "research" ? thread : undefined,
+    onOpen: boardOpener(researchPath),
+    onProfile: () => go("profile"),
+    fill: researchFill,
+  })
   const canvasPath = botPath(bot.id, "canvas")
+  const canvasPage = useCanvasPlace(bot, {
+    onScreen: page === "canvas",
+    open: page === "canvas" ? thread : undefined,
+    onOpen: boardOpener(canvasPath),
+    onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
+    bots,
+  })
   const shelfPath = botPath(bot.id, "shelf")
+  const shelfPage = useShelfPlace(bot, {
+    onScreen: page === "shelf",
+    open: page === "shelf" ? thread : undefined,
+    onOpen: boardOpener(shelfPath),
+    onChat: (words) => {
+      setFromBoard("Shelf")
+      openThread("new", { quote: words })
+    },
+    onThread: (id, other) => {
+      setFromBoard("Shelf")
+      if (other) void navigate(threadPath(other, id))
+      else openThread(id)
+    },
+    onResearch: (words) => {
+      setResearchFill({ words, at: Date.now() })
+      go("research")
+    },
+  })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
-  const shelfUnread = useShelfUnread(bot.id)
+  const profilePage = useProfilePlace(bot, bots, {
+    onScreen: page === "profile",
+    tab: profileTab,
+    counts: todayCounts(threads.rows, threads.later),
+    jobs: threads.jobs,
+    // A tab is a place on the same page, so the address follows it without a step back to undo.
+    onTab: (next) =>
+      void navigate(
+        next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
+        { replace: true },
+      ),
+    // A settings page is a page under the profile, and its Back names the page it steps to: the
+    // profile or Advanced settings. The entry keeps whether the app pushed it, so a deep link steps
+    // to the parent in place of leaving the app, and the browser's own back leaves no stale step.
+    settings: page === "profile" ? subpageAt(thread) : undefined,
+    onSettings: (next) => {
+      const current = page === "profile" ? subpageAt(thread) : undefined
+      if (next) {
+        changePage(
+          () =>
+            void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
+              state: { profileStep: true },
+            }),
+          "forward",
+          1,
+        )
+        return
+      }
+      const parent = current ? subpageBack(current) : undefined
+      const to = parent
+        ? `${botPath(bot.id, "profile")}/${subpageSegment(parent)}`
+        : botPath(bot.id, "profile")
+      const stepped = Boolean((location.state as { profileStep?: boolean } | null)?.profileStep)
+      if (stepped) changePage(() => void navigate(-1), "back", -1)
+      else changePage(() => void navigate(to, { replace: true }), "back", -1)
+    },
+    onBack: () => go("chat"),
+    onThreads: () => go("threads"),
+    onRoutine: (id) => {
+      boardPushed.current = true
+      changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
+    },
+    onLeave: (next) =>
+      new Promise<void>((resolve) => {
+        open(next)
+        // The next bot's page is drawn before this one goes, so the hub never shows a bot that's gone.
+        setTimeout(resolve, 400)
+      }),
+  })
 
   const closeRoster = () => {
     setRosterOpen(false)
@@ -541,7 +518,7 @@ function BotHubFor({
         void goBack(steps).then(() => swapBot(() => void navigate(to, { replace: true })))
       } else swapBot(() => void navigate(to, { replace: true }))
     },
-    [bot.id, goBack, navigate],
+    [bot.id, bots, navigate],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */
@@ -552,7 +529,10 @@ function BotHubFor({
     const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
     if (next === page) {
       // Another tab of the page on screen is a place on the same page, as its own tabs are.
-      if (tab && tab !== thread && next === "profile") void navigate(to, { replace: true })
+      if (tab && tab !== thread && next === "profile") {
+        const dir = PROFILE_TAB_ORDER.indexOf(tab) > PROFILE_TAB_ORDER.indexOf(profileTab) ? 1 : -1
+        swapTabs(() => void navigate(to, { replace: true }), dir, profilePage.tabBody.current)
+      }
       // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)
@@ -567,14 +547,14 @@ function BotHubFor({
     if (next === "chat" && overChat.current.length) {
       const steps = overChat.current.length
       overChat.current = []
-      if (page === "profile" && !still) morphFace(() => goBack(steps))
+      if (page === "profile" && !still) turnPage(() => goBack(steps), "back", -1, still)
       else turnPage(() => goBack(steps), "top", 1, still)
       return
     }
     const push = page === "chat"
     const change = () => void navigate(to, { replace: !push })
-    // The bot's face grows into its profile and back: Material's container transform.
-    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
+    if (next === "profile") turnPage(change, "forward", 1, still)
+    else if (page === "profile" && next === "chat") turnPage(change, "back", -1, still)
     else turnPage(change, "top", 1, still)
   }
 
@@ -635,7 +615,7 @@ function BotHubFor({
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
-    const next = n ? bots[Number(n) - 1] : undefined
+    const next = n ? rosterOrder(bots, bot.id, recent)[Number(n) - 1] : undefined
     if (!next) return
     e.preventDefault()
     open(next)
@@ -702,38 +682,12 @@ function BotHubFor({
       1,
     )
   }
-  /** One linked host's page, pushed under Settings › Hosts so header Back and system back agree. */
-  const openHost = (url: string) => {
-    turnPage(
-      () =>
-        void navigate(`${botPath(bot.id, "settings")}/hosts/${encodeURIComponent(url)}`, {
-          state: { settingsStep: true },
-        }),
-      "settings",
-      1,
-    )
-  }
-  /** Back from a settings page: from a host to Hosts, from a section to the list, or to the hub. */
+  /** Back from a settings page: to its list, or from the list to the hub. */
   const leaveSettings = () => {
-    const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
-    if (hostKey) {
-      if (stepped) changePage(() => void navigate(-1), "settings", -1)
-      else
-        changePage(
-          () => void navigate(`${botPath(bot.id, "settings")}/hosts`, { replace: true }),
-          "settings",
-          -1,
-        )
-      return
-    }
     if (section) {
+      const stepped = Boolean((location.state as { settingsStep?: boolean } | null)?.settingsStep)
       if (stepped) changePage(() => void navigate(-1), "settings", -1)
-      else
-        changePage(
-          () => void navigate(botPath(bot.id, "settings"), { replace: true }),
-          "settings",
-          -1,
-        )
+      else changePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), "settings", -1)
       return
     }
     changePage(() => go("chat", undefined, true), "top", -1)
@@ -741,7 +695,7 @@ function BotHubFor({
   const placeLines: Record<Place, PlaceLine> = {
     ...NO_LINES,
     // Known once Shelf has been open: it reads the host only while it shows.
-    ...(shelfUnread > 0 && { shelf: { line: `${shelfUnread} unread` } }),
+    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
   }
 
   /** The foot's New code session: All threads, with its box already on the Code session step. */
@@ -763,11 +717,26 @@ function BotHubFor({
   }
   const faceHold = () => openRosterAt("face")
   const cardHold = () => openRosterAt("side")
+  const session = codeSession.on ? codeSession.header : null
+  const finish = session?.finish
+  // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
+  // chat floats the bot's face over its top, as a phone's header does.
+  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
+  const livePill = chat.workingLine ? (
+    <button
+      type="button"
+      onClick={chat.openActivity}
+      aria-label={`Current action: ${chat.workingLine}. Open activity`}
+      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+    >
+      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
+      <span className="truncate">{chat.workingLine}</span>
+      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  ) : undefined
 
-  const threadHead = (codeSession?: CodeSessionPlace) => {
-    const session = codeSession?.on ? codeSession.header : null
-    const finish = session?.finish
-    return (
+  const head =
+    opens !== undefined ? (
       <ThreadBar
         bot={bot}
         phone={device === "phone"}
@@ -789,7 +758,7 @@ function BotHubFor({
         lineTone={session ? "mono" : "info"}
         backTo={fromBoard ?? "All threads"}
         onBack={leaveThread}
-        progress={codeSession?.on ? codeSession.progress : null}
+        progress={codeSession.on ? codeSession.progress : null}
         onMenu={
           openChat &&
           ((button) =>
@@ -800,41 +769,7 @@ function BotHubFor({
             ))
         }
       />
-    )
-  }
-
-  const threadDock = (codeSession?: CodeSessionPlace) =>
-    openChat?.state === "resolved" ? (
-      <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
-    ) : codeSession?.on ? (
-      chat.dockWith({
-        mode: codeSession.mode,
-        slot: codeSession.slot,
-        steps: false,
-      })
-    ) : codeSession?.aside ? (
-      // The thread's steps sit in the work beside it, so the box drops its to-do pill.
-      chat.dockWith({ steps: false })
-    ) : (
-      chat.dock
-    )
-
-  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
-  const livePill = chat.workingLine ? (
-    <button
-      type="button"
-      onClick={chat.openActivity}
-      aria-label={`Current action: ${chat.workingLine}. Open activity`}
-      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
-    >
-      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
-      <span className="truncate">{chat.workingLine}</span>
-      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-    </button>
-  ) : undefined
-
-  const defaultHead =
-    page === "chat" && device !== "phone" ? (
+    ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
           <FaceButton
@@ -847,54 +782,6 @@ function BotHubFor({
           {livePill}
         </div>
       </FaceBar>
-    ) : undefined
-
-  const slotKey = opens !== undefined ? `thread:${opens ?? "new"}` : page
-  const [placeMeta, setPlaceMeta] = useState<PlaceMeta>()
-  const activeMeta = placeMeta?.forKey === slotKey ? placeMeta : undefined
-  const onMeta = useCallback((next: PlaceMeta) => {
-    setPlaceMeta((was) =>
-      was &&
-      was.forKey === next.forKey &&
-      was.wide === next.wide &&
-      was.hasDock === next.hasDock &&
-      was.hasAside === next.hasAside
-        ? was
-        : next,
-    )
-  }, [])
-  const [dockHost, setDockHost] = useState<HTMLDivElement | null>(null)
-  const [overHost, setOverHost] = useState<HTMLDivElement | null>(null)
-  const [headHost, setHeadHost] = useState<HTMLDivElement | null>(null)
-  const [asideHost, setAsideHost] = useState<HTMLDivElement | null>(null)
-  const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null)
-
-  const renderPlace = (slots: PlaceSlots) => (
-    <PlaceSlotsPortal
-      forKey={slotKey}
-      slots={slots}
-      dockHost={dockHost}
-      overHost={overHost}
-      onMeta={onMeta}
-    />
-  )
-
-  const dock =
-    page === "chat" ? (
-      chat.dock
-    ) : opens !== undefined ? (
-      <div ref={setDockHost} className="contents" />
-    ) : page === "threads" ? (
-      threads.dock
-    ) : activeMeta?.hasDock ? (
-      <div ref={setDockHost} className="contents" />
-    ) : undefined
-
-  const head = opens !== undefined ? <div ref={setHeadHost} className="contents" /> : defaultHead
-
-  const aside =
-    opens !== undefined && activeMeta?.hasAside ? (
-      <div ref={setAsideHost} className="contents" />
     ) : undefined
 
   return (
@@ -936,14 +823,62 @@ function BotHubFor({
         ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
           Boolean(thread))
       }
-      wide={activeMeta?.wide}
-      aside={page === "chat" ? chat.aside : aside}
+      wide={
+        page === "projects"
+          ? projectsPage.wide
+          : page === "code"
+            ? codePage.wide
+            : page === "routines"
+              ? routinesPage.wide
+              : page === "meetings"
+                ? meetingsPage.wide
+                : page === "research"
+                  ? researchPage.wide
+                  : page === "canvas"
+                    ? canvasPage.wide
+                    : page === "shelf"
+                      ? shelfPage.wide
+                      : undefined
+      }
+      aside={page === "chat" ? chat.aside : opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
       onNewThread={() => openThread("new")}
       onNewCode={startCode}
       onSettings={() => go("settings")}
-      collapsed={device === "tablet" ? true : undefined}
-      dock={dock}
+      dock={
+        page === "chat" || opens !== undefined ? (
+          openChat?.state === "resolved" ? (
+            <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
+          ) : codeSession.on ? (
+            chat.dockWith({
+              mode: codeSession.mode,
+              slot: codeSession.slot,
+              steps: false,
+            })
+          ) : codeSession.aside ? (
+            // The thread's steps sit in the work beside it, so the box drops its to-do pill.
+            chat.dockWith({ steps: false })
+          ) : (
+            chat.dock
+          )
+        ) : page === "threads" ? (
+          threads.dock
+        ) : page === "projects" ? (
+          projectsPage.dock
+        ) : page === "code" ? (
+          codePage.dock
+        ) : page === "routines" ? (
+          routinesPage.dock
+        ) : page === "meetings" ? (
+          meetingsPage.dock
+        ) : page === "research" ? (
+          researchPage.dock
+        ) : page === "canvas" ? (
+          canvasPage.dock
+        ) : page === "shelf" ? (
+          shelfPage.dock
+        ) : undefined
+      }
       rosterOpen={rosterOpen}
       rosterAnchor={rosterAnchor}
       onCard={cardHold}
@@ -1012,272 +947,61 @@ function BotHubFor({
               />
             )}
           </Presence>
-          <Presence>{page === "chat" && chat.sheetWith({})}</Presence>
-          <div ref={setSheetHost} className="contents" />
+          <Presence>
+            {(page === "chat" || opens !== undefined) && chat.sheetWith({ mode: codeSession.mode })}
+          </Presence>
           {page === ALL_THREADS && threads.over}
-          <div ref={setOverHost} className="contents" />
+          {page === "profile" && profilePage.over}
+          {page === "projects" && projectsPage.over}
+          {page === "routines" && routinesPage.over}
+          {page === "meetings" && meetingsPage.over}
+          {page === "research" && researchPage.over}
+          {page === "canvas" && canvasPage.over}
+          {page === "shelf" && shelfPage.over}
+          {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
-              <Suspense fallback={<InlineFallback />}>
-                <NewBotSheet
-                  bots={bots}
-                  name={newBot.name}
-                  onClose={() => setNewBot(undefined)}
-                  onJoined={(joined) => {
-                    setNewBot(undefined)
-                    open(joined)
-                  }}
-                />
-              </Suspense>
+              <NewBotSheet
+                bots={bots}
+                name={newBot.name}
+                onClose={() => setNewBot(undefined)}
+                onJoined={(joined) => {
+                  setNewBot(undefined)
+                  open(joined)
+                }}
+              />
             )}
           </Presence>
         </>
       }
     >
       <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
-      {opens !== undefined ? (
-        <>
-          <Suspense
-            fallback={
-              <ThreadChromePortal
-                forKey={slotKey}
-                head={threadHead()}
-                dock={threadDock()}
-                chatSheet={chat.sheetWith({})}
-                headHost={headHost}
-                dockHost={dockHost}
-                asideHost={asideHost}
-                overHost={overHost}
-                sheetHost={sheetHost}
-                onMeta={onMeta}
-                pending
-              />
-            }
-          >
-            <CodeSessionBridge
-              bot={bot}
-              chat={chat}
-              options={{ chatId: opens ?? undefined, onScreen: true, onBack: leaveThread }}
-              render={(codeSession) => (
-                <ThreadChromePortal
-                  forKey={slotKey}
-                  head={threadHead(codeSession)}
-                  dock={threadDock(codeSession)}
-                  aside={codeSession.aside}
-                  over={codeSession.over}
-                  chatSheet={chat.sheetWith({ mode: codeSession.mode })}
-                  headHost={headHost}
-                  dockHost={dockHost}
-                  asideHost={asideHost}
-                  overHost={overHost}
-                  sheetHost={sheetHost}
-                  onMeta={onMeta}
-                />
-              )}
-            />
-          </Suspense>
-          {chat.log}
-        </>
-      ) : page === "chat" ? (
+      {page === "chat" ? (
+        chat.log
+      ) : opens !== undefined ? (
         chat.log
       ) : page === "threads" ? (
         threads.body
+      ) : page === "settings" ? (
+        <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
+      ) : page === "profile" ? (
+        profilePage.body
+      ) : page === "projects" ? (
+        projectsPage.body
+      ) : page === "code" ? (
+        codePage.body
+      ) : page === "routines" ? (
+        routinesPage.body
+      ) : page === "meetings" ? (
+        meetingsPage.body
+      ) : page === "research" ? (
+        researchPage.body
+      ) : page === "canvas" ? (
+        canvasPage.body
+      ) : page === "shelf" ? (
+        shelfPage.body
       ) : (
-        <Suspense key={page} fallback={<PlaceFallback />}>
-          {page === "settings" ? (
-            <SettingsPage
-              section={section}
-              hostUrl={hostKey}
-              onOpen={openSettings}
-              onOpenHost={openHost}
-              onBack={leaveSettings}
-            />
-          ) : page === "profile" ? (
-            <ProfilePlace
-              bot={bot}
-              bots={bots}
-              options={{
-                onScreen: true,
-                tab: profileTab,
-                counts: todayCounts(threads.rows, threads.later),
-                jobs: threads.jobs,
-                // A tab is a place on the same page, so the address follows it without a step back to undo.
-                onTab: (next) =>
-                  void navigate(
-                    next === "profile"
-                      ? botPath(bot.id, "profile")
-                      : `${botPath(bot.id, "profile")}/${next}`,
-                    { replace: true },
-                  ),
-                // A settings page is a page under the profile, and its Back names the page it steps to: the
-                // profile or Advanced settings. The entry keeps whether the app pushed it, so a deep link steps
-                // to the parent in place of leaving the app, and the browser's own back leaves no stale step.
-                settings: subpageAt(thread),
-                onSettings: (next) => {
-                  const current = subpageAt(thread)
-                  if (next) {
-                    changePage(
-                      () =>
-                        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
-                          state: { profileStep: true },
-                        }),
-                      "forward",
-                      1,
-                    )
-                    return
-                  }
-                  const parent = current ? subpageBack(current) : undefined
-                  const to = parent
-                    ? `${botPath(bot.id, "profile")}/${subpageSegment(parent)}`
-                    : botPath(bot.id, "profile")
-                  const stepped = Boolean(
-                    (location.state as { profileStep?: boolean } | null)?.profileStep,
-                  )
-                  if (stepped) changePage(() => void navigate(-1), "back", -1)
-                  else changePage(() => void navigate(to, { replace: true }), "back", -1)
-                },
-                onBack: () => go("chat"),
-                onThreads: () => go("threads"),
-                onRoutine: (id) => {
-                  boardPushed.current = true
-                  changePage(
-                    () => void navigate(`${routinesPath}/${encodeURIComponent(id)}`),
-                    "forward",
-                    1,
-                  )
-                },
-                onLeave: (next) =>
-                  new Promise<void>((resolve) => {
-                    open(next)
-                    // The next bot's page is drawn before this one goes, so the hub never shows a bot that's gone.
-                    setTimeout(resolve, 400)
-                  }),
-              }}
-              render={renderPlace}
-            />
-          ) : page === "projects" ? (
-            <ProjectsPlace
-              bot={bot}
-              bots={bots}
-              options={{
-                onScreen: true,
-                open: thread,
-                onOpen: boardOpener(projectsPath),
-                onThread: (id) => {
-                  setFromBoard("Projects")
-                  openThread(id)
-                },
-                onMenu: () => setDrawer(true),
-                onSearch: () => go("search"),
-              }}
-              render={renderPlace}
-            />
-          ) : page === "code" ? (
-            <CodePlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                onThread: (id) => {
-                  setFromBoard("Code")
-                  openThread(id)
-                },
-                onStart: (projectId, words, extra) => {
-                  setFromBoard("Code")
-                  openThread("new", { send: words || undefined, projectId, ...extra })
-                },
-                onProjects: () => go("projects"),
-                onMenu: () => setDrawer(true),
-                onSearch: () => go("search"),
-              }}
-              render={renderPlace}
-            />
-          ) : page === "routines" ? (
-            <RoutinesPlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                open: thread,
-                openRun: runId,
-                onOpen: boardOpener(routinesPath),
-                onThread: (id) => {
-                  setFromBoard("Routines")
-                  openThread(id)
-                },
-                onAsk: (words) => {
-                  setFromBoard("Routines")
-                  openThread("new", { quote: words })
-                },
-                onMenu: () => setDrawer(true),
-                onSearch: () => go("search"),
-              }}
-              render={renderPlace}
-            />
-          ) : page === "meetings" ? (
-            <MeetingsPlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                open: thread,
-                onOpen: boardOpener(meetingsPath),
-                onStart: (projectId, words) => {
-                  setFromBoard("Meetings")
-                  openThread("new", { quote: words, projectId })
-                },
-              }}
-              render={renderPlace}
-            />
-          ) : page === "research" ? (
-            <ResearchPlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                open: thread,
-                onOpen: boardOpener(researchPath),
-                onProfile: () => go("profile"),
-                fill: researchFill,
-              }}
-              render={renderPlace}
-            />
-          ) : page === "canvas" ? (
-            <CanvasPlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                open: thread,
-                onOpen: boardOpener(canvasPath),
-                onOther: (other, id) =>
-                  void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
-                bots,
-              }}
-              render={renderPlace}
-            />
-          ) : page === "shelf" ? (
-            <ShelfPlace
-              bot={bot}
-              options={{
-                onScreen: true,
-                open: thread,
-                onOpen: boardOpener(shelfPath),
-                onChat: (words) => {
-                  setFromBoard("Shelf")
-                  openThread("new", { quote: words })
-                },
-                onThread: (id, other) => {
-                  setFromBoard("Shelf")
-                  if (other) void navigate(threadPath(other, id))
-                  else openThread(id)
-                },
-                onResearch: (words) => {
-                  setResearchFill({ words, at: Date.now() })
-                  go("research")
-                },
-              }}
-              render={renderPlace}
-            />
-          ) : (
-            <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
-          )}
-        </Suspense>
+        <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}
     </Hub>
   )
@@ -1314,7 +1038,7 @@ function Drawer({
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
-      <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         <BotCard bot={bot} others={others} onClick={onBot} />
         {threads}
       </div>
@@ -1351,91 +1075,4 @@ function routinesLine(jobs: unknown[] | undefined): WorkshopLine {
   if (!jobs) return { line: "" }
   const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length
   return failing ? { line: `${failing} failing`, tone: "danger" } : { line: "" }
-}
-
-/** Centered spinner while a lazy-loaded hub place chunk arrives on first visit. */
-function PlaceFallback() {
-  return (
-    <div data-lazy-fallback className="flex min-h-full items-center justify-center py-12">
-      <Spinner aria-label="Loading" className="size-5 text-muted-foreground" />
-    </div>
-  )
-}
-
-/** Quiet marker while an inline overlay or thread bridge chunk arrives over an already-drawn page. */
-function InlineFallback() {
-  return <span data-lazy-fallback hidden />
-}
-
-/** Renders a lazy place's body inline while portaling its dock and overlays into the shared Hub. */
-function PlaceSlotsPortal({
-  forKey,
-  slots,
-  dockHost,
-  overHost,
-  onMeta,
-}: {
-  forKey: string
-  slots: PlaceSlots
-  dockHost: HTMLDivElement | null
-  overHost: HTMLDivElement | null
-  onMeta: (next: PlaceMeta) => void
-}) {
-  const hasDock = Boolean(slots.dock)
-  useLayoutEffect(() => {
-    onMeta({ forKey, wide: slots.wide, hasDock, hasAside: false })
-  }, [forKey, slots.wide, hasDock, onMeta])
-  return (
-    <>
-      {slots.body}
-      {slots.dock && dockHost ? createPortal(slots.dock, dockHost) : null}
-      {slots.over && overHost ? createPortal(slots.over, overHost) : null}
-    </>
-  )
-}
-
-/** Portals an open thread's bar, dock, work aside, and sheets into the shared Hub. */
-function ThreadChromePortal({
-  forKey,
-  head,
-  dock,
-  aside,
-  over,
-  chatSheet,
-  headHost,
-  dockHost,
-  asideHost,
-  overHost,
-  sheetHost,
-  onMeta,
-  pending,
-}: {
-  forKey: string
-  head: ReactNode
-  dock: ReactNode
-  aside?: ReactNode
-  over?: ReactNode
-  chatSheet?: ReactNode
-  headHost: HTMLDivElement | null
-  dockHost: HTMLDivElement | null
-  asideHost: HTMLDivElement | null
-  overHost: HTMLDivElement | null
-  sheetHost: HTMLDivElement | null
-  onMeta: (next: PlaceMeta) => void
-  pending?: boolean
-}) {
-  const hasAside = Boolean(aside)
-  useLayoutEffect(() => {
-    onMeta({ forKey, wide: undefined, hasDock: true, hasAside })
-  }, [forKey, hasAside, onMeta])
-  return (
-    <>
-      {pending ? <InlineFallback /> : null}
-      {headHost ? createPortal(head, headHost) : null}
-      {dockHost ? createPortal(dock, dockHost) : null}
-      {aside && asideHost ? createPortal(aside, asideHost) : null}
-      {over && overHost ? createPortal(over, overHost) : null}
-      {sheetHost ? createPortal(<Presence>{chatSheet}</Presence>, sheetHost) : null}
-    </>
-  )
 }

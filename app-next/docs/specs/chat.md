@@ -28,8 +28,8 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
-- **Copy and read aloud** · `copy` · Works today
-  A finished reply ends on Copy and Read it aloud, as today. A fenced code block carries its own Copy code.
+- **A reply's symbols** · `copy` · New in the app
+  A finished reply ends on Copy, Read it aloud, Make it a thread and how long ago it was written, and your own message under it answers with the same row reversed. Copy and Read it aloud work today; the thread symbol, the age and your own message's row are new. A fenced code block carries its own Copy code.
 - **A diagram** · `diagram` · Works today
   A reply answered with a closed mermaid fence draws the diagram, labelled mermaid, and a tap opens it larger.
 - **A routine's answer** · `routine` · New in the app
@@ -66,8 +66,6 @@ unlike its line here fails the tests.
   The message stays marked “Not sent”, with Try again under it, as today.
 - **Bot offline** · `offline` · Works today
   Grey face and “Hermes is offline”, or “You’re offline” for your phone. The app keeps no queue for an offline host, so a send fails with Try again.
-- **Hold a message** · `actions` · New in the app
-  Copy and Read it aloud work today. Make it a thread is new: it opens a new thread with that message quoted.
 - **The super agent** · `super` · Future
   No super agent exists yet. Asking another bot does: an @mention makes the bot call agent_ask, and the answer comes back here, named.
 
@@ -113,9 +111,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
 - Every finished prose block of a reply ends on Copy and Read it aloud, muted under the words with a 44 px tap area: Copy writes the block’s markdown and shows a check for a moment; Read it aloud shows a spinner while the host speaks, then a square that stops it, and reading another block stops the first. A block that is only a fenced block of code offers neither because the fenced block carries its own Copy code. A streaming reply offers none.
+- The block a reply ends on also carries Make it a thread, a layer symbol that opens a new thread quoting the message’s own words (every block of it, with its `MEDIA:` tags out), and the age at the row’s end: `now`, `5m ago`, `3h ago`, `20d ago`, read again every minute a chat stays open. A reply whose words are all one fenced block still gets that row, with the thread symbol and the age alone.
 - A fenced code block is the dark block with its language above the source and Copy code beside it; the label says code when the fence names none.
 - A closed mermaid fence draws its diagram where the fence stood, in that same block's frame: its label reads mermaid, its Copy code control copies the source, and the source itself stands in the drawing's place until the drawing lands, so nothing is empty and nothing flashes. The drawing is laid on the page's own card, since mermaid is drawn in the app's colours and the dark block's plate would leave it no edges to read in the dark. A tap on the drawing opens it in the Previewer — the sheet on a phone, the panel from 1024 px, headed Diagram over mermaid — where it is drawn whole in the box a picture zooms in, so a double tap, two fingers or Ctrl and scroll do to a diagram what they do to a photo. A fence that is still streaming, indented, set inside a list item or inside another fence is the code it is, and one mermaid cannot draw keeps its source with one quiet line under it — mermaid's own words where it refused the source, the app's sentence otherwise. Your own bubble draws a diagram the same way, since one renderer draws both.
 - Your own message is drawn as the markdown you typed, in its bubble: its emphasis, lists, code spans and quotes arrive as what they say, and a line you typed is a line. A code span is a chip on the page's colour, since the bubble already wears the muted one.
+- Under it sits the reply’s row reversed — the age first, then Read it aloud and Copy, at the bubble’s right edge with the same 10 px inset and 44 px taps — and no thread symbol: a thread starts from a reply, never from your words. A queued or unsent message draws neither row: its own line says where it stands.
 - Steps name calls as today (“Ran a command”, “Read app.log”), except a to-do call (`todo_list`, `todo`), which draws no step of its own: its list is in the work panel (and the phone’s to-do pill), not the chat. Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
 - A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.
@@ -160,9 +160,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The usage limit notice sits on that edge too, so warnings always come from the same place.
 - Read-only, resolved and archived sessions belong to threads, so they come in Detail 3.
 
-### Holding, many bots, and screen readers
+### Many bots, and screen readers
 
-- Hold any message 450 ms, or right-click: Copy, Read it aloud (the plugin’s speak route), Make it a thread (new, app only).
 - Future super agent: every reply would carry a 20 px sticker and its bot’s name. It needs new plugin work.
 - Hand-offs today: agent_ask gets a one-off answer from another bot. That bot keeps no chat of it, so nothing appears in its own list.
 - The chat is a polite live log, the mood line a status, and each docked card a group named by its question.

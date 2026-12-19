@@ -63,7 +63,7 @@ export function ChatLog({
   onRemove,
   onSteerQueued,
   onRemoveQueued,
-  onHoldReply,
+  onThread,
   onAgent,
   openAgent,
   onOpenFile,
@@ -86,8 +86,8 @@ export function ChatLog({
   /** "Send now" on a queued message: into the reply as it goes. */
   onSteerQueued: (id: string) => void
   onRemoveQueued: (id: string) => void
-  /** A reply held or right-clicked: its words, for the message's actions. */
-  onHoldReply?: (text: string) => void
+  /** A reply's thread symbol: the message's words, for a thread that quotes them. */
+  onThread?: (quote: string) => void
   /** A sub-agent's card tapped: its session, what it was asked and where it stands. */
   onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => void
   /** The sub-agent whose work is open: its card's news goes to `onAgent` as the card changes. */
@@ -118,6 +118,12 @@ export function ChatLog({
   }, [onOpenMedia, onOpenFile, onOpenRoutine])
   const stableOpenMedia = useCallback((path: string) => openMediaRef.current?.(path), [])
   const botOpenMedia = onOpenMedia ? stableOpenMedia : undefined
+  const threadRef = useRef(onThread)
+  useEffect(() => {
+    threadRef.current = onThread
+  }, [onThread])
+  const openReplyThread = useCallback((quote: string) => threadRef.current?.(quote), [])
+  const botThread = onThread ? openReplyThread : undefined
   const routineJobs = useMemo(
     () =>
       Array.from(
@@ -398,6 +404,7 @@ export function ChatLog({
               <MyBubble
                 key={row.id}
                 text={row.t}
+                at={row.at}
                 botName={bot.name}
                 files={row.files?.map((file) => file.name)}
                 opens={row.files?.map((file) => Boolean(file.path))}
@@ -432,7 +439,9 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                at={row.at}
+                thread={row.quote}
+                onThread={botThread}
                 host={host}
                 onOpenMedia={botOpenMedia}
                 routine={{
@@ -453,7 +462,9 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                at={row.at}
+                thread={row.quote}
+                onThread={botThread}
                 host={host}
                 onOpenMedia={botOpenMedia}
               />
@@ -584,8 +595,10 @@ function Empty({
   failed?: string
 }) {
   return (
-    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in">
-      <CoinFace coin={bot} size={96} />
+    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center">
+      <span data-chat-greeting className="chat-greeting inline-flex">
+        <CoinFace coin={bot} size={96} />
+      </span>
       <div className="flex flex-col items-center gap-1">
         <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
         <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>

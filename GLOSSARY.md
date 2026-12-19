@@ -1292,3 +1292,21 @@ _Avoid_: skin, colour scheme, palette
 Which half of the current theme the app draws: light, dark, or system to follow the device. It stays
 on this device, as next-themes keeps it, and only a theme follows the account.
 _Avoid_: theme, brightness, appearance
+
+## Motion
+
+**Screen transition**:
+The motion that connects one state of the app to the next so the reader sees where it came from: a change of destination, a drill-down, a switch between peers, a layer that enters or exits, or content arriving where a placeholder stood.
+_Avoid_: page animation, transition effect
+
+**State motion**:
+Motion a surface shows while it stays in place, telling what a bot or control is doing: a coin's pose, a ring filling, a caret, a spinner. It is not a screen transition and keeps still under reduced motion.
+_Avoid_: micro-interaction, animation loop, indicator
+
+**Top-level destination**:
+A screen reached from the navigation surfaces — the sidebar, rail, drawer, places row, Workshop tiles, search, Settings or the profile — rather than from within the screen the reader is on. Such destinations are peers, so they fade through instead of sliding.
+_Avoid_: top-level screen, root page, main screen
+
+**Drill-down**:
+A screen opened from what the reader is looking at, one level deeper inside a place: a thread from Threads, a project from Projects, a session from the Code board, a settings page from the profile. It slides forward, and back slides the other way.
+_Avoid_: detail page, child screen, subpage

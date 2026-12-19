@@ -22,6 +22,8 @@ unlike its line here fails the tests.
   What’s being written up, every to-do from every meeting, the meetings by week, and a start box at the bottom offering Record, Upload and Ask with No project at the end; picking one slides the others away to leave it and its target. Today the list is one list with a New meeting popup.
 - **One meeting** · `meeting` · New in the app · phone
   The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.
+- **Reading the notes** · `reading` · Works today · phone
+  One meeting while its host read is pending: skeleton rows where the summary and moments will draw, then the notes fade in.
 - **Recording** · `recording` · Works today · phone
   In the start box, on one row: a dot and the time on the left, Stop on the right, with the choice row still above it. Today records full screen, up to 3 hours.
 - **Ask about it** · `ask` · Works today · phone
@@ -106,6 +108,12 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - To do from your meetings is the first piece of the tasks idea: to-dos made from recordings.
 - Ticking one off works with plugin 0.154 (`meeting_todo_done`). An older host shows no tick.
 - Later, the same list could live in a tasks place, next to the bot’s own to-do list from a chat.
+
+### Motion
+
+- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
+- Back from a meeting uses the backward slide.
+- A meeting whose notes are still being read draws skeleton rows where the summary and moments will draw, then fades the notes in. Under reduced motion the rows do not pulse and the notes appear without a fade.
 
 ### What this needs, honestly
 

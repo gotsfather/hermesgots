@@ -167,6 +167,16 @@ export const Upcoming: Story = {
   ),
 }
 
+export const UpcomingReading: Story = {
+  name: "Upcoming, reading",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="upcomingreading" />
+    </Screen>
+  ),
+}
+
 export const Browser: Story = {
   name: "Browser",
   tags: ["new-in-the-app"],

@@ -1,20 +1,16 @@
 /**
- * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
- * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
- * card, and is drawn inside the screen it belongs to (ADR 0270). The + button's menu sits beside
- * its button on a wider screen, and the project picker drops from the button that opened it. The
- * … menu is `OptionsMenu`.
+ * The sheets a phone screen raises from its bottom edge: the + button's, a held thread's. Each sits
+ * over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred card, and is drawn
+ * inside the screen it belongs to (ADR 0270). The + button's menu sits beside its button on a wider
+ * screen, and the project picker drops from the button that opened it. The … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
   CameraIcon,
-  CopyIcon,
   FileIcon,
   FolderIcon,
   ImageIcon,
-  LayersIcon,
   SlashIcon,
-  Volume2Icon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -115,7 +111,7 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   // Sized by what it holds, up to the room the screen has; past that its content scrolls.
                   "m-sheet relative flex flex-col bg-popover shadow-xl",
                   "max-h-[calc(100%-var(--safe-top)-1rem)] rounded-t-[28px]",
-                  "transition-transform duration-[var(--leave)] ease-[var(--ease-glide)] data-swiping:transition-none",
+                  "transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] data-swiping:transition-none",
                   "[transform:translateY(var(--drawer-swipe-movement-y))]",
                   edge && "mx-auto w-full max-w-[560px]",
                   className,
@@ -399,22 +395,22 @@ export function ProjectSheet({
     <>
       <p className="px-2 pb-1 font-semibold">Select Project</p>
       {projects?.length ? (
-        projects.map((p) => (
-          <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
-        ))
+        <div className="m-loaded flex flex-col">
+          {projects.map((p) => (
+            <SheetRow key={p.id} icon={FolderIcon} title={p.name} onClick={() => onPick(p)} />
+          ))}
+        </div>
       ) : projects || failed ? (
-        <>
+        <div className="m-loaded flex flex-col">
           <p className="px-2 py-3 text-sm text-muted-foreground">
             {failed && !projects
               ? "Couldn’t read this bot’s projects."
               : "Projects show here once one is ready."}
           </p>
           {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
-        </>
+        </div>
       ) : (
-        <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Reading projects…
-        </p>
+        <ProjectListSkeleton label="Reading projects…" />
       )}
     </>
   )
@@ -425,7 +421,21 @@ export function ProjectSheet({
   )
 }
 
-/** The desktop Project picker: a dropdown anchored to the button that opened it, closing on a pick or a press away. */
+/** Project rows while the picker reads them: the same folder tile and one-line name. */
+function ProjectListSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="projects" className="m-skeleton flex flex-col gap-1">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((row) => (
+        <div key={row} aria-hidden className="flex min-h-12 items-center gap-3 rounded-2xl px-2">
+          <span className="m-skeleton-block size-9 shrink-0 rounded-xl" />
+          <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ProjectMenu({
   anchor,
   onClose,
@@ -509,45 +519,6 @@ function Key({ k }: { k: string }) {
     <kbd className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
       {k}
     </kbd>
-  )
-}
-
-/** A held message: copy it, hear it, or start a thread from it (new, app only). */
-export function MessageActions({
-  quote,
-  onClose,
-  onCopy,
-  onSpeak,
-  onThread,
-}: {
-  quote: string
-  onClose?: () => void
-  onCopy?: () => void
-  /** Absent where the bot can't read aloud. */
-  onSpeak?: () => void
-  /** Absent until a chat can have threads. */
-  onThread?: () => void
-}) {
-  return (
-    <BottomSheet label="Message options" onClose={onClose}>
-      <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-        {quote}
-      </p>
-      <SheetRow icon={CopyIcon} title="Copy" onClick={onCopy} />
-      {onSpeak && <SheetRow icon={Volume2Icon} title="Read it aloud" onClick={onSpeak} />}
-      {onThread && (
-        <SheetRow
-          icon={LayersIcon}
-          title="Make it a thread"
-          onClick={onThread}
-          end={
-            <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
-              New
-            </span>
-          }
-        />
-      )}
-    </BottomSheet>
   )
 }
 

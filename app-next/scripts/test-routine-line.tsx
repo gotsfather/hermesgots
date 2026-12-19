@@ -1,10 +1,9 @@
 /**
  * A routine's line above its answer: the pill's measures, the accessible name, the press and focus
- * states, the plain line when nothing opens, and hold/copy seeing the words alone.
+ * states, the plain line when nothing opens, and the message's symbols acting on the words alone.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
 
 import { RoutineLine, RoutineMessage } from "@/components/chat-parts"
 import { click, mount } from "./component-kit"
@@ -109,27 +108,28 @@ test("the pressed and focused drawings carry the tint and the 2px ring", async (
   })
 })
 
-test("a routine message draws the line 2px above the words and hold copies the words alone", async () => {
-  let held = ""
+test("a routine message draws the line 2px above the words, and its actions act on the words alone", async () => {
+  let quoted = ""
   await mount(
     <RoutineMessage
       text="Main is green. Build 1.9.2 went to testers."
-      routine={{ name: "Morning brief", when: "7:00", runId: "run-1", onOpen: open }}
-      onHold={(words) => {
-        held = words
+      thread="Main is green. Build 1.9.2 went to testers."
+      onThread={(words) => {
+        quoted = words
       }}
+      routine={{ name: "Morning brief", when: "7:00", runId: "run-1", onOpen: open }}
     />,
     async () => {
       const column = document.querySelector('[data-slot="routine-line"]')?.parentElement as HTMLElement
       assert.ok(column.className.includes("gap-[2px]"), "the line sits 2px above the words")
       const words = column.querySelector(".select-text") as HTMLElement
-      assert.ok(words, "the bot's words carry hold and copy")
+      assert.ok(words, "the bot's words carry the actions")
       assert.equal(words.contains(column.querySelector('[data-slot="routine-line"]')), false)
-      await act(async () => {
-        words.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      assert.equal(held, "Main is green. Build 1.9.2 went to testers.")
-      assert.doesNotMatch(held, /Morning brief/, "the action is on the words, not the line")
+      const row = column.querySelector('[data-slot="reply-actions"]') as HTMLElement
+      assert.ok(words.contains(row), "the row sits under the words, not beside the line")
+      await click(row.querySelector('button[aria-label="Make it a thread"]'))
+      assert.equal(quoted, "Main is green. Build 1.9.2 went to testers.")
+      assert.doesNotMatch(quoted, /Morning brief/, "the action is on the words, not the line")
     },
   )
 })

@@ -132,3 +132,11 @@ test("All threads is a page of its own: a Back bar, its own search, no places ro
     },
   )
 })
+
+test("an empty sidebar still names the day", async () => {
+  await mount(<ThreadSideList rows={[]} onOpen={() => undefined} />, async () => {
+    const heads = [...document.querySelectorAll("h3")].map((one) => one.textContent)
+    assert.deepEqual(heads, ["Today"], "Today stands over the empty list")
+    assert.match(document.body.textContent ?? "", /Nothing here yet/, "and says it is empty")
+  })
+})

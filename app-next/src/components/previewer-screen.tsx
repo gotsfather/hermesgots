@@ -13,7 +13,7 @@ import { Previewer, type NoteTab, type PreviewFile } from "./previewer"
 import { useDevice } from "./responsive"
 
 export type PreviewerStart =
-  "image" | "note" | "write" | "soul" | "discard" | "page" | "file" | "failed"
+  "image" | "note" | "write" | "soul" | "discard" | "page" | "file" | "loading" | "failed"
 
 const HERMES = BOTS[0]
 
@@ -129,6 +129,18 @@ const OPENS: Record<
   },
   page: { files: CHAT, index: 2 },
   file: { files: CHAT, index: 4 },
+  loading: {
+    files: [
+      {
+        key: "harbor",
+        name: "harbor-sunset.png",
+        type: "image/png",
+        from: "Hermes",
+        loading: true,
+      },
+    ],
+    index: 0,
+  },
   failed: {
     files: [
       {

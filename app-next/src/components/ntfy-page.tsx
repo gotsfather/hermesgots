@@ -42,13 +42,38 @@ function valueOf(state: NtfyState, field: NtfyField) {
   return state.topic || NOT_SET
 }
 
+/** The ntfy page's Gots and Hermes rows while the target reads. */
+function NtfySkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="ntfy" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      {[
+        { title: "Gots", rows: 1 },
+        { title: "Hermes", rows: 2 },
+      ].map((section) => (
+        <SettingsSection key={section.title} title={section.title}>
+          {Array.from({ length: section.rows }, (_, row) => (
+            <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+              </span>
+            </div>
+          ))}
+        </SettingsSection>
+      ))}
+    </div>
+  )
+}
+
 export function NtfyPage({ name, profile }: { name: string; profile: Profile }) {
   const state = useNtfyTarget(profile)
   const [editing, setEditing] = useState<NtfyField>()
   const [removing, setRemoving] = useState(false)
 
   if (state === undefined)
-    return <p className="py-12 text-center text-muted-foreground">Reading {name}’s ntfy…</p>
+    return <NtfySkeleton label={`Reading ${name}’s ntfy…`} />
   if (state === null)
     return <p className="py-12 text-center text-muted-foreground">{name}’s host didn’t answer.</p>
   const row = (field: NtfyField) => (
@@ -61,7 +86,7 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
     />
   )
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       <SettingsSection title="Gots">{row("topic")}</SettingsSection>
       <SettingsSection title="Hermes">
         {row("server")}
@@ -109,7 +134,7 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
           />
         )}
       </Presence>
-    </>
+    </div>
   )
 }
 

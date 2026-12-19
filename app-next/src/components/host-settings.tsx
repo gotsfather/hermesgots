@@ -130,6 +130,42 @@ export function HostSettings({
  * where it failed, and otherwise its rows under the host's own captions with the sheets they open.
  * Storybook draws it from a made-up read, so every moment has a story without a host.
  */
+/** A schema-driven settings page while its host read is out. */
+function HostSettingsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="host-settings" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <section aria-hidden>
+        <div className="overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
+          <div className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+            </span>
+          </div>
+        </div>
+      </section>
+      {[0, 1].map((section) => (
+        <section key={section} aria-hidden className="flex flex-col gap-2">
+          <div className="px-5">
+            <span className="m-skeleton-block inline-block h-4 w-20 rounded-full" />
+          </div>
+          <div className="overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
+            <div className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+              </span>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 export function HostSettingsView({
   name,
   title,
@@ -153,11 +189,7 @@ export function HostSettingsView({
 }) {
   const [open, setOpen] = useState<string | undefined>(opened)
   if (read.state === "reading")
-    return (
-      <p className="py-12 text-center text-muted-foreground">
-        Reading {name}’s {title.toLowerCase()} settings…
-      </p>
-    )
+    return <HostSettingsSkeleton label={`Reading ${name}’s ${title.toLowerCase()} settings…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => onRetry()} />}>{read.said}</Banner>
   if (read.state === "none")
@@ -170,7 +202,7 @@ export function HostSettingsView({
   const { block } = read
   const held = open ? block.fields.find((f) => f.key === open) : undefined
   return (
-    <>
+    <div className="m-loaded flex flex-col gap-5">
       {lead}
       {generalGroups(block.fields).map((group) => (
         <SettingsSection key={group.section || "page"} title={group.title}>
@@ -209,7 +241,7 @@ export function HostSettingsView({
           />
         ) : undefined}
       </Presence>
-    </>
+    </div>
   )
 }
 

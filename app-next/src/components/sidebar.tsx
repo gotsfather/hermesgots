@@ -1,8 +1,8 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
- * bots and stays one length whether you have 3 or 30. Under it: search, the places with a live
- * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
- * the foot, above you, and never scrolls away. A phone gets the same thing minus the five places
+ * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
+ * and this bot's threads by what you do next, scrolling under them. Workshop is pinned at the foot,
+ * above Settings, Search and the plus, and never scrolls away. A phone gets the same thing minus the five places
  * in the row under its composer.
  */
 import {
@@ -144,10 +144,17 @@ export function PlaceList({
             aria-current={on ? "page" : undefined}
             onClick={() => onGo?.(id)}
             className={cn(
-              "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+              "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
+              on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
             )}
           >
+            {on && (
+              <span
+                data-side-active
+                aria-hidden
+                className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+              />
+            )}
             <span className="relative">
               <Icon className="size-[18px]" aria-hidden />
               {L.ring && (
@@ -301,7 +308,12 @@ export function ThreadSideList({
   const shown = groups.filter((g) => g.rows.length)
   const laterShown = later
   if (!shown.length && !laterShown.length)
-    return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+    return (
+      <div className="flex flex-col gap-2">
+        <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
+        <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+      </div>
+    )
   const pinned = shown.filter((g) => g.id === "pinned")
   return (
     <div className="flex flex-col gap-2">
@@ -518,7 +530,7 @@ export function SidebarFrame({
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the places, then Today. The hub and the menu board
+ * the screen opens it there), the places, then Pinned and Today. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({

@@ -60,6 +60,7 @@ export function CanvasHome({
   onGallery,
   botName = "Hermes",
   inHub,
+  loading,
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
@@ -78,76 +79,129 @@ export function CanvasHome({
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
+  /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
+  loading?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        "m-loaded mx-auto flex w-full max-w-[1120px] flex-col gap-6",
         phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
-      <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
-      {empty && board}
-      {empty ? (
-        <EmptyState
-          icon={<FrameIcon />}
-          className="pt-10"
-          action={
-            <PillButton size={44} dark onClick={onMake}>
-              Make a canvas
-            </PillButton>
-          }
-        >
-          <span className="block text-lg font-semibold text-foreground">
-            Ask for a page, get one
-          </span>
-          A tracker, a dashboard, a tool. {botName} keeps it current.
-        </EmptyState>
+      {loading ? (
+        <>
+          <HomeTitle title={title} />
+          <CanvasLoading board={board} />
+        </>
       ) : (
         <>
-          {board}
-          <section aria-label="Canvases" className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-              {onGallery && (
-                <PillButton size={44} onClick={onGallery}>
-                  <StoreIcon aria-hidden className="size-4" />
-                  Gallery
+          <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
+          {empty && board}
+          {empty ? (
+            <EmptyState
+              icon={<FrameIcon />}
+              className="pt-10"
+              action={
+                <PillButton size={44} dark onClick={onMake}>
+                  Make a canvas
                 </PillButton>
-              )}
-            </div>
-            <FilterChips
-              label="Which canvases"
-              value={filter}
-              onChange={onFilter}
-              items={[
-                { key: "all", name: "All" },
-                ...(counts.building
-                  ? [{ key: "building" as const, name: "Building", count: counts.building }]
-                  : []),
-                ...(counts.archived
-                  ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
-                  : []),
-              ]}
-            />
-            {cards.length ? (
-              <div
-                className={cn(
-                  "grid gap-3",
-                  phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+              }
+            >
+              <span className="block text-lg font-semibold text-foreground">
+                Ask for a page, get one
+              </span>
+              A tracker, a dashboard, a tool. {botName} keeps it current.
+            </EmptyState>
+          ) : (
+            <>
+              {board}
+              <section aria-label="Canvases" className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+                  {onGallery && (
+                    <PillButton size={44} onClick={onGallery}>
+                      <StoreIcon aria-hidden className="size-4" />
+                      Gallery
+                    </PillButton>
+                  )}
+                </div>
+                <FilterChips
+                  label="Which canvases"
+                  value={filter}
+                  onChange={onFilter}
+                  items={[
+                    { key: "all", name: "All" },
+                    ...(counts.building
+                      ? [{ key: "building" as const, name: "Building", count: counts.building }]
+                      : []),
+                    ...(counts.archived
+                      ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
+                      : []),
+                  ]}
+                />
+                {cards.length ? (
+                  <div
+                    className={cn(
+                      "grid gap-3",
+                      phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+                    )}
+                  >
+                    {cards}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}
-              >
-                {cards}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
-            )}
-          </section>
+              </section>
+            </>
+          )}
         </>
       )}
+    </div>
+  )
+}
+
+export function CanvasLoading({ board }: { board?: ReactNode }) {
+  const device = useDevice()
+  const phone = device === "phone"
+  const grid = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
+  return (
+    <div role="status" data-skeleton="canvas" className="m-skeleton flex flex-col gap-6">
+      <span className="sr-only">Reading your canvases…</span>
+      <LeadLine parts={[{ t: "0 widgets on your board." }]} />
+      {board}
+      <section aria-label="Canvases" className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+          <PillButton size={44} disabled>
+            Gallery
+          </PillButton>
+        </div>
+        <FilterChips
+          label="Which canvases"
+          value="all"
+          onChange={() => undefined}
+          disabled
+          items={[{ key: "all", name: "All" }]}
+        />
+        <div aria-hidden className={cn("grid gap-3", grid)}>
+          {[0, 1, 2].map((card) => (
+            <div key={card} className="overflow-hidden rounded-3xl bg-card ring-1 ring-border/40">
+              <div className="m-skeleton-block h-24" />
+              <div className="flex items-center gap-2.5 p-3.5">
+                <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+                  <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

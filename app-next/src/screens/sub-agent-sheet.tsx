@@ -18,6 +18,29 @@ const MAX_PAGES = 6
 /** How often a sub-agent still at work is read again. */
 const AGAIN_MS = 4_000
 
+/** The sheet's chat transcript while the sub-agent's messages are read. */
+function SubAgentSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="sub-agent" className="m-skeleton flex flex-col gap-4 py-1">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="flex justify-end">
+        <div className="flex w-3/5 flex-col gap-1.5 rounded-2xl bg-muted px-4 py-3">
+          <span className="m-skeleton-block h-4 w-full rounded-full" />
+          <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+        </div>
+      </div>
+      <div aria-hidden className="flex items-center gap-2">
+        <span className="m-skeleton-block size-6 shrink-0 rounded-full" />
+        <span className="m-skeleton-block h-3.5 w-16 rounded-full" />
+      </div>
+      <div aria-hidden className="flex flex-col gap-1.5">
+        <span className="m-skeleton-block h-4 w-full rounded-full" />
+        <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
+      </div>
+    </div>
+  )
+}
+
 export function SubAgentSheet({
   bot,
   connection,
@@ -25,6 +48,7 @@ export function SubAgentSheet({
   title,
   sub,
   working,
+  start,
   onClose,
 }: {
   bot: Bot
@@ -35,11 +59,14 @@ export function SubAgentSheet({
   /** Where it stands: at work, finished or stopped. */
   sub: string
   working: boolean
+  /** Storybook's loading frame: the transcript stays pending. */
+  start?: "reading"
   onClose: () => void
 }) {
   const [read, setRead] = useState<{ rows: Row[]; more: boolean } | "failed">()
   const { server, key } = connection
   useEffect(() => {
+    if (start === "reading") return
     const controller = new AbortController()
     const host = { server, key }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,7 +91,7 @@ export function SubAgentSheet({
       controller.abort()
       clearTimeout(timer)
     }
-  }, [server, key, session, working])
+  }, [server, key, session, working, start])
 
   const rows = useMemo(
     () =>
@@ -77,13 +104,13 @@ export function SubAgentSheet({
   return (
     <PageSheet title={title} sub={sub} onClose={onClose}>
       {read === undefined ? (
-        <p className="text-sm text-muted-foreground">Reading what it did…</p>
+        <SubAgentSkeleton label="Reading what it did…" />
       ) : read === "failed" ? (
         <p className="text-sm text-muted-foreground">Couldn’t reach {bot.host} to read it.</p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing written yet.</p>
       ) : (
-        <div role="log" className="flex flex-col gap-4 pb-2">
+        <div role="log" className="m-loaded flex flex-col gap-4 pb-2">
           {read.more && (
             <p className="text-xs text-muted-foreground">Its earliest steps aren’t shown.</p>
           )}

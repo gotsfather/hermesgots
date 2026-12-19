@@ -47,7 +47,7 @@ unlike its line here fails the tests.
 - **Typing a value** · `settingsedit` · Works today
   A number or text opens a field with the host’s default as its placeholder, and Use default where the file holds a value. A wrong number says so under the field.
 - **Reading it** · `settingsreading` · Works today
-  One line while the host answers.
+  Skeleton rows while the host answers, then the rows fade in.
 - **When it can’t be read** · `settingsfailed` · Works today
   The host’s own reason in a banner, with Retry.
 - **A page the host doesn’t keep** · `settingsnone` · Works today
@@ -57,6 +57,8 @@ unlike its line here fails the tests.
 
 - **Upcoming** · `upcoming` · New in the app
   Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab, and each row opens its routine’s page.
+- **Upcoming, reading** · `upcomingreading` · New in the app
+  Skeleton rows while the host’s routines are read, then the rows fade in.
 - **Browser** · `browser` · New in the app
   One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
 - **No browser on this host** · `nobrowser` · Works today
@@ -76,6 +78,12 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Rows at least 60 px in 20 px cards, 36 px icon tiles, 16 px titles and 13 px purposes.
 - Scrolled down, the top bar shows the bot’s 32 px face and name between Back and ⋯.
 - A page under the profile puts its 26 px heading in the top bar beside Back.
+
+### Motion
+
+- Opening Profile is a forward page change and Back is a backward one: the page slides in from the right and back out to the right, while the header stays put. The face is no longer a shared element.
+- Moving between Profile, Upcoming and Browser slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. Under reduced motion the rows do not pulse and content appears without a fade.
 
 ### What moved where
 
