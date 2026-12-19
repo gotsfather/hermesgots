@@ -12,12 +12,39 @@ import { chatRows } from "@/chat-next/rows"
 import type { Bot } from "@/components/bots"
 import { BotText, MyBubble, WorkRow } from "@/components/chat-parts"
 import { PageSheet } from "@/components/page-frame"
-import { Skeleton } from "@/components/skeleton"
 
 /** The most pages read: a sub-agent's work is short, and a sheet isn't the place for a long one. */
 const MAX_PAGES = 6
 /** How often a sub-agent still at work is read again. */
 const AGAIN_MS = 4_000
+
+/** The sheet's chat transcript while the sub-agent's messages are read. */
+function SubAgentSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="sub-agent" className="m-skeleton flex flex-col gap-4 py-1">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="flex justify-end">
+        <div className="flex w-3/5 flex-col gap-1.5 rounded-2xl bg-muted px-4 py-3">
+          <span className="m-skeleton-block h-4 w-full rounded-full" />
+          <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+        </div>
+      </div>
+      <div aria-hidden className="flex flex-col gap-2">
+        {[0, 1].map((work) => (
+          <div key={work} className="flex items-center gap-2">
+            <span className="m-skeleton-block size-4 shrink-0 rounded-sm" />
+            <span className="m-skeleton-block h-3.5 w-2/3 rounded-full" />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="flex flex-col gap-1.5">
+        <span className="m-skeleton-block h-4 w-full rounded-full" />
+        <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
+        <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
+      </div>
+    </div>
+  )
+}
 
 export function SubAgentSheet({
   bot,
@@ -82,7 +109,7 @@ export function SubAgentSheet({
   return (
     <PageSheet title={title} sub={sub} onClose={onClose}>
       {read === undefined ? (
-        <Skeleton shape="rows" count={4} label="Reading what it did…" />
+        <SubAgentSkeleton label="Reading what it did…" />
       ) : read === "failed" ? (
         <p className="text-sm text-muted-foreground">Couldn’t reach {bot.host} to read it.</p>
       ) : rows.length === 0 ? (
