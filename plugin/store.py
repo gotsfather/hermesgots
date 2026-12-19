@@ -136,8 +136,9 @@ logger = logging.getLogger(__name__)
 # holds, moved beside the items it is about. 96 keeps which of a meeting's action items are done and
 # whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
 # the host's bots to read, their parts, a full-text index over those parts, which chats read them and
-# the questions asked of the whole shelf.
-SCHEMA_VERSION = 99
+# the questions asked of the whole shelf. 100 keeps a routine's answer a busy chat refused, one row
+# per delivery, until its turn ends (`routine_rows`, `routine_row.py`, ADR 0276).
+SCHEMA_VERSION = 100
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1618,6 +1619,19 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    address TEXT NOT NULL,
                    updated_at INTEGER NOT NULL,
                    PRIMARY KEY (group_id, host_id)
+               )"""
+        )
+        # v100: a routine's answer a busy chat refused, kept until its turn ends (routine_row.py,
+        # ADR 0276). One row per delivery, keyed by the job and the run, and dropped when written.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_rows (
+                   key TEXT PRIMARY KEY,
+                   session_id TEXT NOT NULL,
+                   job_id TEXT NOT NULL,
+                   run TEXT NOT NULL,
+                   text TEXT NOT NULL,
+                   attempts INTEGER NOT NULL DEFAULT 0,
+                   at INTEGER NOT NULL
                )"""
         )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

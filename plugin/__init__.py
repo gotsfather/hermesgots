@@ -95,6 +95,7 @@ from . import (
     research,
     rooms,
     routines,
+    routine_row,
     speech,
     speech_probe,
     sessions,
@@ -658,6 +659,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             asyncio.ensure_future(meetings.run(home)),
             # Shelf items and questions a restart left half-read; see shelf.py.
             asyncio.ensure_future(shelf.run(home)),
+            # A routine's answer a busy chat was holding is written once its turn ends, on every home
+            # this process serves, since each keeps its own store and its own chats; see
+            # routine_row.py and ADR 0276.
+            *[
+                asyncio.ensure_future(routine_row.run(served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
