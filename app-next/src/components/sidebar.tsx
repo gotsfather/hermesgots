@@ -308,7 +308,12 @@ export function ThreadSideList({
   const shown = groups.filter((g) => g.rows.length)
   const laterShown = later
   if (!shown.length && !laterShown.length)
-    return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+    return (
+      <div className="flex flex-col gap-2">
+        <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
+        <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+      </div>
+    )
   const pinned = shown.filter((g) => g.id === "pinned")
   return (
     <div className="flex flex-col gap-2">
