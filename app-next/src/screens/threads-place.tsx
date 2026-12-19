@@ -68,7 +68,7 @@ export function useThreadsPlace(
   // with the bots each room seats for its faces.
   const read = useLiveQuery(async () => {
     const own = await db.conversations.where("profileId").equals(bot.id).toArray()
-    const rooms = await db.conversations.filter((chat) => Boolean(chat.room)).toArray()
+    const rooms = await db.conversations.where("_isRoom").equals(1).toArray()
     const profiles = rooms.length ? await db.profiles.toArray() : []
     const seating = new Map<string, string[]>()
     for (const room of rooms) {
