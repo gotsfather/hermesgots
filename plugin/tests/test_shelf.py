@@ -178,6 +178,9 @@ class ShelfTest(unittest.TestCase):
         self.assertNotIn("--write-subs", download)
         self.assertEqual(download[download.index("--sub-format") + 1], captions.TRANSCRIPT_FORMATS)
         for argv in (probe, download):
+            # The host's own yt-dlp config is not this plugin's to apply: it can move the fetch off
+            # the address the shelf checked, or run a command on every save.
+            self.assertIn("--ignore-config", argv)
             self.assertEqual(argv[-2:], ["--", "https://www.youtube.com/watch?v=abc"])
         self.assertEqual(
             [options["timeout"] for _argv, options in calls],
@@ -302,7 +305,7 @@ class ShelfTest(unittest.TestCase):
                 captions, "_lazy_allowed", return_value=True
             ), mock.patch.object(shelf, "_public", return_value="93.184.216.34"), mock.patch.object(
                 captions.subprocess, "run", side_effect=run
-            ):
+            ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
                 shelf._read(self.path, found["id"])
             self.assertEqual(shelf.item(self.path, found["id"])["state"], "ready")
 
@@ -351,6 +354,10 @@ class ShelfTest(unittest.TestCase):
             self.assertTrue(captions.reads_transcript())
         install.assert_not_called()
         run.assert_not_called()
+        # The route asks this gate off the loop: it reads Hermes's config, and `info` is polled by
+        # every open device. Pinned as text because the route's own tier cannot run on this host.
+        route = (Path(__file__).resolve().parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("await asyncio.to_thread(captions.reads_transcript)", route)
 
     def test_a_refused_lazy_install_reads_the_page_instead(self):
         install = mock.Mock()
@@ -362,6 +369,31 @@ class ShelfTest(unittest.TestCase):
             captions.subprocess, "run"
         ) as run:
             self.assertFalse(captions.reads_transcript())
+            # `uvx` is on PATH and stays unused: the refusal is the operator's, not a missing tool.
+            with mock.patch.object(shelf, "_public", return_value="93.184.216.34"):
+                with self.assertRaises(shelf.ShelfError) as refused:
+                    captions.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(refused.exception.status, 501)
+        self.assertIn("can't install", str(refused.exception))
+        install.assert_not_called()
+        run.assert_not_called()
+
+    def test_a_refused_lazy_install_reads_the_item_from_its_page(self):
+        found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
+        self.llm.answers.append(summary(part_titles=[]))
+        install = mock.Mock()
+        with mock.patch.object(captions, "_js_runtimes", return_value={"node": {}}), mock.patch.object(
+            captions, "_installed", return_value=None
+        ), mock.patch.object(captions, "_installer", return_value=install), mock.patch.object(
+            captions, "_lazy_allowed", return_value=False
+        ), mock.patch.object(captions, "_uvx", return_value="/usr/local/bin/uvx"), mock.patch.object(
+            captions.subprocess, "run"
+        ) as run, mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+            shelf._read(self.path, found["id"])
+        found = shelf.item(self.path, found["id"])
+        self.assertEqual(found["state"], "ready")
+        self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
+        self.assertIsNone(found["minutes"])
         install.assert_not_called()
         run.assert_not_called()
 

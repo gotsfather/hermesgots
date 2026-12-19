@@ -31,9 +31,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 TOOL = "yt-dlp"
-# The first save on a host without one installs Hermes's isolated copy of it: the environment under
-# $HERMES_HOME/environments holds the tool, and the range is the one the removed manifest pin named,
-# so the compatibility envelope a lazy install lands in is the one the plugin always promised.
+# The first save on a host without one installs Hermes's isolated copy of it, into the environment
+# under $HERMES_HOME/environments that this module names. The range is the plugin's compatibility
+# envelope: a lazy install lands in the versions a declared dependency would have pinned.
 TOOL_ENV = "gots-yt-dlp"
 TOOL_REQUIREMENT = "yt-dlp>=2026.12.12,<2027"
 TRANSCRIPT_FORMATS = "json3/vtt/srt"
@@ -189,7 +189,8 @@ def _run(argv: List[str], timeout: int, cwd: Optional[Path] = None) -> subproces
 
 
 def _reason(completed: subprocess.CompletedProcess) -> str:
-    """What yt-dlp said last, in one line, for the item's own note."""
+    """What yt-dlp said last, in one line: the shelf's log records it, and the item keeps the
+    page-only note, so this text never reaches the app."""
     lines = [line.strip() for line in (completed.stderr or "").splitlines() if line.strip()]
     said = lines[-1] if lines else f"yt-dlp exited {completed.returncode}."
     return " ".join(said.split())[:ERROR_LINE]
@@ -197,6 +198,9 @@ def _reason(completed: subprocess.CompletedProcess) -> str:
 
 def _shared_args(url: str) -> List[str]:
     return [
+        # The host's own yt-dlp config is not this plugin's to apply: `--exec` would run a command
+        # on every save and `--proxy` would move the fetch off the address the shelf just checked.
+        "--ignore-config",
         "--skip-download",
         "--no-playlist",
         "--no-warnings",
@@ -322,7 +326,7 @@ def transcript(url: str) -> Tuple[str, str]:
     shelf._public(urllib.parse.urlsplit(url).hostname or "")
     tool = _installed() or _acquire()
     if tool is None:
-        raise shelf.ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501)
+        raise shelf.ShelfError("This host can't read video transcripts: it has no yt-dlp, and can't install one.", 501)
     info = _probe(tool, url)
     choice = caption_language(info)
     if choice is None:

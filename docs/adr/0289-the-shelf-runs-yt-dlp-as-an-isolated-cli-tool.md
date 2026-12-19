@@ -37,5 +37,9 @@ lifecycle. What it promises:
   isolated tool installer at all — never in place of a refusal. Such a host withholds
   `shelf_transcript` and reads media pages, with the item saying so, until its operator installs the
   tool.
+- **The command ignores the host's yt-dlp config.** Both calls pass `--ignore-config`, because
+  `yt_dlp.YoutubeDL(params)`, which this replaces, never read one: a config file's `--exec` would run
+  a command on every media save, and its `--proxy` would move the fetch off the address `_public`
+  just checked. What the shelf passes is the whole of what yt-dlp is told.
 - Direct `subprocess.run` invocation without a shell keeps Hermes's `plugin_guard` install scan at
   `Verdict: safe`.

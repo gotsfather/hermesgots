@@ -799,8 +799,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         canvas_ready = await asyncio.to_thread(canvas_checks.available)
         widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
         # The shelf's caption gate reads this Hermes's own install policy — a config read this
-        # request did not make before (captions.py, ADR 0289) — so it goes off the loop like the
-        # gates that import, and is asked once for the feature list below.
+        # request did not make before (captions.py, ADR 0289) — so it goes off the loop, and its
+        # answer is used once for the feature list below.
         transcript_ready = await asyncio.to_thread(captions.reads_transcript)
         info_home = rooms_home()
         info_profile = link.profile_name(info_home) if info_home is not None else "default"
