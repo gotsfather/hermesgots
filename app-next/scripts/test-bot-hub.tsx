@@ -1646,7 +1646,9 @@ test("a page opens at its top, not where the last page was scrolled to", async (
       Object.defineProperty(scroller, "scrollTop", {
         configurable: true,
         get: () => top,
-        set: (to: number) => void (top = to),
+        set: (to: number) => {
+          top = to
+        },
       })
       await click(find('[aria-label^="Hermes,"]'))
       await settle()

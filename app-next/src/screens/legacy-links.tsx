@@ -81,14 +81,7 @@ function RoutineRunLink({ runId }: { runId: string }) {
   const [found, setFound] = useState<{ key: string; to: string | null }>()
   const key = `${runId}\n${hint ?? ""}\n${(profiles ?? []).map((p) => `${p.id}\n${p.baseUrl}`).join("|")}`
   useEffect(() => {
-    if (!profiles) return
-    if (hint) {
-      setFound({
-        key,
-        to: `/bot/${encodeURIComponent(hint)}/routines/run/${encodeURIComponent(runId)}`,
-      })
-      return
-    }
+    if (!profiles || hint) return
     let cancelled = false
     void (async () => {
       let owner: string | undefined
@@ -121,6 +114,14 @@ function RoutineRunLink({ runId }: { runId: string }) {
       cancelled = true
     }
   }, [profiles, hint, runId, key])
+  if (hint) {
+    return (
+      <Navigate
+        to={`/bot/${encodeURIComponent(hint)}/routines/run/${encodeURIComponent(runId)}`}
+        replace
+      />
+    )
+  }
   if (found?.key !== key || found.to === undefined) return <Mark />
   if (found.to === null) return <Navigate to="/routines" replace />
   return <Navigate to={found.to} replace />

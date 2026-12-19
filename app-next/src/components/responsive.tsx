@@ -26,9 +26,10 @@ export type Device = "phone" | "tablet" | "desktop"
  * Where each wider layout starts, in CSS pixels of the screen's own width: the app's `lg` and `xl`
  * steps (`@/lib/media`), so a screen here steps where the app's CSS does.
  */
-export const BREAKPOINTS = { tablet: WIDTHS.lg, desktop: WIDTHS.xl } as const
+const BREAKPOINTS = { tablet: WIDTHS.lg, desktop: WIDTHS.xl } as const
 
 /** The layout a screen of this width draws. */
+// oxlint-disable-next-line react/only-export-components
 export function deviceFor(width: number): Device {
   if (width >= BREAKPOINTS.desktop) return "desktop"
   if (width >= BREAKPOINTS.tablet) return "tablet"
@@ -38,6 +39,7 @@ export function deviceFor(width: number): Device {
 const DeviceContext = createContext<Device>("phone")
 
 /** The layout the screen around this component draws: a phone's unless a wider one is measured. */
+// oxlint-disable-next-line react/only-export-components
 export function useDevice(): Device {
   return useContext(DeviceContext)
 }

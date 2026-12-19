@@ -20,6 +20,7 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   }, [bridge])
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
     if (available) void refresh()
   }, [available, refresh])
 

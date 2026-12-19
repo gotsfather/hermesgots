@@ -76,6 +76,7 @@ export function StartTarget({
 }
 
 /** Remember the last choice for one place and bot: `gots:start:<bot>:<place>`. */
+// oxlint-disable-next-line react/only-export-components
 export function useStartChoice(
   botId: string,
   place: string,
@@ -94,15 +95,14 @@ export function useStartChoice(
     (fallback && choices.some((c) => c.id === fallback) ? fallback : choices[0]?.id) ?? ""
   // What the device kept. Null until the reader picks here, so a choice that appears once the
   // host answers (Ask, Code session) becomes the default ahead of the ones already drawn.
-  const [kept, setKept] = useState<string | null>(() => read() ?? null)
-  useEffect(() => {
-    setKept(read() ?? null)
-    // Reading the kept choice again only when the bot or place changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  const active = kept && choices.some((c) => c.id === kept) ? kept : first
+  const [kept, setKept] = useState<{ key: string; value: string | null }>(() => ({
+    key,
+    value: read() ?? null,
+  }))
+  const keptValue = kept.key === key ? kept.value : (read() ?? null)
+  const active = keptValue && choices.some((c) => c.id === keptValue) ? keptValue : first
   const pick = (next: string) => {
-    setKept(next)
+    setKept({ key, value: next })
     try {
       globalThis.localStorage?.setItem(key, next)
     } catch {
@@ -423,6 +423,7 @@ function StartBoxBase({
   )
 }
 
+// oxlint-disable-next-line react/only-export-components
 export const StartBox = Object.assign(StartBoxBase, { Target: StartTarget })
 
 /** The round send arrow of a box that starts from words alone: muted until ready, hub once ready. */

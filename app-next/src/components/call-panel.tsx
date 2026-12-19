@@ -20,6 +20,7 @@ const CLAMP = 6
 /** Opens a command whole, where a screen holds the panel; without one a command's card opens in place. */
 const OpenCall = createContext<((step: Step) => void) | undefined>(undefined)
 
+// oxlint-disable-next-line react/only-export-components
 export const useOpenCall = () => useContext(OpenCall)
 
 /**
@@ -27,6 +28,7 @@ export const useOpenCall = () => useContext(OpenCall)
  * where the screen draws its sheets. `start` opens one as the screen first draws, as a story does.
  * `onOpen` runs as a command opens, so the screen can close the Previewer: one sheet at a time.
  */
+// oxlint-disable-next-line react/only-export-components
 export function useCallPanel({ start, onOpen }: { start?: Step; onOpen?: () => void } = {}) {
   const [call, setCall] = useState<Step | undefined>(start)
   const open = (step: Step) => {

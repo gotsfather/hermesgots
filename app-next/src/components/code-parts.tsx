@@ -507,6 +507,7 @@ const FILE_ICON: Record<FileKind, LucideIcon> = {
   file: FileIcon,
 }
 /** The Lucide icon a changed file wears in the work list and its viewer. */
+// oxlint-disable-next-line react/only-export-components
 export const fileIconOf = (path: string): LucideIcon => FILE_ICON[fileKindOf(path)]
 const focusRow =
   "relative -mx-2 w-[calc(100%+1rem)] rounded-[10px] px-2 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] hover:bg-accent"

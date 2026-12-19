@@ -11,7 +11,7 @@ import type { Face } from "@/lib/face"
  * lives in `index.css` under `.bc` and stops for reduced motion.
  */
 
-export const COIN_STATES = [
+const COIN_STATES = [
   "ready",
   "thinking",
   "writing",

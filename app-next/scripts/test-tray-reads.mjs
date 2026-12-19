@@ -7,8 +7,6 @@ import test from "node:test"
 
 import { ARRIVAL_MS, newsArrivals, latestReads } from "../src/lib/tray-reads.ts"
 
-const NOW = 1_763_456_000_000
-
 test("the latest press per chat is kept, and a row that isn't one is dropped", () => {
   assert.deepEqual(
     latestReads([

@@ -121,10 +121,10 @@ test("the Threads page reserves its scrollbar gutter so the switch never shifts"
 
 test("picking All threads slides the pill and marks the tab selected on both surfaces", async () => {
   for (const screen of [
-    <DeviceProvider device="phone">
+    <DeviceProvider key="phone" device="phone">
       <ThreadsScreen start="today" />
     </DeviceProvider>,
-    <DeviceProvider device="desktop">
+    <DeviceProvider key="desktop" device="desktop">
       <MenuScreen start="full" />
     </DeviceProvider>,
   ]) {

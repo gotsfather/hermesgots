@@ -22,7 +22,6 @@ import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
 import {
   LITE_UNDER_BYTES,
-  LOCAL_MODELS,
   SMART_MODEL_ID,
   SPEECH_MODELS,
   chosenCleanup,
