@@ -1,0 +1,22 @@
+// The web app is the whole of the window: this crate is the frame around it — one window at
+// `frontendDist`, links handed to the system browser, and a log for a build nobody can debug on the
+// machine that made it.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // A link in a chat or on a code row opens outside the app: a Tauri webview draws no new
+        // window of its own, so `window.open` in the page reaches this plugin instead.
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Gots");
+}
