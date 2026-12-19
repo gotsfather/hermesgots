@@ -12,7 +12,6 @@ import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
-import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -34,6 +33,36 @@ const MODE_ICONS: Record<WebBridgeMode, typeof GlobeIcon> = {
   webbridge: GlobeIcon,
 }
 
+/** The Browser page's browser and WebBridge rows while its host setting reads. */
+function WebBrowserSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="web-browser" className="m-skeleton flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <SettingsSection title="">
+        <div aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+          <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+            <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+          </span>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Kimi WebBridge">
+        {[0, 1, 2].map((row) => (
+          <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
+            <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+            </span>
+            {row === 2 && <span className="m-skeleton-block h-6 w-10 shrink-0 rounded-full" />}
+          </div>
+        ))}
+      </SettingsSection>
+    </div>
+  )
+}
+
 export function WebBrowserPage({
   id,
   name,
@@ -50,7 +79,7 @@ export function WebBrowserPage({
   const [saving, setSaving] = useState(false)
 
   if (bridge.read.state === "reading")
-    return <Skeleton shape="rows" count={3} label={`Reading ${name}’s browser…`} />
+    return <WebBrowserSkeleton label={`Reading ${name}’s browser…`} />
   if (bridge.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => bridge.again()} />}>{bridge.read.said}</Banner>
