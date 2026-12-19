@@ -9,7 +9,7 @@
  * different table).
  */
 import { db, type HostAnswer } from "@/lib/db"
-import { deviceHasNoNetwork, hostIsAway } from "@/lib/reach"
+import { awayHolds, awaySince, deviceHasNoNetwork } from "@/lib/reach"
 
 /** How much of what hosts answered this device keeps. Answers are text: a budget in megabytes. */
 const KEPT_BYTES = 6 * 1024 * 1024
@@ -87,8 +87,8 @@ export async function readAnswer<T>(
   read: () => Promise<T>,
 ): Promise<{ value: T; at: number; kept: boolean }> {
   // A read that cannot be sent is not waited on, and a host that stopped answering is not asked
-  // again by every screen that opens on it.
-  if (deviceHasNoNetwork() || hostIsAway({ baseUrl: host }))
+  // again by every screen that opens on it — but only for a moment, so one that came back is.
+  if (deviceHasNoNetwork() || awayHolds(awaySince({ baseUrl: host }), Date.now()))
     return await heldOrThrow(host, kind, item)
   try {
     const value = await read()

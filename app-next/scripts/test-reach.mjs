@@ -7,7 +7,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  AWAY_HOLD_MS,
   NoNetwork,
+  awayHolds,
   awaySince,
   deviceHasNoNetwork,
   forgetReach,
@@ -89,6 +91,15 @@ test("coming back online forgets which hosts were away, so the reads are tried a
   noteDevice(false)
   noteDevice(true)
   assert.equal(reachFor(host), "online")
+})
+
+test("a host stood off is asked again once the hold is up, so one that came back is not lost", () => {
+  assert.equal(awayHolds(undefined, 1_000), false, "a host that never failed is asked")
+  assert.equal(awayHolds(1_000, 1_500), true)
+  assert.equal(awayHolds(1_000, 1_000 + AWAY_HOLD_MS), false, "the hold is over")
+  noteAway(host)
+  assert.equal(reachFor(host), "host-offline", "the state itself stands until the host answers")
+  assert.equal(awayHolds(awaySince(host), Date.now()), true)
 })
 
 test("every change to the reach is heard, and nothing else is", () => {

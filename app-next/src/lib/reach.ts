@@ -79,6 +79,16 @@ export function noteAnswer(host: { baseUrl: string }) {
   tell()
 }
 
+/** How long a host that did not answer is stood off before a read is tried again: long enough that
+ *  a page of rows does not each wait out its own timeout, short enough that a host which came back
+ *  is not stood off for the life of the page. */
+export const AWAY_HOLD_MS = 30_000
+
+/** Whether a host's last failure still stands off the next read of it. The state itself stands
+ *  until the host answers — this is only about trying again. */
+export const awayHolds = (since: number | undefined, now: number) =>
+  since !== undefined && now - since < AWAY_HOLD_MS
+
 /** Whether this host is held to be away: it did not answer the last time it was asked. */
 export const hostIsAway = (host: { baseUrl: string }) => away.has(hostKey(host))
 

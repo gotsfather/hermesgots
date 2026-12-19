@@ -72,3 +72,44 @@ test("a visited screen's answer is read from the copy without asking a host that
     "and the copy is still the device's own",
   )
 })
+
+test("the places read what the device kept when nothing can be asked at all", async () => {
+  const { listMeetings, readMeeting } = await import("@/lib/meetings-host")
+  const { listMissions } = await import("@/lib/research-host")
+  const { listShelf } = await import("@/lib/shelf-host")
+  const host = { baseUrl: BASE, apiKey: "k1" }
+  const real = globalThis.fetch
+  const asked: string[] = []
+  try {
+    // Whatever shape each route answers, this only has to be the host saying something.
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input)
+      const at = url.indexOf("/api/plugins/gots")
+      const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : url
+      asked.push(path)
+      return new Response(JSON.stringify({}))
+    }
+    const online = {
+      meetings: await listMeetings(host),
+      missions: await listMissions(host),
+      shelf: await listShelf(host),
+    }
+    const count = asked.length
+    assert.ok(count >= 3, `the host was asked (${count})`)
+
+    // Cold, with nothing to ask: every one of them answers from what the read before it kept.
+    noteDevice(false)
+    globalThis.fetch = async () => {
+      throw new TypeError("the host was asked with no network to ask on")
+    }
+    assert.deepEqual(await listMeetings(host), online.meetings)
+    assert.deepEqual(await listMissions(host), online.missions)
+    assert.deepEqual(await listShelf(host), online.shelf)
+    assert.equal(asked.length, count, "and nothing was asked")
+    // A detail the host refused was never kept, so offline it says so rather than drawing nothing.
+    const { Uncached } = await import("@/lib/host-answers")
+    await assert.rejects(() => readMeeting(host, "m1"), (error) => error instanceof Uncached)
+  } finally {
+    globalThis.fetch = real
+  }
+})

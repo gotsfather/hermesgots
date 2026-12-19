@@ -10,6 +10,7 @@ import { readNewest, readTranscript, type Connection } from "@/chat-next/api"
 import { wordsOf } from "@/chat-next/rows"
 import type { ToolRow } from "@/components/code-data"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { serverRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
 import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
@@ -80,7 +81,10 @@ export async function readJobs(host: HostConnection, signal?: AbortSignal): Prom
 
 /** Every routine on the bot, paused ones too. */
 export async function listRoutines(host: HostConnection, signal?: AbortSignal) {
-  return routinesOf({ jobs: await readJobs(host, signal) })
+  const { value } = await readAnswer(host.baseUrl, "routines", "list", async () =>
+    routinesOf({ jobs: await readJobs(host, signal) }),
+  )
+  return value
 }
 
 /** Each routine's last runs, oldest first. */
@@ -88,7 +92,10 @@ export async function readRuns(
   host: HostConnection,
   signal?: AbortSignal,
 ): Promise<Record<string, HostRun[]>> {
-  return runsByJob(await pluginCall(host, `/cron/runs?per_job=${RUNS_KEPT}`, { signal }))
+  const { value } = await readAnswer(host.baseUrl, "routines", "runs", async () =>
+    runsByJob(await pluginCall(host, `/cron/runs?per_job=${RUNS_KEPT}`, { signal })),
+  )
+  return value
 }
 
 const jobIn = (body: unknown): HostRoutine | undefined =>
