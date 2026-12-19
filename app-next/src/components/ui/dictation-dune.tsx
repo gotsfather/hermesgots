@@ -168,12 +168,14 @@ function noise3(x: number, y: number, z: number) {
   return e + (f - e) * fz
 }
 
+const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 function useLatest<T>(v: T) {
   const r = React.useRef(v)
-  r.current = v
+  useIsoLayoutEffect(() => {
+    r.current = v
+  })
   return r
 }
-const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
 function planDemo(text: string) {
   const toks = text.split(/\s+/).filter(Boolean)
@@ -257,7 +259,9 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const textRef = React.useRef(null as HTMLParagraphElement | null)
     const wordEls = React.useRef(new Map<number, HTMLElement>())
     const textRefNow = React.useRef(text)
-    textRefNow.current = text
+    useIsoLayoutEffect(() => {
+      textRefNow.current = text
+    }, [text])
 
     const P = useLatest({
       look,
@@ -287,10 +291,19 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     })
 
     // ---- transcript bookkeeping: which words are new (and fly), which are leaving (and wipe) ----
-    const rec = React.useRef<DuneWords>(emptyWords())
-    reconcileWords(rec.current, text)
-    const items = rec.current.items
-    const leaving = rec.current.leaving
+    const [wordsState, setWordsState] = React.useState<DuneWords>(() => {
+      const first = emptyWords()
+      reconcileWords(first, text)
+      first.mounted = true
+      return first
+    })
+    if (wordsState.text !== text) {
+      const next: DuneWords = { ...wordsState }
+      reconcileWords(next, text)
+      setWordsState(next)
+    }
+    const items = wordsState.items
+    const leaving = wordsState.leaving
     const shown = leaving || items
 
     // ---- actions shared by the button, the keyboard, the handle, the demo and the microphone ----
@@ -913,8 +926,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             .map((it) => wordEls.current.get(it.id))
             .filter(Boolean) as HTMLElement[]
           if (E.reduced || !els.length) {
-            rec.current.leaving = null
-            bump()
+            setWordsState((prev) => (prev.leaving ? { ...prev, leaving: null } : prev))
           } else {
             for (const w of E.anims) {
               w.el.style.opacity = ""
@@ -1232,8 +1244,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           }
           if (a > 0.56) {
             E.wipe = null
-            rec.current.leaving = null
-            bump()
+            setWordsState((prev) => (prev.leaving ? { ...prev, leaving: null } : prev))
           }
         }
 
@@ -1305,7 +1316,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       box.addEventListener("pointermove", onMove)
 
       Object.assign(E, { syncWords, setPhase, measure, kick, pressFx })
-      rec.current.mounted = true
       ;(E as any).setPhase(P.current.isListening, P.current.isProcessing)
       // Under reduced motion the demo rests on its finished sentence instead of playing.
       if (E.reduced && P.current.demo && !textRefNow.current && !P.current.controlledText) {
@@ -1323,7 +1333,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         mq?.removeEventListener?.("change", onMq)
         box.removeEventListener("pointermove", onMove)
         micStop()
-        rec.current.mounted = false
         probe?.remove()
         probe = null
       }

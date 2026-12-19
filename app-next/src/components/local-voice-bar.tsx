@@ -62,7 +62,7 @@ export function LocalVoiceBar({
   // unfolds above them. A resize of the box (phone to tablet) feeds the same transition.
   const shell = useRef<HTMLDivElement>(null)
   const [panelHeight, setPanelHeight] = useState(0)
-  const [grown, setGrown] = useState(false)
+  const [grown, setGrown] = useState(() => typeof requestAnimationFrame !== "function")
   useLayoutEffect(() => {
     const box = shell.current?.querySelector('[data-dune="box"]') as HTMLElement | null
     if (!box) return
@@ -84,7 +84,6 @@ export function LocalVoiceBar({
                 : 0
           })
         : 0
-    if (typeof requestAnimationFrame !== "function") setGrown(true)
     return () => {
       if (typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(frame)

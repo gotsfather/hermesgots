@@ -141,6 +141,7 @@ export interface ThreadsSend {
 }
 
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
+// oxlint-disable-next-line react/only-export-components
 export function useThreadsList({
   botName,
   botId,

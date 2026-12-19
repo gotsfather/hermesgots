@@ -20,8 +20,15 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   }, [bridge])
 
   useEffect(() => {
-    if (available) void refresh()
-  }, [available, refresh])
+    if (!available) return
+    let live = true
+    void bridge.state().then((next) => {
+      if (live && next) setState(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [available, bridge])
 
   const downloading = state?.models.some((one) => one.phase === "downloading") ?? false
   useEffect(() => {

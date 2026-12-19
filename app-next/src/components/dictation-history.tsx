@@ -27,6 +27,7 @@ import {
 import type { HostDictation } from "@/lib/dictation-take"
 import { deleteDictation, listDictations } from "@/lib/dictations-host"
 import { tell } from "@/lib/tell"
+import { useMinute } from "@/lib/use-minute"
 
 interface HistoryItem {
   bot: Profile
@@ -64,17 +65,17 @@ export interface DictationSheetItem {
 }
 
 export function DictationHistory() {
+  const now = useMinute()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
   const botsRef = useRef(bots)
-  botsRef.current = bots
   const key = bots.map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}`).join("\u0000")
+  const [stateKey, setStateKey] = useState(key)
   const [rows, setRows] = useState<HistoryItem[]>([])
   const [fold, setFold] = useState<Record<string, boolean>>({})
   const [loaded, setLoaded] = useState(false)
   const [shown, setShown] = useState(HISTORY_PAGE)
   const shownRef = useRef(shown)
-  shownRef.current = shown
   const [open, setOpen] = useState<HistoryItem | null>(null)
   const gen = useRef(0)
   const stateRef = useRef<LoadedState>({ rows: [], cursors: {}, done: {} })
@@ -82,6 +83,22 @@ export function DictationHistory() {
   const queued = useRef(0)
   const lastKey = useRef<string | null>(null)
   const sentinel = useRef<HTMLDivElement>(null)
+
+  if (stateKey !== key) {
+    setStateKey(key)
+    setRows([])
+    setFold({})
+    setLoaded(false)
+    setOpen(null)
+    setShown(HISTORY_PAGE)
+  }
+
+  useEffect(() => {
+    botsRef.current = bots
+  })
+  useEffect(() => {
+    shownRef.current = shown
+  }, [shown])
 
   /**
    * Loads until the first `need` rows are settled across every host: enough rows are held, and each
@@ -177,16 +194,8 @@ export function DictationHistory() {
       lastKey.current = key
       gen.current++
       stateRef.current = { rows: [], cursors: {}, done: {} }
-      setRows([])
-      setFold({})
-      setLoaded(false)
-      setOpen(null)
-      if (shown !== HISTORY_PAGE) {
-        setShown(HISTORY_PAGE)
-        return
-      }
     }
-    void pull(shown)
+    void Promise.resolve().then(() => pull(shown))
   }, [key, shown, pull])
 
   const allDone = bots.length > 0 && bots.every((bot) => fold[bot.id])
@@ -218,7 +227,7 @@ export function DictationHistory() {
   const page = rows.slice(0, shown)
   const groups = byDay(
     page.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
-    Date.now(),
+    now,
   )
   return (
     <div className="flex flex-col gap-5" data-dictation-history>
