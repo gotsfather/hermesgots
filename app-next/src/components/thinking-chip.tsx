@@ -27,6 +27,7 @@ import {
   type Thinking,
 } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
+import { Layer, Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { BottomSheet } from "./sheets"
 
@@ -95,28 +96,31 @@ export function ThinkingPicker({
         popup={phone ? "dialog" : "menu"}
         onClick={() => setOpen((was) => !was)}
       />
-      {open &&
-        (phone
-          ? createPortal(
-              <div className="fixed inset-0 z-40">
-                <BottomSheet label="How hard it thinks" onClose={close}>
-                  <p className="px-2.5 pb-1 text-base font-semibold">Thinking</p>
-                  <ThinkingLevels level={level} onPick={choose} />
-                </BottomSheet>
-              </div>,
-              document.body,
-            )
-          : (
-              <div
-                ref={card}
-                className={cn(
-                  "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
-                  "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
-                )}
-              >
-                <ThinkingLevels level={level} onPick={choose} />
-              </div>
-            ))}
+      {phone
+        ? createPortal(
+            <Presence>
+              {open && (
+                <Layer className="fixed inset-0 z-40">
+                  <BottomSheet label="How hard it thinks" onClose={close}>
+                    <p className="px-2.5 pb-1 text-base font-semibold">Thinking</p>
+                    <ThinkingLevels level={level} onPick={choose} />
+                  </BottomSheet>
+                </Layer>
+              )}
+            </Presence>,
+            document.body,
+          )
+        : open && (
+            <div
+              ref={card}
+              className={cn(
+                "absolute bottom-full left-0 z-40 mb-2 flex w-[280px] flex-col rounded-2xl p-1.5",
+                "bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+              )}
+            >
+              <ThinkingLevels level={level} onPick={choose} />
+            </div>
+          )}
     </span>
   )
 }

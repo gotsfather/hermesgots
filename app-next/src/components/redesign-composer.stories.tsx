@@ -132,12 +132,12 @@ export const Research: Story = {
   render: () => <ResearchDemo />,
 }
 
-/** Meetings composer: Record / Upload / Ask choices and target chip above; tap Record to see the in-box two-row recording state. */
+/** Meetings composer: Record / Upload / Ask choices and target chip above; single-row until multiline, with single-row recording and in-box error states. */
 export const Meetings: Story = {
   render: () => <MeetingsDemo />,
 }
 
-/** Open meeting detail composer (AskBox): suggested chips above, answers pill and Send on row two. */
+/** Open meeting detail composer (AskBox): single-row until multiline, with the answers pill and Send on the right. */
 export const MeetingDetail: Story = {
   render: () => <MeetingDetailDemo />,
 }

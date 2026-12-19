@@ -206,6 +206,8 @@ export function PromptForm({
         setWrapped(true)
         return
       }
+      // The single-row field is narrower than the two-row one, so folding back requires 6 chars of
+      // slack under the wrap length (`wrappedAt`) to prevent expand/fold-back oscillation.
       if (el.scrollHeight > ONE_LINE_MAX) {
         if (wrappedAt.current === Infinity) wrappedAt.current = text.length
         setWrapped(true)

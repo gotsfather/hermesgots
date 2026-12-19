@@ -402,3 +402,48 @@ test("a box with only a trailing button stays single-row until the words become 
     assert.equal(document.activeElement, field, "and still keeps focus")
   })
 })
+
+test("a compact box expands on word wrap and folds back only past the hysteresis slack", async () => {
+  const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight")
+  // Single-row wraps past 32 chars; the wider two-row field holds up to 37 chars on one line.
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.tagName !== "TEXTAREA") return 0
+      const len = (this as HTMLTextAreaElement).value.length
+      const twoRow = this.closest("form")?.getAttribute("data-layout") === "two-row"
+      const perLine = twoRow ? 37 : 32
+      return Math.max(1, Math.ceil(len / perLine)) * 24
+    },
+  })
+  try {
+    await mount(<CompactBox />, async () => {
+      const form = () => find("form") as HTMLFormElement
+      const field = find("form textarea") as HTMLTextAreaElement
+      await act(async () => field.focus())
+      await settle()
+      await type("a".repeat(30))
+      assert.equal(form().getAttribute("data-layout"), "single-row", "fits on one row")
+      await type("a".repeat(33))
+      assert.equal(form().getAttribute("data-layout"), "two-row", "long line wraps to two rows")
+      assert.equal(find("form textarea"), field, "same textarea")
+      assert.equal(document.activeElement, field, "keeps focus")
+      await type("a".repeat(30))
+      assert.equal(
+        form().getAttribute("data-layout"),
+        "two-row",
+        "stays two-row inside the 6-char slack so it does not oscillate",
+      )
+      await type("a".repeat(26))
+      assert.equal(
+        form().getAttribute("data-layout"),
+        "single-row",
+        "folds back to single-row once past the slack",
+      )
+      assert.equal(document.activeElement, field, "and keeps focus")
+    })
+  } finally {
+    if (was) Object.defineProperty(HTMLElement.prototype, "scrollHeight", was)
+    else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+  }
+})
