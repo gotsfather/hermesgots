@@ -306,12 +306,15 @@ export function FilterChips<K extends string>({
   value,
   onChange,
   className,
+  disabled,
 }: {
   label: string
   items: { key: K; name: string; count?: number; dot?: string }[]
   value: K
   onChange?: (k: K) => void
   className?: string
+  /** Shown but not yet usable: the list under it is still loading. */
+  disabled?: boolean
 }) {
   return (
     <div
@@ -327,10 +330,12 @@ export function FilterChips<K extends string>({
             type="button"
             role="tab"
             aria-selected={on}
+            disabled={disabled}
             onClick={() => onChange?.(it.key)}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
               on ? "bg-foreground text-background" : "bg-muted text-foreground/80 hover:bg-accent",
+              disabled && "cursor-default opacity-55 hover:bg-muted",
             )}
           >
             {it.dot && !on && <span aria-hidden className={cn("size-1.5 rounded-full", it.dot)} />}

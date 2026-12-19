@@ -35,7 +35,7 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
-  ShelfSkeleton,
+  ShelfLoading,
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
@@ -311,7 +311,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <ShelfSkeleton label="Reading your shelf…" />
+        <ShelfLoading label="Reading your shelf…" />
       )
     ) : undefined
 
@@ -487,11 +487,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     </>
   )
 
+  const loadingShelf = info !== null && offered && !read.items && !read.failed
   const body = itemPage || answerPage || home
 
   const startBox =
-    host && offered && !missing ? (
-      <>
+    host && offered && (!missing || loadingShelf) ? (
+      <div
+        aria-disabled={loadingShelf || undefined}
+        className={loadingShelf ? "pointer-events-none opacity-55" : undefined}
+      >
         <StartBox
           choices={startChoices}
           value={choice}
@@ -529,13 +533,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           ref={fileInput}
           type="file"
           hidden
+          disabled={loadingShelf}
           onChange={(e) => {
             const picked = e.target.files?.[0]
             e.target.value = ""
             uploadFile(picked)
           }}
         />
-      </>
+      </div>
     ) : undefined
 
   const acts =

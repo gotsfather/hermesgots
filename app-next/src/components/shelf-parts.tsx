@@ -112,11 +112,6 @@ export function ShelfSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="shelf" className="m-skeleton flex flex-col gap-6">
       <span className="sr-only">{label}</span>
-      <div aria-hidden className="flex flex-wrap gap-2">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className="m-skeleton-block h-8 w-16 rounded-full" />
-        ))}
-      </div>
       <div
         aria-hidden
         className={cn(
@@ -141,6 +136,50 @@ export function ShelfSkeleton({ label }: { label: string }) {
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** The fixed part of Shelf while its cards load: real disabled filters, skeleton content. */
+export function ShelfLoading({ label }: { label: string }) {
+  const phone = useDevice() === "phone"
+  return (
+    <div className="flex flex-col gap-6">
+      <div aria-hidden className="flex flex-col gap-4">
+        <span className="m-skeleton-block h-3.5 w-28 rounded-full" />
+        <div className="flex min-h-44 flex-col gap-4 rounded-3xl bg-muted/35 p-5">
+          <span className="m-skeleton-block h-5 w-32 rounded-full" />
+          <div className="flex gap-2">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="m-skeleton-block h-11 w-20 rounded-full" />
+            ))}
+          </div>
+          <span className="m-skeleton-block h-3 w-3/5 rounded-full" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="m-skeleton-block h-4 w-24 rounded-full" />
+          <div className="flex min-h-12 items-center gap-3 rounded-2xl bg-card p-3">
+            <span className="m-skeleton-block size-9 rounded-xl" />
+            <span className="flex flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-40 rounded-full" />
+              <span className="m-skeleton-block h-3 w-28 rounded-full" />
+            </span>
+          </div>
+        </div>
+      </div>
+      <section aria-label="Everything saved" className="flex flex-col gap-3">
+        <ShelfFilters
+          items={[]}
+          phone={phone}
+          filter="all"
+          onFilter={() => undefined}
+          who="all"
+          onWho={() => undefined}
+          nameOf={() => ""}
+          disabled
+        />
+        <ShelfSkeleton label={label} />
+      </section>
     </div>
   )
 }
@@ -770,7 +809,7 @@ export function ShelfHome({
       {loading ? (
         <>
           <HomeTitle title={title} />
-          <ShelfSkeleton label="Reading your shelf…" />
+          <ShelfLoading label="Reading your shelf…" />
         </>
       ) : (
         <>
@@ -813,15 +852,18 @@ export function ShelfFilters({
   onWho,
   nameOf,
   phone,
+  disabled,
 }: {
   items: ShelfItem[]
-  phone: boolean
   filter: ShelfFilter
   onFilter: (f: ShelfFilter) => void
   who: string
   onWho: (w: string) => void
   /** A saving bot's name, by its id. */
   nameOf: (bot: string) => string
+  phone: boolean
+  /** Shown but not yet usable while the cards load. */
+  disabled?: boolean
 }) {
   const savers = saversOf(items)
   return (
@@ -830,13 +872,14 @@ export function ShelfFilters({
         label="Which kind"
         value={filter}
         onChange={onFilter}
+        disabled={disabled}
         items={[
           { key: "all", name: "All" },
           { key: "read", name: "Read" },
           { key: "watch", name: "Watch" },
           { key: "listen", name: "Listen" },
           { key: "notes", name: "Notes" },
-          { key: "done", name: "Done", count: items.filter((x) => x.done).length },
+          { key: "done", name: "Done", count: items.filter((x) => x.done).length || undefined },
         ]}
       />
       {!phone && savers.length > 0 && (
@@ -844,6 +887,7 @@ export function ShelfFilters({
           label="Who saved it"
           value={who}
           onChange={onWho}
+          disabled={disabled}
           items={[
             { key: "all", name: "Everyone" },
             { key: "you", name: "You" },
