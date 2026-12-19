@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { ListChecksIcon } from "lucide-react"
+import { ChevronRightIcon, LayersIcon, ListChecksIcon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
 import {
@@ -70,6 +70,8 @@ export function ChatLog({
   onOpenMedia,
   onOpenRoutine,
   host,
+  cards,
+  onOpenThread,
   calm,
   onOpenActivity,
   onWorking,
@@ -100,6 +102,10 @@ export function ChatLog({
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
+  /** Side threads started from Main chat, each a card under the message that started it. */
+  cards?: ThreadLaunch[]
+  /** Opens a side thread the card names. */
+  onOpenThread?: (id: string) => void
   /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
   calm?: boolean
   /** Opens one stretch of work in the activity rail. */
@@ -351,7 +357,8 @@ export function ChatLog({
       tell({ session: card.agent, title: card.t, sub: card.sub, working: Boolean(card.working) })
   }, [card?.agent, card?.t, card?.sub, card?.working])
 
-  if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
+  if (!rows.length && !cards?.length)
+    return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 
   return (
     <div
@@ -541,6 +548,9 @@ export function ChatLog({
             )
         }
       })}
+      {cards?.map((card) => (
+        <LaunchCard key={card.key} card={card} onOpen={onOpenThread} />
+      ))}
       {waiting ? (
         <WaitLine
           text={
@@ -559,6 +569,43 @@ export function ChatLog({
       {!atEnd && <ScrollToEnd onClick={jumpToEnd} />}
       <div ref={end} aria-hidden />
     </div>
+  )
+}
+
+/** A side thread Main chat started with `/thread`: its name, and where it stands. */
+export interface ThreadLaunch {
+  /** Its own key while the chat it makes has no id yet. */
+  key: string
+  title: string
+  /** The chat's id, once the first message made it. */
+  id?: string
+  working: boolean
+  failed?: boolean
+}
+
+/** The compact card a `/thread` leaves in Main: the thread's name, and a tap opens it. */
+export function LaunchCard({ card, onOpen }: { card: ThreadLaunch; onOpen?: (id: string) => void }) {
+  const line = card.failed
+    ? "Couldn’t start it · Open to try again"
+    : card.working
+      ? "Running in a side thread · Tap to open"
+      : "Ready in side thread · Tap to open"
+  return (
+    <button
+      type="button"
+      disabled={!card.id}
+      onClick={() => card.id && onOpen?.(card.id)}
+      className="flex w-full items-center gap-3 rounded-2xl bg-muted/70 px-4 py-3 text-left ring-1 ring-border transition-colors hover:bg-accent disabled:opacity-70 disabled:hover:bg-muted/70"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)">
+        <LayersIcon className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{card.title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{line}</span>
+      </span>
+      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
   )
 }
 

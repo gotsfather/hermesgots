@@ -22,7 +22,7 @@ import { tell } from "@/lib/tell"
 import type { Bot } from "@/components/bots"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { VoiceProvider } from "@/components/block-actions"
-import { ChatLog, TodoPill } from "@/components/chat-log"
+import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
@@ -131,6 +131,8 @@ export interface ChatPlaceOptions {
   starts?: Partial<Conversation>
   /** The name the new thread's header shows before its project list is read. */
   sessionName?: string
+  /** Opens a side thread started from Main: a page pushed over it, whose Back returns here. */
+  onOpenThread?: (id: string) => void
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
@@ -146,6 +148,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onScreen = true,
     onThread,
     onStarted,
+    onOpenThread,
   } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
@@ -272,6 +275,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       void take.current?.cancel()
       take.current = undefined
       stopSpeaking()
+      for (const side of sideDrivers.current) side.close()
+      sideDrivers.current = []
     },
     [bot.id],
   )
@@ -370,6 +375,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
   const [activity, setActivity] = useState<ActivityWork>()
   const [doing, setDoing] = useState<string>()
+  /**
+   * Side threads Main started with `/thread`. Each runs on its own driver, off screen, so the
+   * conversation stays where the reader is; its card is what a tap opens.
+   */
+  const [launches, setLaunches] = useState<ThreadLaunch[]>([])
+  const sideDrivers = useRef<ChatDriver[]>([])
 
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
@@ -390,8 +401,51 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     for (const refusal of refusals) tell(refusal)
   }
 
+  /**
+   * `/thread <prompt>` in Main: the prompt starts a chat of its own, off screen, and a card under
+   * the message says how it is going. Nothing navigates; Main keeps the conversation.
+   */
+  const launchThread = (prompt: string) => {
+    if (server === undefined || key === undefined) {
+      tell(`${bot.name}’s host isn’t linked.`)
+      return
+    }
+    const side = new ChatDriver(bot.id, { server, key }, null)
+    sideDrivers.current.push(side)
+    const cardKey = `${Date.now()}-${sideDrivers.current.length}`
+    const title = prompt.length > 40 ? `${prompt.slice(0, 39)}…` : prompt
+    setLaunches((was) => [...was, { key: cardKey, title, working: true }])
+    const update = (patch: Partial<ThreadLaunch>) =>
+      setLaunches((was) =>
+        was.map((one) => (one.key === cardKey ? { ...one, ...patch } : one)),
+      )
+    side.subscribe(() => {
+      const at = side.get()
+      update({
+        id: side.chat_,
+        working: Boolean(at?.busy),
+        failed: Boolean(at?.thread.error),
+      })
+    })
+    void side
+      .open()
+      .then(() => side.send(prompt, { files: [], mentions: [] }))
+      .then((sent) => {
+        if (!sent) update({ working: false, failed: true })
+      })
+      .catch(() => update({ working: false, failed: true }))
+  }
+
   const send = (words: string) => {
     if (!driver || (!words.trim() && !staged.length && !quoted.length)) return
+    // `/thread` is a way to start a side thread from Main, not words to send.
+    if (opens === undefined && /^\/thread\b/i.test(words.trim())) {
+      const prompt = words.trim().replace(/^\/thread\s*/i, "")
+      setText("")
+      if (!prompt) return void tell("Say what the side thread is about after /thread.")
+      launchThread(prompt)
+      return
+    }
     if (own && waiting) {
       setText("")
       void driver
@@ -906,6 +960,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   host={host}
                   calm={calm}
                   onOpenActivity={setActivity}
+                  cards={launches}
+                  onOpenThread={onOpenThread}
                   onWorking={setDoing}
                   onRemoveQueued={(id) =>
                     void driver.removeQueued(id).then((took) => {
