@@ -177,7 +177,7 @@ export function RoutinePage({
             <p className={cn("flex items-center gap-2 text-sm font-medium", GREEN_TEXT)}>
               <WorkSpinner />
               {landing.to === "chats"
-                ? `Its answer lands in ${bot}’s main chat when it’s done`
+                ? `Its answer lands in ${bot} when it’s done`
                 : "Running now"}
             </p>
           )}
@@ -320,7 +320,7 @@ export function RoutinePage({
                     ? "Nowhere"
                     : landing.to === "other"
                       ? landing.name
-                      : `${bot}’s main chat`
+                      : bot
                 }
                 note={
                   landing.to === "none"
@@ -472,7 +472,7 @@ export function FormSheet({
     ...(f.deliver === "keep" || initial.deliver === "keep"
       ? [["keep", keepName ?? "As it is now", "Where it delivers now"] as const]
       : []),
-    ["chats", `${bot}’s main chat`, `Each run’s answer lands in ${bot}’s main chat`] as const,
+    ["chats", bot, `Each run’s answer lands in ${bot}’s main chat`] as const,
     ["none", "Nowhere", "The answer stays in its run history"] as const,
   ]
   const offered = [...new Set([...skills, ...f.skills])]
