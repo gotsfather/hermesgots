@@ -43,17 +43,7 @@ function ToolsSkeleton({ label }: { label: string }) {
   return (
     <div role="status" data-skeleton="tools" className="m-skeleton flex flex-col gap-5">
       <span className="sr-only">{label}</span>
-      <div className="flex px-1">
-        <button
-          type="button"
-          disabled
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium whitespace-nowrap opacity-55"
-        >
-          <PlusIcon className="size-4.5" aria-hidden />
-          Add a server
-        </button>
-      </div>
-      <SettingsSection title="Its servers">
+      <SettingsSection title="">
         {[0, 1].map((row) => (
           <div key={row} aria-hidden className="flex min-h-[64px] items-center gap-3 px-5 py-3">
             <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
@@ -144,7 +134,7 @@ export function McpPage({
         <p className="py-8 text-center text-muted-foreground">{name} has no MCP servers yet.</p>
       )}
       {mine.length > 0 && (
-        <SettingsSection title="Its servers">{mine.map((s) => row(s, true))}</SettingsSection>
+        <SettingsSection title="">{mine.map((s) => row(s, true))}</SettingsSection>
       )}
       {theirs.length > 0 && (
         <SettingsSection title="From Hermes plugins">
