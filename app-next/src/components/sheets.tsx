@@ -26,7 +26,6 @@ import { Popover } from "@base-ui/react/popover"
 import { useContext, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
-import { Skeleton } from "@/components/skeleton"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -405,7 +404,7 @@ export function ProjectSheet({
           {onProjects && <SheetRow icon={FolderIcon} title="Open Projects" onClick={onProjects} />}
         </div>
       ) : (
-        <Skeleton shape="rows" count={3} label="Reading projects…" />
+        <ProjectListSkeleton label="Reading projects…" />
       )}
     </>
   )
@@ -416,7 +415,21 @@ export function ProjectSheet({
   )
 }
 
-/** The desktop Project picker: a dropdown anchored to the button that opened it, closing on a pick or a press away. */
+/** Project rows while the picker reads them: the same folder tile and one-line name. */
+function ProjectListSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="projects" className="m-skeleton flex flex-col gap-1">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((row) => (
+        <div key={row} aria-hidden className="flex min-h-12 items-center gap-3 rounded-2xl px-2">
+          <span className="m-skeleton-block size-9 shrink-0 rounded-xl" />
+          <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ProjectMenu({
   anchor,
   onClose,
