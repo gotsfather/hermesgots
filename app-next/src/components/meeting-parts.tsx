@@ -21,6 +21,81 @@ import {
 } from "./meetings-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
 
+/** The notes page's summary, topics and transcript while the written content reads. */
+export function NotesSkeleton({ label, phone }: { label: string; phone: boolean }) {
+  return (
+    <div
+      role="status"
+      data-skeleton="notes"
+      className={cn(
+        "m-skeleton grid gap-5",
+        phone ? "grid-cols-1 p-4" : "px-7 py-6",
+        !phone && "grid-cols-[1fr_340px]",
+      )}
+    >
+      <span className="sr-only">{label}</span>
+      <div className="flex min-w-0 flex-col gap-6">
+        <section
+          aria-hidden
+          className="flex flex-col gap-3 rounded-3xl bg-card p-5 ring-1 ring-border/40"
+        >
+          <span className="m-skeleton-block h-3 w-40 rounded-full" />
+          <span className="m-skeleton-block h-5 w-full rounded-full" />
+          <span className="m-skeleton-block h-5 w-11/12 rounded-full" />
+          <span className="m-skeleton-block h-5 w-2/3 rounded-full" />
+          <div className="flex gap-2 pt-1">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="m-skeleton-block h-7 w-16 rounded-full" />
+            ))}
+          </div>
+        </section>
+        <section aria-label="How it went" className="flex flex-col gap-3">
+          <span className="flex items-baseline gap-2">
+            <h2 className="font-semibold">How it went</h2>
+            <span className="m-skeleton-block h-3 w-20 rounded-full" />
+          </span>
+          <div aria-hidden className="m-skeleton-block h-28 rounded-2xl" />
+        </section>
+        <section aria-label="Notes" className="flex flex-col gap-2">
+          <span className="m-skeleton-block h-5 w-24 rounded-full" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden className="flex items-start gap-3 rounded-2xl bg-card p-3">
+              <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
+              <span className="flex flex-1 flex-col gap-1.5">
+                <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+                <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+              </span>
+            </div>
+          ))}
+        </section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-5">
+        <section aria-label="Topics" className="flex flex-col gap-1">
+          <h2 className="pb-1 font-semibold">Topics</h2>
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden className="flex gap-3 rounded-2xl p-2">
+              <span className="m-skeleton-block w-1.5 shrink-0 rounded-full" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="m-skeleton-block h-3 w-24 rounded-full" />
+                <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
+              </span>
+            </div>
+          ))}
+        </section>
+        <section aria-label="Transcript" className="flex flex-col gap-2 rounded-3xl bg-muted p-4">
+          <h2 className="font-semibold">Transcript</h2>
+          <p className="text-sm text-foreground/70">
+            Every line with its time. It doesn’t say who spoke.
+          </p>
+          <PillButton size={38} className="self-start bg-background" disabled>
+            Read the transcript
+          </PillButton>
+        </section>
+      </div>
+    </div>
+  )
+}
+
 export interface Step {
   t: string
   /** How far along it is, 0 to 1. */

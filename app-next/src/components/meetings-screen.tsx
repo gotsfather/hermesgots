@@ -53,6 +53,7 @@ import {
   HowItWent,
   MeetingCard,
   MomentSection,
+  NotesSkeleton,
   Tally,
   TodoRow,
   WorkCard,
@@ -81,7 +82,6 @@ import {
 import { Toast } from "./hub"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, SheetRow } from "./sheets"
-import { Skeleton } from "./skeleton"
 import { FilterChips, LeadLine } from "./work-marks"
 
 export type MeetingsStart =
@@ -603,12 +603,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         onMenu={openMenu}
       />
       {start === "reading" ? (
-        <Skeleton
-          shape="rows"
-          count={4}
-          label="Reading the notes…"
-          className={cn(phone ? "p-4" : "px-7 py-6")}
-        />
+        <NotesSkeleton label="Reading the notes…" phone={phone} />
       ) : (
         <div
           className={cn(

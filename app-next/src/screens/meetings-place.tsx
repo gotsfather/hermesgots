@@ -45,6 +45,7 @@ import {
   HowItWent,
   MeetingCard,
   MomentSection,
+  NotesSkeleton,
   Tally,
   TodoRow,
   WorkCard,
@@ -69,7 +70,6 @@ import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
-import { Skeleton } from "@/components/skeleton"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -698,12 +698,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             {`Couldn’t read this meeting from ${bot.host}`}
           </EmptyState>
         ) : detailPending ? (
-          <Skeleton
-            shape="rows"
-            count={4}
-            label="Reading the notes…"
-            className={cn(phone ? "p-4" : "px-7 py-6")}
-          />
+          <NotesSkeleton label="Reading the notes…" phone={phone} />
         ) : !notes ? (
           <EmptyState className="pt-12" icon={<FileTextIcon aria-hidden />}>
             <span className="block text-lg font-semibold text-foreground">No notes yet</span>
