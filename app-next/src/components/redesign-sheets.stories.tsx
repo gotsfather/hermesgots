@@ -8,7 +8,7 @@ import { HubScope } from "./hub-scope"
 import { ModelChooser } from "./model-picker"
 import { OptionsMenu } from "./options-menu"
 import { DeviceProvider } from "./responsive"
-import { MessageActions, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
+import { PlusSheet, ProjectSheet, SheetRow } from "./sheets"
 import { speechDetail, speechMenu, speechOf, speechPick } from "@/lib/speech-host"
 
 const meta = {
@@ -164,10 +164,6 @@ function ProjectPickerDemo() {
       )}
     </DeviceProvider>
   )
-}
-/** Copy and Read aloud work today; Make it a thread is new. */
-export const HoldAMessage: Story = {
-  render: () => <MessageActions quote="Two can come on Thursday morning." />,
 }
 const rows = (
   <>

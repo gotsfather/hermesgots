@@ -26,7 +26,7 @@ import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
-import { MessageActions, PlusSheet } from "@/components/sheets"
+import { PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
@@ -39,7 +39,7 @@ import { ThinkingChip } from "@/components/thinking-chip"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
-import { speakBlock, stopSpeaking, type Speaker } from "@/lib/host-speak"
+import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
@@ -116,7 +116,7 @@ export interface ChatPlaceOptions {
   opensWith?: "talk"
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
   onScreen?: boolean
-  /** Make it a thread, from a held reply. */
+  /** Make it a thread: a reply's thread symbol, with the message's words. */
   onThread?: (quote: string) => void
   /** A new thread's first message made its chat. */
   onStarted?: (chatId: string) => void
@@ -245,10 +245,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     })
     void driver.send(sendNow, { files, mentions: named })
   }, [driver, opens, sendNow, startFiles, sendMentions])
-  /** The reply held for its actions. */
-  const [held, setHeld] = useState<string>()
-  /** Each Read it aloud from the held-message sheet is a press of its own, never a stop of the last. */
-  const heldReads = useRef(0)
   /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
   const [mic, setMic] = useState<VoiceState>()
   const [levels, setLevels] = useState<number[]>()
@@ -299,7 +295,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setStaged(stagedFrom(startFiles))
     setQuoted([])
     setMentions(sendMentions ?? [])
-    setHeld(undefined)
     setMic(undefined)
     setFailure(undefined)
     setLocal(false)
@@ -745,13 +740,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     startedRef.current = startedAt
   }, [startedAt])
 
-  const readAloud = (words: string) => {
-    if (!speaker) return
-    tell("Reading it aloud")
-    heldReads.current += 1
-    void speakBlock(`held-message-${heldReads.current}`, speaker, words)
-  }
-
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
@@ -880,7 +868,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                     )
                   })
                 }
-                onHoldReply={setHeld}
+                onThread={onThread}
                 onAgent={(next) =>
                   setAgent((was) =>
                     was &&
@@ -932,29 +920,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             sub={agent.sub}
             working={agent.working}
             onClose={() => setAgent(undefined)}
-          />
-        ) : held ? (
-          <MessageActions
-            quote={held}
-            onClose={() => setHeld(undefined)}
-            onCopy={() => {
-              setHeld(undefined)
-              navigator.clipboard.writeText(held).then(
-                () => tell("Copied"),
-                () => tell("Couldn’t copy that"),
-              )
-            }}
-            onSpeak={() => {
-              setHeld(undefined)
-              void readAloud(held)
-            }}
-            onThread={
-              onThread &&
-              (() => {
-                setHeld(undefined)
-                onThread(held)
-              })
-            }
           />
         ) : plus ? (
           <PlusSheet

@@ -404,21 +404,55 @@ test("a reply ending in a MEDIA tag keeps its end mark, and its held words lose 
       "a stopped reply ending in a file keeps its ellipsis",
     )
   })
-  let held = ""
+  const written: string[] = []
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        written.push(text)
+      },
+    },
+  })
+  try {
+    await mount(
+      <BotText text={"Here:\n\nMEDIA:/tmp/a.png\n\nDone."} />,
+      async () => {
+        assert.equal((document.body.textContent ?? "").includes("MEDIA:"), false)
+        const rows = [...document.querySelectorAll('[data-slot="reply-actions"]')]
+        assert.equal(rows.length, 2, "each run of words ends on its own row")
+        await click(rows[0].querySelector('button[aria-label="Copy this text"]'))
+        assert.deepEqual(written, ["Here:"], "a block copies its own words alone")
+      },
+    )
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard)
+    else delete (navigator as { clipboard?: unknown }).clipboard
+  }
+})
+
+test("a reply that is only a file still ends on a thread symbol and its age", async () => {
+  let quoted: string | undefined
   await mount(
     <BotText
-      text={"Here:\n\nMEDIA:/tmp/a.png\n\nDone."}
-      onHold={(text: string) => {
-        held = text
+      text={"MEDIA:/tmp/only.png"}
+      at={Date.now() - 5 * 60_000}
+      thread="the words it had"
+      onThread={(words) => {
+        quoted = words
       }}
     />,
     async () => {
-      assert.equal((document.body.textContent ?? "").includes("MEDIA:"), false)
-      const box = find("[tabindex='0']")
-      await act(async () => {
-        box?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
-      })
-      assert.equal(held, "Here:\n\nDone.", "no blank lines added around the media")
+      const row = find('[data-slot="reply-actions"]')
+      assert.ok(row, "a file's reply ends on a row")
+      assert.deepEqual(
+        [...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label")),
+        ["Make it a thread"],
+        "with nothing of its own to copy or read, it keeps the thread symbol alone",
+      )
+      assert.match(row.querySelector("time")?.textContent ?? "", /^\d+m ago$/, "and its age")
+      await click(row.querySelector('button[aria-label="Make it a thread"]'))
+      assert.equal(quoted, "the words it had")
     },
   )
 })
