@@ -15,7 +15,6 @@ import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
-import { Skeleton } from "@/components/skeleton"
 import { Input } from "@/components/ui/input"
 import { UseRow } from "@/components/use-row"
 import {
@@ -372,6 +371,24 @@ function CatalogueSheet({
   )
 }
 
+/** The Add sheet's value fields while the host says what it needs. */
+function AddValuesSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="add-values" className="m-skeleton flex flex-col gap-3">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((field) => (
+        <div key={field} aria-hidden className="flex flex-col gap-1.5 px-1">
+          <span className="m-skeleton-block h-3.5 w-1/3 rounded-full" />
+          <span className="m-skeleton-block h-11 w-full rounded-xl" />
+        </div>
+      ))}
+      <div className="flex justify-end px-1 pt-1">
+        <span aria-hidden className="m-skeleton-block h-10 w-24 rounded-full" />
+      </div>
+    </div>
+  )
+}
+
 function AddSheet({
   host,
   entry,
@@ -410,7 +427,7 @@ function AddSheet({
     <BottomSheet label={`Add ${entry}`} onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title={`Add ${entry}`} onClose={onClose} />
       {values.read.state === "reading" && (
-        <Skeleton shape="rows" count={3} label="Reading what it needs…" />
+        <AddValuesSkeleton label="Reading what it needs…" />
       )}
       {values.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => values.again()} />}>{values.read.said}</Banner>
