@@ -104,6 +104,17 @@ test("the host's process notices draw nothing, and a message about one stays the
     "[Background process gp-7f2a heartbeat #3 — still running after 10 minutes.]",
     "[IMPORTANT: 2 background processes completed. Treat these results as one batch and give one " +
       "consolidated response; preserve failures and actionable results.]",
+    // The host's other wordings of the same rows: a process killed, the two batch headers the gateway
+    // writes, and the watch machinery's notes.
+    "[IMPORTANT: Background process gp-7f2a terminated by Hermes (exit code -15, SIGTERM).\nOutput:]",
+    "[IMPORTANT: 2 background processes completed for this session.\nTreat these results as one " +
+      "completion batch and send at most one consolidated user-facing response.]",
+    "[IMPORTANT: 2 background process results arrived while this session was busy. Treat them as one " +
+      "batch and give one consolidated response; preserve failures and actionable results.]",
+    "[IMPORTANT: 2 background subagent delegations completed for this session. Treat these results as " +
+      "one completion batch and send at most one consolidated user-facing response.]",
+    "[IMPORTANT: Watch patterns disabled for process gp-7f2a — five patterns.]",
+    "[IMPORTANT: Watch-pattern overflow: >200 matches in a minute for gp-7f2a]",
   ]
   for (const notice of notices) {
     assert.equal(
