@@ -777,11 +777,14 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 - **The bot's face grows into its profile.** Opening the profile from the face is Material's
   container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
   persists, growing from the header to its 104 px place over `--dur-medium2` on the standard curve
-  (`--ease-standard`), while the page it left fades out over `--dur-short2` on
-  `--ease-standard-accelerate` and the profile fades in over `--dur-medium1` on
-  `--ease-emphasized-decelerate` after it. Back runs it the other way. The rule is
-  `data-morph="face"` in `src/index.css`; it is the one page move that does not follow the page
-  pattern under it.
+  (`--ease-standard`). The face snapshot stays continuously visible: the old one is dropped and the
+  new one is drawn from the first frame. Forward, the destination page fades in over
+  `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the chat
+  page until the face has shrunk into its header, because the chat's own greeting face would
+  otherwise double under the moving one. The desktop sidebar is named out of the root snapshots and
+  its source snapshot is held for the whole move, so its active row does not flash on the first
+  frame. Back runs it the other way. The rule is `data-morph="face"` with `data-morph-dir` in
+  `src/index.css`; it is the one page move that does not follow the page pattern under it.
 - **Pages fade through or slide.** Opening a top-level destination — a place, Workshop, search or
   Profile, from the sidebar, rail, phone menu, row of places or Workshop — fades the old page out on
   `--ease-emphasized-accelerate` and fades the new page in after it, each on `--dur-short3` with no

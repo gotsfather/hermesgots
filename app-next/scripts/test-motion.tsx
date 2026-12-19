@@ -46,18 +46,22 @@ test("the face morph flag stays until the transition ends", async () => {
   const root = document.documentElement
   try {
     morphFace(() => undefined)
-    morphFace(() => undefined)
+    morphFace(() => undefined, "back")
     assert.equal(seen[0], "face", "the flag is on the root before the old snapshot")
     assert.equal(root.dataset.morph, "face")
+    assert.equal(root.dataset.morphDir, "back", "the latest face morph keeps its direction")
     ends[0]()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(root.dataset.morph, "face", "the first morph ending leaves the second its flag")
+    assert.equal(root.dataset.morphDir, "back", "the first morph ending leaves the second its direction")
     ends[1]()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(root.dataset.morph, undefined, "the last morph clears it")
+    assert.equal(root.dataset.morphDir, undefined, "the last morph clears its direction")
   } finally {
     delete doc.startViewTransition
     delete root.dataset.morph
+    delete root.dataset.morphDir
   }
 })
 
@@ -133,6 +137,37 @@ test("the motion tokens are the M3 easing and duration values", () => {
     assert.equal(found, value, `--${name} is the M3 value`)
   }
   assert.ok(!css.includes("--ease-glide"), "the old glide curve is gone")
+})
+
+test("the face stays continuous and the desktop sidebar holds still", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  assert.match(
+    css,
+    /:root\[data-morph="face"\] aside\[aria-label="Sidebar"\]\s*\{\s*view-transition-name:\s*hub-side;/,
+    "the whole desktop sidebar is named out of the root snapshots",
+  )
+  for (const part of ["old", "new"]) {
+    const rule = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(bot-face)`)
+    assert.notEqual(rule, -1, `the ${part} face snapshot exists`)
+    const text = css.slice(rule, css.indexOf("}", rule) + 1)
+    assert.match(text, /animation:\s*none;/, `the ${part} face does not fade`)
+  }
+  const face = (part: string) => {
+    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(bot-face)`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  assert.match(face("old"), /opacity:\s*0;/, "the old face is dropped")
+  assert.match(face("new"), /opacity:\s*1;/, "the new face is visible from the first frame")
+  const sidebar = (part: string) => {
+    const at = css.indexOf(`:root[data-morph="face"]::view-transition-${part}(hub-side)`)
+    assert.notEqual(at, -1, `the ${part} sidebar snapshot exists`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  assert.match(sidebar("old"), /animation:\s*none;[\s\S]*opacity:\s*1;/, "the source sidebar is held through the morph")
+  assert.match(sidebar("new"), /animation:\s*none;[\s\S]*opacity:\s*0;/, "the destination sidebar waits until the morph ends")
+  const group = css.indexOf(':root[data-morph="face"]::view-transition-group(hub-side)')
+  assert.notEqual(group, -1, "the sidebar group is stilled")
+  assert.match(css.slice(group, css.indexOf("}", group) + 1), /animation:\s*none;/, "the sidebar has no group motion")
 })
 
 test("Roster expands from the face and keeps its 200ms stagger", () => {

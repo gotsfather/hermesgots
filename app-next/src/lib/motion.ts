@@ -82,15 +82,19 @@ let morphing = 0
  * (`data-morph="face"` in `src/index.css`). Where the browser can't, or reduced motion is on, the
  * page just changes.
  */
-export function morphFace(change: () => void | Promise<void>) {
+export function morphFace(change: () => void | Promise<void>, dir: "forward" | "back" = "forward") {
   const root = document.documentElement
   let mine: number | undefined
   const t = transition(change, () => {
     mine = ++morphing
     root.dataset.morph = "face"
+    root.dataset.morphDir = dir
   })
   void t?.finished.finally(() => {
-    if (mine !== undefined && morphing === mine) delete root.dataset.morph
+    if (mine !== undefined && morphing === mine) {
+      delete root.dataset.morph
+      delete root.dataset.morphDir
+    }
   })
 }
 

@@ -1108,6 +1108,11 @@
 :root[data-morph="face"] [data-bot-face] {
   view-transition-name: bot-face;
 }
+/* The sidebar is not part of the page fade: name it so the root snapshots cannot take it with
+ * them. The new sidebar is shown for the whole move and the old one is dropped. */
+:root[data-morph="face"] aside[aria-label="Sidebar"] {
+  view-transition-name: hub-side;
+}
 /* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
 :root[data-morph="face"] .m-head,
 :root[data-morph="face"] .m-page,
@@ -1118,37 +1123,45 @@
   background: var(--background);
 }
 :root[data-morph="face"]::view-transition-old(root) {
-  animation: m-face-page-out var(--dur-short2) var(--ease-standard-accelerate) both;
+  /* Hide the old page; its greeting face otherwise doubles behind the growing profile face. */
+  animation: none;
+  opacity: 0;
 }
 :root[data-morph="face"]::view-transition-new(root) {
-  animation: m-face-page-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
+  animation: m-face-page-in var(--dur-short3) var(--ease-emphasized-decelerate) both;
+}
+:root[data-morph="face"][data-morph-dir="back"]::view-transition-new(root) {
+  /* On Back, hold the chat page until the face has shrunk into its header; otherwise its own
+   * greeting face shows while the shared face is still travelling. */
+  animation: m-face-page-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-medium2) both;
 }
 :root[data-morph="face"]::view-transition-group(bot-face) {
   animation-duration: var(--dur-medium2);
   animation-timing-function: var(--ease-standard);
 }
 :root[data-morph="face"]::view-transition-old(bot-face) {
-  animation: m-face-coin-out var(--dur-short2) var(--ease-standard-accelerate) both;
+  /* The face is one continuous object; the group geometry carries it. */
+  animation: none;
+  opacity: 0;
 }
 :root[data-morph="face"]::view-transition-new(bot-face) {
-  animation: m-face-coin-in var(--dur-medium1) var(--ease-emphasized-decelerate) var(--dur-short2) both;
+  animation: none;
+  opacity: 1;
 }
-@keyframes m-face-page-out {
-  to {
-    opacity: 0;
-  }
+:root[data-morph="face"]::view-transition-group(hub-side) {
+  animation: none;
+}
+:root[data-morph="face"]::view-transition-old(hub-side) {
+  /* Hold the source sidebar for the whole face move; swapping its active row on the first frame
+   * is what reads as a flicker. */
+  animation: none;
+  opacity: 1;
+}
+:root[data-morph="face"]::view-transition-new(hub-side) {
+  animation: none;
+  opacity: 0;
 }
 @keyframes m-face-page-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes m-face-coin-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes m-face-coin-in {
   from {
     opacity: 0;
   }

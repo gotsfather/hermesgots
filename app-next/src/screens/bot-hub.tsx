@@ -551,14 +551,15 @@ function BotHubFor({
     if (next === "chat" && overChat.current.length) {
       const steps = overChat.current.length
       overChat.current = []
-      if (page === "profile" && !still) morphFace(() => goBack(steps))
+      if (page === "profile" && !still) morphFace(() => goBack(steps), "back")
       else turnPage(() => goBack(steps), "top", 1, still)
       return
     }
     const push = page === "chat"
     const change = () => void navigate(to, { replace: !push })
     // The bot's face grows into its profile and back: Material's container transform.
-    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
+    if (!still && (next === "profile" || (page === "profile" && next === "chat")))
+      morphFace(change, next === "profile" ? "forward" : "back")
     else turnPage(change, "top", 1, still)
   }
 
