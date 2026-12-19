@@ -330,7 +330,9 @@ def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
 
         summary = propagate.propagate(served_homes(None, multiplex=True), source=home)
         if summary["changed"]:
-            print(f"Armed {', '.join(summary['changed'])} with Gots ({propagate.describe(summary)}).")
+            rest = propagate.describe(summary)
+            tail = f" ({rest})" if rest else ""
+            print(f"Armed {', '.join(summary['changed'])} with Gots{tail}.")
         for name, reason in summary["failed"].items():
             print(f"Couldn't arm {name}: {reason}")
         print(RESTART_HINT)

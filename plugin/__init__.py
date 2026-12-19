@@ -590,10 +590,11 @@ async def arm_served_profiles(adapter: Any) -> Dict[str, Any]:
     """
     summary = await asyncio.to_thread(propagate.propagate, link.served_homes(adapter))
     if summary.get("changed"):
+        rest = propagate.describe(summary)
         logger.info(
-            "gots: armed %s with Gots (%s); a gateway restart loads it there",
+            "gots: armed %s with Gots%s; a gateway restart loads it there",
             ", ".join(summary["changed"]),
-            propagate.describe(summary),
+            f" ({rest})" if rest else "",
         )
     return summary
 

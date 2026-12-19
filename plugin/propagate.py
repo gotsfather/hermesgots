@@ -37,14 +37,14 @@ REPLACED = "replaced"      # an older copy was swapped for a symlink
 UNCHANGED = "unchanged"    # already as it should be
 
 
-def manifest_version(plugin_dir: Path) -> Optional[str]:
+def manifest_version(directory: Path) -> Optional[str]:
     """The ``version:`` a plugin directory's manifest carries, or None where it has no manifest.
 
     Read with the pattern ``plugin._version`` reads this plugin's own manifest with: the file is ours
     and flat, so a YAML parser is not owed for one key.
     """
     try:
-        text = (plugin_dir / MANIFEST).read_text(encoding="utf-8")
+        text = (directory / MANIFEST).read_text(encoding="utf-8")
     except OSError:
         return None
     match = re.search(r"^version:\s*[\"']?([^\"'\s]+)", text, re.M)
@@ -71,6 +71,12 @@ def _remove(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _clean(path: Path) -> None:
+    """Takes away a half-made stage a run that died left beside the profile."""
+    if path.is_symlink() or path.exists():
+        _remove(path)
+
+
 def _swap(staged: Path, target: Path) -> None:
     """Puts ``staged`` where ``target`` stands: one rename once the old copy is out of the way."""
     if target.exists() or target.is_symlink():
@@ -95,8 +101,7 @@ def point_at(source_dir: Path, target_dir: Path) -> str:
     same_version = existing_copy and manifest_version(target_dir) == manifest_version(source_dir)
     target_dir.parent.mkdir(parents=True, exist_ok=True)
     staged = target_dir.parent / f".{target_dir.name}.new"
-    if staged.is_symlink() or staged.exists():
-        _remove(staged)
+    _clean(staged)
     try:
         staged.symlink_to(source_dir, target_is_directory=True)
     except OSError:
@@ -106,8 +111,7 @@ def point_at(source_dir: Path, target_dir: Path) -> str:
         )
         if same_version:
             return UNCHANGED
-        if staged.is_symlink() or staged.exists():
-            _remove(staged)
+        _clean(staged)
         shutil.copytree(source_dir, staged, ignore=shutil.ignore_patterns(*SKIP), symlinks=True)
         _swap(staged, target_dir)
         return COPIED
@@ -193,14 +197,14 @@ def propagate(homes: Iterable[Path], source: Optional[Path] = None) -> Dict[str,
 
 
 def describe(summary: Dict[str, Any]) -> str:
-    """One line naming what a propagation did, for a log line or a CLI's own report."""
+    """What a propagation left alone or already done, for a line that has named what it armed."""
     if summary.get("refused"):
         return summary["refused"]
-    parts = [f"{len(summary['changed'])} armed"]
+    parts: List[str] = []
     if summary["unchanged"]:
         parts.append(f"{len(summary['unchanged'])} already armed")
     if summary["skipped"]:
-        parts.append(f"{len(summary['skipped'])} skipped ({', '.join(summary['skipped'])})")
+        parts.append(f"skipped {', '.join(sorted(summary['skipped']))}")
     if summary["failed"]:
-        parts.append(f"{len(summary['failed'])} failed ({', '.join(summary['failed'])})")
+        parts.append(f"failed {', '.join(sorted(summary['failed']))}")
     return ", ".join(parts)
