@@ -62,7 +62,6 @@ import { PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
-import { Skeleton } from "@/components/skeleton"
 import { EmptyState } from "@/components/work-marks"
 import {
   moveEarlier,
@@ -129,6 +128,33 @@ import { words as said } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+
+/** The canvas surface while its page version reads. */
+function CanvasPageSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      data-skeleton="canvas-page"
+      className="m-skeleton flex h-full w-full flex-col gap-3 p-4"
+    >
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className="flex items-center gap-2">
+        <span className="m-skeleton-block h-4 w-40 rounded-full" />
+        <span className="m-skeleton-block ml-auto h-8 w-20 rounded-full" />
+      </div>
+      <div
+        aria-hidden
+        className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
+      >
+        <span className="m-skeleton-block h-5 w-1/2 rounded-full" />
+        <span className="m-skeleton-block h-4 w-full rounded-full" />
+        <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
+        <span className="m-skeleton-block h-4 w-4/5 rounded-full" />
+        <span className="m-skeleton-block mt-2 h-32 w-full rounded-xl" />
+      </div>
+    </div>
+  )
+}
 
 export interface CanvasPlaceOptions {
   onScreen: boolean
@@ -694,9 +720,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               className="m-loaded flex-1"
             />
           ) : record.version && !page ? (
-            <div className="p-4">
-              <Skeleton shape="rows" count={4} label="Reading the canvas…" />
-            </div>
+            <CanvasPageSkeleton label="Reading the canvas…" />
           ) : (
             <NoPage build={current.build} />
           )}
