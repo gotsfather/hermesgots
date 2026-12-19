@@ -1,0 +1,130 @@
+/**
+ * What a simple chat's finished reply hides, and how it is opened. A calm reply is prose; tapping it
+ * reveals one quiet pill — how long the bot worked — and the pill opens the rail: the steps as a
+ * list, the way a code session's work panel lists what it touched, in a sheet on a phone and in a
+ * panel beside the chat on a bigger screen. A code session is not calm: its work block is in the
+ * stream, where a developer reads it.
+ */
+import { ChevronRightIcon, SparklesIcon, XIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
+
+import type { ChatRow } from "@/chat-next/rows"
+import { cn } from "@/lib/utils"
+import { WorkAside } from "./code-parts"
+import { PageSheet } from "./page-frame"
+import { useDevice } from "./responsive"
+import { WorkRow } from "./work-row"
+
+/** One stretch of work as the rail draws it: the row's own words and its steps. */
+export type ActivityWork = Extract<ChatRow, { k: "work" }>
+
+/** "5 steps": the line under the panel's heading. */
+function stepsOf(work: ActivityWork) {
+  const n = work.steps.length
+  return `${n} ${n === 1 ? "step" : "steps"}`
+}
+
+/** "Worked for 3s · 5 steps": the one line the pill carries, before it opens them. */
+function subtitleOf(work: ActivityWork) {
+  return `${work.title} · ${stepsOf(work)}`
+}
+
+/** A finished reply: prose, and the one pill its tap reveals. */
+export function ActivityReveal({
+  work,
+  onOpen,
+  children,
+}: {
+  work?: ActivityWork
+  /** Opens the steps in the rail. */
+  onOpen?: (work: ActivityWork) => void
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div
+        data-reveal=""
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return
+          event.preventDefault()
+          setOpen((was) => !was)
+        }}
+        className={cn(
+          "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          open && "bg-muted/60",
+        )}
+      >
+        {children}
+      </div>
+      {open && work && (
+        <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
+          <button
+            type="button"
+            onClick={() => onOpen?.(work)}
+            className="inline-flex h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent"
+          >
+            <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
+            <span className="truncate">{subtitleOf(work)}</span>
+            <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The step rail: the work panel's own frame beside the chat on a bigger screen, and a sheet from the
+ * foot on a phone. Its steps are lines, as the work panel lists what changed — not the stream's
+ * step bodies.
+ */
+export function ActivityRail({
+  work,
+  onClose,
+  inline,
+}: {
+  work: ActivityWork
+  onClose: () => void
+  /** In the page's own row, beside the chat, rather than over it. */
+  inline?: boolean
+}) {
+  const device = useDevice()
+  const phone = device === "phone" && !inline
+  // The same timeline the chat draws, with its collapsible header gone: the panel's own heading
+  // says how long it worked and how many steps it took.
+  const body = (
+    <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="truncate text-[15px] leading-snug font-semibold">{work.title}</h3>
+          <p className="truncate text-[13px] leading-snug text-muted-foreground">{stepsOf(work)}</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Close activity"
+          onClick={onClose}
+          className="-mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <XIcon className="size-4" aria-hidden />
+        </button>
+      </div>
+      <WorkRow title={work.title} steps={work.steps} done={work.done} bare />
+    </div>
+  )
+  if (phone)
+    return (
+      <PageSheet title="Activity" sub={subtitleOf(work)} onClose={onClose} flush>
+        {body}
+      </PageSheet>
+    )
+  return (
+    <WorkAside device={device} label="Activity" className="flex-[0_0_340px]">
+      {body}
+    </WorkAside>
+  )
+}

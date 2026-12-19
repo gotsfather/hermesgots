@@ -169,7 +169,9 @@ export function useThreadsList({
   if (seenShown !== shown) {
     setSeenShown(shown)
     if (shown) {
-      setChoice("thread")
+      // A page the sidebar's New code session opened starts on that step; any other arrival starts
+      // on Thread.
+      setChoice(initialChoice ?? "thread")
       setPlus(false)
       setMode(DEFAULT_MODE)
     }

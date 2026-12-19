@@ -20,6 +20,7 @@ import { useDismissChatPushes } from "@/lib/push"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
+import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
@@ -75,8 +76,14 @@ export interface ChatPlace {
   dock: ReactNode
   /** A sheet over the whole screen: the + button's, or a held message's. */
   sheet: ReactNode
+  /** The activity's panel when it is open on a bigger screen, else nothing. */
+  aside?: ReactNode
   /** The sheets with a page's own parts: a coding session's mode switches in the + menu. */
   sheetWith: (extra: { mode?: ModeControl }) => ReactNode
+  /** What a simple chat is doing now, in the bot's own words: the pill under its face. */
+  workingLine?: string
+  /** Opens the live activity, from that pill. */
+  openActivity: () => void
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
   /**
@@ -361,6 +368,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     preview.open(sentFiles, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
+  // A coding session is a project's thread: its work stays in the stream. Everything else is a
+  // simple chat, and its steps wait behind a tap on the reply they made.
+  const chatRow = useLiveQuery(() => (opens ? db.conversations.get(opens) : undefined), [opens])
+  const calm = !chatRow || typeof chatRow.projectId !== "string"
+  /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
+  const [activity, setActivity] = useState<ActivityWork>()
+  const [doing, setDoing] = useState<string>()
 
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
@@ -845,67 +859,90 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   return {
     bot: shown,
+    /** The activity's panel, beside the chat on a bigger screen, the way a code session's work sits. */
+    aside:
+      !phone && activity ? (
+        <ActivityRail work={activity} onClose={() => setActivity(undefined)} inline />
+      ) : undefined,
     log:
-      !driver || !snap || snap.thread.status === "loading"
-        ? null
-        : calls.wrap(
-            <VoiceProvider host={speaker}>
-              <ChatLog
-                key={bot.id}
-                bot={shown}
-                snap={snap}
-                onStart={send}
-                onOlder={() => void driver.readOlder()}
-                onEarlier={() => void driver.loadEarlier()}
-                onRetry={(request) => void driver.retry(request)}
-                onResend={(row) =>
-                  void driver.send(row.row.text, {
-                    resend: row.row,
-                    files: row.row.attachments.flatMap((one) =>
-                      one.blob
-                        ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                        : [],
-                    ),
-                    // A file already on the host, as one the Previewer asks about, goes by its path.
-                    held: row.row.attachments.filter((one) => !one.blob && one.path),
-                  })
-                }
-                onRemove={(id) => driver.remove(id)}
-                onSteerQueued={(id) =>
-                  void driver.steerNow(id).then((took) => {
-                    tell(
-                      took
-                        ? `${bot.name} heard you and carries on`
-                        : "Couldn’t send that now. It stays next.",
+        !driver || !snap || snap.thread.status === "loading"
+          ? null
+          : calls.wrap(
+              <VoiceProvider host={speaker}>
+                <ChatLog
+                  key={bot.id}
+                  bot={shown}
+                  snap={snap}
+                  onStart={send}
+                  onOlder={() => void driver.readOlder()}
+                  onEarlier={() => void driver.loadEarlier()}
+                  onRetry={(request) => void driver.retry(request)}
+                  onResend={(row) =>
+                    void driver.send(row.row.text, {
+                      resend: row.row,
+                      files: row.row.attachments.flatMap((one) =>
+                        one.blob
+                          ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                          : [],
+                      ),
+                      // A file already on the host, as one the Previewer asks about, goes by its path.
+                      held: row.row.attachments.filter((one) => !one.blob && one.path),
+                    })
+                  }
+                  onRemove={(id) => driver.remove(id)}
+                  onSteerQueued={(id) =>
+                    void driver.steerNow(id).then((took) => {
+                      tell(
+                        took
+                          ? `${bot.name} heard you and carries on`
+                          : "Couldn’t send that now. It stays next.",
+                      )
+                    })
+                  }
+                  onHoldReply={setHeld}
+                  onAgent={(next) =>
+                    setAgent((was) =>
+                      was &&
+                      was.session === next.session &&
+                      was.title === next.title &&
+                      was.sub === next.sub &&
+                      was.working === next.working
+                        ? was
+                        : next,
                     )
-                  })
-                }
-                onHoldReply={setHeld}
-                onAgent={(next) =>
-                  setAgent((was) =>
-                    was &&
-                    was.session === next.session &&
-                    was.title === next.title &&
-                    was.sub === next.sub &&
-                    was.working === next.working
-                      ? was
-                      : next,
-                  )
-                }
-                openAgent={agent?.session}
-                onOpenFile={openFile}
-                onOpenMedia={openMedia}
-                onOpenRoutine={openRoutine}
-                host={host}
-                onRemoveQueued={(id) =>
-                  void driver.removeQueued(id).then((took) => {
-                    if (!took) tell("Couldn’t remove that message. Try again.")
-                  })
-                }
-              />
-            </VoiceProvider>,
+                  }
+                  openAgent={agent?.session}
+                  onOpenFile={openFile}
+                  onOpenMedia={openMedia}
+                  onOpenRoutine={openRoutine}
+                  host={host}
+                  calm={calm}
+                  onOpenActivity={setActivity}
+                  onWorking={setDoing}
+                  onRemoveQueued={(id) =>
+                    void driver.removeQueued(id).then((took) => {
+                      if (!took) tell("Couldn’t remove that message. Try again.")
+                    })
+                  }
+                />
+              </VoiceProvider>,
           ),
     snap,
+    /** What the bot is doing now, for the pill under its face. */
+    workingLine: working && calm ? doing : undefined,
+    /** Opens the live activity from that pill. */
+    openActivity: () => {
+      const last = snap?.turns.at(-1)
+      if (!last) return
+      setActivity({
+        k: "work",
+        id: `live-${last.at ?? 0}`,
+        title: doing ?? "Working",
+        sub: "Live activity",
+        steps: [],
+        done: false,
+      })
+    },
     session:
       opens === null && newStarts.includes('"projectId"') ? { name: sessionName } : undefined,
     say: async (words) => {
@@ -921,6 +958,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   function sheetWith({ mode }: { mode?: ModeControl }) {
     return (
       <>
+        {activity && phone && (
+          <ActivityRail work={activity} onClose={() => setActivity(undefined)} />
+        )}
         {preview.node}
         {calls.node}
         {agent && connection ? (

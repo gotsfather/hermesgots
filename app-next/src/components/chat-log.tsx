@@ -28,6 +28,7 @@ import {
   WaitLine,
   WorkRow,
 } from "@/components/chat-parts"
+import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { receiptOf } from "@/lib/clarify-receipt"
 import { STARTERS } from "@/components/chat-seed"
@@ -38,7 +39,7 @@ import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
-import { chatRows, type ChatRow } from "@/chat-next/rows"
+import { chatRows, withWork, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
@@ -69,6 +70,9 @@ export function ChatLog({
   onOpenMedia,
   onOpenRoutine,
   host,
+  calm,
+  onOpenActivity,
+  onWorking,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -96,6 +100,12 @@ export function ChatLog({
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
+  /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
+  calm?: boolean
+  /** Opens one stretch of work in the activity rail. */
+  onOpenActivity?: (work: ActivityWork) => void
+  /** What the bot is doing now, for the pill under its coin; undefined once it stops. */
+  onWorking?: (line: string | undefined) => void
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
@@ -147,6 +157,11 @@ export function ChatLog({
       routineRuns,
     ],
   )
+  /** A simple chat's rows, each reply carrying the stretch of work that made it; a code
+   * session's rows as they are, its work block in place. */
+  const shown: { row: ChatRow; work?: ActivityWork }[] = calm
+    ? withWork(rows)
+    : rows.map((row) => ({ row }))
   const waiting = thread.waiting
   const writes = writing(turns)
   const look = loaderLook({ working, busy, turns, agents: thread.agents })
@@ -310,6 +325,15 @@ export function ChatLog({
     older()
   }, [drawn, partial, snap.older, held])
 
+  // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
+  // wears it on the pill under its coin, so a reader can see it without the stream filling up.
+  const doing = rows.findLast((row) => row.k === "work" && !row.done)
+  const doingLine = doing?.k === "work" ? doing.title : undefined
+  const tellWorking = useEffectEvent(onWorking ?? (() => undefined))
+  useEffect(() => {
+    tellWorking(doingLine)
+  }, [doingLine])
+
   // The open sub-agent's sheet follows its card, so its status, and whether it still reads, stay true.
   const live = openAgent
     ? rows.find((row) => row.k === "helper" && row.agent === openAgent)
@@ -363,7 +387,7 @@ export function ChatLog({
           </span>
         </div>
       )}
-      {rows.map((row) => {
+      {shown.map(({ row, work }) => {
         switch (row.k) {
           case "day":
             return <DayLine key={row.id} label={row.t} />
@@ -400,8 +424,9 @@ export function ChatLog({
                 onRemove={() => onRemove(row.id)}
               />
             )
-          case "bot":
-            return row.routine ? (
+          case "bot": {
+            const made = work
+            const reply = row.routine ? (
               <RoutineMessage
                 key={row.id}
                 text={row.t}
@@ -433,6 +458,17 @@ export function ChatLog({
                 onOpenMedia={botOpenMedia}
               />
             )
+            if (!calm || row.caret) return reply
+            return (
+              <ActivityReveal
+                key={row.id}
+                work={made}
+                onOpen={onOpenActivity}
+              >
+                {reply}
+              </ActivityReveal>
+            )
+          }
           case "work":
             return (
               <WorkRow
@@ -515,6 +551,10 @@ export function ChatLog({
   )
 }
 
+/**
+ * A simple chat's rows with each reply paired to the stretch of work just above it, and those
+ * stretches left out: the reply's own tap is where the steps are read from.
+ */
 /** The host gave up on a turn: its words, and the request asked again in a tap. */
 function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (

@@ -790,9 +790,10 @@ test("holding a reply offers Copy, Read it aloud and Make it a thread, and readi
   ])
   await mount(screen, async () => {
     await settle()
-    const reply = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].find((one) =>
+    // The innermost holdable block: a calm reply's tap-to-reveal wrapper sits outside it.
+    const reply = [...document.querySelectorAll('[role="log"] [tabindex="0"]:not([data-reveal])')].filter((one) =>
       one.textContent?.includes("Yes, at 3:12."),
-    )
+    ).at(-1)
     assert.ok(reply, "the reply can be held")
     await act(async () => {
       reply!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
@@ -885,8 +886,9 @@ test("reading another held message aloud speaks it while the first is still play
   ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
   await mount(screen, async () => {
     await settle()
-    const replies = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].filter((one) =>
-      /First answer\.|Second answer\./.test(one.textContent ?? ""),
+    // Each reply's innermost block: the tap-to-reveal wrapper sits outside it, on a simple chat.
+    const replies = [...document.querySelectorAll('[role="log"] [tabindex="0"]:not([data-reveal])')].filter((one) =>
+      /^(First answer\.|Second answer\.)$/.test((one.textContent ?? "").trim()),
     )
     assert.equal(replies.length, 2, "both replies can be held")
     const openSheet = async (reply: Element) => {

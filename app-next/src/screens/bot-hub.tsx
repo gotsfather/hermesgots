@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
-import { CheckCheckIcon } from "lucide-react"
+import { CheckCheckIcon, ChevronRightIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -819,16 +819,33 @@ function BotHubFor({
       chat.dock
     )
 
+  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
+  const livePill = chat.workingLine ? (
+    <button
+      type="button"
+      onClick={chat.openActivity}
+      aria-label={`Current action: ${chat.workingLine}. Open activity`}
+      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+    >
+      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
+      <span className="truncate">{chat.workingLine}</span>
+      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  ) : undefined
+
   const defaultHead =
     page === "chat" && device !== "phone" ? (
       <FaceBar>
-        <FaceButton
-          bot={chat.bot}
-          others={others}
-          open={rosterOpen}
-          onTap={faceTap}
-          onHold={faceHold}
-        />
+        <div className="flex flex-col items-center">
+          <FaceButton
+            bot={chat.bot}
+            others={others}
+            open={rosterOpen}
+            onTap={faceTap}
+            onHold={faceHold}
+          />
+          {livePill}
+        </div>
       </FaceBar>
     ) : undefined
 
@@ -890,6 +907,7 @@ function BotHubFor({
       onGo={go}
       onSearch={() => go("search")}
       waiting={threads.waiting}
+      activity={page === "chat" ? livePill : undefined}
       threads={{
         rows: threads.rows,
         later: threads.later,
@@ -919,7 +937,7 @@ function BotHubFor({
           Boolean(thread))
       }
       wide={activeMeta?.wide}
-      aside={aside}
+      aside={page === "chat" ? chat.aside : aside}
       workshop={workshop}
       onNewThread={() => openThread("new")}
       onNewCode={startCode}

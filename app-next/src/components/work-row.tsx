@@ -67,6 +67,8 @@ interface WorkRowProps {
   stopped?: boolean
   /** Open when it first draws, as a story shows it. Work under way always opens. */
   defaultOpen?: boolean
+  /** The steps alone, under a title the page already carries: the activity rail's own body. */
+  bare?: boolean
 }
 
 function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
@@ -78,6 +80,7 @@ function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
     a.done === b.done &&
     a.stopped === b.stopped &&
     a.defaultOpen === b.defaultOpen &&
+    a.bare === b.bare &&
     (a.steps === b.steps || (a.steps.length === b.steps.length && equal(a.steps, b.steps)))
   )
 }
@@ -91,6 +94,7 @@ export const WorkRow = memo(function WorkRow({
   done,
   stopped,
   defaultOpen,
+  bare,
 }: WorkRowProps) {
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
@@ -117,6 +121,15 @@ export const WorkRow = memo(function WorkRow({
   if (!folding && wasOpen === open && frozenHidden !== hiddenNow) setFrozenHidden(hiddenNow)
   const hidden = folding ? frozenHidden : hiddenNow
   const latest = all.at(-1)
+  // The activity rail names the stretch itself ("Worked for 3s · 5 steps") and wants only the steps.
+  if (bare)
+    return (
+      <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+        {all.map((step, i) => (
+          <StepItem key={i} step={step} first={i === 0} last={i === all.length - 1} />
+        ))}
+      </ol>
+    )
   // At work, name the call still running in the continuous; a later call in a batch may have ended
   // first, and its past-tense words must not stand in for the call at work.
   const atWork = all.findLast((step) => step.running)

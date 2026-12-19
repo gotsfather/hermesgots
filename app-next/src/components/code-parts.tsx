@@ -841,13 +841,26 @@ export function WorkList({
  * taking every pixel past the thread's 672 px column where there is room, up to 560 px. Where there
  * isn't, the panel keeps its floor and the column narrows. It slides in from the right edge.
  */
-export function WorkAside({ device, children }: { device: Device; children: ReactNode }) {
+export function WorkAside({
+  device,
+  label = "The work",
+  className,
+  children,
+}: {
+  device: Device
+  /** What the panel holds, for a reader who lands on it: a code session's work, or a chat's activity. */
+  label?: string
+  /** A caller that wants a set width rather than the space left over. */
+  className?: string
+  children: ReactNode
+}) {
   return (
     <aside
-      aria-label="The work"
+      aria-label={label}
       className={cn(
         "m-work-panel flex-[999_1_0%] overflow-y-auto border-l border-border",
         device === "tablet" ? "max-w-[560px] min-w-[300px]" : "max-w-[560px] min-w-[340px]",
+        className,
       )}
     >
       {children}
