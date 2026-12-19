@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router"
 import { Toaster } from "sonner"
 
 import App from "@/App"
+import { handleDesktop } from "@/lib/desktop"
 import { LOCAL_PREFIX } from "@/lib/local"
 import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { markNativeScrollbars } from "@/lib/platform"
@@ -27,6 +28,7 @@ watchDevice()
 // never draws.
 if (!handBackNativeSignIn()) {
   handleBackButton()
+  handleDesktop()
   void startSync()
   startChatSync()
   startAccountSession()
