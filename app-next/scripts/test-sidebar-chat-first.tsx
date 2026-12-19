@@ -65,46 +65,47 @@ test("the All threads row sits under the list and opens the page", async () => {
   )
 })
 
-test("the foot pairs New chat with Settings, and New chat drops the app's menu", async () => {
-  for (const device of ["phone", "desktop"] as const) {
-    const started: string[] = []
-    await mount(
-      <DeviceProvider device={device}>
-        <SidebarFoot
-          workshop={false}
-          onNewThread={() => started.push("thread")}
-          onNewCode={() => started.push("code")}
-          onSettings={() => started.push("settings")}
-        />
-      </DeviceProvider>,
-      async () => {
-        const start = find('button[aria-label="New thread or code session"]')
-        assert.ok(start?.textContent?.includes("New chat"), "the primary pill says New chat")
-        const settings = find('button[aria-label="Settings"]')
-        assert.equal(start?.parentElement, settings?.parentElement, "one bar, two controls")
-        await click(start)
-        await settle()
-        const items = [...document.querySelectorAll('[role="menuitem"]')].map((one) =>
-          one.textContent?.trim(),
-        )
-        assert.deepEqual(
-          items,
-          ["New thread", "New code session"],
-          `${device} offers both starts, one line each`,
-        )
-        assert.ok(
-          find('[role="menu"]') || find('[data-slot="dropdown-menu-content"]'),
-          `${device} drops the app's own menu from the pill`,
-        )
-        await click(
-          [...document.querySelectorAll('[role="menuitem"]')].find((one) =>
-            /New code session/.test(one.textContent ?? ""),
-          ) ?? null,
-        )
-        assert.deepEqual(started, ["code"], "New code session opens its picker")
-      },
-    )
-  }
+test("the foot is one row: Settings, Search, then the plus", async () => {
+  const went: string[] = []
+  await mount(
+    <SidebarFoot
+      workshop={false}
+      onNewThread={() => went.push("thread")}
+      onNewCode={() => went.push("code")}
+      onSettings={() => went.push("settings")}
+      onSearch={() => went.push("search")}
+    />,
+    async () => {
+      const row = find('button[aria-label="Settings"]')?.parentElement
+      const labels = [...(row?.querySelectorAll("button") ?? [])].map((one) =>
+        one.getAttribute("aria-label"),
+      )
+      assert.deepEqual(
+        labels,
+        ["Settings", "Search", "New thread or code session"],
+        "Settings first, Search in the middle, the plus at the end",
+      )
+      assert.equal(find('button[aria-label="Collapse the sidebar"]'), null, "no collapse in the foot")
+      await click(find('button[aria-label="New thread or code session"]'))
+      await settle()
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map((one) =>
+        one.textContent?.trim(),
+      )
+      assert.deepEqual(items, ["New thread", "New code session"], "the plus drops both starts")
+      await click(
+        [...document.querySelectorAll('[role="menuitem"]')].find((one) =>
+          /New code session/.test(one.textContent ?? ""),
+        ) ?? null,
+      )
+      assert.ok(went.includes("code"), "New code session opens its picker")
+    },
+  )
+})
+
+test("the search row is gone from the top of the sidebar", async () => {
+  await mount(<ThreadSideList rows={[thread("one")]} onOpen={() => undefined} />, async () => {
+    assert.equal(find('input[aria-label*="Search"]'), null, "no field in the sidebar")
+  })
 })
 
 test("All threads is a page of its own: a Back bar, its own search, no places row", async () => {

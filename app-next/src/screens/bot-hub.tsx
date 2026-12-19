@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
-import { CheckCheckIcon } from "lucide-react"
+import { CheckCheckIcon, ChevronRightIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -450,6 +450,8 @@ function BotHubFor({
         }
       : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
+    // A side thread Main started: a page over it, whose Back returns to Main rather than the list.
+    onOpenThread: (id) => openSideThread(id),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
@@ -466,6 +468,16 @@ function BotHubFor({
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
+  /** A side thread's card in Main: pushed over it, and its Back comes back here. */
+  const openSideThread = (id: string) => {
+    setDrawer(false)
+    void markRead(id)
+    turnPage(
+      () => void navigate(threadPath(bot.id, id), { state: { fromMain: true } }),
+      "forward",
+      1,
+    )
+  }
   // A routine still to run opens its own page, as its row in the sidebar says it will.
   const openLater = (r: LaterRow) => void navigate(`${botPath(bot.id, "routines")}/${encodeURIComponent(r.id)}`)
   const threads = useThreadsPlace(bot, bots, {
@@ -771,6 +783,9 @@ function BotHubFor({
   const faceHold = () => openRosterAt("face")
   const cardHold = () => openRosterAt("side")
 
+  /** A thread opened from one of Main's cards: Back returns to Main, not to the list. */
+  const fromMain = Boolean((location.state as { fromMain?: boolean } | null)?.fromMain)
+
   const threadHead = (codeSession?: CodeSessionPlace) => {
     const session = codeSession?.on ? codeSession.header : null
     const finish = session?.finish
@@ -794,8 +809,8 @@ function BotHubFor({
                 .join(" · ")
         }
         lineTone={session ? "mono" : "info"}
-        backTo={fromBoard ?? "All threads"}
-        onBack={leaveThread}
+        backTo={fromMain ? "Main chat" : (fromBoard ?? "All threads")}
+        onBack={fromMain ? () => go("chat") : leaveThread}
         progress={codeSession?.on ? codeSession.progress : null}
         onMenu={
           openChat &&
@@ -826,16 +841,33 @@ function BotHubFor({
       chat.dock
     )
 
+  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
+  const livePill = chat.workingLine ? (
+    <button
+      type="button"
+      onClick={chat.openActivity}
+      aria-label={`Current action: ${chat.workingLine}. Open activity`}
+      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+    >
+      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
+      <span className="truncate">{chat.workingLine}</span>
+      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  ) : undefined
+
   const defaultHead =
     page === "chat" && device !== "phone" ? (
       <FaceBar>
-        <FaceButton
-          bot={chat.bot}
-          others={others}
-          open={rosterOpen}
-          onTap={faceTap}
-          onHold={faceHold}
-        />
+        <div className="flex flex-col items-center">
+          <FaceButton
+            bot={chat.bot}
+            others={others}
+            open={rosterOpen}
+            onTap={faceTap}
+            onHold={faceHold}
+          />
+          {livePill}
+        </div>
       </FaceBar>
     ) : undefined
 
@@ -897,6 +929,7 @@ function BotHubFor({
       onGo={go}
       onSearch={() => go("search")}
       waiting={threads.waiting}
+      activity={page === "chat" ? livePill : undefined}
       threads={{
         rows: threads.rows,
         later: threads.later,
@@ -926,13 +959,12 @@ function BotHubFor({
           Boolean(thread))
       }
       wide={activeMeta?.wide}
-      aside={aside}
+      aside={page === "chat" ? chat.aside : aside}
       workshop={workshop}
       onNewThread={() => openThread("new")}
       onNewCode={startCode}
       onSettings={() => go("settings")}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
-      onCollapse={() => fold(true)}
       onExpand={() => fold(false)}
       dock={dock}
       rosterOpen={rosterOpen}
@@ -994,6 +1026,10 @@ function BotHubFor({
                   startCode()
                 }}
                 onSettings={() => go("settings")}
+                onSearch={() => {
+                  setDrawer(false)
+                  go("search")
+                }}
                 onBot={() => {
                   setDrawer(false)
                   setRosterAnchor("face")
@@ -1305,6 +1341,7 @@ function Drawer({
   onNewThread,
   onNewCode,
   onSettings,
+  onSearch,
   onBot,
   onClose,
 }: {
@@ -1316,6 +1353,7 @@ function Drawer({
   onNewThread: () => void
   onNewCode: () => void
   onSettings: () => void
+  onSearch: () => void
   onBot: () => void
   onClose: () => void
 }) {
@@ -1330,6 +1368,7 @@ function Drawer({
         onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
+        onSearch={onSearch}
       />
     </PhoneMenuDrawer>
   )

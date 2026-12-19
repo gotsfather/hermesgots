@@ -29,7 +29,6 @@ import {
   BotCard,
   PlaceList,
   Rail,
-  SearchAnywhere,
   SidebarFrame,
   SidebarThreads,
   ThreadGroups,
@@ -79,7 +78,6 @@ interface FrameProps {
   onSettings?: () => void
   /** A desktop folded to the rail, and the buttons that fold and unfold it. */
   collapsed?: boolean
-  onCollapse?: () => void
   onExpand?: () => void
   /**
    * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or
@@ -258,7 +256,6 @@ function WideHub({
   onNewThread,
   onNewCode,
   onSettings,
-  onCollapse,
   onExpand,
   wide,
   aside,
@@ -287,6 +284,10 @@ function WideHub({
           faceOpen={rosterOpen}
           workshop={workshop}
           onExpand={onExpand}
+          onNewThread={onNewThread}
+          onNewCode={onNewCode}
+          onSettings={onSettings}
+          onSearch={onSearch}
         />
       ) : (
         <SidebarFrame
@@ -294,11 +295,9 @@ function WideHub({
           onNewThread={onNewThread}
           onNewCode={onNewCode}
           onSettings={onSettings}
-          collapse
-          onCollapse={onCollapse}
+          onSearch={noSearch ? undefined : onSearch}
         >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
           {!noThreads &&
             (threads ? (

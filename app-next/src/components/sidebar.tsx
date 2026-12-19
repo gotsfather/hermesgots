@@ -11,7 +11,6 @@ import {
   CodeXmlIcon,
   HistoryIcon,
   MessageSquarePlusIcon,
-  PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PlusIcon,
   SearchIcon,
@@ -486,8 +485,7 @@ export function SidebarFrame({
   onNewThread,
   onNewCode,
   onSettings,
-  collapse,
-  onCollapse,
+  onSearch,
 }: {
   children: ReactNode
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
@@ -495,9 +493,7 @@ export function SidebarFrame({
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
-  /** Draws the button that folds the sidebar into the rail. */
-  collapse?: boolean
-  onCollapse?: () => void
+  onSearch?: () => void
 }) {
   return (
     <aside
@@ -512,8 +508,7 @@ export function SidebarFrame({
         onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
-        collapse={collapse}
-        onCollapse={onCollapse}
+        onSearch={onSearch}
       />
     </aside>
   )
@@ -553,7 +548,6 @@ export function DockedSidebar({
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
       {roster}
-      <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
       <ThreadGroups groups={away ? AWAY : TODAY} superAgent={superAgent} />
     </SidebarFrame>
@@ -561,17 +555,16 @@ export function DockedSidebar({
 }
 
 /**
- * Workshop and the two actions, the foot the sidebar and the phone's menu share: this bot's four
- * Workshop tiles above a hairline, then `+ New chat` beside Settings, with Collapse on a wide
- * screen. New chat pops a menu upward over them for a side thread or a code session.
+ * The foot the sidebar and the phone's menu share: this bot's Workshop tiles above a hairline, then
+ * one row — Settings on the left, Search in the middle, and a plus that opens the two starts on the
+ * right.
  */
 export function SidebarFoot({
   workshop,
   onNewThread,
   onNewCode,
   onSettings,
-  collapse,
-  onCollapse,
+  onSearch,
 }: {
   workshop?: WorkshopProps | false
   /** Starts a new side thread with this bot. */
@@ -579,43 +572,13 @@ export function SidebarFoot({
   /** Opens the picker that starts a code session. */
   onNewCode?: () => void
   onSettings?: () => void
-  /** Draws the button that folds the sidebar, as a desktop does. */
-  collapse?: boolean
-  onCollapse?: () => void
-  /** A phone's New chat asks the page for its sheet, which lives outside the drawer. */
-  onStartNew?: () => void
+  onSearch?: () => void
 }) {
-  // New chat drops the app's own menu from the pill, at every width.
   return (
     <div className="relative shrink-0">
       {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
       <div className="relative border-t border-border px-3 py-2">
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label="New thread or code session"
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg) hover:opacity-90 data-[popup-open]:opacity-90"
-              >
-                <PlusIcon className="size-4 shrink-0" aria-hidden />
-                New chat
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" sideOffset={6} className="p-1.5">
-                <DropdownMenuItem
-                  onClick={() => onNewThread?.()}
-                  className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
-                >
-                  <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
-                  New thread
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onNewCode?.()}
-                  className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
-                >
-                  <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
-                  New code session
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-          </DropdownMenu>
+        <div className="flex items-center justify-between gap-1">
           <button
             type="button"
             aria-label="Settings"
@@ -624,19 +587,54 @@ export function SidebarFoot({
           >
             <SettingsIcon className="size-5" aria-hidden />
           </button>
-          {collapse && (
-            <button
-              type="button"
-              aria-label="Collapse the sidebar"
-              onClick={onCollapse}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <PanelLeftCloseIcon className="size-5" aria-hidden />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label="Search"
+            onClick={onSearch}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <SearchIcon className="size-5" aria-hidden />
+          </button>
+          <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
         </div>
       </div>
     </div>
+  )
+}
+
+/** The plus at the foot's end: the app's own menu, upward, for a side thread or a code session. */
+export function NewChatButton({
+  onNewThread,
+  onNewCode,
+}: {
+  onNewThread?: () => void
+  onNewCode?: () => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="New thread or code session"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90 data-[popup-open]:opacity-90"
+      >
+        <PlusIcon className="size-5" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" sideOffset={6} className="p-1.5">
+        <DropdownMenuItem
+          onClick={() => onNewThread?.()}
+          className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
+        >
+          <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+          New thread
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onNewCode?.()}
+          className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"
+        >
+          <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+          New code session
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -657,6 +655,10 @@ export function Rail({
   faceOpen,
   workshop,
   workshopOpen,
+  onNewThread,
+  onNewCode,
+  onSettings,
+  onSearch,
 }: {
   bot: Bot
   current?: Place
@@ -676,6 +678,10 @@ export function Rail({
   workshop?: WorkshopProps | false
   /** Draws Workshop's menu open. */
   workshopOpen?: boolean
+  onNewThread?: () => void
+  onNewCode?: () => void
+  onSettings?: () => void
+  onSearch?: () => void
 }) {
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   return (
@@ -722,8 +728,9 @@ export function Rail({
             </button>
           )
         })}
+      {/* The foot, stacked: the plus, Search under it, Settings at the bottom, then the way back
+          out to the full sidebar, and Workshop's square above them all. */}
       <div className="mt-auto flex flex-col items-center gap-1">
-        {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
         <button
           type="button"
           aria-label="Open the sidebar"
@@ -731,6 +738,24 @@ export function Rail({
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PanelLeftOpenIcon aria-hidden className="size-5" />
+        </button>
+        {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
+        <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
+        <button
+          type="button"
+          aria-label="Search"
+          onClick={onSearch}
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <SearchIcon aria-hidden className="size-5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={onSettings}
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <SettingsIcon aria-hidden className="size-5" />
         </button>
       </div>
       {peek && (
