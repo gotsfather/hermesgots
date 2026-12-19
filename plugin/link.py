@@ -323,6 +323,16 @@ def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
             return 1
         print_link(url, key)
         enable_platform(home)
+        # The profiles this host serves are armed too: Hermes loads a plugin per profile, so a bot at
+        # `/p/<profile>` would otherwise serve its routes and nothing else (ADR 0289). The restart this
+        # prints below is what loads it there, which is why the hint stays where it is.
+        from . import propagate
+
+        summary = propagate.propagate(served_homes(None, multiplex=True), source=home)
+        if summary["changed"]:
+            print(f"Armed {', '.join(summary['changed'])} with Gots ({propagate.describe(summary)}).")
+        for name, reason in summary["failed"].items():
+            print(f"Couldn't arm {name}: {reason}")
         print(RESTART_HINT)
         warning = http_warning(url)
         if warning:
