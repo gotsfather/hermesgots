@@ -1,7 +1,10 @@
 /**
- * The box at the bottom of a chat, and what sits on its top edge. The mic stays beside one action
- * button: Send once there is text, and Stop while the bot works. While the bot is busy and you
- * type, the edge asks how to send it: Next joins the host's queue, Right now is today's steer.
+ * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
+ * `ComposerBox`: two rows inside `rounded-[26px] bg-muted` — the words on top, the controls under
+ * them — with any attached files standing as the topmost row inside the box. The mic stays beside
+ * one action button: Send (muted until there is something to send, the bot's colour once there is)
+ * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
+ * how to send it: Next joins the host's queue, Right now is today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
@@ -16,7 +19,6 @@ import {
 } from "react"
 
 import { cn } from "@/lib/utils"
-import { reducedMotion } from "@/lib/motion"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
 import { Layer, Presence } from "./presence"
@@ -46,12 +48,18 @@ interface ComposerProps {
   listening?: boolean
   /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
   micOff?: boolean
-  /** Takes the box's place while you talk: the voice bar. */
+  /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
   voice?: ReactNode
   placeholder?: string
-  /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
+  /** What sits on the box's top edge: the busy choice, or a note the app has for you. */
   edge?: ReactNode
-  /** What sits inside the box beside +, such as a coding session's mode. */
+  /**
+   * What a message carries, inside the box above the words: the staged files and the host files it
+   * quotes. A chip stands on the box's own top edge rather than a row above it, so the surface that
+   * sends a message is the surface that holds it.
+   */
+  files?: ReactNode
+  /** What sits inside the box beside +, such as the thinking level chip. */
   tools?: ReactNode
   /** A coding session's mode: drawn as a badge on + and spoken in its label. */
   mode?: SessionMode
@@ -74,9 +82,51 @@ export interface FieldMark {
 }
 
 /**
- * The form inside every box that asks a bot for something: the words, sent with Enter or the send
- * button only once there is text, and Escape for whoever wants it. A chat's box and the Behind the
- * scenes box are this form with their own buttons around it.
+ * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
+ * attached files standing as the topmost row inside it, above the words or voice surface.
+ */
+/** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
+export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"
+export const COMPOSER_FIELD_ROW = "px-4 pt-3 pb-1"
+export const COMPOSER_STATUS_ROW = "flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1"
+export const COMPOSER_CONTROLS_PAD = "pt-0.5 pr-1.5 pb-1 pl-1"
+export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COMPOSER_CONTROLS_PAD}`
+export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
+
+export function ComposerBox({
+  files,
+  className,
+  children,
+}: {
+  files?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      data-slot="composer-box"
+      className={cn(
+        "flex flex-col rounded-[26px] bg-muted",
+        // A box holding files pads its top so the chips sit on its own edge, not on its rim.
+        files && "pt-2",
+        className,
+      )}
+    >
+      {files && (
+        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
+          {files}
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+
+/**
+ * The form inside every box that asks a bot for something: two rows when multiline — the words on
+ * top, growing to eight lines and then scrolling, and the controls under them (`before` on the left,
+ * `after` on the right). Enter sends on a keyboard and Shift+Enter starts a line; on a touch screen
+ * Enter starts a line and the button sends.
  */
 export function PromptForm({
   value,
@@ -110,22 +160,26 @@ export function PromptForm({
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
-  /** Inset on the words' own field, for a box with no leading control. */
+  /** Extra classes on the words' own field wrapper. */
   fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
   /**
-   * The words wrap onto as many lines as they take, up to eight, then scroll. On a keyboard Enter
-   * sends and Shift+Enter starts a line; on a touch screen Enter starts a line and the button sends.
+   * Two-row layout: the words wrap onto as many lines as they take, up to eight, then scroll, with
+   * the controls on the row below. On a keyboard Enter sends and Shift+Enter starts a line; on a
+   * touch screen Enter starts a line and the button sends.
    */
   multiline?: boolean
   /** The `/skill` and `@reference` ranges to accent in the words. */
   marks?: FieldMark[]
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
+  const compact = !before
   const box = useRef<HTMLTextAreaElement>(null)
-  const fieldBox = useRef<HTMLDivElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
+  const [wrapped, setWrapped] = useState(false)
+  const wrappedAt = useRef(Infinity)
+  const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
   const attachMirror = useCallback((node: HTMLDivElement | null) => {
     mirror.current = node
     if (node && box.current) node.scrollTop = box.current.scrollTop
@@ -137,120 +191,66 @@ export function PromptForm({
     },
     [fieldRef],
   )
-  /**
-   * Whether the words have moved to the line above the controls, because they no longer fit beside
-   * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
-   * control changing its words moves them back when they fit again.
-   */
-  const [stacked, setStacked] = useState(false)
-  const flips = useRef<Animation[]>([])
-  const restore = useRef<() => void>(() => {})
-  const flip = useRef<{
-    form: DOMRect
-    field: DOMRect
-    paddingLeft: number
-    paddingRight: number
-    controls: DOMRect[]
-  } | null>(null)
-  const measure = useRef<() => void>(() => {})
+  const syncWrap = useCallback(
+    (el: HTMLTextAreaElement) => {
+      fitBox(el)
+      if (!compact) return
+      const text = el.value
+      if (!text) {
+        wrappedAt.current = Infinity
+        setWrapped(false)
+        return
+      }
+      if (text.includes("\n")) {
+        wrappedAt.current = Infinity
+        setWrapped(true)
+        return
+      }
+      // The single-row field is narrower than the two-row one, so folding back requires 6 chars of
+      // slack under the wrap length (`wrappedAt`) to prevent expand/fold-back oscillation.
+      if (el.scrollHeight > ONE_LINE_MAX) {
+        if (wrappedAt.current === Infinity) wrappedAt.current = text.length
+        setWrapped(true)
+      } else if (text.length <= Math.max(0, wrappedAt.current - 6)) {
+        wrappedAt.current = Infinity
+        setWrapped(false)
+      }
+    },
+    [compact],
+  )
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const run = () => {
-      const form = el.form
-      if (!multiline || !form) {
-        fitBox(el)
-        return
-      }
-      const field = fieldBox.current ?? el
-      const controls = [...form.children].filter(
-        (child): child is HTMLElement => child instanceof HTMLElement && child !== field,
-      )
-      const style = getComputedStyle(form)
-      const fieldStyle = getComputedStyle(field)
-      const before = {
-        form: form.getBoundingClientRect(),
-        field: field.getBoundingClientRect(),
-        paddingLeft: parseFloat(fieldStyle.paddingLeft) || 0,
-        paddingRight: parseFloat(fieldStyle.paddingRight) || 0,
-        controls: controls.map((child) => child.getBoundingClientRect()),
-      }
-      fitBox(el)
-      const chrome = controls.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
-      const room =
-        form.clientWidth -
-        (parseFloat(style.paddingLeft) || 0) -
-        (parseFloat(style.paddingRight) || 0) -
-        chrome -
-        (parseFloat(style.columnGap) || 0) * controls.length
-      const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
-      if (wide !== stacked) {
-        for (const one of flips.current) one.cancel()
-        flips.current = []
-        restore.current()
-        restore.current = () => {}
-        flip.current =
-          !reducedMotion() &&
-          typeof form.animate === "function" &&
-          typeof field.animate === "function"
-            ? before
-            : null
-        setStacked(wide)
-        return
-      }
-      const pending = flip.current
-      flip.current = null
-      if (pending) {
-        const wrapped = animateWrap(form, field, el, controls, pending)
-        flips.current = wrapped.anims
-        restore.current = wrapped.restore
-        void Promise.all(wrapped.anims.map((one) => one.finished))
-          .catch(() => {})
-          .finally(() => {
-            if (flips.current !== wrapped.anims) return
-            flips.current = []
-            restore.current()
-            restore.current = () => {}
-          })
-      }
-    }
-    measure.current = run
-    run()
-  }, [value, multiline, stacked])
-  // A box drawn wider or narrower wraps its words afresh, so it fits them again; a control that
-  // grows or shrinks changes the room beside it, and the box's own change of height is no reason to.
+    syncWrap(el)
+  }, [value, multiline, syncWrap])
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
-    const form = el.form
-    const field = fieldBox.current ?? el
-    const watch = new ResizeObserver(() => measure.current())
+    const watch = new ResizeObserver(() => {
+      if (box.current) syncWrap(box.current)
+    })
     watch.observe(el)
-    if (field !== el) watch.observe(field)
-    if (form) {
-      watch.observe(form)
-      for (const child of form.children) if (child !== field) watch.observe(child)
-    }
     return () => watch.disconnect()
-  }, [multiline])
+  }, [multiline, syncWrap])
   const pieces = splitMarks(value, marks)
   const marked = pieces.some((one) => one.mark)
   if (multiline)
     return (
       <form
-        className={cn(className, stacked && "flex-wrap")}
+        data-layout={twoRow ? "two-row" : "single-row"}
+        className={cn(twoRow ? "flex flex-col" : COMPOSER_SINGLE_ROW, className)}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
         }}
       >
-        {before}
         <div
-          ref={fieldBox}
           data-slot="composer-field"
           className={cn(
-            "relative min-w-0 flex-1",
-            stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
+            twoRow
+              ? cn("relative w-full min-w-0", COMPOSER_FIELD_ROW)
+              : "relative min-w-0 flex-1 py-1.5",
             fieldClassName,
           )}
         >
@@ -273,7 +273,7 @@ export function PromptForm({
               placeholder={label}
               aria-label={ariaLabel ?? label}
               className={cn(
-                "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+                "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
                 marked && "text-transparent caret-foreground",
                 inputClassName,
               )}
@@ -301,9 +301,15 @@ export function PromptForm({
             )}
           </div>
         </div>
-        <span className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
-          {after(typed)}
-        </span>
+        <div
+          data-slot="composer-controls"
+          className={twoRow ? COMPOSER_CONTROLS_ROW : "flex shrink-0 items-center gap-0.5"}
+        >
+          {twoRow && before}
+          <span className={cn("flex shrink-0 items-center gap-0.5", twoRow && "ml-auto")}>
+            {after(typed)}
+          </span>
+        </div>
       </form>
     )
   return (
@@ -333,18 +339,25 @@ export function PromptForm({
   )
 }
 
+/** One line of `leading-6` text is 24 px; anything past 30 px has wrapped onto a second line. */
+const ONE_LINE_MAX = 30
 /**
  * The tallest the words grow before they scroll: eight 24px lines. The field's own padding sits on
- * its wrapper (10px top and bottom inline, 10px and 2px stacked) so the eight lines are its whole.
+ * its wrapper so the eight lines are its whole.
  */
 const MAX_BOX = 192
 
-/** Sets the box as tall as its words, up to `MAX_BOX`. An empty box keeps its one line: Chrome
- * counts a wrapped placeholder in its scrollHeight, so measuring it would grow the field. */
+/** Sets the box as tall as its words, up to `MAX_BOX`, scrolling only past eight lines. An empty
+ * box keeps its one line without scrolling: Chrome counts a wrapped placeholder in scrollHeight. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
-  if (!el.value) return
-  if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+  if (!el.value) {
+    el.style.overflowY = "hidden"
+    return
+  }
+  const height = el.scrollHeight
+  if (height) el.style.height = `${Math.min(height, MAX_BOX)}px`
+  el.style.overflowY = height > MAX_BOX ? "auto" : "hidden"
 }
 
 /** Splits the field's words at the marked ranges, so the mirror can accent just those words. */
@@ -359,85 +372,6 @@ function splitMarks(value: string, marks: FieldMark[] = []) {
   }
   if (at < value.length) pieces.push({ text: value.slice(at), mark: false })
   return pieces
-}
-
-/**
- * Slides the wrapped box from where it was to the line above: the box grows, the field slides left
- * and widens, and the controls step down to the bottom row. Everything is already in its new place;
- * each piece starts at the offset of its old one and travels home.
- */
-function animateWrap(
-  form: HTMLFormElement,
-  field: HTMLElement,
-  scroller: HTMLTextAreaElement,
-  controls: HTMLElement[],
-  from: {
-    form: DOMRect
-    field: DOMRect
-    paddingLeft: number
-    paddingRight: number
-    controls: DOMRect[]
-  },
-) {
-  const formTo = form.getBoundingClientRect()
-  const fieldTo = field.getBoundingClientRect()
-  const controlsTo = controls.map((one) => one.getBoundingClientRect())
-  const fieldStyle = getComputedStyle(field)
-  const rootStyle = getComputedStyle(document.documentElement)
-  const duration = parseFloat(rootStyle.getPropertyValue("--dur-medium2")) || 300
-  const easing =
-    rootStyle.getPropertyValue("--ease-emphasized-decelerate").trim() ||
-    "cubic-bezier(0.05, 0.7, 0.1, 1)"
-  const timing: KeyframeAnimationOptions = { duration, easing }
-  const wasOverflow = scroller.style.overflowY
-  scroller.style.overflowY = "hidden"
-  const anims = [
-    form.animate([{ height: `${from.form.height}px` }, { height: `${formTo.height}px` }], timing),
-    field.animate(
-      [
-        {
-          transform: `translate(${from.field.left - fieldTo.left}px, ${from.field.top - fieldTo.top}px)`,
-          width: `${from.field.width}px`,
-          height: `${from.field.height}px`,
-          paddingLeft: `${from.paddingLeft}px`,
-          paddingRight: `${from.paddingRight}px`,
-        },
-        {
-          transform: "translate(0px, 0px)",
-          width: `${fieldTo.width}px`,
-          height: `${fieldTo.height}px`,
-          paddingLeft: fieldStyle.paddingLeft,
-          paddingRight: fieldStyle.paddingRight,
-        },
-      ],
-      timing,
-    ),
-    ...controls.map((one, i) =>
-      one.animate(
-        [
-          {
-            transform: `translate(${from.controls[i].left - controlsTo[i].left}px, ${from.controls[i].top - controlsTo[i].top}px)`,
-          },
-          { transform: "translate(0px, 0px)" },
-        ],
-        timing,
-      ),
-    ),
-  ]
-  return { anims, restore: () => (scroller.style.overflowY = wasOverflow) }
-}
-
-let ruler: CanvasRenderingContext2D | null | undefined
-
-/** How wide the words are in the field's own font: its widest line, when they span more than one. */
-function wordWidth(el: HTMLTextAreaElement, text: string) {
-  if (!text) return 0
-  const context =
-    ruler === undefined ? (ruler = document.createElement("canvas").getContext("2d")) : ruler
-  if (!context) return 0
-  const style = getComputedStyle(el)
-  context.font = `${style.fontStyle || "normal"} ${style.fontWeight || "400"} ${style.fontSize || "16px"} ${style.fontFamily || "sans-serif"}`
-  return Math.max(...text.split("\n").map((line) => context.measureText(line).width))
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
@@ -463,6 +397,7 @@ export function Composer({
   voice,
   placeholder,
   edge,
+  files,
   tools,
   mode,
   menu,
@@ -500,71 +435,85 @@ export function Composer({
       <Presence>
         {menu && (
           <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
-            <div className="m-menu" data-side="up">
-              {menu}
-            </div>
+            <div className="m-card origin-bottom">{menu}</div>
           </Layer>
         )}
       </Presence>
       {edge}
-      {voice ?? (
-        <PromptForm
-          multiline
-          fieldRef={fieldRef}
-          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
-          value={value}
-          onChange={onChange}
-          onSend={onSend}
-          ready={ready}
-          marks={marks}
-          onEscape={() => busy && onStop?.()}
-          label={words}
-          before={
-            <>
-              <button
-                ref={plusAnchor}
-                type="button"
-                aria-label={
-                  mode
-                    ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                    : "Add a photo, file or skill"
-                }
-                aria-haspopup="dialog"
-                aria-expanded={plusOpen ?? undefined}
-                onClick={onPlus}
-                className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-              >
-                <PlusIcon className="size-5" />
-                {mode && <ModeBadge mode={mode} />}
-              </button>
-              {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
-            </>
-          }
-          after={(typed) => (
-            <>
-              {micButton}
-              {typed ? (
+      <ComposerBox files={files}>
+        {voice ?? (
+          <PromptForm
+            multiline
+            fieldRef={fieldRef}
+            value={value}
+            onChange={onChange}
+            onSend={onSend}
+            ready={ready}
+            marks={marks}
+            onEscape={() => busy && onStop?.()}
+            label={words}
+            before={
+              <>
                 <button
-                  type="submit"
-                  aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-                >
-                  <ArrowUpIcon className="size-5" />
-                </button>
-              ) : busy ? (
-                <button
+                  ref={plusAnchor}
                   type="button"
-                  aria-label={`Stop ${botName}`}
-                  onClick={onStop}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                  aria-label={
+                    mode
+                      ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                      : "Add a photo, file or skill"
+                  }
+                  aria-haspopup="dialog"
+                  aria-expanded={plusOpen ?? undefined}
+                  onClick={onPlus}
+                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
                 >
-                  <SquareIcon className="size-3.5 fill-current" />
+                  <PlusIcon className="size-5" />
+                  {mode && <ModeBadge mode={mode} />}
                 </button>
-              ) : null}
-            </>
-          )}
-        />
-      )}
+                {tools && (
+                  // Pulled in against +: the button is 44px with its glyph in the middle, so the
+                  // pill's own inset is most of the space a reader reads as a gap.
+                  <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+                    <Presence>{tools}</Presence>
+                  </span>
+                )}
+              </>
+            }
+            after={(typed) => (
+              <>
+                {micButton}
+                {busy && !typed ? (
+                  <button
+                    type="button"
+                    aria-label={`Stop ${botName}`}
+                    onClick={onStop}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                  >
+                    <SquareIcon className="size-3.5 fill-current" />
+                  </button>
+                ) : (
+                  // Send is always in the box's row, so the control a message goes by never appears
+                  // from nowhere: muted until there is something to send, the bot's colour once
+                  // there is, and the same press either way.
+                  <button
+                    type="submit"
+                    aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                    disabled={!typed}
+                    className={cn(
+                      "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+                      typed
+                        ? "bg-(--hub) text-primary-foreground"
+                        : "bg-muted-foreground/25 text-background",
+                    )}
+                  >
+                    <ArrowUpIcon className="size-5" />
+                  </button>
+                )}
+              </>
+            )}
+          />
+        )}
+      </ComposerBox>
     </div>
   )
 }
