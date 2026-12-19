@@ -37,7 +37,7 @@ export function Skeleton({
       {shape === "rows" ? (
         <div
           aria-hidden
-          className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border"
+          className="divide-y divide-border/40 overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40"
         >
           {Array.from({ length: count }, (_, i) => (
             <div key={i} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
@@ -60,7 +60,7 @@ export function Skeleton({
           {Array.from({ length: count }, (_, i) => (
             <div
               key={i}
-              className="flex min-w-0 flex-col gap-2 rounded-3xl bg-card p-4 ring-1 ring-border"
+              className="flex min-w-0 flex-col gap-2 rounded-3xl bg-card p-4 ring-1 ring-border/40"
             >
               <span data-skeleton-block className="m-skeleton-block h-20 w-full rounded-2xl" />
               <span data-skeleton-block className="m-skeleton-block h-3.5 w-2/3 rounded-full" />

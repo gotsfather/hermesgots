@@ -142,7 +142,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 ring-1 ring-border"
+            className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 ring-1 ring-border/40"
           >
             <span className="m-skeleton-block h-7 w-8 rounded-md" />
             <span className="m-skeleton-block h-3 w-16 rounded-full" />
@@ -153,7 +153,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 ring-1 ring-border"
+            className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 ring-1 ring-border/40"
           >
             <span className="m-skeleton-block size-5 rounded-md" />
             <span className="m-skeleton-block mt-1 h-4 w-14 rounded-full" />
@@ -166,7 +166,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
           <div className="px-5">
             <span className="m-skeleton-block block h-4 w-24 rounded-full" />
           </div>
-          <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
+          <div className="divide-y divide-border/40 overflow-hidden rounded-[20px] bg-card ring-1 ring-border/40">
             {Array.from({ length: rows }, (_, i) => row(i))}
           </div>
         </div>
