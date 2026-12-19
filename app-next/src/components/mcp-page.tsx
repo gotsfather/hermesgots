@@ -275,6 +275,32 @@ function ServerSheet({
   )
 }
 
+/** The Catalogue sheet's search and server rows while its list reads. */
+function CatalogueSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" data-skeleton="catalogue" className="m-skeleton flex min-h-0 flex-1 flex-col gap-2">
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden
+        className="flex h-11 items-center gap-2 rounded-full bg-muted px-3.5 text-muted-foreground"
+      >
+        <span className="size-4 rounded-full border-2 border-current opacity-50" />
+        <span className="text-base">Search the Catalogue</span>
+      </div>
+      <div aria-hidden className="-mx-1 flex flex-1 flex-col gap-1 overflow-hidden">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div key={row} className="flex min-h-[60px] items-center gap-3 rounded-2xl px-3 py-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+              <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function CatalogueSheet({
   host,
   onClose,
@@ -301,7 +327,7 @@ function CatalogueSheet({
     <BottomSheet label="Add a server" onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title="Add a server" sub="From Hermes’s Catalogue" onClose={onClose} />
       {entries.read.state === "reading" && (
-        <Skeleton shape="rows" count={5} label="Reading the Catalogue…" />
+        <CatalogueSkeleton label="Reading the Catalogue…" />
       )}
       {entries.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => entries.again()} />}>
