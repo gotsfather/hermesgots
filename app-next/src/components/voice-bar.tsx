@@ -1,7 +1,8 @@
 /**
- * The composer while you talk, as today's app has it: Cancel, the mic's level, how long you've
- * talked, Stop (the words go into the composer) and Send (they go straight to the bot). While the
- * host writes it down the bar says so, and a take that fails says why, with Retry.
+ * The composer's hosted voice surface, drawn inside the same two-row `ComposerBox`: row one carries
+ * the live mic level and elapsed time (or the transcribing line, or why a take failed); row two
+ * keeps Cancel on the left and Stop + Send (or Retry) on the right in the exact 44 px slots the
+ * typing composer uses, so switching to voice never collapses or jumps the box.
  */
 import { ArrowUpIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react"
 import { useEffect, useRef, useState, type MouseEvent } from "react"
@@ -79,75 +80,85 @@ export function VoiceBar({
     <div
       role="group"
       aria-label="Talking to the bot"
+      data-slot="voice-bar"
       onPointerDownCapture={() => (pressed.current = true)}
-      className="m-fade flex h-[52px] items-center gap-1 rounded-[26px] bg-muted px-1"
+      className="flex flex-col rounded-[26px] bg-muted"
     >
-      <button
-        type="button"
-        aria-label={failed ? "Dismiss" : "Cancel"}
-        onClick={here(onCancel)}
-        className={cn(ROUND, "text-muted-foreground hover:bg-accent")}
-      >
-        <XIcon className="size-5" />
-      </button>
-      {failed ? (
-        <>
+      <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+        {failed ? (
           <p
             role="alert"
-            className="line-clamp-2 min-w-0 flex-1 px-1 text-sm leading-tight text-destructive-ink"
+            className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-destructive-ink"
           >
             {failure ?? "Couldn’t write down what you said."}
           </p>
-          <button
-            type="button"
-            onClick={here(onRetry)}
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-(--hub) px-4 text-sm font-medium whitespace-nowrap text-primary-foreground"
-          >
-            <RotateCwIcon aria-hidden className="size-4" />
-            Retry
-          </button>
-        </>
-      ) : (
-        <>
-          <div
-            aria-live="polite"
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
-          >
-            {hearing ? (
-              <span className="text-sm text-muted-foreground motion-safe:animate-pulse">
-                Writing down what you said…
-              </span>
-            ) : (
-              (levels ?? FLAT).map((level, index) => (
-                <span
-                  key={index}
-                  className="w-[3px] shrink-0 rounded-full bg-foreground transition-[height] duration-75"
-                  style={{ height: `${4 + level * 28}px` }}
-                />
-              ))
-            )}
-          </div>
-          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
-          <button
-            type="button"
-            aria-label="Stop"
-            disabled={hearing}
-            onClick={here(onStop)}
-            className={cn(ROUND, "text-foreground hover:bg-accent disabled:opacity-50")}
-          >
-            <SquareIcon className="size-3.5 fill-current" />
-          </button>
-          <button
-            type="button"
-            aria-label="Send"
-            disabled={hearing}
-            onClick={here(onSend)}
-            className={cn(ROUND, "bg-(--hub) text-primary-foreground disabled:opacity-50")}
-          >
-            <ArrowUpIcon className="size-5" />
-          </button>
-        </>
-      )}
+        ) : (
+          <>
+            <div
+              aria-live="polite"
+              className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
+            >
+              {hearing ? (
+                <span className="text-sm text-muted-foreground motion-safe:animate-pulse">
+                  Writing down what you said…
+                </span>
+              ) : (
+                (levels ?? FLAT).map((level, index) => (
+                  <span
+                    key={index}
+                    className="w-[3px] shrink-0 rounded-full bg-foreground transition-[height] duration-75"
+                    style={{ height: `${4 + level * 20}px` }}
+                  />
+                ))
+              )}
+            </div>
+            {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
+          </>
+        )}
+      </div>
+      <div className="flex min-h-[50px] items-center gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+        <button
+          type="button"
+          aria-label={failed ? "Dismiss" : "Cancel"}
+          onClick={here(onCancel)}
+          className={cn(ROUND, "text-muted-foreground hover:bg-accent")}
+        >
+          <XIcon className="size-5" />
+        </button>
+        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+          {failed ? (
+            <button
+              type="button"
+              onClick={here(onRetry)}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-(--hub) px-4 text-sm font-medium whitespace-nowrap text-primary-foreground"
+            >
+              <RotateCwIcon aria-hidden className="size-4" />
+              Retry
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-label="Stop"
+                disabled={hearing}
+                onClick={here(onStop)}
+                className={cn(ROUND, "text-foreground hover:bg-accent disabled:opacity-50")}
+              >
+                <SquareIcon className="size-3.5 fill-current" />
+              </button>
+              <button
+                type="button"
+                aria-label="Send"
+                disabled={hearing}
+                onClick={here(onSend)}
+                className={cn(ROUND, "bg-(--hub) text-primary-foreground disabled:opacity-50")}
+              >
+                <ArrowUpIcon className="size-5" />
+              </button>
+            </>
+          )}
+        </span>
+      </div>
     </div>
   )
 }

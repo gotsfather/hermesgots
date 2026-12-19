@@ -10,7 +10,13 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import {
+  BookmarkIcon,
+  LibraryBigIcon,
+  MessageCircleIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
@@ -322,9 +328,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     ) : undefined
 
   const startChoices = [
-    ...(has(F.ask)
-      ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }]
-      : []),
+    ...(has(F.ask) ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }] : []),
     { id: "save" as const, label: "Save", icon: BookmarkIcon },
     { id: "upload" as const, label: "Upload", icon: UploadIcon },
   ]
@@ -520,14 +524,16 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                 </StartButton>
               )
             if (choice === "ask")
-              return typed && has(F.ask) ? (
-                <StartButton type="submit">Ask</StartButton>
-              ) : null
-            return typed ? (
-              <StartButton type="submit" disabled={busy}>
+              return (
+                <StartButton type="submit" disabled={!typed || !has(F.ask)}>
+                  Ask
+                </StartButton>
+              )
+            return (
+              <StartButton type="submit" disabled={!typed || busy}>
                 {busy ? "Saving" : "Save"}
               </StartButton>
-            ) : null
+            )
           }}
         />
         <input

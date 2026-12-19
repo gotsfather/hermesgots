@@ -277,18 +277,7 @@ test("a targeted choice already picked shows its target without a second press",
   )
 })
 
-test("the words inset inside a box with no leading control, and sit beside one with a +", async () => {
-  await mount(
-    <HubScope bot={BOTS[0]}>
-      <StartBox choices={CHOICES} value="learn" text="" placeholder="Say" />
-    </HubScope>,
-    async () => {
-      assert.ok(
-        find('[data-slot="composer-field"]')?.classList.contains("pl-4"),
-        "no + means the field carries the left inset",
-      )
-    },
-  )
+test("the words sit on the box's top row, the controls on the row under them", async () => {
   await mount(
     <HubScope bot={BOTS[0]}>
       <StartBox
@@ -300,11 +289,11 @@ test("the words inset inside a box with no leading control, and sit beside one w
       />
     </HubScope>,
     async () => {
-      assert.equal(
-        find('[data-slot="composer-field"]')?.classList.contains("pl-4"),
-        false,
-        "a + already gives the words their room",
-      )
+      const field = find('[data-slot="composer-field"]')
+      const controls = find('[data-slot="composer-controls"]')
+      assert.ok(field?.querySelector("textarea"), "the words on the top row")
+      assert.ok(controls?.textContent?.includes("+"), "the + on the row under them")
+      assert.equal(field?.nextElementSibling, controls, "the controls come straight after the words")
     },
   )
 })

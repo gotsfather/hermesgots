@@ -729,13 +729,11 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
               onSend={begin}
               placeholder={KINDS[kind].ex}
               label={`Start research: ${KINDS[kind].short}`}
-              after={(typed) =>
-                typed ? (
-                  <StartButton type="submit" label="Start research">
-                    Start
-                  </StartButton>
-                ) : null
-              }
+              after={(typed) => (
+                <StartButton type="submit" label="Start research" disabled={!typed}>
+                  Start
+                </StartButton>
+              )}
             />
           </FootSlot>
         ) : undefined

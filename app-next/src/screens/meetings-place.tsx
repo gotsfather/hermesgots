@@ -820,9 +820,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const startBox =
     host && offered && !missing ? (
       <StartBox
-        choices={startChoices.map((c) =>
-          c.id === "record" ? { ...c, off: !canHear } : c,
-        )}
+        choices={startChoices.map((c) => (c.id === "record" ? { ...c, off: !canHear } : c))}
         targetAlways
         value={startChoice}
         onChoice={(id) => {
@@ -838,9 +836,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         }
         text={startText}
         onText={setStartText}
-        onSend={
-          startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined
-        }
+        onSend={startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined}
         placeholder={
           startChoice === "record"
             ? `${bot.name} writes it up`
@@ -892,36 +888,44 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 Choose
               </StartButton>
             )
-          return typed ? <StartButton type="submit">Ask</StartButton> : null
+          return (
+            <StartButton type="submit" disabled={!typed}>
+              Ask
+            </StartButton>
+          )
         }}
       >
         {recorder.state !== "idle" ? (
-          <div className="flex min-h-[52px] items-center gap-2 rounded-[26px] bg-muted py-1 pr-1.5 pl-4">
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 shrink-0 rounded-full",
-                recorder.state === "paused"
-                  ? "bg-muted-foreground"
-                  : "bg-destructive motion-safe:animate-pulse",
-              )}
-            />
-            <span
-              className="min-w-0 flex-1 text-sm font-medium tabular-nums"
-              aria-live="off"
-            >
-              {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
-              {stamp(Math.floor(recorder.elapsed / 1000))}
-            </span>
-            <button
-              type="button"
-              aria-label="Stop recording"
-              onClick={() => setSheet("end")}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
-            >
-              <SquareIcon aria-hidden className="size-3.5 fill-current" />
-              Stop
-            </button>
+          <div className="flex flex-col">
+            <div className="flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1">
+              <span
+                aria-hidden
+                className={cn(
+                  "size-2 shrink-0 rounded-full",
+                  recorder.state === "paused"
+                    ? "bg-muted-foreground"
+                    : "bg-destructive motion-safe:animate-pulse",
+                )}
+              />
+              <span
+                className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
+                aria-live="off"
+              >
+                {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
+                {stamp(Math.floor(recorder.elapsed / 1000))}
+              </span>
+            </div>
+            <div className="flex min-h-[50px] items-center justify-end gap-1 pt-0.5 pr-1.5 pb-1 pl-1">
+              <button
+                type="button"
+                aria-label="Stop recording"
+                onClick={() => setSheet("end")}
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+              >
+                <SquareIcon aria-hidden className="size-3.5 fill-current" />
+                Stop
+              </button>
+            </div>
           </div>
         ) : undefined}
       </StartBox>

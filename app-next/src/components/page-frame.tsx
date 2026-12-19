@@ -19,7 +19,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { BOTS, THREE, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { PromptForm } from "./composer"
+import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
@@ -175,26 +175,27 @@ export function AskBox({
 }) {
   return (
     <FootSlot className={className}>
-      <PromptForm
-        className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
-        inputClassName="px-2"
-        value={value}
-        onChange={onChange}
-        onSend={onSend}
-        label={label}
-        before={before}
-        after={(typed) => (
-          <>
-            {after}
-            {send ?? <SendButton typed={typed} />}
-          </>
-        )}
-      />
+      <ComposerBox>
+        <PromptForm
+          multiline
+          value={value}
+          onChange={onChange}
+          onSend={onSend}
+          label={label}
+          before={before}
+          after={(typed) => (
+            <>
+              {after}
+              {send ?? <SendButton typed={typed} />}
+            </>
+          )}
+        />
+      </ComposerBox>
     </FootSlot>
   )
 }
 
-/** The round send button at the end of a box: dark once something is typed, faded until then. */
+/** The round send button at the end of a box: the bot's colour once something is typed, muted until then. */
 export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: string }) {
   return (
     <button
@@ -202,8 +203,8 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
       aria-label={label}
       disabled={!typed}
       className={cn(
-        "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-background",
-        typed ? "bg-foreground" : "bg-muted-foreground/40",
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+        typed ? "bg-(--hub) text-primary-foreground" : "bg-muted-foreground/25 text-background",
       )}
     >
       <ArrowUpIcon aria-hidden className="size-5" />

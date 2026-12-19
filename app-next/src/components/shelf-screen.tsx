@@ -331,7 +331,11 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
               : "Paste a link or some words"
         }
         label={
-          choice === "ask" ? "Ask your shelf" : choice === "upload" ? "Upload to Shelf" : "Save to Shelf"
+          choice === "ask"
+            ? "Ask your shelf"
+            : choice === "upload"
+              ? "Upload to Shelf"
+              : "Save to Shelf"
         }
         after={(typed) =>
           choice === "upload" ? (
@@ -339,12 +343,14 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
               Choose
             </StartButton>
           ) : choice === "save" ? (
-            typed ? (
-              <StartButton type="submit">Save</StartButton>
-            ) : null
-          ) : typed ? (
-            <StartButton type="submit">Ask</StartButton>
-          ) : null
+            <StartButton type="submit" disabled={!typed}>
+              Save
+            </StartButton>
+          ) : (
+            <StartButton type="submit" disabled={!typed}>
+              Ask
+            </StartButton>
+          )
         }
       />
     </FootSlot>

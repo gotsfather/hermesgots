@@ -287,7 +287,7 @@ components:
     textColor: "{colors.foreground}"
     typography: "{typography.body-lg}"
     rounded: "{rounded.full}"
-    height: 52px
+    height: 90px
     padding: "{spacing.md}"
   work-line:
     backgroundColor: "{colors.card}"
@@ -753,8 +753,8 @@ stands over content. Don't put words in a floating button.
 ### Chat
 
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
-wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
-from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
+wide on a phone and 448px wider, with 22px corners. The composer is one box of two rows, at least 90px tall — the words
+on top, the controls under them — 16px from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that stands in the row from the start — muted until there is something to send, then the bot's colour —
 becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
 holds words or not; what the mic hears lands at the caret the take started from. A coding session's
