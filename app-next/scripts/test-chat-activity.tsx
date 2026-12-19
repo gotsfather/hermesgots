@@ -1,0 +1,122 @@
+/**
+ * A simple chat keeps its steps out of the stream: each reply carries the stretch of work that made
+ * it, and a tap on the reply reveals it. The rail it opens is the same WorkRow a code session shows
+ * inline.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { ActivityRail, ActivityReveal, type ActivityWork } from "@/components/activity-rail"
+import { withWork } from "@/chat-next/rows"
+import type { ChatRow } from "@/chat-next/rows"
+import { DeviceProvider } from "@/components/responsive"
+import { click, find, mount } from "./component-kit"
+
+const work: ActivityWork = {
+  k: "work",
+  id: "w1",
+  title: "Worked for 9s",
+  summary: "Read 2 files · 9s",
+  sub: "3 steps",
+  steps: [{ kind: "read", t: "Read backup.log", items: ["~/Pictures"] }],
+  done: true,
+}
+
+test("a finished reply keeps its work until it is tapped, then offers one pill", async () => {
+  const opened: ActivityWork[] = []
+  await mount(
+    <ActivityReveal work={work} onOpen={(one) => opened.push(one)}>
+      <p>Tonight’s backup finished at 3:12 with no errors.</p>
+    </ActivityReveal>,
+    async () => {
+      const pills = () => [...document.querySelectorAll("button")].filter((one) => /Worked for/.test(one.textContent ?? ""))
+      assert.equal(pills().length, 0, "no pill until the reply is tapped")
+      const reply = find("[data-reveal]")
+      assert.ok(reply, "the reply's words take the tap")
+      assert.equal(reply.getAttribute("role"), null, "but the reply is not itself a button: it holds real ones")
+      const key = find('button[aria-expanded]')
+      assert.equal(key?.textContent, "Show how it worked", "a keyboard reaches the same pill by its own button")
+      await click(reply)
+      assert.equal(key?.getAttribute("aria-expanded"), "true")
+      const pill = pills()[0]
+      assert.equal(
+        pill?.textContent?.trim(),
+        "Worked for 9s · 1 step",
+        "the pill says how long it worked and what it took",
+      )
+      await click(pill)
+      assert.deepEqual(opened, [work], "the pill opens the steps it names")
+    },
+  )
+})
+
+test("a simple chat pairs each reply with the work above it, and leaves the work out", () => {
+  const rows: ChatRow[] = [
+    { k: "bot", id: "b1", t: "Good morning." },
+    work,
+    { k: "bot", id: "b2", t: "Backup finished." },
+    { k: "day", id: "d2", t: "Today" },
+  ]
+  const shown = withWork(rows)
+  assert.deepEqual(
+    shown.map((one) => one.row.id),
+    ["b1", "b2", "d2"],
+    "no work row is drawn in the stream",
+  )
+  assert.equal(shown[0].work, undefined, "a reply with no work above it carries none")
+  assert.deepEqual(shown[1].work, work, "the reply after it carries the work")
+})
+
+
+test("the rail names the work once and shows every step under it", async () => {
+  for (const device of ["phone", "desktop"] as const) {
+    await mount(
+      <DeviceProvider device={device}>
+        <ActivityRail work={work} onClose={() => undefined} inline={device !== "phone"} />
+      </DeviceProvider>,
+      async () => {
+        const dialog = find('[aria-label="Activity"]')
+        assert.ok(dialog, `${device} opens the rail`)
+        assert.match(dialog.textContent ?? "", /Worked for 9s/, `${device} says how long it worked`)
+        assert.match(dialog.textContent ?? "", /1 step/, `${device} says how many steps it took`)
+        assert.equal(
+          dialog.querySelectorAll("button[aria-expanded]").length,
+          0,
+          `${device} does not fold the steps under a second copy of that line`,
+        )
+        assert.match(dialog.textContent ?? "", /Read backup\.log/, `${device} shows the steps themselves`)
+      },
+    )
+  }
+})
+
+test("a tap on a reply's own buttons leaves the work hidden", async () => {
+  const copied: string[] = []
+  await mount(
+    <ActivityReveal work={work}>
+      <p>Done.</p>
+      <div data-slot="reply-actions">
+        <button type="button" aria-label="Copy this text" onClick={() => copied.push("Done.")} />
+      </div>
+    </ActivityReveal>,
+    async () => {
+      await click(find('button[aria-label="Copy this text"]'))
+      assert.deepEqual(copied, ["Done."], "Copy still copies")
+      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and the pill stays away")
+      await click(find("p"))
+      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), "true", "a tap on the words reveals it")
+    },
+  )
+})
+
+test("a reply with no steps is just its words", async () => {
+  await mount(
+    <ActivityReveal>
+      <p>Hi</p>
+    </ActivityReveal>,
+    async () => {
+      assert.equal(find("[data-reveal]"), null, "nothing to tap")
+      assert.equal(find("button"), null, "and no button to reach it")
+    },
+  )
+})

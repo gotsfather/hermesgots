@@ -74,6 +74,8 @@ export type ChatRow =
       k: "work"
       id: string
       title: string
+      /** What it did, in a phrase: "Read 2 files, searched the web" and how long it took. */
+      summary?: string
       sub?: string
       added?: number
       removed?: number
@@ -548,6 +550,13 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const removed = edits.reduce((sum, entry) => sum + (entry.step.removed ?? 0), 0)
   const failed = entries.filter((entry) => entry.step.failed).length
   const n = entries.length
+  // A simple chat's pill says what it did before it says how long: "Read 2 files · 9s".
+  const did = titleOf(tools)
+  const summary = done && worked !== undefined && tools.length
+    ? `${did} · ${formatThoughtSpan(worked)}`
+    : tools.length
+      ? did
+      : undefined
   const sub = [
     ...(tools.length ? [`${n} ${n === 1 ? "step" : "steps"}`] : []),
     ...(failed ? [`${failed} failed`] : []),
@@ -556,6 +565,7 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
     k: "work",
     id,
     title,
+    ...(summary ? { summary } : {}),
     ...(sub ? { sub } : {}),
     ...(added || removed ? { added, removed } : {}),
     steps: foldSteps(entries),
@@ -582,3 +592,21 @@ function workedMs(entries: Entry[]): number | undefined {
   const end = Math.max(...calls.map((entry) => entry.end ?? 0))
   return end - start + outside.reduce((sum, entry) => sum + (entry.ms ?? 0), 0)
 }
+
+/** One stretch of work as a chat lists it. */
+export type WorkRowForChat = Extract<ChatRow, { k: "work" }>
+
+export function withWork(rows: ChatRow[]) {
+  const shown: { row: ChatRow; work?: WorkRowForChat }[] = []
+  let pending: WorkRowForChat | undefined
+  for (const row of rows) {
+    if (row.k === "work") {
+      pending = row
+      continue
+    }
+    shown.push(row.k === "bot" ? { row, work: pending } : { row })
+    pending = undefined
+  }
+  return shown
+}
+

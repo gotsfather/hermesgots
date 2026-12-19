@@ -19,7 +19,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { CheckCheckIcon } from "lucide-react"
+import { CheckCheckIcon, ChevronRightIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -53,6 +53,7 @@ import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
+import { Spinner } from "@/components/ui/spinner"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
@@ -720,6 +721,20 @@ function BotHubFor({
   const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
   // chat floats the bot's face over its top, as a phone's header does.
+  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
+  const livePill = chat.workingLine ? (
+    <button
+      type="button"
+      onClick={chat.openActivity}
+      aria-label={`Current action: ${chat.workingLine}. Open activity`}
+      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+    >
+      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
+      <span className="truncate">{chat.workingLine}</span>
+      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  ) : undefined
+
   const head =
     opens !== undefined ? (
       <ThreadBar
@@ -756,13 +771,16 @@ function BotHubFor({
       />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
-        <FaceButton
-          bot={chat.bot}
-          others={others}
-          open={rosterOpen}
-          onTap={faceTap}
-          onHold={faceHold}
-        />
+        <div className="flex flex-col items-center">
+          <FaceButton
+            bot={chat.bot}
+            others={others}
+            open={rosterOpen}
+            onTap={faceTap}
+            onHold={faceHold}
+          />
+          {livePill}
+        </div>
       </FaceBar>
     ) : undefined
 
@@ -776,6 +794,7 @@ function BotHubFor({
       onGo={go}
       onSearch={() => go("search")}
       waiting={threads.waiting}
+      activity={page === "chat" ? livePill : undefined}
       threads={{
         rows: threads.rows,
         later: threads.later,
@@ -821,7 +840,7 @@ function BotHubFor({
                       ? shelfPage.wide
                       : undefined
       }
-      aside={opens !== undefined ? codeSession.aside : undefined}
+      aside={page === "chat" ? chat.aside : opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
       onNewThread={() => openThread("new")}
       onNewCode={startCode}

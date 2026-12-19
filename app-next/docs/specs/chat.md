@@ -129,6 +129,19 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A message with a photo can’t go right now (a steer carries text only), so the choice hides Right now when one is attached.
 - On a keyboard, Esc with an empty box stops; Enter follows the app’s Enter sends setting.
 
+### A simple chat's steps
+
+- A simple chat — Main and its side threads — keeps its steps out of the stream. Each finished reply is prose; a tap on its words reveals one pill, “Worked for 3s · 5 steps”, under the reply's own row, and nothing else. A tap on Copy, Read it aloud, Make it a thread or a link does only what it says, and the keyboard reaches the pill through a “Show how it worked” button that appears on focus.
+- The pill opens the activity: the sheet on a phone, a 400 px panel beside the chat from 1024 px, the way a code session’s Work panel sits. Its heading is the stretch, “Worked for 3s”, with “5 steps” under it, and every step shows underneath as the stream draws it — the timeline without the row that folds it.
+- A reply still being written is not wrapped, and a code session is never calm: its work block, diffs and Work panel stay in the stream.
+
+### A side thread from Main
+
+- `/thread <prompt>` in Main’s box starts a chat of its own, off screen, and sends the prompt there. Nothing navigates: Main keeps the conversation.
+- A card lands under the message, at the log’s foot: the thread’s name in one line, and under it “Running in a side thread · Tap to open”, “Ready in side thread · Tap to open”, or “Couldn’t start it · Open to try again”. The card is not tappable until the chat has an id.
+- A tap opens that thread as a page over Main, and its Back reads “Back to Main chat” and comes back here, rather than to All threads.
+- `/thread` with nothing after it asks what the thread is about and sends nothing.
+
 ### When it needs you
 
 - Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.

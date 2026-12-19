@@ -12,6 +12,7 @@ import {
   WaitLine,
   WorkRow,
 } from "./chat-parts"
+import { ActivityRail, ActivityReveal, type ActivityWork } from "./activity-rail"
 import { HubScope } from "./hub-scope"
 
 const meta = {
@@ -181,4 +182,45 @@ export const Cards: Story = {
 }
 export const SuperAgentText: Story = {
   render: () => <BotText text="Chef has the shopping list ready." by={botById("chef")} />,
+}
+
+const WORK: ActivityWork = {
+  k: "work",
+  id: "w1",
+  title: "Worked for 3s",
+  summary: "Read 2 files · 3s",
+  sub: "4 steps",
+  steps: [
+    { kind: "command", t: "Ran a command", input: "tail -n 20 backup.log", output: ["done 03:12 ok"], exit: 0 },
+    { kind: "read", t: "Read backup.log" },
+    { kind: "search", t: "Searched code", items: ["rotate"] },
+    { kind: "edit", t: "Edited rotate.py", added: 3, removed: 2 },
+  ],
+  done: true,
+}
+
+/** A simple chat's finished reply: prose, with its steps out of the stream until it is tapped. */
+export const CalmReply: Story = {
+  render: () => (
+    <ActivityReveal work={WORK}>
+      <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
+    </ActivityReveal>
+  ),
+}
+
+/** The same reply tapped: one pill, which opens the activity. */
+export const CalmReplyOpen: Story = {
+  render: () => (
+    <ActivityReveal work={WORK}>
+      <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
+    </ActivityReveal>
+  ),
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>("[data-reveal] p")?.click()
+  },
+}
+
+/** The activity the pill opens: its heading, the step count, then the timeline. */
+export const Activity: Story = {
+  render: () => <ActivityRail work={WORK} onClose={() => undefined} inline />,
 }
