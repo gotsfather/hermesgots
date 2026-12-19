@@ -8,6 +8,8 @@
  * a row's "in use" and the line under it are the host's own reading of its config.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import type { ModelMenu } from "@/chat-next/api"
+import type { ModelChoice } from "@/lib/db"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { speechProviderLabel } from "@/lib/stt-providers"
 
@@ -209,9 +211,46 @@ export function modelMark(row: SpeechModelRow): string | null {
   return null
 }
 
-/** Whether a row is the one hearing this bot's takes now, its provider being the one resolved. */
-export function modelChosen(provider: SpeechProvider, row: SpeechModelRow): boolean {
-  return provider.chosen && Boolean(provider.inUse) && row.name === provider.inUse
+/**
+ * The speech providers as the model chooser's own menu, so the row opens the same picker as Model
+ * and Fallback model: each provider that lists a model, `local` first. A provider whose key the
+ * host doesn't hold is left out — a pick of it could hear nothing — unless it is the one hearing
+ * the takes already, which a bot keeps until a key lands on the host.
+ */
+export function speechMenu(read: SpeechRead | undefined): ModelMenu | undefined {
+  if (!read) return undefined
+  return {
+    model: read.model || undefined,
+    providers: read.providers
+      .filter((one) => one.models.length > 0 && (!one.keyless || one.chosen))
+      .map((one) => ({
+        slug: one.name,
+        name: one.label,
+        models: one.models.map((row) => row.name),
+      })),
+  }
+}
+
+/**
+ * What one speech model's row says under its name, where the catalogue has nothing to rank it by:
+ * the download, how this host timed it, and whether it is the one in play. Only the provider hearing
+ * the takes marks its model as in use, since the host's own flag follows `stt.local.model` whatever
+ * provider it resolves.
+ */
+export function speechDetail(read: SpeechRead | undefined, provider: string, model: string) {
+  const held = read?.providers.find((one) => one.name === provider)
+  const row = held?.models.find((one) => one.name === model)
+  if (!held || !row) return ""
+  const mark = held.chosen ? modelMark(row) : row.recommended ? "Recommended" : ""
+  return [modelDetail(row), mark ?? ""].filter(Boolean).join(" · ")
+}
+
+/** The speech pick as the chooser ticks it: who hears this bot's takes, and on what. */
+export function speechPick(read: SpeechRead | undefined): ModelChoice | undefined {
+  if (!read) return undefined
+  const name = read.provider.cloud && read.provider.name ? read.provider.name : "local"
+  const held = read.providers.find((one) => one.name === name)?.inUse
+  return held ? { provider: name, model: held } : undefined
 }
 
 /** The host's speech read: the model, the catalogue and the providers it offers. */

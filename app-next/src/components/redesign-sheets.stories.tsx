@@ -9,8 +9,7 @@ import { ModelChooser } from "./model-picker"
 import { OptionsMenu } from "./options-menu"
 import { DeviceProvider } from "./responsive"
 import { MessageActions, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
-import { speechOf } from "@/lib/speech-host"
-import { SpeechPicker } from "./speech-picker"
+import { speechDetail, speechMenu, speechOf, speechPick } from "@/lib/speech-host"
 
 const meta = {
   title: "Redesign/Molecules/Sheets",
@@ -59,45 +58,48 @@ export const ModelPicker: Story = {
     />
   ),
 }
-/** Who hears a take and on what: Local first, then the host's own providers, a keyless one saying so. */
+/** The same picker as Model, over the host's speech models: the provider first, then its catalogue. */
 export const SpeechModels: Story = {
   name: "Speech picker",
-  render: () => (
-    <SpeechPicker
-      name="Hermes"
-      read={{
-        state: "read",
-        value: speechOf({
-          speech: {
-            model: "base",
-            models: [
-              { name: "tiny", size_mb: 75, in_use: false, measured: { realtime: 21.4 } },
-              { name: "base", size_mb: 145, in_use: true, measured: { realtime: 12.5 } },
-              {
-                name: "small",
-                size_mb: 484,
-                in_use: false,
-                recommended: true,
-                measured: { realtime: 4.8 },
-              },
-              { name: "large-v3", size_mb: 3090, in_use: false, keeps_up: false },
-            ],
-            provider: { name: "local", cloud: false },
-            stt: {
-              values: {},
-              defaults: {},
-              provider: { name: "local", explicit: null, reason: null },
-              providers: [],
-              choices: [{ name: "local" }, { name: "groq", key_set: false }],
-              models: { local: [], groq: ["whisper-large-v3", "whisper-large-v3-turbo"] },
-            },
-          },
-        }),
-      }}
+  render: () => <SpeechPickerDemo />,
+}
+function SpeechPickerDemo() {
+  const read = speechOf({
+    speech: {
+      model: "base",
+      models: [
+        { name: "tiny", size_mb: 75, in_use: false, measured: { realtime: 21.4 } },
+        { name: "base", size_mb: 145, in_use: true, measured: { realtime: 12.5 } },
+        { name: "small", size_mb: 484, in_use: false, measured: { realtime: 4.8 } },
+        { name: "large-v3", size_mb: 3090, in_use: false, keeps_up: false },
+      ],
+      provider: { name: "local", cloud: false },
+      stt: {
+        values: { "stt.groq.model": "whisper-large-v3-turbo" },
+        defaults: {},
+        provider: { name: "local", explicit: null, reason: null },
+        providers: [],
+        choices: [{ name: "local" }, { name: "groq", key_set: true }],
+        models: { local: [], groq: ["whisper-large-v3", "whisper-large-v3-turbo"] },
+      },
+    },
+  })
+  return (
+    <ModelChooser
+      botName="Hermes"
+      face={<BotCoin face={BOTS[0].face} label="Hermes" size={32} still />}
+      title="Speech to text"
+      menu={speechMenu(read)}
+      none={null}
+      recent={[]}
+      chosen={speechPick(read)}
+      detail={(provider, model) => speechDetail(read, provider, model)}
+      ranked={false}
       onPick={() => undefined}
+      onRefresh={() => undefined}
       onClose={() => undefined}
     />
-  ),
+  )
 }
 /** On a tablet or desktop the + menu stands beside its + button, not as a centred sheet. */
 export const PlusBesideItsButton: Story = {

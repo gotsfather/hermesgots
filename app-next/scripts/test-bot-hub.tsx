@@ -1826,9 +1826,25 @@ test("the profile picks the model its takes are heard on, last under Models", as
         await settle()
         assert.ok(
           find('[role="dialog"][aria-label="Speech to text"]'),
-          "the row opens the host's speech models",
+          "the row opens the same picker, titled for it",
         )
-        await click(find('[aria-label="Choose small on Local"]'))
+        assert.doesNotMatch(
+          find('[role="dialog"]')?.textContent ?? "",
+          /BenchLM/,
+          "a list BenchLM never ranked carries no scores",
+        )
+        await click(
+          [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+            b.textContent?.includes("Local"),
+          ) ?? null,
+        )
+        await settle()
+        assert.match(
+          find('[role="dialog"]')?.textContent ?? "",
+          /small\s*484 MB/,
+          "the host's own catalogue, with the download each model costs",
+        )
+        await click(find('[aria-label="small, Local"]'))
         await settle()
         assert.deepEqual(wrote, [{ model: "small" }], "the pick is one write of the model")
         assert.match(speechRow()?.textContent ?? "", /local\/small/, "the row follows the pick")
