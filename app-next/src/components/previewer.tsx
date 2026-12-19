@@ -108,11 +108,15 @@ function PreviewSkeleton({ name, view }: { name: string; view: PreviewView }) {
     )
   }
   return (
-    <div role="status" data-skeleton="preview" className="m-skeleton w-full max-w-[720px] p-6">
+    <div
+      role="status"
+      data-skeleton="preview"
+      className="m-skeleton flex min-h-0 w-full flex-1 flex-col p-6"
+    >
       <span className="sr-only">{`Opening ${name}…`}</span>
       <div
         aria-hidden
-        className="flex flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
+        className="flex w-full max-w-[720px] flex-col gap-3 rounded-2xl bg-card p-6 ring-1 ring-border/40"
       >
         <span className="m-skeleton-block h-5 w-1/2 rounded-full" />
         <span className="m-skeleton-block h-3.5 w-full rounded-full" />
@@ -213,9 +217,13 @@ export function Previewer(props: PreviewerProps) {
       <div ref={content} className="flex min-h-0 flex-1 flex-col">
         <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
       {file.loading ? (
-        <Middle>
+        view === "image" || view === "diagram" ? (
+          <Middle>
+            <PreviewSkeleton name={file.name} view={view} />
+          </Middle>
+        ) : (
           <PreviewSkeleton name={file.name} view={view} />
-        </Middle>
+        )
       ) : file.failed ? (
         <Middle>
           <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
