@@ -13,14 +13,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
@@ -142,10 +135,17 @@ export function PlaceList({
             aria-current={on ? "page" : undefined}
             onClick={() => onGo?.(id)}
             className={cn(
-              "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+              "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
+              on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
             )}
           >
+            {on && (
+              <span
+                data-side-active
+                aria-hidden
+                className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+              />
+            )}
             <span className="relative">
               <Icon className="size-[18px]" aria-hidden />
               {L.ring && (
@@ -227,14 +227,14 @@ export function ThreadSlide({
 
   // Start a slide when the local view changes; a change that lands mid-slide waits for the next
   // one rather than cutting the current transition short.
-  if (!pair && view !== shown) {
-    setPair({ from: shown, to: view })
-    setSliding(false)
-  }
+  useEffect(() => {
+    if (!pair && view !== shown) setPair({ from: shown, to: view })
+  }, [view, shown, pair])
   // The pair is painted at its start position first, then the transform target changes on the next
   // frame so the track actually transitions instead of jumping.
   useEffect(() => {
     if (!pair) return
+    setSliding(false)
     let inner = 0
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => setSliding(true))
@@ -247,10 +247,9 @@ export function ThreadSlide({
 
   // The transform's `transitionend` lands the pair; this timer only covers a browser that never
   // fires it (or reduced motion's disabled transition).
-  const onLand = useEffectEvent(land)
   useEffect(() => {
     if (!pair || !sliding) return
-    const timer = setTimeout(onLand, THREAD_SLIDE_MS + 80)
+    const timer = setTimeout(land, THREAD_SLIDE_MS + 80)
     return () => clearTimeout(timer)
   }, [pair, sliding])
 

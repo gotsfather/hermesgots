@@ -10,19 +10,12 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import {
-  BookmarkIcon,
-  LibraryBigIcon,
-  MessageCircleIcon,
-  Trash2Icon,
-  UploadIcon,
-} from "lucide-react"
+import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
 import { HeadAction, INPUT, PageSheet, PillButton } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
-import { setShelfUnread } from "@/lib/shelf-unread"
 import {
   fits,
   filtered,
@@ -42,10 +35,11 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
+  ShelfLoading,
   ShelfFilters,
 } from "@/components/shelf-parts"
-import { StartBox, StartButton, StartSend, useStartChoice } from "@/components/start-box"
-import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
+import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { EmptyState, LeadLine } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
@@ -269,13 +263,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         const blob = await readShelfFile(host, x.id)
         const view = previewView(blob.type || undefined, x.file)
         // A file the Previewer can't draw, such as a PDF, opens in the browser as it did.
-        // Revoke after a minute to bound memory; reloading the opened tab after that won't work.
-        if (view === "file") {
-          const url = URL.createObjectURL(blob)
-          window.open(url, "_blank", "noopener")
-          setTimeout(() => URL.revokeObjectURL(url), 60_000)
-          return
-        }
+        if (view === "file")
+          return void window.open(URL.createObjectURL(blob), "_blank", "noopener")
         const text = readsText(view) ? await blob.text() : undefined
         setFile({
           key: x.id,
@@ -297,10 +286,6 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   // --- the home -------------------------------------------------------------------------------
   const { ready, unread } = shelfCounts(items)
-  const hasItems = read.items !== undefined
-  useEffect(() => {
-    if (hasItems) setShelfUnread(bot.id, unread)
-  }, [bot.id, hasItems, unread])
   const fit = time === null ? [] : fits(items, time, later)
   const picked = fit.length ? fit[turn % fit.length] : undefined
   // Still reading, couldn't be read, or saved in the last day: the newest three.
@@ -326,14 +311,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       read.failed ? (
         <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
       ) : (
-        <div className="flex justify-center py-16">
-          <WorkSpinner className="size-6" />
-        </div>
+        <ShelfLoading label="Reading your shelf…" />
       )
     ) : undefined
 
   const startChoices = [
-    ...(has(F.ask) ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }] : []),
+    ...(has(F.ask)
+      ? [{ id: "ask" as const, label: "Ask", icon: MessageCircleIcon }]
+      : []),
     { id: "save" as const, label: "Save", icon: BookmarkIcon },
     { id: "upload" as const, label: "Upload", icon: UploadIcon },
   ]
@@ -448,7 +433,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const itemPage = current && host && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)}>
+      <ShelfPageHead onBack={() => onOpen(undefined)} coin={bot}>
         <HeadAction icon={Trash2Icon} danger onClick={() => setSheet("remove")}>
           Remove
         </HeadAction>
@@ -456,6 +441,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       <ItemPage
         item={current}
         saver={nameOf(current)}
+        coin={coinOf(current)}
         why={why}
         onWhy={(v, save) => {
           if (!save) return setWhy(v)
@@ -501,11 +487,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     </>
   )
 
+  const loadingShelf = info !== null && offered && !read.items && !read.failed
   const body = itemPage || answerPage || home
 
   const startBox =
-    host && offered && !missing ? (
-      <>
+    host && offered && (!missing || loadingShelf) ? (
+      <div
+        aria-disabled={loadingShelf || undefined}
+        className={loadingShelf ? "pointer-events-none opacity-55" : undefined}
+      >
         <StartBox
           choices={startChoices}
           value={choice}
@@ -529,21 +519,28 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                 </StartButton>
               )
             if (choice === "ask")
-              return <StartSend label="Ask your shelf" typed={typed && has(F.ask)} />
-            return <StartSend label={busy ? "Saving" : "Save to Shelf"} typed={typed && !busy} />
+              return typed && has(F.ask) ? (
+                <StartButton type="submit">Ask</StartButton>
+              ) : null
+            return typed ? (
+              <StartButton type="submit" disabled={busy}>
+                {busy ? "Saving" : "Save"}
+              </StartButton>
+            ) : null
           }}
         />
         <input
           ref={fileInput}
           type="file"
           hidden
+          disabled={loadingShelf}
           onChange={(e) => {
             const picked = e.target.files?.[0]
             e.target.value = ""
             uploadFile(picked)
           }}
         />
-      </>
+      </div>
     ) : undefined
 
   const acts =

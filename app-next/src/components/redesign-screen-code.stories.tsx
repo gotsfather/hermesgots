@@ -46,6 +46,16 @@ export const Work: Story = {
   ),
 }
 
+export const Agent: Story = {
+  name: "A sub-agent reading",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CodeScreen start="agent" />
+    </Screen>
+  ),
+}
+
 export const File: Story = {
   name: "A changed file",
   tags: ["new-in-the-app"],

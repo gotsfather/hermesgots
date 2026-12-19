@@ -1,11 +1,11 @@
 /**
  * Lets a layer leave rather than vanish. Whatever is drawn inside stays for `EXIT_MS` after it is
  * gone, marked as closing (`useClosing`), so the motion in `src/index.css` (`.m-sheet`, `.m-drawer`,
- * `.m-roster` and the rest) plays it out. Reduced motion takes it away at once.
+ * `.m-roster` and the rest) plays it out. Reduced motion waits out its brief fade instead.
  */
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
-import { ClosingContext, EXIT_MS, reducedMotion, useClosing } from "@/lib/motion"
+import { ClosingContext, EXIT_MS, REDUCED_FADE_MS, reducedMotion, useClosing } from "@/lib/motion"
 
 export function Presence({ children }: { children: ReactNode }) {
   const here = children !== null && children !== undefined && children !== false
@@ -14,7 +14,7 @@ export function Presence({ children }: { children: ReactNode }) {
   if (here && kept !== children) setKept(children)
   useEffect(() => {
     if (here || kept === null) return
-    const t = window.setTimeout(() => setKept(null), reducedMotion() ? 0 : EXIT_MS)
+    const t = window.setTimeout(() => setKept(null), reducedMotion() ? REDUCED_FADE_MS : EXIT_MS)
     return () => window.clearTimeout(t)
   }, [here, kept])
   const shown = here ? children : kept

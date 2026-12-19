@@ -118,6 +118,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A compare memo ends in a pick, and a pick usually means something to do.
 - Later, the pick could become a task in a tasks place, next to to-dos from meetings.
 
+### Motion
+
+- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
+- Back from a mission uses the backward slide.
+
 ### What this needs, honestly
 
 - Works today: the kinds, brief, outline, reading, writing, review, claims, formats, missed something, rewrite, stats, share, try again.

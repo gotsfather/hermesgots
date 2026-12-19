@@ -86,11 +86,19 @@ export function Roster({
             style={hubStyle(current.face.hue)}
           >
             {!noArrow && (
-              <span
+              <svg
                 data-roster-notch
                 aria-hidden
-                className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-popover ring-1 ring-border [clip-path:polygon(0_0,100%_0,0_100%)]"
-              />
+                viewBox="0 0 12 10"
+                className="pointer-events-none absolute -top-[9px] left-1/2 h-[10px] w-3 -translate-x-1/2 overflow-visible"
+              >
+                <path
+                  d="M1 9 L6 1 L11 9"
+                  fill="var(--popover)"
+                  stroke="var(--border)"
+                  strokeWidth="1"
+                />
+              </svg>
             )}
             <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
         <div className="flex h-12 items-center justify-between gap-2 px-4 pt-1">

@@ -47,7 +47,7 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
   })
 }
 
-/** The M3 pattern a page change runs: top fades through, forward and back slide, settings slides its stack. */
+/** The M3 pattern a page change runs: top fades through, forward and back slide. */
 export type PagePattern = "top" | "forward" | "back" | "settings"
 
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
@@ -73,42 +73,59 @@ export function changePage(
   })
 }
 
-/** The face morph under way; an earlier one that ends late leaves the flag to the newer one. */
-let morphing = 0
-
-/**
- * Opens or leaves the bot's profile with Material's container transform: the face grows between the
- * chat header and its place on the profile while the rest of the page fades through behind it
- * (`data-morph="face"` in `src/index.css`). Where the browser can't, or reduced motion is on, the
- * page just changes.
- */
-export function morphFace(change: () => void | Promise<void>) {
-  const root = document.documentElement
-  let mine: number | undefined
-  const t = transition(change, () => {
-    mine = ++morphing
-    root.dataset.morph = "face"
-  })
-  void t?.finished.finally(() => {
-    if (mine !== undefined && morphing === mine) delete root.dataset.morph
-  })
-}
-
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
 let swapping = 0
 
-function swap(change: () => void | Promise<void>) {
+/** The tab body named for the swap in progress, so a second body never shares its name. */
+let swappingBody: HTMLElement | null = null
+
+function swap(
+  change: () => void | Promise<void>,
+  kind: "bot" | "tabs",
+  dir?: 1 | -1,
+  body?: HTMLElement | null,
+) {
   const root = document.documentElement
   const mine = ++swapping
   const t = transition(change, () => {
-    root.dataset.swap = "bot"
-    root.style.removeProperty("--swap-dir")
+    root.dataset.swap = kind
+    if (dir) root.style.setProperty("--swap-dir", String(dir))
+    else root.style.removeProperty("--swap-dir")
+    swappingBody?.classList.remove("m-tab")
+    swappingBody = body ?? null
+    swappingBody?.classList.add("m-tab")
   })
   void t?.finished.finally(() => {
     if (swapping !== mine) return
     delete root.dataset.swap
     root.style.removeProperty("--swap-dir")
+    swappingBody?.classList.remove("m-tab")
+    swappingBody = null
   })
+}
+
+/**
+ * Switches tabs with the body fading through while drifting laterally by their order
+ * (`m-tab` in `src/index.css`). Where the browser can't, the body just changes.
+ */
+export function swapTabs(
+  change: () => void | Promise<void>,
+  dir: 1 | -1 = 1,
+  body?: HTMLElement | null,
+) {
+  swap(change, "tabs", dir, body)
+}
+
+/** Switches tabs laterally in the direction from one tab to another in their shared order. */
+export function swapTabsAcross<T extends string>(
+  order: readonly T[],
+  from: T,
+  to: T,
+  change: () => void | Promise<void>,
+  body?: HTMLElement | null,
+) {
+  const dir: 1 | -1 = order.indexOf(to) > order.indexOf(from) ? 1 : -1
+  swapTabs(change, dir, body)
 }
 
 /**
@@ -116,5 +133,5 @@ function swap(change: () => void | Promise<void>) {
  * (`hub-side` and `hub-page` in `src/index.css`). Where the browser can't, the bot just changes.
  */
 export function swapBot(change: () => void | Promise<void>) {
-  swap(change)
+  swap(change, "bot")
 }

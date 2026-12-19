@@ -322,7 +322,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
 function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-      <CoinFace coin={bot} size={72} />
+      <span data-chat-greeting className="chat-greeting inline-flex">
+        <CoinFace coin={bot} size={72} />
+      </span>
       <div>
         <h2 className="text-xl font-semibold">Good morning</h2>
         <p className="text-sm text-muted-foreground">

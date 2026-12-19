@@ -555,8 +555,10 @@ function Empty({
   failed?: string
 }) {
   return (
-    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in">
-      <CoinFace coin={bot} size={96} />
+    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center">
+      <span data-chat-greeting className="chat-greeting inline-flex">
+        <CoinFace coin={bot} size={96} />
+      </span>
       <div className="flex flex-col items-center gap-1">
         <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
         <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>
