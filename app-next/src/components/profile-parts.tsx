@@ -161,7 +161,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
           </div>
         ))}
       </div>
-      {[2, 3, 1, 3].map((rows, section) => (
+      {[2, 3, 1, 2, 1, 2].map((rows, section) => (
         <div aria-hidden key={section} className="flex flex-col gap-2">
           <div className="px-5">
             <span className="m-skeleton-block block h-4 w-24 rounded-full" />
