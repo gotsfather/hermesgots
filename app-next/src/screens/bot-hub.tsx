@@ -374,6 +374,8 @@ function BotHubFor({
         projectId,
       })
     },
+    onNewSession: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
     onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),
     onSearch: () => go("search"),

@@ -99,9 +99,9 @@ function host(
 
 const FEATURES = ["projects", "prs_batch", "sessions", "todos", "session_merge"]
 
-async function onCode(body: () => Promise<void>) {
+async function onCode(body: () => Promise<void>, path = "/bot/p1/code") {
   await mount(
-    <MemoryRouter initialEntries={["/bot/p1/code"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
@@ -197,31 +197,42 @@ for (const wide of [false, true]) {
   })
 }
 
-for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
-  test(`${path} uses the Threads composer with only its project target`, async () => {
+for (const wide of [false, true]) {
+  test(`Code home shows only a New code session FAB, which opens /code/new (${wide ? "wide" : "phone"})`, async () => {
     const realFetch = globalThis.fetch
     globalThis.fetch = host(FEATURES, PROJECTS, [])
     try {
       await db.conversations.clear()
-      await db.profiles.put(profile(path.endsWith("new") ? "code-new" : "code-shared"))
-      await mount(
-        <MemoryRouter initialEntries={[path]}>
-          <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the shared code composer")
-          await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
-          assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
-          assert.ok(find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'), "same default mode as Threads")
-          await click(find('button[aria-label^="Add a photo"]'))
-          assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
-          if (path.endsWith("new")) {
-            assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
-            assert.equal(find('main h1'), null, "no Code board or Threads list")
-            assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
-          }
-        },
-      )
+      await db.profiles.put(profile(wide ? "code-fab-wide" : "code-fab-phone"))
+      const check = async () => {
+        await until(
+          () => Boolean(find('button[aria-label="New code session"]')),
+          "the New code session FAB draws",
+        )
+        assert.equal(find(CODE_BOX), null, "no composer on the Code board")
+        assert.equal(find("textarea"), null, "no box on the Code board")
+        assert.equal(find('[data-thread-head]'), null, "no New code session header yet")
+        const fab = find('button[aria-label="New code session"]')
+        assert.equal(fab?.textContent?.trim(), "", "the FAB is a mark alone")
+        await click(fab)
+        await until(
+          () => find('[data-address]')?.textContent === "/bot/p1/code/new",
+          "the FAB opens New code session",
+        )
+        await until(() => Boolean(find(CODE_BOX)), "the New code session composer draws")
+        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+      }
+      const screen = <><Address /><BotHubScreen /></>
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/code"]}>
+            <Routes><Route path="/bot/:botId/*" element={screen} /></Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
     } finally {
       globalThis.fetch = realFetch
       await db.conversations.clear()
@@ -229,6 +240,35 @@ for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
     }
   })
 }
+
+test("/bot/p1/code/new uses the Threads composer with only its project target", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("code-new"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the shared code composer")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
+        assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
+        assert.ok(find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'), "same default mode as Threads")
+        await click(find('button[aria-label^="Add a photo"]'))
+        assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
+        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.equal(find('main h1'), null, "no Code board or Threads list")
+        assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
 
 test("Code sorts the sessions into bands, and a session opens with its own header", async () => {
   const wrote: { url: string; body: unknown }[] = []
@@ -259,7 +299,8 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
-    assert.ok(find('[aria-label^="What should"], textarea'), "the box asks what to build")
+    assert.ok(find('button[aria-label="New code session"]'), "the board has the New code session FAB")
+    assert.equal(find(CODE_BOX), null, "and no composer")
 
     await click(find('section[aria-label="Working"] button'))
     await settle()
@@ -418,7 +459,10 @@ test("with no project ready, Code sends the reader to Projects", async () => {
     await settle()
     assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
     assert.ok(button("Open Projects"))
-    assert.ok(find('button[aria-label="Project: Choose a project"]'), "the shared box keeps the project picker")
+    assert.equal(find(CODE_BOX), null, "no composer on the board")
+    await click(find('button[aria-label="New code session"]'))
+    await until(() => Boolean(find(CODE_BOX)), "the FAB opens the blank New code session screen")
+    assert.ok(find('button[aria-label="Project: Choose a project"]'), "which keeps the project picker")
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()
@@ -727,7 +771,7 @@ async function codeStartWith(base: string, features: string[], projects: unknown
 
 const CODE_BOX = 'textarea[aria-label="Start a code session"]'
 
-test("Code's box starts a code session in the picked project and mode, keeping what was typed", async () => {
+test("New code session's box starts a code session in the picked project and mode, keeping what was typed", async () => {
   const realFetch = globalThis.fetch
   const wrote = await codeStartWith("codestart", FEATURES, [
     ...PROJECTS,
@@ -795,7 +839,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
       await settle()
       await until(() => !find('[role="dialog"][aria-label="Select Project"]'), "a pick closes the picker")
       assert.ok(find('button[aria-label="Project: Gots"]'), "the chip names Gots")
-      assert.equal(find("[data-thread-head]"), null, "still on the Code page, not a new thread")
+      assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
       assert.ok(find(CODE_BOX), "the box stays")
       await act(async () => {
         find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
@@ -818,7 +862,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
         ),
         "and the plugin is asked for its worktree there in that mode",
       )
-    })
+    }, "/bot/p1/code/new")
   } finally {
     globalThis.fetch = realFetch
     await db.conversations.clear()
@@ -826,7 +870,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
   }
 })
 
-test("on a desktop Code's project chip opens the same dropdown at the chip", async () => {
+test("on a desktop New code session's project chip opens the same dropdown at the chip", async () => {
   const realFetch = globalThis.fetch
   await codeStartWith("desktopchip", FEATURES, [
     ...PROJECTS,
@@ -866,7 +910,7 @@ test("on a desktop Code's project chip opens the same dropdown at the chip", asy
         })
         await settle()
         await until(() => !menu(), "Escape closes it")
-      }),
+      }, "/bot/p1/code/new"),
     )
   } finally {
     globalThis.fetch = realFetch
