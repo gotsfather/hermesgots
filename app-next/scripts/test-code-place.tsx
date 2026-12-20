@@ -413,41 +413,29 @@ test("a pinned Code board draws the code composer above the places row and no Ne
 })
 
 for (const wide of [false, true]) {
-  test(`Code home shows only a New code session FAB, which opens /code/new (${wide ? "wide" : "phone"})`, async () => {
+  test(`Code home draws the shared code composer on every width (${wide ? "wide" : "phone"})`, async () => {
     const realFetch = globalThis.fetch
     globalThis.fetch = host(FEATURES, PROJECTS, [])
     try {
       await db.conversations.clear()
-      await db.profiles.put(profile(wide ? "code-fab-wide" : "code-fab-phone"))
+      await db.profiles.put(profile(wide ? "code-box-wide" : "code-box-phone"))
       const check = async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the Code board composer draws")
+        assert.equal(
+          find('button[aria-label="New code session"]'),
+          null,
+          "no New code session FAB on the board",
+        )
         await until(
-          () => Boolean(find('button[aria-label="New code session"]')),
-          "the New code session FAB draws",
+          () => Boolean(find('button[aria-label="Project: Gots"]')),
+          "the project list settles",
         )
-        assert.equal(find(CODE_BOX), null, "no composer on the Code board")
-        assert.equal(find("textarea"), null, "no box on the Code board")
-        assert.match(
-          find("main > div")?.className ?? "",
-          /pb-20/,
-          "the board leaves room for the FAB under its last row",
-        )
-        assert.equal(find('[data-thread-head]'), null, "no New code session header yet")
-        const fab = find('button[aria-label="New code session"]')
-        assert.equal(fab?.textContent?.trim(), "", "the FAB is a mark alone")
+        assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
         assert.ok(
-          fab?.className.includes("bottom-[calc(var(--safe-bottom)+16px)]"),
-          "the FAB sits at the board's corner above the safe area",
+          find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'),
+          "same default mode as Threads",
         )
-        await click(fab)
-        await until(
-          () => find('[data-address]')?.textContent === "/bot/p1/code/new",
-          "the FAB opens New code session",
-        )
-        await until(() => Boolean(find(CODE_BOX)), "the New code session composer draws")
-        assert.equal(find('[data-thread-head]'), null, "the blank start draws no header")
-        assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stands above the box")
-        assert.ok(find('ul[aria-label="Repositories"]'), "its project's repositories are listed")
-        assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+        assert.equal(find('[data-thread-head]'), null, "no thread header on the board")
       }
       const screen = <><Address /><BotHubScreen /></>
       const run = () =>
@@ -528,8 +516,8 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
-    assert.ok(find('button[aria-label="New code session"]'), "the board has the New code session FAB")
-    assert.equal(find(CODE_BOX), null, "and no composer")
+    assert.ok(find(CODE_BOX), "the board has the code composer")
+    assert.equal(find('button[aria-label="New code session"]'), null, "and no New code session FAB")
 
     await click(find('section[aria-label="Working"] button'))
     await settle()
@@ -688,10 +676,11 @@ test("with no project ready, Code sends the reader to Projects", async () => {
     await settle()
     assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
     assert.ok(button("Open Projects"))
-    assert.equal(find(CODE_BOX), null, "no composer on the board")
-    await click(find('button[aria-label="New code session"]'))
-    await until(() => Boolean(find(CODE_BOX)), "the FAB opens the blank New code session screen")
-    assert.ok(find('button[aria-label="Project: Choose a project"]'), "which keeps the project picker")
+    await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+    assert.ok(
+      find('button[aria-label="Project: Choose a project"]'),
+      "and keeps the project picker",
+    )
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()

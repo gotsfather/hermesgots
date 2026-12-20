@@ -25,7 +25,6 @@ import {
   MapIcon,
   MessageCircleQuestionIcon,
   PencilIcon,
-  PlusIcon,
   ShieldAlertIcon,
   SquareTerminalIcon,
   XIcon,
@@ -47,7 +46,6 @@ import {
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { FloatButton } from "./float-button"
 import type { Device } from "./responsive"
 import { Acts, type Act } from "./page-frame"
 import {
@@ -69,19 +67,6 @@ import {
 } from "./work-marks"
 
 export type { Act }
-
-/** The round + at the Code board's corner: opens the blank New code session page. */
-export function NewSessionFab({ onClick }: { onClick: () => void }) {
-  return (
-    <FloatButton
-      aria-label="New code session"
-      onClick={onClick}
-      className="absolute right-4 bottom-[calc(var(--safe-bottom)+16px)] z-10"
-    >
-      <PlusIcon />
-    </FloatButton>
-  )
-}
 
 const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
   approval: ["Wants to run a command", ShieldAlertIcon],

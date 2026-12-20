@@ -20,13 +20,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import {
-  NeedView,
-  NewSessionFab,
-  SessionRow,
-  WorkingView,
-  type Act,
-} from "@/components/code-parts"
+import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -93,7 +87,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     newSession,
     onThread,
     onStart,
-    onNewSession,
     onProjects,
     onBack,
     backTo,
@@ -274,7 +267,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
+        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
       {phone && !homeRow ? (
@@ -315,8 +308,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           </EmptyState>
         ) : (
           <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-            Nothing is being built. Start a session and {bot.name} works on its own branch in your
-            project.
+            Nothing is being built. Ask {bot.name} for a change below, and it works on its own
+            branch in your project.
           </EmptyState>
         ))
       ) : (
@@ -461,14 +454,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     },
   })
   const canStart = has("sessions") && has(F.list)
-  const dock = newSession && canStart ? starter.dock : undefined
-  const over = newSession
-    ? canStart
-      ? starter.over
-      : undefined
-    : canStart
-      ? <NewSessionFab onClick={onNewSession} />
-      : undefined
+  const dock = canStart ? starter.dock : undefined
+  const over = canStart ? starter.over : undefined
 
   return {
     body: newSession
