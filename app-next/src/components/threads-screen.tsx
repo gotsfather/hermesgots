@@ -1,9 +1,9 @@
 /**
  * Threads, as Detail 3 draws it: one bot's side chats only. Today groups them by what they need from
  * you; All is today's list by date, with today's pills and the pins in a band of their own. Rooms,
- * code sessions and routines have their own pages. Finding a thread by its words is the header's
- * search, not this list's. Hold a row to select, open one to see a session waiting on you, resolved,
- * or read-only.
+ * code sessions and routines have their own pages. Finding a thread by its words is not this list's:
+ * the bar's Search button opens the Search page. Hold a row to select, open one to see a session
+ * waiting on you, resolved, or read-only.
  */
 import {
   ArchiveIcon,
@@ -18,7 +18,6 @@ import {
 } from "lucide-react"
 import { useRef, useState, type Ref } from "react"
 
-import { SearchField } from "@/components/search-field"
 import type { Connection } from "@/chat-next/api"
 import { swapTabsAcross } from "@/lib/motion"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
@@ -30,9 +29,8 @@ import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
-import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
-import { INPUT, PageTitle, PillButton } from "./page-frame"
+import { INPUT, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
@@ -44,7 +42,6 @@ export type ThreadsStart =
   | "today"
   | "all"
   | "archived"
-  | "search"
   | "select"
   | "menu"
   | "pinfull"
@@ -79,6 +76,8 @@ export interface ThreadsListProps {
   onOpen: (t: Thread) => void
   /** Back out of the page, to the page it was opened over. */
   onBack?: () => void
+  /** The bar's search button: opens the search page. */
+  onSearch?: () => void
   /** The page Back names, or Main chat when none does. */
   backTo?: string
   /** The box under the list: its first message starts a thread. */
@@ -102,6 +101,7 @@ export function useThreadsList({
   marks,
   onOpen,
   onBack,
+  onSearch,
   backTo,
   onNew,
   onStartWith,
@@ -116,8 +116,8 @@ export function useThreadsList({
     if (next === pill) return
     swapTabsAcross(PILLS, pill, next, () => setPill(next), tabBody.current)
   }
-  // The page's own search: a field over the list, and the words typed in it.
-  const [query, setQuery] = useState(start === "search" ? "quote" : "")
+  // The page lists side chats only: rooms, code sessions and routines have their own pages.
+  const chats = rows.filter((r) => r.kind === "chat")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
   /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
@@ -137,15 +137,6 @@ export function useThreadsList({
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
-  // The page lists side chats only: rooms, code sessions and routines have their own pages.
-  const chats = rows.filter((r) => r.kind === "chat")
-  const q = query.trim().toLowerCase()
-  const found = q
-    ? chats.filter(
-        (t) =>
-          !t.archived && (t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q)),
-      )
-    : []
   const selecting = live.length > 0
   const tap = (t: Thread) =>
     selecting
@@ -319,49 +310,19 @@ export function useThreadsList({
   )
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      <div className="flex min-h-14 items-center gap-2">
-        <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
-          <ArrowLeftIcon />
-        </FloatButton>
-        <PageTitle title="Threads" sub="History & archive" className="flex-1" />
-      </div>
-      {!selecting && (
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          label={`Search ${botName}’s threads`}
-          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-        />
-      )}
-      {q ? (
-        found.length ? (
-          <Group title="Found" count={found.length}>
-            {found.map((t) => (
-              <ThreadRow
-                key={t.id}
-                thread={t}
-                onOpen={tap}
-                onHold={hold}
-                selecting={selecting}
-                picked={live.includes(t.id)}
-              />
-            ))}
-          </Group>
-        ) : (
-          <p className="py-10 text-center text-muted-foreground">No threads match “{query.trim()}”</p>
-        )
-      ) : (
-        <div className="flex flex-col gap-3">
-          {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
-          <div ref={tabBody} className="flex flex-col gap-3">
-            {chats.length === 0 ? (
-              <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
-            ) : (
-              <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
-            )}
-          </div>
+      <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+        <PageTitle title="Threads" sub="History & archive" />
+      </PageTopBar>
+      <div className="flex flex-col gap-3">
+        {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+        <div ref={tabBody} className="flex flex-col gap-3">
+          {chats.length === 0 ? (
+            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+          ) : (
+            <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
   return {

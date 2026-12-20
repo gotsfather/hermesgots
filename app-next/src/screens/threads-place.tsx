@@ -40,6 +40,7 @@ export function useThreadsPlace(
     onStartWith,
     onRemoved,
     onBack,
+    onSearch,
     backTo,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
@@ -47,6 +48,8 @@ export function useThreadsPlace(
     onOpen: (t: Thread) => void
     /** Back out of the page, to the page it was opened over. */
     onBack?: () => void
+    /** The bar's search button: opens the search page. */
+    onSearch?: () => void
     backTo?: string
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
@@ -136,6 +139,7 @@ export function useThreadsPlace(
     connection: host && { server: host.baseUrl, key: host.apiKey },
     rows,
     onBack,
+    onSearch,
     backTo,
     marks,
     onOpen,

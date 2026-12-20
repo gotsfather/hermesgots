@@ -129,7 +129,7 @@ test("Routines draws the host's jobs as a day plan, failing first", async () => 
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
       assert.match(needs, /Failed 3 times in a row/)
       assert.match(needs, /read-only/)
-      assert.match(main(), /1 needs you\. Next up: Morning brief at/)
+      assert.match(main(), /1 needs you\. Next up: Morning brief\./)
       assert.ok(find('section[aria-label="Next up: Morning brief"]'), "the next run, large")
       assert.ok(
         find('section[aria-label="Next up: Morning brief"] p.line-clamp-4'),

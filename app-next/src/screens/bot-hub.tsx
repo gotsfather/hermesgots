@@ -332,6 +332,7 @@ function BotHubFor({
     onScreen:
       page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
     onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     backTo,
     onOpen: openRow,
     onNew: (text, extra) =>
@@ -362,7 +363,7 @@ function BotHubFor({
     onThread: (id) => {
       openThread(id)
     },
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
     onSearch: () => go("search"),
   })
   const codePage = useCodePlace(bot, {
@@ -381,8 +382,11 @@ function BotHubFor({
       // The blank New code session page is the new session's composer, not a screen to return to.
       openThread("new", state, newCode)
     },
+    onNewSession: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
     onProjects: () => go("projects"),
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
+    backTo,
     onSearch: () => go("search"),
   })
   const routinesPath = botPath(bot.id, "routines")
@@ -399,7 +403,7 @@ function BotHubFor({
     onAsk: (words) => {
       openThread("new", { quote: words })
     },
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
     onSearch: () => go("search"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
@@ -951,7 +955,12 @@ function BotHubFor({
       ) : page === "shelf" ? (
         shelfPage.body
       ) : (
-        <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
+        <UnbuiltPage
+          page={page}
+          onBack={() => backPage("top")}
+          backTo={backTo}
+          onSearch={() => go("search")}
+        />
       )}
     </Hub>
   )

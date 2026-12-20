@@ -121,22 +121,24 @@ export function PhoneTop({
 }
 
 /**
- * A phone Workshop page's top bar: Menu on the left, the page's title beside it and Search on the
- * right, the row Threads draws its title in beside Back.
+ * A phone Workshop page's top bar: Back on the leading edge, the page's title beside it and Search
+ * on the trailing edge.
  */
 export function PageTopBar({
-  onMenu,
+  onBack,
+  backTo,
   onSearch,
   children,
 }: {
-  onMenu?: () => void
+  onBack?: () => void
+  backTo?: string
   onSearch?: () => void
   children?: ReactNode
 }) {
   return (
     <div className="flex min-h-14 items-center gap-2">
-      <FloatButton aria-label="Menu" onClick={onMenu}>
-        <MenuIcon />
+      <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
+        <ArrowLeftIcon />
       </FloatButton>
       <div className="min-w-0 flex-1">{children}</div>
       <FloatButton aria-label="Search" onClick={onSearch}>
