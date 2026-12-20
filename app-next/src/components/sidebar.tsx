@@ -622,9 +622,9 @@ export function NewChatButton({
   onNewThread?: () => void
   onNewCode?: () => void
 }) {
-  const phone = useDevice() === "phone"
+  const device = useDevice()
   const [open, setOpen] = useState(false)
-  if (phone) return (
+  if (device === "phone") return (
     <>
       <button
         type="button"
@@ -646,6 +646,64 @@ export function NewChatButton({
       </Presence>
     </>
   )
+  if (device === "tablet")
+    return (
+      <>
+        {open && (
+          <button
+            type="button"
+            aria-label="Close the menu"
+            tabIndex={-1}
+            onClick={() => setOpen(false)}
+            className="absolute inset-y-0 left-0 z-20 w-[100vw] cursor-default"
+          />
+        )}
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="New thread or code session"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+          >
+            <PlusIcon className="size-5" aria-hidden />
+          </button>
+          {open && (
+            <div
+              role="menu"
+              aria-label="New"
+              className="absolute bottom-0 left-[72px] z-30 w-[260px] rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onNewThread?.()
+                }}
+                className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-accent"
+              >
+                <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+                New thread
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onNewCode?.()
+                }}
+                className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-accent"
+              >
+                <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+                New code session
+              </button>
+            </div>
+          )}
+        </div>
+      </>
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

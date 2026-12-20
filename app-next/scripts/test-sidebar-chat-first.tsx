@@ -116,10 +116,24 @@ for (const device of ["phone", "tablet", "desktop"] as const) {
         await click(find('button[aria-label="New thread or code session"]'))
         const role = device === "phone" ? "dialog" : "menu"
         const popup = find(`[role="${role}"][aria-label="New"]`)
-        assert.ok(popup, `New has the ${role} surface`)
+        if (!popup) throw new Error(`New has the ${role} surface`)
         assert.equal(find(`[role="${device === "phone" ? "menu" : "dialog"}"][aria-label="New"]`), null)
-        assert.match(popup.textContent ?? "", /New thread.*New code session/)
-        const code = [...popup.querySelectorAll('button, [role="menuitem"]')].find((one) => one.textContent?.trim() === "New code session")
+        let menu = popup
+        if (device === "tablet") {
+          assert.ok(popup.className.includes("left-[72px]"), "the tablet menu opens beside the rail")
+          assert.ok(popup.className.includes("bottom-0"), "aligned with the rail's foot")
+          assert.ok(popup.className.includes("w-[260px]"), "at the workshop menu's width")
+          await click(find('button[aria-label="Close the menu"]') ?? null)
+          assert.equal(find('[role="menu"][aria-label="New"]'), null, "the side panel closes on an outside press")
+          await click(find('button[aria-label="New thread or code session"]'))
+          const reopened = find('[role="menu"][aria-label="New"]')
+          if (!reopened) throw new Error("the side panel reopens")
+          menu = reopened
+        } else if (device === "desktop") {
+          assert.equal(popup.className.includes("left-[72px]"), false, "the desktop menu stays anchored")
+        }
+        assert.match(menu.textContent ?? "", /New thread.*New code session/)
+        const code = [...menu.querySelectorAll('button, [role="menuitem"]')].find((one) => one.textContent?.trim() === "New code session")
         await click(code ?? null)
         assert.equal(opened, "code")
       },
