@@ -5,7 +5,15 @@
  * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
  * width it is given (`responsive.tsx`), as `DRAWN` below says.
  */
-import { ArrowLeftIcon, BellIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  BellIcon,
+  MicIcon,
+  PaletteIcon,
+  ServerIcon,
+  TrophyIcon,
+  UserIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
@@ -143,10 +151,12 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 /** Settings as its own screen on a phone: a bare hub page with a back header and the device's card. */
 function PhoneSettings() {
   const rows = [
+    { icon: UserIcon, title: "Account", sub: "ada@example.com" },
     { icon: ServerIcon, title: "Hosts", sub: "2 hosts · 3 bots" },
     { icon: PaletteIcon, title: "Appearance", sub: "AMOLED" },
     { icon: MicIcon, title: "Dictation" },
     { icon: BellIcon, title: "Notifications", sub: "On" },
+    { icon: TrophyIcon, title: "Community", sub: "Not joined" },
   ]
   return (
     <Hub bot={hermes} bare noRow>

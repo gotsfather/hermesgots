@@ -26,6 +26,7 @@ import {
   SlidersHorizontalIcon,
   TerminalIcon,
   Trash2Icon,
+  TrophyIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -34,6 +35,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { AccountSettings } from "@/components/account-settings"
+import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
@@ -77,6 +79,7 @@ import { normalizeWebAddress } from "@/lib/host-url"
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
   appearance: "Appearance",
+  community: "Community",
   developer: "Developer",
   dictation: "Dictation",
   hosts: "Hosts",
@@ -160,6 +163,16 @@ export function SettingsList({
             icon: BellIcon,
             title: "Notifications",
             sub: blocked ?? state,
+          },
+        ]
+      : []),
+    ...(account.status === "signed-in"
+      ? [
+          {
+            id: "community" as const,
+            icon: TrophyIcon,
+            title: "Community",
+            sub: undefined,
           },
         ]
       : []),
@@ -264,6 +277,8 @@ export function SettingsPage({
       </div>
       {current === "account" ? (
         <AccountSettings />
+      ) : current === "community" ? (
+        <CommunitySettings />
       ) : current === "dictation" ? (
         <DictationSection />
       ) : current === "notifications" ? (

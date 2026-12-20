@@ -2,7 +2,7 @@
 
 Gots is the app and your Hermes host. The host keeps its bots' chats and work, and the Gots plugin on it also holds the synced documents: the first host you link from the app becomes the sync server, and the hosts that share its documents form a sync group. Self-hosting means running a copy of the app yourself instead of opening [app.hermesgots.dev](https://app.hermesgots.dev) — your chats and your bots' work already live on your own host either way.
 
-What you get out of it is your own copy of the app and your synced documents on your own host, plaintext in the plugin's store, with no vault or account in front of them. What you take on is running it: a Netlify site for the app and, if you want an APK of your own, the Android build. The Netlify functions (`registry`, `sync` and `community`) stay for the deprecated `app/`, the one-time migration of its old documents and the deferred features.
+What you get out of it is your own copy of the app and your synced documents on your own host, plaintext in the plugin's store, with no vault or account in front of them; signing in from Settings › Account is optional and only enables Android Firebase push and the Community leaderboard (ADR 0295). What you take on is running it: a Netlify site for the app and, if you want an APK of your own, the Android build. The Netlify functions (`registry`, `sync` and `community`) stay for the deprecated `app/`, the one-time migration of its old documents and the new app's optional account features.
 
 This guide is the whole path, in the order you need it.
 
@@ -22,19 +22,19 @@ The sync server is your Hermes host, not Netlify. The site and the legacy functi
 
 > **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it. [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads) lists every name the workflows take, and what an unset one costs.
 
-### Identity (legacy features)
+### Identity (optional account features)
 
-The new app does not use Netlify Identity: it opens on local bots and links a host by its QR code or address and key. Identity stays available for the deprecated `app/`, the one-time import of its old documents, the community leaderboard, mission share uploads and Android Firebase push. A deploy that uses those turns it on:
+The new app opens on local bots and links a host by its QR code or address and key without Netlify Identity. Signing in from **Settings › Account** after setup is optional and enables two things only: native Android Firebase push and the Community leaderboard (ADR 0295). The deprecated `app/`, the one-time import of its old documents and mission share uploads also use Identity. A deploy that uses any of them turns it on:
 
 - **Project configuration → Identity**: enable it.
-- **Registration → External providers**: add GitHub.
-- **Registration preferences**: **Invite only**, then invite yourself, and anyone else you want on your deployment.
+- **Registration → External providers**: add GitHub (and Google too if you want Google sign-in available).
+- **Registration preferences**: **Invite only**, then invite yourself, and anyone else you want on your deployment. Open registration would let any Identity account sign in and mint host credentials, so keep it invite-only.
 
 ### Storage
 
 Your synced documents — `bots`, `prompts`, `settings`, `shares`, `code` and `appearance` — live plaintext in the Gots plugin store on the sync server host, in `$HERMES_HOME/plugin-data/gots/gots.db` (`sync_docs`), with no Netlify setup for them. The first host a device links is the sync server; there is no encryption key, vault or inbox in front of them, so anyone with the host key or disk access can read them.
 
-Netlify Blobs still holds what the legacy functions keep: the registry's link codes and sealed bot records, the old sealed documents (the deprecated app's `bots`, `prompts`, `settings`, `shares` and `code` plus its `vault` and `inbox`), counts, and the community board. Those old documents are sealed on the device before they arrive, with a data key that only the old passkey or recovery code unwraps. The new app reads them once on the first link, unseals them and merges them into the host's plaintext copies; the old Netlify copies stay in place.
+Netlify Blobs still holds what the legacy functions keep: the legacy registry's link codes and sealed bot records, the account's minted host-credential records, the old sealed documents (the deprecated app's `bots`, `prompts`, `settings`, `shares` and `code` plus its `vault` and `inbox`), counts, and the community board. Those old documents are sealed on the device before they arrive, with a data key that only the old passkey or recovery code unwraps. The new app reads them once on the first link, unseals them and merges them into the host's plaintext copies; the old Netlify copies stay in place.
 
 ### Environment variables
 
@@ -143,12 +143,12 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 ## 4. Push notifications
 
-There are two transports, and the app can use either.
+There are three ways a device can be notified, and the app uses the ones its build and account offer.
 
-- **ntfy**, from your host: set `NTFY_SERVER_URL` and `NTFY_TOKEN` in the profile's `.env`, then join the phone in **Settings → Notifications → ntfy**. Nothing leaves your infrastructure except what ntfy itself carries.
-- **Firebase**, from your Netlify site: the Android build needs `google-services.json` at `app/android/app/google-services.json`, and the site needs `FIREBASE_SERVICE_ACCOUNT`. The plugin then asks the registry to send, so the service account key stays on the function and never on a host or a phone.
+- **ntfy**, from your host: set `NTFY_SERVER_URL` and `NTFY_TOKEN` in the profile's `.env`, then join the phone in **Settings → Notifications → ntfy**. Nothing leaves your infrastructure except what ntfy itself carries. A signed-out Android build offers ntfy alone.
+- **Firebase**, from your Netlify site: in `app-next`, sign in from **Settings › Account** on an approved account first — a signed-out Android build hides Firebase and offers ntfy alone — and set `FIREBASE_SERVICE_ACCOUNT` on the site; the APK needs `google-services.json` in its build (`FIREBASE_GOOGLE_SERVICES` in CI). The plugin then asks the registry to send with the account-minted host credential, so the service account key stays on the function and never on a host or a phone (ADR 0295).
 
-A PWA on a desktop or an Android phone can also subscribe to browser push, which needs no Firebase at all.
+A PWA on a desktop or an Android phone can also subscribe to browser push, which needs no Firebase at all and works signed out.
 
 ## 5. The secrets and variables CI reads
 
@@ -195,7 +195,7 @@ no sharing: there is no share page to link to.
 ## Checklist
 
 - [ ] Site deployed, and its address noted.
-- [ ] If you use the deprecated app or legacy features: Identity on, GitHub added as a provider, registration invite-only, and you are invited and can sign in.
+- [ ] If you want Android Firebase push, the Community leaderboard, the deprecated app, the one-time migration or share uploads: Identity on, GitHub added as a provider, registration invite-only, and you are invited and can sign in (in the new app from Settings › Account).
 - [ ] `FIREBASE_SERVICE_ACCOUNT` set, if you want Android push.
 - [ ] `hermes gots link --url https://your-host.example --origin https://your-site.example` ran on the default profile; `API_SERVER_ENABLED=true`, `API_SERVER_KEY` and `API_SERVER_CORS_ORIGINS` are in its `.env`, with the gateway restarted after.
 - [ ] QR code scanned (or address and key entered in Gots) and the host shows in the app.
@@ -206,7 +206,7 @@ no sharing: there is no share page to link to.
 
 | What you see | What it usually is |
 | --- | --- |
-| The app opens to a sign-in screen you can't get past | The deprecated app has Identity on but you aren't invited, or the GitHub provider isn't added. The new app opens on setup's welcome instead. |
+| The app opens to a sign-in screen you can't get past | The deprecated app has Identity on but you aren't invited, or the GitHub provider isn't added. The new app opens on setup's welcome and offers sign-in later under Settings › Account. |
 | `Failed to fetch` on every request, on a phone only | The host is on `http://` behind an `https://` page; use HTTPS (Tailscale Serve, a tunnel), and add that origin to `API_SERVER_CORS_ORIGINS`. |
 | A bot links, then shows as offline | The gateway wasn't restarted after the `.env` lines were written or `hermes gots link` ran, so the API server isn't listening. |
 | The app says a host is in another sync group | That host already belongs to a different sync group than this device's sync server; use the host that minted the group as the sync server, or link a host with no group. |
