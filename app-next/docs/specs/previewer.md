@@ -71,7 +71,8 @@ The board's own measures and rules for this screen.
   same width.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners. Its
   header leaves out the Close cross, since the scrim, Escape and back dismiss it, making room for
-  Quote in chat and the arrows.
+  Quote in chat and the arrows. Pulling down on the header or handle dismisses it; a drag in the
+  body scrolls or pans the file and never moves the sheet.
 - Header: the file's icon, its name and one line under it: where, shape and size joined with “ - ”
   each where it is known (or “Edited · not saved”), then Quote in chat where the screen can take the
   file, Previous file, Next file and, on a panel, Close, each 44 px.
@@ -83,7 +84,7 @@ The board's own measures and rules for this screen.
 
 ### Motion
 
-- A note's Read and Write tabs and the Previous file and Next file arrows slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A note's Read and Write tabs slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. The Previous file and Next file arrows and the gallery tiles switch the file at once, so a picture never fades through the panel behind it. Under reduced motion the slide is dropped and the fade stays brief.
 - A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens
