@@ -255,6 +255,30 @@ test("Roster expands from the face and keeps its 200ms stagger", () => {
   )
 })
 
+test("the status pill folds away while Roster is open", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const block = (selector: string) => {
+    const start = css.indexOf(selector)
+    assert.notEqual(start, -1, `${selector} is missing`)
+    return css.slice(start, css.indexOf("}", start) + 1)
+  }
+  const base = block(".status-pill-away {")
+  assert.match(
+    base,
+    /opacity var\(--dur-short4\) var\(--ease-emphasized-decelerate\)/,
+    "the pill fades on the 200ms decelerate",
+  )
+  assert.match(
+    base,
+    /transform var\(--dur-short4\) var\(--ease-emphasized-decelerate\)/,
+    "the pill lifts and settles on the same token",
+  )
+  const away = block('.status-pill-away[data-away="true"] {')
+  assert.match(away, /pointer-events:\s*none;/, "the folded pill takes no press")
+  assert.match(away, /opacity:\s*0;/, "the name fades away")
+  assert.match(away, /transform:\s*translateY\(-4px\)\s*scale\(0\.96\);/, "it lifts toward the coin")
+})
+
 test("a tab swap slides the old body out and the new one in sideways while fading", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const start = css.indexOf(':root[data-swap="tabs"]::view-transition-group(hub-page)')
@@ -346,6 +370,7 @@ test("reduced motion fades a closing scrim or Roster on the same element", () =>
   const closing = blocks.find((block) => block.includes("[data-closing] .m-scrim"))
   assert.ok(closing, "there is a reduced-motion closing block")
   if (!closing) return
-  assert.ok(closing.includes("[data-closing].m-scrim"), "a closing scrim fades out on itself")
+  assert.ok(closing.includes("[data-closing] .m-scrim"), "a closing scrim fades out on itself")
   assert.ok(closing.includes("[data-closing].m-roster"), "a closing Roster fades out on itself")
+  assert.ok(closing.includes(".status-pill-away"), "the status pill snaps under reduced motion")
 })

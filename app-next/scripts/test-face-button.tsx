@@ -100,6 +100,42 @@ test("the phone header clears the status pill with its fade and Roster drop", as
         slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+114px)]"),
         "Roster sits 12 px under the status pill",
       )
+      assert.equal(
+        document.querySelector(".status-pill-away")?.getAttribute("data-away"),
+        null,
+        "the pill stays while Roster is closed",
+      )
+    },
+  )
+})
+
+test("opening Roster folds the status pill away and hangs Roster 12 px under the face", async () => {
+  await mount(
+    <FloatingHeader
+      className="m-head"
+      bot={hermes}
+      others={0}
+      open
+      activity={<span data-pill />}
+      onMenu={() => undefined}
+      onSearch={() => undefined}
+    >
+      <div data-roster-slot />
+    </FloatingHeader>,
+    async () => {
+      const slot = document.querySelector("[data-roster-slot]")
+      assert.ok(
+        slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+90px)]"),
+        "Roster sits 12 px under the 70 px face",
+      )
+      assert.ok(
+        slot?.parentElement?.classList.contains("transition-[top]"),
+        "Roster moves up toward the face with motion",
+      )
+      const fold = document.querySelector(".status-pill-away")
+      assert.ok(fold?.hasAttribute("data-away"), "the status pill folds away")
+      assert.ok(fold?.hasAttribute("inert"), "the folded pill takes no press")
+      assert.equal(fold?.getAttribute("aria-hidden"), "true", "and no announcement")
     },
   )
 })

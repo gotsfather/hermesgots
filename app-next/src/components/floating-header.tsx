@@ -3,13 +3,15 @@
  * never behind words. The menu on the left, the face in the middle, search on the right, and under
  * the face the compact status pill: its name while the bot is idle, or what it is doing while a
  * simple chat works, which opens the live activity. Whatever the face opens, Roster, hangs from
- * `children` under it, clear of the pill. All of it stands 8px below the phone's status bar and
- * camera (`--safe-top`), never under them.
+ * `children` under it, 12px clear of the pill; while Roster is open the pill folds up and away so
+ * Roster sits 12px under the face. All of it stands 8px below the phone's status bar and camera
+ * (`--safe-top`), never under them.
  */
 import { MenuIcon, SearchIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { PillAway } from "./activity-rail"
 import type { Bot } from "./bots"
 import { FaceButton } from "./face-button"
 import { FloatButton } from "./float-button"
@@ -86,7 +88,7 @@ export function FloatingHeader({
             onHold={onFaceHold}
             noProfile={noProfile}
           />
-          {activity}
+          {activity && <PillAway away={Boolean(open)}>{activity}</PillAway>}
         </div>
         {noSearch ? (
           <span aria-hidden className="mt-1 size-12" />
@@ -99,8 +101,12 @@ export function FloatingHeader({
       {children && (
         <div
           className={cn(
-            "pointer-events-auto absolute left-1/2 -translate-x-1/2",
-            activity ? "top-[calc(var(--safe-top)+114px)]" : "top-[calc(var(--safe-top)+90px)]",
+            "pointer-events-auto absolute left-1/2 -translate-x-1/2 transition-[top] duration-[var(--dur-short4)] motion-reduce:transition-none",
+            open
+              ? "top-[calc(var(--safe-top)+90px)] ease-[var(--ease-emphasized-decelerate)]"
+              : activity
+                ? "top-[calc(var(--safe-top)+114px)] ease-[var(--ease-emphasized-accelerate)]"
+                : "top-[calc(var(--safe-top)+90px)]",
           )}
         >
           {children}

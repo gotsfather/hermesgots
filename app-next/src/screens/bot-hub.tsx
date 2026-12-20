@@ -59,7 +59,7 @@ import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/li
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
-import { LiveActivityPill } from "@/components/activity-rail"
+import { LiveActivityPill, PillAway } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
@@ -784,7 +784,7 @@ function BotHubFor({
             onTap={faceTap}
             onHold={faceHold}
           />
-          {livePill}
+          <PillAway away={rosterOpen && rosterAnchor === "face"}>{livePill}</PillAway>
         </div>
       </FaceBar>
     ) : placeBar

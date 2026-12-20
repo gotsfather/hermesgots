@@ -449,6 +449,14 @@ test("the Chat board's status pill shows the bot name while idle and the call wh
   })
 })
 
+test("the header board's open Roster folds the bot's name pill away", async () => {
+  await mount(at("phone", <HeaderRosterScreen start="open" bots={3} />), async () => {
+    const fold = document.querySelector(".status-pill-away")
+    assert.ok(fold?.hasAttribute("data-away"), "the open moment folds the name away under the coin")
+    assert.ok(fold?.hasAttribute("inert"), "the folded name takes no press")
+  })
+})
+
 test("the menu board's Roster has no profile row", async () => {
   await mount(at("desktop", <MenuScreen start="roster" />), async () => {
     const dialog = document.querySelector('[role="dialog"][aria-label="Switch bots"]')!

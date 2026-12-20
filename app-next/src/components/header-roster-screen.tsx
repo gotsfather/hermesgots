@@ -6,7 +6,7 @@
  */
 import { useState } from "react"
 
-import { LiveActivityPill } from "./activity-rail"
+import { LiveActivityPill, PillAway } from "./activity-rail"
 import { BOTS, THREE, needYou, type Bot } from "./bots"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
@@ -70,7 +70,7 @@ export function HeaderRosterScreen({
                 onTap={faceTap}
                 onHold={openFromFace}
               />
-              {pill}
+              <PillAway away={open && anchor === "face"}>{pill}</PillAway>
             </div>
           </FaceBar>
         ) : undefined

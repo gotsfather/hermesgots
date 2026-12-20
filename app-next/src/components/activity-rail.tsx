@@ -46,6 +46,25 @@ export function LiveActivityPill({ line, onOpen }: { line: string; onOpen?: () =
   )
 }
 
+/**
+ * The status pill under the face folds up and away while Roster hangs from the coin, so Roster can
+ * sit 12 px under the face without leaving the name between them. Its box stays in the flow, so
+ * the header and the page do not move when it goes; `inert` keeps a folded working pill out of
+ * the tab order until it comes back.
+ */
+export function PillAway({ away, children }: { away: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-away={away || undefined}
+      aria-hidden={away || undefined}
+      inert={away ? true : undefined}
+      className="status-pill-away flex"
+    >
+      {children}
+    </div>
+  )
+}
+
 /** "5 steps": the line under the panel's heading. */
 function stepsOf(work: ActivityWork) {
   const n = work.steps.length

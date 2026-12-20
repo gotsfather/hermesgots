@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **Holding** · `holding` · New in the app · 3 bots
   A ring fills round the face in 450 ms. Let go before it closes and it was a tap: the profile opens.
 - **Roster opens** · `open` · New in the app · 3 bots
-  A light tick, the face lifts, Roster grows out of it. The first row is the bot you used last, so two bots flip in one move.
+  A light tick, the face lifts, the name pill folds up and away, and Roster grows out of it 12 px under the face. The first row is the bot you used last, so two bots flip in one move.
 - **Sliding** · `slide` · New in the app · 3 bots
   The row under the finger lights and a hint near the bottom of the screen, outside Roster, says who you’ll get. Let go to switch; let go off the rows and Roster stays for taps.
 
@@ -47,7 +47,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Header row sits 8 px below the safe area, 12 px from each side.
 - Face button 70 px, its 70 px coin box drawing the face about 53 px across, with its state ring on the button’s outer edge; menu and search 48 px, 4 px below the face’s top edge so they keep their place as it grows. All white at 86% with a 12 px blur and a hairline.
 - A 92 px white fade behind them, or 116 px where the bot’s status pill sits under the face, so content never runs under them.
-- Roster: 342 px wide, 12 px under the status pill with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
+- Roster: 342 px wide, 12 px under the bot’s coin with a small notch, 24 px corners, at most 650 px tall, then it scrolls. While Roster is open the status pill folds up and away under the coin, so Roster hangs 12 px under the face instead of under the pill.
 - Rows 56 px with 40 px faces; captions 12 px; search 44 px; footer buttons 44 px.
 
 ### Gestures
@@ -76,11 +76,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion and touch
 
-- Ring: 450 ms, linear. Roster expands from the face in 200 ms; its panel stays opaque and its rows follow 24 ms apart.
+- Ring: 450 ms, linear. Roster expands from the face in 200 ms; its panel stays opaque and its rows follow 24 ms apart. As Roster opens the status pill folds up and fades on the same 200 ms decelerate while Roster closes the 24 px gap to sit under the face; closing brings the pill back as Roster drops away.
 - The row under a sliding finger scales to 102% in 140 ms.
 - A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
 - After a switch the sidebar list and the screen fade through like a top-level destination: the old content fades out in 150 ms, then the new content fades in in 150 ms, with no slide or direction. Roster leaves at the tap rather than shrinking over the swap. Reduced motion fades briefly. The face in the header already shows the new bot, so no note.
-- Reduced motion: a brief 100 ms fade in place of the ring sweep and expand; faces stay still.
+- Reduced motion: a brief 100 ms fade in place of the ring sweep and expand; faces stay still. The status pill snaps away and back, and Roster’s drop snaps to its place.
 
 ### Edge cases
 
@@ -88,4 +88,4 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Long names end in an ellipsis; two bots with one name are told apart by their host.
 - A host goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.
 - The current bot is removed on another device: Gots moves to the bot you used before and says so: “That bot was removed. You’re with Scout.”
-- Tablet and desktop: the sidebar card or the rail's face opens the same Roster beside it, without its notch. Holding the Chat face opens it under that face, centered in the chat column, with its notch.
+- Tablet and desktop: the sidebar card or the rail's face opens the same Roster beside it, without its notch. Holding the Chat face opens it under that face, centered in the chat column, with its notch; the status pill folds away there too so Roster sits 12 px under the face.
