@@ -31,7 +31,7 @@ import {
   PageFrame,
   FootSlot,
   PageTitle,
-  PhoneTop,
+  PageTopBar,
   SectionHead,
   SendButton,
 } from "./page-frame"
@@ -220,7 +220,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
 
   const home = (
     <div className={cn("flex flex-col gap-6 pb-20", phone ? "px-4" : "px-7 pt-7")}>
-      {phone ? <PhoneTop search="Search sessions">{title}</PhoneTop> : title}
+      {phone ? <PageTopBar>{title}</PageTopBar> : title}
       {!empty && (
         <FilterChips
           label="Which project"
