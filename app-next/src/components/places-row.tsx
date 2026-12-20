@@ -307,8 +307,8 @@ export function PlacesRow({
           "relative flex min-w-11 flex-col items-center justify-center gap-0.5 text-[11px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           inEditor
             ? cn(
-                "h-14 touch-none select-none",
-                muted ? "text-muted-foreground" : "text-foreground",
+                "h-14 touch-none rounded-2xl select-none",
+                muted ? "bg-muted/70 text-muted-foreground" : "bg-muted text-foreground",
                 !carrying && "animate-[wiggle_0.3s_ease-in-out_infinite_alternate]",
                 carrying ? "z-10 cursor-grabbing opacity-60" : "cursor-grab active:cursor-grabbing",
               )
@@ -318,16 +318,6 @@ export function PlacesRow({
               ),
         )}
       >
-        {inEditor && (
-          <span
-            aria-hidden
-            data-place-border={muted ? "sidebar" : "home"}
-            className={cn(
-              "pointer-events-none absolute inset-y-1.5 inset-x-0 rounded-full border",
-              muted ? "border-muted-foreground/25" : "border-muted-foreground/40",
-            )}
-          />
-        )}
         <Icon className="size-5" aria-hidden />
         {name}
       </button>
@@ -347,7 +337,7 @@ export function PlacesRow({
       ref={root}
       aria-label="Places"
       data-places-editing={editing ? "" : undefined}
-      className={cn("relative", !editing && "mb-2 grid h-14 px-2", className)}
+      className={cn("relative px-2", !editing && "mb-2 grid h-14", className)}
       style={editing ? undefined : { gridTemplateColumns: `repeat(${pageIds.length}, minmax(0, 1fr))` }}
     >
       {editing ? (
@@ -357,7 +347,7 @@ export function PlacesRow({
               data-places-row="home"
               role="group"
               aria-label="Home page places"
-              className="grid grid-cols-5 px-2"
+              className="grid grid-cols-5 gap-x-1"
             >
               {arranged.slice(0, 5).map((id, index) => tile(id, index, "home"))}
             </div>
@@ -369,15 +359,18 @@ export function PlacesRow({
               aria-hidden={!grown}
             >
               <div className="min-h-0 overflow-hidden">
-                <div data-places-sheet className="mt-4 rounded-t-[28px] bg-muted/60 px-2 pt-3 pb-1">
-                  <div
-                    data-places-row="sidebar"
-                    role="group"
-                    aria-label="Sidebar places"
-                    className="grid grid-cols-5"
-                  >
-                    {arranged.slice(5).map((id, index) => tile(id, index + 5, "sidebar"))}
-                  </div>
+                <div
+                  aria-hidden
+                  data-places-separator
+                  className="mx-auto my-3 h-px w-3/4 bg-border"
+                />
+                <div
+                  data-places-row="sidebar"
+                  role="group"
+                  aria-label="Sidebar places"
+                  className="grid grid-cols-5 gap-x-1 pb-1"
+                >
+                  {arranged.slice(5).map((id, index) => tile(id, index + 5, "sidebar"))}
                 </div>
               </div>
             </div>

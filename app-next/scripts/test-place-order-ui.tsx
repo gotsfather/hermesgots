@@ -65,7 +65,7 @@ async function waitForOrder(wanted: readonly HubPlaceId[]) {
   assert.deepEqual(stored, wanted, "the device settings keep the new order")
 }
 
-test("a hold opens the two rows with a muted sidebar row, and Escape and a press outside close them", async () => {
+test("a hold opens the boxed two rows with a 75% separator and a dimmer sidebar row", async () => {
   let calls = 0
   await drawn(
     <Hub
@@ -99,29 +99,33 @@ test("a hold opens the two rows with a muted sidebar row, and Escape and a press
         "Rooms",
       ])
       assert.equal(find('button[aria-label="Done editing places"]'), null, "there is no Done button")
-      assert.equal(find('[data-places-separator]'), null, "no hairline separator")
-      assert.ok(find('[data-places-sheet]'), "the sidebar row sits in a rounded sheet")
+      const separator = find('[data-places-separator]')
+      assert.ok(separator, "a separator divides the two rows")
+      assert.match(
+        separator?.getAttribute("class") ?? "",
+        /w-3\/4/,
+        "the separator is 75% of the width",
+      )
+      assert.doesNotMatch(separator?.getAttribute("class") ?? "", /w-full/, "not full width")
+      assert.match(
+        find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
+        /bg-muted text-foreground/,
+        "the page-row tiles keep the box background",
+      )
       assert.match(
         find('[data-places-row="sidebar"] button')?.getAttribute("class") ?? "",
-        /text-muted-foreground/,
-        "the sidebar row is muted",
+        /bg-muted\/70 text-muted-foreground/,
+        "the sidebar row is a little dimmer",
       )
-      assert.doesNotMatch(
+      assert.match(
         find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
-        /bg-muted|rounded-2xl/,
-        "the editor tiles carry no background box",
+        /rounded-2xl/,
+        "the box keeps its rounded shape",
       )
       assert.match(
         find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
         /animate-\[wiggle_/,
         "the editor tiles jiggle",
-      )
-      const border = find('[data-places-row="home"] button [data-place-border="home"]')
-      assert.ok(border, "each editor tile carries a border")
-      assert.match(
-        border?.getAttribute("class") ?? "",
-        /inset-y-1\.5 inset-x-0 rounded-full border border-muted-foreground/,
-        "the border matches the selected place’s pill size but not its colour",
       )
       assert.equal(calls, 0, "holding alone writes nothing")
 
