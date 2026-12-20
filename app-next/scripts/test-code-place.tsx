@@ -421,6 +421,62 @@ test("a pinned Code board draws the code composer above the places row and no Ne
   }
 })
 
+test("a blank New code session draws only a Back button that returns to its opener", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    for (const wide of [false, true]) {
+      await db.conversations.clear()
+      await db.profiles.clear()
+      await db.profiles.put(profile(`code-new-back-${wide ? "wide" : "phone"}`))
+      const check = async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+        const pill = find('button[aria-label="Full screen"]')
+        if (!pill) throw new Error("the full-screen pill draws")
+        await click(pill)
+        await until(
+          () => find("[data-address]")?.textContent === "/bot/p1/code/new",
+          "the blank New code session opens",
+        )
+        await until(() => Boolean(find(CODE_BOX)), "the blank composer draws")
+        const back = find('button[aria-label="Back to Code"]')
+        if (!back) throw new Error("the blank New code session draws a Back button to its opener")
+        assert.equal(
+          find("[data-thread-head]"),
+          null,
+          "the blank New code session still draws no title header",
+        )
+        assert.equal(
+          document.querySelectorAll('button[aria-label^="Back to"]').length,
+          1,
+          "the Back button stands alone",
+        )
+        await click(back)
+        await until(
+          () => find("[data-address]")?.textContent === "/bot/p1/code",
+          "Back returns to the Code board",
+        )
+      }
+      const screen = <><Address /><BotHubScreen /></>
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/code"]}>
+            <Routes><Route path="/bot/:botId/*" element={screen} /></Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
+      globalThis.localStorage.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("the full-screen pill carries the whole code draft to /code/new and back", async () => {
   const realFetch = globalThis.fetch
   const wrote: { url: string; body: unknown }[] = []
