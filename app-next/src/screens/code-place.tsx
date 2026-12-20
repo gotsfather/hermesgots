@@ -17,7 +17,7 @@ import {
   XCircleIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
 import {
@@ -43,8 +43,10 @@ import { answerWait, branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
   codeLead,
-  hiddenCount,
+  DONE_FIRST,
+  DONE_PAGE,
   needWords,
+  RESTING_MS,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -119,7 +121,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const todos = useWorkingTodos(host, working)
 
   const [chip, setChip] = useState("all")
-  const [all, setAll] = useState(false)
+  const [doneShown, setDoneShown] = useState(DONE_FIRST)
+  const doneSentinel = useRef<HTMLDivElement>(null)
   const [pickedId, setPickedId] = useState<string>()
   const [busy, setBusy] = useState<string>()
 
@@ -159,8 +162,27 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const visible = codeSessions.filter(
     (s) => chosen === "all" || sessions.find((c) => c.id === s.id)?.projectId === chosen,
   )
-  const board = codeBoardOf(visible, now, (at) => dayWords(at, now), { all })
+  const board = codeBoardOf(visible, now, (at) => dayWords(at, now))
   const lead = codeLead(board)
+  const doneMore = board.resolved.length > doneShown
+  const autoDone = doneShown > DONE_FIRST
+  const moreThisWeek = board.resolved
+    .slice(doneShown)
+    .filter((card) => card.resolvedAt !== undefined && now - card.resolvedAt < RESTING_MS).length
+  useEffect(() => {
+    if (!autoDone || !doneMore) return
+    const node = doneSentinel.current
+    if (!node || typeof IntersectionObserver === "undefined") return
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          setDoneShown((shown) => shown + DONE_PAGE)
+      },
+      { rootMargin: "200px" },
+    )
+    watcher.observe(node)
+    return () => watcher.disconnect()
+  }, [autoDone, doneMore, board.resolved.length])
 
   const connection: Connection | undefined = host && { server: host.baseUrl, key: host.apiKey }
   /** Answers a waiting command from its card; the session's page asks where it can't. */
@@ -274,7 +296,10 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         <FilterChips
           label="Which project"
           value={chosen}
-          onChange={setChip}
+          onChange={(next) => {
+            setChip(next)
+            setDoneShown(DONE_FIRST)
+          }}
           items={[{ key: "all", name: "All" }, ...chips]}
         />
       )}
@@ -361,34 +386,30 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          {all && (
-            <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
-              <div className="flex flex-col divide-y divide-border">
-                {board.resolved.map((card) => (
-                  <SessionRow
-                    key={card.id}
-                    title={card.title}
-                    sub={`${card.sub} · ${card.project}`}
-                    onOpen={() => onThread(card.id)}
-                  />
-                ))}
+          <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
+            <div className="flex flex-col divide-y divide-border">
+              {board.resolved.slice(0, doneShown).map((card) => (
+                <SessionRow
+                  key={card.id}
+                  title={card.title}
+                  sub={`${card.sub} · ${card.project}`}
+                  onOpen={() => onThread(card.id)}
+                />
+              ))}
+            </div>
+            {doneMore && doneShown === DONE_FIRST && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setDoneShown((shown) => shown + DONE_PAGE)}
+                  className="h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                >
+                  {moreThisWeek > 0 ? `${moreThisWeek} more resolved this week` : "Show older"}
+                </button>
               </div>
-            </Band>
-          )}
-          {(all || board.resolved.length > 0 || hiddenCount(visible, board) > 0) && (
-            <button
-              type="button"
-              aria-expanded={all}
-              onClick={() => setAll(!all)}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              {all
-                ? "Show less"
-                : board.resolved.length
-                  ? `${board.resolved.length} done this week`
-                  : "Show older"}
-            </button>
-          )}
+            )}
+            {doneMore && autoDone && <div ref={doneSentinel} aria-hidden className="h-px" />}
+          </Band>
         </>
       )}
     </div>

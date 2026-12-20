@@ -282,6 +282,15 @@ export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[
   { id: "r1", title: "Fix the sync test", project: "Gots app" },
   { id: "r2", title: "Tidy the tag list", project: "Gots app" },
   { id: "r3", title: "Move the DNS records", project: "Homelab" },
+  { id: "r4", title: "Pin the meeting notes", project: "Gots app" },
+  { id: "r5", title: "Shorten the release notes", project: "Website" },
+  { id: "r6", title: "Back up the database", project: "Homelab" },
+  { id: "r7", title: "Rename the billing job", project: "Gots app" },
+  { id: "r8", title: "Fix the dark theme border", project: "Website" },
+  { id: "r9", title: "Clean up old packages", project: "Homelab" },
+  { id: "r10", title: "Tidy the changelog", project: "Gots app" },
+  { id: "r11", title: "Update the pricing page", project: "Website" },
+  { id: "r12", title: "Rotate the server logs", project: "Homelab" },
 ]
 
 /** A new session's branch, made from its ask the way the plugin names one. */

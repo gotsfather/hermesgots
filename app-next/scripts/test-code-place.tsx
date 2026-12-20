@@ -655,7 +655,7 @@ test("with no project ready, Code sends the reader to Projects", async () => {
   await db.profiles.clear()
 })
 
-test("Code leaves out empty lanes, and its resolved sessions list when asked", async () => {
+test("Code leaves out empty lanes, and its Done band lists a resolved session", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
   await db.conversations.clear()
@@ -672,16 +672,81 @@ test("Code leaves out empty lanes, and its resolved sessions list when asked", a
     absent('section[aria-label="Needs you"]', "an empty lane is left out")
     absent('section[aria-label="Ready"]')
     absent('section[aria-label="Idle"]')
-    await click(button("1 done this week"))
     assert.match(
       find('section[aria-label="Done"]')?.textContent ?? "",
       /Fix the sync test/,
       "the resolved session lists, though nothing rests",
     )
+    assert.equal(button("Show older"), null, "one done session needs no more button")
   })
   globalThis.fetch = realFetch
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the Code board shows the last five done and loads ten more at a time", async () => {
+  const callbacks: ((entries: { isIntersecting: boolean }[]) => void)[] = []
+  class FakeObserver {
+    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+      callbacks.push(cb)
+    }
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  }
+  const realObserver = globalThis.IntersectionObserver
+  const realFetch = globalThis.fetch
+  globalThis.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile("code-done-pages")])
+  await db.conversations.bulkPut(
+    Array.from({ length: 27 }, (_, i) =>
+      session(`done-${i}`, `Done ${String(i + 1).padStart(2, "0")}`, {
+        resolvedAt: T - i * 60_000,
+      }),
+    ),
+  )
+  const rowButtons = () =>
+    [...(find('section[aria-label="Done"]')?.querySelectorAll("button") ?? [])].filter(
+      (node) => !/more resolved this week|Show older|Show less/.test(node.textContent ?? ""),
+    )
+  try {
+    await onCode(async () => {
+      await until(
+        () =>
+          Boolean(
+            [...document.querySelectorAll('section[aria-label="Done"] button')].find((node) =>
+              /22 more resolved this week/.test(node.textContent ?? ""),
+            ),
+          ),
+        "the Done band shows its five rows and its button",
+      )
+      assert.equal(rowButtons().length, 5, "the last five done sessions draw first")
+      const done = find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done, /Done 01/)
+      assert.match(done, /Done 05/)
+      assert.doesNotMatch(done, /Done 06/, "the sixth waits behind the button")
+      const more = [...document.querySelectorAll('section[aria-label="Done"] button')].find((node) =>
+        /22 more resolved this week/.test(node.textContent ?? ""),
+      )
+      assert.ok(more?.parentElement?.className.includes("justify-center"), "the button is centred")
+      await click(more ?? null)
+      await until(() => rowButtons().length === 15, "the first tap adds ten done sessions")
+      assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done 15/)
+      assert.doesNotMatch(find('section[aria-label="Done"]')?.textContent ?? "", /Done 16/)
+      await act(async () => callbacks.at(-1)?.([{ isIntersecting: true }]))
+      await until(() => rowButtons().length === 25, "the sentinel loads ten more on scroll")
+      await act(async () => callbacks.at(-1)?.([{ isIntersecting: true }]))
+      await until(() => rowButtons().length === 27, "the last done sessions load")
+      assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done 27/)
+    })
+  } finally {
+    globalThis.IntersectionObserver = realObserver
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 /** Lays every box out as wide as a desktop, so the hub draws a desktop's layout. */

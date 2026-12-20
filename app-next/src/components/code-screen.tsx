@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { sessionProgress, type FileChange } from "@/lib/session-work"
+import { DONE_FIRST, DONE_PAGE, sessionProgress, type FileChange } from "@/lib/session-work"
 import type { PullRequest } from "@/lib/project-board"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
@@ -128,7 +128,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     if (phone) setSheet("file")
   }
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
-  const [showDone, setShowDone] = useState(false)
+  const [doneShown, setDoneShown] = useState(DONE_FIRST)
   const [startIdx, setStartIdx] = useState(0)
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
@@ -292,30 +292,29 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               ))}
             </div>
           </Band>
-          {showDone && (
-            <Band name="Done" dot="bg-muted-foreground/60" count={done.length}>
-              <div className="flex flex-col divide-y divide-border">
-                {done.map((d) => (
-                  <SessionRow
-                    key={d.id}
-                    title={d.title}
-                    sub={`Resolved this week · ${d.project}`}
-                    onOpen={() => say(`Opens ${d.title}`)}
-                  />
-                ))}
+          <Band name="Done" dot="bg-muted-foreground/60" count={done.length}>
+            <div className="flex flex-col divide-y divide-border">
+              {done.slice(0, doneShown).map((d) => (
+                <SessionRow
+                  key={d.id}
+                  title={d.title}
+                  sub={`Resolved this week · ${d.project}`}
+                  onOpen={() => say(`Opens ${d.title}`)}
+                />
+              ))}
+            </div>
+            {done.length > doneShown && doneShown === DONE_FIRST && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setDoneShown((shown) => shown + DONE_PAGE)}
+                  className="h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                >
+                  {done.length - doneShown} more resolved this week
+                </button>
               </div>
-            </Band>
-          )}
-          {done.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showDone}
-              onClick={() => setShowDone(!showDone)}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              {showDone ? "Show less" : `${done.length} done this week`}
-            </button>
-          )}
+            )}
+          </Band>
         </>
       )}
     </div>
