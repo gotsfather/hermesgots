@@ -445,8 +445,8 @@ export function useCodeSession(
               title="Resolve"
               sub={
                 pr
-                  ? `It moves to Resolved. Its branch and #${pr.number} stay as they are.`
-                  : "It moves to Resolved. Its branch stays as it is."
+                  ? `It moves to Done. Its branch and #${pr.number} stay as they are.`
+                  : "It moves to Done. Its branch stays as it is."
               }
               onClick={() => void resolve()}
             />

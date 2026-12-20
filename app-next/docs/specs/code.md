@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Code** · `home` · New in the app · phone
-  Four bands: Needs you, Working, Ready and Resting. A command to allow or a question gets its answer buttons right on the card.
+  Bands: Needs you, Working, Ready, Idle and Done. A command to allow or a question gets its answer buttons right on the card.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
@@ -73,8 +73,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Bands: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.
-- A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
+- Needs you and Working are their own bands, stacked 24 px apart; the cards inside each sit one per row on a phone and in two columns from 768 px up, 12 px apart. Ready, Idle and Done run full width.
+- A band with nothing in it is left out; the line under the title already counts it. Done shows the five most recently resolved sessions, newest first, with an “N more resolved this week” button centred under them (or “Show older” when the unseen done sessions are older than a week). Tapping the button shows the next ten done sessions; from then on, scrolling to the end loads ten more automatically.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
 - New code session button: one 48 px round floating button at the board's corner, 16 px from the right and bottom edges above the safe area, with a `+` and no words.

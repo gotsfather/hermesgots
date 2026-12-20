@@ -10,7 +10,6 @@ import {
   codeBoardOf,
   codeLead,
   fileKindOf,
-  hiddenCount,
   MODE_LINES,
   MODE_WORDS,
   modeOf,
@@ -188,18 +187,12 @@ test("the board: a wait needs you, work runs, a green PR is ready, the rest rest
   assert.deepEqual(ids(board.working), ["run", "help"])
   assert.deepEqual(ids(board.ready), ["green", "nochecks"])
   assert.deepEqual(ids(board.resting), ["draft"])
-  assert.deepEqual(ids(board.resolved), ["done"])
+  assert.deepEqual(ids(board.resolved), ["done", "donelong"])
   assert.equal(board.working[0].where, "Gots · gots/run")
   assert.equal(board.ready[0].sub, "#4 checks passed")
   assert.equal(board.ready[1].sub, "#5 checks passed")
   assert.equal(board.resolved[0].sub, `Resolved on ${NOW - 5}`)
-  assert.equal(hiddenCount(sessions, board), 2)
   assert.deepEqual(codeLead(board), { needs: 2, working: 2 })
-
-  const all = codeBoardOf(sessions, NOW, when, { all: true })
-  assert.deepEqual(ids(all.resting), ["draft", "old"])
-  assert.deepEqual(ids(all.resolved), ["done", "donelong"])
-  assert.equal(hiddenCount(sessions, all), 0)
 })
 
 test("a Needs you card says what the session wants", () => {
@@ -215,11 +208,11 @@ test("a Needs you card says what the session wants", () => {
     when,
   )
   assert.deepEqual(board.needs.map(needWords).sort(), [
-    "Asks you a question",
+    "Approve rm -rf build",
+    "Awaiting your answer",
     "Checks failed on #9",
     "Out of credit",
-    "Plan ready to read",
-    "Wants to run a command",
+    "Plan ready for review",
   ])
 })
 

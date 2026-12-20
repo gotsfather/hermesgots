@@ -35,6 +35,7 @@ import { useState, type ReactNode } from "react"
 
 import { openLink } from "@/lib/open-link"
 import type { PullRequest } from "@/lib/project-board"
+import { reasonText } from "@/lib/wait-text"
 import {
   changesByFile,
   fileKindOf,
@@ -83,16 +84,24 @@ export function NewSessionFab({ onClick }: { onClick: () => void }) {
   )
 }
 
-const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
-  approval: ["Wants to run a command", ShieldAlertIcon],
-  plan: ["Plan ready to read", MapIcon],
-  question: ["Asks you a question", MessageCircleQuestionIcon],
+const WHY_ICON: Record<"approval" | "plan" | "question", LucideIcon> = {
+  approval: ShieldAlertIcon,
+  plan: MapIcon,
+  question: MessageCircleQuestionIcon,
 }
 
-type Need = keyof typeof WHY
+type Need = keyof typeof WHY_ICON
 
 const needOf = (s: Session): Need =>
   s.state === "plan" || s.state === "question" ? s.state : "approval"
+
+/** The wait's line in the app's own words, as the Sidebar and the live Code board say it. */
+const whyOf = (s: Session, kind: Need) =>
+  kind === "approval"
+    ? reasonText({ kind: "approval", command: s.cmd })
+    : kind === "plan"
+      ? reasonText({ kind: "plan" })
+      : reasonText({ kind: "question", count: 1 })
 
 /** What each kind of wait shows in its grey box: the command, the plan's first steps, or the question. */
 const BOX: Record<Need, (s: Session) => string | undefined> = {
@@ -121,11 +130,12 @@ export function NeedCard({
 }) {
   const s = session
   const kind = needOf(s)
-  const [why, icon] = WHY[kind]
+  const why = whyOf(s, kind)
+  const Icon = WHY_ICON[kind]
   return (
     <NeedView
       why={why}
-      icon={icon}
+      icon={Icon}
       title={s.title}
       where={`${s.project} · ${s.branch}`}
       box={BOX[kind](s)}
@@ -290,7 +300,7 @@ export function WorkingView({
   )
 }
 
-/** A row in Ready or Resting: an icon, the title and one line, and its buttons if any. */
+/** A row in Ready or Idle: an icon, the title and one line, and its buttons if any. */
 export function SessionRow({
   title,
   sub,
