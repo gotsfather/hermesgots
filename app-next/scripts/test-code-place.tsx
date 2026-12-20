@@ -1357,9 +1357,9 @@ test("a code session's mode sits on + and a resolved session passes none", async
         const plus = find('button[aria-label="Add a photo, file or skill. Mode: Auto"]')
         assert.ok(plus, "the + label names the session's mode")
         assert.equal(
-          plus?.querySelector("span")?.getAttribute("aria-hidden"),
-          "true",
-          "the badge is hidden from screen readers",
+          plus?.querySelector("span"),
+          null,
+          "no badge sits on + while the session is Auto",
         )
         absent('button[aria-label^="Change mode"]', "the old mode pill left the box")
       },
@@ -1422,6 +1422,11 @@ test("a code session's mode sits on + and the + menu changes it", async () => {
           "Add a photo, file or skill. Mode: Auto",
           "the badge starts on Auto",
         )
+        assert.equal(
+          plus()?.querySelector("span"),
+          null,
+          "and no badge sits on + while the mode is Auto",
+        )
         await click(plus())
         const sheet = () => find('[role="dialog"][aria-label="Add to your message"]')
         assert.ok(sheet(), "the + menu opens")
@@ -1449,6 +1454,17 @@ test("a code session's mode sits on + and the + menu changes it", async () => {
           () => plus()?.getAttribute("aria-label")?.endsWith("Mode: Plan") === true,
           "the badge takes Plan when the host answers",
         )
+        const badge = plus()?.querySelector("span")
+        assert.equal(
+          badge?.getAttribute("aria-hidden"),
+          "true",
+          "the Plan badge is hidden from screen readers",
+        )
+        assert.ok(
+          badge?.classList.contains("size-[18px]"),
+          "and a badge sits on + once the mode is Plan",
+        )
+        assert.ok(badge?.classList.contains("bg-merged"), "in the Plan colour")
         assert.deepEqual(wrote.at(-1), {
           url: "/sessions/s-drawer/mode",
           body: { mode: "plan" },

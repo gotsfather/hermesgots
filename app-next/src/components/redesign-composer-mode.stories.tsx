@@ -1,7 +1,8 @@
 /**
- * A coding session's mode in the composer: the badge on + and the Mode part of the + menu, in every
- * state the hand-off spec's table names. Storybook's Mode global gives light and dark; its Viewport
- * toolbar gives a phone's bottom sheet or the menu beside + on a tablet or desktop.
+ * A coding session's mode in the composer: the badge on + when the mode is Plan or Accept edits,
+ * and the Mode part of the + menu, in every state the hand-off spec's table names. Storybook's Mode
+ * global gives light and dark; its Viewport toolbar gives a phone's bottom sheet or the menu beside
+ * + on a tablet or desktop.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useRef, useState } from "react"
@@ -31,7 +32,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Auto: the zap badge on +, and the Mode switch on Auto in the + menu. */
+/** Auto: no badge on +, and the Mode switch on Auto in the + menu. */
 export const Auto: Story = {
   render: () => <Box mode="auto" open />,
 }
@@ -44,12 +45,12 @@ export const AcceptEdits: Story = {
   name: "Accept edits",
   render: () => <Box mode="accept_edits" open />,
 }
-/** A new session before its first turn: the badge shows the mode it starts in, Auto by default. */
+/** A new session before its first turn: Auto by default, so + wears no mode badge. */
 export const NewSession: Story = {
   name: "New session, before its first turn",
   render: () => <Box mode="auto" open />,
 }
-/** Typing: the badge stays on + and the words take the room the pill used to hold. */
+/** Typing: the Plan badge stays on + and the words take the room the pill used to hold. */
 export const Typing: Story = {
   render: () => (
     <Box
@@ -58,7 +59,7 @@ export const Typing: Story = {
     />
   ),
 }
-/** Working: Stop replaces send, and the badge stays on +. */
+/** Working: Stop replaces send, and + wears no badge on Auto. */
 export const Working: Story = {
   name: "Working (bot busy)",
   render: () => <Box mode="auto" busy />,

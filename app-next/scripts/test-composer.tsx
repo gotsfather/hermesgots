@@ -1,6 +1,7 @@
 /**
  * The composer's own layout: always two rows, the words on top and the controls under them, the
- * same field from the first key to the last; a coding session's mode sits on + as its badge.
+ * same field from the first key to the last; a coding session's mode sits on + as its badge for
+ * Plan and Accept edits.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -103,9 +104,18 @@ test("a control that changes width leaves the words where they are", async () =>
   })
 })
 
-test("a coding session's box wears the mode on + and names it in the label", async () => {
+test("a coding session's box names the mode in +'s label and wears a badge only for Plan and Accept edits", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" mode="auto" />
+    </HubScope>,
+    async () => {
+      const plus = find('[aria-label="Add a photo, file or skill. Mode: Auto"]')
+      assert.ok(plus, "the + label names Auto")
+      assert.equal(plus?.querySelector("span"), null, "no badge sits on + while the mode is Auto")
+    },
+  )
   for (const [mode, word, look] of [
-    ["auto", "Auto", "bg-info"],
     ["plan", "Plan", "bg-merged"],
     ["accept_edits", "Accept edits", "bg-background"],
   ] as const) {

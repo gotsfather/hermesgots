@@ -884,7 +884,8 @@ trailing action button, growing to two rows as soon as the words become multilin
 button stands in the row from the start — muted until there is something to send, then the bot's
 colour — becomes Stop when the box is empty and the bot is working, with the mic beside it whether
 the box holds words or not; what the mic hears lands at the caret the take started from. A coding
-session's mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept
+session's mode is an 18px badge on its + button for Plan and Accept edits, while Auto, the default,
+leaves + plain; the + menu puts the Mode switch (Plan | Accept
 edits | Auto) and the line saying what the picked mode does under its Photos, Camera and Files
 tiles, with room above and below it. On a
 phone it and the row of places
