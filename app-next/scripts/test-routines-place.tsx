@@ -245,9 +245,10 @@ test("a silent run says No response, and Open this run opens a full page rather 
       await settle()
       await settle()
       absent('[role="dialog"]', "the run is not a small sheet")
+      assert.ok(find('[role="log"]'), "the run draws the thread log")
       assert.match(main(), /Sum up my unread mail/, "the run reads as its own page")
       assert.match(main(), /No response/)
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
     })
   } finally {
     globalThis.fetch = realFetch
@@ -262,9 +263,13 @@ test("a bot's run route opens the run as a page and its back returns to Main cha
     await db.profiles.bulkPut([profile("run")])
     await on("/bot/p1/routines/run/s-brief", async () => {
       for (let i = 0; i < 6; i++) await settle()
-      assert.match(main(), /Morning brief/, "the run page names its routine")
+      assert.match(
+        find("[data-thread-head]")?.textContent ?? "",
+        /Morning brief/,
+        "the run page names its routine",
+      )
       assert.match(main(), /Sum up my unread mail/, "and its request")
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
       const back = find('button[aria-label="Back to Main chat"]')
       await click(back)
       for (let i = 0; i < 3; i++) await settle()
@@ -283,9 +288,13 @@ test("a cold /routines/run address finds the bot that holds the run and opens it
     await db.profiles.bulkPut([profile("link")])
     await on("/routines/run/s-brief", async () => {
       for (let i = 0; i < 8; i++) await settle()
-      assert.match(main(), /Morning brief/, "the address resolves to the run's own screen")
+      assert.match(
+        find("[data-thread-head]")?.textContent ?? "",
+        /Morning brief/,
+        "the address resolves to the run's own screen",
+      )
       assert.match(main(), /Sum up my unread mail/)
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
     })
   } finally {
     globalThis.fetch = realFetch

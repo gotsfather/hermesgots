@@ -8,6 +8,8 @@ import { CalendarClockIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon } from "
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import { failWords } from "@/lib/routine-plan"
+import type { Row } from "@/chat-next/fold"
+import { readOnlySnapshot } from "@/chat-next/read-only"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -22,10 +24,12 @@ import {
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
-import { FormSheet, RoutinePage, RunPage, type FormValues } from "./routine-pages"
+import { FormSheet, RoutinePage, type FormValues } from "./routine-pages"
+import { RunReadOnlyNote, RunThreadBody } from "./run-thread"
 import { FailCard, NextHero, RoutineRow } from "./routine-parts"
 import { OptionsMenu } from "./options-menu"
 import { SheetRow } from "./sheets"
+import { ThreadBar } from "./thread-bar"
 import {
   NOW,
   OTHERS_ROUTINES,
@@ -145,6 +149,33 @@ function fromAsk(t: string): Routine {
     prompt: t,
     state: "setting",
   })
+}
+
+/** The rows the board's run moment folds: the prompt, the routine's first call and its answer. */
+function runRows(r: Routine): Row[] {
+  const at = Math.floor(Date.now() / 1000) - 180
+  const rows: Row[] = [{ id: 1, role: "user", content: r.prompt, timestamp: at }]
+  if (r.tools.length) {
+    const tool = r.tools[0]
+    rows.push({
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: at + 1,
+      tool_calls: [
+        {
+          id: "run-call",
+          function: {
+            name: "terminal",
+            arguments: JSON.stringify({ command: `${tool.verb} ${tool.what}` }),
+          },
+        },
+      ],
+    })
+    rows.push({ id: 3, role: "tool", tool_call_id: "run-call", content: "done", timestamp: at + 2 })
+  }
+  rows.push({ id: 4, role: "assistant", content: r.said, timestamp: at + 3 })
+  return rows
 }
 
 export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
@@ -460,6 +491,10 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   }
 
   const r = open ? byId(open) : undefined
+  const runSnap = useMemo(
+    () => (r && sheet === "run" ? readOnlySnapshot(runRows(r)) : undefined),
+    [r, sheet],
+  )
   const over = (
     <>
       {(sheet === "new" || (sheet === "edit" && r)) && (
@@ -558,7 +593,9 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           : { line: "All fine", tone: "green" },
       }}
       foot={
-        r ? undefined : (
+        sheet === "run" && r ? (
+          <RunReadOnlyNote botName={botName(r)} />
+        ) : r ? undefined : (
           <RoutineAsk
             superAgent={superAgent}
             onForm={() => setSheet("new")}
@@ -576,23 +613,33 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         ? (() => {
             const rs = runs(r)
             const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
+            const line = run
+              ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
+              : undefined
+            const bot = superAgent ? botById(r.who) : BOTS[0]
             return (
-              <RunPage
-                title={r.name}
-                sub={
-                  run
-                    ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
-                    : undefined
-                }
-                prompt={r.prompt}
-                tools={r.tools}
-                said={<p>{r.said}</p>}
-                loading={runLoading}
-                error={r.error}
-                failed={Boolean(run && !run.ok)}
-                bot={botName(r)}
-                onBack={() => setSheet("")}
-              />
+              <div className="flex flex-col">
+                <div className="px-3 pt-2">
+                  <ThreadBar
+                    bot={bot}
+                    phone={phone}
+                    title={r.name}
+                    line={line}
+                    backTo="Routines"
+                    onBack={() => setSheet("")}
+                  />
+                </div>
+                <div className={cn(phone ? "px-4 py-4" : "px-7 py-5")}>
+                  <RunThreadBody
+                    bot={bot}
+                    snap={runSnap}
+                    prompt={r.prompt}
+                    loading={runLoading}
+                    failed={Boolean(run && !run.ok)}
+                    error={r.error}
+                  />
+                </div>
+              </div>
             )
           })()
         : r ? (

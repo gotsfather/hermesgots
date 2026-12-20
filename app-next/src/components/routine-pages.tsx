@@ -1,15 +1,13 @@
 /**
- * The larger pieces of Routines, drawn the same on the board and with a real bot: one routine's page,
- * one run read back, and the form that makes or edits a routine. They take what to show already in
- * words, so the board's made-up routines and a host's own draw through the same code.
+ * The larger pieces of Routines, drawn the same on the board and with a real bot: one routine's page
+ * and the form that makes or edits a routine. They take what to show already in words, so the
+ * board's made-up routines and a host's own draw through the same code.
  */
 import { LoaderCircleIcon, PlayIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { PRESETS } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
-import type { ToolRow } from "./code-data"
-import { ToolLine } from "./code-parts"
 import { MoreButton } from "./options-menu"
 import {
   BackButton,
@@ -350,100 +348,6 @@ export function RoutinePage({
               </span>
             )}
           </section>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** One run, read back as a page of its own: what it was asked, the tools it used, and what it said or the error. */
-export function RunPage({
-  title,
-  backLabel,
-  sub,
-  prompt,
-  tools,
-  said,
-  error,
-  failed,
-  bot,
-  reading,
-  loading,
-  onBack,
-}: {
-  title: string
-  /** The page Back names, or the routine's title when none does. */
-  backLabel?: string
-  sub?: string
-  prompt: string
-  tools: ToolRow[]
-  /** What it said, already drawn. */
-  said?: ReactNode
-  error?: string
-  failed: boolean
-  bot: string
-  /** The run's transcript couldn't be read: the words to show for now. */
-  reading?: string
-  /** The run's transcript is still on its way. */
-  loading?: boolean
-  onBack: () => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  return (
-    <div className="flex flex-col">
-      <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-        <BackButton to={backLabel ?? title} onClick={onBack} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-lg font-semibold">{title}</span>
-          {sub && <span className="block truncate text-sm text-muted-foreground">{sub}</span>}
-        </span>
-      </header>
-      <div className={cn(phone ? "p-4" : "px-7 py-5")}>
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
-          {prompt && (
-            <p className="max-w-[90%] self-end rounded-[22px] bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">
-              {prompt}
-            </p>
-          )}
-          {loading ? (
-            <div role="status" data-skeleton="run" className="m-skeleton flex flex-col gap-3">
-              <span className="sr-only">Reading this run…</span>
-              {[0, 1].map((tool) => (
-                <div key={tool} aria-hidden className="flex items-center gap-2">
-                  <span className="m-skeleton-block size-4 shrink-0 rounded-sm" />
-                  <span className="m-skeleton-block h-3.5 w-40 rounded-full" />
-                </div>
-              ))}
-              <div aria-hidden className="flex flex-col gap-2 pt-1">
-                <span className="m-skeleton-block h-4 w-full rounded-full" />
-                <span className="m-skeleton-block h-4 w-11/12 rounded-full" />
-                <span className="m-skeleton-block h-4 w-3/4 rounded-full" />
-              </div>
-            </div>
-          ) : reading ? (
-            <p className="text-sm text-muted-foreground">{reading}</p>
-          ) : null}
-          {!loading && (tools.length > 0 || (!failed && said)) && (
-            <div className="m-loaded flex flex-col gap-3">
-              {tools.length > 0 && (
-                <div className="flex flex-col">
-                  {tools.map((t, i) => (
-                    <ToolLine key={i} tool={t} failed={failed && i === tools.length - 1} />
-                  ))}
-                </div>
-              )}
-              {!failed && said && <div className="leading-relaxed">{said}</div>}
-            </div>
-          )}
-          {failed && (
-            <p className="rounded-2xl bg-destructive/8 px-3 py-2.5 font-mono text-[13px] break-words text-destructive-ink">
-              {error ?? "The run stopped with an error."}
-            </p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            A run can’t be continued. To follow up, ask {bot} in a chat.
-          </p>
         </div>
       </div>
     </div>

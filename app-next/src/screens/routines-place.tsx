@@ -27,24 +27,22 @@ import {
 } from "react"
 
 import type { Bot } from "@/components/bots"
+import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { CoinFace } from "@/components/coin-face"
-import { Markdown } from "@/components/markdown"
 import { AskBox, PageSheet, PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
-import {
-  FormSheet,
-  RoutinePage,
-  RunPage,
-  type FormValues,
-  type Landing,
-} from "@/components/routine-pages"
+import { FormSheet, RoutinePage, type FormValues, type Landing } from "@/components/routine-pages"
+import { RunReadOnlyNote, RunThreadBody } from "@/components/run-thread"
 import { OptionsMenu } from "@/components/options-menu"
 import { SheetRow } from "@/components/sheets"
+import { ThreadBar } from "@/components/thread-bar"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
+import type { Row } from "@/chat-next/fold"
+import { readOnlySnapshot } from "@/chat-next/read-only"
 import { db } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { onReconnect } from "@/lib/reach"
@@ -90,7 +88,6 @@ import {
   readRunTranscript,
   readRuns,
   updateRoutine,
-  type RunRead,
 } from "@/lib/routines-host"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
@@ -165,6 +162,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   const [asking, setAsking] = useState<Asking[]>([])
   const [started, setStarted] = useState<Record<string, number>>({})
+  const [activity, setActivity] = useState<{ run: string; work: ActivityWork }>()
   const read = useRoutines(
     host,
     jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
@@ -665,38 +663,57 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       })()
     : undefined
   const runFor = runOwner?.run
-  const runRead = useRunRead(connection, runFor?.session)
   const runRoutine = runOwner?.routine
+  const runTranscript = useRunTranscript(connection, runFor?.session)
+  const runSnap = useMemo(
+    () => (runTranscript.rows ? readOnlySnapshot(runTranscript.rows) : undefined),
+    [runTranscript.rows],
+  )
+  const runLoading = Boolean(
+    runFor?.session && !runTranscript.failed && runTranscript.rows === undefined,
+  )
+  const runHead =
+    runFor && runRoutine ? (
+      <ThreadBar
+        bot={bot}
+        phone={phone}
+        title={runRoutine.name}
+        line={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${
+          runFor.status === "ok" ? "Succeeded" : "Failed"
+        }`}
+        backTo={backTo ?? runRoutine.name}
+        onBack={() => onOpen(undefined)}
+      />
+    ) : undefined
 
   const runPage =
     runFor && runRoutine ? (
-      <div className={cn(phone ? "-mx-4" : "mx-auto w-full max-w-[1120px]")}>
-        <RunPage
-          key="run"
-          title={runRoutine.name}
-          backLabel={backTo}
-          sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
-          prompt={runRead.value?.prompt || runRoutine.prompt}
-          tools={runRead.value?.tools ?? []}
-          said={runRead.value?.said ? <Markdown text={runRead.value.said} /> : undefined}
-          error={runFor.error ?? (openRun ? undefined : current?.lastError)}
-          failed={runFor.status === "failed"}
-          bot={bot.name}
-          loading={Boolean(runFor.session && !runRead.failed && !runRead.value)}
-          reading={
-            !runFor.session
-              ? undefined
-              : runRead.failed
-                ? `Couldn’t read this run from ${bot.host}`
-                : undefined
-          }
-          onBack={() => onOpen(undefined)}
-        />
-      </div>
+      <RunThreadBody
+        key={runFor.id}
+        bot={bot}
+        snap={runSnap}
+        host={host}
+        prompt={runRoutine.prompt}
+        loading={runLoading}
+        reading={
+          runFor.session && runTranscript.failed
+            ? `Couldn’t read this run from ${bot.host}`
+            : undefined
+        }
+        failed={runFor.status === "failed"}
+        error={runFor.error}
+        onOpenActivity={(work) => openRun && setActivity({ run: openRun, work })}
+      />
     ) : openRun && routines ? (
       <div className={cn(phone ? "-mx-4 p-4" : "mx-auto w-full max-w-[1120px] px-7 py-5")}>
         <p className="text-sm text-muted-foreground">This run is no longer on {bot.host}.</p>
       </div>
+    ) : undefined
+
+  const runActivity = openRun && activity?.run === openRun ? activity.work : undefined
+  const runAside =
+    runActivity && !phone ? (
+      <ActivityRail work={runActivity} onClose={() => setActivity(undefined)} inline />
     ) : undefined
 
   const body = runPage ?? (openRun ? null : current ? page : open && !routines ? null : home)
@@ -795,11 +812,18 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         </OptionsMenu>
       )}
       </Presence>
+      <Presence>
+        {runActivity && phone && (
+          <ActivityRail work={runActivity} onClose={() => setActivity(undefined)} />
+        )}
+      </Presence>
     </>
   )
 
   const dock =
-    !current && !openRun && host ? (
+    openRun && runFor && runRoutine ? (
+      <RunReadOnlyNote botName={bot.name} />
+    ) : !current && !openRun && host ? (
       <AskBox
         className={phone ? "px-4 pt-0 pb-0" : "p-0"}
         label={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
@@ -819,7 +843,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       />
     ) : undefined
 
-  return { body, over, dock, wide: "scroll" as const }
+  return { head: runHead, body, over, dock, aside: runAside, wide: "scroll" as const }
 }
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */
@@ -934,9 +958,9 @@ function useSaid(connection: Connection | undefined, sessions: (string | undefin
   return said
 }
 
-/** One run's transcript, read while its sheet is open. */
-function useRunRead(connection: Connection | undefined, session: string | undefined) {
-  const [held, setHeld] = useState<{ session: string; value?: RunRead; failed?: boolean }>()
+/** One run's transcript rows, read while its page is open. */
+function useRunTranscript(connection: Connection | undefined, session: string | undefined) {
+  const [held, setHeld] = useState<{ session: string; rows?: Row[]; failed?: boolean }>()
   useEffect(() => {
     if (!connection || !session) return
     const controller = new AbortController()
@@ -945,13 +969,13 @@ function useRunRead(connection: Connection | undefined, session: string | undefi
       session,
       AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS * 2)]),
     ).then(
-      (value) => !controller.signal.aborted && setHeld({ session, value }),
+      (rows) => !controller.signal.aborted && setHeld({ session, rows }),
       () => !controller.signal.aborted && setHeld({ session, failed: true }),
     )
     return () => controller.abort()
   }, [connection, session])
   const mine = held?.session === session ? held : undefined
-  return { value: mine?.value, failed: Boolean(mine?.failed) }
+  return { rows: mine?.rows, failed: Boolean(mine?.failed) }
 }
 
 /** The bot's skills, for the form, read when it opens. */
