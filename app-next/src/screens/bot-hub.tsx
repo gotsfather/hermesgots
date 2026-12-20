@@ -320,28 +320,16 @@ function BotHubFor({
   // A routine still to run opens its own page, as its row in the sidebar says it will.
   const openLater = (r: LaterRow) => void navigate(`${botPath(bot.id, "routines")}/${encodeURIComponent(r.id)}`)
   const threads = useThreadsPlace(bot, bots, {
-    // The list and its lines are read only where they show: the All threads page, the profile, Chat
+    // The list and its lines are read only where they show: the Threads page, the profile, Chat
     // (whose menu button wears the wait count), the desktop's sidebar, or the phone's open drawer.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
     onScreen:
       page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
-    shown: page === ALL_THREADS && opens === undefined,
     onBack: () => go("chat"),
-    startCode: Boolean((location.state as { newCode?: boolean } | null)?.newCode),
     onOpen: openRow,
     onNew: (text, extra) =>
       openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
-    onStartCode: (text, projectId, extra) =>
-      openThread("new", {
-        send: text,
-        projectId,
-        projectName: extra?.projectName,
-        mode: extra?.mode,
-        files: extra?.files,
-        mentions: extra?.mentions,
-      }),
-    onProjects: () => go("projects"),
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
@@ -683,6 +671,11 @@ function BotHubFor({
     lines: { ...QUIET_WORKSHOP, routines: routinesLine(threads.jobs) },
     onOpen: go,
   }
+  /** While on the Threads page its sidebar lists side chats only, with no Later (routines) group. */
+  const sideThreads =
+    page === ALL_THREADS
+      ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
+      : { rows: threads.rows, later: threads.later }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
   const openSettings = (id: SettingsSectionId) => {
@@ -709,15 +702,11 @@ function BotHubFor({
     ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
   }
 
-  /** The foot's New code session: All threads, with its box already on the Code session step. */
+  /** The foot's New code session: opens Code, whose box starts a session in a project. */
   const startCode = () => {
     setDrawer(false)
     closeRoster()
-    turnPage(
-      () => void navigate(botPath(bot.id, ALL_THREADS), { state: { newCode: true } }),
-      "top",
-      1,
-    )
+    turnPage(() => void navigate(botPath(bot.id, "code")), "top", 1)
   }
 
   const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
@@ -810,8 +799,8 @@ function BotHubFor({
       waiting={threads.waiting}
       activity={page === "chat" ? livePill : undefined}
       threads={{
-        rows: threads.rows,
-        later: threads.later,
+        rows: sideThreads.rows,
+        later: sideThreads.later,
         current: opens ?? undefined,
         onOpen: openRow,
         onLater: openLater,
@@ -929,8 +918,8 @@ function BotHubFor({
                 others={others}
                 threads={
                   <SidebarThreads
-                    rows={threads.rows}
-                    later={threads.later}
+                    rows={sideThreads.rows}
+                    later={sideThreads.later}
                     current={opens ?? undefined}
                     onOpen={openRow}
                     onLater={openLater}
@@ -1018,7 +1007,7 @@ function BotHubFor({
 
 /**
  * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
- * and Today with the All threads row under them, and the foot's Workshop, New chat and Settings. No
+ * and Today, and the foot's Workshop, New chat and Settings. No
  * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
  * left over a dimmed screen, and out again.
  */
@@ -1035,7 +1024,7 @@ function Drawer({
 }: {
   bot: Bot
   others: number
-  /** Pinned and Today with this bot's threads, and the All threads row under them. */
+  /** Pinned and Today with this bot's threads. */
   threads: ReactNode
   workshop: WorkshopProps
   onNewThread: () => void

@@ -42,7 +42,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "all-threads",
     kind: "screen",
     contract: "local",
-    note: "All threads is a page pushed over the hub, and its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
+    note: "Threads is Workshop's first tile, and its list (side chats only), pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
   },
   {
     item: "canvas",

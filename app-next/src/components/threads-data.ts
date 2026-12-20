@@ -322,8 +322,8 @@ export function dateGroup(day: number): string {
   return day < 46 ? "November" : day < 76 ? "October" : "September"
 }
 
-/** The pills on All, today's chat list's plus Code for sessions. */
-export const PILLS = ["All", "Unread", "Archived", "Chats", "Rooms", "Code"] as const
+/** The pills on All: today's chat list's own, without the rooms and code pills. */
+export const PILLS = ["All", "Unread", "Archived", "Chats"] as const
 export type Pill = (typeof PILLS)[number]
 
 export function pillFilter(pill: Pill) {
@@ -334,8 +334,6 @@ export function pillFilter(pill: Pill) {
     if (t.archived) return false
     if (pill === "Unread") return !!t.unread
     if (pill === "Chats") return t.kind === "chat"
-    if (pill === "Rooms") return t.kind === "room"
-    if (pill === "Code") return t.kind === "session"
     return true
   }
 }

@@ -10,10 +10,7 @@ import {
   ArrowLeftIcon,
   BellOffIcon,
   CheckCheckIcon,
-  CodeXmlIcon,
   EllipsisIcon,
-  FolderIcon,
-  MessageCircleIcon,
   PencilIcon,
   PinIcon,
   PlusIcon,
@@ -29,7 +26,6 @@ import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import type { Mention } from "@/lib/mention-marker"
 import { swapTabsAcross } from "@/lib/motion"
-import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { usePicks } from "@/screens/use-picks"
@@ -43,11 +39,9 @@ import { Hub, Toast } from "./hub"
 import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
 import { INPUT, PageTitle, PillButton } from "./page-frame"
-import { ModeBadge } from "./mode-badge"
 import { OptionsMenu } from "./options-menu"
 import { PickMenu } from "./pick-menu"
-import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
-import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
+import { AskOnce, BottomSheet, PlusSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
@@ -66,7 +60,6 @@ export type ThreadsStart =
   | "resolved"
   | "readonly"
   | "sending"
-  | "code"
   | "work"
 
 const hermes = BOTS[0]
@@ -100,31 +93,14 @@ export interface ThreadsListProps {
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
   onRemoved?: (ids: string[]) => void
-  /** Where the host runs code sessions: adds the choice and the project chip. */
-  code?: {
-    projects?: { id: string; name: string }[]
-    failed?: boolean
-    project?: { id: string; name: string }
-    onProject: (project: { id: string; name: string }) => void
-    onProjects?: () => void
-    onStart: (text: string, extra?: ThreadsSend) => void
-  }
-  /** The choice a story opens on. */
-  initialChoice?: string
-  /** Whether the list is the page open now: opening it again starts on Thread. */
-  shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
 }
 
-/** Files, mentions and mode sent with the box's first message. */
+/** Files and mentions sent with the box's first message. */
 export interface ThreadsSend {
   files?: File[]
   mentions?: Mention[]
-  /** The project a code session starts in, for the new thread's header. */
-  projectName?: string
-  /** The mode a new code session starts in. */
-  mode?: SessionMode
 }
 
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
@@ -138,42 +114,14 @@ export function useThreadsList({
   onBack,
   onNew,
   onStartWith,
-  code,
-  initialChoice,
   say,
   onRemoved,
-  shown = true,
   start = "all",
 }: ThreadsListProps) {
-  const [pickingCode, setPickingCode] = useState(false)
-  const projectChip = useRef<HTMLButtonElement>(null)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const [plus, setPlus] = useState(false)
   const [staged, setStaged] = useState<Staged[]>([])
   const [mentions, setMentions] = useState<Mention[]>([])
-  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
-  const threadChoices = [
-    { id: "thread", label: "Thread", icon: MessageCircleIcon },
-    ...(code
-      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
-      : []),
-  ]
-  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
-  // resets the choice and clears a Code session whose project chip was reset away. A story may
-  // open on Code session.
-  const [choice, setChoice] = useState(initialChoice ?? "thread")
-  const [seenShown, setSeenShown] = useState(shown)
-  if (seenShown !== shown) {
-    setSeenShown(shown)
-    if (shown) {
-      // A page the sidebar's New code session opened starts on that step; any other arrival starts
-      // on Thread.
-      setChoice(initialChoice ?? "thread")
-      setPlus(false)
-      setMode(DEFAULT_MODE)
-    }
-  }
-  const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
   const tabBody = useRef<HTMLDivElement>(null)
@@ -192,11 +140,7 @@ export function useThreadsList({
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
   const [text, setText] = useState(
-    start === "sending"
-      ? "Find a plumber for the dripping tap"
-      : start === "code"
-        ? "Make the drawer slide smoother"
-        : "",
+    start === "sending" ? "Find a plumber for the dripping tap" : "",
   )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
@@ -237,9 +181,11 @@ export function useThreadsList({
     ) : null
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
+  // The page lists side chats only: rooms, code sessions and routines have their own pages.
+  const chats = rows.filter((r) => r.kind === "chat")
   const q = query.trim().toLowerCase()
   const found = q
-    ? rows.filter(
+    ? chats.filter(
         (t) =>
           !t.archived && (t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q)),
       )
@@ -303,9 +249,8 @@ export function useThreadsList({
     </div>
   ) : (
     <StartBox
-      choices={threadChoices}
-      value={codeOn ? "code" : "thread"}
-      onChoice={setChoice}
+      choices={[]}
+      value="thread"
       text={text}
       onText={setText}
       files={
@@ -328,44 +273,24 @@ export function useThreadsList({
           ...(files.length ? { files } : {}),
           ...(named.length ? { mentions: named } : {}),
         }
-        if (codeOn) {
-          code?.onStart(words, { ...extra, projectName: code?.project?.name, mode })
-          setChoice("thread")
-          setMode(DEFAULT_MODE)
-        } else onNew(words, extra)
+        onNew(words, extra)
         setText("")
         setStaged([])
         setMentions([])
       }}
-      placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
-      label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
-      target={
-        code ? (
-          <StartBox.Target
-            buttonRef={projectChip}
-            icon={FolderIcon}
-            name={code.project?.name ?? "Choose a project"}
-            label={`Project: ${code.project?.name ?? "Choose a project"}`}
-            onClick={() => setPickingCode(true)}
-          />
-        ) : undefined
-      }
+      placeholder={`Start a new thread with ${botName}`}
+      label={`Start a new thread with ${botName}`}
       before={
         <button
           ref={plusAnchor}
           type="button"
-          aria-label={
-            codeOn
-              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-              : "Add a photo, file or skill"
-          }
+          aria-label="Add a photo, file or skill"
           aria-haspopup="dialog"
           aria-expanded={plus}
           onClick={() => setPlus((open) => !open)}
           className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PlusIcon className="size-5" />
-          {codeOn && <ModeBadge mode={mode} />}
         </button>
       }
       onTalk={
@@ -407,38 +332,6 @@ export function useThreadsList({
           onClose={() => setPlus(false)}
           onFiles={addFiles}
           onKey={addKey}
-          mode={
-            codeOn
-              ? {
-                  value: mode,
-                  saving: false,
-                  onChange: async (next) => {
-                    setMode(next)
-                    return true
-                  },
-                }
-              : undefined
-          }
-        />
-      )}
-      {pickingCode && code && (
-        <ProjectSheet
-          anchor={projectChip}
-          projects={code.projects}
-          failed={code.failed}
-          onPick={(p) => {
-            code.onProject(p)
-            setPickingCode(false)
-          }}
-          onProjects={
-            code.onProjects
-              ? () => {
-                  setPickingCode(false)
-                  code.onProjects?.()
-                }
-              : undefined
-          }
-          onClose={() => setPickingCode(false)}
         />
       )}
       {menuRow && (
@@ -589,12 +482,12 @@ export function useThreadsList({
         )
       ) : (
         <div className="flex flex-col gap-3">
-          {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+          {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
           <div ref={tabBody} className="flex flex-col gap-3">
-            {rows.length === 0 ? (
+            {chats.length === 0 ? (
               <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
             ) : (
-              <AllView rows={rows} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+              <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
             )}
           </div>
         </div>
@@ -644,35 +537,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   )
   /** Back leaves the page for the Main chat, as the hub's own Back does. */
   const [left, setLeft] = useState(false)
-  // The code session choice works in a ready project on the host; the code story opens on it.
-  const mockProjects = HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
     botName: hermes.name,
     rows,
     start,
-    shown: !open,
     onBack: () => setLeft(true),
-    initialChoice: start === "code" ? "code" : undefined,
-    code: {
-      projects: mockProjects,
-      project: mockProjects[0],
-      onProject: () => {},
-      onStart: (title) =>
-        setRows((rs) => [
-          {
-            id: `new-${rs.length}`,
-            kind: "session",
-            title,
-            line: "Starting",
-            when: "Now",
-            day: 0,
-            state: "working",
-          },
-          ...rs,
-        ]),
-    },
     onStartWith: () => {},
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>

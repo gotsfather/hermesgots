@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, with the same foot. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Threads, Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, with the same foot. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places: the bot card, Pinned and Today with this bot’s threads, the `All threads` row, then Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
+  The sidebar minus the places: the bot card, Pinned and Today with this bot’s threads, then Threads, Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -32,8 +32,8 @@ unlike its line here fails the tests.
 
 ### The pinned four, and when the bot is offline
 
-- **Projects, Code, Routines and Rooms on the rail** · `workshop` · New in the app · tablet
-  The square at the bottom opens Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.
+- **Threads, Projects, Code, Routines and Rooms on the rail** · `workshop` · New in the app · tablet
+  The square at the bottom opens Threads, Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.
 - **The bot is offline** · `offline` · New in the app · desktop
   The card goes grey with today’s Offline line. Work that was moving shows as paused until it’s back.
 
@@ -75,8 +75,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - The five places, each with one live line: a count, Reading, Record, 4 unread.
-- Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. Under them, the `All threads` row opens the page that holds the whole history.
-- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each.
+- Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. There is no `All threads` row: the Threads tile opens that page.
+- Threads, Projects, Code, Routines and Rooms, pinned at the bottom with no heading as five tiles in one row, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each; New code session opens Code.
 
 ### What’s already in the app
 
@@ -88,7 +88,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- Nine feature rows become five places and four pinned tiles.
+- Nine feature rows become five places and five pinned tiles.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
 - Search in the foot is new: it opens the search page.
@@ -105,7 +105,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.
-- New in the app: the bot card and its Roster, the five places with live lines, Pinned and Today here with All threads as a page, the four pinned tiles, search in the foot, the tablet always on the rail.
+- New in the app: the bot card and its Roster, the five places with live lines, Pinned and Today here with Threads as a page and tile, the five pinned tiles, search in the foot, the tablet always on the rail.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.

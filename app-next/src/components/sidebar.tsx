@@ -626,7 +626,7 @@ export function NewChatButton({
 
 /**
  * The tablet's 80 px rail: the face, then the row's five places named under their icons. At its foot, Workshop's
- * square, which opens the four as a menu, and the button that opens the full sidebar.
+ * square, which opens the five as a menu, and the button that opens the full sidebar.
  */
 export function Rail({
   bot,

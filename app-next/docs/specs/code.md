@@ -105,7 +105,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
 - The New session screen folds into the box at the bottom of the home.
-- A new thread starts one too: the Threads box's Code session choice picks the project, and its first message starts the session there (see Threads).
+- A new thread starts one too: Code's start box picks the project, and its first message starts the session there; the sidebar's + menu New code session opens Code.
 
 ### Where tasks fit
 
