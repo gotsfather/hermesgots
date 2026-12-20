@@ -41,7 +41,7 @@ test("a finished reply keeps its work until it is tapped, then offers one pill",
       const pill = pills()[0]
       assert.equal(
         pill?.textContent?.trim(),
-        "Worked for 9s · 1 step",
+        "Worked for 9s - 1 step",
         "the pill says how long it worked and what it took",
       )
       await click(pill)
@@ -75,16 +75,37 @@ test("the rail names the work once and shows every step under it", async () => {
         <ActivityRail work={work} onClose={() => undefined} inline={device !== "phone"} />
       </DeviceProvider>,
       async () => {
-        const dialog = find('[aria-label="Activity"]')
+        const dialog = find('[aria-label="Activity"]')!
         assert.ok(dialog, `${device} opens the rail`)
-        assert.match(dialog.textContent ?? "", /Worked for 9s/, `${device} says how long it worked`)
-        assert.match(dialog.textContent ?? "", /1 step/, `${device} says how many steps it took`)
+        const text = dialog.textContent ?? ""
+        assert.match(text, /Worked for 9s/, `${device} says how long it worked`)
+        assert.match(text, /1 step/, `${device} says how many steps it took`)
+        assert.equal(
+          (text.match(/Worked for 9s/g) ?? []).length,
+          1,
+          `${device} names the stretch once, in its header`,
+        )
+        assert.equal(
+          (text.match(/1 step/g) ?? []).length,
+          1,
+          `${device} counts the steps once`,
+        )
+        assert.equal(
+          dialog.querySelectorAll("h3").length,
+          device === "phone" ? 0 : 1,
+          `${device === "phone" ? "the phone sheet leaves the heading to its own header" : "the panel keeps its own heading"}`,
+        )
+        assert.equal(
+          dialog.querySelectorAll("button[aria-label*=\"Close\"]").length,
+          1,
+          `${device} has one close control`,
+        )
         assert.equal(
           dialog.querySelectorAll("button[aria-expanded]").length,
           0,
           `${device} does not fold the steps under a second copy of that line`,
         )
-        assert.match(dialog.textContent ?? "", /Read backup\.log/, `${device} shows the steps themselves`)
+        assert.match(text, /Read backup\.log/, `${device} shows the steps themselves`)
       },
     )
   }
