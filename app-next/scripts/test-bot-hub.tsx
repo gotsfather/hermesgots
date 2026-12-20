@@ -2821,6 +2821,11 @@ test("Android back runs the page transition its header Back runs", async () => {
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
+  delete root.dataset.page
+  delete root.dataset.morph
+  delete root.dataset.morphDir
+  delete root.dataset.swap
+  root.style.removeProperty("--page-dir")
   const vt = installViewTransitions()
   try {
     await mount(
@@ -2879,6 +2884,11 @@ test("browser Back and Forward animate their page transitions", async () => {
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
+  delete root.dataset.page
+  delete root.dataset.morph
+  delete root.dataset.morphDir
+  delete root.dataset.swap
+  root.style.removeProperty("--page-dir")
   const vt = installViewTransitions()
   try {
     await mount(
@@ -2953,6 +2963,11 @@ test("Android back morphs the profile like the header Back button", async () => 
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
+  delete root.dataset.page
+  delete root.dataset.morph
+  delete root.dataset.morphDir
+  delete root.dataset.swap
+  root.style.removeProperty("--page-dir")
   const vt = installViewTransitions()
   try {
     await mount(

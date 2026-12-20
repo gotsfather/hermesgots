@@ -50,8 +50,45 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
 /** The M3 pattern a page change runs: top fades through, forward and back slide. */
 export type PagePattern = "top" | "forward" | "back" | "settings"
 
+/** The move a history pop runs: a page pattern or the bot face's container transform. */
+export type PageMotion =
+  { kind: "page"; pattern: PagePattern; dir: 1 | -1 } | { kind: "face"; dir: "forward" | "back" }
+
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
 let paging = 0
+
+/**
+ * Runs a history pop inside a view transition, setting the flag its CSS pattern reads before the old
+ * snapshot. The update callback waits for the route's next commit. An explicit page, face or swap
+ * transition already running owns the snapshot, so a pop under it starts none.
+ */
+export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<void>) {
+  const doc = document as Document & {
+    startViewTransition?: (update: () => void | Promise<void>) => Transition
+  }
+  const root = document.documentElement
+  if (!doc.startViewTransition) return
+  if (root.dataset.page || root.dataset.morph || root.dataset.swap) return
+  if (motion.kind === "face") {
+    const mine = ++morphing
+    root.dataset.morph = "face"
+    root.dataset.morphDir = motion.dir
+    const t = doc.startViewTransition(() => wait())
+    void t?.finished.finally(() => {
+      if (morphing !== mine) return
+      delete root.dataset.morph
+      delete root.dataset.morphDir
+    })
+    return
+  }
+  const mine = ++paging
+  root.dataset.page = motion.pattern
+  root.style.setProperty("--page-dir", String(motion.dir))
+  const t = doc.startViewTransition(() => wait())
+  void t?.finished.finally(() => {
+    if (paging === mine) delete root.dataset.page
+  })
+}
 
 /**
  * Changes the page with its M3 pattern, set as `data-page` on the root, and its slide direction in
