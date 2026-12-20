@@ -347,6 +347,28 @@ test("a phone sheet has no Close cross and is dismissed by its scrim", async () 
   )
 })
 
+test("a drag in the phone sheet's body belongs to the content, not the sheet swipe", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <Previewer files={[files[0]!]} index={0} onIndex={() => {}} onClose={() => {}} />
+    </DeviceProvider>,
+    async () => {
+      const dialog = find('[role="dialog"]')
+      const head = dialog?.querySelector("header") as HTMLElement | null
+      if (!head) return assert.fail("the phone sheet draws its header")
+      assert.equal(
+        head.getAttribute("data-base-ui-swipe-ignore"),
+        null,
+        "the header keeps the sheet's downward swipe",
+      )
+      assert.ok(
+        head.nextElementSibling?.hasAttribute("data-base-ui-swipe-ignore"),
+        "the body below the header opts out of the sheet swipe",
+      )
+    },
+  )
+})
+
 test("the quote button is in the header only when the screen can take a quoted file", async () => {
   let quoted = 0
   await mount(

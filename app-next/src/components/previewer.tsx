@@ -211,7 +211,13 @@ export function Previewer(props: PreviewerProps) {
         onStep={step}
         onClose={sheet ? undefined : leave}
       />
-      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={content}
+        // The sheet's downward swipe belongs to the header and handle: a drag in the body scrolls
+        // or pans the file, and Base UI would otherwise read it as a sheet swipe on a short picture.
+        data-base-ui-swipe-ignore=""
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
       {file.loading ? (
         view === "image" || view === "diagram" ? (

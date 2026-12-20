@@ -71,7 +71,8 @@ The board's own measures and rules for this screen.
   same width.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners. Its
   header leaves out the Close cross, since the scrim, Escape and back dismiss it, making room for
-  Quote in chat and the arrows.
+  Quote in chat and the arrows. Pulling down on the header or handle dismisses it; a drag in the
+  body scrolls or pans the file and never moves the sheet.
 - Header: the file's icon, its name and one line under it: where, shape and size joined with “ - ”
   each where it is known (or “Edited · not saved”), then Quote in chat where the screen can take the
   file, Previous file, Next file and, on a panel, Close, each 44 px.
