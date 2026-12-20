@@ -131,7 +131,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
   const [startIdx, setStartIdx] = useState(0)
-  const [reposOff, setReposOff] = useState<string[]>([])
+  const [reposOff, setReposOff] = useState<Record<string, string[]>>({})
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
 
@@ -345,7 +345,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       project: { id: project, name: project },
       onProject: (picked) => {
         setStartIdx(CODE_PROJECTS.indexOf(picked.name))
-        setReposOff([])
       },
       onStart: (words) => {
         const id = `n${sessions.length + 2}`
@@ -478,14 +477,23 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
   if (start === "new") {
     const repos = CODE_REPOS[project] ?? []
+    const off = reposOff[project] ?? []
     return (
       <Hub bot={BOTS[0]} bare noRow wide="fill" dock={starter.dock} over={starter.over}>
         <StartEmpty
           bot={BOTS[0]}
           repos={repos}
-          selected={repos.map((one) => one.path).filter((one) => !reposOff.includes(one))}
+          selected={repos.map((one) => one.path).filter((one) => !off.includes(one))}
           onToggle={(path) =>
-            setReposOff((off) => (off.includes(path) ? off.filter((one) => one !== path) : [...off, path]))
+            setReposOff((all) => {
+              const mine = all[project] ?? []
+              return {
+                ...all,
+                [project]: mine.includes(path)
+                  ? mine.filter((one) => one !== path)
+                  : [...mine, path],
+              }
+            })
           }
         />
       </Hub>

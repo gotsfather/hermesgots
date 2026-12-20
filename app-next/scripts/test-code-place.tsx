@@ -3,7 +3,7 @@
  * its card, and a session opened with its own header, mode badge on + and Finish.
  */
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { beforeEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
@@ -48,6 +48,26 @@ const PROJECTS = [
 const main = () => find("main")?.textContent ?? ""
 const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+
+beforeEach(() => globalThis.localStorage.clear())
+
+async function pickProject(name: string) {
+  await click(find('button[aria-label^="Project:"]'))
+  await settle()
+  const picker = find('[role="dialog"][aria-label="Select Project"]')
+  const row = [...(picker?.querySelectorAll("button") ?? [])].find(
+    (b) => b.textContent?.trim() === name,
+  )
+  await click(row ?? null)
+  await settle()
+  await until(() => !find('[role="dialog"][aria-label="Select Project"]'), "the picker closes")
+}
+
+const repoPills = () =>
+  [...document.querySelectorAll('ul[aria-label="Repositories"] button')].map((b) => ({
+    name: b.textContent?.trim() ?? "",
+    on: b.getAttribute("aria-pressed") === "true",
+  }))
 
 function host(
   features: string[],
@@ -1721,5 +1741,135 @@ test("sending from a new code session flies the start coin into the header it cr
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
+  }
+})
+
+const START_PROJECTS = [
+  {
+    id: "gots",
+    name: "Gots",
+    created_at: (T - 86_400_000 * 20) / 1000,
+    status: "ready",
+    folders: [
+      { path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" },
+      { path: "/w/website-old", git: true, repo: "gotsfather/website-old", branch: "main" },
+    ],
+  },
+  {
+    id: "site",
+    name: "Site",
+    created_at: (T - 86_400_000 * 10) / 1000,
+    status: "ready",
+    folders: [
+      { path: "/w/docs", git: true, repo: "gotsfather/docs", branch: "main" },
+      { path: "/w/site", git: true, repo: "gotsfather/site", branch: "main" },
+    ],
+  },
+]
+
+test("a new code session reopens on the remembered project with its repositories", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, START_PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.profiles.put(profile("remembered-open"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Project: Site"]')), "the default start")
+        await pickProject("Gots")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project pick")
+        await until(() => repoPills().length === 2, "Gots' repositories draw")
+        await click(document.querySelectorAll('ul[aria-label="Repositories"] button')[1] ?? null)
+        assert.equal(repoPills()[1]?.on, false, "the second repository switches off")
+      },
+    )
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Project: Gots"]')) && repoPills().length === 2,
+          "the remembered project and its repositories open",
+        )
+        assert.deepEqual(
+          repoPills(),
+          [
+            { name: "gotsfather/hermesgots", on: true },
+            { name: "gotsfather/website-old", on: false },
+          ],
+          "the remembered project's chosen repositories come back",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
+  }
+})
+
+test("a new code session keeps each project's repository choice while switching projects", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, START_PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.profiles.put(profile("remembered-switch"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => repoPills().length === 2, "Site's repositories draw")
+        await click(document.querySelectorAll('ul[aria-label="Repositories"] button')[1] ?? null)
+        assert.deepEqual(
+          repoPills().map((pill) => pill.on),
+          [true, false],
+          "Site's second repository switches off",
+        )
+        await pickProject("Gots")
+        await until(
+          () => Boolean(find('button[aria-label="Project: Gots"]')) && repoPills().length === 2,
+          "Gots opens",
+        )
+        await click(document.querySelectorAll('ul[aria-label="Repositories"] button')[0] ?? null)
+        assert.deepEqual(
+          repoPills().map((pill) => pill.on),
+          [false, true],
+          "Gots' first repository switches off",
+        )
+        await pickProject("Site")
+        await until(() => Boolean(find('button[aria-label="Project: Site"]')), "Site opens again")
+        assert.deepEqual(
+          repoPills().map((pill) => pill.on),
+          [true, false],
+          "Site keeps its own repository choice",
+        )
+        await pickProject("Gots")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "Gots opens again")
+        assert.deepEqual(
+          repoPills().map((pill) => pill.on),
+          [false, true],
+          "Gots keeps its own repository choice",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
   }
 })

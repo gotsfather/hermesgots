@@ -52,6 +52,14 @@ import {
   type CodeSession,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
+import {
+  chosenProject,
+  chosenRepos,
+  readCodeStart,
+  saveCodeStart,
+  toggleRepo as toggledRepo,
+  type CodeStartChoice,
+} from "@/lib/code-start-choice"
 import { isThread, titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
@@ -136,16 +144,12 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const [chip, setChip] = useState("all")
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
   const doneSentinel = useRef<HTMLDivElement>(null)
-  const [pickedId, setPickedId] = useState<string>()
   const [busy, setBusy] = useState<string>()
-  /** The repositories left chosen for the new code session, for the project they were picked for. */
-  const [reposPicked, setReposPicked] = useState<{ project: string; paths: string[] }>()
-  // Each visit to the new code session opens with every repository chosen.
-  const [seenNew, setSeenNew] = useState(newSession)
-  if (seenNew !== newSession) {
-    setSeenNew(newSession)
-    if (newSession) setReposPicked(undefined)
-  }
+  const [held, setHeld] = useState<{ botId: string; choice: CodeStartChoice }>(() => ({
+    botId: bot.id,
+    choice: readCodeStart(bot.id),
+  }))
+  const remembered = held.botId === bot.id ? held.choice : readCodeStart(bot.id)
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
@@ -435,17 +439,22 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </div>
   )
 
-  const project = (pickedId ? ready.find((p) => p.id === pickedId) : undefined) ?? ready[0]
+  const project = ready.find((p) => p.id === chosenProject(remembered, ready))
   const projectRepos = project ? sessionRepos(project) : []
   const repoPaths = projectRepos.map((one) => one.path)
-  const chosenRepos =
-    reposPicked && reposPicked.project === project?.id ? reposPicked.paths : repoPaths
+  const selectedRepos = project ? chosenRepos(remembered, project.id, repoPaths) : []
+  const remember = (projectId: string, paths?: string[]) => {
+    const next: CodeStartChoice = {
+      projectId,
+      repos: paths === undefined ? remembered.repos : { ...remembered.repos, [projectId]: paths },
+    }
+    saveCodeStart(bot.id, next)
+    setHeld({ botId: bot.id, choice: next })
+  }
   const toggleRepo = (path: string) => {
     if (!project) return
-    const next = chosenRepos.includes(path)
-      ? chosenRepos.filter((one) => one !== path)
-      : [...chosenRepos, path]
-    setReposPicked({ project: project.id, paths: next })
+    const next = toggledRepo(repoPaths, selectedRepos, path)
+    remember(project.id, next)
     if (!next.length) tell("Select a repository to start a session.")
   }
   const starter = useThreadStart({
@@ -463,20 +472,19 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       projects: list.projects === undefined ? undefined : ready,
       project,
       failed: list.failed,
-      onProject: (picked) => {
-        setPickedId(picked.id)
-        setReposPicked(undefined)
-      },
+      onProject: (picked) => remember(picked.id),
       onProjects,
       blocked:
-        newSession && !chosenRepos.length ? "Select a repository to start a session." : undefined,
+        newSession && !selectedRepos.length ? "Select a repository to start a session." : undefined,
       onStart: (words, extra) => {
         setChip("all")
-        if (project)
+        if (project) {
+          remember(project.id, selectedRepos)
           onStart(project.id, words, {
             ...extra,
-            ...(newSession ? { startRepos: chosenRepos } : {}),
+            ...(newSession ? { startRepos: selectedRepos } : {}),
           })
+        }
       },
     },
   })
@@ -494,7 +502,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     body: newSession
       ? info && !canStart
         ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
-        : <StartEmpty bot={bot} repos={projectRepos} selected={chosenRepos} onToggle={toggleRepo} />
+        : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
       : body,
     dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
     needs: board.needs.length, project,
