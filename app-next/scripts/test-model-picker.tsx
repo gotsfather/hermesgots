@@ -72,6 +72,41 @@ test("the model picker draws a provider's logo instead of its first letter", asy
   )
 })
 
+test("the model skeleton matches the providers onscreen and defaults to three", async () => {
+  const providers = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      slug: `provider-${i}`,
+      name: `Provider ${i}`,
+      models: [`model-${i}`],
+    }))
+  const skeletonRows = () =>
+    document.querySelectorAll('[data-skeleton="model-picker"] [data-skeleton-row]').length
+  const chooser = (menu: typeof MENU | undefined, refreshing = false) => (
+    <ModelChooser
+      botName="Hermes"
+      menu={menu}
+      recent={[]}
+      refreshing={refreshing}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+
+  for (const count of [5, 10])
+    await mount(chooser({ providers: providers(count) }, true), async () => {
+      assert.equal(
+        skeletonRows(),
+        count,
+        `a refresh with ${count} providers draws ${count} skeleton rows`,
+      )
+    })
+
+  await mount(chooser(undefined), async () => {
+    assert.equal(skeletonRows(), 3, "the first read draws three skeleton rows")
+  })
+})
+
 test("a list BenchLM doesn't rank carries a detail line instead of a score", async () => {
   const picked: unknown[] = []
   const read = speechOf({
