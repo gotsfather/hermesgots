@@ -510,6 +510,11 @@ test("Shelf's heading is the shared home title while loading, loaded and missing
     await on("/bot/p1/shelf", async () => {
       await settled()
       seen.loading = heading()
+      assert.match(
+        find("main h1")?.parentElement?.textContent ?? "",
+        /0 saved · 0 unread/,
+        "the stats line sits in Shelf's header while loading",
+      )
     })
   } finally {
     globalThis.fetch = realFetch

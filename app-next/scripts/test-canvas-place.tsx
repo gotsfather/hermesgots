@@ -535,6 +535,11 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
         for (let i = 0; i < 4; i++) await settle()
         seen.loading = heading()
         assert.ok(find('section[aria-label="Your board"]'), "loading Canvas keeps your board")
+        assert.match(
+          find("main h1")?.parentElement?.textContent ?? "",
+          /0 widgets on your board\./,
+          "the stats line sits in Canvas's header while loading",
+        )
       },
     )
   } finally {
