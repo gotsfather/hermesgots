@@ -10,7 +10,6 @@ import { useState, type ReactNode } from "react"
 
 import type { ChatRow } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
-import { Spinner } from "@/components/ui/spinner"
 import { WorkAside } from "./code-parts"
 import { PageSheet } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -19,16 +18,17 @@ import { WorkRow } from "./work-row"
 /** One stretch of work as the rail draws it: the row's own words and its steps. */
 export type ActivityWork = Extract<ChatRow, { k: "work" }>
 
-/** The live status pill under the bot's coin: what the bot is doing now, opening the live activity. */
+/** The live status pill under the bot's coin: what the bot is doing now, opening the live activity.
+ * It sits almost on the coin and carries no spinner of its own — the coin's working state says
+ * the bot is busy. */
 export function LiveActivityPill({ line, onOpen }: { line: string; onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={`Current action: ${line}. Open activity`}
-      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+      className="-mt-0.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
     >
-      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
       <span className="truncate">{line}</span>
       <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
     </button>

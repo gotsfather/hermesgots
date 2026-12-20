@@ -6,7 +6,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { ActivityRail, ActivityReveal, type ActivityWork } from "@/components/activity-rail"
+import {
+  ActivityRail,
+  ActivityReveal,
+  LiveActivityPill,
+  type ActivityWork,
+} from "@/components/activity-rail"
 import { withWork } from "@/chat-next/rows"
 import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
@@ -146,6 +151,26 @@ test("a tap on the words inside the reply's markdown reveals the pill", async ()
       )
       await click(find("p"))
       assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and a second tap hides it")
+    },
+  )
+})
+
+test("the live status pill sits close to the coin and draws no loader of its own", async () => {
+  let opened = 0
+  await mount(
+    <LiveActivityPill line="Running a command" onOpen={() => opened++} />,
+    async () => {
+      const pill = find('button[aria-label="Current action: Running a command. Open activity"]')!
+      assert.ok(pill, "the pill names what is happening now")
+      assert.equal(
+        pill.querySelector('[data-slot="spinner"]'),
+        null,
+        "the coin's own working state is the loader, not a second spinner in the pill",
+      )
+      assert.ok(pill.className.includes("-mt-0.5"), "the pill overlaps the coin by a hair")
+      assert.ok(!pill.className.includes("-mt-2.5"), "not the deep overlap it had")
+      await click(pill)
+      assert.equal(opened, 1, "a tap opens the live activity")
     },
   )
 })
