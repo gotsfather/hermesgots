@@ -381,6 +381,8 @@ function BotHubFor({
       // The blank New code session page is the new session's composer, not a screen to return to.
       openThread("new", state, newCode)
     },
+    onNewSession: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
     onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),
     onSearch: () => go("search"),

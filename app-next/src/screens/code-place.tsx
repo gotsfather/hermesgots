@@ -1,9 +1,9 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready and what's resting, and the box that starts a new one in a project. A session is
- * one of the bot's threads in a project, so opening one opens that thread, where the work sits
- * beside it. What the host can't do stays hidden: a session's whole diff against main needs plugin
- * work, and the app never merges a pull request.
+ * ready and what's resting, and a floating New code session button that opens the blank page whose
+ * box starts one in a project. A session is one of the bot's threads in a project, so opening one
+ * opens that thread, where the work sits beside it. What the host can't do stays hidden: a
+ * session's whole diff against main needs plugin work, and the app never merges a pull request.
  *
  * The bands are `lib/session-work.ts`'s, the session routes `lib/session-host.ts`'s.
  */
@@ -20,7 +20,13 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
+import {
+  NeedView,
+  NewSessionFab,
+  SessionRow,
+  WorkingView,
+  type Act,
+} from "@/components/code-parts"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
@@ -61,6 +67,8 @@ export interface CodePlaceOptions {
   onThread: (chatId: string) => void
   /** Starts a session in a project with its first message. */
   onStart: (projectId: string, words: string, extra?: CodeStartExtra) => void
+  /** Opens the blank New code session page. */
+  onNewSession: () => void
   /** Opens Projects, where a project is made. */
   onProjects: () => void
   onMenu: () => void
@@ -76,7 +84,8 @@ const NEED_ICON: Record<string, LucideIcon> = {
 }
 
 export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
-  const { onScreen, newSession, onThread, onStart, onProjects, onMenu, onSearch } = options
+  const { onScreen, newSession, onThread, onStart, onNewSession, onProjects, onMenu, onSearch } =
+    options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -243,7 +252,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+        phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
       )}
     >
       {phone ? (
@@ -284,8 +293,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           </EmptyState>
         ) : (
           <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-            Nothing is being built. Ask {bot.name} for a change below, and it works on its own
-            branch in your project.
+            Nothing is being built. Start a session and {bot.name} works on its own branch in your
+            project.
           </EmptyState>
         ))
       ) : (
@@ -409,8 +418,14 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     },
   })
   const canStart = has("sessions") && has(F.list)
-  const dock = canStart ? starter.dock : undefined
-  const over = canStart ? starter.over : undefined
+  const dock = newSession && canStart ? starter.dock : undefined
+  const over = newSession
+    ? canStart
+      ? starter.over
+      : undefined
+    : canStart
+      ? <NewSessionFab onClick={onNewSession} />
+      : undefined
 
   return {
     body: newSession
