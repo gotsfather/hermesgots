@@ -81,6 +81,8 @@ export interface ModelChooserProps {
   chosen?: ModelChoice
   onPick: (pick: ModelChoice | undefined) => void
   onRefresh: () => void
+  /** A fresh read of the menu is out while the old one stays; the rows draw as the skeleton. */
+  refreshing?: boolean
   onClose: () => void
   /** The heading; "Model" when left out. */
   title?: string
@@ -99,36 +101,78 @@ export interface ModelChooserProps {
   ranked?: boolean
 }
 
-/** The picker itself, the same inside the sheet and the popover. */
-/** The picker's provider groups and model rows while its menu reads. */
-function ModelListSkeleton({ label }: { label: string }) {
+/** The picker's own row, sections and model or provider rows while its menu reads. */
+function ModelListSkeleton({
+  label,
+  own = false,
+  recent = 0,
+  providers = 3,
+  models,
+}: {
+  label: string
+  /** Whether the own-model row stands above the sections. */
+  own?: boolean
+  /** How many Recent model rows stand under the Recent heading. */
+  recent?: number
+  /** How many provider rows stand under the Providers heading, or 3 when the read is unknown. */
+  providers?: number
+  /** Flat views list model rows under no heading; their count replaces the sections. */
+  models?: number
+}) {
+  const rows = (count: number, prefix: string) =>
+    Array.from({ length: count }, (_, row) => (
+      <div
+        key={`${prefix}-${row}`}
+        data-skeleton-row
+        aria-hidden
+        className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2"
+      >
+        <span className="m-skeleton-block size-7 shrink-0 rounded-md" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
+          <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
+        </span>
+        <span className="m-skeleton-block size-5 shrink-0 rounded-sm" />
+      </div>
+    ))
   return (
     <div role="status" data-skeleton="model-picker" className="m-skeleton flex flex-col gap-1">
       <span className="sr-only">{label}</span>
-      <div aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl bg-primary/10 px-2.5 py-2">
-        <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
-          <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
-        </span>
-      </div>
-      <div className="px-2.5 pt-2">
-        <span className="m-skeleton-block inline-block h-3.5 w-16 rounded-full" />
-      </div>
-      {[0, 1].map((row) => (
-        <div key={row} aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2">
-          <span className="m-skeleton-block size-7 shrink-0 rounded-md" />
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
-            <span className="m-skeleton-block h-3 w-1/4 rounded-full" />
-          </span>
-          <span className="m-skeleton-block size-5 shrink-0 rounded-sm" />
-        </div>
-      ))}
+      {models !== undefined ? (
+        rows(models, "model")
+      ) : (
+        <>
+          {own && (
+            <div
+              aria-hidden
+              className="flex min-h-15 items-center gap-3 rounded-2xl bg-primary/10 px-2.5 py-2"
+            >
+              <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
+                <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
+              </span>
+            </div>
+          )}
+          {recent > 0 && (
+            <>
+              <Head>Recent</Head>
+              {rows(recent, "recent")}
+            </>
+          )}
+          {providers > 0 && (
+            <>
+              <Head>Providers</Head>
+              {rows(providers, "provider")}
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }
 
+/** The picker itself, the same inside the sheet and the popover. */
 export function ModelChooser({
   botName,
   face,
@@ -138,6 +182,7 @@ export function ModelChooser({
   chosen,
   onPick,
   onRefresh,
+  refreshing = false,
   onClose,
   title = "Model",
   none,
@@ -185,6 +230,7 @@ export function ModelChooser({
   const SortArrow = sort.dir === "up" ? ArrowUpNarrowWideIcon : ArrowDownWideNarrowIcon
   const date = rankedOn()
   const search = provider ? `Search ${provider.name}` : "Search models"
+  const known = menu !== undefined && menu !== null
 
   return (
     <div
@@ -257,8 +303,14 @@ export function ModelChooser({
           keeps room for the sort's menu. */}
       <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
         <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
-          {menu === undefined ? (
-            <ModelListSkeleton label={`Reading ${botName}’s models…`} />
+          {menu === undefined || refreshing ? (
+            <ModelListSkeleton
+              label={`Reading ${botName}’s models…`}
+              own={!flat && none !== null}
+              recent={flat ? 0 : rows.length}
+              providers={known ? providers.length : undefined}
+              models={flat ? rows.length : undefined}
+            />
           ) : menu === null ? (
             <Note>Couldn’t read {botName}’s models.</Note>
           ) : (
