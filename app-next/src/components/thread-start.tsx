@@ -7,6 +7,8 @@ import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import type { Mention } from "@/lib/mention-marker"
 import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { usePicks } from "@/screens/use-picks"
+import { useVoiceTake } from "@/screens/use-voice-take"
+import { EdgeNote } from "./composer"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
 import { Presence } from "./presence"
@@ -41,6 +43,8 @@ interface ThreadStartOptions {
   start?: string
   tell: (text: string) => void
   fixedCode?: boolean
+  /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
+  talkInPlace?: boolean
   scope?: string
 }
 
@@ -55,11 +59,13 @@ export function useThreadStart({
   start = "",
   tell,
   fixedCode = false,
+  talkInPlace = false,
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
   const plusAnchor = useRef<HTMLButtonElement>(null)
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [plus, setPlus] = useState(false)
   const [staged, setStaged] = useState<Staged[]>([])
   const [mentions, setMentions] = useState<Mention[]>([])
@@ -94,8 +100,43 @@ export function useThreadStart({
     setChoice("thread")
     setMode(DEFAULT_MODE)
   }
+  const send = (words: string) => {
+    const said = words.trim()
+    const files = staged.map((one) => one.file)
+    if (!said && !files.length) return
+    const named = mentions.filter((one) => said.includes(`@${one.name}`))
+    const extra: ThreadsSend = {
+      ...(files.length ? { files } : {}),
+      ...(named.length ? { mentions: named } : {}),
+    }
+    if (codeOn) {
+      if (!code?.project) {
+        tell("Choose a project first")
+        // A typed draft keeps its own words; a take's heard words land in the box.
+        setText((was) => (was.trim() === said ? was : words))
+        return
+      }
+      code.onStart(said, { ...extra, projectName: code.project.name, mode })
+      setChoice("thread")
+      setMode(DEFAULT_MODE)
+    } else onNew(said, extra)
+    setText("")
+    setStaged([])
+    setMentions([])
+  }
   const token = pickToken(text)
   const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
+  const take = useVoiceTake({
+    botId: botId ?? "hermes",
+    botName,
+    connection: talkInPlace ? connection : undefined,
+    fieldRef,
+    onScreen: shown && talkInPlace,
+    scope: scope ?? botId ?? "hermes",
+    text,
+    onText: setText,
+    onSend: send,
+  })
   const fieldMarks = pickMarks(
     text,
     skillNames,
@@ -143,28 +184,8 @@ export function useThreadStart({
       ready={staged.length > 0}
       marks={fieldMarks}
       menu={pickMenu}
-      onSend={() => {
-        const words = text.trim()
-        const files = staged.map((one) => one.file)
-        if (!words && !files.length) return
-        const named = mentions.filter((one) => words.includes(`@${one.name}`))
-        const extra: ThreadsSend = {
-          ...(files.length ? { files } : {}),
-          ...(named.length ? { mentions: named } : {}),
-        }
-        if (codeOn) {
-          if (!code?.project) {
-            tell("Choose a project first")
-            return
-          }
-          code.onStart(words, { ...extra, projectName: code.project.name, mode })
-          setChoice("thread")
-          setMode(DEFAULT_MODE)
-        } else onNew(words, extra)
-        setText("")
-        setStaged([])
-        setMentions([])
-      }}
+      onSend={() => send(text)}
+      fieldRef={fieldRef}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
       label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
       target={
@@ -197,27 +218,33 @@ export function useThreadStart({
         </button>
       }
       onTalk={
-        onStartWith
-          ? () => {
-              if (codeOn) {
-                if (!code?.project) {
-                  tell("Choose a project first")
-                  return
-                }
-                code.onStart(text, {
-                  projectName: code.project.name,
-                  mode,
-                  with: "talk",
-                  files: staged.map((one) => one.file),
-                  mentions,
-                })
-              } else onStartWith("talk", text)
-              setText("")
-              setStaged([])
-              setMentions([])
-            }
-          : undefined
+        talkInPlace
+          ? take.onTalk
+          : onStartWith
+            ? () => {
+                if (codeOn) {
+                  if (!code?.project) {
+                    tell("Choose a project first")
+                    return
+                  }
+                  code.onStart(text, {
+                    projectName: code.project.name,
+                    mode,
+                    with: "talk",
+                    files: staged.map((one) => one.file),
+                    mentions,
+                  })
+                } else onStartWith("talk", text)
+                setText("")
+                setStaged([])
+                setMentions([])
+              }
+            : undefined
       }
+      onTalkPress={talkInPlace ? take.onTalkPress : undefined}
+      micOff={talkInPlace ? take.micOff : undefined}
+      voice={talkInPlace ? take.voice : undefined}
+      edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : undefined}
       after={(typed) => (typed ? <StartSend /> : null)}
     />
   )
