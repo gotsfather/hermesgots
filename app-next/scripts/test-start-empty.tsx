@@ -1,6 +1,6 @@
 /**
  * The empty start of a new session: the bot's coin and its line, and under the line a new code
- * session's repository pills, chosen or switched off by a tap.
+ * session's repository pills, chosen or switched off by a tap, sorted into balanced centred rows.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -20,27 +20,28 @@ const bot = {
 } as unknown as Bot
 
 const repo = (name: string) => ({ name, path: `/w/${name}` })
+const GROUP = '[role="group"][aria-label="Repositories"]'
 
 test("a chosen repository is a muted pill with a mark and an off one is dashed", async () => {
   await mount(
     <RepoList repos={[repo("hermesgots"), repo("website")]} selected={["/w/hermesgots"]} onToggle={() => {}} />,
     async () => {
-      const list = document.querySelector('ul[aria-label="Repositories"]')
-      assert.ok(list, "the list names itself Repositories")
-      const rows = [...document.querySelectorAll('ul[aria-label="Repositories"] > li')]
-      assert.equal(rows.length, 2, "one pill a repository")
-      const [on, off] = rows
-      assert.match(on.getAttribute("class") ?? "", /\bbg-muted\b/, "a chosen row keeps the muted pill")
+      const list = document.querySelector(GROUP)
+      assert.ok(list, "the group names itself Repositories")
+      const pills = [...document.querySelectorAll(`${GROUP} button`)]
+      assert.equal(pills.length, 2, "one pill a repository")
+      const [on, off] = pills
+      assert.match(on.getAttribute("class") ?? "", /\bbg-muted\b/, "a chosen pill keeps the muted grey")
       assert.match(on.textContent ?? "", /hermesgots/)
-      assert.ok(on.querySelector("svg"), "the row wears its repository mark")
-      assert.equal(on.querySelector("button")?.getAttribute("aria-pressed"), "true")
+      assert.ok(on.querySelector("svg"), "the pill wears its repository mark")
+      assert.equal(on.getAttribute("aria-pressed"), "true")
       assert.match(
         off.getAttribute("class") ?? "",
         /\bborder-dashed\b/,
-        "a switched-off row takes the dashed outline",
+        "a switched-off pill takes the dashed outline",
       )
       assert.doesNotMatch(off.getAttribute("class") ?? "", /\bbg-muted\b/)
-      assert.equal(off.querySelector("button")?.getAttribute("aria-pressed"), "false")
+      assert.equal(off.getAttribute("aria-pressed"), "false")
     },
   )
 })
@@ -54,7 +55,7 @@ test("tapping a repository pill asks to switch that folder path", async () => {
       onToggle={(path) => tapped.push(path)}
     />,
     async () => {
-      const off = document.querySelectorAll('ul[aria-label="Repositories"] button')[1]
+      const off = document.querySelectorAll(`${GROUP} button`)[1]
       await act(async () => {
         off?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
       })
@@ -76,7 +77,7 @@ test("the start empty state draws the bot's coin and its line, and no list where
       /Ask me to look into something/,
       "the bot's line sits under the greeting",
     )
-    assert.equal(document.querySelector('ul[aria-label="Repositories"]'), null, "nothing under the text")
+    assert.equal(document.querySelector(GROUP), null, "nothing under the text")
     assert.equal(
       [...document.querySelectorAll("button")].length,
       0,
@@ -89,32 +90,39 @@ test("a code start draws its repositories under the line", async () => {
   await mount(
     <StartEmpty bot={bot} repos={[repo("hermesgots")]} selected={["/w/hermesgots"]} onToggle={() => {}} />,
     async () => {
-      const list = document.querySelector('ul[aria-label="Repositories"]')
+      const list = document.querySelector(GROUP)
       assert.ok(list, "the repositories stand under the line")
       assert.match(list?.textContent ?? "", /hermesgots/)
     },
   )
 })
 
-test("repositories are listed A to Z and wrap into centred rows while more fit", async () => {
+test("repositories are listed A to Z in balanced centred rows", async () => {
   await mount(
     <RepoList
-      repos={[repo("website"), repo("hermesgots"), repo("docs")]}
+      repos={[repo("website"), repo("hermesgots"), repo("docs"), repo("gots")]}
       selected={[]}
       onToggle={() => {}}
     />,
     async () => {
-      const list = document.querySelector('ul[aria-label="Repositories"]')
-      assert.ok(list, "the list names itself Repositories")
+      const list = document.querySelector(GROUP)
+      assert.ok(list, "the group names itself Repositories")
+      const rows = [...(list?.children ?? [])]
       assert.deepEqual(
-        [...(list?.querySelectorAll(":scope > li") ?? [])].map((row) => row.textContent?.trim()),
-        ["docs", "hermesgots", "website"],
-        "pills sort by name whatever order the host lists the folders in",
+        rows.map((row) =>
+          [...row.querySelectorAll("button")].map((button) => button.textContent?.trim()),
+        ),
+        [
+          ["docs", "gots"],
+          ["hermesgots", "website"],
+        ],
+        "pills sort by name whatever order the host lists the folders in, and four settle as two rows of two",
       )
-      const classes = list?.getAttribute("class") ?? ""
-      assert.match(classes, /\bflex-wrap\b/, "pills wrap while more fit")
-      assert.match(classes, /\bjustify-center\b/, "rows stay centred")
-      assert.doesNotMatch(classes, /\bflex-col\b/, "they are not stacked in one column")
+      for (const row of rows) {
+        assert.match(row.getAttribute("class") ?? "", /\bflex-wrap\b/, "a row wraps if its pills cannot fit")
+        assert.match(row.getAttribute("class") ?? "", /\bjustify-center\b/, "rows stay centred")
+      }
+      assert.match(list.getAttribute("class") ?? "", /\bflex-col\b/, "rows stack one under another")
     },
   )
 })

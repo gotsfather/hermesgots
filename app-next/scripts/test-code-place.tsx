@@ -408,7 +408,7 @@ for (const wide of [false, true]) {
         await until(() => Boolean(find(CODE_BOX)), "the New code session composer draws")
         assert.equal(find('[data-thread-head]'), null, "the blank start draws no header")
         assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stands above the box")
-        assert.ok(find('ul[aria-label="Repositories"]'), "its project's repositories are listed")
+        assert.ok(find('[role="group"][aria-label="Repositories"]'), "its project's repositories are listed")
         assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
       }
       const screen = <><Address /><BotHubScreen /></>
@@ -1445,22 +1445,22 @@ test("a new code session lists its project's repositories to toggle, and starts 
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the repository pills draw")
+        await until(() => Boolean(find('[role="group"][aria-label="Repositories"]')), "the repository pills draw")
         const pills = () =>
-          [...document.querySelectorAll('ul[aria-label="Repositories"] button')] as HTMLElement[]
+          [...document.querySelectorAll('[role="group"][aria-label="Repositories"] button')] as HTMLElement[]
         assert.deepEqual(
           pills().map((b) => b.getAttribute("aria-pressed")),
           ["true", "true"],
           "every repository starts chosen",
         )
         assert.match(
-          find('ul[aria-label="Repositories"]')?.textContent ?? "",
+          find('[role="group"][aria-label="Repositories"]')?.textContent ?? "",
           /gotsfather\/hermesgots.*gotsfather\/website/,
         )
         await click(pills()[1])
         assert.equal(pills()[1].getAttribute("aria-pressed"), "false", "a tap switches one off")
         assert.match(
-          pills()[1].closest("li")?.getAttribute("class") ?? "",
+          pills()[1].getAttribute("class") ?? "",
           /\bborder-dashed\b/,
           "a switched-off pill takes the dashed outline",
         )
@@ -1527,9 +1527,9 @@ test("the repositories left chosen on a new code session ride its workspace call
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the repository pills draw")
+        await until(() => Boolean(find('[role="group"][aria-label="Repositories"]')), "the repository pills draw")
         const pills = () =>
-          [...document.querySelectorAll('ul[aria-label="Repositories"] button')] as HTMLElement[]
+          [...document.querySelectorAll('[role="group"][aria-label="Repositories"] button')] as HTMLElement[]
         await click(pills()[1])
         assert.equal(pills()[1].getAttribute("aria-pressed"), "false", "the second repository is off")
         await act(async () => {
@@ -1586,7 +1586,7 @@ test("sending from a new code session flies the start coin into the header it cr
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the start draws")
+        await until(() => Boolean(find('[role="group"][aria-label="Repositories"]')), "the start draws")
         await act(async () => {
           const box = find("textarea")
           Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
