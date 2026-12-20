@@ -26,7 +26,7 @@ with no row fails the gates.
 
 | Item | Contract | What it means |
 | --- | --- | --- |
-| `chat` | cached | A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you (step 6). |
+| `chat` | cached | A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you. |
 | `canvas` | cached | A visited canvas keeps its HTML, data rows and widget images on the device and answers data reads from them, while writes are refused (ADR 0293, step 7). |
 | `research` | cached | A mission's last answer from its host is kept, so the list and a visited mission open with the host away (step 5). |
 | `meetings` | cached | The meeting list and a visited meeting's notes are kept; its recording is online-only, since audio is no part of the device copy (step 5). |
@@ -40,7 +40,7 @@ with no row fails the gates.
 | `settings` | local | Every setting this app keeps is on the device; the pages that read a host's own settings say when they cannot reach it (step 5). |
 | `profile` | cached | A bot's profile files, model and fallbacks keep their last answer, and its subpages read from the same copy (step 5). |
 | `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |
-| `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep (steps 5 and 6). |
+| `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep. |
 | `host-detail` | cached | A host's own record and the bots it serves keep their last answer (step 5). |
 | `sub-agent` | cached | A subagent's own session reads through the transcripts the device keeps (step 6). |
 | `share` | online-only | A share is written to the site, which cannot be reached offline; the sheet says so instead of accepting the press. |
@@ -84,7 +84,7 @@ with no row fails the gates.
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
-| `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The rows keep on the device with the chat they belong to, so a visited chat opens without its host (step 6). |
+| `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The chat store keeps the rows the chat and code session drivers read, so a visited chat opens without its host; the sub-agent and routine callers still need their step 6 copy. |
 | `src/chat-next/attach.ts` | online-only | A file a message is sent with goes up to the host before the turn starts, so a send with an attachment has nothing to keep and no host to save it on. |
 | `src/lib/hermes.ts` | online-only | Whether a host answers, and linking or renaming a profile on it: a question about the host itself, asked while linking, and nothing a device can answer for it. |
 | `src/lib/thread-lines.ts` | cached | A thread row's last line and the title Hermes gave a chat still called New chat, read from the session itself since no route lists either; both keep with the chat's rows (step 6). |

@@ -362,8 +362,20 @@ export function ChatLog({
       tell({ session: card.agent, title: card.t, sub: card.sub, working: Boolean(card.working) })
   }, [card?.agent, card?.t, card?.sub, card?.working])
 
-  if (!rows.length && !cards?.length)
+  if (!rows.length && !cards?.length) {
+    if (snap.away && !snap.hasCopy)
+      return (
+        <div
+          role="log"
+          className="mx-auto flex min-h-full w-full max-w-[672px] flex-1 items-center justify-center py-8 text-center"
+        >
+          <p className="m-0 max-w-[290px] text-base text-muted-foreground">
+            This chat isn’t on your device yet.
+          </p>
+        </div>
+      )
     return <StartEmpty bot={bot} failed={thread.error} />
+  }
 
   return (
     <div

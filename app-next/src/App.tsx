@@ -1,9 +1,10 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { lazy, Suspense, useEffect } from "react"
-import { Route, Routes, useNavigate } from "react-router"
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
+import { Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
 import { db } from "@/lib/db"
+import { noteHistoryLocation } from "@/lib/history-motion"
 import { parseHostLink } from "@/lib/link-host"
 import { linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { onAppLink } from "@/lib/native"
@@ -108,6 +109,10 @@ function Home() {
 }
 
 export default function App() {
+  const location = useLocation()
+  useLayoutEffect(() => {
+    noteHistoryLocation(location.pathname + location.search)
+  }, [location.key, location.pathname, location.search])
   return (
     <>
       <Arrivals />
