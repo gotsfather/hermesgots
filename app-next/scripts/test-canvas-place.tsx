@@ -534,6 +534,7 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
       async () => {
         for (let i = 0; i < 4; i++) await settle()
         seen.loading = heading()
+        assert.ok(find('section[aria-label="Your board"]'), "loading Canvas keeps your board")
       },
     )
   } finally {

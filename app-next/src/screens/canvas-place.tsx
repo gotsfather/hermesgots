@@ -622,7 +622,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       loading={loading}
       botName={bot.name}
       lead={lead}
-      board={mine.length || board.length ? boardView : undefined}
+      board={loading || mine.length || board.length ? boardView : undefined}
       filter={filter}
       onFilter={setFilter}
       counts={{
