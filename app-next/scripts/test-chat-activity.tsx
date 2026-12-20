@@ -6,7 +6,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { ActivityRail, ActivityReveal, type ActivityWork } from "@/components/activity-rail"
+import {
+  ActivityRail,
+  ActivityReveal,
+  LiveActivityPill,
+  type ActivityWork,
+} from "@/components/activity-rail"
 import { withWork } from "@/chat-next/rows"
 import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
@@ -41,7 +46,7 @@ test("a finished reply keeps its work until it is tapped, then offers one pill",
       const pill = pills()[0]
       assert.equal(
         pill?.textContent?.trim(),
-        "Worked for 9s · 1 step",
+        "Worked for 9s - 1 step",
         "the pill says how long it worked and what it took",
       )
       await click(pill)
@@ -75,16 +80,33 @@ test("the rail names the work once and shows every step under it", async () => {
         <ActivityRail work={work} onClose={() => undefined} inline={device !== "phone"} />
       </DeviceProvider>,
       async () => {
-        const dialog = find('[aria-label="Activity"]')
+        const dialog = find('[aria-label="Activity"]')!
         assert.ok(dialog, `${device} opens the rail`)
-        assert.match(dialog.textContent ?? "", /Worked for 9s/, `${device} says how long it worked`)
-        assert.match(dialog.textContent ?? "", /1 step/, `${device} says how many steps it took`)
+        const text = dialog.textContent ?? ""
+        assert.match(text, /Worked for 9s/, `${device} says how long it worked`)
+        assert.match(text, /1 step/, `${device} says how many steps it took`)
+        assert.equal(
+          (text.match(/Worked for 9s/g) ?? []).length,
+          1,
+          `${device} names the stretch once, in its header`,
+        )
+        assert.equal((text.match(/1 step/g) ?? []).length, 1, `${device} counts the steps once`)
+        assert.equal(
+          dialog.querySelectorAll("h3").length,
+          device === "phone" ? 0 : 1,
+          `${device === "phone" ? "the phone sheet leaves the heading to its own header" : "the panel keeps its own heading"}`,
+        )
+        assert.equal(
+          dialog.querySelectorAll('button[aria-label*="Close"]').length,
+          1,
+          `${device} has one close control`,
+        )
         assert.equal(
           dialog.querySelectorAll("button[aria-expanded]").length,
           0,
           `${device} does not fold the steps under a second copy of that line`,
         )
-        assert.match(dialog.textContent ?? "", /Read backup\.log/, `${device} shows the steps themselves`)
+        assert.match(text, /Read backup\.log/, `${device} shows the steps themselves`)
       },
     )
   }
@@ -103,10 +125,57 @@ test("a tap on a reply's own buttons leaves the work hidden", async () => {
       await click(find('button[aria-label="Copy this text"]'))
       assert.deepEqual(copied, ["Done."], "Copy still copies")
       assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and the pill stays away")
+      await click(find('[data-slot="reply-actions"]'))
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        null,
+        "a tap on the actions row itself does not reveal it",
+      )
       await click(find("p"))
       assert.equal(find("[data-reveal]")?.getAttribute("data-open"), "true", "a tap on the words reveals it")
     },
   )
+})
+
+test("a tap on the words inside the reply's markdown reveals the pill", async () => {
+  await mount(
+    <ActivityReveal work={work}>
+      <div data-slot="markdown">
+        <p>Done.</p>
+      </div>
+    </ActivityReveal>,
+    async () => {
+      await click(find("p"))
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        "true",
+        "the prose itself takes the tap, not only the padding around it",
+      )
+      await click(find("p"))
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        null,
+        "and a second tap hides it",
+      )
+    },
+  )
+})
+
+test("the live status pill sits close to the coin and draws no loader of its own", async () => {
+  let opened = 0
+  await mount(<LiveActivityPill line="Running a command" onOpen={() => opened++} />, async () => {
+    const pill = find('button[aria-label="Current action: Running a command. Open activity"]')!
+    assert.ok(pill, "the pill names what is happening now")
+    assert.equal(
+      pill.querySelector('[data-slot="spinner"]'),
+      null,
+      "the coin's own working state is the loader, not a second spinner in the pill",
+    )
+    assert.ok(pill.className.includes("-mt-1"), "the pill tucks behind the coin's badge")
+    assert.ok(!pill.className.includes("-mt-2"), "not so close that the coin crowds the text")
+    await click(pill)
+    assert.equal(opened, 1, "a tap opens the live activity")
+  })
 })
 
 test("a reply with no steps is just its words", async () => {

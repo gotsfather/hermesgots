@@ -18,15 +18,32 @@ import { WorkRow } from "./work-row"
 /** One stretch of work as the rail draws it: the row's own words and its steps. */
 export type ActivityWork = Extract<ChatRow, { k: "work" }>
 
+/** The live status pill under the bot's coin: what the bot is doing now, opening the live activity.
+ * It sits almost on the coin and carries no spinner of its own — the coin's working state says
+ * the bot is busy. */
+export function LiveActivityPill({ line, onOpen }: { line: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Current action: ${line}. Open activity`}
+      className="-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+    >
+      <span className="truncate">{line}</span>
+      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  )
+}
+
 /** "5 steps": the line under the panel's heading. */
 function stepsOf(work: ActivityWork) {
   const n = work.steps.length
   return `${n} ${n === 1 ? "step" : "steps"}`
 }
 
-/** "Worked for 3s · 5 steps": the one line the pill carries, before it opens them. */
+/** "Worked for 3s - 5 steps": the one line the pill carries, before it opens them. */
 function subtitleOf(work: ActivityWork) {
-  return `${work.title} · ${stepsOf(work)}`
+  return `${work.title} - ${stepsOf(work)}`
 }
 
 /** A finished reply: prose, and the one pill its tap reveals. */
@@ -45,12 +62,18 @@ export function ActivityReveal({
   return (
     <div className="flex flex-col gap-1.5">
       {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
-          that selects text. Not a button itself: the reply holds real ones. */}
+          that selects text. Not a button itself: the reply holds real ones. The reply's markdown
+          carries its own data-slot, so guard only the actions row and the real controls. */}
       <div
         data-reveal=""
         data-open={open || undefined}
         onClick={(event) => {
-          if ((event.target as Element).closest("button, a, input, textarea, [data-slot]")) return
+          if (
+            (event.target as Element).closest(
+              'button, a, input, textarea, [data-slot="reply-actions"]',
+            )
+          )
+            return
           if (window.getSelection()?.toString()) return
           setOpen((was) => !was)
         }}
@@ -106,36 +129,36 @@ export function ActivityRail({
 }) {
   const device = useDevice()
   const phone = device === "phone" && !inline
-  // The same timeline the chat draws, with its collapsible header gone: the panel's own heading
-  // says how long it worked and how many steps it took.
-  const body = (
-    <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] leading-snug font-semibold">{work.title}</h3>
-          <p className="truncate text-[13px] leading-snug text-muted-foreground">{stepsOf(work)}</p>
-        </div>
-        <button
-          type="button"
-          aria-label="Close activity"
-          onClick={onClose}
-          className="-mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <XIcon className="size-4" aria-hidden />
-        </button>
-      </div>
-      <WorkRow title={work.title} steps={work.steps} done={work.done} bare />
-    </div>
-  )
+  // The same timeline the chat draws, with its collapsible header gone: only the steps, since the
+  // sheet's own header and the panel's heading name the stretch and count them.
+  const steps = <WorkRow title={work.title} steps={work.steps} done={work.done} bare />
   if (phone)
     return (
       <PageSheet title="Activity" sub={subtitleOf(work)} onClose={onClose} flush>
-        {body}
+        <div className="flex flex-col px-4 pt-1 pb-4">{steps}</div>
       </PageSheet>
     )
   return (
     <WorkAside device={device} label="Activity" className="flex-[0_0_340px]">
-      {body}
+      <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="truncate text-[15px] leading-snug font-semibold">{work.title}</h3>
+            <p className="truncate text-[13px] leading-snug text-muted-foreground">
+              {stepsOf(work)}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close activity"
+            onClick={onClose}
+            className="-mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <XIcon className="size-4" aria-hidden />
+          </button>
+        </div>
+        {steps}
+      </div>
     </WorkAside>
   )
 }

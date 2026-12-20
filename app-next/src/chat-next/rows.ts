@@ -189,13 +189,14 @@ function replyTexts(turn: Turn): string[] {
   return turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []))
 }
 
-/** One call in words: "Read backup.log", "Ran a command". */
-export function wordsOf(tool: ToolEvent): string {
+/** One call in words: "Read backup.log", "Ran a command". `live` words it in the continuous. */
+export function wordsOf(tool: ToolEvent, live = false): string {
   const kind = kindOf(tool)
   const target = targetOf(tool, kind)
+  const doing = live || tool.status === "running"
   return target
-    ? `${tool.status === "running" ? kind.doing : kind.verb} ${target}`
-    : (activityOf(tool) ?? tool.tool)
+    ? `${doing ? kind.doing : kind.verb} ${target}`
+    : ((live ? phrases([tool], true)[0] : activityOf(tool)) ?? tool.tool)
 }
 
 /** "Ran 2 commands, read a file": the stretch's calls, each kind once. */
@@ -527,6 +528,16 @@ function foldSteps(entries: Entry[]): Step[] {
 }
 
 /**
+ * What an at-work stretch is on now, in one continuous phrase: the call still running, else the last
+ * call it made between calls.
+ */
+function doingOf(entries: Entry[]): string {
+  const running = entries.findLast((entry) => entry.tool?.status === "running")
+  const tool = running?.tool ?? entries.findLast((entry) => entry.tool)?.tool
+  return tool ? wordsOf(tool, true) : "Thinking…"
+}
+
+/**
  * A stretch as its work row. It is at work while a call in it runs, or while it is the end of a
  * reply still being written; a stretch you stopped is over whatever its calls say.
  */
@@ -543,7 +554,9 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
     : done && worked !== undefined && tools.length
       ? `Worked for ${formatThoughtSpan(worked)}`
       : tools.length
-        ? titleOf(tools)
+        ? done
+          ? titleOf(tools)
+          : doingOf(entries)
         : thinkingLabel({ thinking: !done, spanMs: timed ? ms : undefined })
   const edits = entries.filter((entry) => entry.step.kind === "edit")
   const added = edits.reduce((sum, entry) => sum + (entry.step.added ?? 0), 0)

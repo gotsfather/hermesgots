@@ -284,9 +284,10 @@ const noun = (kind: Kind, count: number) =>
 /**
  * "Ran a command", "reading a file", "searched code": each kind once, in the order it first appears.
  * A refused call never ran, so it is counted apart — a run of one refused command reads "Refused a
- * command" rather than claiming it (ADR 0098).
+ * command" rather than claiming it (ADR 0098). `live` words every kind in the continuous, for a
+ * stretch still at work: "Running a command, browsing a page".
  */
-export function phrases(tools: ToolEvent[]) {
+export function phrases(tools: ToolEvent[], live = false) {
   const counts = new Map<Kind, { count: number; running: boolean; refused: number }>()
   for (const tool of tools) {
     const kind = kindOf(tool)
@@ -302,7 +303,7 @@ export function phrases(tools: ToolEvent[]) {
     })
   }
   return [...counts].flatMap(([kind, { count, running, refused }]) => [
-    ...(count ? [`${running ? kind.doing : kind.verb} ${noun(kind, count)}`] : []),
+    ...(count ? [`${live || running ? kind.doing : kind.verb} ${noun(kind, count)}`] : []),
     ...(refused ? [`${REFUSED} ${noun(kind, refused)}`] : []),
   ])
 }
