@@ -10,13 +10,9 @@ import {
   ArrowLeftIcon,
   BellOffIcon,
   CheckCheckIcon,
-  CodeXmlIcon,
   EllipsisIcon,
-  FolderIcon,
-  MessageCircleIcon,
   PencilIcon,
   PinIcon,
-  PlusIcon,
   Trash2Icon,
   XIcon,
   type LucideIcon,
@@ -25,14 +21,9 @@ import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import type { Connection } from "@/chat-next/api"
-import { stage, type Staged } from "@/chat-next/attach"
-import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import type { Mention } from "@/lib/mention-marker"
 import { swapTabsAcross } from "@/lib/motion"
-import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { usePicks } from "@/screens/use-picks"
 import { BOTS } from "./bots"
 import { AskedCard } from "./asked-card"
 import { askedReceipt } from "./chat-seed"
@@ -43,13 +34,11 @@ import { Hub, Toast } from "./hub"
 import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
 import { INPUT, PillButton } from "./page-frame"
-import { ModeBadge } from "./mode-badge"
 import { OptionsMenu } from "./options-menu"
-import { PickMenu } from "./pick-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
-import { AskOnce, BottomSheet, PlusSheet, ProjectSheet, SheetRow } from "./sheets"
+import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { StartBox, StartSend } from "./start-box"
+import { useThreadStart, type StartCode, type ThreadsSend } from "./thread-start"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
 
@@ -68,6 +57,8 @@ export type ThreadsStart =
   | "sending"
   | "code"
   | "work"
+
+export type { ThreadsSend } from "./thread-start"
 
 const hermes = BOTS[0]
 
@@ -101,30 +92,13 @@ export interface ThreadsListProps {
   /** Threads just deleted, so a screen showing one of them can leave it. */
   onRemoved?: (ids: string[]) => void
   /** Where the host runs code sessions: adds the choice and the project chip. */
-  code?: {
-    projects?: { id: string; name: string }[]
-    failed?: boolean
-    project?: { id: string; name: string }
-    onProject: (project: { id: string; name: string }) => void
-    onProjects?: () => void
-    onStart: (text: string, extra?: ThreadsSend) => void
-  }
+  code?: StartCode
   /** The choice a story opens on. */
   initialChoice?: string
   /** Whether the list is the page open now: opening it again starts on Thread. */
   shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
-}
-
-/** Files, mentions and mode sent with the box's first message. */
-export interface ThreadsSend {
-  files?: File[]
-  mentions?: Mention[]
-  /** The project a code session starts in, for the new thread's header. */
-  projectName?: string
-  /** The mode a new code session starts in. */
-  mode?: SessionMode
 }
 
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
@@ -145,35 +119,6 @@ export function useThreadsList({
   shown = true,
   start = "all",
 }: ThreadsListProps) {
-  const [pickingCode, setPickingCode] = useState(false)
-  const projectChip = useRef<HTMLButtonElement>(null)
-  const plusAnchor = useRef<HTMLButtonElement>(null)
-  const [plus, setPlus] = useState(false)
-  const [staged, setStaged] = useState<Staged[]>([])
-  const [mentions, setMentions] = useState<Mention[]>([])
-  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
-  const threadChoices = [
-    { id: "thread", label: "Thread", icon: MessageCircleIcon },
-    ...(code
-      ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }]
-      : []),
-  ]
-  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
-  // resets the choice and clears a Code session whose project chip was reset away. A story may
-  // open on Code session.
-  const [choice, setChoice] = useState(initialChoice ?? "thread")
-  const [seenShown, setSeenShown] = useState(shown)
-  if (seenShown !== shown) {
-    setSeenShown(shown)
-    if (shown) {
-      // A page the sidebar's New code session opened starts on that step; any other arrival starts
-      // on Thread.
-      setChoice(initialChoice ?? "thread")
-      setPlus(false)
-      setMode(DEFAULT_MODE)
-    }
-  }
-  const codeOn = choice === "code" && Boolean(code)
   const [asking, setAsking] = useState("")
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
   const tabBody = useRef<HTMLDivElement>(null)
@@ -191,50 +136,15 @@ export function useThreadsList({
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
-  const [text, setText] = useState(
-    start === "sending"
-      ? "Find a plumber for the dripping tap"
-      : start === "code"
-        ? "Make the drawer slide smoother"
-        : "",
-  )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
     if (!said) return
     if (say) say(said)
     else setToast(said)
   }
-  const token = pickToken(text)
-  const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
-  const fieldMarks = pickMarks(
-    text,
-    skillNames,
-    mentions.map((one) => one.name),
-  )
-  const addFiles = (picked: File[]) => {
-    setPlus(false)
-    const next = stage(staged, picked)
-    setStaged(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
-  }
-  const addKey = (sign: "/" | "@") => {
-    setPlus(false)
-    setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-  }
-  const pickMenu =
-    picks && token ? (
-      <PickMenu
-        label={picks.label}
-        items={picks.items}
-        note={picks.note}
-        onPick={(item) => {
-          setText(withPick(text, token, item.name))
-          const mention = item.mention
-          if (mention)
-            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
-        }}
-      />
-    ) : null
+  const starter = useThreadStart({
+    botName, botId, connection, onNew, onStartWith, code, initialChoice, shown, start, tell,
+  })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
   const q = query.trim().toLowerCase()
@@ -302,82 +212,7 @@ export function useThreadsList({
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
-    <StartBox
-      choices={threadChoices}
-      value={codeOn ? "code" : "thread"}
-      onChoice={setChoice}
-      text={text}
-      onText={setText}
-      files={
-        staged.length
-          ? staged.map(({ id, file }) => ({
-              name: file.name,
-              onRemove: () => setStaged((now) => now.filter((one) => one.id !== id)),
-            }))
-          : undefined
-      }
-      ready={staged.length > 0}
-      marks={fieldMarks}
-      menu={pickMenu}
-      onSend={() => {
-        const words = text.trim()
-        const files = staged.map((one) => one.file)
-        if (!words && !files.length) return
-        const named = mentions.filter((one) => words.includes(`@${one.name}`))
-        const extra: ThreadsSend = {
-          ...(files.length ? { files } : {}),
-          ...(named.length ? { mentions: named } : {}),
-        }
-        if (codeOn) {
-          code?.onStart(words, { ...extra, projectName: code?.project?.name, mode })
-          setChoice("thread")
-          setMode(DEFAULT_MODE)
-        } else onNew(words, extra)
-        setText("")
-        setStaged([])
-        setMentions([])
-      }}
-      placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
-      label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
-      target={
-        code ? (
-          <StartBox.Target
-            buttonRef={projectChip}
-            icon={FolderIcon}
-            name={code.project?.name ?? "Choose a project"}
-            label={`Project: ${code.project?.name ?? "Choose a project"}`}
-            onClick={() => setPickingCode(true)}
-          />
-        ) : undefined
-      }
-      before={
-        <button
-          ref={plusAnchor}
-          type="button"
-          aria-label={
-            codeOn
-              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-              : "Add a photo, file or skill"
-          }
-          aria-haspopup="dialog"
-          aria-expanded={plus}
-          onClick={() => setPlus((open) => !open)}
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-          {codeOn && <ModeBadge mode={mode} />}
-        </button>
-      }
-      onTalk={
-        onStartWith
-          ? () => {
-              onStartWith("talk", text)
-              setText("")
-            }
-          : undefined
-      }
-      after={(typed) => (typed ? <StartSend /> : null)}
-    />
+    starter.dock
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
   const allRooms = pickedRows.length > 0 && pickedRows.every((r) => r.kind === "room")
@@ -400,47 +235,7 @@ export function useThreadsList({
   const askingRow = rows.find((r) => r.id === asking)
   const over = (
     <>
-      {plus && (
-        <PlusSheet
-          botName={botName}
-          anchor={plusAnchor}
-          onClose={() => setPlus(false)}
-          onFiles={addFiles}
-          onKey={addKey}
-          mode={
-            codeOn
-              ? {
-                  value: mode,
-                  saving: false,
-                  onChange: async (next) => {
-                    setMode(next)
-                    return true
-                  },
-                }
-              : undefined
-          }
-        />
-      )}
-      {pickingCode && code && (
-        <ProjectSheet
-          anchor={projectChip}
-          projects={code.projects}
-          failed={code.failed}
-          onPick={(p) => {
-            code.onProject(p)
-            setPickingCode(false)
-          }}
-          onProjects={
-            code.onProjects
-              ? () => {
-                  setPickingCode(false)
-                  code.onProjects?.()
-                }
-              : undefined
-          }
-          onClose={() => setPickingCode(false)}
-        />
-      )}
+      {starter.over}
       {menuRow && (
         <OptionsMenu
           label="Thread options"

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -108,6 +108,126 @@ async function onCode(body: () => Promise<void>) {
     </MemoryRouter>,
     body,
   )
+}
+
+function Address() { return <output data-address>{useLocation().pathname}</output> }
+
+test("Code in the sidebar leaves New code session for the Code board", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("leave-code-new"))
+    const run = () =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+          <Routes><Route path="/bot/:botId/*" element={<><Address /><BotHubScreen /></>} /></Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the blank start draws")
+          const code = [...document.querySelectorAll('nav button, aside button, button')].find(
+            (one) => one.getAttribute("aria-label") === "Code" || one.textContent?.trim() === "Code",
+          )
+          assert.ok(code, "the sidebar names Code")
+          await click(code ?? null)
+          await until(() => find('[data-address]')?.textContent === "/bot/p1/code", "Code lands on its board")
+          assert.doesNotMatch(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+          assert.ok(find("main h1"), "the board is drawn, not the blank start")
+        },
+      )
+    await onDesktop(run)
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+for (const wide of [false, true]) {
+  test(`sidebar New code session opens a blank start and keeps its mode on first send (${wide ? "wide" : "phone"})`, async () => {
+    const realFetch = globalThis.fetch
+    const wrote: { url: string; body: unknown }[] = []
+    globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+    try {
+      await db.conversations.clear()
+      await db.profiles.put(profile(wide ? "sidebar-code-wide" : "sidebar-code-phone"))
+      const check = async () => {
+        await until(() => Boolean(find(wide ? 'button[aria-label="New thread or code session"]' : 'button[aria-label="Menu"]')), "hub loads")
+        if (!wide) await click(find('button[aria-label="Menu"]'))
+        await click(find('button[aria-label="New thread or code session"]'))
+        const popup = find(`[role="${wide ? "menu" : "dialog"}"][aria-label="New"]`)
+        assert.ok(popup)
+        if (!wide) assert.equal(find('aside[aria-label="Menu"]')?.contains(popup), false, "the sheet is outside the drawer's popup")
+        const row = [...popup.querySelectorAll('button, [role="menuitem"]')].find((one) => one.textContent?.trim() === "New code session")
+        await click(row ?? null)
+        await until(() => find('[data-address]')?.textContent === "/bot/p1/code/new", "a dedicated address, not All threads")
+        await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the start composer")
+        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.equal(await db.conversations.count(), 0)
+        assert.equal(find('[role="radio"]'), null)
+        await click(find('button[aria-label^="Add a photo"]'))
+        await click(find('[role="tab"]'))
+        await act(async () => {
+          find('[role="dialog"][aria-label="Add to your message"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        })
+        await until(() => !find('[role="dialog"][aria-label="Add to your message"]'), "the add menu closes")
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "Build a quieter sidebar")
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await until(() => wrote.some((one) => one.url.endsWith("/workspace")), "the first send starts the worktree")
+        const made = (await db.conversations.toArray())[0]
+        assert.equal(made.projectId, "gots")
+        assert.equal(made.mode, "plan", "hub carries the shared composer's mode")
+        const started = wrote.find((one) => one.url.endsWith("/workspace"))
+        if (!started) throw new Error("the host got the worktree start")
+        assert.equal((started.body as { mode?: string }).mode, "plan")
+      }
+      const screen = <><Address /><BotHubScreen /></>
+      const run = () => mount(<MemoryRouter initialEntries={["/bot/p1/chat"]}><Routes><Route path="/bot/:botId/*" element={screen} /></Routes></MemoryRouter>, check)
+      if (wide) await onDesktop(run)
+      else await run()
+    } finally {
+      globalThis.fetch = realFetch
+      await db.conversations.clear()
+      await db.profiles.clear()
+    }
+  })
+}
+
+for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
+  test(`${path} uses the Threads composer with only its project target`, async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = host(FEATURES, PROJECTS, [])
+    try {
+      await db.conversations.clear()
+      await db.profiles.put(profile(path.endsWith("new") ? "code-new" : "code-shared"))
+      await mount(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the shared code composer")
+          await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
+          assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
+          assert.ok(find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'), "same default mode as Threads")
+          await click(find('button[aria-label^="Add a photo"]'))
+          assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
+          if (path.endsWith("new")) {
+            assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+            assert.equal(find('main h1'), null, "no Code board or All threads list")
+            assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+          }
+        },
+      )
+    } finally {
+      globalThis.fetch = realFetch
+      await db.conversations.clear()
+      await db.profiles.clear()
+    }
+  })
 }
 
 test("Code sorts the sessions into bands, and a session opens with its own header", async () => {
@@ -298,7 +418,7 @@ test("with no project ready, Code sends the reader to Projects", async () => {
     await settle()
     assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
     assert.ok(button("Open Projects"))
-    absent("textarea", "no box until there's a project to build in")
+    assert.ok(find('button[aria-label="Project: Choose a project"]'), "the shared box keeps the project picker")
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()
@@ -684,7 +804,7 @@ test("the Threads box's Code session choice starts a code session in a ready pro
       )
       await click(row ?? null)
       await settle()
-      absent('[role="dialog"][aria-label="Select Project"]', "a pick closes the picker")
+      await until(() => !find('[role="dialog"][aria-label="Select Project"]'), "a pick closes the picker")
       assert.ok(find('button[aria-label="Project: Gots"]'), "the chip names Gots")
       assert.equal(find("[data-thread-head]"), null, "still on the Threads list, not a new thread")
       assert.ok(find('textarea[aria-label="Start a code session"]'), "the code box stays")
@@ -846,7 +966,7 @@ test("on a desktop the Threads project chip opens the same dropdown at the chip"
         )
         await click(rows[1] ?? null)
         await settle()
-        absent('[role="menu"][aria-label="Select Project"]', "a pick closes it")
+        await until(() => !find('[role="menu"][aria-label="Select Project"]'), "a pick closes it")
         assert.ok(find('button[aria-label="Project: Website"]'), "the chip takes the pick")
         await click(find('button[aria-label="Project: Website"]'))
         await settle()
@@ -857,7 +977,7 @@ test("on a desktop the Threads project chip opens the same dropdown at the chip"
           )
         })
         await settle()
-        assert.equal(menu(), null, "Escape closes it")
+        await until(() => !menu(), "Escape closes it")
       }),
     )
   } finally {
