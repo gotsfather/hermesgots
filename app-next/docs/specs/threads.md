@@ -61,7 +61,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Search is the page's own field under the bar, always drawn, 44 px tall and full width. It matches a thread's title and last line, and it empties to the pills.
 - A group with nothing in it is left out.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
-- Start box: the chat composer’s 52 px box, with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes” and shows the +. A code session is started from Code's box; the sidebar's + menu offers New code session, which opens `/code/new`.
+- Start box: the chat composer’s own box, two rows from the start — the words on top, then +, the thinking chip beside it and the mic beside a Send button that stands muted from the first frame — with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes”. A code session is started from Code's box; the sidebar's + menu offers New code session, which opens `/code/new`.
 - The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and the box draws the `/` and `@` pick menus and accents matched skills and mentions. Picked files sit as chips above the box, and the first message is only started once Send is tapped; + and closing the sheet keep what was typed.
 - The + sheet has no Start a code session setting. This first-message composer lives in `thread-start.tsx`; Code home and the blank New code session page reuse it with code fixed and the type choices hidden, leaving only the project chip.
 
