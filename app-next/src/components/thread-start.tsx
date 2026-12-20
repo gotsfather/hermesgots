@@ -1,0 +1,282 @@
+/** The shared first-message composer for Threads, Code and New code session. */
+import { CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { useRef, useState } from "react"
+import type { Connection } from "@/chat-next/api"
+import { stage, type Staged } from "@/chat-next/attach"
+import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
+import type { Mention } from "@/lib/mention-marker"
+import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
+import { usePicks } from "@/screens/use-picks"
+import { ModeBadge } from "./mode-badge"
+import { PickMenu } from "./pick-menu"
+import { Presence } from "./presence"
+import { PlusSheet, ProjectSheet } from "./sheets"
+import { StartBox, StartSend } from "./start-box"
+
+export interface ThreadsSend {
+  files?: File[]
+  mentions?: Mention[]
+  projectName?: string
+  mode?: SessionMode
+  with?: "talk"
+}
+
+export interface StartCode {
+  projects?: { id: string; name: string }[]
+  failed?: boolean
+  project?: { id: string; name: string }
+  onProject: (project: { id: string; name: string }) => void
+  onProjects?: () => void
+  onStart: (text: string, extra?: ThreadsSend) => void
+}
+
+interface ThreadStartOptions {
+  botName: string
+  botId?: string
+  connection?: Connection
+  onNew: (text: string, extra?: ThreadsSend) => void
+  onStartWith?: (how: "talk", text: string) => void
+  code?: StartCode
+  initialChoice?: string
+  shown?: boolean
+  start?: string
+  tell: (text: string) => void
+  fixedCode?: boolean
+  scope?: string
+}
+
+export function useThreadStart({
+  botName,
+  botId,
+  connection,
+  onNew,
+  onStartWith,
+  code,
+  initialChoice,
+  shown = true,
+  start = "",
+  tell,
+  fixedCode = false,
+  scope = botId,
+}: ThreadStartOptions) {
+  const [pickingCode, setPickingCode] = useState(false)
+  const projectChip = useRef<HTMLButtonElement>(null)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
+  const [plus, setPlus] = useState(false)
+  const [staged, setStaged] = useState<Staged[]>([])
+  const [mentions, setMentions] = useState<Mention[]>([])
+  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
+  const threadChoices = [
+    { id: "thread", label: "Thread", icon: MessageCircleIcon },
+    ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }] : []),
+  ]
+  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
+  // resets the choice and clears a Code session whose project chip was reset away. A story may
+  // open on Code session.
+  const [choice, setChoice] = useState(initialChoice ?? "thread")
+  const [seenShown, setSeenShown] = useState(shown)
+  if (seenShown !== shown) {
+    setSeenShown(shown)
+    if (shown) {
+      setChoice(initialChoice ?? "thread")
+      setPlus(false)
+      setMode(DEFAULT_MODE)
+    }
+  }
+  const codeOn = fixedCode || (choice === "code" && Boolean(code))
+  const [text, setText] = useState(
+    start === "sending"
+      ? "Find a plumber for the dripping tap"
+      : start === "code"
+        ? "Make the drawer slide smoother"
+        : "",
+  )
+  const [seenScope, setSeenScope] = useState(scope)
+  if (seenScope !== scope) {
+    setSeenScope(scope)
+    setText("")
+    setStaged([])
+    setMentions([])
+    setPlus(false)
+    setPickingCode(false)
+    setChoice(initialChoice ?? "thread")
+    setMode(DEFAULT_MODE)
+  }
+  const token = pickToken(text)
+  const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
+  const fieldMarks = pickMarks(
+    text,
+    skillNames,
+    mentions.map((one) => one.name),
+  )
+  const addFiles = (picked: File[]) => {
+    setPlus(false)
+    const next = stage(staged, picked)
+    setStaged(next.staged)
+    for (const refusal of next.refusals) tell(refusal)
+  }
+  const addKey = (sign: "/" | "@") => {
+    setPlus(false)
+    setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+  }
+  const pickMenu =
+    picks && token ? (
+      <PickMenu
+        label={picks.label}
+        items={picks.items}
+        note={picks.note}
+        onPick={(item) => {
+          setText(withPick(text, token, item.name))
+          const mention = item.mention
+          if (mention)
+            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
+        }}
+      />
+    ) : null
+  const dock = (
+    <StartBox
+      choices={fixedCode ? [] : threadChoices}
+      value={codeOn ? "code" : "thread"}
+      onChoice={setChoice}
+      text={text}
+      onText={setText}
+      files={
+        staged.length
+          ? staged.map(({ id, file }) => ({
+              name: file.name,
+              onRemove: () => setStaged((now) => now.filter((one) => one.id !== id)),
+            }))
+          : undefined
+      }
+      ready={staged.length > 0}
+      marks={fieldMarks}
+      menu={pickMenu}
+      onSend={() => {
+        const words = text.trim()
+        const files = staged.map((one) => one.file)
+        if (!words && !files.length) return
+        const named = mentions.filter((one) => words.includes(`@${one.name}`))
+        const extra: ThreadsSend = {
+          ...(files.length ? { files } : {}),
+          ...(named.length ? { mentions: named } : {}),
+        }
+        if (codeOn) {
+          if (!code?.project) {
+            tell("Choose a project first")
+            return
+          }
+          code.onStart(words, { ...extra, projectName: code.project.name, mode })
+          setChoice("thread")
+          setMode(DEFAULT_MODE)
+        } else onNew(words, extra)
+        setText("")
+        setStaged([])
+        setMentions([])
+      }}
+      placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
+      label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
+      target={
+        code ? (
+          <StartBox.Target
+            buttonRef={projectChip}
+            icon={FolderIcon}
+            name={code.project?.name ?? "Choose a project"}
+            label={`Project: ${code.project?.name ?? "Choose a project"}`}
+            onClick={() => setPickingCode(true)}
+          />
+        ) : undefined
+      }
+      before={
+        <button
+          ref={plusAnchor}
+          type="button"
+          aria-label={
+            codeOn
+              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+              : "Add a photo, file or skill"
+          }
+          aria-haspopup="dialog"
+          aria-expanded={plus}
+          onClick={() => setPlus((open) => !open)}
+          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PlusIcon className="size-5" />
+          {codeOn && <ModeBadge mode={mode} />}
+        </button>
+      }
+      onTalk={
+        onStartWith
+          ? () => {
+              if (codeOn) {
+                if (!code?.project) {
+                  tell("Choose a project first")
+                  return
+                }
+                code.onStart(text, {
+                  projectName: code.project.name,
+                  mode,
+                  with: "talk",
+                  files: staged.map((one) => one.file),
+                  mentions,
+                })
+              } else onStartWith("talk", text)
+              setText("")
+              setStaged([])
+              setMentions([])
+            }
+          : undefined
+      }
+      after={(typed) => (typed ? <StartSend /> : null)}
+    />
+  )
+  const over = (
+    <>
+      <Presence>
+        {plus && (
+          <PlusSheet
+            botName={botName}
+            anchor={plusAnchor}
+            onClose={() => setPlus(false)}
+            onFiles={addFiles}
+            onKey={addKey}
+            mode={
+              codeOn
+                ? {
+                    value: mode,
+                    saving: false,
+                    onChange: async (next) => {
+                      setMode(next)
+                      return true
+                    },
+                  }
+                : undefined
+            }
+          />
+        )}
+      </Presence>
+      <Presence>
+        {pickingCode && code && (
+          <ProjectSheet
+            anchor={projectChip}
+            projects={code.projects}
+            failed={code.failed}
+            onPick={(p) => {
+              code.onProject(p)
+              setPickingCode(false)
+            }}
+            onProjects={
+              code.onProjects
+                ? () => {
+                    setPickingCode(false)
+                    code.onProjects?.()
+                  }
+                : undefined
+            }
+            onClose={() => setPickingCode(false)}
+          />
+        )}
+      </Presence>
+    </>
+  )
+  return { dock, over }
+}

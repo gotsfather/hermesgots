@@ -7,6 +7,7 @@ import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { Place } from "./places"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
+import { DeviceProvider } from "./responsive"
 
 const hermes = BOTS[0]
 
@@ -38,10 +39,18 @@ export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} super
 export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
 export const Foot: Story = { render: () => <SidebarFoot workshop={false} /> }
 export const FootNewMenu: Story = {
-  render: () => <SidebarFoot workshop={false} />,
+  render: () => <DeviceProvider device="desktop"><SidebarFoot workshop={false} /></DeviceProvider>,
   play: async ({ canvasElement }) => {
     canvasElement.querySelector<HTMLElement>('[aria-label="New thread or code session"]')?.click()
   },
+}
+export const FootNewSheet: Story = {
+  render: () => <DeviceProvider device="phone"><SidebarFoot workshop={false} /></DeviceProvider>,
+  play: FootNewMenu.play,
+}
+export const RailNewMenu: Story = {
+  render: () => <DeviceProvider device="tablet"><SidebarFoot workshop={false} /></DeviceProvider>,
+  play: FootNewMenu.play,
 }
 export const Places: Story = {
   render: () => <PlacesDemo />,

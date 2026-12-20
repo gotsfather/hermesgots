@@ -47,7 +47,6 @@ export function useThreadsPlace(
     onRemoved,
     onBack,
     backTo,
-    startCode,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
@@ -65,8 +64,6 @@ export function useThreadsPlace(
     onProjects?: () => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
-    /** Opens the box on the Code session step: the sidebar's + New code session lands here. */
-    startCode?: boolean
   },
 ) {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -163,7 +160,6 @@ export function useThreadsPlace(
     shown,
     onBack,
     backTo,
-    initialChoice: startCode ? "code" : undefined,
     marks,
     onOpen,
     onNew,

@@ -948,9 +948,8 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
           input.dispatchEvent(new Event("change", { bubbles: true }))
         })
         await settle()
-        assert.equal(
-          find('[role="dialog"][aria-label="Add to your message"]'),
-          null,
+        await until(
+          () => !find('[role="dialog"][aria-label="Add to your message"]'),
           "picking a file closes +",
         )
         assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
