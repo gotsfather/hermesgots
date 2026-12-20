@@ -181,13 +181,80 @@ test("the shared start box draws the thinking chip and a disabled Send before ty
   }
 })
 
+test("a board code start box puts the full-screen pill between + and the thinking chip", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    const body = url.pathname.endsWith("/v1/capabilities")
+      ? { features: { run_submission: true, run_events_sse: true, model_options: true } }
+      : {}
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof fetch
+  let opened = 0
+  try {
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter onFullScreen={() => (opened += 1)} />
+      </DeviceProvider>,
+      async () => {
+        const chipSel = 'button[aria-label^="How hard it thinks"]'
+        await until(
+          () => Boolean(find('button[aria-label="Full screen"]')) && Boolean(find(chipSel)),
+          "the full-screen pill and the thinking chip draw",
+        )
+        const plus = find('button[aria-label^="Add a photo"]')
+        const pill = find('button[aria-label="Full screen"]')
+        const think = find(chipSel)
+        if (!plus || !pill || !think) throw new Error("the controls draw")
+        assert.ok(
+          plus.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING,
+          "the full-screen pill sits after +",
+        )
+        assert.ok(
+          pill.compareDocumentPosition(think) & Node.DOCUMENT_POSITION_FOLLOWING,
+          "the full-screen pill sits before the thinking chip",
+        )
+        await click(pill)
+        assert.equal(opened, 1, "the pill calls its opener")
+      },
+    )
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter fixedCode={false} onFullScreen={() => (opened += 1)} />
+      </DeviceProvider>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label^="How hard it thinks"]')),
+          "the thinking chip draws",
+        )
+        assert.equal(
+          find('button[aria-label="Full screen"]'),
+          null,
+          "a thread composer draws no full-screen pill",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 /** The same start box with the connection a linked host hands it. */
-function LinkedStarter() {
+function LinkedStarter({
+  fixedCode = true,
+  onFullScreen,
+}: {
+  fixedCode?: boolean
+  onFullScreen?: () => void
+}) {
   const starter = useThreadStart({
     botName: "Hermes",
     botId: "linked",
     connection: { server: "http://thread-level.test", key: "k" },
-    fixedCode: true,
+    fixedCode,
+    onFullScreen,
     onNew: () => undefined,
     onStartWith: () => undefined,
     tell: () => undefined,

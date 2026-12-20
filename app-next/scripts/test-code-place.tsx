@@ -412,6 +412,51 @@ test("a pinned Code board draws the code composer above the places row and no Ne
   }
 })
 
+test("the full-screen pill opens /code/new from the board code composer and stays off the full page", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    for (const wide of [false, true]) {
+      await db.conversations.clear()
+      await db.profiles.clear()
+      await db.profiles.put(profile(`code-pill-${wide ? "wide" : "phone"}`))
+      const check = async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the board code composer draws")
+        const pill = find('button[aria-label="Full screen"]')
+        if (!pill) throw new Error("the full-screen pill draws on the board code composer")
+        await click(pill)
+        await until(
+          () => find("[data-address]")?.textContent === "/bot/p1/code/new",
+          "the pill opens the full New code session page",
+        )
+        await until(() => Boolean(find(CODE_BOX)), "the full page composer draws")
+        assert.equal(
+          find('button[aria-label="Full screen"]'),
+          null,
+          "the full page draws no full-screen pill",
+        )
+        assert.ok(find('ul[aria-label="Repositories"]'), "the full page lists repositories")
+      }
+      const screen = <><Address /><BotHubScreen /></>
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/code"]}>
+            <Routes><Route path="/bot/:botId/*" element={screen} /></Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
+      globalThis.localStorage.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 for (const wide of [false, true]) {
   test(`Code home draws the shared code composer on every width (${wide ? "wide" : "phone"})`, async () => {
     const realFetch = globalThis.fetch
