@@ -162,6 +162,8 @@ export interface CanvasPlaceOptions {
   open?: string
   /** Opens a canvas's page, or the home with none. */
   onOpen: (id: string | undefined) => void
+  /** The page a canvas's Back control names. */
+  backTo?: string
   /** Opens another bot's canvas, from its widget on the board. */
   onOther: (bot: string, id: string) => void
   /** Every bot, for the faces on other bots' widgets. */
@@ -171,7 +173,7 @@ export interface CanvasPlaceOptions {
 type Sheet = CanvasSheet
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, onOther, bots } = options
+  const { onScreen, open, onOpen, onOther, bots, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -669,6 +671,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         <PageHeader
           canvas={current}
           changesOpen={changes}
+          backLabel={backTo}
           onBack={() => onOpen(undefined)}
           onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
           onChanges={() => setChanges((o) => !o)}

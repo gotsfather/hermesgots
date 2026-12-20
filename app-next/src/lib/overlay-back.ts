@@ -78,3 +78,16 @@ export function closeTopOverlay(): boolean {
 export function openOverlayCount(): number {
   return layers.length
 }
+
+/** A navigation leaves the overlay entries before it adds the destination's entry. */
+export function leaveOverlays(): Promise<void> | undefined {
+  const top = layers[layers.length - 1]
+  if (!top || tokenNow() !== top.token) return
+  const leaving = layers.splice(0)
+  for (const layer of leaving) layer.popped = true
+  return new Promise((resolve) => {
+    window.addEventListener("popstate", () => resolve(), { once: true })
+    for (const layer of leaving.toReversed()) layer.close()
+    window.history.go(-leaving.length)
+  })
+}

@@ -405,6 +405,7 @@ export function CanvasCard({
 export function PageHeader({
   canvas,
   changesOpen,
+  backLabel,
   onBack,
   onWidget,
   onChanges,
@@ -412,6 +413,7 @@ export function PageHeader({
 }: {
   canvas: CanvasView
   changesOpen: boolean
+  backLabel?: string
   onBack: () => void
   /** Left out where the host draws no widgets. */
   onWidget?: () => void
@@ -428,7 +430,7 @@ export function PageHeader({
     >
       <button
         type="button"
-        aria-label="Back to Canvas"
+        aria-label={`Back to ${backLabel ?? "Canvas"}`}
         onClick={onBack}
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
       >
