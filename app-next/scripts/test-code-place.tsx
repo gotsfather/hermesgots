@@ -58,11 +58,17 @@ function host(
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (/^\/dictation\/[^/]+\/piece\?/.test(path)) return new Response(JSON.stringify({ ok: true }))
+    if (/^\/dictation\/[^/]+\/confirm$/.test(path))
+      return new Response(
+        JSON.stringify({ text: "turn the heating down", heard: "turn the heating down", ms: 900 }),
+      )
     if (init?.method === "POST" || init?.body) {
       wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
       return new Response(JSON.stringify({ ok: true }))
     }
-    if (path === "/info") return new Response(JSON.stringify({ features }))
+    if (path === "/info")
+      return new Response(JSON.stringify({ features, dictation: { ready: true } }))
     if (path === "/projects") return new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(
@@ -99,9 +105,9 @@ function host(
 
 const FEATURES = ["projects", "prs_batch", "sessions", "todos", "session_merge"]
 
-async function onCode(body: () => Promise<void>) {
+async function onCode(body: () => Promise<void>, path = "/bot/p1/code") {
   await mount(
-    <MemoryRouter initialEntries={["/bot/p1/code"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
@@ -197,31 +203,223 @@ for (const wide of [false, true]) {
   })
 }
 
-for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
-  test(`${path} uses the Threads composer with only its project target`, async () => {
+test("the New code session mic records in its box instead of opening New session", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+  })
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm"
+    state = "inactive"
+    mimeType = "audio/webm"
+    ondataavailable?: (event: { data: Blob }) => void
+    onstop?: () => void
+    private listeners: (() => void)[] = []
+    start() {
+      this.state = "recording"
+    }
+    stop() {
+      this.state = "inactive"
+      this.ondataavailable?.({ data: new Blob(["voice"], { type: "audio/webm" }) })
+      this.onstop?.()
+      for (const one of this.listeners) one()
+    }
+    addEventListener(_: string, listener: () => void) {
+      this.listeners.push(listener)
+    }
+  }
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("new-code-mic"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<><Address /><BotHubScreen /></>} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the blank start draws")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
+        await click(find('button[aria-label="Talk"]'))
+        await settle()
+        const bar = () => find('[role="group"][aria-label="Talking to the bot"]')
+        assert.ok(bar(), "the voice bar takes the box's place on the New code session screen")
+        assert.equal(
+          find("[data-address]")?.textContent,
+          "/bot/p1/code/new",
+          "Talk keeps the New code session screen",
+        )
+        assert.match(find("[data-thread-head]")?.textContent ?? "", /New code session/)
+        const inBar = (label: string) => bar()?.querySelector(`[aria-label="${label}"]`) ?? null
+        await click(inBar("Stop"))
+        await settle()
+        assert.equal(bar(), null, "the box comes back")
+        assert.equal(
+          (find('textarea[aria-label="Start a code session"]') as HTMLTextAreaElement).value,
+          "turn the heating down",
+          "Stop puts the host's words in the New code session box",
+        )
+        await act(async () => {
+          const box = find('textarea[aria-label="Start a code session"]')
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "")
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('button[aria-label="Talk"]'))
+        await settle()
+        await click(bar()?.querySelector('[aria-label="Send"]') ?? null)
+        await settle()
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray())[0]
+        assert.ok(made, "the voice Send makes the session")
+        assert.equal(made.projectId, "gots")
+        assert.equal(made.mode, "auto")
+        assert.ok(wrote.some((one) => one.url.endsWith("/workspace")), "the host starts its worktree")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
+    else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+    ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("Back from a session started on New code session returns to Main chat", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    for (const wide of [false, true]) {
+      await db.conversations.clear()
+      await db.profiles.clear()
+      await db.profiles.put(profile(`code-back-${wide ? "wide" : "phone"}`))
+      const check = async () => {
+        await until(
+          () => Boolean(find(wide ? 'button[aria-label="New thread or code session"]' : 'button[aria-label="Menu"]')),
+          "hub loads",
+        )
+        if (!wide) await click(find('button[aria-label="Menu"]'))
+        await click(find('button[aria-label="New thread or code session"]'))
+        const popup = find(`[role="${wide ? "menu" : "dialog"}"][aria-label="New"]`)
+        assert.ok(popup, "the New menu opens")
+        const row = [...popup!.querySelectorAll("button, [role=menuitem]")].find(
+          (one) => one.textContent?.trim() === "New code session",
+        )
+        await click(row ?? null)
+        await until(() => find("[data-address]")?.textContent === "/bot/p1/code/new", "the blank New code session page")
+        await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the code composer")
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build a quieter sidebar",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await until(() => {
+          const at = find("[data-address]")?.textContent ?? ""
+          return at.startsWith("/bot/p1/threads/") && at !== "/bot/p1/threads/new"
+        }, "the new session's address")
+        const back = [...document.querySelectorAll("button")].find((one) =>
+          (one.getAttribute("aria-label") ?? "").startsWith("Back to"),
+        )
+        const label = back?.getAttribute("aria-label")
+        await click(back ?? null)
+        await settle()
+        assert.equal(
+          find("[data-address]")?.textContent,
+          "/bot/p1/chat",
+          "Back from the new session returns to where the blank New code session page stood, not to that page",
+        )
+        assert.equal(label, "Back to Main chat", "the session header names Main chat")
+      }
+      const screen = (
+        <>
+          <Address />
+          <BotHubScreen />
+        </>
+      )
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+            <Routes>
+              <Route path="/bot/:botId/*" element={screen} />
+            </Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
+      globalThis.localStorage.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
+  }
+})
+
+for (const wide of [false, true]) {
+  test(`Code home shows only a New code session FAB, which opens /code/new (${wide ? "wide" : "phone"})`, async () => {
     const realFetch = globalThis.fetch
     globalThis.fetch = host(FEATURES, PROJECTS, [])
     try {
       await db.conversations.clear()
-      await db.profiles.put(profile(path.endsWith("new") ? "code-new" : "code-shared"))
-      await mount(
-        <MemoryRouter initialEntries={[path]}>
-          <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the shared code composer")
-          await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
-          assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
-          assert.ok(find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'), "same default mode as Threads")
-          await click(find('button[aria-label^="Add a photo"]'))
-          assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
-          if (path.endsWith("new")) {
-            assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
-            assert.equal(find('main h1'), null, "no Code board or Threads list")
-            assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
-          }
-        },
-      )
+      await db.profiles.put(profile(wide ? "code-fab-wide" : "code-fab-phone"))
+      const check = async () => {
+        await until(
+          () => Boolean(find('button[aria-label="New code session"]')),
+          "the New code session FAB draws",
+        )
+        assert.equal(find(CODE_BOX), null, "no composer on the Code board")
+        assert.equal(find("textarea"), null, "no box on the Code board")
+        assert.match(
+          find("main > div")?.className ?? "",
+          /pb-20/,
+          "the board leaves room for the FAB under its last row",
+        )
+        assert.equal(find('[data-thread-head]'), null, "no New code session header yet")
+        const fab = find('button[aria-label="New code session"]')
+        assert.equal(fab?.textContent?.trim(), "", "the FAB is a mark alone")
+        assert.ok(
+          fab?.className.includes("bottom-[calc(var(--safe-bottom)+16px)]"),
+          "the FAB sits at the board's corner above the safe area",
+        )
+        await click(fab)
+        await until(
+          () => find('[data-address]')?.textContent === "/bot/p1/code/new",
+          "the FAB opens New code session",
+        )
+        await until(() => Boolean(find(CODE_BOX)), "the New code session composer draws")
+        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.ok(find('button[aria-label="Back to Code"]'), "the new page names its opener")
+        assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+        await click(find('button[aria-label="Back to Code"]'))
+        await until(
+          () => find('[data-address]')?.textContent === "/bot/p1/code",
+          "Back returns to the Code board",
+        )
+      }
+      const screen = <><Address /><BotHubScreen /></>
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/code"]}>
+            <Routes><Route path="/bot/:botId/*" element={screen} /></Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
     } finally {
       globalThis.fetch = realFetch
       await db.conversations.clear()
@@ -229,6 +427,35 @@ for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
     }
   })
 }
+
+test("/bot/p1/code/new uses the Threads composer with only its project target", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("code-new"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the shared code composer")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
+        assert.equal(find('[role="radio"]'), null, "code type is fixed and hidden")
+        assert.ok(find('button[aria-label="Add a photo, file or skill. Mode: Auto"]'), "same default mode as Threads")
+        await click(find('button[aria-label^="Add a photo"]'))
+        assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
+        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.equal(find('main h1'), null, "no Code board or Threads list")
+        assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
 
 test("Code sorts the sessions into bands, and a session opens with its own header", async () => {
   const wrote: { url: string; body: unknown }[] = []
@@ -259,7 +486,8 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
-    assert.ok(find('[aria-label^="What should"], textarea'), "the box asks what to build")
+    assert.ok(find('button[aria-label="New code session"]'), "the board has the New code session FAB")
+    assert.equal(find(CODE_BOX), null, "and no composer")
 
     await click(find('section[aria-label="Working"] button'))
     await settle()
@@ -418,7 +646,10 @@ test("with no project ready, Code sends the reader to Projects", async () => {
     await settle()
     assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
     assert.ok(button("Open Projects"))
-    assert.ok(find('button[aria-label="Project: Choose a project"]'), "the shared box keeps the project picker")
+    assert.equal(find(CODE_BOX), null, "no composer on the board")
+    await click(find('button[aria-label="New code session"]'))
+    await until(() => Boolean(find(CODE_BOX)), "the FAB opens the blank New code session screen")
+    assert.ok(find('button[aria-label="Project: Choose a project"]'), "which keeps the project picker")
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()
@@ -727,7 +958,7 @@ async function codeStartWith(base: string, features: string[], projects: unknown
 
 const CODE_BOX = 'textarea[aria-label="Start a code session"]'
 
-test("Code's box starts a code session in the picked project and mode, keeping what was typed", async () => {
+test("New code session's box starts a code session in the picked project and mode, keeping what was typed", async () => {
   const realFetch = globalThis.fetch
   const wrote = await codeStartWith("codestart", FEATURES, [
     ...PROJECTS,
@@ -795,7 +1026,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
       await settle()
       await until(() => !find('[role="dialog"][aria-label="Select Project"]'), "a pick closes the picker")
       assert.ok(find('button[aria-label="Project: Gots"]'), "the chip names Gots")
-      assert.equal(find("[data-thread-head]"), null, "still on the Code page, not a new thread")
+      assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
       assert.ok(find(CODE_BOX), "the box stays")
       await act(async () => {
         find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
@@ -818,7 +1049,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
         ),
         "and the plugin is asked for its worktree there in that mode",
       )
-    })
+    }, "/bot/p1/code/new")
   } finally {
     globalThis.fetch = realFetch
     await db.conversations.clear()
@@ -826,7 +1057,7 @@ test("Code's box starts a code session in the picked project and mode, keeping w
   }
 })
 
-test("on a desktop Code's project chip opens the same dropdown at the chip", async () => {
+test("on a desktop New code session's project chip opens the same dropdown at the chip", async () => {
   const realFetch = globalThis.fetch
   await codeStartWith("desktopchip", FEATURES, [
     ...PROJECTS,
@@ -866,7 +1097,7 @@ test("on a desktop Code's project chip opens the same dropdown at the chip", asy
         })
         await settle()
         await until(() => !menu(), "Escape closes it")
-      }),
+      }, "/bot/p1/code/new"),
     )
   } finally {
     globalThis.fetch = realFetch

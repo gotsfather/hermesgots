@@ -302,11 +302,16 @@ function BotHubFor({
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
-  const openThread = (id: string, state?: NewThread) => {
+  /** `replace` hands the current screen's place to the thread, as the blank New code session's first send does. */
+  const openThread = (id: string, state?: NewThread, replace = false) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
-    turnPage(() => navigate(to, { state }), "forward", 1)
+    turnPage(
+      () => navigate(to, replace ? { state, replace: true } : { state }),
+      "forward",
+      1,
+    )
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
@@ -367,13 +372,17 @@ function BotHubFor({
       openThread(id)
     },
     onStart: (projectId, words, extra) => {
-      openThread("new", {
+      const state: NewThread = {
         ...extra,
         send: extra?.with ? undefined : words,
         quote: extra?.with ? words : undefined,
         projectId,
-      })
+      }
+      // The blank New code session page is the new session's composer, not a screen to return to.
+      openThread("new", state, newCode)
     },
+    onNewSession: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
     onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),
     onSearch: () => go("search"),

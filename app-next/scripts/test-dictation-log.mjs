@@ -106,7 +106,7 @@ test("a take the phone heard keeps its chat's host where the device holds no log
 test("the composer writes a take the phone heard through the rule", () => {
   // The composer's own take needs a phone's Bubble and mic, so the one line that hands it the rule is
   // pinned as text, as `push-source.mjs` pins the wiring Capacitor makes unreachable.
-  const page = readFileSync(new URL("../src/screens/chat-place.tsx", import.meta.url), "utf8")
+  const page = readFileSync(new URL("../src/screens/use-voice-take.tsx", import.meta.url), "utf8")
   assert.match(
     page,
     /localTakeLogBot\(await db\.profiles\.toArray\(\), readSyncServer\(\)\)/,
@@ -119,7 +119,7 @@ test("the composer writes a take the phone heard through the rule", () => {
   )
   assert.match(
     page,
-    /profileId: takeLogProfile\(heardOnPhone, log, bot\)/,
+    /profileId: takeLogProfile\(heardOnPhone, log, \{ id: botId \}\)/,
     "the row names the log it went to",
   )
   assert.match(
