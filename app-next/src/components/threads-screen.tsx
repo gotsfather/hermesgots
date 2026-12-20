@@ -1,9 +1,9 @@
 /**
- * Threads, as Detail 3 draws it: one bot's side chats, rooms and coding sessions. Today groups them
- * by what they need from you and adds the routines still to run; All is today's list by date, with
- * today's pills plus Code and the pins in a band of their own. With nothing for today the list opens on
- * All with no switch. Finding a thread by its words is the header's search, not this list's. Hold a
- * row to select, open one to see a session waiting on you, resolved, or read-only.
+ * Threads, as Detail 3 draws it: one bot's side chats only. Today groups them by what they need from
+ * you; All is today's list by date, with today's pills and the pins in a band of their own. Rooms,
+ * code sessions and routines have their own pages. Finding a thread by its words is the header's
+ * search, not this list's. Hold a row to select, open one to see a session waiting on you, resolved,
+ * or read-only.
  */
 import {
   ArchiveIcon,
@@ -13,7 +13,6 @@ import {
   EllipsisIcon,
   PencilIcon,
   PinIcon,
-  PlusIcon,
   Trash2Icon,
   XIcon,
   type LucideIcon,
@@ -22,13 +21,9 @@ import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import type { Connection } from "@/chat-next/api"
-import { stage, type Staged } from "@/chat-next/attach"
-import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import type { Mention } from "@/lib/mention-marker"
 import { swapTabsAcross } from "@/lib/motion"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { usePicks } from "@/screens/use-picks"
 import { BOTS } from "./bots"
 import { AskedCard } from "./asked-card"
 import { askedReceipt } from "./chat-seed"
@@ -40,10 +35,9 @@ import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
 import { INPUT, PageTitle, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
-import { PickMenu } from "./pick-menu"
-import { AskOnce, BottomSheet, PlusSheet, SheetRow } from "./sheets"
+import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { StartBox, StartSend } from "./start-box"
+import { useThreadStart, type ThreadsSend } from "./thread-start"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
 
@@ -61,6 +55,8 @@ export type ThreadsStart =
   | "readonly"
   | "sending"
   | "work"
+
+export type { ThreadsSend } from "./thread-start"
 
 const hermes = BOTS[0]
 
@@ -97,12 +93,6 @@ export interface ThreadsListProps {
   start?: ThreadsStart
 }
 
-/** Files and mentions sent with the box's first message. */
-export interface ThreadsSend {
-  files?: File[]
-  mentions?: Mention[]
-}
-
 /** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
 export function useThreadsList({
   botName,
@@ -118,10 +108,6 @@ export function useThreadsList({
   onRemoved,
   start = "all",
 }: ThreadsListProps) {
-  const plusAnchor = useRef<HTMLButtonElement>(null)
-  const [plus, setPlus] = useState(false)
-  const [staged, setStaged] = useState<Staged[]>([])
-  const [mentions, setMentions] = useState<Mention[]>([])
   const [asking, setAsking] = useState("")
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
   const tabBody = useRef<HTMLDivElement>(null)
@@ -139,46 +125,15 @@ export function useThreadsList({
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
-  const [text, setText] = useState(
-    start === "sending" ? "Find a plumber for the dripping tap" : "",
-  )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
     if (!said) return
     if (say) say(said)
     else setToast(said)
   }
-  const token = pickToken(text)
-  const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
-  const fieldMarks = pickMarks(
-    text,
-    skillNames,
-    mentions.map((one) => one.name),
-  )
-  const addFiles = (picked: File[]) => {
-    setPlus(false)
-    const next = stage(staged, picked)
-    setStaged(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
-  }
-  const addKey = (sign: "/" | "@") => {
-    setPlus(false)
-    setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-  }
-  const pickMenu =
-    picks && token ? (
-      <PickMenu
-        label={picks.label}
-        items={picks.items}
-        note={picks.note}
-        onPick={(item) => {
-          setText(withPick(text, token, item.name))
-          const mention = item.mention
-          if (mention)
-            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
-        }}
-      />
-    ) : null
+  const starter = useThreadStart({
+    botName, botId, connection, onNew, onStartWith, start, tell,
+  })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
   // The page lists side chats only: rooms, code sessions and routines have their own pages.
@@ -248,61 +203,7 @@ export function useThreadsList({
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
-    <StartBox
-      choices={[]}
-      value="thread"
-      text={text}
-      onText={setText}
-      files={
-        staged.length
-          ? staged.map(({ id, file }) => ({
-              name: file.name,
-              onRemove: () => setStaged((now) => now.filter((one) => one.id !== id)),
-            }))
-          : undefined
-      }
-      ready={staged.length > 0}
-      marks={fieldMarks}
-      menu={pickMenu}
-      onSend={() => {
-        const words = text.trim()
-        const files = staged.map((one) => one.file)
-        if (!words && !files.length) return
-        const named = mentions.filter((one) => words.includes(`@${one.name}`))
-        const extra: ThreadsSend = {
-          ...(files.length ? { files } : {}),
-          ...(named.length ? { mentions: named } : {}),
-        }
-        onNew(words, extra)
-        setText("")
-        setStaged([])
-        setMentions([])
-      }}
-      placeholder={`Start a new thread with ${botName}`}
-      label={`Start a new thread with ${botName}`}
-      before={
-        <button
-          ref={plusAnchor}
-          type="button"
-          aria-label="Add a photo, file or skill"
-          aria-haspopup="dialog"
-          aria-expanded={plus}
-          onClick={() => setPlus((open) => !open)}
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-        </button>
-      }
-      onTalk={
-        onStartWith
-          ? () => {
-              onStartWith("talk", text)
-              setText("")
-            }
-          : undefined
-      }
-      after={(typed) => (typed ? <StartSend /> : null)}
-    />
+    starter.dock
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
   const allRooms = pickedRows.length > 0 && pickedRows.every((r) => r.kind === "room")
@@ -325,15 +226,7 @@ export function useThreadsList({
   const askingRow = rows.find((r) => r.id === asking)
   const over = (
     <>
-      {plus && (
-        <PlusSheet
-          botName={botName}
-          anchor={plusAnchor}
-          onClose={() => setPlus(false)}
-          onFiles={addFiles}
-          onKey={addKey}
-        />
-      )}
+      {starter.over}
       {menuRow && (
         <OptionsMenu
           label="Thread options"

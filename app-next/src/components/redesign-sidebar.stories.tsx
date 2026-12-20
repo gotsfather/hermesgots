@@ -7,6 +7,7 @@ import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { Place } from "./places"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
+import { DeviceProvider } from "./responsive"
 
 const hermes = BOTS[0]
 
@@ -38,10 +39,18 @@ export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} super
 export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
 export const Foot: Story = { render: () => <SidebarFoot workshop={false} /> }
 export const FootNewMenu: Story = {
-  render: () => <SidebarFoot workshop={false} />,
+  render: () => <DeviceProvider device="desktop"><SidebarFoot workshop={false} /></DeviceProvider>,
   play: async ({ canvasElement }) => {
     canvasElement.querySelector<HTMLElement>('[aria-label="New thread or code session"]')?.click()
   },
+}
+export const FootNewSheet: Story = {
+  render: () => <DeviceProvider device="phone"><SidebarFoot workshop={false} /></DeviceProvider>,
+  play: FootNewMenu.play,
+}
+export const RailNewMenu: Story = {
+  render: () => <DeviceProvider device="tablet"><SidebarFoot workshop={false} /></DeviceProvider>,
+  play: FootNewMenu.play,
 }
 export const Places: Story = {
   render: () => <PlacesDemo />,
@@ -51,7 +60,7 @@ export const PlacesOffline: Story = {
 }
 /** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
 export const Workshop: Story = {
-  name: "Projects, Code, Routines and Rooms",
+  name: "Threads, Projects, Code, Routines and Rooms",
   render: () => <WorkshopPanel />,
 }
 /** Workshop on the Code screen, its tile marked and its live line read out. */
@@ -71,7 +80,7 @@ export const RailWithPeek: Story = {
   ],
   render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek="shelf" />,
 }
-/** The rail's Workshop square, open: the four with their live lines, beside the rail. */
+/** The rail's Workshop square, open: the five with their live lines, beside the rail. */
 export const RailWorkshopOpen: Story = {
   decorators: [
     (Story) => (

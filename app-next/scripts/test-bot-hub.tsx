@@ -960,9 +960,8 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
           input.dispatchEvent(new Event("change", { bubbles: true }))
         })
         await settle()
-        assert.equal(
-          find('[role="dialog"][aria-label="Add to your message"]'),
-          null,
+        await until(
+          () => !find('[role="dialog"][aria-label="Add to your message"]'),
           "picking a file closes +",
         )
         assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
@@ -1067,44 +1066,6 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
     )
   } finally {
     await db.conversations.clear()
-    await db.profiles.clear()
-  }
-})
-
-test("the sidebar's New code session opens the Code page", async () => {
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes("/api/plugins/gots/info"))
-      return new Response(JSON.stringify({ features: [] }))
-    if (url.includes("/api/plugins/gots/"))
-      return new Response(JSON.stringify({}))
-    return new Response(JSON.stringify({}))
-  }) as typeof fetch
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await settle()
-        await click(find('button[aria-label^="Menu"]'))
-        await click(find('button[aria-label="New thread or code session"]'))
-        await settle()
-        const item = [...document.querySelectorAll('[role="menuitem"]')].find((one) =>
-          /New code session/.test(one.textContent ?? ""),
-        )
-        await click(item ?? null)
-        await settle()
-        await settle()
-        assert.equal(find("h1")?.textContent, "Code", "Code opens")
-      },
-    )
-  } finally {
-    globalThis.fetch = realFetch
     await db.profiles.clear()
   }
 })

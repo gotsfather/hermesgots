@@ -8,7 +8,6 @@ import {
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
-  FolderIcon,
   MapIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
@@ -20,7 +19,6 @@ import { useState, type ReactNode } from "react"
 
 import { sessionProgress, type FileChange } from "@/lib/session-work"
 import type { PullRequest } from "@/lib/project-board"
-import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -48,8 +46,9 @@ import {
   type SessionState,
 } from "./code-data"
 import { ModeBadge } from "./mode-badge"
-import { StartBox, StartSend } from "./start-box"
-import { ThinkingPicker } from "./thinking-chip"
+import { useThreadStart } from "./thread-start"
+import { ThreadBar } from "./thread-bar"
+import { Hub } from "./hub"
 import {
   NeedCard,
   PlanCard,
@@ -79,6 +78,7 @@ import {
 
 export type CodeStart =
   | "home"
+  | "new"
   | "session"
   | "agent"
   | "plan"
@@ -135,8 +135,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
   const [showDone, setShowDone] = useState(false)
   const [startIdx, setStartIdx] = useState(0)
-  const [thinking, setThinking] = useState<Thinking>("medium")
-  const [homeText, setHomeText] = useState("")
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
 
@@ -342,67 +340,24 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     />
   )
 
+  const starter = useThreadStart({
+    botName: "Hermes", fixedCode: true, tell: say,
+    onNew: () => undefined, onStartWith: () => say("Starts a voice session"),
+    code: {
+      projects: CODE_PROJECTS.map((name) => ({ id: name, name })),
+      project: { id: project, name: project },
+      onProject: (picked) => setStartIdx(CODE_PROJECTS.indexOf(picked.name)),
+      onStart: (words) => {
+        const id = `n${sessions.length + 2}`
+        setSessions([makeSession(id, words, project), ...sessions])
+        setFresh([id, ...fresh])
+        setChip("all")
+        say(`Started a session in ${project} on its own branch`)
+      },
+    },
+  })
   const box = (() => {
-    if (!s)
-      return (
-        <FootSlot>
-          <StartBox
-            className="px-0"
-            choices={[]}
-            value="code"
-            text={homeText}
-            onText={setHomeText}
-            placeholder={
-              phone
-                ? "What should it build?"
-                : superAgent
-                  ? `What should get built in ${project}?`
-                  : `What should Hermes build in ${project}?`
-            }
-            label={
-              phone
-                ? "What should it build?"
-                : superAgent
-                  ? `What should get built in ${project}?`
-                  : `What should Hermes build in ${project}?`
-            }
-            target={
-              <StartBox.Target
-                icon={FolderIcon}
-                name={project}
-                label={`Project: ${project}`}
-                onClick={() => setStartIdx(startIdx + 1)}
-              />
-            }
-            before={
-              <>
-                <button
-                  type="button"
-                  aria-label="Add a photo, file or skill. Mode: Accept edits"
-                  onClick={() => say("Opens the add sheet")}
-                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-                >
-                  <PlusIcon className="size-5" />
-                  <ModeBadge mode="accept_edits" />
-                </button>
-                <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
-                  <ThinkingPicker level={thinking} onPick={setThinking} />
-                </span>
-              </>
-            }
-            onTalk={() => say("Starts a voice session")}
-            onSend={() => {
-              const id = `n${sessions.length + 2}`
-              setSessions([makeSession(id, homeText.trim(), project), ...sessions])
-              setFresh([id, ...fresh])
-              setHomeText("")
-              setChip("all")
-              say(`Started a session in ${project} on its own branch`)
-            }}
-            after={(typed) => <StartSend typed={typed} />}
-          />
-        </FootSlot>
-      )
+    if (!s) return <FootSlot>{starter.dock}</FootSlot>
     if (s.state === "approval")
       return (
         <FootSlot>
@@ -521,6 +476,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   })()
 
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
+  if (start === "new") return (
+    <Hub bot={BOTS[0]} bare noRow dock={starter.dock} over={starter.over}
+      head={<ThreadBar bot={BOTS[0]} phone={phone} title="New code session" line={project} backTo="Main chat" onBack={() => undefined} />}
+    >{null}</Hub>
+  )
   return (
     <PageFrame
       current="code"
@@ -534,6 +494,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       foot={box}
       over={
         <>
+          {!s && starter.over}
           {start === "agent" && s && (
             <SubAgentSheet
               bot={BOTS[0]}

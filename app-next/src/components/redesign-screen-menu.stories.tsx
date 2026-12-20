@@ -58,7 +58,7 @@ export const Full: Story = {
 }
 
 export const Workshop: Story = {
-  name: "Projects, Code, Routines and Rooms on the rail",
+  name: "Threads, Projects, Code, Routines and Rooms on the rail",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

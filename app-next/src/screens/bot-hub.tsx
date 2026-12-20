@@ -170,10 +170,10 @@ function BotHub() {
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
   // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
-  // one of its tabs (`profile/upcoming`).
+  // one of its tabs (`profile/upcoming`). Code also has the blank start at `code/new`.
   const under =
     sub === undefined ||
-    (page === "threads" ||
+    (page === "threads" || (page === "code" && sub === "new") ||
     ((page === "projects" ||
       page === "routines" ||
       page === "meetings" ||
@@ -257,6 +257,7 @@ function BotHubFor({
       // A step back with nowhere to go never lands: the slide gives up waiting in a moment.
       setTimeout(resolve, 600)
     })
+  const newCode = page === "code" && thread === "new"
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /**
    * The board a thread was opened from, Projects, Code, Routines or Meetings, so its Back steps back there and names it.
@@ -372,13 +373,19 @@ function BotHubFor({
   })
   const codePage = useCodePlace(bot, {
     onScreen: page === "code",
+    newSession: newCode,
     onThread: (id) => {
       setFromBoard("Code")
       openThread(id)
     },
-    onStart: (projectId, words) => {
+    onStart: (projectId, words, extra) => {
       setFromBoard("Code")
-      openThread("new", { send: words, projectId })
+      openThread("new", {
+        ...extra,
+        send: extra?.with ? undefined : words,
+        quote: extra?.with ? words : undefined,
+        projectId,
+      })
     },
     onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),
@@ -541,6 +548,9 @@ function BotHubFor({
           -1,
           still,
         )
+      // Code again from the blank New code session: back to the Code board.
+      if (next === "code" && thread === "new")
+        turnPage(() => void navigate(botPath(bot.id, next), { replace: true }), "back", -1, still)
       return
     }
     if (next === "chat" && overChat.current.length) {
@@ -702,11 +712,15 @@ function BotHubFor({
     ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
   }
 
-  /** The foot's New code session: opens Code, whose box starts a session in a project. */
+  /** A blank coding start, with the shared composer fixed to code and its project chip visible. */
   const startCode = () => {
     setDrawer(false)
     closeRoster()
-    turnPage(() => void navigate(botPath(bot.id, "code")), "top", 1)
+    turnPage(
+      () => void navigate(`${botPath(bot.id, "code")}/new`),
+      "top",
+      1,
+    )
   }
 
   const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
@@ -771,6 +785,15 @@ function BotHubFor({
               button,
             ))
         }
+      />
+    ) : newCode ? (
+      <ThreadBar
+        bot={bot}
+        phone={device === "phone"}
+        title="New code session"
+        line={codePage.project?.name ?? ""}
+        backTo="Main chat"
+        onBack={() => go("chat")}
       />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
@@ -949,6 +972,7 @@ function BotHubFor({
           </Presence>
           {page === ALL_THREADS && threads.over}
           {page === "profile" && profilePage.over}
+          {page === "code" && codePage.over}
           {page === "projects" && projectsPage.over}
           {page === "routines" && routinesPage.over}
           {page === "meetings" && meetingsPage.over}
