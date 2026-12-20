@@ -278,15 +278,14 @@ function BotHubFor({
   const backPage = (pattern: PagePattern = "back") => changePage(back, pattern, -1)
   const newCode = page === "code" && thread === "new"
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
-  const place: HubPlaceId | null = isHubPlace(page) ? page : null
-  const placeRowKind = place ? placeRowOf(order, place) : null
-  const placeHome = placeRowKind === "home"
-  const placeSidebar = placeRowKind === "sidebar"
+  const pagePlace: HubPlaceId | null = isHubPlace(page) ? page : null
+  const pageRowKind = pagePlace ? placeRowOf(order, pagePlace) : null
+  const pageHome = pageRowKind === "home"
   const sideRow = placeRow(order, 1)
-  const threadsHome = page === ALL_THREADS && opens === undefined && placeHome
-  const projectsHome = page === "projects" && placeHome && !thread
-  const codeHome = page === "code" && placeHome && !newCode && !thread
-  const routinesHome = page === "routines" && placeHome && !thread && !runId
+  const threadsHome = page === ALL_THREADS && opens === undefined && pageHome
+  const projectsHome = page === "projects" && pageHome && !thread
+  const codeHome = page === "code" && pageHome && !newCode && !thread
+  const routinesHome = page === "routines" && pageHome && !thread && !runId
 
   /** Shelf's "Research more": the question, put in Research's box for you to start. */
   const [researchFill, setResearchFill] = useState<{ words: string; at: number }>()
@@ -380,6 +379,11 @@ function BotHubFor({
     onScreen: opens !== undefined,
     onBack: leaveThread,
   })
+  // A coding session opens at threads/<id>; its place is Code, not Threads.
+  const place: HubPlaceId | null = pagePlace === "threads" && codeSession.on ? "code" : pagePlace
+  const placeRowKind = place ? placeRowOf(order, place) : null
+  const placeHome = placeRowKind === "home"
+  const placeSidebar = placeRowKind === "sidebar"
   const boardOpener = (path: string) => (id?: string) => {
     if (id) turnPage(() => navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     else backPage()
