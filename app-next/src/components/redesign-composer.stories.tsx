@@ -34,7 +34,7 @@ import { ModeBadge } from "./mode-badge"
 import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
 import { PlacesRow } from "./places-row"
-import type { Place } from "./places"
+import type { HubPlaceId } from "./places"
 import { ProviderMark } from "./provider-marks"
 import { Responsive } from "./responsive"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
@@ -289,7 +289,7 @@ function BusyDemo() {
 }
 
 function PlacesDemo() {
-  const [place, setPlace] = useState<Place>("chat")
+  const [place, setPlace] = useState<HubPlaceId>("chat")
   return <PlacesRow current={place} onGo={setPlace} />
 }
 

@@ -21,7 +21,7 @@ import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
-import type { Place } from "./places"
+import { normalizePlaceOrder, placeRow, type HubPlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
@@ -38,8 +38,8 @@ import {
 interface FrameProps {
   bot: Bot
   others?: number
-  /** The place open now: Chat when left out, none (`null`) on a Workshop screen. */
-  place?: Place | null
+  /** The place open now: Chat when left out, none (`null`) on a page with no place. */
+  place?: HubPlaceId | null
   /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
   roster?: ReactNode
   rosterOpen?: boolean
@@ -60,9 +60,13 @@ interface FrameProps {
   /** The live pill the face wears while a simple chat works, which opens the activity. */
   activity?: ReactNode
   /** The places built so far; every place when left out. A phone with one place has no row. */
-  places?: Place[]
-  lines?: Record<Place, PlaceLine>
-  onGo?: (place: Place) => void
+  places?: readonly HubPlaceId[]
+  /** The ten places in their arranged order: the first five draw as the page row. */
+  order?: readonly HubPlaceId[]
+  /** Writes a new ten-place order from the phone's editor. */
+  onOrder?: (next: HubPlaceId[]) => void
+  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  onGo?: (place: HubPlaceId) => void
   onSearch?: () => void
   /** Leaves out search, the threads list and Profile while none is built. */
   noSearch?: boolean
@@ -97,6 +101,8 @@ interface PhoneProps {
   bare?: boolean
   /** Hides the row of places, for a screen one step off the hub. */
   noRow?: boolean
+  /** Draws the places editor open, for a story's moment. */
+  placesEditing?: boolean
 }
 
 export interface SideThreads {
@@ -136,6 +142,9 @@ function PhoneHub({
   bare,
   noRow,
   places,
+  order = normalizePlaceOrder(undefined),
+  onOrder,
+  placesEditing,
   onGo,
   onSearch,
   noSearch,
@@ -145,7 +154,9 @@ function PhoneHub({
 }: HubProps) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
-  const row = !noRow && (!places || places.length > 1)
+  const [arranging, setArranging] = useState(!!placesEditing)
+  const row = (!noRow || arranging) && (!places || places.length > 1)
+  const ordered = normalizePlaceOrder(order)
   return (
     <HubScope
       bot={bot}
@@ -215,8 +226,12 @@ function PhoneHub({
             <PlacesRow
               current={place}
               places={places}
+              order={ordered}
+              onOrder={onOrder}
+              initialEditing={placesEditing}
+              onEditingChange={setArranging}
               onGo={onGo}
-              className={cn("mb-2", !dock && "mt-3")}
+              className={cn(!dock && "mt-3")}
             />
           )}
         </div>
@@ -240,6 +255,7 @@ function WideHub({
   head,
   over,
   places,
+  order = normalizePlaceOrder(undefined),
   lines = PLACE_LINES,
   onGo,
   onSearch,
@@ -258,6 +274,8 @@ function WideHub({
 }: FrameProps & { rail: boolean }) {
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
+  const homeRow = placeRow(normalizePlaceOrder(order), 0)
+  const shown = places ?? homeRow
   return (
     <HubScope
       bot={bot}
@@ -271,7 +289,7 @@ function WideHub({
           bot={bot}
           current={place ?? undefined}
           lines={lines}
-          places={places}
+          places={shown}
           onGo={onGo}
           onFace={card}
           faceOpen={rosterOpen}
@@ -290,7 +308,7 @@ function WideHub({
           onSearch={noSearch ? undefined : onSearch}
         >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
+          <PlaceList current={place ?? undefined} lines={lines} places={shown} onGo={onGo} />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />

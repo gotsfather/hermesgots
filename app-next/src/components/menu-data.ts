@@ -11,9 +11,9 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { Place } from "./places"
+import type { HubPlaceId } from "@/lib/place-order"
 
-export type LineTone = "muted" | "info" | "hub" | "danger"
+export type LineTone = "muted" | "info" | "hub" | "danger" | "green"
 
 export interface PlaceLine {
   line: string
@@ -23,29 +23,66 @@ export interface PlaceLine {
   ring?: boolean
 }
 
-export const PLACE_LINES: Record<Place, PlaceLine> = {
+/** The five screens Workshop opens. */
+export type WorkshopId = "threads" | "projects" | "code" | "routines" | "rooms"
+
+/**
+ * Workshop, once for every view of it: the panel pinned at the foot of the sidebar and the phone's
+ * menu, and the tablet rail's menu. A screen passes its own tile's live line over the one here. A
+ * tile's tone colours its dot: blue needs you, green is running, red is failing, none says nothing.
+ */
+export const WORKSHOP: {
+  id: WorkshopId
+  name: string
+  line: string
+  icon: LucideIcon
+  tone?: LineTone
+}[] = [
+  { id: "threads", name: "Threads", line: "", icon: LayersIcon },
+  { id: "projects", name: "Projects", line: "2 need you", icon: FolderIcon, tone: "info" },
+  { id: "code", name: "Code", line: "3 need you", icon: CodeXmlIcon, tone: "info" },
+  { id: "routines", name: "Routines", line: "1 failing", icon: HistoryIcon, tone: "danger" },
+  { id: "rooms", name: "Rooms", line: "1", icon: UsersIcon },
+]
+
+const WORKSHOP_LINES: Record<WorkshopId, PlaceLine> = Object.fromEntries(
+  WORKSHOP.map(({ id, line, tone }) => [id, { line, ...(tone ? { tone } : {}) }]),
+) as Record<WorkshopId, PlaceLine>
+
+export const PLACE_LINES: Record<HubPlaceId, PlaceLine> = {
   chat: { line: "" },
   canvas: { line: "4" },
   research: { line: "Reading", ring: true },
   meetings: { line: "Record" },
   shelf: { line: "4 unread" },
+  ...WORKSHOP_LINES,
 }
 
 /** No live lines yet: every place is quiet. */
-export const NO_LINES: Record<Place, PlaceLine> = {
+export const NO_LINES: Record<HubPlaceId, PlaceLine> = {
   chat: { line: "" },
   canvas: { line: "" },
   research: { line: "" },
   meetings: { line: "" },
   shelf: { line: "" },
+  threads: { line: "" },
+  projects: { line: "" },
+  code: { line: "" },
+  routines: { line: "" },
+  rooms: { line: "" },
 }
 
-export const AWAY_LINES: Record<Place, PlaceLine> = {
+export const AWAY_LINES: Record<HubPlaceId, PlaceLine> = {
   chat: { line: "Offline" },
   canvas: { line: "4" },
   research: { line: "" },
   meetings: { line: "" },
   shelf: { line: "" },
+  threads: { line: "" },
+  projects: { line: "" },
+  code: { line: "" },
+  routines: { line: "" },
+  rooms: { line: "" },
 }
 
 export interface SideRow {
@@ -240,31 +277,10 @@ export const AWAY: SideGroup[] = [
   },
 ]
 
-/** The five screens Workshop opens. */
-export type WorkshopId = "threads" | "projects" | "code" | "routines" | "rooms"
-
-/**
- * Workshop, once for every view of it: the panel pinned at the foot of the sidebar and the phone's
- * menu, and the tablet rail's menu. A screen passes its own tile's live line over the one here. A
- * tile's tone colours its dot: blue needs you, green is running, red is failing, none says nothing.
- */
-export const WORKSHOP: {
-  id: WorkshopId
-  name: string
-  line: string
-  icon: LucideIcon
-  tone?: LineTone
-}[] = [
-  { id: "threads", name: "Threads", line: "", icon: LayersIcon },
-  { id: "projects", name: "Projects", line: "2 need you", icon: FolderIcon, tone: "info" },
-  { id: "code", name: "Code", line: "3 need you", icon: CodeXmlIcon, tone: "info" },
-  { id: "routines", name: "Routines", line: "1 failing", icon: HistoryIcon, tone: "danger" },
-  { id: "rooms", name: "Rooms", line: "1", icon: UsersIcon },
-]
-
 export const TONE_CLASS: Record<LineTone, string> = {
   muted: "text-muted-foreground",
   info: "text-info",
   hub: "text-(--hub-fg)",
   danger: "text-destructive-ink",
+  green: "text-primary dark:text-success",
 }

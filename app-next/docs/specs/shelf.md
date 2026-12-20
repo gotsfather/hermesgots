@@ -3,7 +3,7 @@
 Save a page, a video, a podcast, a file or a note once. Your bot reads it, writes a summary and
 splits it into parts, so you can read it later and your bots can answer from it. Shelf opens on
 one pick for the time you have, then everything saved, and a start box at the bottom offers Ask,
-Save and Upload. It lives in the sidebar, and in the phone's menu; the row under the box keeps its
+Save and Upload. It lives in the sidebar row, and in the phone's menu; the page row under the box keeps its
 five places.
 
 - **Screen:** `ShelfScreen` in `src/components/shelf-screen.tsx`

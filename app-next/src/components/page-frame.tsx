@@ -148,6 +148,40 @@ export function PageTopBar({
   )
 }
 
+/**
+ * A place page a phone opened from the sidebar row: Back at the top beside the place's name, the
+ * same row a page row place wears with its hamburger beside its face, under the status bar.
+ */
+export function PlacePhoneBar({
+  title,
+  backTo,
+  onBack,
+  onSearch,
+}: {
+  title: string
+  backTo?: string
+  onBack?: () => void
+  onSearch?: () => void
+}) {
+  return (
+    <div className="pointer-events-auto relative pb-2">
+      <div
+        aria-hidden
+        className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
+      />
+      <div className="relative flex min-h-14 items-center gap-2 px-3 pt-[calc(var(--safe-top)+8px)]">
+        <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
+          <ArrowLeftIcon />
+        </FloatButton>
+        <PageTitle title={title} className="min-w-0 flex-1" />
+        <FloatButton aria-label="Search" onClick={onSearch}>
+          <SearchIcon />
+        </FloatButton>
+      </div>
+    </div>
+  )
+}
+
 /** A home's title and the line under it, in the size each device gives them. */
 export function HomeTitle({ title, children }: { title: string; children?: ReactNode }) {
   const device = useDevice()

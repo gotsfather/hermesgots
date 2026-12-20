@@ -112,6 +112,8 @@ export interface RoutinesPlaceOptions {
   onAsk: (words: string) => void
   onBack: () => void
   onSearch: () => void
+  /** The routines home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 /** How often the host is asked again while a routine runs or one is being set up. */
@@ -143,7 +145,7 @@ interface Asking {
 }
 
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -376,7 +378,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      {phone ? (
+      {phone && !homeRow ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>
