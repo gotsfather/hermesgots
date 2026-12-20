@@ -12,9 +12,10 @@ import {
   WaitLine,
   WorkRow,
 } from "./chat-parts"
-import { ActivityRail, ActivityReveal, type ActivityWork } from "./activity-rail"
+import { ActivityRail, ActivityReveal, LiveActivityPill, type ActivityWork } from "./activity-rail"
 import { LaunchCard } from "./chat-log"
 import { HubScope } from "./hub-scope"
+import { DeviceProvider } from "./responsive"
 
 const meta = {
   title: "Redesign/Molecules/Chat parts",
@@ -224,6 +225,22 @@ export const CalmReplyOpen: Story = {
 /** The activity the pill opens: its heading, the step count, then the timeline. */
 export const Activity: Story = {
   render: () => <ActivityRail work={WORK} onClose={() => undefined} inline />,
+}
+
+/** The phone's Activity sheet: the header names the stretch and counts the steps, then only steps. */
+export const ActivitySheet: Story = {
+  render: () => (
+    <DeviceProvider device="phone">
+      <ActivityRail work={WORK} onClose={() => undefined} />
+    </DeviceProvider>
+  ),
+}
+
+/** The live status pill under the coin while a simple chat works: the line and a chevron, no spinner. */
+export const LiveStatus: Story = {
+  render: () => (
+    <LiveActivityPill line="Running a command, browsing a page" onOpen={() => undefined} />
+  ),
 }
 
 /** The cards a `/thread` leaves in Main: starting, running, ready, and one that could not start. */
