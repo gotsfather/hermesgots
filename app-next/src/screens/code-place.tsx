@@ -1,7 +1,7 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready and what's resting, and the composer that starts a new one in a project, with a full-screen
- * pill that opens the blank New code session page. A session is one of the bot's threads in a
+ * ready and what's resting, and the composer that starts a new one in a project, with a repository
+ * icon that opens the blank New code session page. A session is one of the bot's threads in a
  * project, so opening one opens that thread, where the work sits beside it. What the host can't do
  * stays hidden: a session's whole diff against main needs plugin work, and the app never merges a
  * pull request.

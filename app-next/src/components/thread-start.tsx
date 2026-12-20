@@ -1,5 +1,5 @@
 /** The shared first-message composer for Threads, Code and New code session. */
-import { Maximize2Icon, CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { CodeXmlIcon, FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -50,7 +50,7 @@ interface ThreadStartOptions {
   fixedCode?: boolean
   /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
   talkInPlace?: boolean
-  /** Opens the full-screen code start, for the pill on the Code board's composer. */
+  /** Opens the full-screen code start, for the repository button on the Code board's composer. */
   onFullScreen?: () => void
   scope?: string
 }
@@ -232,12 +232,11 @@ export function useThreadStart({
           {codeOn && onFullScreen && (
             <button
               type="button"
-              aria-label="Full screen"
+              aria-label="Choose repositories"
               onClick={onFullScreen}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-base font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
-              <Maximize2Icon className="size-5 shrink-0" aria-hidden />
-              Full screen
+              <FolderGit2Icon className="size-5 shrink-0" aria-hidden />
             </button>
           )}
           {connection && (

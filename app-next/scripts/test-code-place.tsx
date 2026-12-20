@@ -431,8 +431,8 @@ test("a blank New code session draws only a Back button that returns to its open
       await db.profiles.put(profile(`code-new-back-${wide ? "wide" : "phone"}`))
       const check = async () => {
         await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
-        const pill = find('button[aria-label="Full screen"]')
-        if (!pill) throw new Error("the full-screen pill draws")
+        const pill = find('button[aria-label="Choose repositories"]')
+        if (!pill) throw new Error("the repository icon draws")
         await click(pill)
         await until(
           () => find("[data-address]")?.textContent === "/bot/p1/code/new",
@@ -477,7 +477,7 @@ test("a blank New code session draws only a Back button that returns to its open
   }
 })
 
-test("the full-screen pill carries the whole code draft to /code/new and back", async () => {
+test("the repository icon carries the whole code draft to /code/new and back", async () => {
   const realFetch = globalThis.fetch
   const wrote: { url: string; body: unknown }[] = []
   const projects = [
@@ -573,8 +573,8 @@ test("the full-screen pill carries the whole code draft to /code/new and back", 
           "the mode badge takes Plan",
         )
         const draft = box()?.value
-        const pill = find('button[aria-label="Full screen"]')
-        if (!pill) throw new Error("the full-screen pill draws on the board code composer")
+        const pill = find('button[aria-label="Choose repositories"]')
+        if (!pill) throw new Error("the repository icon draws on the board code composer")
         await click(pill)
         await until(
           () => find("[data-address]")?.textContent === "/bot/p1/code/new",
@@ -612,7 +612,7 @@ test("the full-screen pill carries the whole code draft to /code/new and back", 
           "the mode comes back",
         )
         assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged file comes back")
-        await click(find('button[aria-label="Full screen"]'))
+        await click(find('button[aria-label="Choose repositories"]'))
         await until(
           () => Boolean(find('ul[aria-label="Repositories"]')),
           "the full page opens again",
@@ -668,7 +668,7 @@ test("the full-screen pill carries the whole code draft to /code/new and back", 
   }
 })
 
-test("the full-screen pill opens /code/new from the board code composer and stays off the full page", async () => {
+test("the repository icon opens /code/new from the board code composer and stays off the full page", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
   try {
@@ -678,8 +678,8 @@ test("the full-screen pill opens /code/new from the board code composer and stay
       await db.profiles.put(profile(`code-pill-${wide ? "wide" : "phone"}`))
       const check = async () => {
         await until(() => Boolean(find(CODE_BOX)), "the board code composer draws")
-        const pill = find('button[aria-label="Full screen"]')
-        if (!pill) throw new Error("the full-screen pill draws on the board code composer")
+        const pill = find('button[aria-label="Choose repositories"]')
+        if (!pill) throw new Error("the repository icon draws on the board code composer")
         await click(pill)
         await until(
           () => find("[data-address]")?.textContent === "/bot/p1/code/new",
@@ -687,9 +687,9 @@ test("the full-screen pill opens /code/new from the board code composer and stay
         )
         await until(() => Boolean(find(CODE_BOX)), "the full page composer draws")
         assert.equal(
-          find('button[aria-label="Full screen"]'),
+          find('button[aria-label="Choose repositories"]'),
           null,
-          "the full page draws no full-screen pill",
+          "the full page draws no repository icon",
         )
         assert.ok(find('ul[aria-label="Repositories"]'), "the full page lists repositories")
       }
@@ -776,7 +776,7 @@ test("a board send stays held when the full page leaves every repository off", a
       </MemoryRouter>,
       async () => {
         await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
-        await click(find('button[aria-label="Full screen"]'))
+        await click(find('button[aria-label="Choose repositories"]'))
         await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the full page draws")
         const repo = find('ul[aria-label="Repositories"] button')
         await click(repo)

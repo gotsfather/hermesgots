@@ -181,7 +181,7 @@ test("the shared start box draws the thinking chip and a disabled Send before ty
   }
 })
 
-test("a board code start box puts the full-screen pill between + and the thinking chip", async () => {
+test("a board code start box puts the repository icon between + and the thinking chip", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -201,23 +201,25 @@ test("a board code start box puts the full-screen pill between + and the thinkin
       async () => {
         const chipSel = 'button[aria-label^="How hard it thinks"]'
         await until(
-          () => Boolean(find('button[aria-label="Full screen"]')) && Boolean(find(chipSel)),
-          "the full-screen pill and the thinking chip draw",
+          () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
+          "the repository icon and the thinking chip draw",
         )
         const plus = find('button[aria-label^="Add a photo"]')
-        const pill = find('button[aria-label="Full screen"]')
+        const pill = find('button[aria-label="Choose repositories"]')
         const think = find(chipSel)
         if (!plus || !pill || !think) throw new Error("the controls draw")
+        assert.equal(pill.textContent?.trim(), "", "the repository button is an icon alone")
+        assert.ok(pill.querySelector("svg"), "the repository button wears an icon")
         assert.ok(
           plus.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING,
-          "the full-screen pill sits after +",
+          "the repository icon sits after +",
         )
         assert.ok(
           pill.compareDocumentPosition(think) & Node.DOCUMENT_POSITION_FOLLOWING,
-          "the full-screen pill sits before the thinking chip",
+          "the repository icon sits before the thinking chip",
         )
         await click(pill)
-        assert.equal(opened, 1, "the pill calls its opener")
+        assert.equal(opened, 1, "the repository button calls its opener")
       },
     )
     await mount(
@@ -230,9 +232,9 @@ test("a board code start box puts the full-screen pill between + and the thinkin
           "the thinking chip draws",
         )
         assert.equal(
-          find('button[aria-label="Full screen"]'),
+          find('button[aria-label="Choose repositories"]'),
           null,
-          "a thread composer draws no full-screen pill",
+          "a thread composer draws no repository icon",
         )
       },
     )
