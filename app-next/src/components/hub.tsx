@@ -57,7 +57,7 @@ interface FrameProps {
   head?: ReactNode
   /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
   over?: ReactNode
-  /** The live pill the face wears while a simple chat works, which opens the activity. */
+  /** The compact pill the face wears on the main chat: what the bot is doing, or its name. */
   activity?: ReactNode
   /** The places built so far; every place when left out. A phone with one place has no row. */
   places?: readonly HubPlaceId[]
@@ -198,7 +198,13 @@ function PhoneHub({
       <main
         className={cn(
           "m-page min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable]",
-          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+94px)]",
+          head
+            ? ""
+            : bare
+              ? "pt-[calc(var(--safe-top)+1rem)]"
+              : activity
+                ? "pt-[calc(var(--safe-top)+118px)]"
+                : "pt-[calc(var(--safe-top)+94px)]",
         )}
         // The box and the row float over the page's end, as the header floats over its top: the page
         // scrolls under both, and its last line still clears them.
@@ -324,6 +330,7 @@ function WideHub({
         wide={wide}
         beside={Boolean(aside)}
         roster={rosterAnchor === "face" ? roster : undefined}
+        rosterOpen={rosterOpen}
       >
         {children}
       </WideColumn>
@@ -354,6 +361,7 @@ export function WideColumn({
   wide,
   beside,
   roster,
+  rosterOpen,
   children,
 }: {
   dock?: ReactNode
@@ -366,6 +374,8 @@ export function WideColumn({
   beside?: boolean
   /** Drawn under the Chat face, centered in the column, with its notch pointing up. */
   roster?: ReactNode
+  /** Roster is open, so it sits just under the face and the status pill folds away. */
+  rosterOpen?: boolean
   children: ReactNode
 }) {
   const [top, headHeight] = useHeight()
@@ -385,7 +395,12 @@ export function WideColumn({
       {roster && (
         <div
           data-roster-at="face"
-          className="pointer-events-auto absolute top-[94px] left-1/2 z-30 -translate-x-1/2"
+          className={cn(
+            "pointer-events-auto absolute left-1/2 z-30 -translate-x-1/2 transition-[top] duration-[var(--dur-short4)] motion-reduce:transition-none",
+            rosterOpen
+              ? "top-[94px] ease-[var(--ease-emphasized-decelerate)]"
+              : "top-[118px] ease-[var(--ease-emphasized-accelerate)]",
+          )}
         >
           {roster}
         </div>

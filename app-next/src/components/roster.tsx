@@ -25,12 +25,9 @@ interface RosterProps {
   query?: string
   onQueryChange?: (query: string) => void
   onPick?: (bot: Bot) => void
-  onProfile?: () => void
   /** Opens a new bot, named after the search when it found nothing. */
   onNew?: (name?: string) => void
   onManage?: () => void
-  /** Leaves out Profile, while it isn't built. */
-  noProfile?: boolean
   /** Leaves out Manage, while it isn't built. */
   noManage?: boolean
   /** Leaves out the notch pointing at the face, when Roster opens beside the sidebar. */
@@ -50,10 +47,8 @@ export function Roster({
   query = "",
   onQueryChange,
   onPick,
-  onProfile,
   onNew,
   onManage,
-  noProfile,
   noManage,
   noArrow,
   sliding,
@@ -101,22 +96,8 @@ export function Roster({
               </svg>
             )}
             <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
-        <div className="flex h-12 items-center justify-between gap-2 px-4 pt-1">
-          <span className="truncate text-sm text-muted-foreground">
-            You're with <span className="font-semibold text-foreground">{current.name}</span>
-          </span>
-          {!noProfile && (
-            <button
-              type="button"
-              onClick={onProfile}
-              className="h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-(--hub-fg) hover:bg-accent"
-            >
-              Profile
-            </button>
-          )}
-        </div>
         {bots.length > FLAT_MOST && (
-          <div className="mx-3 mb-2">
+          <div className="mx-3 mt-2">
             <SearchField
               value={query}
               onChange={(q) => onQueryChange?.(q)}
@@ -124,7 +105,7 @@ export function Roster({
             />
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-2">
           {superAgent && !query && (
             <div className="mb-1 flex min-h-14 items-center gap-3 rounded-2xl bg-muted/60 px-2 py-2">
               <CoinFace coin={BOTS[0]} members={bots.slice(0, 4)} size={40} />

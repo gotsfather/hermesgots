@@ -1,14 +1,17 @@
 /**
  * The header with no bar: three floating buttons over a fade, so content scrolls up under them and
  * never behind words. The menu on the left, the face in the middle, search on the right, and under
- * the face the compact pill saying what the bot is doing while a simple chat works, which opens the
- * live activity. Whatever the face opens, Roster, hangs from `children` under it. All of it stands
- * 8px below the phone's status bar and camera (`--safe-top`), never under them.
+ * the face the compact status pill: its name while the bot is idle, or what it is doing while a
+ * simple chat works, which opens the live activity. Whatever the face opens, Roster, hangs from
+ * `children` under it, 12px clear of the pill; while Roster is open the pill folds up and away so
+ * Roster sits 12px under the face. All of it stands 8px below the phone's status bar and camera
+ * (`--safe-top`), never under them.
  */
 import { MenuIcon, SearchIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { PillAway } from "./activity-rail"
 import type { Bot } from "./bots"
 import { FaceButton } from "./face-button"
 import { FloatButton } from "./float-button"
@@ -26,7 +29,7 @@ interface FloatingHeaderProps {
   onSearch?: () => void
   onFaceTap?: () => void
   onFaceHold?: () => void
-  /** The live pill under the face: what the bot is doing now, while a simple chat works. */
+  /** The status pill under the face: the bot's name while idle, or what it is doing now. */
   activity?: ReactNode
   /** Leaves out the search button, while search isn't built. */
   noSearch?: boolean
@@ -56,7 +59,10 @@ export function FloatingHeader({
     <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-20", className)}>
       <div
         aria-hidden
-        className="absolute inset-x-0 top-0 h-[calc(92px+var(--safe-top))] bg-linear-to-b from-background via-background/85 to-transparent"
+        className={cn(
+          "absolute inset-x-0 top-0 bg-linear-to-b from-background via-background/85 to-transparent",
+          activity ? "h-[calc(116px+var(--safe-top))]" : "h-[calc(92px+var(--safe-top))]",
+        )}
       />
       <div className="pointer-events-auto relative mt-[calc(var(--safe-top)+8px)] flex items-start justify-between px-3">
         <span className="relative mt-1">
@@ -82,7 +88,7 @@ export function FloatingHeader({
             onHold={onFaceHold}
             noProfile={noProfile}
           />
-          {activity}
+          {activity && <PillAway away={Boolean(open)}>{activity}</PillAway>}
         </div>
         {noSearch ? (
           <span aria-hidden className="mt-1 size-12" />
@@ -93,7 +99,16 @@ export function FloatingHeader({
         )}
       </div>
       {children && (
-        <div className="pointer-events-auto absolute top-[calc(var(--safe-top)+90px)] left-1/2 -translate-x-1/2">
+        <div
+          className={cn(
+            "pointer-events-auto absolute left-1/2 -translate-x-1/2 transition-[top] duration-[var(--dur-short4)] motion-reduce:transition-none",
+            open
+              ? "top-[calc(var(--safe-top)+90px)] ease-[var(--ease-emphasized-decelerate)]"
+              : activity
+                ? "top-[calc(var(--safe-top)+114px)] ease-[var(--ease-emphasized-accelerate)]"
+                : "top-[calc(var(--safe-top)+90px)]",
+          )}
+        >
           {children}
         </div>
       )}

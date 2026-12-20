@@ -18,20 +18,50 @@ import { WorkRow } from "./work-row"
 /** One stretch of work as the rail draws it: the row's own words and its steps. */
 export type ActivityWork = Extract<ChatRow, { k: "work" }>
 
-/** The live status pill under the bot's coin: what the bot is doing now, opening the live activity.
- * It sits almost on the coin and carries no spinner of its own — the coin's working state says
- * the bot is busy. */
-export function LiveActivityPill({ line, onOpen }: { line: string; onOpen: () => void }) {
+/** The live status pill under the bot's coin: what the bot is doing now, opening the live
+ * activity. When the bot is idle it shows its name as a plain label instead — there is no live
+ * activity to open, so it is not a button and carries no chevron. It sits almost on the coin and
+ * carries no spinner of its own — the coin's working state says the bot is busy. */
+export function LiveActivityPill({ line, onOpen }: { line: string; onOpen?: () => void }) {
+  const base =
+    "-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md"
+  if (!onOpen) {
+    return (
+      <span data-live-pill="idle" className={base}>
+        <span className="truncate">{line}</span>
+      </span>
+    )
+  }
   return (
     <button
       type="button"
+      data-live-pill="working"
       onClick={onOpen}
       aria-label={`Current action: ${line}. Open activity`}
-      className="-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+      className={cn(base, "hover:bg-accent")}
     >
       <span className="truncate">{line}</span>
       <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
     </button>
+  )
+}
+
+/**
+ * The status pill under the face folds up and away while Roster hangs from the coin, so Roster can
+ * sit 12 px under the face without leaving the name between them. Its box stays in the flow, so
+ * the header and the page do not move when it goes; `inert` keeps a folded working pill out of
+ * the tab order until it comes back.
+ */
+export function PillAway({ away, children }: { away: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-away={away || undefined}
+      aria-hidden={away || undefined}
+      inert={away ? true : undefined}
+      className="status-pill-away flex"
+    >
+      {children}
+    </div>
   )
 }
 
