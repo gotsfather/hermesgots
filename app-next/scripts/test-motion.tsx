@@ -389,7 +389,7 @@ test("the start coin flies into the thread header the page fades behind", () => 
   const group = css.indexOf(':root[data-morph="coin"]::view-transition-group(bot-coin)')
   assert.notEqual(group, -1, "the coin's group carries the fly")
   const groupRule = css.slice(group, css.indexOf("}", group) + 1)
-  assert.match(groupRule, /animation-duration:\s*var\(--dur-medium2\);/, "the coin travels on medium2")
+  assert.match(groupRule, /animation-duration:\s*var\(--dur-long2\);/, "the coin travels on long2")
   assert.match(groupRule, /animation-timing-function:\s*var\(--ease-standard\);/, "on the standard curve")
   for (const part of ["old", "new"]) {
     const at = css.indexOf(`:root[data-morph="coin"]::view-transition-${part}(bot-coin)`)
@@ -397,11 +397,18 @@ test("the start coin flies into the thread header the page fades behind", () => 
     const text = css.slice(at, css.indexOf("}", at) + 1)
     assert.match(text, /animation:\s*none;/, `the ${part} coin does not fade`)
   }
+  const gone = css.indexOf(':root[data-morph="coin"]::view-transition-old(root)')
+  assert.notEqual(gone, -1, "the old page fades out")
+  assert.match(
+    css.slice(gone, css.indexOf("}", gone) + 1),
+    /m-fade-out\s+var\(--dur-short4\)\s+var\(--ease-emphasized-accelerate\)/,
+    "the old page clears on short4",
+  )
   const fresh = css.indexOf(':root[data-morph="coin"]::view-transition-new(root)')
   assert.notEqual(fresh, -1, "the new page fades in around the landed coin")
   assert.match(
     css.slice(fresh, css.indexOf("}", fresh) + 1),
-    /m-fade-in\s+var\(--dur-short3\)\s+var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
-    "the header is created after the coin has started its flight",
+    /m-fade-in\s+var\(--dur-medium2\)\s+var\(--ease-emphasized-decelerate\)\s+var\(--dur-short4\)/,
+    "the header is created after the coin has started its flight and finishes as it lands",
   )
 })

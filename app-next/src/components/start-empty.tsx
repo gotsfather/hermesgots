@@ -6,6 +6,7 @@ import { FolderGit2Icon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
 import { CoinFace } from "@/components/coin-face"
+import { greeting } from "@/lib/start-greeting"
 import { cn } from "@/lib/utils"
 
 /** What the empty chat says under the greeting. */
@@ -18,10 +19,10 @@ export interface StartRepo {
 }
 
 /**
- * A session's repositories, one pill each: its mark and its name, never the branch. A chosen row
- * keeps the muted pill's grey and a row switched off takes the dashed outline that says it is not
- * in the session. Each pill is as wide as its name and the column stands on its own centre line,
- * so pills of different widths line up down the middle.
+ * A session's repositories, one pill each: its mark and its name, never the branch, sorted A to Z
+ * by name. A chosen row keeps the muted pill's grey and a row switched off takes the dashed outline
+ * that says it is not in the session. Each pill is as wide as its name and the rows wrap while more
+ * fit, centred in the column, so pills of different widths sit on the page's centre line.
  */
 export function RepoList({
   repos,
@@ -36,9 +37,15 @@ export function RepoList({
 }) {
   if (!repos.length) return null
   const chosen = new Set(selected)
+  const sorted = [...repos].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
+  )
   return (
-    <ul aria-label="Repositories" className="flex w-fit max-w-xs flex-col items-center gap-2">
-      {repos.map((repo) => {
+    <ul
+      aria-label="Repositories"
+      className="flex w-full flex-wrap items-center justify-center gap-2"
+    >
+      {sorted.map((repo) => {
         const on = chosen.has(repo.path)
         return (
           <li
@@ -94,8 +101,3 @@ export function StartEmpty({
   )
 }
 
-function greeting(hour = new Date().getHours()) {
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
-}

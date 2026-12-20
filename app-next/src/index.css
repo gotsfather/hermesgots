@@ -1145,14 +1145,14 @@
   background: var(--background);
 }
 :root[data-morph="coin"]::view-transition-old(root) {
-  animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
 }
 :root[data-morph="coin"]::view-transition-new(root) {
-  /* The header is created around the coin that has just landed. */
-  animation: m-fade-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
+  /* The header is created around the coin that has just landed; the fade matches the coin's flight. */
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) var(--dur-short4) both;
 }
 :root[data-morph="coin"]::view-transition-group(bot-coin) {
-  animation-duration: var(--dur-medium2);
+  animation-duration: var(--dur-long2);
   animation-timing-function: var(--ease-standard);
 }
 :root[data-morph="coin"]::view-transition-old(bot-coin) {

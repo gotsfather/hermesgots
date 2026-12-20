@@ -9,6 +9,7 @@ import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { useCoinFlying } from "@/lib/motion"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
@@ -123,6 +124,9 @@ export function ThreadBar({
   phone?: boolean
   children?: ReactNode
 }) {
+  // While the start's coin flies into this header, the pill stays one element so the coin the
+  // transition is travelling to is never swapped out from under it.
+  const flying = useCoinFlying()
   const pill = cn(
     "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
     phone && progress && "text-left",
@@ -190,7 +194,7 @@ export function ThreadBar({
         >
           <ArrowLeftIcon />
         </FloatButton>
-        {phone && progress ? (
+        {phone && progress && !flying ? (
           <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
             {inner}
           </button>

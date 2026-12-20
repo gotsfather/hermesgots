@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { absent, click, find, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
@@ -169,7 +170,10 @@ for (const wide of [false, true]) {
         await until(() => find('[data-address]')?.textContent === "/bot/p1/code/new", "a dedicated address, not the Threads page")
         await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the start composer")
         assert.equal(find('[data-thread-head]'), null, "the blank start draws no header")
-        assert.match(find("main h1")?.textContent ?? "", /^Good /, "the body greets")
+        assert.ok(
+          DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("main h1")?.textContent ?? "")),
+          "the body greets from the day's variations",
+        )
         assert.equal(await db.conversations.count(), 0)
         assert.equal(find('[role="radio"]'), null)
         await click(find('button[aria-label^="Add a photo"]'))
@@ -443,7 +447,10 @@ test("/bot/p1/code/new uses the Threads composer with only its project target", 
         await click(find('button[aria-label^="Add a photo"]'))
         assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
         assert.equal(find('[data-thread-head]'), null, "the blank start draws no header")
-        assert.match(find("main h1")?.textContent ?? "", /^Good /, "the body greets, no Code board")
+        assert.ok(
+          DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("main h1")?.textContent ?? "")),
+          "the body greets from the day's variations, no Code board",
+        )
         assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
       },
     )

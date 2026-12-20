@@ -740,7 +740,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
-| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-medium2` on `--ease-standard`, and the page fades through behind it with the new page in after a `--dur-short3` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
+| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
 | Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
@@ -790,12 +790,16 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 - **The start's coin flies into the thread header.** The first send of a new session — from a blank
   thread page or the blank New code session page — is Material's container transform (`morphCoin` in
   `src/lib/motion.ts`): the start page's own 96 px coin is the one element that persists and lands in
-  the thread header's 36 px coin over `--dur-medium2` on the standard curve, while the page behind
-  fades through — the old page out on `--dur-short3` with `--ease-emphasized-accelerate`, then the
-  new page, header and all, in on `--dur-short3` with `--ease-emphasized-decelerate` after a
-  `--dur-short3` delay, so the header is created around the coin that has landed. The start's coin is
-  named only while the page holds no thread header (`data-morph="coin"` in `src/index.css`), so the
-  two coins never share a name in one snapshot. It replaces the forward slide for that first send.
+  the thread header's 36 px coin over `--dur-long2` on the standard curve, while the page behind
+  fades through — the old page out on `--dur-short4` with `--ease-emphasized-accelerate`, then the
+  new page, header and all, in on `--dur-medium2` with `--ease-emphasized-decelerate` after a
+  `--dur-short4` delay, so the header is created around the coin while it lands after half a second.
+  The start's coin is named only while the page holds no thread header (`data-morph="coin"` in
+  `src/index.css`), so the two coins never share a name in one snapshot. While the coin flies, a
+  phone thread header keeps its pill one element (`useCoinFlying` in `src/lib/motion.ts`) whatever
+  progress state arrives: swapping the pill for a button removes the named coin from the DOM and
+  the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
+  that first send.
 
 ## Voice & Content Strategy
 

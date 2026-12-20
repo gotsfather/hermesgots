@@ -5,7 +5,7 @@
  * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
  * "Things that come and go".
  */
-import { createContext, useContext } from "react"
+import { createContext, useContext, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
@@ -76,6 +76,31 @@ export function changePage(
 /** The container transform under way; an earlier one that ends late leaves the flag to the newer one. */
 let morphing = 0
 
+let coinFlying = false
+const coinListeners = new Set<() => void>()
+
+function rememberCoinFlying(on: boolean) {
+  if (coinFlying === on) return
+  coinFlying = on
+  for (const listener of coinListeners) listener()
+}
+
+/**
+ * Whether the start's coin is still flying into a thread header (`morphCoin`). While it flies, a
+ * phone thread header keeps its pill the same element whatever state arrives: swapping the pill for
+ * a button removes the named coin from the DOM, and a removed named element skips the transition.
+ */
+export function useCoinFlying(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      coinListeners.add(listener)
+      return () => coinListeners.delete(listener)
+    },
+    () => coinFlying,
+    () => false,
+  )
+}
+
 /**
  * Runs a container transform: the shared element persists while the page behind fades through
  * (`data-morph` on the root, with `data-morph-dir` where the move has a direction). Where the
@@ -93,11 +118,13 @@ function morph(
     root.dataset.morph = kind
     if (dir) root.dataset.morphDir = dir
     else delete root.dataset.morphDir
+    if (kind === "coin") rememberCoinFlying(true)
   })
   void t?.finished.finally(() => {
     if (mine !== undefined && morphing === mine) {
       delete root.dataset.morph
       delete root.dataset.morphDir
+      if (kind === "coin") rememberCoinFlying(false)
     }
   })
 }

@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { refreshRuns } from "@/lib/live-runs"
+import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, settle } from "./component-kit"
 
@@ -330,7 +331,10 @@ test("sends a message, streams the reply, and settles on the host's transcript",
   const fake = host()
   await mount(screen, async () => {
     await settle()
-    assert.equal(find("h1")?.textContent?.startsWith("Good "), true, "an empty chat greets you")
+    assert.ok(
+      DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("h1")?.textContent ?? "")),
+      "an empty chat greets you from the day's variations",
+    )
     assert.equal(
       [...document.querySelectorAll("button")].filter((b) =>
         /backup finish|calendar today|garage at 5/.test(b.textContent ?? ""),
@@ -1855,7 +1859,10 @@ test("a blank new thread greets from its body with no header, and the first send
       assert.equal(find("[data-thread-head]"), null, "the blank thread draws no header")
       assert.equal(find('button[aria-label^="Menu"]'), null, "and no phone menu header")
       assert.ok(find("[data-start-coin]"), "the body holds the bot's coin")
-      assert.match(find("h1")?.textContent ?? "", /^Good /, "with its greeting")
+      assert.ok(
+        DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("h1")?.textContent ?? "")),
+        "with its greeting from the day's variations",
+      )
       assert.match(
         document.body.textContent ?? "",
         /Ask me to look into something/,

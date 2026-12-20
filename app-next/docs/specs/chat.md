@@ -91,9 +91,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The empty start
 
-- An empty chat greets from the body: the bot's coin at 96 px, the time of day's greeting and one line under it, and nothing under the line. No suggestions are offered.
+- An empty chat greets from the body: the bot's coin at 96 px, a greeting for the reader's own time of day and one line under it, and nothing under the line. No suggestions are offered.
+- The greeting comes from a few variations for each part of the reader's own day — morning, afternoon, evening and late night, where night never says good night and asks whether they're a night owl instead — picked by a hash of the local date so it turns over day to day and holds still while the page is open.
 - A blank new thread page draws that same start and no header — no title, no Back, no menu. The first send flies the coin into the thread header it creates (`morphCoin`), and from then on the header stands.
-- A new code session's start draws the same coin and line, with the selected project's repositories under the line as pills: a chosen row is a muted pill wearing the repository mark and a row switched off takes the dashed outline, each pill as wide as its name in a column centred on the page, and a tap switches one on or off. With every one off Send says “Select a repository to start a session.” and starts nothing.
+- A new code session's start draws the same coin and greeting, with the selected project's repositories under the line as pills sorted A to Z by name, each pill as wide as its name in centred rows that wrap while more fit, and a tap switches one on or off: a chosen row is a muted pill wearing the repository mark and a row switched off takes the dashed outline. With every one off Send says “Select a repository to start a session.” and starts nothing.
 
 ### Loading a chat
 

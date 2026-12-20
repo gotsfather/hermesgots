@@ -8,6 +8,7 @@ import { act } from "react"
 
 import type { Bot } from "@/components/bots"
 import { RepoList, StartEmpty } from "@/components/start-empty"
+import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { mount } from "./component-kit"
 
 const bot = {
@@ -65,10 +66,10 @@ test("tapping a repository pill asks to switch that folder path", async () => {
 test("the start empty state draws the bot's coin and its line, and no list where there are no repositories", async () => {
   await mount(<StartEmpty bot={bot} />, async () => {
     assert.ok(document.querySelector("[data-start-coin]"), "the coin is marked for the header morph")
-    assert.match(
-      document.querySelector("h1")?.textContent ?? "",
-      /^Good (morning|afternoon|evening)$/,
-      "the greeting greets",
+    const said = document.querySelector("h1")?.textContent ?? ""
+    assert.ok(
+      DAY_PARTS.some((part) => dayPartGreetings(part).includes(said)),
+      "the greeting greets from one of the day's variations",
     )
     assert.match(
       document.querySelector("h1")?.nextElementSibling?.textContent ?? "",
@@ -91,6 +92,29 @@ test("a code start draws its repositories under the line", async () => {
       const list = document.querySelector('ul[aria-label="Repositories"]')
       assert.ok(list, "the repositories stand under the line")
       assert.match(list?.textContent ?? "", /hermesgots/)
+    },
+  )
+})
+
+test("repositories are listed A to Z and wrap into centred rows while more fit", async () => {
+  await mount(
+    <RepoList
+      repos={[repo("website"), repo("hermesgots"), repo("docs")]}
+      selected={[]}
+      onToggle={() => {}}
+    />,
+    async () => {
+      const list = document.querySelector('ul[aria-label="Repositories"]')
+      assert.ok(list, "the list names itself Repositories")
+      assert.deepEqual(
+        [...(list?.querySelectorAll(":scope > li") ?? [])].map((row) => row.textContent?.trim()),
+        ["docs", "hermesgots", "website"],
+        "pills sort by name whatever order the host lists the folders in",
+      )
+      const classes = list?.getAttribute("class") ?? ""
+      assert.match(classes, /\bflex-wrap\b/, "pills wrap while more fit")
+      assert.match(classes, /\bjustify-center\b/, "rows stay centred")
+      assert.doesNotMatch(classes, /\bflex-col\b/, "they are not stacked in one column")
     },
   )
 })
