@@ -184,6 +184,11 @@ export const LIST_MS = 60_000
 /** Whether the host can dictate. */
 export const DICTATION_INFO_MS = 5 * 60_000
 /**
+ * How long a bot's model menu is trusted before its profile asks the host again: a return inside it
+ * opens from the kept answer without asking, and one past it shows the answer and refreshes behind.
+ */
+export const MODELS_MS = 60_000
+/**
  * How long a bot's providers are trusted before a section that draws them asks again: a key changes
  * when a reader writes one, and every write answers the block it made, so this is only the net under
  * a key written somewhere else — the app's own pages, or a hand on the host's `.env`.

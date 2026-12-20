@@ -5,6 +5,8 @@
  * app's (`app/src/lib/hermes.ts`), each behind the feature the plugin advertises for it.
  */
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
+import { readModels, type ModelMenu } from "@/chat-next/api"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 import type { ModelChoice } from "@/lib/db"
 
@@ -86,6 +88,19 @@ export async function setHostModel(host: HostConnection, choice: ModelChoice) {
 export async function readFallbacks(host: HostConnection, signal?: AbortSignal) {
   return picks(
     (await pluginCall<{ fallbacks?: unknown }>(host, "/fallbacks", { signal })).fallbacks,
+  )
+}
+
+/**
+ * The bot's model menu from its host (`/api/model/options`, Hermes's own route), kept on the device
+ * so the profile's Model row opens from the last answer while the host is asked again.
+ */
+export async function readModelMenu(
+  host: HostConnection,
+  { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
+) {
+  return readAnswer<ModelMenu>(host.baseUrl, "model", "menu", () =>
+    readModels({ server: host.baseUrl, key: host.apiKey ?? "" }, { refresh, signal }),
   )
 }
 
