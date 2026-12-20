@@ -1268,3 +1268,62 @@ test("a new code session lists its project's repositories to toggle, and starts 
     await db.profiles.clear()
   }
 })
+
+test("the repositories left chosen on a new code session ride its workspace call", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: (T - 86_400_000 * 30) / 1000,
+      status: "ready",
+      folders: [
+        { path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" },
+        { path: "/w/website", git: true, repo: "gotsfather/website", branch: "main" },
+      ],
+    },
+  ]
+  globalThis.fetch = host(FEATURES, projects, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("repo-workspace"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the repository pills draw")
+        const pills = () =>
+          [...document.querySelectorAll('ul[aria-label="Repositories"] button')] as HTMLElement[]
+        await click(pills()[1])
+        assert.equal(pills()[1].getAttribute("aria-pressed"), "false", "the second repository is off")
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build it",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await until(
+          () => wrote.some((one) => one.url.endsWith("/workspace")),
+          "the first send starts the worktree",
+        )
+        const made = (await db.conversations.toArray())[0]
+        assert.deepEqual(made.startRepos, ["/w/hermesgots"], "the session keeps the chosen folder")
+        const started = wrote.find((one) => one.url.endsWith("/workspace"))
+        const body = (started?.body ?? {}) as { project_id?: string; repos?: string[] }
+        assert.equal(body.project_id, "gots")
+        assert.deepEqual(body.repos, ["/w/hermesgots"], "the host is asked for that folder alone")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})

@@ -8,7 +8,7 @@ import { createChat, mainChat, touchChat } from "@/lib/chats"
 import { sameSummaryRows, summaryRowsOf } from "@/lib/compaction-seam"
 import { equal } from "@/lib/equal"
 import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
-import { modeOf, PLAN_HINT } from "@/lib/session-work"
+import { modeOf, PLAN_HINT, startReposOf } from "@/lib/session-work"
 import { syncChats } from "@/lib/chat-sync"
 import { clarifyUnwire } from "@/lib/clarify"
 import {
@@ -884,7 +884,12 @@ export class ChatDriver {
       const workspace = await ensureWorkspace(
         { baseUrl: this.connection.server, apiKey: this.connection.key },
         session,
-        { projectId: chat.projectId, task, mode: modeOf(chat.mode) },
+        {
+          projectId: chat.projectId,
+          task,
+          mode: modeOf(chat.mode),
+          repos: startReposOf(chat),
+        },
       )
       await keepWorkspace(chat.id, workspace)
       instructions = workspace.instructions

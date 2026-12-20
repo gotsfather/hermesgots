@@ -49,8 +49,8 @@ export function modeOf(raw: unknown): SessionMode {
  * set the first turn asks the host to make worktrees in. Undefined for a record with no list of
  * paths, which asks for every repository of the project.
  */
-export function startReposOf(conversation: { startRepos?: unknown }): string[] | undefined {
-  const list = conversation.startRepos
+export function startReposOf(conversation: object): string[] | undefined {
+  const list = (conversation as { startRepos?: unknown }).startRepos
   return Array.isArray(list) && list.every((one) => typeof one === "string")
     ? (list as string[])
     : undefined

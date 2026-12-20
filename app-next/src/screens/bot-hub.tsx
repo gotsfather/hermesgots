@@ -104,6 +104,8 @@ interface NewThread {
   send?: string
   /** The project a coding session started from Code works in. */
   projectId?: string
+  /** The project folder paths the coding session starts in; every repository where absent. */
+  startRepos?: string[]
   /** The coding session's mode picked in the + menu. */
   mode?: SessionMode
   /** The project's name for the new thread's header. */
@@ -290,6 +292,7 @@ function BotHubFor({
       ? {
           projectId: starting.projectId,
           ...(starting.mode ? { mode: starting.mode } : {}),
+          ...(starting.startRepos ? { startRepos: starting.startRepos } : {}),
         }
       : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
