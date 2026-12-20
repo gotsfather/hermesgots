@@ -14,7 +14,7 @@ import {
   type DuneWordItem as Item,
   type DuneWords,
 } from "@/lib/dune-words"
-import { duneLayout, duneMoundHeight } from "@/lib/dune-layout"
+import { duneFit, duneLayout, duneMoundHeight } from "@/lib/dune-layout"
 
 export type DictationDuneLook = "glyphs" | "dots"
 
@@ -106,6 +106,8 @@ export interface DictationDuneProps {
   footer?: React.ReactNode
   /** Space in CSS px the caller's footer keeps at the box's bottom: the transcript ends above it. */
   footerInset?: number
+  /** Fill the container's width without the standalone side gutter or 560 px cap. */
+  fill?: boolean
 }
 
 const RAMP = "/|()1?jtfrxnuvczYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
@@ -229,6 +231,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       showButton = true,
       footer,
       footerInset = 0,
+      fill = false,
     },
     ref,
   ) {
@@ -288,6 +291,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       geo,
       size,
       footerInset,
+      fill,
     })
 
     // ---- transcript bookkeeping: which words are new (and fly), which are leaving (and wipe) ----
@@ -447,21 +451,14 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       // -- geometry --
       function measure() {
         const cw = root!.clientWidth
-        const gut = cw < 480 ? 8 : 24
-        const fixed = P.current.size
-        let s: number, w: number
-        if (fixed !== undefined) {
-          s = fixed
-          w = Math.max(200 * s, Math.min(BASE_W * s, cw - 2 * gut))
-        } else {
-          // Fit the composer's width: readable type on a phone, a wider box on a tablet without
-          // growing the type past its cap.
-          const room = Math.max(200, cw - 2 * gut)
-          s = Math.max(0.82, Math.min(1.1, room / 390))
-          w = Math.min(room, 560)
-        }
-        const layout = duneLayout(s, w, P.current.footerInset)
-        w = Math.round(w)
+        const fit = duneFit(cw, {
+          size: P.current.size,
+          gutter: cw < 480 ? 8 : 24,
+          fill: P.current.fill,
+        })
+        const layout = duneLayout(fit.s, fit.w, P.current.footerInset)
+        const s = fit.s
+        const w = Math.round(fit.w)
         const h = layout.h
         const g = P.current.geo
         if (
@@ -1341,7 +1338,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 
     useIsoLayoutEffect(() => {
       eng.current?.measure()
-    }, [size, footerInset])
+    }, [size, footerInset, fill])
     useIsoLayoutEffect(() => {
       eng.current?.syncWords(items, leaving)
     })
@@ -1421,6 +1418,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         <div
           ref={boxRef}
           data-dune="box"
+          data-fill={fill ? "1" : undefined}
           className={`${c}-box`}
           style={{
             width: geo.w,
