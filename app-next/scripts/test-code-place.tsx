@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
@@ -120,6 +120,15 @@ async function onCode(body: () => Promise<void>, path = "/bot/p1/code") {
 }
 
 function Address() { return <output data-address>{useLocation().pathname}</output> }
+
+function BackStep() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" data-step-back onClick={() => navigate(-1)}>
+      Back
+    </button>
+  )
+}
 
 test("Code in the sidebar leaves New code session for the Code board", async () => {
   const realFetch = globalThis.fetch
@@ -404,6 +413,198 @@ test("a pinned Code board draws the code composer above the places row and no Ne
         )
       },
     )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the full-screen pill carries the whole code draft to /code/new and back", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: (T - 86_400_000 * 30) / 1000,
+      status: "ready",
+      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+    },
+    {
+      id: "website",
+      name: "Website",
+      created_at: (T - 86_400_000 * 20) / 1000,
+      status: "ready",
+      folders: [
+        { path: "/w/alpha", git: true, repo: "gotsfather/alpha", branch: "main" },
+        { path: "/w/beta", git: true, repo: "gotsfather/beta", branch: "main" },
+      ],
+    },
+  ]
+  globalThis.fetch = host(FEATURES, projects, wrote)
+  try {
+    for (const wide of [false, true]) {
+      await db.conversations.clear()
+      await db.profiles.clear()
+      await db.profiles.put(profile(`code-draft-${wide ? "wide" : "phone"}`))
+      const check = async () => {
+        const box = () => find(CODE_BOX) as HTMLTextAreaElement | null
+        const typeWords = async (words: string) => {
+          const field = box()
+          if (!field) throw new Error("the code composer draws")
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+              field,
+              words,
+            )
+            field.dispatchEvent(new Event("input", { bubbles: true }))
+          })
+        }
+        await until(
+          () => Boolean(box()) && Boolean(find('button[aria-label^="Project:"]')),
+          "the board composer and project chip draw",
+        )
+        await typeWords("Build a quieter sidebar")
+        await click(find('button[aria-label^="Project:"]'))
+        await until(
+          () => Boolean(find('[role="dialog"][aria-label="Select Project"]')),
+          "the project picker opens",
+        )
+        const website = [
+          ...document.querySelectorAll('[role="dialog"][aria-label="Select Project"] button'),
+        ].find((one) => one.textContent?.trim() === "Website")
+        await click(website ?? null)
+        await until(
+          () => Boolean(find('button[aria-label="Project: Website"]')),
+          "the chip names Website",
+        )
+        await click(find('button[aria-label^="Add a photo"]'))
+        await until(
+          () => Boolean(find('[role="dialog"][aria-label="Add to your message"]')),
+          "the add sheet opens",
+        )
+        const input = find('input[type="file"]')
+        if (!input) throw new Error("the add sheet offers files")
+        const file = new File(["sidebar change"], "request.txt", { type: "text/plain" })
+        await act(async () => {
+          Object.defineProperty(input, "files", { configurable: true, value: [file] })
+          input.dispatchEvent(new Event("change", { bubbles: true }))
+        })
+        await until(
+          () => Boolean(find('button[aria-label="Remove request.txt"]')),
+          "the file is staged",
+        )
+        await click(find('button[aria-label^="Add a photo"]'))
+        await until(
+          () => Boolean(find('[role="dialog"][aria-label="Add to your message"]')),
+          "the add sheet opens for the mode",
+        )
+        const plan = [
+          ...document.querySelectorAll('[role="tablist"][aria-label="Mode"] [role="tab"]'),
+        ].find((one) => one.textContent === "Plan")
+        await click(plan ?? null)
+        await act(async () => {
+          find('[role="dialog"][aria-label="Add to your message"]')?.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          )
+        })
+        await until(
+          () =>
+            find('button[aria-label^="Add a photo"]')
+              ?.getAttribute("aria-label")
+              ?.endsWith("Mode: Plan") === true,
+          "the mode badge takes Plan",
+        )
+        const draft = box()?.value
+        const pill = find('button[aria-label="Full screen"]')
+        if (!pill) throw new Error("the full-screen pill draws on the board code composer")
+        await click(pill)
+        await until(
+          () => find("[data-address]")?.textContent === "/bot/p1/code/new",
+          "the pill opens the full New code session page",
+        )
+        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the repositories draw")
+        assert.equal(box()?.value, draft, "the words keep on the full page")
+        assert.ok(find('button[aria-label="Project: Website"]'), "the picked project keeps")
+        assert.equal(
+          find('button[aria-label^="Add a photo"]')?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "the mode keeps",
+        )
+        assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged file keeps")
+        const pills = () =>
+          [...document.querySelectorAll('ul[aria-label="Repositories"] button')] as HTMLElement[]
+        assert.deepEqual(
+          pills().map((one) => one.getAttribute("aria-pressed")),
+          ["true", "true"],
+          "every Website repository starts chosen",
+        )
+        await click(pills()[0])
+        assert.equal(pills()[0]?.getAttribute("aria-pressed"), "false", "a tap switches alpha off")
+        await click(find("[data-step-back]"))
+        await until(
+          () => find("[data-address]")?.textContent === "/bot/p1/code",
+          "back returns to the Code board",
+        )
+        await until(() => Boolean(box()), "the board composer draws again")
+        assert.equal(box()?.value, draft, "the words come back to the board")
+        assert.ok(find('button[aria-label="Project: Website"]'), "the picked project comes back")
+        assert.equal(
+          find('button[aria-label^="Add a photo"]')?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "the mode comes back",
+        )
+        assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged file comes back")
+        await click(find('button[aria-label="Full screen"]'))
+        await until(
+          () => Boolean(find('ul[aria-label="Repositories"]')),
+          "the full page opens again",
+        )
+        assert.deepEqual(
+          [...document.querySelectorAll('ul[aria-label="Repositories"] button')].map((one) =>
+            one.getAttribute("aria-pressed"),
+          ),
+          ["false", "true"],
+          "the chosen repository subset keeps",
+        )
+        await click(find("[data-step-back]"))
+        await until(() => Boolean(box()), "the board composer draws for the send")
+        await act(async () => {
+          find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        })
+        await until(
+          () => wrote.some((one) => one.url.endsWith("/workspace")),
+          "the board send starts the worktree",
+        )
+        const made = (await db.conversations.toArray())[0]
+        assert.deepEqual(made.startRepos, ["/w/beta"], "the board send keeps the repository subset")
+        const started = wrote.find((one) => one.url.endsWith("/workspace"))
+        const body = (started?.body ?? {}) as { project_id?: string; repos?: string[] }
+        assert.equal(body.project_id, "website")
+        assert.deepEqual(body.repos, ["/w/beta"], "the host is asked for the picked folder alone")
+      }
+      const screen = (
+        <>
+          <Address />
+          <BackStep />
+          <BotHubScreen />
+        </>
+      )
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/code"]}>
+            <Routes>
+              <Route path="/bot/:botId/*" element={screen} />
+            </Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
+      globalThis.localStorage.clear()
+    }
   } finally {
     globalThis.fetch = realFetch
     await db.settings.clear()
