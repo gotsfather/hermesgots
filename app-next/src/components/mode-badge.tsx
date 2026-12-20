@@ -1,6 +1,6 @@
 /**
- * A coding session's mode as the composer and its + menu draw it: the small badge on +, and the
- * icon beside the line that says what the picked mode does.
+ * A coding session's mode as the composer and its + menu draw it: the small badge on + for Plan
+ * and Accept edits, and the icon beside the line that says what the picked mode does.
  */
 import { MapIcon, PencilIcon, ZapIcon, type LucideIcon } from "lucide-react"
 
@@ -14,8 +14,7 @@ const MODE_ICONS: Record<SessionMode, LucideIcon> = {
 }
 
 /** Solid badges cut out of the box; Accept edits is the plain badge with a ring. */
-const BADGE_LOOK: Record<SessionMode, string> = {
-  auto: "bg-info text-primary-foreground ring-2 ring-muted",
+const BADGE_LOOK: Record<Exclude<SessionMode, "auto">, string> = {
   plan: "bg-merged text-primary-foreground ring-2 ring-muted",
   accept_edits: "bg-background text-muted-foreground ring-1 ring-border",
 }
@@ -26,8 +25,12 @@ const LINE_LOOK: Record<SessionMode, string> = {
   accept_edits: "text-muted-foreground",
 }
 
-/** The mode as the 18px badge on the + button: icon only, hidden from screen readers. */
+/**
+ * The mode as the 18px badge on the + button: icon only, hidden from screen readers. Auto, the
+ * default, wears none.
+ */
 export function ModeBadge({ mode }: { mode: SessionMode }) {
+  if (mode === "auto") return null
   const Icon = MODE_ICONS[mode]
   return (
     <span
