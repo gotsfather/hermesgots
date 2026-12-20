@@ -75,6 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Starting a code session
 
 - A new thread here is a side chat only. A code session starts from the Code page's start box, which picks its project and mode; the sidebar's + menu's New code session opens Code.
+- A blank new thread page opens on the start: the bot's coin, greeting and line, with nothing under the line and no header. The first send flies the coin into the thread header it creates.
 - Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.
 
 ### What the page shows

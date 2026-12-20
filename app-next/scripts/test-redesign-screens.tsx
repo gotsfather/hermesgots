@@ -155,7 +155,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "code",
     {
-      new: "New code session",
+      new: "gotsfather/hermesgots",
       file: "withViewport",
       approval: "Allow this command?",
       plan: "The plan is ready",

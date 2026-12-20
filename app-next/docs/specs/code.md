@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 ### Starting and finishing
 
 - **New code session** · `new` · New in the app
-  The sidebar's New code session opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
+  The sidebar's New code session opens its blank start, not the Threads page: the bot's coin and its line, and under the line the selected project's repositories as pills, a tap switching one off, all chosen to start. No header is drawn. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send, when the coin flies into the thread header it creates.
 
 - **Start from the home** · `started` · New in the app · desktop
   Pick a project on the pill, say what to build, and a new tile rises into Working. The same shared composer also lives on the sidebar’s New code session page.
@@ -107,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
-- Code home and the blank New code session page share the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header and Back to Main chat. The first send carries project, files, mentions and mode; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
+- Code home and the blank New code session page share the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`: its empty start draws the bot's coin and line with the selected project's repositories under it as toggling pills and draws no header, and with every repository switched off Send says “Select a repository to start a session.” and keeps the draft. The first send carries the chosen folder paths, project, files, mentions and mode, flying the coin into the thread header it creates; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
 - Code home starts one too: its start box picks the project, and its first message starts the session there; the sidebar's + menu New code session opens `/code/new`.
 
 ### Where tasks fit
@@ -119,6 +119,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
+- The first send of a new session flies the start's coin into the thread header it creates: Material's container transform (`morphCoin` in `src/lib/motion.ts`, `data-morph="coin"` in `src/index.css`), where the coin is the one continuous element and the page fades through behind it. The blank New code session's send and a blank new thread's first send both use it in place of the forward slide.
 - A sub-agent sheet whose transcript is still being read draws skeleton rows, then fades the transcript in. The new-thread project picker’s “Reading projects…” wait draws skeleton rows too. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
