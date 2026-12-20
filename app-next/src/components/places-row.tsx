@@ -7,7 +7,7 @@
  * A hold on a place (450 ms, the app's HOLD_MS), a right-click or the keyboard's menu key opens the
  * editor: the page row slides up to reveal the sidebar row under it, and dragging a place or the
  * arrow keys puts it in another of the ten slots. The first five are the page row and the last five
- * are the sidebar row. Done, Escape or a press outside closes the editor.
+ * are the sidebar row. Escape or a tap outside closes the editor, saving the arrangement.
  */
 import {
   useCallback,
@@ -273,10 +273,12 @@ export function PlacesRow({
     setSaid(`${hubPlace(id).name} moved to ${to < 5 ? "the page row" : "the sidebar row"}`)
   }
 
-  const tile = (id: HubPlaceId, index: number, inEditor: boolean) => {
+  const tile = (id: HubPlaceId, index: number, place: "rest" | "home" | "sidebar") => {
     const { name, icon: Icon } = hubPlace(id)
     const on = id === current && !editing
     const carrying = dragging === id
+    const inEditor = place !== "rest"
+    const muted = place === "sidebar"
     return (
       <button
         key={id}
@@ -305,7 +307,9 @@ export function PlacesRow({
           "relative flex min-w-11 flex-col items-center justify-center gap-0.5 text-[11px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           inEditor
             ? cn(
-                "h-14 touch-none rounded-2xl bg-muted text-foreground select-none",
+                "h-14 touch-none rounded-2xl select-none",
+                muted ? "bg-muted/70 text-muted-foreground" : "bg-muted text-foreground",
+                !carrying && "animate-[wiggle_0.3s_ease-in-out_infinite_alternate]",
                 carrying ? "z-10 cursor-grabbing opacity-60" : "cursor-grab active:cursor-grabbing",
               )
             : cn(
@@ -338,16 +342,6 @@ export function PlacesRow({
     >
       {editing ? (
         <div className="relative">
-          <div className="flex h-9 items-center justify-end px-1 pb-1">
-            <button
-              type="button"
-              aria-label="Done editing places"
-              onClick={leaveEdit}
-              className="inline-flex h-9 items-center justify-center rounded-full bg-muted px-4 text-sm font-semibold text-foreground ring-1 ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              Done
-            </button>
-          </div>
           <div className="flex flex-col">
             <div
               data-places-row="home"
@@ -355,22 +349,25 @@ export function PlacesRow({
               aria-label="Home page places"
               className="grid grid-cols-5 gap-x-1"
             >
-              {arranged.slice(0, 5).map((id, index) => tile(id, index, true))}
+              {arranged.slice(0, 5).map((id, index) => tile(id, index, "home"))}
             </div>
             <div
               className={cn(
-                "overflow-hidden transition-[height,opacity] duration-[var(--dur-medium2)] ease-[var(--ease-emphasized-decelerate)] motion-reduce:transition-none",
-                grown ? "h-14 opacity-100" : "h-0 opacity-0",
+                "grid overflow-hidden transition-[grid-template-rows,opacity] duration-[var(--dur-medium2)] ease-[var(--ease-emphasized-decelerate)] motion-reduce:transition-none",
+                grown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
               )}
               aria-hidden={!grown}
             >
-              <div
-                data-places-row="sidebar"
-                role="group"
-                aria-label="Sidebar places"
-                className="grid grid-cols-5 gap-x-1"
-              >
-                {arranged.slice(5).map((id, index) => tile(id, index + 5, true))}
+              <div className="min-h-0 overflow-hidden">
+                <div aria-hidden data-places-separator className="my-3 h-px bg-border" />
+                <div
+                  data-places-row="sidebar"
+                  role="group"
+                  aria-label="Sidebar places"
+                  className="grid grid-cols-5 gap-x-1"
+                >
+                  {arranged.slice(5).map((id, index) => tile(id, index + 5, "sidebar"))}
+                </div>
               </div>
             </div>
           </div>
@@ -390,7 +387,7 @@ export function PlacesRow({
               }}
             />
           )}
-          {pageIds.map((id, index) => tile(id, index, false))}
+          {pageIds.map((id, index) => tile(id, index, "rest"))}
         </>
       )}
     </nav>

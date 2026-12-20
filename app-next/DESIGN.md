@@ -622,9 +622,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
 2. The page row's five places, each with one live line: Chat, Canvas, Research, Meetings and Shelf
    by default (`PLACES` in `src/components/places.ts`). On a phone they stay in the row under the
-   composer, and on a tablet in the rail. Holding the phone row opens the places editor, where the
-   ten places are arranged: the first five are the page row and the last five the sidebar row
-   (`src/lib/place-order.ts`).
+   composer, and on a tablet in the rail. Holding the phone row opens the places editor: the ten
+   jiggling tiles slide up, the sidebar row entering from the bottom below a separator and muted to
+   show it is hidden, and a tap outside saves the arrangement. The first five are the page row and
+   the last five the sidebar row (`src/lib/place-order.ts`).
 3. Pinned, then Today grouped by what you do next.
 4. The sidebar row's five places, Threads, Projects, Code, Routines and Rooms by default, pinned at
    the bottom as five tiles with no heading over them, each with a dot (blue needs you, green

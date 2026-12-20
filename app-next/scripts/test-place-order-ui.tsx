@@ -65,7 +65,7 @@ async function waitForOrder(wanted: readonly HubPlaceId[]) {
   assert.deepEqual(stored, wanted, "the device settings keep the new order")
 }
 
-test("a hold on a place opens the two rows, and Done, Escape and a press outside close them", async () => {
+test("a hold opens the two rows with a muted sidebar row, and Escape and a press outside close them", async () => {
   let calls = 0
   await drawn(
     <Hub
@@ -98,11 +98,27 @@ test("a hold on a place opens the two rows, and Done, Escape and a press outside
         "Routines",
         "Rooms",
       ])
-      assert.ok(find('button[aria-label="Done editing places"]'), "Done is offered")
+      assert.equal(find('button[aria-label="Done editing places"]'), null, "there is no Done button")
+      assert.ok(find('[data-places-separator]'), "a separator divides the two rows")
+      assert.match(
+        find('[data-places-row="sidebar"] button')?.getAttribute("class") ?? "",
+        /text-muted-foreground/,
+        "the sidebar row is muted",
+      )
+      assert.match(
+        find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
+        /animate-\[wiggle_/,
+        "the editor tiles jiggle",
+      )
       assert.equal(calls, 0, "holding alone writes nothing")
 
-      await click(find('button[aria-label="Done editing places"]'))
-      assert.equal(find('[data-places-row="sidebar"]'), null, "Done leaves the editor")
+      await act(async () => {
+        document.body.dispatchEvent(
+          new window.PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
+        )
+      })
+      await settle()
+      assert.equal(find('[data-places-row="sidebar"]'), null, "a press outside leaves the editor")
       assert.deepEqual(namesIn('nav[aria-label="Places"]'), [
         "Chat",
         "Canvas",
@@ -275,7 +291,12 @@ test("an arrow key moves a place across rows, writes the device order, and every
         "Rooms",
       ])
       await waitForOrder(wanted)
-      await click(find('button[aria-label="Done editing places"]'))
+      await act(async () => {
+        document.body.dispatchEvent(
+          new window.PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
+        )
+      })
+      await settle()
       await until(
         () =>
           JSON.stringify(namesIn('nav[aria-label="Places"]')) ===

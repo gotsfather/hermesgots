@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **The menu** · `open` · New in the app · phone
   The sidebar minus the places: the bot card, Pinned and Today with this bot’s threads, then Threads, Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
 - **Edit the places** · `edit` · New in the app · phone
-  Hold the row under the box: the five places slide up to reveal the sidebar’s five underneath, with Done above them. Drag a place or use the arrow keys to move any of the ten between the two rows; the first five are the page row and the last five the sidebar row, and Done, Escape or a press outside closes the editor.
+  Hold the row under the box: the five places jiggle, boxed, and slide up as the sidebar’s five slide in from the bottom underneath, below a separator and muted to show they are hidden from the home page. Drag a place or use the arrow keys to move any of the ten between the two rows; the first five are the page row and the last five the sidebar row, and a tap outside or Escape closes the editor and saves the order.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -103,7 +103,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Roster opens from the card: profile, Needs you, three recent bots with Alt keys, then All bots with search.
 - The blue count on the card is the only place other bots show, so it stays calm.
 - A bot switched off in Settings › Hosts is in no list, as today.
-- The ten places are arranged on this device from the hold on the phone’s row: the first five are the page row and the last five the sidebar row. The order is stored in this device’s settings, not synced; each place’s header follows the row it is in (the hamburger on the page row, Back on the sidebar row).
+- The ten places are arranged on this device from the hold on the phone’s row: the first five are the page row and the last five the sidebar row. The editor boxes and jiggles the ten places, divides the rows with a separator, mutes the sidebar row, animates it in from the bottom and saves when a tap lands outside the rows. The order is stored in this device’s settings, not synced; each place’s header follows the row it is in (the hamburger on the page row, Back on the sidebar row).
 
 ### What this needs, honestly
 
