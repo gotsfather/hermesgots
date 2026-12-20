@@ -1,8 +1,9 @@
 /**
  * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
- * needs you, what's working, what's ready and what's resting, and the box at its foot starts
- * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
- * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
+ * needs you, what's working, what's ready and what's resting; its floating New code session
+ * button opens the blank page whose box starts a session in a project. Opening a session shows
+ * its thread, with the work beside it on a wide screen and behind the header pill on a phone;
+ * when it waits on you, the wait takes the box's place.
  */
 import {
   CheckCheckIcon,
@@ -51,6 +52,7 @@ import { ThreadBar } from "./thread-bar"
 import { Hub } from "./hub"
 import {
   NeedCard,
+  NewSessionFab,
   PlanCard,
   PrPill,
   SessionRow,
@@ -88,7 +90,6 @@ export type CodeStart =
   | "work"
   | "file"
   | "finish"
-  | "started"
   | "empty"
   | "super"
 
@@ -114,14 +115,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const phone = device === "phone"
   const superAgent = start === "super"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
-  const [sessions, setSessions] = useState<Session[]>(() =>
-    start === "empty"
-      ? []
-      : start === "started"
-        ? [makeSession("n1", "Add a widget for the home screen", "Gots app"), ...SESSIONS]
-        : SESSIONS,
-  )
-  const [fresh, setFresh] = useState<string[]>(start === "started" ? ["n1"] : [])
+  const [sessions, setSessions] = useState<Session[]>(() => (start === "empty" ? [] : SESSIONS))
+  const [fresh, setFresh] = useState<string[]>([])
   const [extra, setExtra] = useState<Record<string, Said[]>>({})
   const [chip, setChip] = useState("all")
   const [sheet, setSheet] = useState<"" | "work" | "file" | "finish">(
@@ -236,8 +231,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       )}
       {empty ? (
         <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-          Nothing is being built. Ask Hermes for a change below, and it works on its own branch in
-          your project.
+          Nothing is being built. Start a session and Hermes works on its own branch in your
+          project.
         </EmptyState>
       ) : (
         <>
@@ -360,7 +355,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     },
   })
   const box = (() => {
-    if (!s) return <FootSlot>{starter.dock}</FootSlot>
+    if (!s) return undefined
     if (s.state === "approval")
       return (
         <FootSlot>
@@ -497,7 +492,9 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       foot={box}
       over={
         <>
-          {!s && starter.over}
+          {!s && (
+            <NewSessionFab phone={phone} onClick={() => say("Opens New code session")} />
+          )}
           {start === "agent" && s && (
             <SubAgentSheet
               bot={BOTS[0]}

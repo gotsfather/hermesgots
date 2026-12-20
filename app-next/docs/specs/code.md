@@ -55,17 +55,15 @@ unlike its line here fails the tests.
 ### Starting and finishing
 
 - **New code session** · `new` · New in the app
-  The sidebar's New code session opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
+  The Code board's floating New code session button, or the sidebar's New code session, opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
 
-- **Start from the home** · `started` · New in the app · desktop
-  Pick a project on the pill, say what to build, and a new tile rises into Working. The same shared composer also lives on the sidebar’s New code session page.
 - **Finish** · `finish` · Works today · desktop
   Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.
 
 ### Empty, and later
 
 - **No sessions yet** · `empty` · New in the app · desktop
-  One plain sentence on what a session is, and the box to start one.
+  One plain sentence on what a session is, and the New code session button at the board's corner.
 - **A super agent** · `super` · Future · desktop
   Every bot’s coding sessions in one place, each tile wearing the face of the bot doing it. The host can’t join bots’ chats yet.
 
@@ -79,6 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
+- New code session button: one 48 px round floating button at the board's corner, 16 px from the right edge, clearing the phone's place row, with a `+` and no words.
 - Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A Library file swaps the panel for the Previewer at the same width, and a changed file swaps it for the file change viewer at the same width; closing either brings the work list back. A sheet on a phone.
 - A changed file's viewer: the frame's own header holds a 40 px format icon, the file name over its folder and added/removed counts in the code font, then Close on a wide screen. The code below is one square block at full width, with a line-number column and rows tinted and edged for added and removed lines. A phone sheet is dismissed by its scrim, Escape or back, so it leaves Close off.
 - Code text, commands, branches and line counts use JetBrains Mono.
@@ -107,8 +106,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
-- Code home and the blank New code session page share the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header and Back to Main chat. The first send carries project, files, mentions and mode; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
-- Code home starts one too: its start box picks the project, and its first message starts the session there; the sidebar's + menu New code session opens `/code/new`.
+- The blank New code session page uses the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header and Back to Main chat. The first send carries project, files, mentions and mode; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
+- Code home has no composer: its floating New code session button opens `/code/new`, and the sidebar's + menu New code session opens the same page. Its empty sentence names starting a session rather than a box below.
 
 ### Where tasks fit
 
