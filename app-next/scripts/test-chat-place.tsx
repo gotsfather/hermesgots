@@ -1699,6 +1699,81 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
   }
 })
 
+test("a short scroll keeps Scroll to end hidden until a quarter of the chat is below", async () => {
+  const fake = host()
+  await pagedChat(fake)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      const logBox = find('[role="log"]') as HTMLElement
+      const watchers = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers
+      const logWatch = watchers.find((one) => one.watching.includes(logBox))
+      assert.ok(logWatch, "the log is watched for its own growth")
+      let height = 4000
+      let top = main.scrollTop
+      Object.defineProperty(main, "scrollHeight", {
+        configurable: true,
+        get: () => height,
+      })
+      Object.defineProperty(main, "clientHeight", {
+        configurable: true,
+        get: () => 600,
+      })
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => {
+          top = to
+        },
+      })
+      const scrollTo = async (next: number) => {
+        top = next
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      await scrollTo(3350)
+      assert.equal(
+        find('[aria-label="Scroll to end"]'),
+        null,
+        "50 px below the end, under an eighth of the chat, keeps the control hidden",
+      )
+      await scrollTo(3300)
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "100 px stays hidden")
+      await scrollTo(3251)
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "149 px stays hidden")
+      await scrollTo(3249)
+      assert.ok(
+        find('[aria-label="Scroll to end"]'),
+        "151 px, past a quarter of the 600 px viewport, shows the control",
+      )
+      await scrollTo(3400)
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "the end hides the control")
+      await scrollTo(3300)
+      assert.equal(find('[aria-label="Scroll to end"]'), null, "100 px stays hidden again")
+      height = 4200
+      await act(async () => logWatch!.report())
+      await settle()
+      assert.ok(
+        find('[aria-label="Scroll to end"]'),
+        "content that grows past the threshold shows the control",
+      )
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("a page read in above keeps the reader's row while the composer grows", async () => {
   const fake = host({ holdOffset: 50 })
   await pagedChat(fake, 120)
