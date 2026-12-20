@@ -243,6 +243,61 @@ test("a board code start box puts the repository icon between + and the thinking
   }
 })
 
+test("the board composer's thinking chip keeps the row gap instead of pulling in against the repository icon", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    const body = url.pathname.endsWith("/v1/capabilities")
+      ? { features: { run_submission: true, run_events_sse: true, model_options: true } }
+      : {}
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof fetch
+  const chipSel = 'button[aria-label^="How hard it thinks"]'
+  try {
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter onFullScreen={() => undefined} />
+      </DeviceProvider>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
+          "the repository icon and the thinking chip draw",
+        )
+        const chip = find(chipSel)
+        if (!chip) throw new Error("no chip")
+        const holder = chip.parentElement?.parentElement
+        if (!holder) throw new Error("no chip wrapper")
+        assert.ok(
+          holder.classList.contains("ml-1"),
+          "the pill's smaller inset is met so its icon gap matches plus to repository",
+        )
+        assert.ok(!holder.classList.contains("-ml-1.5"), "the chip pulls in against no icon")
+      },
+    )
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter />
+      </DeviceProvider>,
+      async () => {
+        await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")
+        const chip = find(chipSel)
+        if (!chip) throw new Error("no chip")
+        const holder = chip.parentElement?.parentElement
+        if (!holder) throw new Error("no chip wrapper")
+        assert.ok(
+          holder.classList.contains("-ml-1.5"),
+          "a two-control row keeps the chip pulled in against +",
+        )
+        assert.ok(!holder.classList.contains("ml-1"), "and adds no extra margin")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 /** The same start box with the connection a linked host hands it. */
 function LinkedStarter({
   fixedCode = true,
