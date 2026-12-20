@@ -124,6 +124,8 @@ export interface MeetingsPlaceOptions {
   open?: string
   /** Opens a meeting's page, or the home with none. */
   onOpen: (id: string | undefined) => void
+  /** The page a meeting's Back control names. */
+  backTo?: string
   /** Opens a new chat in a project with its box filled in, for Start on a to-do. */
   onStart: (projectId: string, words: string) => void
 }
@@ -174,7 +176,7 @@ interface Sending {
 }
 
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
-  const { onScreen, open, onOpen, onStart } = options
+  const { onScreen, open, onOpen, onStart, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -664,6 +666,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         meta={metaOf(x)}
         work={workOf(x)}
         error={x.error}
+        backLabel={backTo}
         onBack={() => onOpen(undefined)}
         onMenu={openMenu}
         onTryAgain={() => tryAgain(x)}
@@ -674,6 +677,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           coin={bot}
           title={x.title}
           meta={metaOf(x)}
+          backLabel={backTo}
           onBack={() => {
             setSheet("")
             onOpen(undefined)
@@ -691,7 +695,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                   Try again
                 </PillButton>
                 <PillButton size={44} onClick={() => onOpen(undefined)}>
-                  Back to Meetings
+                  Back to {backTo ?? "Meetings"}
                 </PillButton>
               </div>
             }
@@ -996,7 +1000,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       icon={<AudioLinesIcon aria-hidden />}
       action={
         <PillButton size={44} onClick={() => onOpen(undefined)}>
-          Back to Meetings
+          Back to {backTo ?? "Meetings"}
         </PillButton>
       }
     >

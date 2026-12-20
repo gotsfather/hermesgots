@@ -84,6 +84,8 @@ export interface ProjectsPlaceOptions {
   open?: string
   /** Opens a project's board, or the gallery. */
   onOpen: (id?: string) => void
+  /** The page the board's Back control names. */
+  backTo?: string
   /** Opens one of the bot's chats: a session on the board. */
   onThread: (chatId: string) => void
   onMenu: () => void
@@ -91,7 +93,7 @@ export interface ProjectsPlaceOptions {
 }
 
 export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOptions) {
-  const { onScreen, open, onOpen, onThread, onMenu, onSearch } = options
+  const { onScreen, open, onOpen, onThread, onMenu, onSearch, backTo } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -406,7 +408,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       )}
     >
       <div className={cn("flex items-center", phone && "pt-1")}>
-        <BackButton to="Projects" onClick={() => onOpen(undefined)} />
+        <BackButton to={backTo ?? "Projects"} onClick={() => onOpen(undefined)} />
         <span className="flex-1" />
         <button
           ref={menuButton}
@@ -559,7 +561,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const boardWait = (
     <div className={cn("flex flex-col", phone ? "gap-4 pb-4" : "gap-5 px-7 pt-5")}>
       <div className={cn("flex items-center", phone && "pt-1")}>
-        <BackButton to="Projects" onClick={() => onOpen(undefined)} />
+        <BackButton to={backTo ?? "Projects"} onClick={() => onOpen(undefined)} />
       </div>
       {list.failed && !projects && (
         <>

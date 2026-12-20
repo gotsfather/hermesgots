@@ -366,7 +366,7 @@ test("a mission's page the host can't read says so, with a way back", async () =
     async () => {
       await on("/bot/p1/research/r9", async () => {
         await settled()
-        assert.ok(button("Back to Research"))
+        assert.ok(button("Back to Main chat"))
       })
     },
     { broken: true },

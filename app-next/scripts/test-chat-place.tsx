@@ -211,6 +211,7 @@ const screen = (
   <MemoryRouter initialEntries={["/bot/p1/chat"]}>
     <Routes>
       <Route path="/bot/:botId/routines/:routine" element={<Where />} />
+      <Route path="/bot/:botId/routines/run/:run" element={<Where />} />
       <Route path="/routines/run/:id" element={<Where />} />
       <Route path="/bot/:botId/*" element={<BotHubScreen />} />
     </Routes>
@@ -277,11 +278,8 @@ test("a wrapper note draws the routine line and opens its run", async () => {
     await until(() => (button.getAttribute("aria-label") ?? "").includes("Open run"))
     await click(button)
     await until(() => find('[data-slot="where"]') !== null)
-    assert.equal(
-      find('[data-slot="where"]')?.textContent,
-      '/routines/run/run-session|{"botId":"p1"}',
-      "the tap opens routineRunPath with the bot hint",
-    )
+    const path = (find('[data-slot="where"]')?.textContent ?? "").split("|")[0]
+    assert.equal(path, "/bot/p1/routines/run/run-session", "the tap opens the bot's run page")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -317,7 +315,11 @@ test("a routine line with no run opens the routine's page", async () => {
     await until(() => (button.getAttribute("aria-label") ?? "").endsWith(". Open routine"))
     await click(button)
     await until(() => find('[data-slot="where"]') !== null)
-    assert.equal(find('[data-slot="where"]')?.textContent, "/bot/p1/routines/job-b|null")
+    assert.equal(
+      find('[data-slot="where"]')?.textContent?.split("|")[0],
+      "/bot/p1/routines/job-b",
+      "the tap opens the routine's page",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()
