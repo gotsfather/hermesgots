@@ -684,7 +684,7 @@ test("Code leaves out empty lanes, and its Done band lists a resolved session", 
   await db.profiles.clear()
 })
 
-test("Code puts Needs you and Working side by side from 768 px", async () => {
+test("Code keeps Needs you and Working as sections, with two card columns from 768 px", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
   await db.conversations.clear()
@@ -699,14 +699,15 @@ test("Code puts Needs you and Working side by side from 768 px", async () => {
     assert.ok(needs, "the waiting band shows")
     assert.ok(working, "the working band shows")
     if (!needs || !working) return
-    assert.equal(needs.parentElement, working.parentElement, "the two top bands share one wrapper")
+    const cardsOf = (band: Element) => [...band.children].find((el) => el.classList.contains("grid"))
+    const needsCards = cardsOf(needs)
+    const workingCards = cardsOf(working)
+    assert.ok(needsCards?.classList.contains("md:grid-cols-2"), "the waiting cards get two columns from 768 px")
+    assert.ok(workingCards?.classList.contains("md:grid-cols-2"), "the working cards get two columns from 768 px")
+    assert.ok(!needsCards?.className.includes("xl:grid-cols-3"), "and stop at two columns on a wide screen")
     assert.ok(
-      needs.parentElement?.classList.contains("md:grid-cols-2"),
-      "which becomes two columns from 768 px",
-    )
-    assert.ok(
-      !working.parentElement?.className.includes("xl:grid-cols-3"),
-      "and their cards stack inside each column",
+      !needs.parentElement?.className.includes("md:grid-cols-2"),
+      "while the two bands stay their own stacked sections",
     )
   })
   globalThis.fetch = realFetch

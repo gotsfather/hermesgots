@@ -234,36 +234,32 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         </EmptyState>
       ) : (
         <>
-          {(needs.length > 0 || working.length > 0) && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}>
-                <div className="grid grid-cols-1 gap-3">
-                  {needs.map((s) => (
-                    <NeedCard
-                      key={s.id}
-                      session={s}
-                      face={superAgent}
-                      acts={needActs(s)}
-                      onOpen={() => go(s.id)}
-                    />
-                  ))}
-                </div>
-              </Band>
-              <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
-                <div className="grid grid-cols-1 gap-3">
-                  {working.map((s) => (
-                    <WorkingCard
-                      key={s.id}
-                      session={s}
-                      face={superAgent}
-                      fresh={fresh.includes(s.id)}
-                      onOpen={() => go(s.id)}
-                    />
-                  ))}
-                </div>
-              </Band>
+          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {needs.map((s) => (
+                <NeedCard
+                  key={s.id}
+                  session={s}
+                  face={superAgent}
+                  acts={needActs(s)}
+                  onOpen={() => go(s.id)}
+                />
+              ))}
             </div>
-          )}
+          </Band>
+          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {working.map((s) => (
+                <WorkingCard
+                  key={s.id}
+                  session={s}
+                  face={superAgent}
+                  fresh={fresh.includes(s.id)}
+                  onOpen={() => go(s.id)}
+                />
+              ))}
+            </div>
+          </Band>
           <Band name="Ready" dot={GREEN_FILL} tone="green" count={ready.length}>
             {ready.map((s) => (
               <SessionRow

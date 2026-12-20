@@ -34,7 +34,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **Code** · `home` · New in the app · desktop
-  Needs you and Working side by side, with Ready, Idle and Done below across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
+  Bands across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
 - **A session at work** · `session` · New in the app · desktop
   The chat on the left and the work on the right. Tap a file to swap the work list for its edits in the same pane. The ring and the steps come from the to-do list read off the chat’s transcript.
 
@@ -73,7 +73,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Needs you and Working stack on a phone and sit side by side in two columns from 768 px up, their cards stacked 12 px apart; Ready, Idle and Done run full width below, 24 px apart.
+- Needs you and Working are their own bands, stacked 24 px apart; the cards inside each sit one per row on a phone and in two columns from 768 px up, 12 px apart. Ready, Idle and Done run full width.
 - A band with nothing in it is left out; the line under the title already counts it. Done shows the five most recently resolved sessions, newest first, with an “N more resolved this week” button centred under them (or “Show older” when the unseen done sessions are older than a week). Tapping the button shows the next ten done sessions; from then on, scrolling to the end loads ten more automatically.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
