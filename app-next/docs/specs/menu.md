@@ -42,7 +42,7 @@ unlike its line here fails the tests.
 - **Other bots need you** · `others` · New in the app · desktop
   A blue count on the card says how many other bots wait on you. Today’s Waiting for input section already gathers them.
 - **Roster from the card** · `roster` · New in the app · desktop
-  Clicking the card opens Roster: this bot’s profile first, then who needs you, then recent bots with today’s Alt+1 to Alt+3.
+  Clicking the card opens Roster: who needs you, then recent bots with today’s Alt+1 to Alt+3.
 
 ### On a tablet
 
@@ -74,7 +74,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Top to bottom
 
-- The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
+- The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
 - The five places, each with one live line: a count, Reading, Record, 4 unread.
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. There is no `All threads` row: the Threads tile opens that page.
 - Threads, Projects, Code, Routines and Rooms, pinned at the bottom with no heading as five tiles in one row, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right offering New thread or New code session, one line each. Below 1024 px it raises a bottom sheet headed New over the whole screen, in front of the drawer. On the tablet rail (1024–1279 px) it opens a 260 px panel beside the rail, bottom-aligned like the Workshop menu above it. From 1280 px it opens a dropdown above the plus. New thread opens its blank thread page; New code session opens the blank `/bot/:bot/code/new` page with its project picker.
@@ -98,7 +98,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Many bots
 
 - The sidebar never lists bots, so 3 or 30 bots keep it the same length.
-- Roster opens from the card: profile, Needs you, three recent bots with Alt keys, then All bots with search.
+- Roster opens from the card: Needs you, three recent bots with Alt keys, then All bots with search.
 - The blue count on the card is the only place other bots show, so it stays calm.
 - A bot switched off in Settings › Hosts is in no list, as today.
 - Today’s Edit sidebar (move, hide, Reset, synced) can keep working on the five places.

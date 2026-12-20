@@ -599,8 +599,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Tablet:** the sidebar is an 80px rail. It peeks open after 350ms of hover or focus.
 - **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
-  below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 94px down.
+  below the safe area and 12px from the sides, over a 92px fade of the page colour, or 116px where
+  the status pill sits under the face, so content never runs under them. A chat starts 94px down, or
+  118px where the pill is drawn.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -840,7 +841,7 @@ button carrying the bot's state) in the middle, the menu and
 search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
 grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
-the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
+who needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See
 [`docs/specs/header.md`](docs/specs/header.md).
 

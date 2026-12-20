@@ -674,10 +674,14 @@ function BotHubFor({
   const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
   // chat floats the bot's face over its top, as a phone's header does.
-  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
-  const livePill = chat.workingLine ? (
-    <LiveActivityPill line={chat.workingLine} onOpen={chat.openActivity} />
-  ) : undefined
+  /** The compact pill tucked under the coin on both widths: what the bot is doing now, or its name
+   * while it is idle. */
+  const livePill = (
+    <LiveActivityPill
+      line={chat.workingLine ?? chat.bot.name}
+      onOpen={chat.workingLine ? chat.openActivity : undefined}
+    />
+  )
 
 
   const head =
@@ -846,7 +850,6 @@ function BotHubFor({
               onQueryChange={setQuery}
               onPick={open}
               onNew={openNewBot}
-              onProfile={() => go("profile")}
               onClose={closeRoster}
               noManage
               noArrow={device !== "phone" && rosterAnchor === "side"}

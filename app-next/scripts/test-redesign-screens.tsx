@@ -419,6 +419,41 @@ test("on a desktop, the header's open Roster sits beside the sidebar with no not
   await mount(at("desktop", <HeaderRosterScreen start="open" bots={3} />), async () => {
     assert.ok(document.querySelector('[data-roster-at="side"]'), "beside the sidebar")
     assert.equal(document.querySelector("[data-roster-notch]"), null, "with no notch")
+    assert.equal(
+      document.querySelector('[data-live-pill="idle"]')?.textContent,
+      "Hermes",
+      "the wide chat face carries the bot's name pill",
+    )
+  })
+})
+
+test("the Chat board's status pill shows the bot name while idle and the call while working", async () => {
+  await mount(at("phone", <ChatScreen start="talk" />), async () => {
+    assert.equal(
+      document.querySelector('[data-live-pill="idle"]')?.textContent,
+      "Hermes",
+      "the phone chat names the idle bot under its face",
+    )
+  })
+  await mount(at("phone", <ChatScreen start="working" />), async () => {
+    const pill = document.querySelector('[data-live-pill="working"]')!
+    assert.ok(pill, "the working chat draws its live pill")
+    assert.equal(pill.textContent, "Running a command", "it names the call in the continuous")
+  })
+  await mount(at("desktop", <ChatScreen start="talk" />), async () => {
+    assert.equal(
+      document.querySelector('[data-live-pill="idle"]')?.textContent,
+      "Hermes",
+      "the wide chat carries the pill under its face",
+    )
+  })
+})
+
+test("the menu board's Roster has no profile row", async () => {
+  await mount(at("desktop", <MenuScreen start="roster" />), async () => {
+    const dialog = document.querySelector('[role="dialog"][aria-label="Switch bots"]')!
+    assert.ok(dialog, "Roster opens from the card")
+    assert.doesNotMatch(dialog.textContent ?? "", /profile/i, "no profile row above the bots")
   })
 })
 

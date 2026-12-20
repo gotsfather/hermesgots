@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### Hold to switch, with 3 bots
 
 - **At rest** · `rest` · New in the app · 3 bots
-  Three floating buttons and no words. The face is 70 px, the side buttons 48. The 1 says Scout is waiting on you.
+  Three floating buttons and the bot’s name in a pill under the face. The face is 70 px, the side buttons 48. The 1 says Scout is waiting on you.
 - **Holding** · `holding` · New in the app · 3 bots
   A ring fills round the face in 450 ms. Let go before it closes and it was a tap: the profile opens.
 - **Roster opens** · `open` · New in the app · 3 bots
@@ -46,8 +46,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Header row sits 8 px below the safe area, 12 px from each side.
 - Face button 70 px, its 70 px coin box drawing the face about 53 px across, with its state ring on the button’s outer edge; menu and search 48 px, 4 px below the face’s top edge so they keep their place as it grows. All white at 86% with a 12 px blur and a hairline.
-- A 92 px white fade behind them, so content never runs under the buttons.
-- Roster: 342 px wide, 12 px under the face with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
+- A 92 px white fade behind them, or 116 px where the bot’s status pill sits under the face, so content never runs under them.
+- Roster: 342 px wide, 12 px under the status pill with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
 - Rows 56 px with 40 px faces; captions 12 px; search 44 px; footer buttons 44 px.
 
 ### Gestures
@@ -55,7 +55,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Tap: the bot’s profile.
 - Hold 450 ms (the app’s HOLD_MS): Roster. Slide onto a row and let go: switch.
 - Let go off the rows: Roster stays open for taps. Tap outside or tap the face: close.
-- Profile at the top of Roster opens the current bot’s profile; Manage opens the list of bots to reorder or hide.
+- Manage opens the list of bots to reorder or hide.
+- Roster opens straight to its list: no current-bot line and no Profile button, since the pill under the face already names the bot.
 - No sideways swipe on the face, because that edge is the system back gesture on both phones.
 
 ### What the face tells you

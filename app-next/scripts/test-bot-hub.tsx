@@ -75,14 +75,23 @@ test("switches bots from Roster on a phone", async () => {
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Hermes's chat is open")
       assert.ok(find('nav[aria-label="Places"]'), "the row of places is there")
       assert.ok(find('[aria-label="Search Hermes"]'), "so is search")
+      assert.equal(
+        find('[data-live-pill="idle"]')?.textContent,
+        "Hermes",
+        "the status pill shows the bot's name while it is idle",
+      )
       const face = find('[aria-label^="Hermes,"]')
       assert.match(face?.getAttribute("aria-label") ?? "", /Tap for its profile\. Hold/)
       await openRoster(face)
       assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
-      const words = [...document.querySelectorAll('[role="dialog"] button')].map(
-        (b) => b.textContent,
+      const dialog = find('[role="dialog"][aria-label="Switch bots"]')
+      const words = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent)
+      assert.ok(!words.includes("Profile"), "Roster has no Profile button")
+      assert.doesNotMatch(
+        dialog?.textContent ?? "",
+        /You're with/,
+        "nor a second copy of the bot's name",
       )
-      assert.ok(words.includes("Profile"), "Profile is there")
       assert.ok(!words.includes("Manage"), "Manage isn't built yet")
       await click(find('[data-bot-id="p2"]'))
       await settle()
@@ -2406,7 +2415,7 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
         const at = find('[data-roster-at="face"]')
         assert.ok(at, "Roster opens under the Chat face")
-        assert.ok(at?.classList.contains("top-[94px]"), "12 px under the 70 px face")
+        assert.ok(at?.classList.contains("top-[118px]"), "12 px under the status pill under the face")
         assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
         assert.ok(find("[data-roster-notch]"), "with the top notch")
       },

@@ -77,6 +77,33 @@ test("the phone header's menu and search keep their place while the face grows",
   )
 })
 
+test("the phone header clears the status pill with its fade and Roster drop", async () => {
+  await mount(
+    <FloatingHeader
+      className="m-head"
+      bot={hermes}
+      others={0}
+      activity={<span data-pill />}
+      onMenu={() => undefined}
+      onSearch={() => undefined}
+    >
+      <div data-roster-slot />
+    </FloatingHeader>,
+    async () => {
+      const fade = document.querySelector(".m-head")?.firstElementChild
+      assert.ok(
+        fade?.classList.contains("h-[calc(116px+var(--safe-top))]"),
+        "the fade covers the status pill under the face",
+      )
+      const slot = document.querySelector("[data-roster-slot]")
+      assert.ok(
+        slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+114px)]"),
+        "Roster sits 12 px under the status pill",
+      )
+    },
+  )
+})
+
 test("the phone page starts below the enlarged header", async () => {
   await mount(
     <Hub bot={hermes}>
@@ -87,6 +114,21 @@ test("the phone page starts below the enlarged header", async () => {
       assert.ok(
         main?.classList.contains("pt-[calc(var(--safe-top)+94px)]"),
         "a chat starts 94 px down, 16 px under the 70 px face",
+      )
+    },
+  )
+})
+
+test("the phone page starts below the status pill when one is drawn", async () => {
+  await mount(
+    <Hub bot={hermes} activity={<span data-pill />}>
+      <div data-chat-row />
+    </Hub>,
+    async () => {
+      const main = document.querySelector("main")
+      assert.ok(
+        main?.classList.contains("pt-[calc(var(--safe-top)+118px)]"),
+        "a chat starts 118 px down, 16 px under the status pill",
       )
     },
   )
