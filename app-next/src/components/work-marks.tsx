@@ -353,7 +353,23 @@ export function FilterChips<K extends string>({
   )
 }
 
-/** A lead line under a home's title: the counts that matter, each in its own colour. */
+/** A home's summary words, each in its own tone, without the line around them. */
+export function LeadParts({ parts }: { parts: { t: string; tone?: Tone }[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span
+          key={i}
+          className={cn(p.tone && p.tone !== "muted" && cn("font-semibold", toneText(p.tone)))}
+        >
+          {p.t}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** A page's one-line summary, in the large home size; a page header's subtitle uses `LeadParts`. */
 export function LeadLine({
   parts,
   className,
@@ -363,14 +379,7 @@ export function LeadLine({
 }) {
   return (
     <p className={cn("text-[17px] text-foreground/70 md:text-lg", className)}>
-      {parts.map((p, i) => (
-        <span
-          key={i}
-          className={cn(p.tone && p.tone !== "muted" && cn("font-semibold", toneText(p.tone)))}
-        >
-          {p.t}
-        </span>
-      ))}
+      <LeadParts parts={parts} />
     </p>
   )
 }

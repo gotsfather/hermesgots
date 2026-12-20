@@ -15,7 +15,7 @@ import {
   AskBox,
   PageSheet,
   PageFrame,
-  HomeTitle,
+  PageTitle,
   PhoneTop,
   PillButton,
   SectionHead,
@@ -50,7 +50,7 @@ import {
   type Routine,
   type RoutineState,
 } from "./routines-data"
-import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "./work-marks"
+import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "./work-marks"
 
 export type RoutinesStart =
   | "home"
@@ -271,9 +271,10 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search routines" />}
-      <HomeTitle title={superAgent ? "Everyone’s routines" : "Routines"}>
-        <LeadLine parts={lead} />
-      </HomeTitle>
+      <PageTitle
+        title={superAgent ? "Everyone’s routines" : "Routines"}
+        sub={<LeadParts parts={lead} />}
+      />
       {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
       {empty && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">

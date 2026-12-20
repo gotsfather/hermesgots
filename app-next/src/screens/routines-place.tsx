@@ -32,7 +32,7 @@ import type { Bot } from "@/components/bots"
 import { CoinFace } from "@/components/coin-face"
 import { FloatButton } from "@/components/float-button"
 import { Markdown } from "@/components/markdown"
-import { AskBox, HomeTitle, PageSheet, PillButton, SectionHead } from "@/components/page-frame"
+import { AskBox, PageSheet, PageTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
@@ -45,7 +45,7 @@ import {
 } from "@/components/routine-pages"
 import { OptionsMenu } from "@/components/options-menu"
 import { SheetRow } from "@/components/sheets"
-import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
+import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
@@ -376,13 +376,16 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       )}
     >
       {top}
-      <HomeTitle title="Routines">
-        {read.failed && !routines ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : routines ? (
-          <LeadLine parts={lead} />
-        ) : null}
-      </HomeTitle>
+      <PageTitle
+        title="Routines"
+        sub={
+          read.failed && !routines ? (
+            `Couldn’t reach ${bot.host}`
+          ) : routines ? (
+            <LeadParts parts={lead} />
+          ) : undefined
+        }
+      />
       {read.failed && !routines && (
         <div>
           <PillButton size={44} onClick={read.reread}>

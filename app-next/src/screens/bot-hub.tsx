@@ -822,7 +822,6 @@ function BotHubFor({
         (isWorkshop(page) ||
           page === "settings" ||
           page === "profile" ||
-          page === ALL_THREADS ||
           opens !== undefined ||
           ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
             Boolean(thread)))
@@ -831,7 +830,6 @@ function BotHubFor({
         isWorkshop(page) ||
         page === "settings" ||
         page === "profile" ||
-        page === ALL_THREADS ||
         ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
           Boolean(thread))
       }

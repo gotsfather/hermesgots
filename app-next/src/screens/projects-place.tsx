@@ -12,7 +12,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
-import { BackButton, HomeTitle, PageSheet, PillButton } from "@/components/page-frame"
+import { BackButton, PageSheet, PageTitle, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import {
   LaneCard,
@@ -31,7 +31,7 @@ import {
   ProjectMenu,
   UsageSheet,
 } from "@/components/project-sheets"
-import { EmptyState, FilterChips, LeadLine, LetterCoin } from "@/components/work-marks"
+import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
@@ -271,35 +271,31 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       )}
     >
       {top}
-      <HomeTitle title="Projects">
-        {info && !has(F.list) ? (
-          <p className="text-[15px] text-muted-foreground">
-            The Gots plugin on {bot.host} has no projects yet. Update it to use them.
-          </p>
-        ) : list.failed && !projects ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : projects ? (
-          <>
-            <LeadLine
-              parts={
-                empty
-                  ? [{ t: "Nothing here yet" }]
-                  : filter === "archived"
-                    ? [{ t: `${archivedCount} archived. Open one to bring it back.` }]
-                    : lead.length
-                      ? lead
-                      : [{ t: "Nothing needs you" }]
-              }
-            />
-            {!empty && (
-              <p className="text-sm text-muted-foreground">
-                On {bot.host}
-                {seeToo && ` · ${seeToo}`}
-              </p>
-            )}
-          </>
-        ) : null}
-      </HomeTitle>
+      <PageTitle
+        title="Projects"
+        sub={
+          info && !has(F.list)
+            ? `The Gots plugin on ${bot.host} has no projects yet. Update it to use them.`
+            : list.failed && !projects
+              ? `Couldn’t reach ${bot.host}`
+              : projects && (
+                  <>
+                    <LeadParts
+                      parts={
+                        empty
+                          ? [{ t: "Nothing here yet" }]
+                          : filter === "archived"
+                            ? [{ t: `${archivedCount} archived. Open one to bring it back.` }]
+                            : lead.length
+                              ? lead
+                              : [{ t: "Nothing needs you" }]
+                      }
+                    />
+                    {!empty && ` · On ${bot.host}${seeToo ? ` · ${seeToo}` : ""}`}
+                  </>
+                )
+        }
+      />
       {list.failed && !projects && (
         <div>
           <PillButton size={44} onClick={list.reread}>

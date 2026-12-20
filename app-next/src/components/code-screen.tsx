@@ -31,7 +31,7 @@ import {
   PageSheet,
   PageFrame,
   FootSlot,
-  HomeTitle,
+  PageTitle,
   PhoneTop,
   SectionHead,
   SendButton,
@@ -73,7 +73,7 @@ import {
   GREEN_FILL,
   GREEN_SOFT,
   GREEN_TEXT,
-  LeadLine,
+  LeadParts,
   type Tone,
 } from "./work-marks"
 
@@ -205,23 +205,26 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search sessions" />}
-      <HomeTitle title={superAgent ? "Everyone’s code" : "Code"}>
-        <LeadLine
-          parts={
-            empty
-              ? [{ t: "No sessions yet" }]
-              : [
-                  {
-                    t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
-                    tone: needs.length ? "info" : undefined,
-                  },
-                  { t: ", " },
-                  { t: `${working.length} working`, tone: "green" },
-                  { t: ` and ${ready.length} ready` },
-                ]
-          }
-        />
-      </HomeTitle>
+      <PageTitle
+        title={superAgent ? "Everyone’s code" : "Code"}
+        sub={
+          <LeadParts
+            parts={
+              empty
+                ? [{ t: "No sessions yet" }]
+                : [
+                    {
+                      t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
+                      tone: needs.length ? "info" : undefined,
+                    },
+                    { t: ", " },
+                    { t: `${working.length} working`, tone: "green" },
+                    { t: ` and ${ready.length} ready` },
+                  ]
+            }
+          />
+        }
+      />
       {!empty && (
         <FilterChips
           label="Which project"

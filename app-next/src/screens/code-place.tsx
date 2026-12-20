@@ -27,12 +27,12 @@ import type { Bot } from "@/components/bots"
 import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
 import { FloatButton } from "@/components/float-button"
 import { ModeBadge } from "@/components/mode-badge"
-import { HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
+import { PageTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
 import { PlusSheet, ProjectSheet } from "@/components/sheets"
 import { StartBox, StartSend } from "@/components/start-box"
 import { ThinkingChip } from "@/components/thinking-chip"
-import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
+import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readTodos, type Connection } from "@/chat-next/api"
 import { progressOf } from "@/chat-next/todos"
 import { db, type Profile } from "@/lib/db"
@@ -251,31 +251,32 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       )}
     >
       {top}
-      <HomeTitle title="Code">
-        {noPlugin ? (
-          <p className="text-[15px] text-muted-foreground">
-            The Gots plugin on {bot.host} has no projects yet. Update it to use Code.
-          </p>
-        ) : list.failed && !projects ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : (
-          <LeadLine
-            parts={
-              empty
-                ? [{ t: "No sessions yet" }]
-                : [
-                    {
-                      t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
-                      tone: lead.needs ? "info" : undefined,
-                    },
-                    { t: ", " },
-                    { t: `${lead.working} working`, tone: "green" },
-                    { t: ` and ${board.ready.length} ready` },
-                  ]
-            }
-          />
-        )}
-      </HomeTitle>
+      <PageTitle
+        title="Code"
+        sub={
+          noPlugin
+            ? `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
+            : list.failed && !projects
+              ? `Couldn’t reach ${bot.host}`
+              : (
+                  <LeadParts
+                    parts={
+                      empty
+                        ? [{ t: "No sessions yet" }]
+                        : [
+                            {
+                              t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
+                              tone: lead.needs ? "info" : undefined,
+                            },
+                            { t: ", " },
+                            { t: `${lead.working} working`, tone: "green" },
+                            { t: ` and ${board.ready.length} ready` },
+                          ]
+                    }
+                  />
+                )
+        }
+      />
       {list.failed && !projects && (
         <div>
           <PillButton size={44} onClick={list.reread}>

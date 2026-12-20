@@ -8,7 +8,7 @@ import { MenuIcon, SearchIcon, type LucideIcon } from "lucide-react"
 
 import { FloatButton } from "@/components/float-button"
 import { WORKSHOP, type WorkshopId } from "@/components/menu-data"
-import { HomeTitle } from "@/components/page-frame"
+import { PageTitle } from "@/components/page-frame"
 import { PLACES, type Place } from "@/components/places"
 import { useDevice } from "@/components/responsive"
 
@@ -30,20 +30,20 @@ export function UnbuiltPage({
   const phone = useDevice() === "phone"
   const { name, icon: Icon } = NAMES[page]
   const offHub = WORKSHOP.some((w) => w.id === page)
-  if (phone && offHub)
+  if (offHub)
     return (
       <div className="flex flex-col gap-6">
-        <div className="flex items-center justify-between">
-          <FloatButton aria-label="Menu" onClick={onMenu}>
-            <MenuIcon />
-          </FloatButton>
-          <FloatButton aria-label="Search" onClick={onSearch}>
-            <SearchIcon />
-          </FloatButton>
-        </div>
-        <HomeTitle title={name}>
-          <p className="text-[15px] text-muted-foreground">Not in this build yet.</p>
-        </HomeTitle>
+        {phone && (
+          <div className="flex items-center justify-between">
+            <FloatButton aria-label="Menu" onClick={onMenu}>
+              <MenuIcon />
+            </FloatButton>
+            <FloatButton aria-label="Search" onClick={onSearch}>
+              <SearchIcon />
+            </FloatButton>
+          </div>
+        )}
+        <PageTitle title={name} sub="Not in this build yet." />
       </div>
     )
   return (
