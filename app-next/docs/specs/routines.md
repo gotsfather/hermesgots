@@ -23,9 +23,9 @@ unlike its line here fails the tests.
 - **A failing routine** · `failing` · New in the app · phone
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone
-  The run read back as it happened: what it was asked, what it did, what it said. Read only, as today.
+  The run in the app’s normal thread view, read only: the thread bar, the reply log with what it said and its work a tap away, and the note in the composer’s place.
 - **Reading a run** · `runreading` · Works today · phone
-  A routine’s run while its transcript is read from the host: skeleton rows, then the run fades in.
+  A routine’s run in the thread view while its transcript is read from the host: the prompt and skeleton rows, then the run fades in.
 - **Set it up yourself** · `new` · Works today · phone
   Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.
 
@@ -83,7 +83,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Header: back to Routines, the bot’s face, the name and schedule, Run now, and the … menu. Run now
   is its icon alone below a desktop, and turns while it runs.
 - If it’s failing: the error, Ask Hermes to fix it, and Run again.
-- Last time: what it said, and Open this run, which opens the run as its own page.
+- Last time: what it said, and Open this run, which opens the run as its own page in the thread view.
 - Runs: the width-filling run strip, then the last six runs by day.
 - Beside it: Next run with Skip, then what it does, when, where it lands and skills. The form’s What
   it does field starts eight rows tall, with its scrollbar inside the rounded corners.
