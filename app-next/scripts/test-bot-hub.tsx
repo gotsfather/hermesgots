@@ -1,7 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
  * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
- * All threads and the whole shell are there: the row of places, search and Workshop each open a
+ * Threads and the whole shell are there: the row of places, search and Workshop each open a
  * page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
@@ -1027,12 +1027,27 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
 })
 
 test("the Threads page lists side chats only: no Code or Rooms pills, sessions or rooms", async () => {
-  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const realFetch = globalThis.fetch
+  const hostJson = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
+  // A host that offers sessions and projects, so the old Code session choice would have shown.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info")) return hostJson({ features: ["sessions", "projects"] })
+    if (url.includes("/api/plugins/gots/projects"))
+      return hostJson({ projects: [{ id: "gots", name: "Gots", path: "/gots" }] })
+    if (url.includes("/api/plugins/gots/runs/live")) return hostJson({ sessions: {}, waiting: {} })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
   await db.conversations.bulkPut([
     chat("car", { title: "Car insurance renewal" }),
     chat("room1", {
       title: "Saturday plans",
-      room: { members: [{ displayName: "Hermes" }] },
+      room: { members: [{ profile: "hermes", displayName: "Hermes" }] },
     }),
     chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
   ])
@@ -1044,6 +1059,7 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
         </Routes>
       </MemoryRouter>,
       async () => {
+        await settle()
         await settle()
         await settle()
         const tabs = [
@@ -1059,12 +1075,63 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
         assert.equal(
           find('[role="radiogroup"][aria-label="What to start"]'),
           null,
-          "the box offers no Code session choice",
+          "the box offers no Code session choice even with sessions on the host",
         )
         assert.ok(find('textarea[aria-label="Start a new thread with Hermes"]'))
       },
     )
   } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the Threads page's sidebar lists side chats only until a thread opens", async () => {
+  const realFetch = globalThis.fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal" }),
+    chat("room1", {
+      title: "Saturday plans",
+      room: { members: [{ profile: "hermes", displayName: "Hermes" }] },
+    }),
+    chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
+  ])
+  const render = (path: string) => (
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  try {
+    await mount(render("/bot/p1/threads"), async () => {
+      await settle()
+      await settle()
+      assert.ok(find('aside[aria-label="Sidebar"]'), "a desktop draws the sidebar")
+      const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
+      assert.match(side, /Car insurance renewal/, "the list's side chat is there")
+      assert.doesNotMatch(side, /Saturday plans/, "no room on the Threads page")
+      assert.doesNotMatch(side, /Fix the login bug/, "no code session on the Threads page")
+    })
+    await mount(render("/bot/p1/threads/sess1"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
+      assert.match(side, /Car insurance renewal/, "side chats stay")
+      assert.match(side, /Saturday plans/, "a room is back with a thread open")
+      assert.match(side, /Fix the login bug/, "and so is the open code session")
+      const current = find('aside[aria-label="Sidebar"] button[aria-current="page"]')
+      assert.match(current?.textContent ?? "", /Fix the login bug/, "marked as the current page")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    HTMLElement.prototype.getBoundingClientRect = wasRect
     await db.conversations.clear()
     await db.profiles.clear()
   }
@@ -1315,7 +1382,7 @@ test("a place other than chat opens the profile forward too", async () => {
   }
 })
 
-test("All threads steps back to Main chat as a top-level page change", async () => {
+test("Threads steps back to Main chat as a top-level page change", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1341,7 +1408,7 @@ test("All threads steps back to Main chat as a top-level page change", async () 
       </MemoryRouter>,
       async () => {
         await settle()
-        absent('button[aria-label*="Tap for its profile"]', "All threads has a Back bar, not a face")
+        absent('button[aria-label*="Tap for its profile"]', "Threads has a Back bar, not a face")
         await click(find('button[aria-label="Back to Main chat"]'))
         await settle()
         assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")

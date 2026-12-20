@@ -28,9 +28,9 @@ unlike its line here fails the tests.
 - **Search** · `search` · New in the app
   The header’s magnifier opens a field over the list. It matches a thread’s title and last line, like today’s chat search. Search inside one bot’s list is the only new part.
 - **Hold to select** · `select` · New in the app
-  Today’s selection mode: Archive, Resolve and Delete, Resolve greyed unless every pick is a session. New: it reaches this list.
+  Today’s selection mode: Archive and Delete. New: it reaches this list.
 - **One thread’s options** · `menu` · Works today
-  Pin, Rename, Mute notifications, Archive, Delete: today’s row actions. A room offers Disband, where its host allows it. A sheet below a desktop; on a desktop it drops from Options or the thread’s ….
+  Pin, Rename, Mute notifications, Archive, Delete: today’s row actions. A sheet below a desktop; on a desktop it drops from Options or the thread’s ….
 - **Five pins at most** · `pinfull` · Works today
   The sixth pin is refused with the app’s own sentence. The limit counts pins across the whole app.
 - **No threads yet** · `empty` · New in the app
@@ -67,9 +67,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The list the sidebar draws
 
-- The sidebar holds the day: Pinned first, then Needs you, Working, Idle, Later and Done, each a group with a count. A group with nothing in it is left out.
+- The sidebar holds the day (on every page except Threads, and on Threads while a thread is open): Pinned first, then Needs you, Working, Idle, Later and Done, each a group with a count. A group with nothing in it is left out.
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”). Working: running threads with today’s spinner. Idle: today’s live threads that are neither. Later: the bot’s routines whose next run falls before midnight, each opening the routine’s own page. Done: threads resolved or archived today, the five most recent with Show more and Show less.
-- On the Threads page the sidebar lists side chats only and drops the Later group: rooms, code sessions and routines have their own pages.
+- On the Threads page itself, with no thread open, the sidebar lists side chats only and drops the Later group: rooms, code sessions and routines have their own pages.
 - The phone’s Menu button carries the count of this bot’s waits in a blue badge, in Threads’ old place in the row.
 
 ### Starting a code session
@@ -97,8 +97,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Hold a row 450 ms, or right-click, to start selecting. Tap more rows to add them.
 - With one row picked, Options opens that row's actions (Pin, Rename, Mute notifications, Archive, Delete).
-- Archive, Resolve and Delete work on many at once through the plugin’s existing batch route.
-- Delete asks once and says it can’t be undone. A room says “Disband this room?” instead.
+- Archive and Delete work on many at once through the plugin’s existing batch route.
+- Delete asks once and says it can’t be undone.
 - Archiving a chat moves it under the Archived pill and clears its pin. Unarchive brings it back.
 - A sixth pin is never refused silently: the app’s own sentence explains the limit.
 

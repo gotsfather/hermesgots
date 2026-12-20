@@ -5,11 +5,9 @@ import {
   BookOpenTextIcon,
   BotIcon,
   CalendarDaysIcon,
-  CodeXmlIcon,
   FileIcon,
   FolderIcon,
   LayoutGridIcon,
-  MessageCircleIcon,
   MessageSquareIcon,
   MicIcon,
   PanelTopIcon,
@@ -126,7 +124,7 @@ export const VoiceLocal: Story = {
   render: () => <VoiceLocalDemo />,
 }
 
-/** Threads composer: Thread / Code session choices above, staged files inside top, + and thinking chip bottom-left, mic and Send bottom-right. */
+/** Threads composer: one way in with no choice row, staged files inside top, + and thinking chip bottom-left, mic and Send bottom-right. */
 export const Threads: Story = {
   render: () => <ThreadsDemo />,
 }
@@ -454,22 +452,14 @@ function VoiceLocalDemo() {
   )
 }
 
-const THREAD_CHOICES: StartChoice[] = [
-  { id: "thread", label: "Thread", icon: MessageCircleIcon },
-  { id: "code", label: "Code session", icon: CodeXmlIcon, target: true },
-]
-
 function ThreadsDemo() {
-  const [choice, setChoice] = useState("thread")
   const [text, setText] = useState("")
   const [level, setLevel] = useState<ThinkingLevel>("medium")
   const [files, setFiles] = useState(["spec.md"])
-  const codeOn = choice === "code"
   return (
     <StartBox
-      choices={THREAD_CHOICES}
-      value={choice}
-      onChoice={setChoice}
+      choices={[]}
+      value="thread"
       text={text}
       onText={setText}
       ready={files.length > 0}
@@ -477,8 +467,7 @@ function ThreadsDemo() {
         name,
         onRemove: () => setFiles((all) => all.filter((one) => one !== name)),
       }))}
-      placeholder={codeOn ? "What should it do?" : "Start a new thread with Hermes"}
-      target={<StartBox.Target icon={FolderIcon} name="Gots" label="Project: Gots" />}
+      placeholder="Start a new thread with Hermes"
       before={
         <>
           <button
@@ -487,7 +476,6 @@ function ThreadsDemo() {
             className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >
             <PlusIcon className="size-5" />
-            {codeOn && <ModeBadge mode="accept_edits" />}
           </button>
           <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
             <ThinkingPicker level={level} onPick={setLevel} />

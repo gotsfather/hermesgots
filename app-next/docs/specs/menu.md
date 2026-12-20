@@ -30,7 +30,7 @@ unlike its line here fails the tests.
 - **The sidebar** · `full` · New in the app · desktop
   Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next, with Idle for today’s finished threads and Done for what was resolved or archived today.
 
-### The pinned four, and when the bot is offline
+### The pinned five, and when the bot is offline
 
 - **Threads, Projects, Code, Routines and Rooms on the rail** · `workshop` · New in the app · tablet
   The square at the bottom opens Threads, Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.

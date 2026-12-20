@@ -681,9 +681,12 @@ function BotHubFor({
     lines: { ...QUIET_WORKSHOP, routines: routinesLine(threads.jobs) },
     onOpen: go,
   }
-  /** While on the Threads page its sidebar lists side chats only, with no Later (routines) group. */
+  /**
+   * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
+   * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
+   */
   const sideThreads =
-    page === ALL_THREADS
+    page === ALL_THREADS && opens === undefined
       ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
       : { rows: threads.rows, later: threads.later }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined

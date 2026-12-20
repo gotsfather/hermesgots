@@ -160,7 +160,7 @@ for (const wide of [false, true]) {
         if (!wide) assert.equal(find('aside[aria-label="Menu"]')?.contains(popup), false, "the sheet is outside the drawer's popup")
         const row = [...popup.querySelectorAll('button, [role="menuitem"]')].find((one) => one.textContent?.trim() === "New code session")
         await click(row ?? null)
-        await until(() => find('[data-address]')?.textContent === "/bot/p1/code/new", "a dedicated address, not All threads")
+        await until(() => find('[data-address]')?.textContent === "/bot/p1/code/new", "a dedicated address, not the Threads page")
         await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the start composer")
         assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
         assert.equal(await db.conversations.count(), 0)
@@ -217,7 +217,7 @@ for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
           assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
           if (path.endsWith("new")) {
             assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
-            assert.equal(find('main h1'), null, "no Code board or All threads list")
+            assert.equal(find('main h1'), null, "no Code board or Threads list")
             assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
           }
         },
@@ -803,14 +803,16 @@ test("Code's box starts a code session in the picked project and mode, keeping w
       await settle()
       await settle()
       await settle()
-      const made = (await db.conversations.toArray())[0]
-      assert.ok(made, "the first message makes the chat")
-      assert.equal(made.projectId, "gots", "in the project picked")
-      assert.equal(made.mode, "plan", "in the mode picked in +")
+      const made = await db.conversations.toArray()
+      assert.equal(made.length, 1, "the first message makes one chat")
+      const madeOne = made[0]
+      assert.ok(madeOne, "the first message makes the chat")
+      assert.equal(madeOne.projectId, "gots", "in the project picked")
+      assert.equal(madeOne.mode, "plan", "in the mode picked in +")
       assert.ok(
         wrote.some(
           (w) =>
-            w.url.endsWith(`/sessions/${made.hermesSessionId}/workspace`) &&
+            w.url.endsWith(`/sessions/${madeOne.hermesSessionId}/workspace`) &&
             (w.body as { project_id?: string }).project_id === "gots" &&
             (w.body as { mode?: string }).mode === "plan",
         ),

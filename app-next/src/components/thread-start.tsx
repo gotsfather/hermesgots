@@ -37,7 +37,6 @@ interface ThreadStartOptions {
   onNew: (text: string, extra?: ThreadsSend) => void
   onStartWith?: (how: "talk", text: string) => void
   code?: StartCode
-  initialChoice?: string
   shown?: boolean
   start?: string
   tell: (text: string) => void
@@ -52,7 +51,6 @@ export function useThreadStart({
   onNew,
   onStartWith,
   code,
-  initialChoice,
   shown = true,
   start = "",
   tell,
@@ -70,26 +68,20 @@ export function useThreadStart({
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
     ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }] : []),
   ]
-  // Threads always opens on Thread: the list stays mounted across pages, so returning to it
-  // resets the choice and clears a Code session whose project chip was reset away. A story may
-  // open on Code session.
-  const [choice, setChoice] = useState(initialChoice ?? "thread")
+  // The box starts on Thread: the list stays mounted across pages, so returning to it clears the
+  // add sheet and resets the mode.
+  const [choice, setChoice] = useState("thread")
   const [seenShown, setSeenShown] = useState(shown)
   if (seenShown !== shown) {
     setSeenShown(shown)
     if (shown) {
-      setChoice(initialChoice ?? "thread")
       setPlus(false)
       setMode(DEFAULT_MODE)
     }
   }
   const codeOn = fixedCode || (choice === "code" && Boolean(code))
   const [text, setText] = useState(
-    start === "sending"
-      ? "Find a plumber for the dripping tap"
-      : start === "code"
-        ? "Make the drawer slide smoother"
-        : "",
+    start === "sending" ? "Find a plumber for the dripping tap" : "",
   )
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
@@ -99,7 +91,7 @@ export function useThreadStart({
     setMentions([])
     setPlus(false)
     setPickingCode(false)
-    setChoice(initialChoice ?? "thread")
+    setChoice("thread")
     setMode(DEFAULT_MODE)
   }
   const token = pickToken(text)

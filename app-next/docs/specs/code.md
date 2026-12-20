@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 ### Starting and finishing
 
 - **New code session** · `new` · New in the app
-  The sidebar's New code session opens a blank page headed New code session, not All threads. The shared Threads composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
+  The sidebar's New code session opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
 
 - **Start from the home** · `started` · New in the app · desktop
   Pick a project on the pill, say what to build, and a new tile rises into Working. The same shared composer also lives on the sidebar’s New code session page.
@@ -108,7 +108,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
 - Code home and the blank New code session page share the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header and Back to Main chat. The first send carries project, files, mentions and mode; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
-- A new thread starts one too: Code's start box picks the project, and its first message starts the session there; the sidebar's + menu New code session opens `/code/new`.
+- Code home starts one too: its start box picks the project, and its first message starts the session there; the sidebar's + menu New code session opens `/code/new`.
 
 ### Where tasks fit
 

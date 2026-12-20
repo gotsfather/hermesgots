@@ -9,7 +9,6 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   BellOffIcon,
-  CheckCheckIcon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
@@ -66,7 +65,6 @@ export interface ThreadMarks {
   mute: (t: Thread) => void | Promise<void>
   rename: (t: Thread, title: string) => string | void | Promise<string | void>
   archive: (ids: string[], archived: boolean) => string | void | Promise<string | void>
-  resolve: (ids: string[]) => string | void | Promise<string | void>
   remove: (ids: string[]) => string | void | Promise<string | void>
 }
 
@@ -191,36 +189,16 @@ export function useThreadsList({
           tell(await marks.archive(live, archived))
         }}
       />
-      <ActionButton
-        icon={CheckCheckIcon}
-        label="Resolve"
-        disabled={!pickedRows.every((r) => r.kind === "session" && r.state !== "resolved")}
-        onClick={async () => {
-          done()
-          tell(await marks.resolve(live))
-        }}
-      />
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
     starter.dock
   )
-  // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
-  const allRooms = pickedRows.length > 0 && pickedRows.every((r) => r.kind === "room")
-  const pickedAsk = allRooms
-    ? {
-        title:
-          pickedRows.length === 1 ? "Disband this room?" : `Disband ${pickedRows.length} rooms?`,
-        body: "Every bot in it leaves, and its messages go. This can’t be undone.",
-        yes: "Disband",
-      }
-    : {
-        title: live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`,
-        body: pickedRows.some((r) => r.kind === "room")
-          ? "Rooms in it are disbanded. This can’t be undone."
-          : "This can’t be undone.",
-        yes: "Delete",
-      }
+  const pickedAsk = {
+    title: live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`,
+    body: "This can’t be undone.",
+    yes: "Delete",
+  }
   const menuRow = rows.find((r) => r.id === menu)
   const renameRow = rows.find((r) => r.id === renaming)
   const askingRow = rows.find((r) => r.id === asking)
@@ -282,7 +260,7 @@ export function useThreadsList({
           />
           <SheetRow
             icon={Trash2Icon}
-            title={menuRow.kind === "room" ? "Disband" : "Delete"}
+            title="Delete"
             danger
             onClick={() => {
               setMenu("")
@@ -320,13 +298,9 @@ export function useThreadsList({
       )}
       {askingRow && (
         <AskOnce
-          title={askingRow.kind === "room" ? "Disband this room?" : `Delete “${askingRow.title}”?`}
-          body={
-            askingRow.kind === "room"
-              ? "Every bot in it leaves, and its messages go. This can’t be undone."
-              : "This can’t be undone."
-          }
-          yes={askingRow.kind === "room" ? "Disband" : "Delete"}
+          title={`Delete “${askingRow.title}”?`}
+          body="This can’t be undone."
+          yes="Delete"
           no="Cancel"
           onYes={async () => {
             setAsking("")
@@ -469,7 +443,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0, closedAt: Date.now() }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })

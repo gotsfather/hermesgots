@@ -21,7 +21,6 @@ import {
   archiveThreads,
   removeThreads,
   renameThread,
-  resolveThreads,
   toggleMute,
   togglePin,
 } from "@/lib/thread-marks"
@@ -127,7 +126,6 @@ export function useThreadsPlace(
       profile ? renameThread(profile, t.id, title) : undefined,
     archive: (ids: string[], archived: boolean) =>
       profile ? archiveThreads(profile, ids, archived) : undefined,
-    resolve: (ids: string[]) => resolveThreads(ids),
     remove: (ids: string[]) => (profile ? removeThreads(profile, ids) : undefined),
   }
   const list = useThreadsList({
