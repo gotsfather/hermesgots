@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### An ordinary day
 
 - **First open** · `empty` · New in the app
-  The bot’s sticker and its own empty-chat lines, as today. New: three of them are buttons, and one tap sends one.
+  The bot’s sticker, its greeting and its own empty-chat line, with nothing under them.
 - **Coming back** · `talk` · New in the app
   A long job runs as a sub-agent, shown as a card you can open: it opens the sub-agent’s own transcript, read only. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
@@ -89,6 +89,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
 - On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it, up to 560 px. The to-do pill then leaves the box, and the panel slides in from the right. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
 
+### The empty start
+
+- An empty chat greets from the body: the bot's coin at 96 px, a greeting for the reader's own time of day and one line under it, and nothing under the line. No suggestions are offered.
+- The greeting comes from a few variations for each part of the reader's own day — morning, afternoon, evening and late night, where night never says good night and asks whether they're a night owl instead — picked by a hash of the local date so it turns over day to day and holds still while the page is open.
+- A blank new thread page draws that same start and no header — no title, no Back, no menu. The first send flies the coin into the thread header it creates (`morphCoin`), and from then on the header stands.
+- A new code session's start draws the same coin and greeting, with the selected project's repositories under the line as pills sorted A to Z by name, each pill as wide as its name stacked in a simple centred vertical list, one to a line, and a tap switches one on or off: a chosen row is a muted pill wearing the repository mark and a row switched off takes the dashed outline. Pills keep a 44 px press height with 16 px sides, an 8 px mark gap and 8 px between pills. With every one off Send says “Select a repository to start a session.” and starts nothing.
+
 ### Loading a chat
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
@@ -100,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Scrolling
 
 - A chat follows new content while you sit at its end and stays where you are while scrolled away. Sending your own message brings the chat to it.
-- Scrolled away, a 24 px round Scroll to end button floats centred above the box with a 44 px hit area; a tap returns the chat to its end and hides the button.
+- Scrolled away so more than 25% of the visible chat sits below the end, a 24 px round Scroll to end button floats centred above the box with a 44 px hit area; a tap returns the chat to its end and hides the button.
 
 ### A reply, start to finish
 
@@ -132,7 +139,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### A simple chat's steps
 
 - A simple chat — Main and its side threads — keeps its steps out of the stream. Each finished reply is prose; a tap anywhere on its words reveals one pill, “Worked for 3s - 5 steps”, under the reply's own row, and nothing else. A tap on Copy, Read it aloud, Make it a thread or a link does only what it says, and the keyboard reaches the pill through a “Show how it worked” button that appears on focus.
-- While it works, a compact pill under the bot's coin names the one call it is on now in the continuous (“Running a command”, “Reading rotate.py”), tucks behind the coin's circular badge with the badge's bottom clear of the pill's capital letters, and carries no spinner of its own — the face's outer ring turning is the loader. A tap opens the live activity.
+- A compact pill under the bot's coin is always drawn on the main chat, at phone and wider widths, except while Roster is open: then it folds up and fades away under the coin so Roster hangs 12 px under the face, and it returns when Roster closes. While the bot works it names the one call it is on now in the continuous (“Running a command”, “Reading rotate.py”), tucks behind the coin's circular badge with the badge's bottom clear of the pill's capital letters, carries no spinner of its own — the face's outer ring turning is the loader — and a tap opens the live activity. When the bot is not working the pill shows the bot's name as a plain label: no chevron, no press and no activity sheet.
 - The pill opens the activity: the sheet on a phone, a 400 px panel beside the chat from 1024 px, the way a code session’s Work panel sits. The phone sheet's header names the stretch, “Worked for 3s - 5 steps”, and its body is the steps alone, with no duplicate row and no second close button; the panel beside the chat heads itself “Worked for 3s” with “5 steps” under it. Every step shows underneath as the stream draws it — the timeline without the row that folds it.
 - A reply still being written is not wrapped, and a code session is never calm: its work block, diffs and Work panel stay in the stream.
 

@@ -277,6 +277,20 @@ export const SESSIONS: Session[] = [
 ]
 
 export const CODE_PROJECTS = ["Gots app", "Website", "Homelab"]
+
+/** The repositories each prototype project codes in, as a new code session's start lists them. */
+export const CODE_REPOS: Record<string, { name: string; path: string }[]> = {
+  "Gots app": [
+    { name: "gotsfather/hermesgots", path: "/w/hermesgots" },
+    { name: "gotsfather/gots-website", path: "/w/gots-website" },
+  ],
+  Website: [{ name: "gotsfather/gots-website", path: "/w/gots-website" }],
+  Homelab: [
+    { name: "homelab/nix", path: "/w/nix" },
+    { name: "homelab/scripts", path: "/w/scripts" },
+  ],
+}
+
 /** Sessions resolved this week, for the board's Done band. */
 export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[] = [
   { id: "r1", title: "Fix the sync test", project: "Gots app" },

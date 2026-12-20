@@ -51,6 +51,7 @@ import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
+import { morphCoin } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
 
 export interface ChatPlace {
@@ -70,6 +71,8 @@ export interface ChatPlace {
   openActivity: () => void
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
+  /** Whether the thread holds words or a send yet; a blank new thread draws no header. */
+  said: boolean
   /**
    * A new thread that starts a coding session, with the project's name where it is known: from
    * Code's start box, or a page that opened it in a project.
@@ -174,6 +177,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     driver?.see(live)
   }, [driver, live])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  /** Whether the thread has words or a send yet; a blank new thread draws its start, not a header. */
+  const said = Boolean(
+    snap && (snap.turns.length || snap.thread.unsent?.length || snap.thread.queue?.items?.length),
+  )
   const navigate = useNavigate()
   /**
    * A routine line's tap: its run where the ledger names one, else the routine's own page. The
@@ -432,7 +439,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const held = quoted
       setStaged([])
       setQuoted([])
-      return void driver.send(words, { files, held, mentions: named })
+      const go = () => {
+        void driver.send(words, { files, held, mentions: named })
+      }
+      // The first send of a blank new thread flies its coin into the header it creates.
+      if (opens === null && !said) morphCoin(go)
+      else go()
+      return
     }
     if (staged.length || quoted.length) {
       setText(words)
@@ -630,7 +643,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   key={bot.id}
                   bot={shown}
                   snap={snap}
-                  onStart={send}
                   onOlder={() => void driver.readOlder()}
                   onEarlier={() => void driver.loadEarlier()}
                   onRetry={(request) => void driver.retry(request)}
@@ -687,6 +699,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               </VoiceProvider>,
           ),
     snap,
+    said,
     /** What the bot is doing now, for the pill under its face. */
     workingLine: working && calm ? doing : undefined,
     /** Opens the live activity from that pill. */

@@ -21,6 +21,8 @@ export interface ThreadsSend {
   mentions?: Mention[]
   projectName?: string
   mode?: SessionMode
+  /** The project folder paths a coding session starts in; every repository where absent. */
+  startRepos?: string[]
   with?: "talk"
 }
 
@@ -30,6 +32,8 @@ export interface StartCode {
   project?: { id: string; name: string }
   onProject: (project: { id: string; name: string }) => void
   onProjects?: () => void
+  /** Why a code session cannot start right now, said when Send is pressed. */
+  blocked?: string
   onStart: (text: string, extra?: ThreadsSend) => void
 }
 
@@ -115,6 +119,10 @@ export function useThreadStart({
         tell("Choose a project first")
         // A typed draft keeps its own words; a take's heard words land in the box.
         setText((was) => (was.trim() === said ? was : words))
+        return
+      }
+      if (code.blocked) {
+        tell(code.blocked)
         return
       }
       code.onStart(said, { ...extra, projectName: code.project.name, mode })
@@ -234,6 +242,10 @@ export function useThreadStart({
                 if (codeOn) {
                   if (!code?.project) {
                     tell("Choose a project first")
+                    return
+                  }
+                  if (code.blocked) {
+                    tell(code.blocked)
                     return
                   }
                   code.onStart(text, {

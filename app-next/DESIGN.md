@@ -598,9 +598,13 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
   of the screen, sliding over a dimmed chat.
 - **Tablet:** the sidebar is an 80px rail. It peeks open after 350ms of hover or focus.
 - **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
-- **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
-  below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 94px down.
+- **The header floats on the page row; a sidebar-row place draws a top bar.** A place in the page
+  row (the first five of the arrangement) draws the current bot's face and the side buttons floating
+  8px below the safe area and 12px from the sides, over a 92px fade of the page colour — or 116px
+  where the status pill sits under the face — so content never runs under them; its navigation button
+  is the hamburger menu. A place in the sidebar row (the last five) draws its title and one-line
+  subtitle in a top bar with Back on the left and Search on the right, with no row of places under
+  the box. A chat starts 94px down, or 118px where the pill is drawn.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -617,18 +621,25 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-2. The places, each with one live line: Chat, Canvas, Research, Meetings and Shelf (`PLACES` in
-   `src/components/places.ts`). On a phone they stay in the row under the composer, and on a
-   tablet in the rail (`ROW_PLACES`).
+2. The page row's five places, each with one live line: Chat, Canvas, Research, Meetings and Shelf
+   by default (`PLACES` in `src/components/places.ts`). On a phone they stay in the row under the
+   composer, and on a tablet in the rail. Holding the phone row opens the places editor: the ten
+   rounded boxes jiggle and slide up, the sidebar row entering a little dimmer from the bottom
+   below a centered separator 75% of the width to show it is hidden, and a tap outside saves the
+   arrangement. The first five are the page row and
+   the last five the sidebar row (`src/lib/place-order.ts`).
 3. Pinned, then Today grouped by what you do next.
-4. Threads, Projects, Code, Routines and Rooms, pinned at the bottom as five tiles with no heading over
-   them, each with a dot (blue needs you, green running, red failing).
+4. The sidebar row's five places, Threads, Projects, Code, Routines and Rooms by default, pinned at
+   the bottom as five tiles with no heading over them, each with a dot (blue needs you, green
+   running, red failing). Any place moved into the sidebar row appears here.
 5. The foot: Settings, a Search field, and a plus for New thread or New code session. On the rail
    they stack under Workshop's square: the plus, a Search icon, then Settings.
 
 The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
 tablet rail, the five are one square at the foot showing their loudest dot, and it opens them as a
-menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it.
+menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it. The first five places of the arrangement are the page row
+and the last five the sidebar row; a place takes its row’s header button and chrome wherever it is
+moved: the hamburger menu for the page row, Back for the sidebar row.
 
 ## Elevation & Depth
 
@@ -740,7 +751,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
-| Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. |
+| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
+| Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
 | Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
 | Desktop `…` dropdown, `AnchorDialog` and the composer `/` and `@` menu | Enter and exit (expand from the anchor edge) | Have | All three use `.m-menu` with `data-side` up/down (`options-menu.tsx`, `sheets.tsx`, `composer.tsx`): `m-menu-down-in`/`m-menu-up-in` on `--dur-short4` decelerate and the matching out keyframes on `--dur-short3` accelerate expand with `clip-path` from the anchor edge. |
@@ -748,14 +760,13 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Previewer panel | Enter and exit (beyond: slide from the right) | Have | `.m-panel` runs `m-panel-in` on `--dur-medium2` decelerate and `m-panel-out` on `--dur-short4` accelerate from the right; a phone uses `.m-sheet`. |
 | Lists and details that wait on a host read | Skeleton loaders | Have | `Skeleton` in `src/components/skeleton.tsx` draws rows or cards that pulse from top left to bottom right on the M3 tokens and stay still under reduced motion; content fades in when the read lands. Used in profile tabs and subpages, the model picker, meeting notes, a routine run, the sub-agent sheet, Shelf, Canvas, the Previewer and the project picker. |
 | Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
-| Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
+| Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. The status pill snaps away and back, and the Roster drop snaps rather than transitions. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
 | Places row pill, Roster row under the finger, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; coins use the `.bc-*` loops. These are not screen transitions. |
 
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
-- **Roster grows** from the face in 200ms, rows following 24ms apart. The row under a sliding finger
-  lifts to 102% in 140ms.
+- **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.
 - **The rail peeks** in after 350ms and takes 75ms to appear.
 - **Layers enter and leave.** A sheet, scrim, drawer, panel and Roster enter on `--dur-medium2`
   (300ms) with `--ease-emphasized-decelerate` and leave on `--dur-short4` (200ms) with
@@ -786,6 +797,19 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
   `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
   under it.
+- **The start's coin flies into the thread header.** The first send of a new session — from a blank
+  thread page or the blank New code session page — is Material's container transform (`morphCoin` in
+  `src/lib/motion.ts`): the start page's own 96 px coin is the one element that persists and lands in
+  the thread header's 36 px coin over `--dur-long2` on the standard curve, while the page behind
+  fades through — the old page out on `--dur-short4` with `--ease-emphasized-accelerate`, then the
+  new page, header and all, in on `--dur-medium2` with `--ease-emphasized-decelerate` after a
+  `--dur-short4` delay, so the header is created around the coin while it lands after half a second.
+  The start's coin is named only while the page holds no thread header (`data-morph="coin"` in
+  `src/index.css`), so the two coins never share a name in one snapshot. While the coin flies, a
+  phone thread header keeps its pill one element (`useCoinFlying` in `src/lib/motion.ts`) whatever
+  progress state arrives: swapping the pill for a button removes the named coin from the DOM and
+  the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
+  that first send.
 
 ## Voice & Content Strategy
 
@@ -840,7 +864,7 @@ button carrying the bot's state) in the middle, the menu and
 search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
 grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
-the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
+who needs you, three recent bots with their Alt keys, then all bots with search. A blue
 number on the face counts the other bots that need you, and goes at zero. See
 [`docs/specs/header.md`](docs/specs/header.md).
 

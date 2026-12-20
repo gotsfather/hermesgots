@@ -77,6 +77,69 @@ test("the phone header's menu and search keep their place while the face grows",
   )
 })
 
+test("the phone header clears the status pill with its fade and Roster drop", async () => {
+  await mount(
+    <FloatingHeader
+      className="m-head"
+      bot={hermes}
+      others={0}
+      activity={<span data-pill />}
+      onMenu={() => undefined}
+      onSearch={() => undefined}
+    >
+      <div data-roster-slot />
+    </FloatingHeader>,
+    async () => {
+      const fade = document.querySelector(".m-head")?.firstElementChild
+      assert.ok(
+        fade?.classList.contains("h-[calc(116px+var(--safe-top))]"),
+        "the fade covers the status pill under the face",
+      )
+      const slot = document.querySelector("[data-roster-slot]")
+      assert.ok(
+        slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+114px)]"),
+        "Roster sits 12 px under the status pill",
+      )
+      assert.equal(
+        document.querySelector(".status-pill-away")?.getAttribute("data-away"),
+        null,
+        "the pill stays while Roster is closed",
+      )
+    },
+  )
+})
+
+test("opening Roster folds the status pill away and hangs Roster 12 px under the face", async () => {
+  await mount(
+    <FloatingHeader
+      className="m-head"
+      bot={hermes}
+      others={0}
+      open
+      activity={<span data-pill />}
+      onMenu={() => undefined}
+      onSearch={() => undefined}
+    >
+      <div data-roster-slot />
+    </FloatingHeader>,
+    async () => {
+      const slot = document.querySelector("[data-roster-slot]")
+      assert.ok(
+        slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+90px)]"),
+        "Roster sits 12 px under the 70 px face",
+      )
+      assert.ok(
+        slot?.parentElement?.classList.contains("transition-[top]"),
+        "Roster moves up toward the face with motion",
+      )
+      const fold = document.querySelector(".status-pill-away")
+      assert.ok(fold?.hasAttribute("data-away"), "the status pill folds away")
+      assert.ok(fold?.hasAttribute("inert"), "the folded pill takes no press")
+      assert.equal(fold?.getAttribute("aria-hidden"), "true", "and no announcement")
+    },
+  )
+})
+
 test("the phone page starts below the enlarged header", async () => {
   await mount(
     <Hub bot={hermes}>
@@ -87,6 +150,21 @@ test("the phone page starts below the enlarged header", async () => {
       assert.ok(
         main?.classList.contains("pt-[calc(var(--safe-top)+94px)]"),
         "a chat starts 94 px down, 16 px under the 70 px face",
+      )
+    },
+  )
+})
+
+test("the phone page starts below the status pill when one is drawn", async () => {
+  await mount(
+    <Hub bot={hermes} activity={<span data-pill />}>
+      <div data-chat-row />
+    </Hub>,
+    async () => {
+      const main = document.querySelector("main")
+      assert.ok(
+        main?.classList.contains("pt-[calc(var(--safe-top)+118px)]"),
+        "a chat starts 118 px down, 16 px under the status pill",
       )
     },
   )

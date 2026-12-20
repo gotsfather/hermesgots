@@ -30,32 +30,36 @@ import { FaceButton } from "@/components/face-button"
 import { FaceBar, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
-import { PLACES, type Place } from "@/components/places"
+import {
+  ALL_THREADS,
+  PLACES,
+  hubPlaceName,
+  isHubPlace,
+  placeRow,
+  placeRowOf,
+  type HubPlaceId,
+  type Place,
+} from "@/components/places"
+import { PlacePhoneBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot, SidebarThreads } from "@/components/sidebar"
-import { ALL_THREADS } from "@/components/places"
 import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
-import {
-  QUIET_WORKSHOP,
-  type WorkshopId,
-  type WorkshopLine,
-  type WorkshopProps,
-} from "@/components/workshop"
+import { type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
-import { LiveActivityPill } from "@/components/activity-rail"
+import { LiveActivityPill, PillAway } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
@@ -72,6 +76,7 @@ import { useCodeSession } from "./code-session"
 import { subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
+import { usePlaceOrder } from "@/lib/use-place-order"
 import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
@@ -91,8 +96,6 @@ const PAGES: Page[] = [
 const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
 const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
   PROFILE_TABS.some((t) => t === sub)
-const isPlace = (page: Page): page is Place => PLACES.some((p) => p.id === page)
-const isWorkshop = (page: Page): page is WorkshopId => WORKSHOP.some((w) => w.id === page)
 
 const botPath = (id: string, page: Page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
 const threadPath = (id: string, thread: string) =>
@@ -104,6 +107,8 @@ interface NewThread {
   send?: string
   /** The project a coding session started from Code works in. */
   projectId?: string
+  /** The project folder paths the coding session starts in; every repository where absent. */
+  startRepos?: string[]
   /** The coding session's mode picked in the + menu. */
   mode?: SessionMode
   /** The project's name for the new thread's header. */
@@ -229,6 +234,7 @@ function BotHubFor({
   useBubbleMirror()
   useBubbleTakeaways()
   const device = useDevice()
+  const [order, saveOrder] = usePlaceOrder()
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
   const [rosterEpoch, setRosterEpoch] = useState(0)
@@ -272,6 +278,15 @@ function BotHubFor({
   const backPage = (pattern: PagePattern = "back") => changePage(back, pattern, -1)
   const newCode = page === "code" && thread === "new"
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
+  const place: HubPlaceId | null = isHubPlace(page) ? page : null
+  const placeRowKind = place ? placeRowOf(order, place) : null
+  const placeHome = placeRowKind === "home"
+  const placeSidebar = placeRowKind === "sidebar"
+  const sideRow = placeRow(order, 1)
+  const threadsHome = page === ALL_THREADS && opens === undefined && placeHome
+  const projectsHome = page === "projects" && placeHome && !thread
+  const codeHome = page === "code" && placeHome && !newCode && !thread
+  const routinesHome = page === "routines" && placeHome && !thread && !runId
 
   /** Shelf's "Research more": the question, put in Research's box for you to start. */
   const [researchFill, setResearchFill] = useState<{ words: string; at: number }>()
@@ -290,6 +305,7 @@ function BotHubFor({
       ? {
           projectId: starting.projectId,
           ...(starting.mode ? { mode: starting.mode } : {}),
+          ...(starting.startRepos ? { startRepos: starting.startRepos } : {}),
         }
       : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
@@ -303,10 +319,23 @@ function BotHubFor({
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
   /** `replace` hands the current screen's place to the thread, as the blank New code session's first send does. */
-  const openThread = (id: string, state?: NewThread, replace = false) => {
+  const openThread = (
+    id: string,
+    state?: NewThread,
+    replace = false,
+    how: "forward" | "coin" = "forward",
+  ) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
+    if (how === "coin") {
+      // The first send of a new code session: the start's coin flies into the header it creates.
+      const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
+      const leaving = leaveOverlays()
+      if (leaving) void leaving.then(run)
+      else run()
+      return
+    }
     turnPage(
       () => navigate(to, replace ? { state, replace: true } : { state }),
       "forward",
@@ -331,6 +360,7 @@ function BotHubFor({
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
     onScreen:
       page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
+    homeRow: threadsHome,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
     backTo,
@@ -357,6 +387,7 @@ function BotHubFor({
   const projectsPath = botPath(bot.id, "projects")
   const projectsPage = useProjectsPlace(bot, bots, {
     onScreen: page === "projects",
+    homeRow: projectsHome,
     open: page === "projects" ? thread : undefined,
     onOpen: boardOpener(projectsPath),
     backTo,
@@ -368,6 +399,7 @@ function BotHubFor({
   })
   const codePage = useCodePlace(bot, {
     onScreen: page === "code",
+    homeRow: codeHome,
     newSession: newCode,
     onThread: (id) => {
       openThread(id)
@@ -380,7 +412,7 @@ function BotHubFor({
         projectId,
       }
       // The blank New code session page is the new session's composer, not a screen to return to.
-      openThread("new", state, newCode)
+      openThread("new", state, newCode, newCode ? "coin" : "forward")
     },
     onNewSession: () =>
       turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
@@ -392,6 +424,7 @@ function BotHubFor({
   const routinesPath = botPath(bot.id, "routines")
   const routinesPage = useRoutinesPlace(bot, {
     onScreen: page === "routines",
+    homeRow: routinesHome,
     open: page === "routines" ? thread : undefined,
     openRun: page === "routines" ? runId : undefined,
     backTo,
@@ -629,11 +662,29 @@ function BotHubFor({
 
 
   const others = needYou(bots, bot.id).length
-  const place = isPlace(page) ? page : null
+  const detailed =
+    newCode ||
+    (page === "routines" && Boolean(runId)) ||
+    (Boolean(thread) &&
+      (page === "meetings" ||
+        page === "research" ||
+        page === "canvas" ||
+        page === "shelf" ||
+        page === "projects" ||
+        page === "routines" ||
+        page === "code"))
+  const placeLines: Record<HubPlaceId, PlaceLine> = {
+    ...NO_LINES,
+    routines: routinesLine(threads.jobs),
+    // Known once Shelf has been open: it reads the host only while it shows.
+    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
+  }
+
   const workshop: WorkshopProps = {
-    current: isWorkshop(page) ? page : undefined,
-    lines: { ...QUIET_WORKSHOP, routines: routinesLine(threads.jobs) },
+    current: place ?? undefined,
+    lines: placeLines,
     onOpen: goRoot,
+    places: sideRow,
   }
   /**
    * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
@@ -653,12 +704,6 @@ function BotHubFor({
     )
   }
   const leaveSettings = () => backPage(section ? "settings" : "top")
-  const placeLines: Record<Place, PlaceLine> = {
-    ...NO_LINES,
-    // Known once Shelf has been open: it reads the host only while it shows.
-    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
-  }
-
   /** A blank coding start, with the shared composer fixed to code and its project chip visible. */
   const startCode = () => enter(`${botPath(bot.id, "code")}/new`)
 
@@ -674,14 +719,38 @@ function BotHubFor({
   const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
   // chat floats the bot's face over its top, as a phone's header does.
-  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
-  const livePill = chat.workingLine ? (
-    <LiveActivityPill line={chat.workingLine} onOpen={chat.openActivity} />
-  ) : undefined
+  /** The compact pill tucked under the coin on both widths: what the bot is doing now, or its name
+   * while it is idle. */
+  const livePill = (
+    <LiveActivityPill
+      line={chat.workingLine ?? chat.bot.name}
+      onOpen={chat.workingLine ? chat.openActivity : undefined}
+    />
+  )
 
+  /** A new thread opened with nothing said yet draws its start, and no header until its first send. */
+  const blankNew = opens === null && starting?.send === undefined && !chat.said
+
+  const placeBar =
+    device === "phone" &&
+    placeSidebar &&
+    place &&
+    !detailed &&
+    place !== "threads" &&
+    place !== "projects" &&
+    place !== "code" &&
+    place !== "routines" &&
+    place !== "rooms" ? (
+      <PlacePhoneBar
+        title={hubPlaceName(place)}
+        backTo={backTo}
+        onBack={() => backPage("top")}
+        onSearch={() => goRoot("search")}
+      />
+    ) : undefined
 
   const head =
-    opens !== undefined ? (
+    opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
         phone={device === "phone"}
@@ -714,15 +783,6 @@ function BotHubFor({
             ))
         }
       />
-    ) : newCode ? (
-      <ThreadBar
-        bot={bot}
-        phone={device === "phone"}
-        title="New code session"
-        line={codePage.project?.name ?? ""}
-        backTo={backTo}
-        onBack={() => backPage("back")}
-      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
@@ -733,10 +793,10 @@ function BotHubFor({
             onTap={faceTap}
             onHold={faceHold}
           />
-          {livePill}
+          <PillAway away={rosterOpen && rosterAnchor === "face"}>{livePill}</PillAway>
         </div>
       </FaceBar>
-    ) : undefined
+    ) : placeBar
 
   return (
     <Hub
@@ -744,6 +804,8 @@ function BotHubFor({
       head={head}
       others={others}
       place={place}
+      order={order}
+      onOrder={saveOrder}
       lines={placeLines}
       onGo={goRoot}
       onSearch={() => goRoot("search")}
@@ -756,23 +818,17 @@ function BotHubFor({
         onOpen: sidebarRow,
         onLater: sidebarLater,
       }}
-      // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
+      // A page in the sidebar row draws its own chrome; a detail one step off the hub draws its Back.
       bare={
         device === "phone" &&
-        (isWorkshop(page) ||
+        (placeSidebar ||
           page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
-          ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
-            Boolean(thread)))
+          newCode ||
+          detailed)
       }
-      noRow={
-        isWorkshop(page) ||
-        page === "settings" ||
-        page === "profile" ||
-        ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
-          Boolean(thread))
-      }
+      noRow={placeSidebar || page === "settings" || page === "profile" || detailed}
       wide={
         page === "projects"
           ? projectsPage.wide
@@ -846,7 +902,6 @@ function BotHubFor({
               onQueryChange={setQuery}
               onPick={open}
               onNew={openNewBot}
-              onProfile={() => go("profile")}
               onClose={closeRoster}
               noManage
               noArrow={device !== "phone" && rosterAnchor === "side"}
@@ -957,6 +1012,7 @@ function BotHubFor({
       ) : (
         <UnbuiltPage
           page={page}
+          homeRow={page === "rooms" && placeHome}
           onBack={() => backPage("top")}
           backTo={backTo}
           onSearch={() => go("search")}
@@ -1030,7 +1086,7 @@ function TopOnNewPage({ page }: { page: string }) {
 }
 
 /** Routines' tile in Workshop: how many fail, read off the jobs the Threads list already asks for. */
-function routinesLine(jobs: unknown[] | undefined): WorkshopLine {
+function routinesLine(jobs: unknown[] | undefined): PlaceLine {
   if (!jobs) return { line: "" }
   const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length
   return failing ? { line: `${failing} failing`, tone: "danger" } : { line: "" }

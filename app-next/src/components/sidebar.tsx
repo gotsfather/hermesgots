@@ -29,8 +29,21 @@ import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
-import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
+import {
+  AWAY,
+  NO_LINES,
+  TODAY,
+  TONE_CLASS,
+  type PlaceLine,
+  type SideGroup,
+} from "./menu-data"
+import {
+  DEFAULT_HOME_ROW,
+  PLACES,
+  hubPlace,
+  type HubPlaceId,
+  type Place,
+} from "./places"
 import { CountBadge } from "./status-marks"
 import {
   DONE_SHOWN,
@@ -124,21 +137,22 @@ export function SearchAnywhere({
 export function PlaceList({
   current,
   lines = NO_LINES,
-  places,
+  places = DEFAULT_HOME_ROW,
   onGo,
 }: {
-  /** The place open now; none while a Workshop screen is open. */
-  current?: Place
-  lines?: Record<Place, PlaceLine>
-  /** The places built so far; every place when left out. */
-  places?: Place[]
-  onGo?: (p: Place) => void
+  /** The place open now; none while a place in the sidebar row draws its own page. */
+  current?: HubPlaceId
+  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  /** The page row's places, in their arranged order; the table's first five when left out. */
+  places?: readonly HubPlaceId[]
+  onGo?: (p: HubPlaceId) => void
 }) {
   return (
     <nav aria-label="Places" className="flex flex-col gap-1">
-      {shownPlaces(places).map(({ id, name, icon: Icon }) => {
+      {places.map((id) => {
+        const { name, icon: Icon } = hubPlace(id)
         const on = id === current
-        const L = lines[id]
+        const L = lines[id] ?? NO_LINES[id]
         return (
           <button
             key={id}
@@ -532,9 +546,9 @@ export function DockedSidebar({
   onCard?: () => void
   /** Roster, when the screen opens it inside the sidebar under the card. */
   roster?: ReactNode
-  place?: Place
-  lines: Record<Place, PlaceLine>
-  onGo?: (p: Place) => void
+  place?: HubPlaceId
+  lines: Partial<Record<HubPlaceId, PlaceLine>>
+  onGo?: (p: HubPlaceId) => void
 }) {
   // A bot that's away has only its last day to show.
   const away = bot.presence === "offline"
@@ -717,7 +731,7 @@ export function Rail({
   bot,
   current,
   lines = NO_LINES,
-  places,
+  places = DEFAULT_HOME_ROW,
   onGo,
   peek,
   face,
@@ -731,11 +745,11 @@ export function Rail({
   onSearch,
 }: {
   bot: Bot
-  current?: Place
-  lines?: Record<Place, PlaceLine>
-  /** The places built so far; every place when left out. */
-  places?: Place[]
-  onGo?: (p: Place) => void
+  current?: HubPlaceId
+  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  /** The page row's places, in their arranged order; the table's first five when left out. */
+  places?: readonly HubPlaceId[]
+  onGo?: (p: HubPlaceId) => void
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
@@ -771,31 +785,31 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
-      {shownPlaces(places)
-        .filter((p) => ROW_PLACES.includes(p.id))
-        .map(({ id, name, icon: Icon }) => {
-          const on = id === current
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-current={on ? "page" : undefined}
-              onClick={() => onGo?.(id)}
-              className={cn(
-                "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-                on
-                  ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-                  : "font-medium text-muted-foreground hover:bg-accent",
-              )}
-            >
-              <Icon className="size-5" aria-hidden />
-              {name}
-              {lines[id].dot && (
-                <span aria-hidden className="absolute top-2 right-3 size-2 rounded-full bg-info" />
-              )}
-            </button>
-          )
-        })}
+      {places.map((id) => {
+        const { name, icon: Icon } = hubPlace(id)
+        const on = id === current
+        const L = lines[id] ?? NO_LINES[id]
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-current={on ? "page" : undefined}
+            onClick={() => onGo?.(id)}
+            className={cn(
+              "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
+              on
+                ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                : "font-medium text-muted-foreground hover:bg-accent",
+            )}
+          >
+            <Icon className="size-5" aria-hidden />
+            {name}
+            {L.dot && (
+              <span aria-hidden className="absolute top-2 right-3 size-2 rounded-full bg-info" />
+            )}
+          </button>
+        )
+      })}
       {/* The foot, stacked: Workshop's square, then the plus, Search under it, Settings at the
           bottom. */}
       <div className="mt-auto flex flex-col items-center gap-1">
@@ -818,11 +832,11 @@ export function Rail({
           <SettingsIcon aria-hidden className="size-5" />
         </button>
       </div>
-      {peek && (
+      {peek && PEEK_ROWS[peek] && (
         <Peek
           place={peek}
-          line={lines[peek]}
-          top={78 + PLACES.findIndex((p) => p.id === peek) * 64 - 4}
+          line={lines[peek] ?? NO_LINES[peek]}
+          top={78 + places.findIndex((p) => p === peek) * 64 - 4}
         />
       )}
     </nav>

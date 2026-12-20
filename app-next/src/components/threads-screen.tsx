@@ -80,6 +80,8 @@ export interface ThreadsListProps {
   onSearch?: () => void
   /** The page Back names, or Main chat when none does. */
   backTo?: string
+  /** The list is the page row's own hub page, so the hub's header is above it; no Back bar. */
+  homeRow?: boolean
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string, extra?: ThreadsSend) => void
   /** The box's mic: a new thread opens with the mic on. */
@@ -103,6 +105,7 @@ export function useThreadsList({
   onBack,
   onSearch,
   backTo,
+  homeRow,
   onNew,
   onStartWith,
   say,
@@ -310,9 +313,13 @@ export function useThreadsList({
   )
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+      {homeRow ? (
         <PageTitle title="Threads" sub="History & archive" />
-      </PageTopBar>
+      ) : (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          <PageTitle title="Threads" sub="History & archive" />
+        </PageTopBar>
+      )}
       <div className="flex flex-col gap-3">
         {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
         <div ref={tabBody} className="flex flex-col gap-3">

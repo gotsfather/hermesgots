@@ -89,10 +89,12 @@ export interface ProjectsPlaceOptions {
   onThread: (chatId: string) => void
   onBack: () => void
   onSearch: () => void
+  /** The page sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOptions) {
-  const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo } = options
+  const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -288,7 +290,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      {phone ? (
+      {phone && !homeRow ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>

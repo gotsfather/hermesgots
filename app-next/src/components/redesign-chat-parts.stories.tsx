@@ -243,6 +243,11 @@ export const LiveStatus: Story = {
   ),
 }
 
+/** The same pill while the bot is idle: the bot's name as a plain label, with no chevron. */
+export const LiveStatusIdle: Story = {
+  render: () => <LiveActivityPill line="Hermes" />,
+}
+
 /** The cards a `/thread` leaves in Main: starting, running, ready, and one that could not start. */
 export const SideThreadCards: Story = {
   render: () => (

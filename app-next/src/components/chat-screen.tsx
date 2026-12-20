@@ -7,8 +7,10 @@
 import { useRef, useState } from "react"
 
 import { AskedCard } from "./asked-card"
+import { LiveActivityPill } from "./activity-rail"
 import { VoiceProvider } from "./block-actions"
 import { BOTS, botById, THREE, type Bot } from "./bots"
+import { FaceButton } from "./face-button"
 import {
   AnswerLine,
   BotText,
@@ -23,13 +25,15 @@ import {
   WaitLine,
   WorkRow,
 } from "./chat-parts"
-import { chatSeed, askedReceipt, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { chatSeed, askedReceipt, type ChatItem, type ChatStart } from "./chat-seed"
 import { useCallPanel } from "./call-panel"
-import { CoinFace } from "./coin-face"
+import { StartEmpty } from "./start-empty"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { useNow } from "./use-now"
 import { ThinkingPicker } from "./thinking-chip"
+import { useDevice } from "./responsive"
+import { FaceBar } from "./thread-bar"
 import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
@@ -165,6 +169,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [text, setText] = useState(seed.text ?? "")
   const [now, setNow] = useState(false)
   const [sheet, setSheet] = useState(seed.sheet)
+  const device = useDevice()
   const calls = useCallPanel({ start: seed.call })
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const [picks, setPicks] = useState(["Lint", "Tests"])
@@ -172,6 +177,8 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [toast, setToast] = useState("")
   const [thinking, setThinking] = useState<Thinking>("medium")
   const name = bot.name
+  const doing = busy ? (seed.doing ?? "Running a command") : undefined
+  const pill = <LiveActivityPill line={doing ?? name} onOpen={doing ? noop : undefined} />
   const answered = (
     t: string,
     deny = false,
@@ -281,6 +288,17 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       bot={bot}
       others={seed.superAgent ? 0 : 1}
       waiting={dock ? 1 : 0}
+      activity={pill}
+      head={
+        device !== "phone" ? (
+          <FaceBar>
+            <div className="flex flex-col items-center">
+              <FaceButton bot={bot} others={seed.superAgent ? 0 : 1} />
+              {pill}
+            </div>
+          </FaceBar>
+        ) : undefined
+      }
       dock={docked}
       over={
         <>
@@ -293,7 +311,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       }
     >
       {items.length === 0 ? (
-        <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
+        <StartEmpty bot={bot} />
       ) : (
         <>
           {calls.wrap(
@@ -315,34 +333,5 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         </>
       )}
     </Hub>
-  )
-}
-
-/** The first open: the bot's face, its own empty-chat line, and three starters that send in a tap. */
-function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-      <span data-chat-greeting className="chat-greeting inline-flex">
-        <CoinFace coin={bot} size={72} />
-      </span>
-      <div>
-        <h2 className="text-xl font-semibold">Good morning</h2>
-        <p className="text-sm text-muted-foreground">
-          Ask me anything, or tell me what to keep an eye on at home.
-        </p>
-      </div>
-      <div className="flex w-full flex-col gap-2">
-        {STARTERS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => onStart(t)}
-            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }

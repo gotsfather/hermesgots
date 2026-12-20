@@ -4,6 +4,7 @@
  * one transaction so two writers never undo each other's field.
  */
 import { db, type Profile } from "@/lib/db"
+import type { HubPlaceId } from "@/lib/place-order"
 import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
@@ -31,6 +32,12 @@ export interface DeviceSettings {
    * thinking a reader wants is how this device is being read, not a fact about the account.
    */
   thinking?: Thinking
+  /**
+   * This device's ten-place arrangement: the first five are the home page row and the last five
+   * the sidebar row. Local: the rows of places are this device's layout, not a fact about the
+   * account.
+   */
+  placeOrder?: HubPlaceId[]
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */

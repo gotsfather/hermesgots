@@ -1,15 +1,18 @@
 /**
- * Workshop: Threads, Projects, Code, Routines and Rooms, the five screens one step off the bot's
- * hub. The name is the code's only: the screens show the five with no heading. It never folds away
- * and never scrolls with the threads. The sidebar and the phone's menu pin it at their foot, above
- * you, as five tiles with a dot each; the tablet's rail keeps one square button at its foot that
- * opens the same five as a menu. On a Workshop screen the tile or button for it is marked.
+ * Workshop: the sidebar row's five places, by default Threads, Projects, Code, Routines and Rooms.
+ * The name is the code's only: the screens show the five with no heading. It never folds away and
+ * never scrolls with the threads. The sidebar and the phone's menu pin it at their foot, above you,
+ * as five tiles with a dot each; the tablet's rail keeps one square button at its foot that opens
+ * the same five as a menu. On a screen whose place is in the sidebar row the tile or button is
+ * marked.
  */
 import { LayoutGridIcon } from "lucide-react"
 import { useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { WORKSHOP, type WorkshopId } from "./menu-data"
+import { DEFAULT_PLACE_ORDER, placeRow, type HubPlaceId } from "@/lib/place-order"
+import { PLACE_LINES, type WorkshopId } from "./menu-data"
+import { hubPlace } from "./places"
 import { GREEN_FILL, toneText, type Tone } from "./work-marks"
 
 export type { WorkshopId }
@@ -19,23 +22,50 @@ export interface WorkshopLine {
   tone?: Tone
 }
 
-/** A screen's own tiles over the registry's lines; the tiles it doesn't name keep theirs. */
-export type WorkshopLines = Partial<Record<WorkshopId, WorkshopLine>>
+/** A screen's own lines over the registry's; the tiles it doesn't name keep theirs. */
+export type WorkshopLines = Partial<Record<HubPlaceId, WorkshopLine>>
 
-/** Which Workshop screen is open, and the live lines that screen knows better than the registry. */
+/** Which place is open, the live lines, and the sidebar row's places in their order. */
 export interface WorkshopProps {
-  current?: WorkshopId
+  current?: HubPlaceId
   lines?: WorkshopLines
-  /** Opens a Workshop screen. */
-  onOpen?: (id: WorkshopId) => void
+  /** Opens a place in the sidebar row. */
+  onOpen?: (id: HubPlaceId) => void
+  /** The sidebar row's five places, in their order; the table's last five when left out. */
+  places?: readonly HubPlaceId[]
 }
 
-/** What a screen reader hears for the five: the sidebar shows them with no heading. */
+/** What a screen reader hears for the default five: the sidebar shows them with no heading. */
 export const PANEL_LABEL = "Pinned: Threads, Projects, Code, Routines and Rooms"
 
-/** Every tile quiet: no line and no dot, while nothing reads what Workshop holds yet. */
+const DEFAULT_SIDEBAR = placeRow(DEFAULT_PLACE_ORDER, 1)
+
+function namesOf(ids: readonly HubPlaceId[]) {
+  const names = ids.map((id) => hubPlace(id).name)
+  return names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+function panelLabel(ids: readonly HubPlaceId[]) {
+  return `Pinned: ${namesOf(ids)}`
+}
+
+function menuLabel(ids: readonly HubPlaceId[]) {
+  const names = ids.map((id) => hubPlace(id).name)
+  return names.length <= 1
+    ? (names[0] ?? "")
+    : `Open ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`
+}
+
+/** Every tile quiet: no line and no dot, while nothing reads what the places hold yet. */
 // oxlint-disable-next-line react/only-export-components
 export const QUIET_WORKSHOP: WorkshopLines = {
+  chat: { line: "" },
+  canvas: { line: "" },
+  research: { line: "" },
+  meetings: { line: "" },
+  shelf: { line: "" },
   threads: { line: "" },
   projects: { line: "" },
   code: { line: "" },
@@ -43,9 +73,11 @@ export const QUIET_WORKSHOP: WorkshopLines = {
   rooms: { line: "" },
 }
 
-const workshopLine = (id: WorkshopId, lines: WorkshopLines = {}): WorkshopLine => {
-  const w = WORKSHOP.find((x) => x.id === id)!
-  return lines[id] ?? { line: w.line, tone: w.tone }
+const lineOf = (id: HubPlaceId, lines?: WorkshopLines): WorkshopLine => {
+  const given = lines && id in lines ? lines[id] : undefined
+  if (given) return given
+  const demo = PLACE_LINES[id]
+  return { line: demo?.line ?? "", tone: demo?.tone }
 }
 
 /** A tile's dot: blue needs you, green is running, red is failing, and a quiet tile has none. */
@@ -57,8 +89,8 @@ const DOT: Partial<Record<Tone, string>> = {
 }
 
 /** The one dot the rail's square carries: red if anything fails, else blue if anything needs you. */
-function loudest(lines?: WorkshopLines): string | undefined {
-  const tones = WORKSHOP.map((w) => workshopLine(w.id, lines).tone)
+function loudest(ids: readonly HubPlaceId[], lines?: WorkshopLines): string | undefined {
+  const tones = ids.map((id) => lineOf(id, lines).tone)
   if (tones.includes("danger")) return DOT.danger
   if (tones.includes("info")) return DOT.info
   return undefined
@@ -69,18 +101,20 @@ export function WorkshopPanel({
   current,
   lines,
   onOpen,
+  places = DEFAULT_SIDEBAR,
   className,
 }: WorkshopProps & { className?: string }) {
   return (
     <div
       role="group"
-      aria-label={PANEL_LABEL}
+      aria-label={panelLabel(places)}
       className={cn("shrink-0 rounded-[14px] bg-muted p-1", className)}
     >
       <div className="grid grid-cols-5 gap-1">
-        {WORKSHOP.map(({ id, name, icon: Icon }) => {
+        {places.map((id) => {
+          const { name, icon: Icon } = hubPlace(id)
           const on = id === current
-          const { line, tone } = workshopLine(id, lines)
+          const { line, tone } = lineOf(id, lines)
           const dot = tone && DOT[tone]
           return (
             <button
@@ -125,10 +159,12 @@ export function RailWorkshop({
   current,
   lines,
   onOpen,
+  places = DEFAULT_SIDEBAR,
   defaultOpen,
 }: WorkshopProps & { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(!!defaultOpen)
-  const dot = loudest(lines)
+  const dot = loudest(places, lines)
+  const label = panelLabel(places)
   return (
     <>
       {open && (
@@ -143,7 +179,7 @@ export function RailWorkshop({
       <div className="relative">
         <button
           type="button"
-          aria-label="Open Threads, Projects, Code, Routines or Rooms"
+          aria-label={menuLabel(places)}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
@@ -168,12 +204,13 @@ export function RailWorkshop({
         {open && (
           <div
             role="menu"
-            aria-label={PANEL_LABEL}
+            aria-label={label}
             className="absolute bottom-0 left-[72px] z-30 w-[260px] rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
           >
-            {WORKSHOP.map(({ id, name, icon: Icon }) => {
+            {places.map((id) => {
+              const { name, icon: Icon } = hubPlace(id)
               const on = id === current
-              const { line, tone } = workshopLine(id, lines)
+              const { line, tone } = lineOf(id, lines)
               return (
                 <button
                   key={id}

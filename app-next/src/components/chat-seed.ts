@@ -63,6 +63,8 @@ export interface ChatSeed {
   items: ChatItem[]
   busy?: boolean
   word?: string
+  /** The live pill's line while the bot works: the one call it is on in the continuous. */
+  doing?: string
   look?: OrbLook
   dock?: "approval" | "question"
   text?: string
@@ -289,12 +291,6 @@ const sizedItems: ChatItem[] = [
   },
 ]
 
-export const STARTERS = [
-  "Did last night’s backup finish?",
-  "What’s on my calendar today?",
-  "Remind me to call the garage at 5",
-]
-
 export function chatSeed(start: ChatStart, name: string): ChatSeed {
   switch (start) {
     case "empty":
@@ -308,6 +304,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         items: [...past, ...news, ask, work],
         busy: true,
         word: "Weighing",
+        doing: "Running a command",
         look: { state: "working", variant: "gyro" },
         made: "2 files",
       }
@@ -494,6 +491,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         busy: true,
         word: "Plotting",
+        doing: "Running a command",
         look: { state: "working", variant: "gyro" },
         text: "Also check the shared drive",
       }

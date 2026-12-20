@@ -45,6 +45,18 @@ export function modeOf(raw: unknown): SessionMode {
   return raw == null ? DEFAULT_MODE : "accept_edits"
 }
 
+/**
+ * The project folder paths a coding session was started in, carried on every workspace call: the
+ * set the first turn asks the host to make worktrees in. Undefined for a record with no list of
+ * paths, which asks for every repository of the project.
+ */
+export function startReposOf(conversation: object): string[] | undefined {
+  const list = (conversation as { startRepos?: unknown }).startRepos
+  return Array.isArray(list) && list.every((one) => typeof one === "string")
+    ? (list as string[])
+    : undefined
+}
+
 /** The mode a tap on the pill moves on to. */
 export function nextMode(mode: SessionMode): SessionMode {
   return mode === "plan" ? "accept_edits" : mode === "accept_edits" ? "auto" : "plan"

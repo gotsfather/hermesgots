@@ -38,6 +38,7 @@ import {
 import { ChangeSheet } from "./change-sheet"
 import {
   CODE_PROJECTS,
+  CODE_REPOS,
   EDITS,
   RESOLVED_THIS_WEEK,
   SESSIONS,
@@ -47,8 +48,8 @@ import {
   type SessionState,
 } from "./code-data"
 import { ModeBadge } from "./mode-badge"
+import { StartEmpty } from "./start-empty"
 import { useThreadStart } from "./thread-start"
-import { ThreadBar } from "./thread-bar"
 import { Hub } from "./hub"
 import {
   NeedCard,
@@ -130,6 +131,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
   const [startIdx, setStartIdx] = useState(0)
+  const [reposOff, setReposOff] = useState<string[]>([])
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
 
@@ -341,7 +343,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     code: {
       projects: CODE_PROJECTS.map((name) => ({ id: name, name })),
       project: { id: project, name: project },
-      onProject: (picked) => setStartIdx(CODE_PROJECTS.indexOf(picked.name)),
+      onProject: (picked) => {
+        setStartIdx(CODE_PROJECTS.indexOf(picked.name))
+        setReposOff([])
+      },
       onStart: (words) => {
         const id = `n${sessions.length + 2}`
         setSessions([makeSession(id, words, project), ...sessions])
@@ -471,11 +476,21 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   })()
 
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
-  if (start === "new") return (
-    <Hub bot={BOTS[0]} bare noRow dock={starter.dock} over={starter.over}
-      head={<ThreadBar bot={BOTS[0]} phone={phone} title="New code session" line={project} backTo="Main chat" onBack={() => undefined} />}
-    >{null}</Hub>
-  )
+  if (start === "new") {
+    const repos = CODE_REPOS[project] ?? []
+    return (
+      <Hub bot={BOTS[0]} bare noRow wide="fill" dock={starter.dock} over={starter.over}>
+        <StartEmpty
+          bot={BOTS[0]}
+          repos={repos}
+          selected={repos.map((one) => one.path).filter((one) => !reposOff.includes(one))}
+          onToggle={(path) =>
+            setReposOff((off) => (off.includes(path) ? off.filter((one) => one !== path) : [...off, path]))
+          }
+        />
+      </Hub>
+    )
+  }
   return (
     <PageFrame
       current="code"

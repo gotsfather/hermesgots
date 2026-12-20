@@ -27,6 +27,7 @@ import {
   WorkingView,
   type Act,
 } from "@/components/code-parts"
+import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
@@ -37,7 +38,7 @@ import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { dayWords, prsIn, startable } from "@/lib/project-board"
+import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
@@ -76,6 +77,8 @@ export interface CodePlaceOptions {
   onBack: () => void
   backTo?: string
   onSearch: () => void
+  /** The Code board sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 const NEED_ICON: Record<string, LucideIcon> = {
@@ -87,8 +90,18 @@ const NEED_ICON: Record<string, LucideIcon> = {
 }
 
 export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
-  const { onScreen, newSession, onThread, onStart, onNewSession, onProjects, onBack, backTo, onSearch } =
-    options
+  const {
+    onScreen,
+    newSession,
+    onThread,
+    onStart,
+    onNewSession,
+    onProjects,
+    onBack,
+    backTo,
+    onSearch,
+    homeRow,
+  } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -125,6 +138,14 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const doneSentinel = useRef<HTMLDivElement>(null)
   const [pickedId, setPickedId] = useState<string>()
   const [busy, setBusy] = useState<string>()
+  /** The repositories left chosen for the new code session, for the project they were picked for. */
+  const [reposPicked, setReposPicked] = useState<{ project: string; paths: string[] }>()
+  // Each visit to the new code session opens with every repository chosen.
+  const [seenNew, setSeenNew] = useState(newSession)
+  if (seenNew !== newSession) {
+    setSeenNew(newSession)
+    if (newSession) setReposPicked(undefined)
+  }
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
@@ -277,7 +298,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
       )}
     >
-      {phone ? (
+      {phone && !homeRow ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>
@@ -415,6 +436,18 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   )
 
   const project = (pickedId ? ready.find((p) => p.id === pickedId) : undefined) ?? ready[0]
+  const projectRepos = project ? sessionRepos(project) : []
+  const repoPaths = projectRepos.map((one) => one.path)
+  const chosenRepos =
+    reposPicked && reposPicked.project === project?.id ? reposPicked.paths : repoPaths
+  const toggleRepo = (path: string) => {
+    if (!project) return
+    const next = chosenRepos.includes(path)
+      ? chosenRepos.filter((one) => one !== path)
+      : [...chosenRepos, path]
+    setReposPicked({ project: project.id, paths: next })
+    if (!next.length) tell("Select a repository to start a session.")
+  }
   const starter = useThreadStart({
     botName: bot.name,
     botId: bot.id,
@@ -430,11 +463,20 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       projects: list.projects === undefined ? undefined : ready,
       project,
       failed: list.failed,
-      onProject: (picked) => setPickedId(picked.id),
+      onProject: (picked) => {
+        setPickedId(picked.id)
+        setReposPicked(undefined)
+      },
       onProjects,
+      blocked:
+        newSession && !chosenRepos.length ? "Select a repository to start a session." : undefined,
       onStart: (words, extra) => {
         setChip("all")
-        if (project) onStart(project.id, words, extra)
+        if (project)
+          onStart(project.id, words, {
+            ...extra,
+            ...(newSession ? { startRepos: chosenRepos } : {}),
+          })
       },
     },
   })
@@ -452,9 +494,9 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     body: newSession
       ? info && !canStart
         ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
-        : null
+        : <StartEmpty bot={bot} repos={projectRepos} selected={chosenRepos} onToggle={toggleRepo} />
       : body,
-    dock, over, wide: newSession ? undefined : "scroll" as const,
+    dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
     needs: board.needs.length, project,
   }
 }

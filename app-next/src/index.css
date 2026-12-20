@@ -885,6 +885,21 @@
     filter var(--dur-medium2) var(--ease-emphasized-decelerate);
 }
 
+/* The status pill under the face folds away while Roster is open, so Roster hangs from the face
+ * without the name pill between them. Its box stays in the flow and the pill fades up toward the
+ * coin; the Roster drop uses the same 200ms decelerate to close the gap. */
+.status-pill-away {
+  transition:
+    opacity var(--dur-short4) var(--ease-emphasized-decelerate),
+    transform var(--dur-short4) var(--ease-emphasized-decelerate);
+}
+.status-pill-away[data-away="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transform-origin: top center;
+}
+
 /* A page coming and going: a top-level destination fades through, the old page out then the new
  * page in after it; a drill-down slides the one leaving 8px back as it fades and the new one in
  * from 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
@@ -1142,6 +1157,43 @@
   opacity: 0;
 }
 
+/* The first send of a new session: the start page's big coin flies into the thread header the send
+ * creates, and the page fades through behind it. The coin is one continuous object (`bot-coin`);
+ * the start's own coin is named only while the page holds no thread header, so the two coins can
+ * never share a name in one snapshot. */
+:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin],
+:root[data-morph="coin"] [data-thread-coin] {
+  view-transition-name: bot-coin;
+}
+:root[data-morph="coin"] .m-head,
+:root[data-morph="coin"] .m-page,
+:root[data-morph="coin"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="coin"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="coin"]::view-transition-old(root) {
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-morph="coin"]::view-transition-new(root) {
+  /* The header is created around the coin that has just landed; the fade matches the coin's flight. */
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) var(--dur-short4) both;
+}
+:root[data-morph="coin"]::view-transition-group(bot-coin) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-standard);
+}
+:root[data-morph="coin"]::view-transition-old(bot-coin) {
+  /* The coin is one continuous object; the group geometry carries it. */
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="coin"]::view-transition-new(bot-coin) {
+  animation: none;
+  opacity: 1;
+}
+
 /* The choice and target chips of StartBox: the row slides a choice away while its label fades
  * out first, and widens a chip's room before its label fades in, so text never sits clipped in a
  * half-width pill. */
@@ -1199,7 +1251,8 @@
     animation: none !important;
   }
   .work-fold,
-  .work-fold > .work-fold-inner {
+  .work-fold > .work-fold-inner,
+  .status-pill-away {
     transition: none !important;
   }
   ::view-transition-old(*) {

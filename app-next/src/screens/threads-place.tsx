@@ -42,6 +42,7 @@ export function useThreadsPlace(
     onBack,
     onSearch,
     backTo,
+    homeRow,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
@@ -51,6 +52,8 @@ export function useThreadsPlace(
     /** The bar's search button: opens the search page. */
     onSearch?: () => void
     backTo?: string
+    /** The Threads list is the page row's own hub page, with no Back row. */
+    homeRow?: boolean
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
     /** Threads just deleted, so the one open can be left. */
@@ -141,6 +144,7 @@ export function useThreadsPlace(
     onBack,
     onSearch,
     backTo,
+    homeRow,
     marks,
     onOpen,
     onNew,
