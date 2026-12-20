@@ -61,7 +61,10 @@ interface ComposerProps {
   files?: ReactNode
   /** What sits inside the box beside +, such as the thinking level chip. */
   tools?: ReactNode
-  /** A coding session's mode: drawn as a badge on + and spoken in its label. */
+  /**
+   * A coding session's mode: drawn as a badge on + for Plan and Accept edits and spoken in its
+   * label.
+   */
   mode?: SessionMode
   /**
    * The `/` or `@` menu, opened over the box rather than pushing the chat up, so typing past it or
