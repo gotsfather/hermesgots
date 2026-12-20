@@ -64,7 +64,7 @@ import {
 } from "./code-parts"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
-import { ProgressRing, progressLineClass } from "./thread-bar"
+import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
 import { SubAgentSheet } from "@/screens/sub-agent-sheet"
 import { Toast } from "./hub"
 import {
@@ -490,7 +490,21 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   if (start === "new") {
     const repos = CODE_REPOS[project] ?? []
     return (
-      <Hub bot={BOTS[0]} bare noRow wide="fill" dock={starter.dock} over={starter.over}>
+      <Hub
+        bot={BOTS[0]}
+        bare
+        noRow
+        wide="fill"
+        head={
+          <StartBack
+            phone={phone}
+            backTo="Code"
+            onBack={() => say("Back to the Code board")}
+          />
+        }
+        dock={starter.dock}
+        over={starter.over}
+      >
         <StartEmpty
           bot={BOTS[0]}
           repos={repos}

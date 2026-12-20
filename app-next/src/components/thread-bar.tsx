@@ -224,6 +224,45 @@ export function ThreadBar({
 }
 
 /**
+ * The blank starts' one control: a Back button at the top left over a fade, with no title, coin or
+ * menu. The start keeps no thread header, so its coin still flies into the header the first send
+ * creates.
+ */
+export function StartBack({
+  backTo,
+  onBack,
+  phone,
+}: {
+  backTo: string
+  onBack: () => void
+  /** A phone's button stands below the status bar and camera. */
+  phone?: boolean
+}) {
+  return (
+    <div data-start-back className="relative pb-2">
+      <div
+        aria-hidden
+        className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
+      />
+      <div
+        className={cn(
+          "relative flex items-center px-3",
+          phone ? "pt-[calc(var(--safe-top)+8px)]" : "pt-3",
+        )}
+      >
+        <FloatButton
+          aria-label={`Back to ${backTo}`}
+          onClick={onBack}
+          className="pointer-events-auto"
+        >
+          <ArrowLeftIcon />
+        </FloatButton>
+      </div>
+    </div>
+  )
+}
+
+/**
  * The main chat's header on a tablet or desktop, as a phone's floats over its chat: the bot's face
  * in the middle over a fade, opening what it opens on a phone.
  */
