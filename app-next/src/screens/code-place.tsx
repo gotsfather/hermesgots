@@ -237,7 +237,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     return [{ ...open(card), dark: true }]
   }
 
-  const cols = phone ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
   const empty = sessions.length === 0
   const noPlugin = Boolean(info) && !has(F.list)
   const noProjects = projects !== undefined && ready.length === 0
@@ -325,41 +324,45 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         ))
       ) : (
         <>
-          <Band name="Needs you" dot="bg-info" tone="info" count={board.needs.length}>
-            <div className={cn("grid gap-3", cols)}>
-              {board.needs.map((card) => {
-                const kind = card.wait?.kind ?? "failed"
-                return (
-                  <NeedView
-                    key={card.id}
-                    why={needWords(card)}
-                    icon={NEED_ICON[kind]}
-                    title={card.title}
-                    where={card.where}
-                    box={card.wait?.kind === "approval" ? card.wait.command : undefined}
-                    mono
-                    acts={needActs(card)}
-                    onOpen={() => onThread(card.id)}
-                  />
-                )
-              })}
+          {(board.needs.length > 0 || board.working.length > 0) && (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <Band name="Needs you" dot="bg-info" tone="info" count={board.needs.length}>
+                <div className="grid grid-cols-1 gap-3">
+                  {board.needs.map((card) => {
+                    const kind = card.wait?.kind ?? "failed"
+                    return (
+                      <NeedView
+                        key={card.id}
+                        why={needWords(card)}
+                        icon={NEED_ICON[kind]}
+                        title={card.title}
+                        where={card.where}
+                        box={card.wait?.kind === "approval" ? card.wait.command : undefined}
+                        mono
+                        acts={needActs(card)}
+                        onOpen={() => onThread(card.id)}
+                      />
+                    )
+                  })}
+                </div>
+              </Band>
+              <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
+                <div className="grid grid-cols-1 gap-3">
+                  {board.working.map((card) => (
+                    <WorkingView
+                      key={card.id}
+                      title={card.title}
+                      where={card.where}
+                      step={card.steps?.now ?? "Working"}
+                      steps={card.steps}
+                      helpers={card.helpers}
+                      onOpen={() => onThread(card.id)}
+                    />
+                  ))}
+                </div>
+              </Band>
             </div>
-          </Band>
-          <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
-            <div className={cn("grid gap-3", cols)}>
-              {board.working.map((card) => (
-                <WorkingView
-                  key={card.id}
-                  title={card.title}
-                  where={card.where}
-                  step={card.steps?.now ?? "Working"}
-                  steps={card.steps}
-                  helpers={card.helpers}
-                  onOpen={() => onThread(card.id)}
-                />
-              ))}
-            </div>
-          </Band>
+          )}
           <Band name="Ready" dot={GREEN_FILL} tone="green" count={board.ready.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.ready.map((card) => (
