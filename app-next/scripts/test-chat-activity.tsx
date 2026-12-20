@@ -109,6 +109,26 @@ test("a tap on a reply's own buttons leaves the work hidden", async () => {
   )
 })
 
+test("a tap on the words inside the reply's markdown reveals the pill", async () => {
+  await mount(
+    <ActivityReveal work={work}>
+      <div data-slot="markdown">
+        <p>Done.</p>
+      </div>
+    </ActivityReveal>,
+    async () => {
+      await click(find("p"))
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        "true",
+        "the prose itself takes the tap, not only the padding around it",
+      )
+      await click(find("p"))
+      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and a second tap hides it")
+    },
+  )
+})
+
 test("a reply with no steps is just its words", async () => {
   await mount(
     <ActivityReveal>

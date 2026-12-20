@@ -45,12 +45,14 @@ export function ActivityReveal({
   return (
     <div className="flex flex-col gap-1.5">
       {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
-          that selects text. Not a button itself: the reply holds real ones. */}
+          that selects text. Not a button itself: the reply holds real ones. The reply's markdown
+          carries its own data-slot, so guard only the actions row and the real controls. */}
       <div
         data-reveal=""
         data-open={open || undefined}
         onClick={(event) => {
-          if ((event.target as Element).closest("button, a, input, textarea, [data-slot]")) return
+          if ((event.target as Element).closest('button, a, input, textarea, [data-slot="reply-actions"]'))
+            return
           if (window.getSelection()?.toString()) return
           setOpen((was) => !was)
         }}
