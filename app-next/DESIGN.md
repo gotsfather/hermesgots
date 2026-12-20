@@ -774,8 +774,18 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   closes. The header stays put while the chevron turns. The motion is `.work-fold` in
   `src/index.css`; reduced motion snaps it.
 - **The bot's face grows into its profile.** Opening the profile from the face is Material's
-  forward page change on the page itself: `changePage` with `"forward"` on the way in and
-  `"back"` on the way out. The face is not a shared element; the page slides as one surface.
+  container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
+  persists, growing from the header to its 104 px place over `--dur-medium2` on the standard curve
+  (`--ease-standard`). The face snapshot stays continuously visible: the old one is dropped and the
+  new one is drawn from the first frame. Forward, the destination page fades in over
+  `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the chat
+  page until the face has shrunk into its header, because the chat's own greeting face would
+  otherwise double under the moving one; the chat greeting itself waits until the face has landed.
+  Forward, the source page stays under the profile until the profile has faded in, then leaves. The
+  desktop sidebar and its active row are separate shared elements: the sidebar stays still while the
+  active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
+  `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
+  under it.
 
 ## Voice & Content Strategy
 

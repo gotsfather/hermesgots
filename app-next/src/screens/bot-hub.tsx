@@ -51,7 +51,7 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
@@ -252,6 +252,17 @@ function BotHubFor({
     still = drawer,
   ) => {
     const run = () => (still ? change() : changePage(change, pattern, dir))
+    const leaving = leaveOverlays()
+    if (leaving) void leaving.then(run)
+    else run()
+  }
+  /** Opens or leaves the profile with the bot face's container transform unless the menu covers it. */
+  const morphPage = (
+    change: () => void | Promise<void>,
+    dir: "forward" | "back",
+    still = drawer,
+  ) => {
+    const run = () => (still ? change() : morphFace(change, dir))
     const leaving = leaveOverlays()
     if (leaving) void leaving.then(run)
     else run()
@@ -467,7 +478,7 @@ function BotHubFor({
       }
       backPage()
     },
-    onBack: () => backPage(),
+    onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),
     onRoutine: (id) => {
       changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
@@ -525,8 +536,9 @@ function BotHubFor({
       return
     }
     const change = () => navigate(to)
-    if (next === "profile") turnPage(change, "forward", 1, still)
-    else if (page === "profile" && next === "chat") turnPage(change, "back", -1, still)
+    // The bot's face grows into its profile and back: Material's container transform.
+    if (next === "profile") morphPage(change, "forward", still)
+    else if (page === "profile" && next === "chat") morphPage(change, "back", still)
     else turnPage(change, "top", 1, still)
   }
 

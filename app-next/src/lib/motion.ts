@@ -73,6 +73,30 @@ export function changePage(
   })
 }
 
+/** The face morph under way; an earlier one that ends late leaves the flag to the newer one. */
+let morphing = 0
+
+/**
+ * Opens or leaves the bot's profile with Material's container transform: the face grows between the
+ * page header and its place on the profile while the rest of the page fades through behind it
+ * (`data-morph="face"` in `src/index.css`). Where the browser can't, the page just changes.
+ */
+export function morphFace(change: () => void | Promise<void>, dir: "forward" | "back" = "forward") {
+  const root = document.documentElement
+  let mine: number | undefined
+  const t = transition(change, () => {
+    mine = ++morphing
+    root.dataset.morph = "face"
+    root.dataset.morphDir = dir
+  })
+  void t?.finished.finally(() => {
+    if (mine !== undefined && morphing === mine) {
+      delete root.dataset.morph
+      delete root.dataset.morphDir
+    }
+  })
+}
+
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
 let swapping = 0
 
