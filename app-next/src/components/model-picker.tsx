@@ -81,6 +81,8 @@ export interface ModelChooserProps {
   chosen?: ModelChoice
   onPick: (pick: ModelChoice | undefined) => void
   onRefresh: () => void
+  /** A fresh read of the menu is out while the old one stays; the rows draw as the skeleton. */
+  refreshing?: boolean
   onClose: () => void
   /** The heading; "Model" when left out. */
   title?: string
@@ -138,6 +140,7 @@ export function ModelChooser({
   chosen,
   onPick,
   onRefresh,
+  refreshing = false,
   onClose,
   title = "Model",
   none,
@@ -257,7 +260,7 @@ export function ModelChooser({
           keeps room for the sort's menu. */}
       <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
         <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
-          {menu === undefined ? (
+          {menu === undefined || refreshing ? (
             <ModelListSkeleton label={`Reading ${botName}’s models…`} />
           ) : menu === null ? (
             <Note>Couldn’t read {botName}’s models.</Note>

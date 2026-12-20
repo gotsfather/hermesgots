@@ -857,6 +857,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
               recent={models.own ? [models.own] : []}
               onPick={(pick) => writeAgain(x, pick)}
               onRefresh={models.refresh}
+              refreshing={models.refreshing}
               onClose={() => setChooser(false)}
             />
           </BottomSheet>
