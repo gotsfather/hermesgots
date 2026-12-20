@@ -14,7 +14,7 @@ import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
-import { HeadAction, INPUT, PageSheet, PillButton } from "@/components/page-frame"
+import { HeadAction, HomeTitle, INPUT, PageSheet, PillButton } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
 import {
   fits,
@@ -35,7 +35,6 @@ import {
   ShelfCard,
   ShelfHome,
   ShelfPageHead,
-  ShelfLoading,
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
@@ -316,13 +315,10 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         {bot.name}’s host doesn’t have Shelf yet. Update its Gots plugin to save things for later
         and ask about them.
       </EmptyState>
-    ) : !read.items ? (
-      read.failed ? (
-        <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-      ) : (
-        <ShelfLoading label="Reading your shelf…" />
-      )
+    ) : !read.items && read.failed ? (
+      <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
     ) : undefined
+  const loading = missing === undefined && !read.items
 
   const startChoices = [
     ...(has(F.ask)
@@ -369,13 +365,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Shelf</h1>
+      <HomeTitle title="Shelf" />
       {missing}
     </div>
   ) : (
     <ShelfHome
       inHub
       title="Shelf"
+      loading={loading}
       botName={bot.name}
       empty={!items.length}
       lead={
