@@ -49,6 +49,9 @@ import { useRoutineRuns } from "./use-routine-runs"
 const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
 const WRITE = ["Stitching", "Drafting", "Kneading", "Composing"]
 
+/** The share of the visible chat below its end that shows Scroll to end. */
+const SCROLL_TO_END_SHARE = 0.25
+
 /** What the empty chat says under the greeting. */
 const LINE = "Ask me to look into something, or tell me what to keep an eye on."
 
@@ -190,6 +193,10 @@ export function ChatLog({
   const pinned = useRef(true)
   /** Whether the end of the log is in view, for the Scroll to end control. */
   const [atEnd, setAtEnd] = useState(true)
+  /** Whether more than a quarter of the visible chat sits below the log's end. */
+  const offEnd = (scroller: HTMLElement) =>
+    scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
+    scroller.clientHeight * SCROLL_TO_END_SHARE
   /** Last observed scrollTop, so growth or a queued follow() scroll never reads as scrolling up. */
   const lastTop = useRef(0)
   /** How far the log's end sits below the scroller's top, kept for rows read in above. */
@@ -232,7 +239,7 @@ export function ChatLog({
       } else {
         lastTop.current = top
         pinned.current = false
-        setAtEnd(false)
+        setAtEnd(!offEnd(scroller))
       }
       if (!pinned.current) fromBottom.current = logEnd() ?? fromBottom.current
     }
@@ -247,7 +254,10 @@ export function ChatLog({
     if (typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => {
       if (pinned.current) follow(scroller)
-      else fromBottom.current = logEnd() ?? fromBottom.current
+      else {
+        fromBottom.current = logEnd() ?? fromBottom.current
+        setAtEnd(!offEnd(scroller))
+      }
     })
     watch.observe(box)
     watch.observe(scroller)
