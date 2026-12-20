@@ -19,56 +19,31 @@ import {
   type Provider,
 } from "@/lib/account"
 import {
-  clearHostCredential,
-  deleteDeviceRecord,
-  giveHostCredential,
-  hostOf,
-  linkedBotProfiles,
+  clearLinkedHostCredentials,
+  giveLinkedHostCredentials,
   revokeAccountHosts,
 } from "@/lib/account-hosts"
+import { currentAccount, isSignedIn, setAccount, subscribeAccount } from "@/lib/account-state"
 import { forgetCommunity } from "@/lib/community"
 import { readLocal, writeLocal } from "@/lib/local"
+import { stopFirebaseOnSignOut } from "@/lib/push"
 
 const PENDING_KEY = "account-sign-in"
 /** A sign-in return older than this is no return: a plain open clears the mark and mints nothing. */
 const PENDING_MS = 10 * 60_000
 
-let state: Account = { status: "loading" }
 let started = false
-const listeners = new Set<() => void>()
-
-function update(next: Account) {
-  state = next
-  for (const listener of listeners) listener()
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
 
 /** The session as Settings draws it: loading, signed out, signed in, or unavailable. */
 export function useAccountSession(): Account {
-  const account = useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => state,
-  )
+  const account = useSyncExternalStore(subscribeAccount, currentAccount, currentAccount)
   useEffect(() => {
     startAccountSession()
   }, [])
   return account
 }
 
-export function currentAccount(): Account {
-  return state
-}
-
-export function isSignedIn(): boolean {
-  return state.status === "signed-in"
-}
+export { currentAccount, isSignedIn }
 
 function takePendingSignIn(): boolean {
   const raw = readLocal(PENDING_KEY)
@@ -76,17 +51,6 @@ function takePendingSignIn(): boolean {
   writeLocal(PENDING_KEY, null)
   const at = Number(raw)
   return Number.isFinite(at) && Date.now() - at < PENDING_MS
-}
-
-async function handOffHostCredentials(): Promise<void> {
-  const profiles = await linkedBotProfiles()
-  await Promise.all(
-    profiles.map((profile) =>
-      giveHostCredential(hostOf(profile)).catch((error: unknown) => {
-        console.debug("[gots] host credential handoff failed", error)
-      }),
-    ),
-  )
 }
 
 /**
@@ -97,12 +61,12 @@ export function startAccountSession() {
   if (started) return
   started = true
   watchAccount((account) => {
-    update(account)
+    setAccount(account)
     if (account.status === "signed-in" && takePendingSignIn())
-      void handOffHostCredentials().catch(() => undefined)
+      void giveLinkedHostCredentials().catch(() => undefined)
   })
   void refreshAccount().catch(() => {
-    if (state.status === "loading") update({ status: "unavailable" })
+    if (currentAccount().status === "loading") setAccount({ status: "unavailable" })
   })
 }
 
@@ -114,8 +78,8 @@ export async function refreshAccount(): Promise<Account> {
   } catch {
     account = { status: "unavailable" }
   }
-  update(account)
-  if (account.status === "signed-in" && takePendingSignIn()) await handOffHostCredentials()
+  setAccount(account)
+  if (account.status === "signed-in" && takePendingSignIn()) await giveLinkedHostCredentials()
   return account
 }
 
@@ -137,18 +101,18 @@ export function beginSignIn(provider: Provider) {
  */
 export async function signOutAccount(): Promise<void> {
   await revokeAccountHosts()
-  await deleteDeviceRecord()
-  const profiles = await linkedBotProfiles()
-  await Promise.allSettled(profiles.map((profile) => clearHostCredential(hostOf(profile))))
+  await stopFirebaseOnSignOut()
+  await clearLinkedHostCredentials()
   forgetCommunity()
   await identitySignOut()
   writeLocal(PENDING_KEY, null)
-  if (state.status !== "signed-out") update(signedOut())
+  if (currentAccount().status !== "signed-out") setAccount(signedOut())
 }
 
 /** Forgets documents another sign-in of the same address left sealed. */
 export async function forgetOrphanDocuments(): Promise<number> {
   const forgotten = await forgetOrphans()
-  if (state.status === "signed-in") update({ ...state, orphanedAt: undefined })
+  const account = currentAccount()
+  if (account.status === "signed-in") setAccount({ ...account, orphanedAt: undefined })
   return forgotten
 }

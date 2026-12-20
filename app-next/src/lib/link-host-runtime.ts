@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react"
 
 import { db, saveProfile } from "@/lib/db"
 import { giveHostCredential, hostOf } from "@/lib/account-hosts"
-import { isSignedIn } from "@/lib/account-session"
+import { isSignedIn } from "@/lib/account-state"
 import {
   HostLinkError,
   linkHost,

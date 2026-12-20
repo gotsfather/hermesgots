@@ -10,7 +10,7 @@ import { act } from "react"
 import { AccountSettings } from "@/components/account-settings"
 import { SettingsList, SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
-import { saveSettings } from "@/lib/device-settings"
+import { getSettings, saveSettings } from "@/lib/device-settings"
 import { refreshAccount, startAccountSession } from "@/lib/account-session"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -326,6 +326,8 @@ test("signing out revokes host credentials and deletes them from linked hosts", 
   )
   assert.equal(localStorage.getItem("gots-next:community"), null, "the Community cache is cleared")
   assert.equal(document.cookie.includes("nf_jwt="), false, "Identity is logged out")
+  const { fcm } = await getSettings()
+  assert.equal(fcm?.on, false, "Firebase notifications are turned off for this device")
 })
 
 test("a refused revoke leaves the account signed in", async () => {

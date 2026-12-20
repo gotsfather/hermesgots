@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { App } from "@capacitor/app"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 import type { Importance } from "@capacitor/push-notifications"
@@ -6,6 +6,8 @@ import { liveQuery } from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import { deleteDeviceRecord, giveLinkedHostCredentials } from "@/lib/account-hosts"
+import { isSignedIn, subscribeAccount } from "@/lib/account-state"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
@@ -129,8 +131,8 @@ function reconnectLive() {}
 export type PushPermission = NotificationPermission | "unsupported"
 
 /** What this build is, as the transports are chosen from it (`push-transport.ts`). */
-function pushEnv(): PushEnv {
-  return { native: isNative(), firebase: nativeConfigured, web: webSupported() }
+function pushEnv(signedIn = isSignedIn()): PushEnv {
+  return { native: isNative(), firebase: nativeConfigured, web: webSupported(), signedIn }
 }
 
 /**
@@ -631,8 +633,10 @@ function provisionChannels(push: Push, held: PhoneChannel[], meetings = false) {
 
 async function enableNative(): Promise<PushPermission> {
   if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
+  if (!isSignedIn()) throw new AppWords("Sign in from Settings to use Firebase notifications")
+  await giveLinkedHostCredentials()
   if (!(await relayAvailable()))
-    throw new AppWords("Android notifications are off while the registry link is retired")
+    throw new AppWords("No linked host can relay Android notifications yet.")
   const { push } = await step("Loading notifications", plugin())
   let status = await step("Checking the permission", push.checkPermissions())
   if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
@@ -679,18 +683,35 @@ async function disableNative() {
   registeredToken = undefined
   sentCategories = undefined
   // A phone notified no more is a phone whose presses no bot should take.
-  await Promise.all(
-    (await listProfiles())
-      .filter((bot) => bot.apiKey && bot.baseUrl.trim())
-      .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
-  )
-  keyGiven.clear()
+  if (isNative()) {
+    await Promise.all(
+      (await listProfiles())
+        .filter((bot) => bot.apiKey && bot.baseUrl.trim())
+        .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
+    )
+    keyGiven.clear()
+  }
   try {
     await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
-    await (await plugin()).push.unregister()
+    if (isNative()) await (await plugin()).push.unregister()
   } catch {
     // Offline: the token is dropped when Firebase reports it gone.
   }
+}
+
+/**
+ * Stops Firebase notifications on this device when the account signs out: turns the switch off,
+ * frees its token and removes the device's push record. When Firebase was already off but the
+ * device record remains, only the record goes.
+ */
+export async function stopFirebaseOnSignOut(): Promise<void> {
+  const { fcm } = await getSettings()
+  if (!fcm) return
+  if (fcm.on) {
+    await disableNative()
+    return
+  }
+  await deleteDeviceRecord()
 }
 
 /** The re-registration waiting on the pass, one per app: the newest pass's read replaces it. */
@@ -1186,7 +1207,8 @@ export async function setPushTransport(id: PushTransportId) {
 /** The transports this build offers and the one in use. */
 export function usePushTransport() {
   const settings = useLiveQuery(async () => (await getSettings()).pushTransport, [], null)
-  const env = pushEnv()
+  const signedIn = useSyncExternalStore(subscribeAccount, isSignedIn, isSignedIn)
+  const env = pushEnv(signedIn)
   const id = activeTransport(env, settings ?? undefined)
   return {
     id,

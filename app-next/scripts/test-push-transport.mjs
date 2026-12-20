@@ -16,10 +16,11 @@ import {
   ntfyTopicOk,
   transportsFor,
 } from "../src/lib/push-transport.ts"
+import { read } from "./push-source.mjs"
 
-const apk = { native: true, firebase: true, web: false }
-const bare = { native: true, firebase: false, web: false }
-const page = { native: false, firebase: false, web: true }
+const apk = { native: true, firebase: true, web: false, signedIn: true }
+const bare = { native: true, firebase: false, web: false, signedIn: true }
+const page = { native: false, firebase: false, web: true, signedIn: false }
 
 test("an APK without Firebase offers ntfy and nothing else", () => {
   assert.deepEqual(transportsFor(bare), ["ntfy"])
@@ -31,7 +32,18 @@ test("an APK without Firebase offers ntfy and nothing else", () => {
   )
 })
 
-test("an APK with Firebase stays on it until ntfy is picked", () => {
+test("a signed-out APK with Firebase offers ntfy alone", () => {
+  const signedOut = { ...apk, signedIn: false }
+  assert.deepEqual(transportsFor(signedOut), ["ntfy"])
+  assert.equal(activeTransport(signedOut), "ntfy")
+  assert.equal(
+    activeTransport(signedOut, "firebase"),
+    "ntfy",
+    "a pick made before signing out falls to ntfy",
+  )
+})
+
+test("a signed-in APK with Firebase offers Firebase first", () => {
   assert.deepEqual(transportsFor(apk), ["firebase", "ntfy"])
   assert.equal(activeTransport(apk), "firebase", "an install that predates the pick keeps Firebase")
   assert.equal(activeTransport(apk, "ntfy"), "ntfy")
@@ -40,8 +52,36 @@ test("an APK with Firebase stays on it until ntfy is picked", () => {
 test("a browser has Web Push or nothing", () => {
   assert.deepEqual(transportsFor(page), ["webpush"])
   assert.equal(activeTransport(page, "ntfy"), "webpush")
+  assert.deepEqual(transportsFor({ ...page, signedIn: true }), ["webpush"])
   assert.deepEqual(transportsFor({ ...page, web: false }), [])
   assert.equal(activeTransport({ ...page, web: false }), undefined)
+})
+
+test("Settings reads the signed-in state for the delivery choice", () => {
+  const push = read("push.ts")
+  const settings = read("../screens/settings-place.tsx")
+  assert.match(
+    push,
+    /useSyncExternalStore\(subscribeAccount, isSignedIn, isSignedIn\)/,
+    "the transport hook follows signing in and out",
+  )
+  assert.match(
+    settings,
+    /offered\.length > 1 && <DeliveryRow transport=\{info\} offered=\{offered\} \/>/,
+    "one offered transport hides the delivery choice",
+  )
+})
+
+test("enabling Firebase hands each linked host its credential before registering", () => {
+  const push = read("push.ts")
+  const enable = push.match(/async function enableNative\(\)[\s\S]*?\n\}/)?.[0] ?? ""
+  assert.ok(enable, "enableNative is in push.ts")
+  const gave = enable.indexOf("giveLinkedHostCredentials()")
+  const relay = enable.indexOf("relayAvailable()")
+  const register = enable.indexOf("push.register()")
+  assert.ok(gave >= 0, "enabling gives each linked host its credential")
+  assert.ok(relay > gave, "then checks the host can relay")
+  assert.ok(register > relay, "then registers this device with the account")
 })
 
 test("only Firebase leaves a category's switch to the phone", () => {

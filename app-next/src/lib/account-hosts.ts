@@ -10,7 +10,7 @@ import { callFunction, failure, functionUrl } from "@/lib/account"
 import { db, type Profile } from "@/lib/db"
 import { getSettings } from "@/lib/device-settings"
 import { siteUrl } from "@/lib/native"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { PluginRefused, forgetPluginInfo, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** What a bot's plugin answers at `/account`: whether this profile holds a credential, and its id. */
 export interface PluginAccount {
@@ -64,16 +64,37 @@ export async function giveHostCredential(host: HostConnection): Promise<void> {
     body: { site: siteUrl(), hostId, token },
     signal: AbortSignal.timeout(15_000),
   })
+  // The host's advertised features now include registry_push: forget a cached answer from before.
+  forgetPluginInfo()
 }
 
 /** Deletes one linked bot profile's stored credential. An older plugin has none to delete. */
 export async function clearHostCredential(host: HostConnection): Promise<void> {
   try {
     await pluginCall(host, "/account", { method: "DELETE", signal: AbortSignal.timeout(15_000) })
+    forgetPluginInfo()
   } catch (error) {
     if (error instanceof PluginRefused && error.status === 404) return
     throw error
   }
+}
+
+/** Gives every linked bot profile its own host credential; one failure does not stop another. */
+export async function giveLinkedHostCredentials(): Promise<void> {
+  const profiles = await linkedBotProfiles()
+  await Promise.all(
+    profiles.map((profile) =>
+      giveHostCredential(hostOf(profile)).catch((error: unknown) => {
+        console.debug("[gots] host credential handoff failed", error)
+      }),
+    ),
+  )
+}
+
+/** Deletes every linked bot profile's stored credential, best effort. */
+export async function clearLinkedHostCredentials(): Promise<void> {
+  const profiles = await linkedBotProfiles()
+  await Promise.allSettled(profiles.map((profile) => clearHostCredential(hostOf(profile))))
 }
 
 /** Revokes every host credential of the signed-in account, refusing when the site does not answer. */

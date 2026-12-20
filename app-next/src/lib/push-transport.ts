@@ -3,8 +3,9 @@
  * use, and what each can do — so a screen asks the transport rather than the platform.
  *
  * Three exist. A browser has Web Push and nothing else. The Android app has Firebase where the APK
- * was built with it, and ntfy always: the plugin publishes to a topic the user's ntfy app is
- * subscribed to, which needs nothing built into the APK, so a build without Firebase still notifies.
+ * was built with it and the account is signed in, and ntfy always: the plugin publishes to a topic
+ * the user's ntfy app is subscribed to, which needs nothing built into the APK, so a build without
+ * Firebase or a signed-out install still notifies.
  *
  * What differs between them is who holds a category's switch. Firebase's are Android channels, which
  * only the phone's own settings switch (`system`). Web Push and ntfy have no channel per category —
@@ -51,22 +52,24 @@ export const PUSH_TRANSPORTS: Record<PushTransportId, PushTransportInfo> = {
   },
 }
 
-/** What this build is: the Android app or a page, and what was built into it. */
+/** What this build is: the Android app or a page, what was built into it, and whether signed in. */
 export interface PushEnv {
   native: boolean
   /** Whether the APK carries a Firebase configuration. */
   firebase: boolean
   /** Whether the browser has the Push API. */
   web: boolean
+  /** Whether the account is signed in; Firebase's relay needs an account credential. */
+  signedIn: boolean
 }
 
 /**
- * The transports this build offers, the default first: Firebase where the APK has it, else ntfy,
- * whose target each bot's ntfy page sets.
+ * The transports this build offers, the default first: Firebase where the APK has it and the
+ * account is signed in, else ntfy, whose target each bot's ntfy page sets.
  */
 export function transportsFor(env: PushEnv): PushTransportId[] {
   if (!env.native) return env.web ? ["webpush"] : []
-  return env.firebase ? ["firebase", "ntfy"] : ["ntfy"]
+  return env.firebase && env.signedIn ? ["firebase", "ntfy"] : ["ntfy"]
 }
 
 /**
