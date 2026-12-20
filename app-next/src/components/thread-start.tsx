@@ -234,17 +234,17 @@ export function useThreadStart({
               type="button"
               aria-label="Choose repositories"
               onClick={onFullScreen}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="-ml-4 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
               <FolderGit2Icon className="size-5 shrink-0" aria-hidden />
             </button>
           )}
           {connection && (
-            // The chip pulls in against + on a two-control row, as the chat composer does. With the
-            // repository button between them it keeps the row's gap plus the pill's smaller inset
-            // (ml-1), so the icon gaps match.
+            // A two-control row pulls the chip in against +, as the chat composer does. On the
+            // board's three-control row the repository button (-ml-4) and the chip (-ml-[9px]) pull
+            // in to the mic-to-Send gap, which reads 17px because Send's circle is its visible edge.
             <span
-              className={`mr-1 flex shrink-0 items-center ${codeOn && onFullScreen ? "ml-1" : "-ml-1.5"}`}
+              className={`mr-1 flex shrink-0 items-center ${codeOn && onFullScreen ? "-ml-[9px]" : "-ml-1.5"}`}
             >
               <ThinkingChip server={connection.server} apiKey={connection.key} />
             </span>
