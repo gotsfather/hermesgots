@@ -16,7 +16,7 @@ import {
   PageSheet,
   PageFrame,
   PageTitle,
-  PhoneTop,
+  PageTopBar,
   PillButton,
   SectionHead,
 } from "./page-frame"
@@ -277,7 +277,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
-      {phone ? <PhoneTop search="Search routines">{title}</PhoneTop> : title}
+      {phone ? <PageTopBar>{title}</PageTopBar> : title}
       {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
       {empty && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">

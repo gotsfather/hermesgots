@@ -63,7 +63,8 @@ export interface CodePlaceOptions {
   onStart: (projectId: string, words: string, extra?: CodeStartExtra) => void
   /** Opens Projects, where a project is made. */
   onProjects: () => void
-  onMenu: () => void
+  onBack: () => void
+  backTo?: string
   onSearch: () => void
 }
 
@@ -76,7 +77,7 @@ const NEED_ICON: Record<string, LucideIcon> = {
 }
 
 export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
-  const { onScreen, newSession, onThread, onStart, onProjects, onMenu, onSearch } = options
+  const { onScreen, newSession, onThread, onStart, onProjects, onBack, backTo, onSearch } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -247,7 +248,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       )}
     >
       {phone ? (
-        <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>
       ) : (

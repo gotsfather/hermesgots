@@ -87,12 +87,12 @@ export interface ProjectsPlaceOptions {
   backTo?: string
   /** Opens one of the bot's chats: a session on the board. */
   onThread: (chatId: string) => void
-  onMenu: () => void
+  onBack: () => void
   onSearch: () => void
 }
 
 export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOptions) {
-  const { onScreen, open, onOpen, onThread, onMenu, onSearch, backTo } = options
+  const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -289,7 +289,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       )}
     >
       {phone ? (
-        <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>
       ) : (

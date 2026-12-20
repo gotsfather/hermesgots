@@ -27,8 +27,8 @@ import {
   PageSheet,
   PageFrame,
   PageTitle,
+  PageTopBar,
   INPUT,
-  PhoneTop,
   PillButton,
   SheetField,
 } from "./page-frame"
@@ -530,7 +530,7 @@ function ProjectsHome({
 
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
-      {phone ? <PhoneTop search="Search projects">{title}</PhoneTop> : title}
+      {phone ? <PageTopBar>{title}</PageTopBar> : title}
       {!superAgent && !empty && (
         <FilterChips
           label="Which projects"

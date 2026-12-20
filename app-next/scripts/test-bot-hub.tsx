@@ -1129,12 +1129,13 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
   }
 })
 
-test("Workshop pages put their header in the phone's top bar, beside Menu and Search", async () => {
+test("Workshop pages put their header in one phone top bar: Back, title, Search", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes("/api/plugins/gots/info")) return json({ features: ["projects", "sessions"] })
     if (url.includes("/api/plugins/gots/projects")) return json({ projects: [] })
+    if (url.includes("/api/plugins/gots/runs/live")) return json({ sessions: {}, waiting: {} })
     if (url.includes("/api/jobs")) return json({ jobs: [] })
     return new Promise(() => undefined)
   }) as typeof fetch
@@ -1143,34 +1144,85 @@ test("Workshop pages put their header in the phone's top bar, beside Menu and Se
     { ...profile("p1", "Hermes", 1), baseUrl: "https://workshop-bar.invalid/v1", apiKey: "own" },
   ])
   const pages: [string, string, string][] = [
+    ["threads", "Threads", "History & archive"],
     ["projects", "Projects", "Nothing here yet"],
     ["code", "Code", "No sessions yet"],
     ["routines", "Routines", ""],
     ["rooms", "Rooms", "Not in this build yet."],
   ]
+  const mountAt = (page: string, body: () => Promise<void>) =>
+    mount(
+      <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      body,
+    )
   try {
     for (const [page, title, sub] of pages) {
-      await mount(
-        <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
-          <Routes>
-            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-          </Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(
-            () => Boolean(find('button[aria-label="Menu"]')?.parentElement?.querySelector("h1 + div")),
-            `${page}: the header draws in the top bar`,
-          )
-          const menu = find('button[aria-label="Menu"]')
-          const search = find('button[aria-label="Search"]')
-          const bar = menu?.parentElement
-          assert.ok(bar && search && bar.contains(search), `${page}: Menu and Search share one row`)
-          assert.equal(bar.querySelector("h1")?.textContent, title, `${page}: the title sits in that bar`)
-          assert.equal(document.querySelectorAll("h1").length, 1, `${page}: no second title on the page`)
-          assert.ok(bar.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
-          if (sub) assert.match(bar.textContent ?? "", new RegExp(sub), `${page}: the bar reads the subtitle`)
-        },
-      )
+      await mountAt(page, async () => {
+        await until(
+          () =>
+            Boolean(
+              find("main h1 + div") &&
+                find("main h1")
+                  ?.closest("div.flex.min-h-14")
+                  ?.querySelector('button[aria-label^="Back to "]'),
+            ),
+          `${page}: the header draws in the top bar`,
+        )
+        const main = find("main")
+        assert.equal(main?.querySelector('button[aria-label="Menu"]'), null, `${page}: no hamburger`)
+        assert.equal(
+          main?.querySelector('input[type="search"]'),
+          null,
+          `${page}: no search field on the page`,
+        )
+        const h1 = main?.querySelector("h1")
+        const back = [...(main?.querySelectorAll('button[aria-label^="Back to "]') ?? [])].find(
+          (b) => b.getAttribute("aria-label") === "Back to Main chat",
+        )
+        const search = main?.querySelector('button[aria-label="Search"]')
+        assert.ok(back, `${page}: Back sits on the left, naming Main chat`)
+        assert.ok(search, `${page}: Search sits on the right`)
+        const bar = back.parentElement
+        assert.equal(search.parentElement, bar, `${page}: Back and Search share one row`)
+        assert.ok(bar?.contains(h1), `${page}: the title sits in that bar`)
+        assert.equal(bar.querySelector("h1")?.textContent, title, `${page}: the title is the page's`)
+        assert.equal(document.querySelectorAll("h1").length, 1, `${page}: no second title on the page`)
+        assert.ok(bar.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
+        if (sub) assert.match(bar.textContent ?? "", new RegExp(sub), `${page}: the bar reads the subtitle`)
+        assert.equal(
+          back.compareDocumentPosition(h1!) & Node.DOCUMENT_POSITION_FOLLOWING,
+          Node.DOCUMENT_POSITION_FOLLOWING,
+          `${page}: Back comes before the title`,
+        )
+        assert.equal(
+          h1!.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+          Node.DOCUMENT_POSITION_FOLLOWING,
+          `${page}: Search comes after the title`,
+        )
+      })
+      await mountAt(page, async () => {
+        await settle()
+        await click(find('button[aria-label="Search"]'))
+        await settle()
+        assert.match(
+          find("main")?.textContent ?? "",
+          /SearchNot in this build yet\./,
+          `${page}: Search opens the unbuilt search page`,
+        )
+      })
+      await mountAt(page, async () => {
+        await settle()
+        await click(find('button[aria-label="Back to Main chat"]'))
+        await settle()
+        assert.ok(
+          find('textarea[aria-label="Message Hermes"]'),
+          `${page}: Back returns to Main chat`,
+        )
+      })
       await db.conversations.clear()
     }
   } finally {
@@ -1228,7 +1280,7 @@ test("a page opens at its top, not where the last page was scrolled to", async (
   await db.profiles.clear()
 })
 
-test("on a Workshop page, the menu's bot card still opens Roster", async () => {
+test("a Workshop page goes Back to Main chat, where the menu's bot card still opens Roster", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -1242,6 +1294,9 @@ test("on a Workshop page, the menu's bot card still opens Roster", async () => {
       await click(find('[aria-label^="Projects"]'))
       await leave()
       assert.equal(find('textarea[aria-label="Message Hermes"]'), null, "Projects is open")
+      await click(find('button[aria-label="Back to Main chat"]'))
+      await settle()
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")
       await click(find('[aria-label^="Menu"]'))
       await click(find('[aria-label$="Switch bots"]'))
       await leave()
