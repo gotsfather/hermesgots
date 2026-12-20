@@ -115,6 +115,54 @@ export function sameLiveRuns(a: LiveRuns | undefined, b: LiveRuns): boolean {
   )
 }
 
+/**
+ * The host's answer with the sessions this device expects at work counted as running. The returned
+ * snapshot shares the host's other sets.
+ */
+export function withExpected(host: LiveRuns, expected?: Iterable<string>): LiveRuns {
+  if (!expected) return host
+  const running = new Set(host.running)
+  let added = false
+  for (const session of expected) {
+    if (running.has(session)) continue
+    running.add(session)
+    added = true
+  }
+  return added ? { ...host, running } : host
+}
+
+/** Sessions this device expects at work, by bot id, and how many callers hold each mark. */
+const expected = new Map<string, Map<string, number>>()
+let expectedRev = 0
+
+/**
+ * Counts the session working in the snapshots the lists read, until the returned function releases
+ * it. The host's own answer stays untouched, so a chat driver never reads its own expectation.
+ */
+export function expectWorking(botId: string, session: string): () => void {
+  const held = expected.get(botId) ?? new Map<string, number>()
+  expected.set(botId, held)
+  const count = held.get(session) ?? 0
+  held.set(session, count + 1)
+  if (count === 0) {
+    expectedRev += 1
+    announce()
+  }
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const now = expected.get(botId)
+    const left = now?.get(session) ?? 0
+    if (!now || left === 0) return
+    if (left > 1) return void now.set(session, left - 1)
+    now.delete(session)
+    if (!now.size) expected.delete(botId)
+    expectedRev += 1
+    announce()
+  }
+}
+
 const answers = new Map<string, LiveRuns>()
 interface Watch {
   count: number
@@ -181,26 +229,40 @@ export function refreshRuns(bot: Profile) {
 }
 
 const EMPTY_RUNS = new Map<string, LiveRuns>()
-const snapshots = new Map<string, { from: (LiveRuns | undefined)[]; map: Map<string, LiveRuns> }>()
+interface Cached {
+  ids: string[]
+  from: (LiveRuns | undefined)[]
+  /** The expectation count the map was made at, so a changed mark rebuilds it. */
+  rev: number
+  map: Map<string, LiveRuns>
+}
+const snapshots = new Map<string, Cached>()
 
-function snapshotFor(key: string): Map<string, LiveRuns> {
+function snapshotFor(key: string, merge: boolean): Map<string, LiveRuns> {
   if (!key) return EMPTY_RUNS
   const ids = key.split(",")
-  const cached = snapshots.get(key)
+  const at = `${merge ? "local" : "host"}|${key}`
+  const cached = snapshots.get(at)
+  const rev = merge ? expectedRev : 0
   if (
     cached &&
-    cached.from.length === ids.length &&
-    ids.every((id, i) => cached.from[i] === answers.get(id))
+    cached.rev === rev &&
+    cached.ids.length === ids.length &&
+    cached.ids.every((id, i) => id === ids[i] && cached.from[i] === answers.get(id))
   )
     return cached.map
   const from = ids.map((id) => answers.get(id))
-  const map = new Map(ids.map((id, i) => [id, from[i] ?? NO_RUNS]))
-  snapshots.set(key, { from, map })
+  const map = new Map(
+    ids.map((id, i): [string, LiveRuns] => {
+      const host = from[i] ?? NO_RUNS
+      return [id, withExpected(host, merge ? expected.get(id)?.keys() : undefined)]
+    }),
+  )
+  snapshots.set(at, { ids, from, rev, map })
   return map
 }
 
-/** The runs of the bots named, polled while the calling screen shows. */
-export function useLiveRuns(bots: Profile[]): Map<string, LiveRuns> {
+function useRuns(bots: Profile[], merge: boolean): Map<string, LiveRuns> {
   const key = bots.map((bot) => bot.id).join(",")
   // The newest copy of each bot, so a poll reads its current address and key.
   for (const bot of bots) known.set(bot.id, bot)
@@ -231,10 +293,24 @@ export function useLiveRuns(bots: Profile[]): Map<string, LiveRuns> {
           if (watchers.has(id)) return
           known.delete(id)
           answers.delete(id)
-          for (const k of snapshots.keys()) if (k.split(",").includes(id)) snapshots.delete(k)
+          for (const k of snapshots.keys())
+            if (snapshots.get(k)?.ids.includes(id)) snapshots.delete(k)
         }, RUNS_MS)
       }
     }
   }, [key])
-  return useSyncExternalStore(subscribeRuns, () => snapshotFor(key))
+  return useSyncExternalStore(subscribeRuns, () => snapshotFor(key, merge))
+}
+
+/** The runs of the bots named, polled while the calling screen shows. */
+export function useLiveRuns(bots: Profile[]): Map<string, LiveRuns> {
+  return useRuns(bots, true)
+}
+
+/**
+ * The host's own answers for the bots named, with no session this device expects added. A chat
+ * driver reads these, so its own expectation never reads back to it as the host's work.
+ */
+export function useHostRuns(bots: Profile[]): Map<string, LiveRuns> {
+  return useRuns(bots, false)
 }
