@@ -67,8 +67,9 @@ test("the face carries the live pill under it", async () => {
     async () => {
       const pill = find("[data-live-pill]")
       assert.ok(pill, "the pill is drawn")
+      assert.ok(pill.closest(".status-pill-away"), "the pill is wrapped so it can fold away")
       assert.ok(
-        pill.parentElement?.querySelector("[data-bot-face]"),
+        pill.closest(".status-pill-away")?.parentElement?.querySelector("[data-bot-face]"),
         "in the column under the bot’s face, not elsewhere in the header",
       )
     },

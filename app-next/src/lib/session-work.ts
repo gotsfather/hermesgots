@@ -9,6 +9,7 @@
 import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
 import { patchStats, writeStats } from "./tool-calls.ts"
 import { callOutcome } from "./tools.ts"
+import { reasonText } from "./wait-text.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
@@ -251,8 +252,10 @@ export interface CodeCard {
   where: string
   band: Band
   wait?: CodeWait
-  /** A Ready or Resting row's one line. */
+  /** A Ready or Idle row's one line. */
   sub?: string
+  /** When the session was resolved, for the Done band's order and this-week count. */
+  resolvedAt?: number
   pr?: PullRequest
   helpers: number
   steps?: CodeSession["steps"]
@@ -263,42 +266,57 @@ export interface CodeBoard {
   working: CodeCard[]
   ready: CodeCard[]
   resting: CodeCard[]
-  /** Sessions the reader resolved: this week's, or every one with `all`. */
+  /** Every session the reader resolved, newest resolved first. */
   resolved: CodeCard[]
 }
 
-/** How long a finished session stays in Resting before only Show all brings it back. */
+/** How long a resting session stays in the Idle band before the board leaves it out. */
 export const RESTING_MS = 7 * 86_400_000
 
+/** How many done sessions the Code board's Done band shows first. */
+export const DONE_FIRST = 5
+
+/** How many done sessions the Code board adds each time the reader asks or scrolls. */
+export const DONE_PAGE = 10
+
 /**
- * Sorts sessions into the four bands: waiting on you, working, a pull request whose checks passed,
- * and resting. A failed check waits on you, since the reader has to look at it. A resolved session
- * leaves the bands for the Resolved list; one resting longer than a week is left to the full list.
+ * Sorts sessions into the bands: waiting on you, working, a pull request whose checks passed,
+ * resting, and done. A failed check waits on you, since the reader has to look at it. A resolved
+ * session leaves the bands for the Done list, newest resolved first; one resting longer than a week
+ * is left out.
  */
 export function codeBoardOf(
   sessions: CodeSession[],
   now: number,
   when: (at: number) => Day,
-  { all = false }: { all?: boolean } = {},
 ): CodeBoard {
   const board: CodeBoard = { needs: [], working: [], ready: [], resting: [], resolved: [] }
+  const baseOf = (s: CodeSession) => ({
+    id: s.id,
+    session: s.session,
+    title: s.title,
+    project: s.project,
+    where: s.branch ? `${s.project} · ${s.branch}` : s.project,
+    helpers: s.helpers,
+    steps: s.steps,
+  })
+  const done = sessions
+    .filter((s): s is CodeSession & { resolvedAt: number } => s.resolvedAt !== undefined)
+    .sort((a, b) => b.resolvedAt - a.resolvedAt || b.at - a.at)
+  for (const s of done)
+    board.resolved.push({
+      ...baseOf(s),
+      band: "resting",
+      resolvedAt: s.resolvedAt,
+      sub: `Resolved ${when(s.resolvedAt).on}`,
+    })
   const newest = [...sessions].sort((a, b) => b.at - a.at)
   for (const s of newest) {
-    const base = {
-      id: s.id,
-      session: s.session,
-      title: s.title,
-      project: s.project,
-      where: s.branch ? `${s.project} · ${s.branch}` : s.project,
-      helpers: s.helpers,
-      steps: s.steps,
-    }
+    if (s.resolvedAt) continue
+    const base = baseOf(s)
     const failed = s.prs.find(prFailed)
     const ready = s.prs.find(prReady)
-    if (s.resolvedAt) {
-      if (all || now - s.resolvedAt < RESTING_MS)
-        board.resolved.push({ ...base, band: "resting", sub: `Resolved ${when(s.resolvedAt).on}` })
-    } else if (s.wait) board.needs.push({ ...base, band: "needs", wait: s.wait })
+    if (s.wait) board.needs.push({ ...base, band: "needs", wait: s.wait })
     else if (s.running || s.helpers > 0) board.working.push({ ...base, band: "working" })
     else if (failed) board.needs.push({ ...base, band: "needs", pr: failed })
     else if (ready)
@@ -308,32 +326,17 @@ export function codeBoardOf(
         pr: ready,
         sub: `#${ready.number} checks passed`,
       })
-    else if (all || now - s.at < RESTING_MS)
-      board.resting.push({ ...base, band: "resting", sub: `Resting since ${when(s.at).since}` })
+    else if (now - s.at < RESTING_MS)
+      board.resting.push({ ...base, band: "resting", sub: `Idle since ${when(s.at).since}` })
   }
   return board
-}
-
-/** How many sessions the full list holds past what the bands show. */
-export function hiddenCount(sessions: CodeSession[], board: CodeBoard) {
-  const shown =
-    board.needs.length +
-    board.working.length +
-    board.ready.length +
-    board.resting.length +
-    board.resolved.length
-  return Math.max(0, sessions.length - shown)
 }
 
 /** The Needs you card's first line: what the session wants. */
 export function needWords(card: CodeCard): string {
   const wait = card.wait
   if (!wait) return card.pr ? `Checks failed on #${card.pr.number}` : "Needs you"
-  if (wait.kind === "approval") return "Wants to run a command"
-  if (wait.kind === "plan") return "Plan ready to read"
-  if (wait.kind === "question")
-    return wait.count > 1 ? `Asks you ${wait.count} questions` : "Asks you a question"
-  return wait.reason
+  return reasonText(wait)
 }
 
 /** The lead line's two counts: what needs you and how many sessions work. */

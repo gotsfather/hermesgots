@@ -885,6 +885,21 @@
     filter var(--dur-medium2) var(--ease-emphasized-decelerate);
 }
 
+/* The status pill under the face folds away while Roster is open, so Roster hangs from the face
+ * without the name pill between them. Its box stays in the flow and the pill fades up toward the
+ * coin; the Roster drop uses the same 200ms decelerate to close the gap. */
+.status-pill-away {
+  transition:
+    opacity var(--dur-short4) var(--ease-emphasized-decelerate),
+    transform var(--dur-short4) var(--ease-emphasized-decelerate);
+}
+.status-pill-away[data-away="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transform-origin: top center;
+}
+
 /* A page coming and going: a top-level destination fades through, the old page out then the new
  * page in after it; a drill-down slides the one leaving 8px back as it fades and the new one in
  * from 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
@@ -1236,7 +1251,8 @@
     animation: none !important;
   }
   .work-fold,
-  .work-fold > .work-fold-inner {
+  .work-fold > .work-fold-inner,
+  .status-pill-away {
     transition: none !important;
   }
   ::view-transition-old(*) {

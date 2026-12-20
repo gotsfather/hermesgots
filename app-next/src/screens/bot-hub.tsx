@@ -59,7 +59,7 @@ import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern }
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
-import { LiveActivityPill } from "@/components/activity-rail"
+import { LiveActivityPill, PillAway } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
@@ -719,10 +719,14 @@ function BotHubFor({
   const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
   // chat floats the bot's face over its top, as a phone's header does.
-  /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
-  const livePill = chat.workingLine ? (
-    <LiveActivityPill line={chat.workingLine} onOpen={chat.openActivity} />
-  ) : undefined
+  /** The compact pill tucked under the coin on both widths: what the bot is doing now, or its name
+   * while it is idle. */
+  const livePill = (
+    <LiveActivityPill
+      line={chat.workingLine ?? chat.bot.name}
+      onOpen={chat.workingLine ? chat.openActivity : undefined}
+    />
+  )
 
   /** A new thread opened with nothing said yet draws its start, and no thread header until its first send. */
   const blankNew = opens === null && starting?.send === undefined && !chat.said
@@ -791,7 +795,7 @@ function BotHubFor({
             onTap={faceTap}
             onHold={faceHold}
           />
-          {livePill}
+          <PillAway away={rosterOpen && rosterAnchor === "face"}>{livePill}</PillAway>
         </div>
       </FaceBar>
     ) : placeBar
@@ -900,7 +904,6 @@ function BotHubFor({
               onQueryChange={setQuery}
               onPick={open}
               onNew={openNewBot}
-              onProfile={() => go("profile")}
               onClose={closeRoster}
               noManage
               noArrow={device !== "phone" && rosterAnchor === "side"}

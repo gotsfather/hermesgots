@@ -6,12 +6,15 @@
  */
 import { useState } from "react"
 
+import { LiveActivityPill, PillAway } from "./activity-rail"
 import { BOTS, THREE, needYou, type Bot } from "./bots"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer, MadeChip } from "./composer"
+import { FaceButton } from "./face-button"
 import { useDevice } from "./responsive"
 import { Hub, Toast } from "./hub"
+import { FaceBar } from "./thread-bar"
 import { Roster, RosterHint } from "./roster"
 
 export type HeaderStart =
@@ -31,6 +34,7 @@ export function HeaderRosterScreen({
   const [current, setCurrent] = useState<Bot>(bots[0])
   const [recent, setRecent] = useState(["scout", "courier", "atlas"])
   const [open, setOpen] = useState(!["rest", "holding"].includes(start))
+  const [anchor, setAnchor] = useState<"face" | "side">("side")
   const [query, setQuery] = useState(QUERY[start] ?? "")
   const [toast, setToast] = useState("")
   const pick = (b: Bot) => {
@@ -39,18 +43,40 @@ export function HeaderRosterScreen({
     setOpen(false)
     setQuery("")
   }
+  const faceTap = () => (open ? setOpen(false) : setToast(`Opens ${current.name}’s profile`))
+  const openFromFace = () => {
+    setAnchor("face")
+    setToast("")
+    setOpen(true)
+  }
+  const pill = <LiveActivityPill line={current.name} />
   return (
     <Hub
       bot={current}
       others={needYou(bots, current.id).length}
       rosterOpen={open}
-      rosterAnchor="side"
+      rosterAnchor={anchor}
       holding={start === "holding"}
-      onFaceHold={() => {
-        setToast("")
-        setOpen(true)
-      }}
-      onFaceTap={() => (open ? setOpen(false) : setToast(`Opens ${current.name}’s profile`))}
+      activity={device === "phone" ? pill : undefined}
+      head={
+        device !== "phone" ? (
+          <FaceBar>
+            <div className="flex flex-col items-center">
+              <FaceButton
+                bot={current}
+                others={needYou(bots, current.id).length}
+                open={open}
+                holding={start === "holding"}
+                onTap={faceTap}
+                onHold={openFromFace}
+              />
+              <PillAway away={open && anchor === "face"}>{pill}</PillAway>
+            </div>
+          </FaceBar>
+        ) : undefined
+      }
+      onFaceHold={device === "phone" ? openFromFace : undefined}
+      onFaceTap={faceTap}
       roster={
         open && (
           <Roster
@@ -61,7 +87,7 @@ export function HeaderRosterScreen({
             onQueryChange={setQuery}
             onPick={pick}
             onClose={() => setOpen(false)}
-            noArrow={device !== "phone"}
+            noArrow={device !== "phone" && anchor === "side"}
             sliding={start === "slide" ? "scout" : undefined}
             superAgent={start === "super"}
           />

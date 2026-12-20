@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { sessionProgress, type FileChange } from "@/lib/session-work"
+import { DONE_FIRST, DONE_PAGE, sessionProgress, type FileChange } from "@/lib/session-work"
 import type { PullRequest } from "@/lib/project-board"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
@@ -134,9 +134,9 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     if (phone) setSheet("file")
   }
   const [done, setDone] = useState(RESOLVED_THIS_WEEK)
-  const [showDone, setShowDone] = useState(false)
+  const [doneShown, setDoneShown] = useState(DONE_FIRST)
   const [startIdx, setStartIdx] = useState(0)
-  const [reposOff, setReposOff] = useState<string[]>([])
+  const [reposOff, setReposOff] = useState<Record<string, string[]>>({})
   const [text, setText] = useState("")
   const [toast, setToast] = useState("")
 
@@ -200,8 +200,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             { t: "Open", label: `Open ${s.title}`, go: () => go(s.id) },
           ]
 
-  const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
-
   const title = (
     <PageTitle
       title={superAgent ? "Everyone’s code" : "Code"}
@@ -244,7 +242,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       ) : (
         <>
           <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}>
-            <div className={cn("grid gap-3", cols)}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {needs.map((s) => (
                 <NeedCard
                   key={s.id}
@@ -257,7 +255,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
-            <div className={cn("grid gap-3", cols)}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {working.map((s) => (
                 <WorkingCard
                   key={s.id}
@@ -287,7 +285,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length}>
+          <Band name="Idle" dot="bg-muted-foreground/60" count={resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow
@@ -299,30 +297,29 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               ))}
             </div>
           </Band>
-          {showDone && (
-            <Band name="Resolved" dot="bg-muted-foreground/60" count={done.length}>
-              <div className="flex flex-col divide-y divide-border">
-                {done.map((d) => (
-                  <SessionRow
-                    key={d.id}
-                    title={d.title}
-                    sub={`Resolved this week · ${d.project}`}
-                    onOpen={() => say(`Opens ${d.title}`)}
-                  />
-                ))}
+          <Band name="Done" dot="bg-muted-foreground/60" count={done.length}>
+            <div className="flex flex-col divide-y divide-border">
+              {done.slice(0, doneShown).map((d) => (
+                <SessionRow
+                  key={d.id}
+                  title={d.title}
+                  sub={`Resolved this week · ${d.project}`}
+                  onOpen={() => say(`Opens ${d.title}`)}
+                />
+              ))}
+            </div>
+            {done.length > doneShown && doneShown === DONE_FIRST && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setDoneShown((shown) => shown + DONE_PAGE)}
+                  className="h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                >
+                  {done.length - doneShown} more resolved this week
+                </button>
               </div>
-            </Band>
-          )}
-          {done.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showDone}
-              onClick={() => setShowDone(!showDone)}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              {showDone ? "Show less" : `${done.length} resolved this week`}
-            </button>
-          )}
+            )}
+          </Band>
         </>
       )}
     </div>
@@ -356,7 +353,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       project: { id: project, name: project },
       onProject: (picked) => {
         setStartIdx(CODE_PROJECTS.indexOf(picked.name))
-        setReposOff([])
       },
       onStart: (words) => {
         const id = `n${sessions.length + 2}`
@@ -473,7 +469,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               type="button"
               aria-label="Stop"
               onClick={() => {
-                set(s.id, "resting", { since: "Resting since just now" })
+                set(s.id, "resting", { since: "Idle since just now" })
                 say("Stopped, with its sub-agents. It rests until you say more.")
               }}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
@@ -489,6 +485,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
   if (start === "new") {
     const repos = CODE_REPOS[project] ?? []
+    const off = reposOff[project] ?? []
     return (
       <Hub
         bot={BOTS[0]}
@@ -508,9 +505,17 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         <StartEmpty
           bot={BOTS[0]}
           repos={repos}
-          selected={repos.map((one) => one.path).filter((one) => !reposOff.includes(one))}
+          selected={repos.map((one) => one.path).filter((one) => !off.includes(one))}
           onToggle={(path) =>
-            setReposOff((off) => (off.includes(path) ? off.filter((one) => one !== path) : [...off, path]))
+            setReposOff((all) => {
+              const mine = all[project] ?? []
+              return {
+                ...all,
+                [project]: mine.includes(path)
+                  ? mine.filter((one) => one !== path)
+                  : [...mine, path],
+              }
+            })
           }
         />
       </Hub>
@@ -570,8 +575,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 title="Resolve"
                 sub={
                   s.pr
-                    ? `It moves to Resolved. Its branch and #${s.pr.n} stay as they are.`
-                    : "It moves to Resolved. Its branch stays as it is."
+                    ? `It moves to Done. Its branch and #${s.pr.n} stay as they are.`
+                    : "It moves to Done. Its branch stays as it is."
                 }
                 onClick={() => {
                   resolve(s.id)

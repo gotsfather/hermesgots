@@ -18,7 +18,7 @@ import {
   XCircleIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
 import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
@@ -39,12 +39,22 @@ import { answerWait, branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
   codeLead,
-  hiddenCount,
+  DONE_FIRST,
+  DONE_PAGE,
   needWords,
+  RESTING_MS,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
+import {
+  chosenProject,
+  chosenRepos,
+  readCodeStart,
+  saveCodeStart,
+  toggleRepo as toggledRepo,
+  type CodeStartChoice,
+} from "@/lib/code-start-choice"
 import { isThread, titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
@@ -127,11 +137,14 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const todos = useWorkingTodos(host, working)
 
   const [chip, setChip] = useState("all")
-  const [all, setAll] = useState(false)
-  const [pickedId, setPickedId] = useState<string>()
+  const [doneShown, setDoneShown] = useState(DONE_FIRST)
+  const doneSentinel = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState<string>()
-  /** The repositories left chosen for the new code session, for the project they were picked for. */
-  const [reposPicked, setReposPicked] = useState<{ project: string; paths: string[] }>()
+  const [held, setHeld] = useState<{ botId: string; choice: CodeStartChoice }>(() => ({
+    botId: bot.id,
+    choice: readCodeStart(bot.id),
+  }))
+  const remembered = held.botId === bot.id ? held.choice : readCodeStart(bot.id)
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
@@ -169,8 +182,27 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const visible = codeSessions.filter(
     (s) => chosen === "all" || sessions.find((c) => c.id === s.id)?.projectId === chosen,
   )
-  const board = codeBoardOf(visible, now, (at) => dayWords(at, now), { all })
+  const board = codeBoardOf(visible, now, (at) => dayWords(at, now))
   const lead = codeLead(board)
+  const doneMore = board.resolved.length > doneShown
+  const autoDone = doneShown > DONE_FIRST
+  const moreThisWeek = board.resolved
+    .slice(doneShown)
+    .filter((card) => card.resolvedAt !== undefined && now - card.resolvedAt < RESTING_MS).length
+  useEffect(() => {
+    if (!autoDone || !doneMore) return
+    const node = doneSentinel.current
+    if (!node || typeof IntersectionObserver === "undefined") return
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          setDoneShown((shown) => shown + DONE_PAGE)
+      },
+      { rootMargin: "200px" },
+    )
+    watcher.observe(node)
+    return () => watcher.disconnect()
+  }, [autoDone, doneMore, board.resolved.length])
 
   const connection: Connection | undefined = host && { server: host.baseUrl, key: host.apiKey }
   /** Answers a waiting command from its card; the session's page asks where it can't. */
@@ -225,7 +257,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     return [{ ...open(card), dark: true }]
   }
 
-  const cols = phone ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
   const empty = sessions.length === 0
   const noPlugin = Boolean(info) && !has(F.list)
   const noProjects = projects !== undefined && ready.length === 0
@@ -284,7 +315,10 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         <FilterChips
           label="Which project"
           value={chosen}
-          onChange={setChip}
+          onChange={(next) => {
+            setChip(next)
+            setDoneShown(DONE_FIRST)
+          }}
           items={[{ key: "all", name: "All" }, ...chips]}
         />
       )}
@@ -311,7 +345,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       ) : (
         <>
           <Band name="Needs you" dot="bg-info" tone="info" count={board.needs.length}>
-            <div className={cn("grid gap-3", cols)}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {board.needs.map((card) => {
                 const kind = card.wait?.kind ?? "failed"
                 return (
@@ -331,7 +365,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
-            <div className={cn("grid gap-3", cols)}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {board.working.map((card) => (
                 <WorkingView
                   key={card.id}
@@ -359,7 +393,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={board.resting.length}>
+          <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.resting.map((card) => (
                 <SessionRow
@@ -371,51 +405,52 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          {all && (
-            <Band name="Resolved" dot="bg-muted-foreground/60" count={board.resolved.length}>
-              <div className="flex flex-col divide-y divide-border">
-                {board.resolved.map((card) => (
-                  <SessionRow
-                    key={card.id}
-                    title={card.title}
-                    sub={`${card.sub} · ${card.project}`}
-                    onOpen={() => onThread(card.id)}
-                  />
-                ))}
+          <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
+            <div className="flex flex-col divide-y divide-border">
+              {board.resolved.slice(0, doneShown).map((card) => (
+                <SessionRow
+                  key={card.id}
+                  title={card.title}
+                  sub={`${card.sub} · ${card.project}`}
+                  onOpen={() => onThread(card.id)}
+                />
+              ))}
+            </div>
+            {doneMore && doneShown === DONE_FIRST && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setDoneShown((shown) => shown + DONE_PAGE)}
+                  className="h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                >
+                  {moreThisWeek > 0 ? `${moreThisWeek} more resolved this week` : "Show older"}
+                </button>
               </div>
-            </Band>
-          )}
-          {(all || board.resolved.length > 0 || hiddenCount(visible, board) > 0) && (
-            <button
-              type="button"
-              aria-expanded={all}
-              onClick={() => setAll(!all)}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              {all
-                ? "Show less"
-                : board.resolved.length
-                  ? `${board.resolved.length} resolved this week`
-                  : "Show older"}
-            </button>
-          )}
+            )}
+            {doneMore && autoDone && <div ref={doneSentinel} aria-hidden className="h-px" />}
+          </Band>
         </>
       )}
     </div>
   )
 
-  const project = (pickedId ? ready.find((p) => p.id === pickedId) : undefined) ?? ready[0]
+  const project = ready.find((p) => p.id === chosenProject(remembered, ready))
   const projectRepos = project ? sessionRepos(project) : []
   const repoPaths = projectRepos.map((one) => one.path)
-  const pickedPaths =
-    reposPicked && reposPicked.project === project?.id ? reposPicked.paths : undefined
-  const chosenRepos = pickedPaths ?? repoPaths
+  const rememberedPaths = project ? remembered.repos[project.id] : undefined
+  const selectedRepos = project ? chosenRepos(remembered, project.id, repoPaths) : []
+  const remember = (projectId: string, paths?: string[]) => {
+    const next: CodeStartChoice = {
+      projectId,
+      repos: paths === undefined ? remembered.repos : { ...remembered.repos, [projectId]: paths },
+    }
+    saveCodeStart(bot.id, next)
+    setHeld({ botId: bot.id, choice: next })
+  }
   const toggleRepo = (path: string) => {
     if (!project) return
-    const next = chosenRepos.includes(path)
-      ? chosenRepos.filter((one) => one !== path)
-      : [...chosenRepos, path]
-    setReposPicked({ project: project.id, paths: next })
+    const next = toggledRepo(repoPaths, selectedRepos, path)
+    remember(project.id, next)
     if (!next.length) tell("Select a repository to start a session.")
   }
   const starter = useThreadStart({
@@ -434,28 +469,23 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       projects: list.projects === undefined ? undefined : ready,
       project,
       failed: list.failed,
-      onProject: (picked) => {
-        setPickedId(picked.id)
-        setReposPicked(undefined)
-      },
+      onProject: (picked) => remember(picked.id),
       onProjects,
       blocked:
-        (newSession || pickedPaths !== undefined) && !chosenRepos.length
+        (newSession || rememberedPaths !== undefined) && !selectedRepos.length
           ? "Select a repository to start a session."
           : undefined,
       onStart: (words, extra) => {
         setChip("all")
-        if (project)
+        if (project) {
+          remember(project.id, selectedRepos)
           onStart(project.id, words, {
             ...extra,
-            ...(pickedPaths !== undefined
-              ? { startRepos: pickedPaths }
-              : newSession
-                ? { startRepos: chosenRepos }
-                : {}),
+            ...(newSession || rememberedPaths !== undefined
+              ? { startRepos: selectedRepos }
+              : {}),
           })
-        setPickedId(undefined)
-        setReposPicked(undefined)
+        }
       },
     },
   })
@@ -467,7 +497,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     body: newSession
       ? info && !canStart
         ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
-        : <StartEmpty bot={bot} repos={projectRepos} selected={chosenRepos} onToggle={toggleRepo} />
+        : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
       : body,
     dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
     needs: board.needs.length, project,

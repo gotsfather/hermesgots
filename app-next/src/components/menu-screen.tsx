@@ -200,7 +200,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   )
 }
 
-/** Roster as the desktop card opens it: this bot's profile first, who needs you, then recent bots. */
+/** Roster as the desktop card opens it: who needs you, then recent bots. */
 function CardRoster({ current }: { current: Bot }) {
   const waiting = needYou(BOTS, current.id)
   const recent = ["courier", "atlas", "ledger"].map(botById)
@@ -210,12 +210,6 @@ function CardRoster({ current }: { current: Bot }) {
       aria-label="Switch bots"
       className="absolute top-[72px] right-3 left-3 z-20 rounded-3xl bg-popover p-2 shadow-xl ring-1 ring-border"
     >
-      <button
-        type="button"
-        className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
-      >
-        {current.name}’s profile
-      </button>
       <h3 className="px-3 pt-2 text-xs font-semibold text-info">Needs you</h3>
       {waiting.map((b) => (
         <RosterRow key={b.id} bot={b} />

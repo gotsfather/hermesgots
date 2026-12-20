@@ -178,6 +178,17 @@ test("the live status pill sits close to the coin and draws no loader of its own
   })
 })
 
+test("the status pill shows the bot's name as a plain label when the bot is idle", async () => {
+  await mount(<LiveActivityPill line="Hermes" />, async () => {
+    const pill = find('[data-live-pill="idle"]')!
+    assert.ok(pill, "the pill stays visible when the bot is not working")
+    assert.equal(pill.tagName, "SPAN", "the idle pill is a label, not a button")
+    assert.equal(pill.textContent, "Hermes", "it names the bot")
+    assert.equal(pill.querySelector("svg"), null, "it carries no chevron")
+    assert.equal(find("button"), null, "nothing on the screen invites a tap")
+  })
+})
+
 test("a reply with no steps is just its words", async () => {
   await mount(
     <ActivityReveal>

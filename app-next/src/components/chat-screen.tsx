@@ -7,8 +7,10 @@
 import { useRef, useState } from "react"
 
 import { AskedCard } from "./asked-card"
+import { LiveActivityPill } from "./activity-rail"
 import { VoiceProvider } from "./block-actions"
 import { BOTS, botById, THREE, type Bot } from "./bots"
+import { FaceButton } from "./face-button"
 import {
   AnswerLine,
   BotText,
@@ -30,6 +32,8 @@ import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { useNow } from "./use-now"
 import { ThinkingPicker } from "./thinking-chip"
+import { useDevice } from "./responsive"
+import { FaceBar } from "./thread-bar"
 import type { Thinking } from "@/lib/thinking-level"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
@@ -165,6 +169,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [text, setText] = useState(seed.text ?? "")
   const [now, setNow] = useState(false)
   const [sheet, setSheet] = useState(seed.sheet)
+  const device = useDevice()
   const calls = useCallPanel({ start: seed.call })
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const [picks, setPicks] = useState(["Lint", "Tests"])
@@ -172,6 +177,8 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [toast, setToast] = useState("")
   const [thinking, setThinking] = useState<Thinking>("medium")
   const name = bot.name
+  const doing = busy ? (seed.doing ?? "Running a command") : undefined
+  const pill = <LiveActivityPill line={doing ?? name} onOpen={doing ? noop : undefined} />
   const answered = (
     t: string,
     deny = false,
@@ -281,6 +288,17 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       bot={bot}
       others={seed.superAgent ? 0 : 1}
       waiting={dock ? 1 : 0}
+      activity={pill}
+      head={
+        device !== "phone" ? (
+          <FaceBar>
+            <div className="flex flex-col items-center">
+              <FaceButton bot={bot} others={seed.superAgent ? 0 : 1} />
+              {pill}
+            </div>
+          </FaceBar>
+        ) : undefined
+      }
       dock={docked}
       over={
         <>
