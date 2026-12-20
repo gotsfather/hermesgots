@@ -166,6 +166,24 @@ test("the transcript keeps four whole lines above the composer's controls", asyn
   )
 })
 
+test("the local dictation box fills the composer it sits in", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="listening"
+      words={["hello"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const box = panel()?.querySelector('[data-dune="box"]') as HTMLElement | null
+      assert.ok(box, "the Dune box draws inside the panel")
+      assert.equal(box?.getAttribute("data-fill"), "1", "the box fills the composer's width")
+    },
+  )
+})
+
 test("the panel opens from the single-line height to the measured Dune box", async () => {
   withoutCanvas()
   const real = window.Element.prototype.getBoundingClientRect

@@ -2,13 +2,20 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DICTATION_FOOTER_INSET, duneLayout, duneMoundHeight } from "../src/lib/dune-layout.ts"
+import { DICTATION_FOOTER_INSET, duneFit, duneLayout, duneMoundHeight } from "../src/lib/dune-layout.ts"
 
 const SIZES = [
   { name: "small phone", s: 0.82, w: 280 },
   { name: "phone", s: 342 / 390, w: 342 },
   { name: "tablet", s: 1.1, w: 512 },
 ]
+
+test("the dune box fits standalone with a gutter and cap, and fills a composer's width", () => {
+  assert.deepEqual(duneFit(358, { gutter: 8 }), { s: 342 / 390, w: 342 })
+  assert.deepEqual(duneFit(640, { gutter: 24 }), { s: 1.1, w: 560 })
+  assert.deepEqual(duneFit(358, { gutter: 8, fill: true }), { s: 358 / 390, w: 358 })
+  assert.deepEqual(duneFit(640, { gutter: 24, fill: true }), { s: 1.1, w: 640 })
+})
 
 test("the transcript viewport is a whole number of text lines, so scrolling never cuts the top line", () => {
   for (const size of SIZES) {
