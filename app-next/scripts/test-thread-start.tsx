@@ -7,7 +7,7 @@ import { click, find, mount, until } from "./component-kit"
 
 const sent: { text: string; extra?: ThreadsSend }[] = []
 const notes: string[] = []
-function Starter({ missing = false }: { missing?: boolean }) {
+function Starter({ missing = false, blocked }: { missing?: boolean; blocked?: string }) {
   const [project, setProject] = useState<{ id: string; name: string } | undefined>(
     missing ? undefined : { id: "gots", name: "Gots" },
   )
@@ -25,6 +25,7 @@ function Starter({ missing = false }: { missing?: boolean }) {
       projects: [{ id: "gots", name: "Gots" }],
       project,
       onProject: setProject,
+      blocked,
       onStart: (text, extra) => sent.push({ text, extra }),
     },
   })
@@ -117,6 +118,23 @@ test("the Code mic retains the project and default Auto mode", async () => {
       assert.equal(sent[0].extra?.projectName, "Gots")
       assert.equal(sent[0].extra?.mode, "auto")
       assert.equal(sent[0].extra?.with, "talk")
+    },
+  )
+})
+
+test("a code start held back for a repository says so and keeps the words", async () => {
+  sent.length = 0
+  notes.length = 0
+  await mount(
+    <DeviceProvider device="phone">
+      <Starter blocked="Select a repository to start a session." />
+    </DeviceProvider>,
+    async () => {
+      await type("Build it")
+      await click(find('form button[type="submit"]'))
+      assert.deepEqual(notes, ["Select a repository to start a session."])
+      assert.equal((find("textarea") as HTMLTextAreaElement).value, "Build it")
+      assert.equal(sent.length, 0, "nothing started")
     },
   )
 })

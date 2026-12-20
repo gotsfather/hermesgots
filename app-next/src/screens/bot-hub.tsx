@@ -55,7 +55,7 @@ import { type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
@@ -107,6 +107,8 @@ interface NewThread {
   send?: string
   /** The project a coding session started from Code works in. */
   projectId?: string
+  /** The project folder paths the coding session starts in; every repository where absent. */
+  startRepos?: string[]
   /** The coding session's mode picked in the + menu. */
   mode?: SessionMode
   /** The project's name for the new thread's header. */
@@ -303,6 +305,7 @@ function BotHubFor({
       ? {
           projectId: starting.projectId,
           ...(starting.mode ? { mode: starting.mode } : {}),
+          ...(starting.startRepos ? { startRepos: starting.startRepos } : {}),
         }
       : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
@@ -316,10 +319,23 @@ function BotHubFor({
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
   /** `replace` hands the current screen's place to the thread, as the blank New code session's first send does. */
-  const openThread = (id: string, state?: NewThread, replace = false) => {
+  const openThread = (
+    id: string,
+    state?: NewThread,
+    replace = false,
+    how: "forward" | "coin" = "forward",
+  ) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
+    if (how === "coin") {
+      // The first send of a new code session: the start's coin flies into the header it creates.
+      const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
+      const leaving = leaveOverlays()
+      if (leaving) void leaving.then(run)
+      else run()
+      return
+    }
     turnPage(
       () => navigate(to, replace ? { state, replace: true } : { state }),
       "forward",
@@ -396,7 +412,7 @@ function BotHubFor({
         projectId,
       }
       // The blank New code session page is the new session's composer, not a screen to return to.
-      openThread("new", state, newCode)
+      openThread("new", state, newCode, newCode ? "coin" : "forward")
     },
     onNewSession: () =>
       turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
@@ -712,6 +728,8 @@ function BotHubFor({
     />
   )
 
+  /** A new thread opened with nothing said yet draws its start, and no header until its first send. */
+  const blankNew = opens === null && starting?.send === undefined && !chat.said
 
   const placeBar =
     device === "phone" &&
@@ -732,7 +750,7 @@ function BotHubFor({
     ) : undefined
 
   const head =
-    opens !== undefined ? (
+    opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
         phone={device === "phone"}
@@ -764,15 +782,6 @@ function BotHubFor({
               button,
             ))
         }
-      />
-    ) : newCode ? (
-      <ThreadBar
-        bot={bot}
-        phone={device === "phone"}
-        title="New code session"
-        line={codePage.project?.name ?? ""}
-        backTo={backTo}
-        onBack={() => backPage("back")}
       />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
@@ -816,6 +825,7 @@ function BotHubFor({
           page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
+          newCode ||
           detailed)
       }
       noRow={placeSidebar || page === "settings" || page === "profile" || detailed}

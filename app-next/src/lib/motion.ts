@@ -5,7 +5,7 @@
  * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
  * "Things that come and go".
  */
-import { createContext, useContext } from "react"
+import { createContext, useContext, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
@@ -73,8 +73,61 @@ export function changePage(
   })
 }
 
-/** The face morph under way; an earlier one that ends late leaves the flag to the newer one. */
+/** The container transform under way; an earlier one that ends late leaves the flag to the newer one. */
 let morphing = 0
+
+let coinFlying = false
+const coinListeners = new Set<() => void>()
+
+function rememberCoinFlying(on: boolean) {
+  if (coinFlying === on) return
+  coinFlying = on
+  for (const listener of coinListeners) listener()
+}
+
+/**
+ * Whether the start's coin is still flying into a thread header (`morphCoin`). While it flies, a
+ * phone thread header keeps its pill the same element whatever state arrives: swapping the pill for
+ * a button removes the named coin from the DOM, and a removed named element skips the transition.
+ */
+export function useCoinFlying(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      coinListeners.add(listener)
+      return () => coinListeners.delete(listener)
+    },
+    () => coinFlying,
+    () => false,
+  )
+}
+
+/**
+ * Runs a container transform: the shared element persists while the page behind fades through
+ * (`data-morph` on the root, with `data-morph-dir` where the move has a direction). Where the
+ * browser can't, the change just runs.
+ */
+function morph(
+  kind: "face" | "coin",
+  change: () => void | Promise<void>,
+  dir?: "forward" | "back",
+) {
+  const root = document.documentElement
+  let mine: number | undefined
+  const t = transition(change, () => {
+    mine = ++morphing
+    root.dataset.morph = kind
+    if (dir) root.dataset.morphDir = dir
+    else delete root.dataset.morphDir
+    if (kind === "coin") rememberCoinFlying(true)
+  })
+  void t?.finished.finally(() => {
+    if (mine !== undefined && morphing === mine) {
+      delete root.dataset.morph
+      delete root.dataset.morphDir
+      if (kind === "coin") rememberCoinFlying(false)
+    }
+  })
+}
 
 /**
  * Opens or leaves the bot's profile with Material's container transform: the face grows between the
@@ -82,19 +135,16 @@ let morphing = 0
  * (`data-morph="face"` in `src/index.css`). Where the browser can't, the page just changes.
  */
 export function morphFace(change: () => void | Promise<void>, dir: "forward" | "back" = "forward") {
-  const root = document.documentElement
-  let mine: number | undefined
-  const t = transition(change, () => {
-    mine = ++morphing
-    root.dataset.morph = "face"
-    root.dataset.morphDir = dir
-  })
-  void t?.finished.finally(() => {
-    if (mine !== undefined && morphing === mine) {
-      delete root.dataset.morph
-      delete root.dataset.morphDir
-    }
-  })
+  morph("face", change, dir)
+}
+
+/**
+ * The first send of a new session: the start page's own coin flies into the thread header the send
+ * creates, and the page behind fades through (`data-morph="coin"` in `src/index.css`). Where the
+ * browser can't, the page just changes.
+ */
+export function morphCoin(change: () => void | Promise<void>) {
+  morph("coin", change)
 }
 
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */

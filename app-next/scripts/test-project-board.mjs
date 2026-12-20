@@ -15,6 +15,7 @@ import {
   prsBatchIn,
   readyIssuesIn,
   reposOf,
+  sessionRepos,
   usageIn,
   usageShares,
 } from "../src/lib/project-board.ts"
@@ -286,4 +287,30 @@ test("pull requests by session, usage shares that add up, and Made lately newest
     files.map((f) => f.name),
     ["c", "b"],
   )
+})
+
+test("a start's repositories are the project's git folders not being removed, each with its path", () => {
+  const [project] = projectsIn({
+    projects: [
+      {
+        id: "p",
+        name: "Gots",
+        created_at: 10,
+        folders: [
+          { path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" },
+          { path: "/w/notes", git: false, label: "Notes" },
+          { path: "/w/website", git: true, label: "Website", branch: "main" },
+          { path: "/w/old", git: true, repo: "gotsfather/old", status: "removing" },
+        ],
+      },
+    ],
+  })
+  assert.deepEqual(sessionRepos(project), [
+    { name: "gotsfather/hermesgots", path: "/w/hermesgots" },
+    { name: "Website", path: "/w/website" },
+  ])
+  const [folderOnly] = projectsIn({
+    projects: [{ id: "p", name: "Gots", folders: [{ path: "/w/notes", git: false }] }],
+  })
+  assert.deepEqual(sessionRepos(folderOnly), [], "a project with no git folder has no repositories")
 })
