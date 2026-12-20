@@ -131,39 +131,103 @@ export function withExpected(host: LiveRuns, expected?: Iterable<string>): LiveR
   return added ? { ...host, running } : host
 }
 
-/** Sessions this device expects at work, by bot id, and how many callers hold each mark. */
-const expected = new Map<string, Map<string, number>>()
+/** A session this device counts at work: holds an open chat claims and stamps a send leaves. */
+interface Marks {
+  /** Holds an open chat claims while it works: counted until released. */
+  held: number
+  /** When a send's run was accepted: each counts until a host answer asked after it arrives. */
+  seen: number[]
+}
+
+const counted = (marks: Marks) => marks.held > 0 || marks.seen.length > 0
+
+/** Sessions this device expects at work, by bot id. */
+const expected = new Map<string, Map<string, Marks>>()
 let expectedRev = 0
+
+function bump() {
+  expectedRev += 1
+  announce()
+}
+
+function prune(botId: string, session: string) {
+  const held = expected.get(botId)
+  const marks = held?.get(session)
+  if (!held || !marks || counted(marks)) return
+  held.delete(session)
+  if (!held.size) expected.delete(botId)
+}
 
 /**
  * Counts the session working in the snapshots the lists read, until the returned function releases
  * it. The host's own answer stays untouched, so a chat driver never reads its own expectation.
  */
 export function expectWorking(botId: string, session: string): () => void {
-  const held = expected.get(botId) ?? new Map<string, number>()
+  const held = expected.get(botId) ?? new Map<string, Marks>()
   expected.set(botId, held)
-  const count = held.get(session) ?? 0
-  held.set(session, count + 1)
-  if (count === 0) {
-    expectedRev += 1
-    announce()
-  }
+  const marks = held.get(session) ?? { held: 0, seen: [] }
+  held.set(session, marks)
+  if (!counted(marks)) bump()
+  marks.held += 1
   let released = false
   return () => {
     if (released) return
     released = true
-    const now = expected.get(botId)
-    const left = now?.get(session) ?? 0
-    if (!now || left === 0) return
-    if (left > 1) return void now.set(session, left - 1)
-    now.delete(session)
-    if (!now.size) expected.delete(botId)
-    expectedRev += 1
-    announce()
+    const before = counted(marks)
+    marks.held -= 1
+    if (!counted(marks)) prune(botId, session)
+    if (before && !counted(marks)) bump()
   }
 }
 
-const answers = new Map<string, LiveRuns>()
+/**
+ * Counts the session working until a `/runs/live` answer asked after the stamp arrives: the send's
+ * run was accepted then, so the host's own answer either names it or has already ended it.
+ */
+export function expectWorkingUntilSeen(botId: string, session: string, at = Date.now()): void {
+  const held = expected.get(botId) ?? new Map<string, Marks>()
+  expected.set(botId, held)
+  const marks = held.get(session) ?? { held: 0, seen: [] }
+  held.set(session, marks)
+  if (!counted(marks)) bump()
+  marks.seen.push(at)
+}
+
+/** Drops a session's send stamps at once: its turn ended or was refused, so nothing holds it. */
+export function settleWorking(botId: string, session: string) {
+  const marks = expected.get(botId)?.get(session)
+  if (!marks || !marks.seen.length) return
+  marks.seen = []
+  if (!counted(marks)) {
+    prune(botId, session)
+    bump()
+  }
+}
+
+/** Drops the stamps a host answer asked at `askedAt` covers, saying whether any went. */
+function dropSeenMarks(botId: string, askedAt: number): boolean {
+  const held = expected.get(botId)
+  if (!held) return false
+  let dropped = false
+  for (const [session, marks] of held) {
+    if (!marks.seen.length) continue
+    const left = marks.seen.filter((stamp) => stamp >= askedAt)
+    if (left.length === marks.seen.length) continue
+    marks.seen = left
+    dropped = true
+    prune(botId, session)
+  }
+  if (dropped) expectedRev += 1
+  return dropped
+}
+
+interface Answer {
+  runs: LiveRuns
+  /** When the read that answered was asked for, so stamps placed before it are reconciled. */
+  askedAt: number
+}
+const answers = new Map<string, Answer>()
+
 interface Watch {
   count: number
   timer?: ReturnType<typeof setTimeout>
@@ -194,6 +258,8 @@ async function poll(first: Profile, chain: number) {
   }
   if (!ours()) return
   const bot = known.get(first.id) ?? first
+  // When this read is asked for: a stamp placed before it is covered by what it answers.
+  const askedAt = Date.now()
   if (document.visibilityState === "visible")
     try {
       const body = await pluginCall({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, "/runs/live", {
@@ -201,10 +267,11 @@ async function poll(first: Profile, chain: number) {
       })
       if (!ours()) return
       const next = parseLiveRuns(body)
-      if (!sameLiveRuns(answers.get(bot.id), next)) {
-        answers.set(bot.id, next)
-        announce()
-      }
+      const prev = answers.get(bot.id)?.runs
+      const changed = !sameLiveRuns(prev, next)
+      if (changed) answers.set(bot.id, { runs: next, askedAt })
+      const dropped = dropSeenMarks(bot.id, askedAt)
+      if (changed || dropped) announce()
     } catch {
       // An older plugin or an unreachable host: the last answer stands until one comes.
     }
@@ -248,10 +315,10 @@ function snapshotFor(key: string, merge: boolean): Map<string, LiveRuns> {
     cached &&
     cached.rev === rev &&
     cached.ids.length === ids.length &&
-    cached.ids.every((id, i) => id === ids[i] && cached.from[i] === answers.get(id))
+    cached.ids.every((id, i) => id === ids[i] && cached.from[i] === answers.get(id)?.runs)
   )
     return cached.map
-  const from = ids.map((id) => answers.get(id))
+  const from = ids.map((id) => answers.get(id)?.runs)
   const map = new Map(
     ids.map((id, i): [string, LiveRuns] => {
       const host = from[i] ?? NO_RUNS

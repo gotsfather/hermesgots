@@ -7,6 +7,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useNavigate } from "react-router"
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -38,7 +39,7 @@ import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
-import { NO_RUNS, expectWorking, useHostRuns } from "@/lib/live-runs"
+import { NO_RUNS, expectWorking, expectWorkingUntilSeen, settleWorking, useHostRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
@@ -173,6 +174,24 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     void driver.open()
     return () => driver.close()
   }, [driver])
+  /**
+   * Runs a send of this chat and counts its session working in the lists: from the press while the
+   * host takes the run, then until the host's next live-runs answer covers it. So a list where the
+   * reader watches the new session or chat shows it Working at once, after going back to it too.
+   */
+  const markSend = useCallback(
+    (send: () => Promise<boolean>) => {
+      const start = driver?.session_
+      const press = start ? expectWorking(bot.id, start) : undefined
+      return send().then((sent) => {
+        const session = driver?.session_ ?? start
+        if (sent && session) expectWorkingUntilSeen(bot.id, session)
+        press?.()
+        return sent
+      })
+    },
+    [bot.id, driver],
+  )
   const watched = useMemo(() => (profile ? [profile] : []), [profile])
   // The host's own answer: a session this chat expects at work must never read back as host work.
   const live = useHostRuns(watched).get(bot.id) ?? NO_RUNS
@@ -249,8 +268,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setStaged([])
       setMentions([])
     })
-    void driver.send(sendNow, { files, mentions: named })
-  }, [driver, opens, sendNow, startFiles, sendMentions])
+    void markSend(() => driver.send(sendNow, { files, mentions: named }))
+  }, [driver, opens, sendNow, startFiles, sendMentions, markSend])
   // A reading belongs to the bot it was for: leaving it drops it, and the side drivers close.
   useEffect(
     () => () => {
@@ -298,6 +317,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     if (!sentSession || !working) return
     return expectWorking(bot.id, sentSession)
+  }, [bot.id, sentSession, working])
+  // The open chat's turn ended or was refused: its send's stamp no longer holds the lists working.
+  useEffect(() => {
+    if (!sentSession || working) return
+    settleWorking(bot.id, sentSession)
   }, [bot.id, sentSession, working])
 
   // A file in a bubble opens in the Previewer beside the chat, with the chat's other files a tap away.
@@ -450,7 +474,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setStaged([])
       setQuoted([])
       const go = () => {
-        void driver.send(words, { files, held, mentions: named })
+        void markSend(() => driver.send(words, { files, held, mentions: named }))
       }
       // The first send of a blank new thread flies its coin into the header it creates.
       if (opens === null && !said) morphCoin(go)
@@ -661,16 +685,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onEarlier={() => void driver.loadEarlier()}
                   onRetry={(request) => void driver.retry(request)}
                   onResend={(row) =>
-                    void driver.send(row.row.text, {
-                      resend: row.row,
-                      files: row.row.attachments.flatMap((one) =>
-                        one.blob
-                          ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                          : [],
-                      ),
-                      // A file already on the host, as one the Previewer asks about, goes by its path.
-                      held: row.row.attachments.filter((one) => !one.blob && one.path),
-                    })
+                    void markSend(() =>
+                      driver.send(row.row.text, {
+                        resend: row.row,
+                        files: row.row.attachments.flatMap((one) =>
+                          one.blob
+                            ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                            : [],
+                        ),
+                        // A file already on the host, as one the Previewer asks about, goes by its path.
+                        held: row.row.attachments.filter((one) => !one.blob && one.path),
+                      }),
+                    )
                   }
                   onRemove={(id) => driver.remove(id)}
                   onSteerQueued={(id) =>
@@ -732,7 +758,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     session:
       opens === null && newStarts.includes('"projectId"') ? { name: sessionName } : undefined,
     say: async (words) => {
-      if (driver) await driver.send(words, { files: [], mentions: [] })
+      if (driver) await markSend(() => driver.send(words, { files: [], mentions: [] }))
     },
     quote,
     dock: dockWith({}),
