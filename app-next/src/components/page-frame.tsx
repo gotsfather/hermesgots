@@ -132,6 +132,30 @@ export function HomeTitle({ title, children }: { title: string; children?: React
 }
 
 /**
+ * A page's title and its one subtitle line, in the format Threads draws: a 22px title with a muted
+ * xs line under it.
+ */
+export function PageTitle({
+  title,
+  sub,
+  className,
+}: {
+  title: string
+  /** The line under the title: plain words, or `LeadParts` where a word carries a tone. */
+  sub?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
+        {title}
+      </h1>
+      {sub !== undefined && <div className="px-1 text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  )
+}
+
+/**
  * The way back from one project, session or routine to its home: the arrow alone, everywhere. Its
  * name says where it goes, or just "Back" where there is no page to name.
  */

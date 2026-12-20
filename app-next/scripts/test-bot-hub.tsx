@@ -668,14 +668,14 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       await settle()
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
-      await click(find('button[aria-label="Back to All threads"]'))
+      await click(find('button[aria-label="Back to Threads"]'))
       await settle()
       assert.equal(
         find("[data-nav]")?.getAttribute("data-nav"),
         "REPLACE",
         "the list takes its place",
       )
-      assert.match(find("h1")?.textContent ?? "", /All threads/, "the list names itself")
+      assert.match(find("h1")?.textContent ?? "", /Threads/, "the list names itself")
       await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens, not the thread")
@@ -707,7 +707,7 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
-      await click(find('button[aria-label="Back to All threads"]'))
+      await click(find('button[aria-label="Back to Threads"]'))
       await settle()
       await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
@@ -1195,7 +1195,7 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
           ),
           "and asks the plugin for its worktree in that mode",
         )
-        await click(find('button[aria-label="Back to All threads"]'))
+        await click(find('button[aria-label="Back to Threads"]'))
         await settle()
         await settle()
         assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")

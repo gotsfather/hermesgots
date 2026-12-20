@@ -102,13 +102,18 @@ test("the search row is gone from the top of the sidebar", async () => {
   })
 })
 
-test("All threads is a page of its own: a Back bar, its own search, no places row", async () => {
+test("Threads is a page of its own: a Back bar, its own search, no places row", async () => {
   await mount(
     <DeviceProvider device="phone">
       <ThreadsScreen start="all" />
     </DeviceProvider>,
     async () => {
-      assert.equal(find("h1")?.textContent, "All threads", "the page names itself")
+      assert.equal(find("h1")?.textContent, "Threads", "the page names itself")
+      assert.equal(
+        find("h1")?.nextElementSibling?.textContent,
+        "History & archive",
+        "with a subtitle that names no bot",
+      )
       assert.ok(find('button[aria-label="Back to Main chat"]'), "with a way back to Main chat")
       assert.equal(
         document.querySelector('nav[aria-label="Places"]'),

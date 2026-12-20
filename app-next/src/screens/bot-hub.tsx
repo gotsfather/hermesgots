@@ -770,7 +770,7 @@ function BotHubFor({
                 .join(" · ")
         }
         lineTone={session ? "mono" : "info"}
-        backTo={fromMain ? "Main chat" : (fromBoard ?? "All threads")}
+        backTo={fromMain ? "Main chat" : (fromBoard ?? "Threads")}
         onBack={fromMain ? () => go("chat") : leaveThread}
         progress={codeSession.on ? codeSession.progress : null}
         onMenu={

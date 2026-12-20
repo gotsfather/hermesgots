@@ -42,7 +42,7 @@ import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
-import { INPUT, PillButton } from "./page-frame"
+import { INPUT, PageTitle, PillButton } from "./page-frame"
 import { ModeBadge } from "./mode-badge"
 import { OptionsMenu } from "./options-menu"
 import { PickMenu } from "./pick-menu"
@@ -560,14 +560,7 @@ export function useThreadsList({
         <FloatButton aria-label="Back to Main chat" onClick={onBack}>
           <ArrowLeftIcon />
         </FloatButton>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
-            All threads
-          </h1>
-          <p className="truncate px-1 text-xs text-muted-foreground">
-            {botName} · History &amp; archive
-          </p>
-        </div>
+        <PageTitle title="Threads" sub="History & archive" className="flex-1" />
       </div>
       {!selecting && (
         <SearchField
