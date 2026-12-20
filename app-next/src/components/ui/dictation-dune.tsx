@@ -256,7 +256,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const cvRef = React.useRef(null as HTMLCanvasElement | null)
     const glowRef = React.useRef(null as HTMLCanvasElement | null)
     const btnRef = React.useRef(null as HTMLButtonElement | null)
-    const recDotRef = React.useRef(null as HTMLSpanElement | null)
     const procDotRef = React.useRef(null as HTMLSpanElement | null)
     const thinkRef = React.useRef(null as HTMLSpanElement | null)
     const textRef = React.useRef(null as HTMLParagraphElement | null)
@@ -1214,9 +1213,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         const btn = btnRef.current
         if (btn)
           btn.style.transform = Math.abs(E.bs - 1) > 0.0008 ? `scale(${E.bs.toFixed(4)})` : ""
-        const rd = recDotRef.current,
-          pd = procDotRef.current
-        if (rd) rd.style.transform = `scale(${(E.reduced ? 1 : 1 + 0.3 * clamp01(E.L)).toFixed(3)})`
+        const pd = procDotRef.current
         if (pd)
           pd.style.transform = `scale(${(E.reduced ? 1 : 1.12 + 0.2 * Math.sin(T * 4.6)).toFixed(3)})`
         const th = thinkRef.current
@@ -1472,7 +1469,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             style={{ color: muted }}
             aria-hidden="true"
           >
-            <span ref={recDotRef} className={`${c}-dot`} style={{ background: color }} />
             <span>
               {mm}:{ss < 10 ? "0" : ""}
               {ss}

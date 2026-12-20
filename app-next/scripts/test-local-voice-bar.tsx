@@ -110,6 +110,7 @@ test("the timer shows in the corner while listening", async () => {
       const stage = panel()?.querySelector('[data-status="stage"]')
       assert.equal(timer?.getAttribute("data-on"), "1")
       assert.match(timer?.textContent ?? "", /\d+:\d{2}/)
+      assert.equal(timer?.querySelector('[class*="-dot"]'), null, "the timer has no record dot")
       assert.equal(stage?.getAttribute("data-on"), "0", "no stage shows while listening")
     },
   )
