@@ -198,9 +198,9 @@ export function wordsOf(tool: ToolEvent): string {
     : (activityOf(tool) ?? tool.tool)
 }
 
-/** "Ran 2 commands, read a file": the stretch's calls, each kind once. */
-export function titleOf(tools: ToolEvent[]): string {
-  const said = phrases(tools)
+/** "Ran 2 commands, read a file": the stretch's calls, each kind once. `live` keeps them continuous. */
+export function titleOf(tools: ToolEvent[], live = false): string {
+  const said = phrases(tools, live)
   if (!said.length) return "Working"
   const line = said.join(", ").toLowerCase()
   return line.charAt(0).toUpperCase() + line.slice(1)
@@ -543,7 +543,7 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
     : done && worked !== undefined && tools.length
       ? `Worked for ${formatThoughtSpan(worked)}`
       : tools.length
-        ? titleOf(tools)
+        ? titleOf(tools, !done)
         : thinkingLabel({ thinking: !done, spanMs: timed ? ms : undefined })
   const edits = entries.filter((entry) => entry.step.kind === "edit")
   const added = edits.reduce((sum, entry) => sum + (entry.step.added ?? 0), 0)
