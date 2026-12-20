@@ -231,7 +231,7 @@ function PhoneHub({
               initialEditing={placesEditing}
               onEditingChange={setArranging}
               onGo={onGo}
-              className={cn("mb-2", !dock && "mt-3")}
+              className={cn(!dock && "mt-3")}
             />
           )}
         </div>

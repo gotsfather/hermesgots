@@ -99,16 +99,29 @@ test("a hold opens the two rows with a muted sidebar row, and Escape and a press
         "Rooms",
       ])
       assert.equal(find('button[aria-label="Done editing places"]'), null, "there is no Done button")
-      assert.ok(find('[data-places-separator]'), "a separator divides the two rows")
+      assert.equal(find('[data-places-separator]'), null, "no hairline separator")
+      assert.ok(find('[data-places-sheet]'), "the sidebar row sits in a rounded sheet")
       assert.match(
         find('[data-places-row="sidebar"] button')?.getAttribute("class") ?? "",
         /text-muted-foreground/,
         "the sidebar row is muted",
       )
+      assert.doesNotMatch(
+        find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
+        /bg-muted|rounded-2xl/,
+        "the editor tiles carry no background box",
+      )
       assert.match(
         find('[data-places-row="home"] button')?.getAttribute("class") ?? "",
         /animate-\[wiggle_/,
         "the editor tiles jiggle",
+      )
+      const border = find('[data-places-row="home"] button [data-place-border="home"]')
+      assert.ok(border, "each editor tile carries a border")
+      assert.match(
+        border?.getAttribute("class") ?? "",
+        /inset-y-1\.5 inset-x-0 rounded-full border border-muted-foreground/,
+        "the border matches the selected place’s pill size but not its colour",
       )
       assert.equal(calls, 0, "holding alone writes nothing")
 
