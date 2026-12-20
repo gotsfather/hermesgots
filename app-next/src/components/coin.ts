@@ -217,9 +217,10 @@ export const chroma = (hue: number) => accentForHue(hue).c
 /**
  * Every size a Coin face is drawn at: a member's signature 20, the working sticker 24, a sidebar
  * thread 28, a room's pair 30, the helper card 32, Roster's rows 40, the bot card and rail 44, the
- * header 48, the picture sheet 64, an empty chat 72, the Coin maker 88 and the profile 104.
+ * default 48, the picture sheet 64, the header 70, an empty chat 72, the Coin maker 88 and the
+ * profile 104.
  */
-export const COIN_SIZES = [20, 24, 28, 30, 32, 40, 44, 48, 64, 72, 88, 104] as const
+export const COIN_SIZES = [20, 24, 28, 30, 32, 40, 44, 48, 64, 70, 72, 88, 104] as const
 
 /**
  * A hub's colours as custom properties, both modes at once. `--hub` is the bot's main colour (rings,

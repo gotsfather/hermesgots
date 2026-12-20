@@ -5,7 +5,8 @@
  * 20 px still shows its sign.
  *
  * A super agent (Future: no host speaks for several bots yet) is one Coin cut into its members'
- * colours, with a sign of three joined dots.
+ * colours, with a sign of three joined dots. Pass `cue={false}` where the surface draws the cue on
+ * a ring of its own, as the header's face button does.
  */
 import { useId } from "react"
 import { useTheme } from "next-themes"
@@ -35,6 +36,8 @@ interface GlyphCoinProps {
   label?: string
   /** A super agent's members, whose colours share the disc. */
   members?: CoinSpec[]
+  /** Draws the state's ring or arc round the disc; off when the surface draws that cue on its own ring. */
+  cue?: boolean
   className?: string
 }
 
@@ -55,6 +58,8 @@ interface CoinFaceProps {
   label?: string
   /** A super agent's members, whose colours share the disc. */
   members?: { face: Face }[]
+  /** Draws the state's ring or arc round the face; off when the surface draws that cue on its own ring. */
+  cue?: boolean
   className?: string
 }
 
@@ -68,6 +73,7 @@ export function CoinFace({
   size = 48,
   label,
   members,
+  cue = true,
   className,
 }: CoinFaceProps) {
   const joined = members ?? coin.members
@@ -79,6 +85,7 @@ export function CoinFace({
         state={state}
         size={size}
         label={label}
+        cue={cue}
         className={className}
       />
     )
@@ -89,6 +96,7 @@ export function CoinFace({
       label={label ?? coin.name ?? ""}
       state={STATE[state]}
       size={size}
+      cue={cue}
       still={size <= 44 && state === "idle"}
     />
   )
@@ -108,6 +116,7 @@ export function GlyphCoin({
   size = 48,
   label,
   members,
+  cue = true,
   className,
 }: GlyphCoinProps) {
   const clip = useId()
@@ -140,7 +149,7 @@ export function GlyphCoin({
             />
           </>
         )}
-        {state === "busy" && (
+        {cue && state === "busy" && (
           <circle
             cx={24}
             cy={24}
@@ -154,7 +163,7 @@ export function GlyphCoin({
             style={{ transformOrigin: "24px 24px" }}
           />
         )}
-        {state === "waiting" && (
+        {cue && state === "waiting" && (
           <circle
             cx={24}
             cy={24}
@@ -165,7 +174,7 @@ export function GlyphCoin({
             className="motion-safe:animate-pulse"
           />
         )}
-        {state === "failed" && (
+        {cue && state === "failed" && (
           <circle
             cx={24}
             cy={24}
