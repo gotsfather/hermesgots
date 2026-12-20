@@ -668,9 +668,11 @@ function BotHubFor({
     <LiveActivityPill line={chat.workingLine} onOpen={chat.openActivity} />
   ) : undefined
 
+  /** A new thread opened with nothing said yet draws its start, and no header until its first send. */
+  const blankNew = opens === null && !starting?.send && !chat.said
 
   const head =
-    opens !== undefined ? (
+    opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
         phone={device === "phone"}

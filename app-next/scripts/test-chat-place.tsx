@@ -1840,3 +1840,34 @@ test("a run the poll names while already waiting docks its prompt", async () => 
     await db.profiles.clear()
   }
 })
+
+test("a blank new thread greets from its body with no header, and the first send creates the header", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.equal(find("[data-thread-head]"), null, "the blank thread draws no header")
+      assert.equal(find('button[aria-label^="Menu"]'), null, "and no phone menu header")
+      assert.ok(find("[data-start-coin]"), "the body holds the bot's coin")
+      assert.match(find("h1")?.textContent ?? "", /^Good /, "with its greeting")
+      assert.match(
+        document.body.textContent ?? "",
+        /Ask me to look into something/,
+        "and its line, nothing under it",
+      )
+      await type("Is the backup done?")
+      await submit()
+      assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+      assert.ok(find("[data-thread-head]"), "the first send creates the thread's header")
+      assert.equal(find("[data-start-coin]"), null, "and the start's coin gives way to it")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
