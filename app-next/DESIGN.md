@@ -598,10 +598,13 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
   of the screen, sliding over a dimmed chat.
 - **Tablet:** the sidebar is an 80px rail. It peeks open after 350ms of hover or focus.
 - **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
-- **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
-  below the safe area and 12px from the sides, over a 92px fade of the page colour, or 116px where
-  the status pill sits under the face, so content never runs under them. A chat starts 94px down, or
-  118px where the pill is drawn.
+- **The header floats on the page row; a sidebar-row place draws a top bar.** A place in the page
+  row (the first five of the arrangement) draws the current bot's face and the side buttons floating
+  8px below the safe area and 12px from the sides, over a 92px fade of the page colour — or 116px
+  where the status pill sits under the face — so content never runs under them; its navigation button
+  is the hamburger menu. A place in the sidebar row (the last five) draws its title and one-line
+  subtitle in a top bar with Back on the left and Search on the right, with no row of places under
+  the box. A chat starts 94px down, or 118px where the pill is drawn.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -618,18 +621,25 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-2. The places, each with one live line: Chat, Canvas, Research, Meetings and Shelf (`PLACES` in
-   `src/components/places.ts`). On a phone they stay in the row under the composer, and on a
-   tablet in the rail (`ROW_PLACES`).
+2. The page row's five places, each with one live line: Chat, Canvas, Research, Meetings and Shelf
+   by default (`PLACES` in `src/components/places.ts`). On a phone they stay in the row under the
+   composer, and on a tablet in the rail. Holding the phone row opens the places editor: the ten
+   rounded boxes jiggle and slide up, the sidebar row entering a little dimmer from the bottom
+   below a centered separator 75% of the width to show it is hidden, and a tap outside saves the
+   arrangement. The first five are the page row and
+   the last five the sidebar row (`src/lib/place-order.ts`).
 3. Pinned, then Today grouped by what you do next.
-4. Threads, Projects, Code, Routines and Rooms, pinned at the bottom as five tiles with no heading over
-   them, each with a dot (blue needs you, green running, red failing).
+4. The sidebar row's five places, Threads, Projects, Code, Routines and Rooms by default, pinned at
+   the bottom as five tiles with no heading over them, each with a dot (blue needs you, green
+   running, red failing). Any place moved into the sidebar row appears here.
 5. The foot: Settings, a Search field, and a plus for New thread or New code session. On the rail
    they stack under Workshop's square: the plus, a Search icon, then Settings.
 
 The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
 tablet rail, the five are one square at the foot showing their loudest dot, and it opens them as a
-menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it.
+menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it. The first five places of the arrangement are the page row
+and the last five the sidebar row; a place takes its row’s header button and chrome wherever it is
+moved: the hamburger menu for the page row, Back for the sidebar row.
 
 ## Elevation & Depth
 

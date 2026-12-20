@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Threads, Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box, with the same foot. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, the five places with what each is doing, then this bot's threads as Pinned and Today — no search row at the top. Threads, Projects, Code, Routines and Rooms are pinned at the bottom, above one bar: Settings, a search field, and a plus. On a phone the drawer is the same sidebar minus the page row’s five places, which stay in the row under the box, with the same foot. The ten places are one arrangement of two rows: the first five are the page row and the last five the sidebar row. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -22,6 +22,8 @@ unlike its line here fails the tests.
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
   The sidebar minus the places: the bot card, Pinned and Today with this bot’s threads, then Threads, Projects, Code, Routines and Rooms pinned at the bottom, above one bar: Settings, a search field, and a plus.
+- **Edit the places** · `edit` · New in the app · phone
+  Hold the row under the box: the five places jiggle in their rounded boxes and slide up as the sidebar’s five boxes slide in from the bottom below a centered separator three quarters of the width, a little dimmer to show they are hidden from the home page. Drag a place or use the arrow keys to move any of the ten between the two rows; the first five are the page row and the last five the sidebar row, and a tap outside or Escape closes the editor and saves the order.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: hosts with their bots, Appearance, Dictation, Notifications, with a Back button to the hub.
 
@@ -69,13 +71,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
 - Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
-- A Workshop page on a phone draws its title and one-line subtitle in the top bar, Back to Main chat on the left and Search on the right; a longer subtitle is cut with an ellipsis.
+- A place in the sidebar row draws its title and one-line subtitle in the top bar, Back on the left and Search on the right; a longer subtitle is cut with an ellipsis. A place in the page row draws the floating header with its hamburger, face and Search, and the row of five places under the box. The first five places of the arrangement are the page row and the last five the sidebar row, and a place takes its row’s header and chrome wherever it is moved.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
 ### Top to bottom
 
 - The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
-- The five places, each with one live line: a count, Reading, Record, 4 unread.
+- The page row’s five places, each with one live line: a count, Reading, Record, 4 unread.
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. There is no `All threads` row: the Threads tile opens that page.
 - Threads, Projects, Code, Routines and Rooms, pinned at the bottom with no heading as five tiles in one row, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right offering New thread or New code session, one line each. Below 1024 px it raises a bottom sheet headed New over the whole screen, in front of the drawer. On the tablet rail (1024–1279 px) it opens a 260 px panel beside the rail, bottom-aligned like the Workshop menu above it. From 1280 px it opens a dropdown above the plus. New thread opens its blank thread page; New code session opens the blank `/bot/:bot/code/new` page with its project picker.
 
@@ -89,7 +91,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- Nine feature rows become five places and five pinned tiles.
+- Nine feature rows become ten places in two rows: the page row’s five and the sidebar row’s five pinned tiles.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
 - Search in the foot is new: it opens the search page.
@@ -101,7 +103,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Roster opens from the card: Needs you, three recent bots with Alt keys, then All bots with search.
 - The blue count on the card is the only place other bots show, so it stays calm.
 - A bot switched off in Settings › Hosts is in no list, as today.
-- Today’s Edit sidebar (move, hide, Reset, synced) can keep working on the five places.
+- The ten places are arranged on this device from the hold on the phone’s row: the first five are the page row and the last five the sidebar row. The editor jiggles the ten rounded boxes, slides the dimmer sidebar row in from the bottom below a centered separator 75% of the width and saves when a tap lands outside the rows. The order is stored in this device’s settings, not synced; each place’s header follows the row it is in (the hamburger on the page row, Back on the sidebar row).
 
 ### What this needs, honestly
 

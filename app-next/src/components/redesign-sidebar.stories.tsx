@@ -4,7 +4,7 @@ import { useState } from "react"
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
-import type { Place } from "./places"
+import type { HubPlaceId } from "./places"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
 import { DeviceProvider } from "./responsive"
@@ -93,7 +93,7 @@ export const RailWorkshopOpen: Story = {
 }
 
 function PlacesDemo() {
-  const [place, setPlace] = useState<Place>("chat")
+  const [place, setPlace] = useState<HubPlaceId>("chat")
   return <PlaceList current={place} lines={PLACE_LINES} onGo={setPlace} />
 }
 

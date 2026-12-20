@@ -17,7 +17,7 @@ import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
-import type { Place } from "./places"
+import type { HubPlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
@@ -34,6 +34,7 @@ import {
 export type MenuStart =
   | "closed"
   | "open"
+  | "edit"
   | "settings"
   | "full"
   | "workshop"
@@ -67,6 +68,7 @@ function ChatColumn({ bot }: { bot: Bot }) {
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
   open: "phone",
+  edit: "phone",
   settings: "phone",
   "phone-super": "phone",
   rail: "tablet",
@@ -91,6 +93,7 @@ const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
 const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   closed: "full",
   open: "full",
+  edit: "full",
   settings: "full",
   "phone-super": "desktop-super",
 }
@@ -109,12 +112,13 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
 }
 
 function PhoneMenu({ start }: { start: MenuStart }) {
-  const [open, setOpen] = useState(start !== "closed")
+  const [open, setOpen] = useState(start !== "closed" && start !== "edit")
   const superAgent = start === "phone-super"
   return (
     <Hub
       bot={hermes}
       others={1}
+      placesEditing={start === "edit"}
       onMenu={() => setOpen(true)}
       dock={<Composer botName={hermes.name} value="" />}
       over={
@@ -175,7 +179,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super"
-  const [place, setPlace] = useState<Place>("chat")
+  const [place, setPlace] = useState<HubPlaceId>("chat")
   const [roster, setRoster] = useState(start === "roster")
   const others = start === "others" ? needYou(BOTS, bot.id).length : 0
   return (
