@@ -504,3 +504,43 @@ test("a Gallery canvas the store has moved past offers its newer version", async
     },
   )
 })
+
+
+const heading = () => {
+  const h = find("main h1")
+  if (!h) assert.fail("the page draws its heading")
+  return { cls: h.className, parent: h.parentElement?.className ?? "" }
+}
+const HOME_HEADING = { cls: "font-semibold tracking-tight text-[32px]", parent: "flex flex-col gap-1.5" }
+
+test("Canvas's heading is the shared home title while loading, loaded and missing", async () => {
+  const seen: Record<string, { cls: string; parent: string }> = {}
+  await onCanvas("canvas-heading-loaded", ["canvas"], async () => {
+    seen.loaded = heading()
+  })
+  await onCanvas("canvas-heading-missing", [], async () => {
+    seen.missing = heading()
+  })
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("canvas-heading-loading")])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        for (let i = 0; i < 4; i++) await settle()
+        seen.loading = heading()
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    localStorage.clear()
+  }
+  for (const state of ["loading", "missing", "loaded"])
+    assert.deepEqual(seen[state], HOME_HEADING, `${state} Canvas draws the shared heading`)
+})
