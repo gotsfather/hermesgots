@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react"
 import { useLocation, useNavigate, useNavigationType, type NavigateOptions } from "react-router"
 
+import { noteHistoryLocation, skipNextHistoryPop } from "./history-motion"
 import { leaveOverlays } from "./overlay-back"
 
 interface Trail {
@@ -40,6 +41,7 @@ export function useHubNavigation(root: string, label: string) {
   const path = location.pathname + location.search + location.hash
 
   useLayoutEffect(() => {
+    noteHistoryLocation(location.pathname + location.search)
     const held = trailOf(location.state)
     if (!held) {
       const before = previous.current
@@ -84,7 +86,16 @@ export function useHubNavigation(root: string, label: string) {
     }
     landing.current?.()
     landing.current = undefined
-  }, [location.key, location.state, navigate, navType, path, root])
+  }, [
+    location.key,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+    navType,
+    path,
+    root,
+  ])
   useLayoutEffect(() => {
     if (trail) previous.current = { trail, label }
   }, [trail, label])
@@ -123,8 +134,10 @@ export function useHubNavigation(root: string, label: string) {
           return
         }
         pending.current = { to, state, root: nextRoot, resolve }
-        if (trail?.depth) void navigate(-trail.depth)
-        else {
+        if (trail?.depth) {
+          skipNextHistoryPop()
+          void navigate(-trail.depth)
+        } else {
           pending.current = undefined
           if (path === nextRoot) {
             if (to === nextRoot) return resolve()
