@@ -97,6 +97,7 @@ export function PlacesRow({
     setDragging(null)
     setEditing(false)
     setGrown(false)
+    suppressClick.current = false
     writeDraft(null)
     setSaid("")
   }, [])

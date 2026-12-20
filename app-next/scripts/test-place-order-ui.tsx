@@ -67,6 +67,7 @@ async function waitForOrder(wanted: readonly HubPlaceId[]) {
 
 test("a hold opens the boxed two rows with a 75% separator and a dimmer sidebar row", async () => {
   let calls = 0
+  let went: HubPlaceId | null = null
   await drawn(
     <Hub
       bot={hermes}
@@ -75,7 +76,9 @@ test("a hold opens the boxed two rows with a 75% separator and a dimmer sidebar 
       onOrder={() => {
         calls += 1
       }}
-      onGo={() => undefined}
+      onGo={(id: HubPlaceId) => {
+        went = id
+      }}
     />,
     async () => {
       const tile = find('nav[aria-label="Places"] button[aria-label="Chat"]')
@@ -170,6 +173,10 @@ test("a hold opens the boxed two rows with a 75% separator and a dimmer sidebar 
       })
       await settle()
       assert.equal(find('[data-places-row="sidebar"]'), null, "a press outside leaves the editor")
+
+      await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
+      await settle()
+      assert.equal(went, "canvas", "the first tap after closing opens the place")
     },
   )
 })
