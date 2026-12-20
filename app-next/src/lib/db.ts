@@ -1,8 +1,14 @@
 import Dexie, { type EntityTable, type Table } from "dexie"
 
+import type { Agent } from "@/chat-next/agents"
+import type { Queued, Started } from "@/chat-next/api"
+import type { Row } from "@/chat-next/fold"
 import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
+import type { HeldForm } from "@/lib/clarify-form"
+import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-records"
 import type { Face } from "@/lib/face"
 import { mediaKeyPrefix } from "@/lib/media-key"
+import type { ReasoningRun } from "@/lib/thinking"
 
 /**
  * The new app's own store. It is named apart from today's `gots` so both apps can run on one origin
@@ -169,6 +175,37 @@ export interface HostAnswer {
   usedAt: number
 }
 
+/**
+ * One row of a chat's transcript as the device keeps it (ADR 0292): the live rows the host read, or
+ * the compaction archive. `pos` is the row's place in its read, which holds it while older pages
+ * land above the rows already kept.
+ */
+export interface SessionRow {
+  session: string
+  set: "live" | "archive"
+  id: number
+  pos: number
+  row: Row
+}
+
+/** What of a chat this device keeps beside its rows: what the page drew that the host did not. */
+export interface SessionState {
+  session: string
+  agents?: Agent[]
+  archived?: boolean
+  partial?: boolean
+  live?: LiveTurn
+  stats?: Record<string, MessageStats>
+  thinking?: Record<string, ReasoningRun[]>
+  failures?: Record<string, string>
+  queue?: { items: Queued[]; paused: boolean }
+  unsent?: Unsent[]
+  steering?: SentSteer[]
+  started?: Started[]
+  answers?: Record<string, string>
+  clarifyForm?: HeldForm
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -180,6 +217,8 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   meetingChunks: Table<MeetingChunk, [string, number]>
   mediaCache: EntityTable<MediaCacheRow, "key">
   hostAnswers: EntityTable<HostAnswer, "key">
+  sessionRows: Table<SessionRow, [string, string, number]>
+  sessionStates: EntityTable<SessionState, "session">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -234,6 +273,13 @@ db.version(8)
 // A host's answers kept on the device, so a visited screen opens with its host away (ADR 0292).
 // Nothing already stored moves: the upgrade is the new table and no more.
 db.version(9).stores({ hostAnswers: "key, host, usedAt, [host+kind]" })
+
+// A chat's transcript rows and sidecars, kept so a visited chat opens with its host away (ADR 0292).
+// Nothing already stored moves: the upgrade adds the two tables and no more.
+db.version(10).stores({
+  sessionRows: "[session+set+id], [session+set+pos]",
+  sessionStates: "session",
+})
 
 db.conversations.hook("creating", (_primKey, obj) => {
   if (obj.room) obj._isRoom = 1
@@ -366,6 +412,15 @@ export function onDeviceCleared(listener: () => void) {
   }
 }
 
+/** Drops what chat-next keeps of sessions: both reads of their rows and their sidecar state. */
+export async function forgetSessions(sessions: readonly string[]) {
+  for (const session of new Set(sessions)) {
+    if (!session) continue
+    await db.sessionRows.where("[session+set+id]").between([session], [session, []]).delete()
+    await db.sessionStates.delete(session)
+  }
+}
+
 /**
  * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
  * to every device; one that came from sync (`remote`) needs none.
@@ -382,10 +437,14 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       db.missionShares,
       db.mediaCache,
       db.hostAnswers,
+      db.sessionRows,
+      db.sessionStates,
     ],
     async () => {
       const profile = await db.profiles.get(id)
+      const dropped = await db.conversations.where("profileId").equals(id).toArray()
       await db.conversations.where("profileId").equals(id).delete()
+      await forgetSessions(dropped.map((chat) => chat.hermesSessionId))
       await dropRecordings(
         (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
       )
@@ -433,6 +492,8 @@ export async function clearDeviceData() {
       db.meetingChunks,
       db.mediaCache,
       db.hostAnswers,
+      db.sessionRows,
+      db.sessionStates,
     ],
     async () => {
       await Promise.all([
@@ -446,6 +507,8 @@ export async function clearDeviceData() {
         db.meetingChunks.clear(),
         db.mediaCache.clear(),
         db.hostAnswers.clear(),
+        db.sessionRows.clear(),
+        db.sessionStates.clear(),
       ])
     },
   )
