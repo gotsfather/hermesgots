@@ -27,7 +27,7 @@ export function LiveActivityPill({ line, onOpen }: { line: string; onOpen: () =>
       type="button"
       onClick={onOpen}
       aria-label={`Current action: ${line}. Open activity`}
-      className="-mt-3.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
+      className="-mt-2 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
     >
       <span className="truncate">{line}</span>
       <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
