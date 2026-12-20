@@ -9,6 +9,7 @@
 import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
 import { patchStats, writeStats } from "./tool-calls.ts"
 import { callOutcome } from "./tools.ts"
+import { reasonText } from "./wait-text.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
@@ -317,11 +318,7 @@ export function hiddenCount(sessions: CodeSession[], board: CodeBoard) {
 export function needWords(card: CodeCard): string {
   const wait = card.wait
   if (!wait) return card.pr ? `Checks failed on #${card.pr.number}` : "Needs you"
-  if (wait.kind === "approval") return "Wants to run a command"
-  if (wait.kind === "plan") return "Plan ready to read"
-  if (wait.kind === "question")
-    return wait.count > 1 ? `Asks you ${wait.count} questions` : "Asks you a question"
-  return wait.reason
+  return reasonText(wait)
 }
 
 /** The lead line's two counts: what needs you and how many sessions work. */

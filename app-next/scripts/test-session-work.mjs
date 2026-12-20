@@ -214,11 +214,11 @@ test("a Needs you card says what the session wants", () => {
     when,
   )
   assert.deepEqual(board.needs.map(needWords).sort(), [
-    "Asks you a question",
+    "Approve rm -rf build",
+    "Awaiting your answer",
     "Checks failed on #9",
     "Out of credit",
-    "Plan ready to read",
-    "Wants to run a command",
+    "Plan ready for review",
   ])
 })
 

@@ -475,7 +475,7 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     await settle()
     await settle()
     const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-    assert.match(needs, /Wants to run a command/)
+    assert.match(needs, /Approve npm install/)
     assert.match(needs, /npm install/)
     assert.match(find('section[aria-label="Working"]')?.textContent ?? "", /Smoother drawer/)
     assert.match(
