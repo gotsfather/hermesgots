@@ -1921,3 +1921,30 @@ test("the first send of a blank new thread flies its start coin into the header 
   await db.conversations.clear()
   await db.profiles.clear()
 })
+
+test("a new thread opened with a send on its way draws its header at once, even with no words", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(
+    <MemoryRouter
+      initialEntries={[{ pathname: "/bot/p1/threads/new", state: { send: "", files: [] } }]}
+    >
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.ok(find("[data-thread-head]"), "the header stands from the first render")
+      assert.ok(find("[data-thread-head] [data-thread-coin]"), "with the coin the start gives it")
+      assert.equal(
+        fake.seen.includes("POST /v1/runs"),
+        false,
+        "and nothing was sent with no words or files",
+      )
+      assert.equal(await db.conversations.count(), 0, "nor was a session written")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

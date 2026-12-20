@@ -684,7 +684,7 @@ function BotHubFor({
   ) : undefined
 
   /** A new thread opened with nothing said yet draws its start, and no header until its first send. */
-  const blankNew = opens === null && !starting?.send && !chat.said
+  const blankNew = opens === null && starting?.send === undefined && !chat.said
 
   const head =
     opens !== undefined && !blankNew ? (

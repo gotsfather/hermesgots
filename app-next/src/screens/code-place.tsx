@@ -113,7 +113,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const [all, setAll] = useState(false)
   const [pickedId, setPickedId] = useState<string>()
   const [busy, setBusy] = useState<string>()
-  /** The new code session's repositories switched off, for the project they were picked for. */
+  /** The repositories left chosen for the new code session, for the project they were picked for. */
   const [reposPicked, setReposPicked] = useState<{ project: string; paths: string[] }>()
   // Each visit to the new code session opens with every repository chosen.
   const [seenNew, setSeenNew] = useState(newSession)

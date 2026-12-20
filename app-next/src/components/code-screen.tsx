@@ -351,7 +351,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     code: {
       projects: CODE_PROJECTS.map((name) => ({ id: name, name })),
       project: { id: project, name: project },
-      onProject: (picked) => setStartIdx(CODE_PROJECTS.indexOf(picked.name)),
+      onProject: (picked) => {
+        setStartIdx(CODE_PROJECTS.indexOf(picked.name))
+        setReposOff([])
+      },
       onStart: (words) => {
         const id = `n${sessions.length + 2}`
         setSessions([makeSession(id, words, project), ...sessions])
@@ -484,7 +487,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   if (start === "new") {
     const repos = CODE_REPOS[project] ?? []
     return (
-      <Hub bot={BOTS[0]} bare noRow dock={starter.dock} over={starter.over}>
+      <Hub bot={BOTS[0]} bare noRow wide="fill" dock={starter.dock} over={starter.over}>
         <StartEmpty
           bot={BOTS[0]}
           repos={repos}
