@@ -1,6 +1,6 @@
 /**
- * The sidebar the chat-first app draws: Pinned and Today with Done's five rows behind Show more, the
- * All threads row under them, a foot pairing New chat with Settings, and the page that row opens.
+ * The sidebar the chat-first app draws: Pinned and Today with Done's five rows behind Show more, no
+ * All threads row, a foot pairing New chat with Settings, and the Threads page that the tile opens.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -51,18 +51,11 @@ test("the sidebar lists Pinned and Today, and Done's sixth row waits behind Show
   })
 })
 
-test("the All threads row sits under the list and opens the page", async () => {
-  let opened = 0
-  await mount(
-    <SidebarThreads rows={rows} onOpen={() => undefined} onAll={() => (opened += 1)} />,
-    async () => {
-      const all = find('button[aria-label="All threads"]')
-      assert.ok(all, "the row is there")
-      assert.match(all.textContent ?? "", /All threads/)
-      await click(all)
-      assert.equal(opened, 1, "and opens the page it names")
-    },
-  )
+test("the sidebar lists no All threads row", async () => {
+  await mount(<SidebarThreads rows={rows} onOpen={() => undefined} />, async () => {
+    assert.equal(find('button[aria-label="All threads"]'), null, "no row opens a separate list")
+    assert.doesNotMatch(document.body.textContent ?? "", /All threads/, "and the words are gone")
+  })
 })
 
 test("the foot is one row: Settings, the search field, then the plus", async () => {

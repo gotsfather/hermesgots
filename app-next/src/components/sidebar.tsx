@@ -6,7 +6,6 @@
  * in the row under its composer.
  */
 import {
-  ChevronRightIcon,
   ChevronsUpDownIcon,
   CodeXmlIcon,
   HistoryIcon,
@@ -436,8 +435,8 @@ export function ThreadSideList({
 }
 
 /**
- * The sidebar's threads: Pinned, then Today's groups, then the row that opens the All threads page.
- * One part for the docked sidebar and the phone drawer, so the list and its row stay in step.
+ * The sidebar's threads: Pinned, then Today's groups. One part for the docked sidebar and the phone
+ * drawer, so the list stays in step.
  */
 export function SidebarThreads({
   rows,
@@ -445,8 +444,6 @@ export function SidebarThreads({
   current,
   onOpen,
   onLater,
-  onAll,
-  allCurrent,
 }: {
   rows: Thread[]
   /** Today's routines still to run, listed under what is moving. */
@@ -454,10 +451,6 @@ export function SidebarThreads({
   current?: string
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
-  /** Opens the All threads page: the row under the list, and the way to the whole history. */
-  onAll?: () => void
-  /** Whether the All threads page is the page open now. */
-  allCurrent?: boolean
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -468,22 +461,6 @@ export function SidebarThreads({
         onOpen={onOpen}
         onLater={onLater}
       />
-      <button
-        type="button"
-        aria-label="All threads"
-        aria-current={allCurrent ? "page" : undefined}
-        onClick={onAll}
-        className={cn(
-          "mt-1 flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap",
-          allCurrent
-            ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )}
-      >
-        <HistoryIcon className="size-[18px] shrink-0" aria-hidden />
-        <span className="flex-1 truncate">All threads</span>
-        <ChevronRightIcon className="size-4 shrink-0 opacity-60" aria-hidden />
-      </button>
     </div>
   )
 }

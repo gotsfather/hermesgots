@@ -815,8 +815,6 @@ function BotHubFor({
         current: opens ?? undefined,
         onOpen: openRow,
         onLater: openLater,
-        onAll: () => go(ALL_THREADS),
-        allCurrent: page === ALL_THREADS && opens === undefined,
       }}
       // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
       bare={
@@ -938,8 +936,6 @@ function BotHubFor({
                     current={opens ?? undefined}
                     onOpen={openRow}
                     onLater={openLater}
-                    onAll={() => go(ALL_THREADS)}
-                    allCurrent={page === ALL_THREADS && opens === undefined}
                   />
                 }
                 workshop={workshop}

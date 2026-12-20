@@ -355,7 +355,9 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
         assert.equal(root.dataset.page, "top", "a nav destination fades through")
         await click(find('button[aria-label^="Menu"]'))
-        await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
+        await click(
+          find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
+        )
         await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
         assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
       },
@@ -698,7 +700,9 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
     async () => {
       await settle()
       await click(find('button[aria-label^="Menu"]'))
-      await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
+      await click(
+        find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
+      )
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")

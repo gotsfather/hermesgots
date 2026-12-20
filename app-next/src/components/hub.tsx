@@ -105,9 +105,6 @@ export interface SideThreads {
   current?: string
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
-  /** Opens the All threads page: the row under the list. */
-  onAll?: () => void
-  allCurrent?: boolean
 }
 
 type HubProps = FrameProps & PhoneProps
