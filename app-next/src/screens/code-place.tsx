@@ -131,12 +131,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const [busy, setBusy] = useState<string>()
   /** The repositories left chosen for the new code session, for the project they were picked for. */
   const [reposPicked, setReposPicked] = useState<{ project: string; paths: string[] }>()
-  // Each visit to the new code session opens with every repository chosen.
-  const [seenNew, setSeenNew] = useState(newSession)
-  if (seenNew !== newSession) {
-    setSeenNew(newSession)
-    if (newSession) setReposPicked(undefined)
-  }
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
@@ -429,7 +423,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     fixedCode: true,
     talkInPlace: Boolean(newSession),
     onFullScreen: newSession ? undefined : onNewSession,
-    scope: `${bot.id}:${Boolean(newSession)}`,
+    scope: `${bot.id}:code`,
     shown: onScreen,
     tell,
     onNew: () => undefined,
@@ -447,11 +441,9 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         newSession && !chosenRepos.length ? "Select a repository to start a session." : undefined,
       onStart: (words, extra) => {
         setChip("all")
-        if (project)
-          onStart(project.id, words, {
-            ...extra,
-            ...(newSession ? { startRepos: chosenRepos } : {}),
-          })
+        if (project) onStart(project.id, words, { ...extra, startRepos: chosenRepos })
+        setPickedId(undefined)
+        setReposPicked(undefined)
       },
     },
   })

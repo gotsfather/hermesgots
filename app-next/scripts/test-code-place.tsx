@@ -468,12 +468,11 @@ test("the full-screen pill carries the whole code draft to /code/new and back", 
         )
         await typeWords("Build a quieter sidebar")
         await click(find('button[aria-label^="Project:"]'))
-        await until(
-          () => Boolean(find('[role="dialog"][aria-label="Select Project"]')),
-          "the project picker opens",
-        )
+        const picker = () =>
+          find('[role="dialog"][aria-label="Select Project"], [role="menu"][aria-label="Select Project"]')
+        await until(() => Boolean(picker()), "the project picker opens")
         const website = [
-          ...document.querySelectorAll('[role="dialog"][aria-label="Select Project"] button'),
+          ...(picker()?.querySelectorAll('button, [role="menuitem"]') ?? []),
         ].find((one) => one.textContent?.trim() === "Website")
         await click(website ?? null)
         await until(
