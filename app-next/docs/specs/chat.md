@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **First open** · `empty` · New in the app
   The bot’s sticker, its greeting and its own empty-chat line, with nothing under them.
+- **Loading a chat** · `loading` · New in the app
+  While the newest page is read, or a chat this device has no copy of is opened, the log draws a chat-shaped skeleton in place of the rows.
 - **Coming back** · `talk` · New in the app
   A long job runs as a sub-agent, shown as a card you can open: it opens the sub-agent’s own transcript, read only. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
@@ -99,6 +101,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Loading a chat
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
+- While the newest page is read, or a chat this device has no copy of is opened, the log draws a chat-shaped skeleton in place of the rows: your bubbles on the right and the bot’s reply lines on the left, with no empty-chat greeting and no sentence.
 - A small centred loader sits above the rows while older pages load.
 - A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
