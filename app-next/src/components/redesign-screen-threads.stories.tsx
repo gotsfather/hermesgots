@@ -36,16 +36,6 @@ export const Archived: Story = {
   ),
 }
 
-export const Search: Story = {
-  name: "Search",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ThreadsScreen start="search" />
-    </Screen>
-  ),
-}
-
 export const Select: Story = {
   name: "Hold to select",
   tags: ["new-in-the-app"],

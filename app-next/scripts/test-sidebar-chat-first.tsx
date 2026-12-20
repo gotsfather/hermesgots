@@ -140,7 +140,7 @@ test("the search row is gone from the top of the sidebar", async () => {
   })
 })
 
-test("Threads is a page of its own: a Back bar, its own search, no places row", async () => {
+test("Threads is a page of its own: a Back bar, a search button, no places row", async () => {
   await mount(
     <DeviceProvider device="phone">
       <ThreadsScreen start="all" />
@@ -153,18 +153,18 @@ test("Threads is a page of its own: a Back bar, its own search, no places row", 
         "with a subtitle that names no bot",
       )
       assert.ok(find('button[aria-label="Back to Main chat"]'), "with a way back to Main chat")
+      assert.ok(find('button[aria-label="Search"]'), "and a search button in the bar")
+      assert.equal(
+        document.querySelector('input[type="search"]'),
+        null,
+        "with no search field on the page",
+      )
       assert.equal(
         document.querySelector('nav[aria-label="Places"]'),
         null,
         "and no row of places: it is a step off the hub",
       )
-      const field = find('input[aria-label="Search Hermes’s threads"]')
-      assert.ok(field, "its own search field, always drawn")
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-      set?.call(field, "heat pump")
-      field.dispatchEvent(new Event("input", { bubbles: true }))
-      await settle()
-      assert.match(document.body.textContent ?? "", /Heat pump quotes/, "and it filters the list")
+      assert.match(document.body.textContent ?? "", /Heat pump quotes/, "the list is drawn")
     },
   )
 })

@@ -110,7 +110,7 @@ export interface RoutinesPlaceOptions {
   onThread: (chatId: string) => void
   /** Opens a new chat with its box already filled in. */
   onAsk: (words: string) => void
-  onMenu: () => void
+  onBack: () => void
   onSearch: () => void
 }
 
@@ -143,7 +143,7 @@ interface Asking {
 }
 
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onMenu, onSearch, backTo } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -352,7 +352,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               ]
             : [{ t: "All running fine. ", tone: "green" as const }]),
           ...(plan.hero
-            ? [{ t: `Next up: ${plan.hero.routine.name} at ${clockOf(plan.hero.next!)}.` }]
+            ? [{ t: `Next up: ${plan.hero.routine.name}.` }]
             : []),
         ]
 
@@ -377,7 +377,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       )}
     >
       {phone ? (
-        <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>
       ) : (
