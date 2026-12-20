@@ -293,6 +293,82 @@ test("the New code session mic records in its box instead of opening New session
   }
 })
 
+test("Back from a session started on New code session returns to Main chat", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    for (const wide of [false, true]) {
+      await db.conversations.clear()
+      await db.profiles.clear()
+      await db.profiles.put(profile(`code-back-${wide ? "wide" : "phone"}`))
+      const check = async () => {
+        await until(
+          () => Boolean(find(wide ? 'button[aria-label="New thread or code session"]' : 'button[aria-label="Menu"]')),
+          "hub loads",
+        )
+        if (!wide) await click(find('button[aria-label="Menu"]'))
+        await click(find('button[aria-label="New thread or code session"]'))
+        const popup = find(`[role="${wide ? "menu" : "dialog"}"][aria-label="New"]`)
+        assert.ok(popup, "the New menu opens")
+        const row = [...popup!.querySelectorAll("button, [role=menuitem]")].find(
+          (one) => one.textContent?.trim() === "New code session",
+        )
+        await click(row ?? null)
+        await until(() => find("[data-address]")?.textContent === "/bot/p1/code/new", "the blank New code session page")
+        await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the code composer")
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build a quieter sidebar",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await until(() => {
+          const at = find("[data-address]")?.textContent ?? ""
+          return at.startsWith("/bot/p1/threads/") && at !== "/bot/p1/threads/new"
+        }, "the new session's address")
+        const back = [...document.querySelectorAll("button")].find((one) =>
+          (one.getAttribute("aria-label") ?? "").startsWith("Back to"),
+        )
+        const label = back?.getAttribute("aria-label")
+        await click(back ?? null)
+        await settle()
+        assert.equal(
+          find("[data-address]")?.textContent,
+          "/bot/p1/chat",
+          "Back from the new session returns to where the blank New code session page stood, not to that page",
+        )
+        assert.equal(label, "Back to Main chat", "the session header names Main chat")
+      }
+      const screen = (
+        <>
+          <Address />
+          <BotHubScreen />
+        </>
+      )
+      const run = () =>
+        mount(
+          <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+            <Routes>
+              <Route path="/bot/:botId/*" element={screen} />
+            </Routes>
+          </MemoryRouter>,
+          check,
+        )
+      if (wide) await onDesktop(run)
+      else await run()
+      globalThis.localStorage.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
+  }
+})
+
 for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
   test(`${path} uses the Threads composer with only its project target`, async () => {
     const realFetch = globalThis.fetch
