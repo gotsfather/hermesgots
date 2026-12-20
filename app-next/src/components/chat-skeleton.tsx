@@ -3,21 +3,17 @@
  * column and rhythm as a short conversation, with your bubbles on the right and the bot's words on
  * the left. It pulses through `m-skeleton-block` and holds still under reduced motion.
  */
-import { cn } from "@/lib/utils"
-
 export function ChatSkeleton({
   /** What screen readers hear while the chat is read or absent. */
   label,
-  className,
 }: {
   label: string
-  className?: string
 }) {
   return (
     <div
       role="status"
       data-skeleton="chat"
-      className={cn("m-skeleton mx-auto flex w-full max-w-[672px] flex-col gap-4", className)}
+      className="m-skeleton mx-auto flex w-full max-w-[672px] flex-col gap-4"
     >
       <span className="sr-only">{label}</span>
       <span aria-hidden className="m-skeleton-block mx-auto h-3 w-16 rounded-full" />
