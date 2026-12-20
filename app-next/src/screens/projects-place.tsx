@@ -274,7 +274,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                             : [{ t: "Nothing needs you" }]
                     }
                   />
-                  {!empty && ` · On ${bot.host}${seeToo ? ` · ${seeToo}` : ""}`}
+                  {!empty && seeToo && ` · ${seeToo}`}
                 </>
               )
       }

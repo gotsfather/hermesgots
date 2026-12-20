@@ -168,7 +168,7 @@ const SAYS = new Map<string, Record<string, string>>([
     {
       failing: "Connection refused",
       empty: "Nothing runs on its own yet",
-      home: "Next up: Watch Lisbon fares at 09:00.",
+      home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
       super: "Everyone’s routines",
     },

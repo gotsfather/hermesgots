@@ -521,7 +521,7 @@ function ProjectsHome({
             ` · ${
               superAgent
                 ? "Every host, with the bot that worked there last"
-                : "On Home server · Scout and Atlas see these too"
+                : "Scout and Atlas see these too"
             }`}
         </>
       }

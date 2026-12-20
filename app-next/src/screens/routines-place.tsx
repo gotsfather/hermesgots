@@ -352,7 +352,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               ]
             : [{ t: "All running fine. ", tone: "green" as const }]),
           ...(plan.hero
-            ? [{ t: `Next up: ${plan.hero.routine.name} at ${clockOf(plan.hero.next!)}.` }]
+            ? [{ t: `Next up: ${plan.hero.routine.name}.` }]
             : []),
         ]
 

@@ -265,7 +265,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                 { t: ". " },
               ]
             : [{ t: "All running fine. ", tone: "green" as const }]),
-          ...(hero ? [{ t: `Next up: ${hero.r.name} at ${clockOf(hero.n)}.` }] : []),
+          ...(hero ? [{ t: `Next up: ${hero.r.name}.` }] : []),
         ]
 
   const title = (
