@@ -769,6 +769,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                       : pickSpeech(pick))
               }
               onRefresh={sheet.kind === "speech" ? speechModel.again : models.refresh}
+              refreshing={sheet.kind !== "speech" && models.refreshing}
               onClose={close}
             />
           </BottomSheet>

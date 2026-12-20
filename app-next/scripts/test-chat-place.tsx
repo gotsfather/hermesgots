@@ -49,12 +49,15 @@ function host({
   refuseSteer = false,
   delivered = false,
   holdOffset,
+  holdRun = false,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
   refuseSteer?: boolean
   delivered?: boolean
   holdOffset?: number
+  /** Hold the run's answer until the test lets it go, so it can leave the thread mid-send. */
+  holdRun?: boolean
   rows?: unknown[]
 } = {}) {
   const seen: string[] = []
@@ -64,6 +67,7 @@ function host({
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
   let releaseHeld: (() => void) | undefined
+  let releaseRun: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -140,6 +144,7 @@ function host({
     if (url.endsWith("/agents")) return json({ agents: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
+      if (holdRun) await new Promise<void>((resolve) => (releaseRun = resolve))
       bodies.run = JSON.parse(String(init?.body))
       return json({ run_id: "r1" })
     }
@@ -185,6 +190,10 @@ function host({
     release: () => {
       releaseHeld?.()
       releaseHeld = undefined
+    },
+    releaseRun: () => {
+      releaseRun?.()
+      releaseRun = undefined
     },
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
@@ -2192,3 +2201,85 @@ test("sending a message moves its sidebar row to Working at once", async () => {
   }
 })
 
+
+/**
+ * A thread that starts from its first send keeps its Working mark in the lists after the reader
+ * goes back, before the host's live-runs answer names the run, and leaves Working once the host's
+ * next answer covers the session.
+ */
+test("a started thread keeps its Working mark after the reader goes back", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-main",
+    profileId: "p1",
+    hermesSessionId: "s-main",
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host({ holdRun: true })
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({
+      width: 1400,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1400,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter
+        initialEntries={[{ pathname: "/bot/p1/threads/new", state: { send: "Run the build" } }]}
+      >
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const section = (name: string) =>
+          find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
+        const back = find('button[aria-label^="Back to"]')
+        assert.ok(back, "the new thread draws its Back button")
+        await click(back)
+        await settle()
+        await act(async () => fake.releaseRun())
+        await settle()
+        await until(() => section("Working").includes("New chat") || section("Idle").includes("New chat"))
+        assert.match(
+          section("Working"),
+          /New chat/,
+          `the started thread is Working in the list at once — idle: ${section("Idle")}`,
+        )
+        assert.doesNotMatch(section("Idle"), /New chat/)
+        // Opening the started thread while its run is still going keeps its Working mark.
+        await click(find('aside[aria-label="Sidebar"] section[aria-label="Working"] button'))
+        await settle()
+        await settle()
+        assert.match(
+          section("Working"),
+          /New chat/,
+          "opening the started thread keeps its Working mark in the list",
+        )
+        assert.doesNotMatch(section("Idle"), /New chat/)
+        await until(() => find("[data-thread-head]") !== null)
+        await act(async () => refreshRuns(profile))
+        await settle()
+        await until(() => section("Idle").includes("New chat"))
+        assert.match(section("Idle"), /New chat/, "the host's answer takes the row back to Idle")
+        assert.doesNotMatch(section("Working"), /New chat/)
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
