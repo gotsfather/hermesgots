@@ -1,7 +1,7 @@
 /**
  * What a bot's New code session screen remembers on this device: the project the reader last
- * selected there, and each project's last set of repositories. The keys name the bot and its
- * project, so two bots and two projects keep their own choices.
+ * selected there, and each project's last set of repositories. The key names the bot and the
+ * record names its projects, so two bots and two projects keep their own choices.
  *
  * A remembered project the bot no longer has ready is not an opening pick, and remembered paths
  * are narrowed to the repositories the project still has so a removed repository cannot come
@@ -61,7 +61,10 @@ export function chosenProject(
   )
 }
 
-/** The repositories open for a project: its remembered ones still present, else every one it has. */
+/**
+ * The repositories open for a project: its remembered ones still present, every one it has where
+ * none is remembered or whose remembered paths all went, and none where every one was switched off.
+ */
 export function chosenRepos(
   choice: CodeStartChoice,
   projectId: string,

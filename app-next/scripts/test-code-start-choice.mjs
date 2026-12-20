@@ -1,6 +1,7 @@
 /**
  * The remembered code start choice: per-bot project and per-project repositories, read back only
- * while usable, with removed paths dropped and every repository chosen when nothing usable remains.
+ * while usable, with removed paths dropped, every repository chosen where remembered paths all
+ * went, and a set left with every repository switched off kept off.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
