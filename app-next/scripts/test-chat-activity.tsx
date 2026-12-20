@@ -173,6 +173,7 @@ test("the live status pill sits close to the coin and draws no loader of its own
     )
     assert.ok(pill.className.includes("-mt-1"), "the pill tucks behind the coin's badge")
     assert.ok(!pill.className.includes("-mt-2"), "not so close that the coin crowds the text")
+    assert.ok(pill.className.includes("text-sm"), "the pill reads at the 14 px label size")
     await click(pill)
     assert.equal(opened, 1, "a tap opens the live activity")
   })

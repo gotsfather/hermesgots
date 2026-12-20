@@ -812,7 +812,7 @@ function BotHubFor({
       onGo={goRoot}
       onSearch={() => goRoot("search")}
       waiting={threads.waiting}
-      activity={page === "chat" ? livePill : undefined}
+      activity={livePill}
       threads={{
         rows: sideThreads.rows,
         later: sideThreads.later,
@@ -952,6 +952,7 @@ function BotHubFor({
               />
             )}
           </Presence>
+          {chat.activitySheet}
           <Presence>
             {(page === "chat" || opens !== undefined) && chat.sheetWith({ mode: codeSession.mode })}
           </Presence>
