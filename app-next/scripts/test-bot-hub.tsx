@@ -20,6 +20,7 @@ import {
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
+import { DEFAULT_PLACE_ORDER, movePlace, type HubPlaceId } from "@/lib/place-order"
 import { answerBackPress } from "@/lib/native"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -1285,6 +1286,149 @@ test("Workshop pages put their header in one phone top bar: Back, title, Search"
     }
   } finally {
     globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("every place home draws one shared heading and one title in the sidebar row", async () => {
+  const realFetch = globalThis.fetch
+  const T = Date.now()
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info"))
+      return json({ features: ["shelf", "canvas", "meetings", "research"] })
+    if (url.includes("/api/plugins/gots/shelf"))
+      return json({
+        items: [
+          {
+            id: "a1",
+            bot: "default",
+            saved_by: "you",
+            how: "app",
+            kind: "read",
+            url: null,
+            file_name: null,
+            source: "example.com",
+            title: "Local-first software",
+            why: "",
+            take: "",
+            summary: "",
+            points: [],
+            tags: [],
+            note: null,
+            minutes: 5,
+            state: "ready",
+            step: null,
+            error: null,
+            done: false,
+            later_until: null,
+            unread: false,
+            session_id: null,
+            created_at: T - 60_000,
+            updated_at: T - 60_000,
+            parts: [],
+            used: [],
+          },
+        ],
+        unavailable: null,
+      })
+    if (url.includes("/api/plugins/gots/canvases"))
+      return json({
+        canvases: [
+          {
+            id: "c1",
+            title: "Plant log",
+            session_id: "",
+            chat_id: "",
+            version: 1,
+            pinned: false,
+            archived: false,
+            vault: false,
+            mark: "leaf",
+            builds: false,
+            foreign: false,
+            at: T - 60_000,
+            docs_at: 0,
+            has_widget: false,
+            widget: null,
+          },
+        ],
+      })
+    if (url.includes("/api/plugins/gots/meetings"))
+      return json({ meetings: [], unavailable: "" })
+    if (url.includes("/api/plugins/gots/research"))
+      return json({ missions: [], unavailable: "" })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  // A host of its own, so a read another test cached for p1's address is never reused here.
+  await db.profiles.bulkPut([
+    {
+      ...profile("p1", "Hermes", 1),
+      baseUrl: "https://place-home-heading.invalid/v1",
+      apiKey: "own",
+    },
+  ])
+  const homes: [HubPlaceId, string][] = [
+    ["canvas", "Canvas"],
+    ["research", "Research"],
+    ["meetings", "Meetings"],
+    ["shelf", "Shelf"],
+  ]
+  const mountAt = (page: string, body: () => Promise<void>) =>
+    mount(
+      <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      body,
+    )
+  try {
+    await saveSettings({ placeOrder: [...DEFAULT_PLACE_ORDER] })
+    let shared = ""
+    for (const page of ["threads", "projects", ...homes.map(([id]) => id)]) {
+      await mountAt(page, async () => {
+        await until(() => Boolean(find("main h1")), `${page}: the heading draws`)
+        const h1 = find("main h1")!
+        assert.equal(document.querySelectorAll("h1").length, 1, `${page}: one title`)
+        if (page === "threads") shared = h1.className
+        else
+          assert.equal(
+            h1.className,
+            shared,
+            `${page}: the home heading matches Threads' title class`,
+          )
+      })
+    }
+    assert.ok(shared, "Threads draws a title class to compare")
+    for (const [page, title] of homes) {
+      await saveSettings({ placeOrder: movePlace(DEFAULT_PLACE_ORDER, page, 5) })
+      await mountAt(page, async () => {
+        await until(() => Boolean(find("main h1")), `${page}: the sidebar-row heading draws`)
+        assert.equal(
+          document.querySelectorAll("h1").length,
+          1,
+          `${page}: the sidebar row draws one title`,
+        )
+        const main = find("main")!
+        const h1 = main.querySelector("h1")!
+        const back = [...main.querySelectorAll('button[aria-label^="Back to "]')].find(
+          (b) => b.getAttribute("aria-label") === "Back to Main chat",
+        )
+        const search = main.querySelector('button[aria-label="Search"]')
+        assert.ok(back, `${page}: Back sits on the left`)
+        assert.ok(search, `${page}: Search sits on the right`)
+        const bar = back!.parentElement!
+        assert.equal(search!.parentElement, bar, `${page}: Back and Search share one row`)
+        assert.ok(bar?.contains(h1), `${page}: the title sits in that bar`)
+        assert.equal(h1.textContent, title, `${page}: the title names the place`)
+        assert.ok(bar?.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
+        assert.equal(h1.closest(".m-head"), null, `${page}: the page draws its own bar, not the hub`)
+      })
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await saveSettings({ placeOrder: [...DEFAULT_PLACE_ORDER] })
     await db.profiles.clear()
   }
 })
