@@ -321,3 +321,13 @@ export async function nativeSyncCall(method: string, url: string, body?: unknown
   }
   return response
 }
+
+/** Calls an account-feature function with a host-inherited device's token, no Identity session. */
+export async function nativeDeviceCall(method: string, url: string, body: unknown, token: string) {
+  const response = await http(method, url, { token, json: body })
+  const empty = response.status === 204 || response.data === "" || response.data == null
+  return new Response(empty ? null : JSON.stringify(response.data), {
+    status: response.status,
+    headers: { "Content-Type": "application/json" },
+  })
+}

@@ -118,6 +118,19 @@ function install(state: Server) {
         token: `mh_${"a".repeat(48)}`,
       })
     }
+    if (url.includes("/.netlify/functions/registry") && new URL(url, "http://localhost").searchParams.get("route") === "signed-in-devices") {
+      return json({
+        token: `md_${"d".repeat(48)}`,
+        deviceId: (body as { deviceId?: string })?.deviceId,
+        accountId: "acc-1",
+        devices: 1,
+      })
+    }
+    if (url.includes("/.netlify/functions/registry") && url.includes("route=signed-in-device%2Fsignout")) {
+      return state.refuseRevoke
+        ? json({ error: "Site is busy" }, 500)
+        : json({ remaining: 0, disconnected: true, revoked: 2 })
+    }
     if (url.includes("/.netlify/functions/registry") && url.includes("route=hosts%2Frevoke")) {
       return state.refuseRevoke
         ? json({ error: "Site is busy" }, 500)
@@ -125,6 +138,8 @@ function install(state: Server) {
     }
     if (url.includes("/.netlify/functions/registry") && new URL(url, "http://localhost").searchParams.get("route") === "devices")
       return new Response(null, { status: 204 })
+    if (url.includes("/api/plugins/gots/account/device"))
+      return json({ object: "gots.account", linked: false })
     if (url.includes("/api/plugins/gots/account")) {
       if (method === "DELETE") return json({ object: "gots.account", linked: false })
       if (method === "POST")
@@ -202,7 +217,9 @@ test("Settings signs in and gives each linked host a credential", async () => {
     },
   )
 
-  const accounts = state.calls.filter((one) => one.url.includes("/api/plugins/gots/account"))
+  const accounts = state.calls.filter(
+    (one) => one.url.includes("/api/plugins/gots/account") && !one.url.includes("/account/device"),
+  )
   assert.equal(
     accounts.filter((one) => one.method === "GET").length,
     2,
@@ -214,11 +231,22 @@ test("Settings signs in and gives each linked host a credential", async () => {
   const stored = accounts.filter((one) => one.method === "POST")
   assert.equal(stored.length, 2)
   for (const one of stored) {
-    const body = one.body as { site?: unknown; hostId?: unknown; token?: unknown }
+    const body = one.body as { site?: unknown; hostId?: unknown; token?: unknown; profile?: unknown }
     assert.equal(body.site, "http://localhost:3000")
     assert.equal(body.hostId, "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b")
     assert.equal(body.token, `mh_${"a".repeat(48)}`)
+    assert.deepEqual(body.profile, {
+      accountId: "acc-1",
+      name: USER.name,
+      email: USER.email,
+      pictureUrl: USER.picture,
+      provider: "github",
+    })
   }
+  assert.ok(
+    state.calls.some((one) => one.url.includes("route=signed-in-devices") && one.method === "POST"),
+    "this signed-in device is enrolled for counting",
+  )
 })
 
 test("a plain signed-in open mints no host credential", async () => {
@@ -306,23 +334,22 @@ test("signing out revokes host credentials and deletes them from linked hosts", 
     },
   )
 
-  const revoke = state.calls.findIndex(
-    (one) => one.method === "POST" && one.url.includes("route=hosts%2Frevoke"),
+  const signOut = state.calls.findIndex(
+    (one) => one.method === "POST" && one.url.includes("route=signed-in-device%2Fsignout"),
   )
-  assert.ok(revoke >= 0, "the account's host credentials are revoked")
-  assert.ok(
-    state.calls.some(
-      (one) => one.method === "DELETE" && one.url.includes("route=devices") && one.url.includes("device-1"),
-    ),
-    "this device's push record is deleted",
+  assert.ok(signOut >= 0, "this device signs out through the site")
+  assert.equal(
+    (state.calls[signOut].body as { pushDevice?: unknown })?.pushDevice,
+    "device-1",
+    "the sign-out call removes this device's push record on the site",
   )
   const deletions = state.calls
     .map((one, index) => ({ one, index }))
     .filter(({ one }) => one.method === "DELETE" && one.url.includes("/api/plugins/gots/account"))
-  assert.equal(deletions.length, 2, "each linked host has its stored credential deleted")
+  assert.equal(deletions.length, 2, "each linked host has its stored credential deleted on the last sign-out")
   assert.ok(
-    deletions.every(({ index }) => index > revoke),
-    "host credentials stop server-side before the hosts are cleared",
+    deletions.every(({ index }) => index > signOut),
+    "the last device signs out before the hosts are cleared",
   )
   assert.equal(localStorage.getItem("gots-next:community"), null, "the Community cache is cleared")
   assert.equal(document.cookie.includes("nf_jwt="), false, "Identity is logged out")
@@ -330,7 +357,7 @@ test("signing out revokes host credentials and deletes them from linked hosts", 
   assert.equal(fcm?.on, false, "Firebase notifications are turned off for this device")
 })
 
-test("a refused revoke leaves the account signed in", async () => {
+test("a refused sign-out leaves the account signed in", async () => {
   await clearDevice()
   await db.profiles.put(profile("p1", "Hermes", "one.example"))
   signedInCookie()

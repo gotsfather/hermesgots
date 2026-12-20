@@ -2,7 +2,7 @@
 
 Gots is the app and your Hermes host. The host keeps its bots' chats and work, and the Gots plugin on it also holds the synced documents: the first host you link from the app becomes the sync server, and the hosts that share its documents form a sync group. Self-hosting means running a copy of the app yourself instead of opening [app.hermesgots.dev](https://app.hermesgots.dev) — your chats and your bots' work already live on your own host either way.
 
-What you get out of it is your own copy of the app and your synced documents on your own host, plaintext in the plugin's store, with no vault or account in front of them; signing in from Settings › Account is optional and only enables Android Firebase push and the Community leaderboard (ADR 0295). What you take on is running it: a Netlify site for the app and, if you want an APK of your own, the Android build. The Netlify functions (`registry`, `sync` and `community`) stay for the deprecated `app/`, the one-time migration of its old documents and the new app's optional account features.
+What you get out of it is your own copy of the app and your synced documents on your own host, plaintext in the plugin's store, with no vault or account in front of them; signing in from Settings › Account is optional and only enables Android Firebase push and the Community leaderboard (ADR 0295). Sign-in is host-wide: once one device signs in, every device linked to that host inherits the signed-in connection, and the host is disconnected only when the last signed-in device signs out. What you take on is running it: a Netlify site for the app and, if you want an APK of your own, the Android build. The Netlify functions (`registry`, `sync` and `community`) stay for the deprecated `app/`, the one-time migration of its old documents and the new app's optional account features.
 
 This guide is the whole path, in the order you need it.
 
@@ -24,7 +24,7 @@ The sync server is your Hermes host, not Netlify. The site and the legacy functi
 
 ### Identity (optional account features)
 
-The new app opens on local bots and links a host by its QR code or address and key without Netlify Identity. Signing in from **Settings › Account** after setup is optional and enables two things only: native Android Firebase push and the Community leaderboard (ADR 0295). The deprecated `app/`, the one-time import of its old documents and mission share uploads also use Identity. A deploy that uses any of them turns it on:
+The new app opens on local bots and links a host by its QR code or address and key without Netlify Identity. Signing in from **Settings › Account** after setup is optional and enables two things only: native Android Firebase push and the Community leaderboard (ADR 0295). One sign-in connects the host for every device linked to it; Netlify counts signed-in devices and disconnects the host only when the last one signs out. The deprecated `app/`, the one-time import of its old documents and mission share uploads also use Identity. A deploy that uses any of them turns it on:
 
 - **Project configuration → Identity**: enable it.
 - **Registration → External providers**: add GitHub (and Google too if you want Google sign-in available).

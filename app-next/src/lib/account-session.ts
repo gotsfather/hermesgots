@@ -1,10 +1,13 @@
 /**
  * The app's one account session: reads Netlify Identity once at entry, watches its changes, and
- * gives linked bot profiles their host credentials when the reader signs in.
+ * gives linked bot profiles their host credentials when the reader signs in. A device linked to a
+ * host that is already signed in inherits the account without another Identity prompt; a device
+ * that explicitly signed out opts out until it signs in again.
  *
- * A plain app open with an existing session mints nothing, so someone signing out on another
- * device is not undone here. Signing in leaves a short-lived pending mark until the returned
- * session lands; that mark is what asks for the credential handoff.
+ * A plain app open with an existing Identity session mints no host credential, so someone signing
+ * out on another device is not undone here; it only registers this device for the signed-in count.
+ * Signing in leaves a short-lived pending mark until the returned session lands; that mark is what
+ * asks for the credential handoff.
  */
 import { useEffect, useSyncExternalStore } from "react"
 
@@ -18,13 +21,17 @@ import {
   type Account,
   type Provider,
 } from "@/lib/account"
+import { clearDeviceSession, hostOptedOut, setHostOptedOut } from "@/lib/account-device"
 import {
   clearLinkedHostCredentials,
   giveLinkedHostCredentials,
-  revokeAccountHosts,
+  inheritHostAccount,
+  registerIdentityDevice,
+  signOutSignedInDevice,
 } from "@/lib/account-hosts"
 import { currentAccount, isSignedIn, setAccount, subscribeAccount } from "@/lib/account-state"
 import { forgetCommunity } from "@/lib/community"
+import { getSettings } from "@/lib/device-settings"
 import { readLocal, writeLocal } from "@/lib/local"
 import { stopFirebaseOnSignOut } from "@/lib/push"
 
@@ -54,6 +61,33 @@ function takePendingSignIn(): boolean {
 }
 
 /**
+ * Turns one account answer into what this device shows: an Identity sign-in hands each linked
+ * host its credential with profile metadata and enrols this device; a signed-out device inherits a
+ * linked host's account unless it explicitly signed out there.
+ */
+async function settleAccount(account: Account): Promise<Account> {
+  if (account.status === "signed-in") {
+    if (account.session !== "device") {
+      if (takePendingSignIn()) {
+        setHostOptedOut(false)
+        // The handoff reads the session this answer is about, so publish it before asking.
+        setAccount(account)
+        void giveLinkedHostCredentials().catch(() => undefined)
+      }
+      void registerIdentityDevice().catch(() => undefined)
+    }
+    return account
+  }
+  if (account.status === "signed-out" || account.status === "unavailable") {
+    if (!hostOptedOut()) {
+      const inherited = await inheritHostAccount().catch(() => null)
+      if (inherited) return inherited
+    }
+  }
+  return account
+}
+
+/**
  * Reads Identity once and starts watching it. One session serves the whole app: main starts it at
  * entry, and Settings starts it too for a screen mounted on its own.
  */
@@ -61,9 +95,7 @@ export function startAccountSession() {
   if (started) return
   started = true
   watchAccount((account) => {
-    setAccount(account)
-    if (account.status === "signed-in" && takePendingSignIn())
-      void giveLinkedHostCredentials().catch(() => undefined)
+    void settleAccount(account).then(setAccount, () => setAccount(account))
   })
   void refreshAccount().catch(() => {
     if (currentAccount().status === "loading") setAccount({ status: "unavailable" })
@@ -78,9 +110,9 @@ export async function refreshAccount(): Promise<Account> {
   } catch {
     account = { status: "unavailable" }
   }
-  setAccount(account)
-  if (account.status === "signed-in" && takePendingSignIn()) await giveLinkedHostCredentials()
-  return account
+  const settled = await settleAccount(account)
+  setAccount(settled)
+  return settled
 }
 
 /** Starts a provider's sign-in, remembering that a signed-in session landing next is a sign-in. */
@@ -96,15 +128,22 @@ export function beginSignIn(provider: Provider) {
 }
 
 /**
- * Stops the account's hosts, then ends the session. A refused revoke stops here and leaves the
- * account signed in, since the hosts were not stopped.
+ * Removes this device's signed-in record and push record, then ends local state. Other signed-in
+ * devices keep the host connected; only the last device's sign-out revokes the account's host
+ * credentials and clears linked hosts. A refused answer stops here and leaves the account signed
+ * in. The device opts out of host auto-inherit until it signs in again.
  */
 export async function signOutAccount(): Promise<void> {
-  await revokeAccountHosts()
-  await stopFirebaseOnSignOut()
-  await clearLinkedHostCredentials()
+  const account = currentAccount()
+  const wasDevice = account.status === "signed-in" && account.session === "device"
+  const { fcm } = await getSettings()
+  const result = await signOutSignedInDevice(fcm?.device)
+  await stopFirebaseOnSignOut(false)
+  if (result.remaining === 0) await clearLinkedHostCredentials()
   forgetCommunity()
-  await identitySignOut()
+  clearDeviceSession()
+  setHostOptedOut(true)
+  if (!wasDevice) await identitySignOut()
   writeLocal(PENDING_KEY, null)
   if (currentAccount().status !== "signed-out") setAccount(signedOut())
 }

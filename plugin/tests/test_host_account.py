@@ -100,6 +100,90 @@ class HostAccountTest(unittest.TestCase):
         self.assertIn("registry_push", info()["payload"]["features"])
         self.assertTrue(push.registry_ready(self.path))
 
+    def test_account_profile_rides_with_the_credential_and_device_enrollment(self) -> None:
+        profile = {
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "pictureUrl": "https://avatars.githubusercontent.com/u/583231?v=4",
+            "provider": "github",
+            "accountId": "acc-1",
+            "unexpected": "dropped",
+        }
+        written = self.call(
+            ACCOUNT,
+            "POST",
+            {
+                "site": "https://app.hermesgots.dev/",
+                "hostId": HOST_ID,
+                "token": "mh_abc123",
+                "profile": profile,
+            },
+        )
+        self.assertEqual(written["status"], 200, written)
+        self.assertEqual(
+            written["payload"]["profile"],
+            {
+                "name": "Ada Lovelace",
+                "email": "ada@example.com",
+                "pictureUrl": "https://avatars.githubusercontent.com/u/583231?v=4",
+                "provider": "github",
+                "accountId": "acc-1",
+            },
+        )
+        self.assertEqual(host_account.load_state(self.home)["profile"], written["payload"]["profile"])
+        self.assertEqual(self.call(ACCOUNT, "GET")["payload"]["profile"], written["payload"]["profile"])
+
+        answer = {
+            "token": "md_" + "a" * 48,
+            "deviceId": "device-a",
+            "accountId": "acc-1",
+            "devices": 1,
+        }
+        with mock.patch.object(link, "call", return_value=answer) as call:
+            enrolled = self.call(ACCOUNT + "/device", "POST", {"deviceId": "device-a"})
+        self.assertEqual(enrolled["status"], 200, enrolled)
+        self.assertEqual(
+            enrolled["payload"],
+            {
+                "object": "gots.account",
+                "linked": True,
+                "site": "https://app.hermesgots.dev",
+                "hostId": HOST_ID,
+                "token": answer["token"],
+                "deviceId": "device-a",
+                "accountId": "acc-1",
+                "profile": written["payload"]["profile"],
+            },
+        )
+        self.assertNotIn("token", self.call(ACCOUNT, "GET")["payload"], "a read never hands the host token back")
+        call.assert_called_once()
+        args, kwargs = call.call_args
+        self.assertEqual(args[:3], ("https://app.hermesgots.dev", "POST", "host-device"))
+        self.assertEqual(kwargs["token"], "mh_abc123")
+        self.assertEqual(
+            kwargs["body"],
+            {
+                "deviceId": "device-a",
+                "provider": "github",
+                "pictureUrl": "https://avatars.githubusercontent.com/u/583231?v=4",
+            },
+        )
+
+    def test_a_refused_device_enrollment_clears_the_stored_account(self) -> None:
+        host_account.write(
+            self.home,
+            "https://app.hermesgots.dev",
+            HOST_ID,
+            "mh_abc123",
+            {"name": "Ada Lovelace", "provider": "github"},
+        )
+        error = link.LinkError("This host isn't linked", 401)
+        with mock.patch.object(link, "call", side_effect=error):
+            refused = self.call(ACCOUNT + "/device", "POST", {"deviceId": "device-a"})
+        self.assertEqual(refused["status"], 401)
+        self.assertEqual(host_account.load_state(self.home), {})
+        self.assertFalse(host_account.state_path(self.home).exists())
+
     def test_a_refused_relay_clears_the_stored_host_credential(self) -> None:
         host_account.write(self.home, "https://app.hermesgots.dev", HOST_ID, "mh_abc123")
         state = host_account.load(self.path)

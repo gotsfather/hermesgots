@@ -42,7 +42,11 @@ export interface Inbox {
   publicKey: string
 }
 
-export type Caller = { kind: "user"; userId: string } | { kind: "host"; token: string } | null
+export type Caller =
+  | { kind: "user"; userId: string; provider?: string; pictureUrl?: string }
+  | { kind: "device"; userId: string; deviceId: string; provider?: string; pictureUrl?: string }
+  | { kind: "host"; token: string }
+  | null
 
 interface Host {
   tokenHash: string
@@ -54,6 +58,29 @@ interface Host {
 interface TokenEntry {
   userId: string
   hostId: string
+}
+
+/** One device signed in to an account, on the Netlify side; its token authorises account features. */
+interface SignedInDevice {
+  tokenHash: string
+  provider?: string
+  pictureUrl?: string
+  hostId?: string
+  createdAt: number
+  updatedAt: number
+}
+
+interface DeviceTokenEntry {
+  userId: string
+  deviceId: string
+}
+
+/** A device caller resolved from a signed-in device token. */
+export interface DeviceAuth {
+  userId: string
+  deviceId: string
+  provider?: string
+  pictureUrl?: string
 }
 
 export interface BotRecord {
@@ -193,6 +220,107 @@ function randomToken(): string {
   return `mh_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`
 }
 
+/** A fresh opaque signed-in device token. */
+function randomDeviceToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return `md_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`
+}
+
+/** A provider a device may carry into the Community routes; anything else names none. */
+function cleanProvider(value: unknown): string | undefined {
+  return value === "github" || value === "google" ? value : undefined
+}
+
+/** An http(s) picture URL a device may carry, bounded like the profile it came from. */
+function cleanPicture(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 512 && /^https?:\/\//.test(value)
+    ? value
+    : undefined
+}
+
+/**
+ * Resolves a signed-in device's bearer token to its account and device. A token whose device
+ * record is gone or whose hash has rotated is no session.
+ */
+export async function resolveDeviceSession(
+  store: RegistryStore,
+  token: string,
+): Promise<DeviceAuth | null> {
+  if (!/^md_\S+$/.test(token)) return null
+  const hash = await sha256(token)
+  const entry = await read<DeviceTokenEntry>(store, `device_sessions/${hash}`)
+  if (!entry) return null
+  const record = await read<SignedInDevice>(
+    store,
+    `users/${entry.data.userId}/signed_in_devices/${entry.data.deviceId}`,
+  )
+  if (!record || record.data.tokenHash !== hash) return null
+  return {
+    userId: entry.data.userId,
+    deviceId: entry.data.deviceId,
+    ...(record.data.provider ? { provider: record.data.provider } : {}),
+    ...(record.data.pictureUrl ? { pictureUrl: record.data.pictureUrl } : {}),
+  }
+}
+
+/**
+ * Registers or refreshes one signed-in device, issuing a fresh device token and rotating whatever
+ * token it held before. A navigation through a new sign-in is one device, not another count.
+ */
+async function enrollSignedInDevice(
+  store: RegistryStore,
+  userId: string,
+  deviceId: string,
+  meta: { provider?: string; pictureUrl?: string; hostId?: string },
+  now: number,
+): Promise<{ token: string; deviceId: string; accountId: string; devices: number }> {
+  const path = `users/${userId}/signed_in_devices/${deviceId}`
+  const existing = await read<SignedInDevice>(store, path)
+  if (existing) await store.delete(`device_sessions/${existing.data.tokenHash}`)
+  const token = randomDeviceToken()
+  const tokenHash = await sha256(token)
+  await store.setJSON(`device_sessions/${tokenHash}`, {
+    userId,
+    deviceId,
+  } satisfies DeviceTokenEntry)
+  await store.setJSON(path, {
+    tokenHash,
+    ...(meta.provider ? { provider: meta.provider } : {}),
+    ...(meta.pictureUrl ? { pictureUrl: meta.pictureUrl } : {}),
+    ...(meta.hostId ? { hostId: meta.hostId } : {}),
+    createdAt: existing?.data.createdAt ?? now,
+    updatedAt: now,
+  } satisfies SignedInDevice)
+  const devices = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs.length
+  return { token, deviceId, accountId: userId, devices }
+}
+
+/**
+ * Removes one device's signed-in session. When it was the account's last signed-in device, every
+ * account host credential is revoked so the host is disconnected from Netlify.
+ */
+async function signOutSignedInDevice(
+  store: RegistryStore,
+  userId: string,
+  deviceId: string,
+): Promise<{ remaining: number; disconnected: boolean; revoked: number }> {
+  const path = `users/${userId}/signed_in_devices/${deviceId}`
+  const record = await read<SignedInDevice>(store, path)
+  if (record) {
+    await store.delete(`device_sessions/${record.data.tokenHash}`)
+    await store.delete(path)
+  }
+  const remaining = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs.length
+  let revoked = 0
+  if (remaining === 0) {
+    for (const { key } of (await store.list({ prefix: `users/${userId}/hosts/` })).blobs) {
+      await deleteHost(store, userId, key.slice(key.lastIndexOf("/") + 1))
+      revoked++
+    }
+  }
+  return { remaining, disconnected: remaining === 0, revoked }
+}
+
 /** What an `update` did: the record as it now stands, and whether this call wrote it. */
 interface Update<T> {
   value: T | null
@@ -264,8 +392,20 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
     if (auth.kind === "unknown") return error("This host isn't linked", 401)
     const { userId, hostId } = auth
     // A host credential is scoped to the relay: push, its dismissal, widget refresh and the
-    // Community routes (the latter read in community.ts through resolveHost). Every old host
-    // route — inbox, bot publishing, seen, self-delete — stays closed.
+    // Community routes (the latter read in community.ts through resolveHost), plus enrolling a
+    // linked device for host-wide sign-in. Every old host route — inbox, bot publishing, seen,
+    // self-delete — stays closed.
+    if (op === "POST host-device") {
+      const input = await body(req)
+      const deviceId = input?.deviceId
+      if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
+      const meta: { provider?: string; pictureUrl?: string; hostId?: string } = { hostId }
+      const provider = cleanProvider(input?.provider)
+      if (provider) meta.provider = provider
+      const picture = cleanPicture(input?.pictureUrl)
+      if (picture) meta.pictureUrl = picture
+      return json(await enrollSignedInDevice(store, userId, deviceId, meta, now))
+    }
     if (!["POST push", "POST push/dismiss", "POST push/widget-refresh"].includes(op)) {
       return error("Not found", 404)
     }
@@ -406,8 +546,46 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
     return error("Not found", 404)
   }
 
-  if (caller?.kind !== "user") return error("Sign in first", 401)
+  if (caller?.kind !== "user" && caller?.kind !== "device") return error("Sign in first", 401)
   const { userId } = caller
+
+  if (op === "POST signed-in-device/signout") {
+    const input = await body(req)
+    if (!input) return error("Invalid JSON", 400)
+    let deviceId: string
+    if (caller.kind === "device") {
+      if (input.deviceId !== undefined && input.deviceId !== caller.deviceId)
+        return error("Invalid device id", 400)
+      deviceId = caller.deviceId
+    } else {
+      deviceId = typeof input.deviceId === "string" ? input.deviceId : ""
+      if (!ID.test(deviceId)) return error("Invalid device id", 400)
+    }
+    const pushDevice =
+      typeof input.pushDevice === "string" && ID.test(input.pushDevice) ? input.pushDevice : ""
+    if (pushDevice) await store.delete(`users/${userId}/devices/${pushDevice}`)
+    return json(await signOutSignedInDevice(store, userId, deviceId))
+  }
+
+  if (op === "POST signed-in-devices") {
+    if (caller.kind !== "user") return error("Not found", 404)
+    const input = await body(req)
+    const deviceId = input?.deviceId
+    if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
+    const meta: { provider?: string; pictureUrl?: string } = {}
+    const provider = cleanProvider(caller.provider)
+    if (provider) meta.provider = provider
+    const picture = cleanPicture(caller.pictureUrl)
+    if (picture) meta.pictureUrl = picture
+    return json(await enrollSignedInDevice(store, userId, deviceId, meta, now))
+  }
+
+  if (
+    caller.kind === "device" &&
+    !["POST devices", "PATCH devices", "DELETE devices", "POST dismiss", "POST push-test"].includes(op)
+  ) {
+    return error("Not found", 404)
+  }
 
   if (op === "GET bots") {
     const bots: Record<string, BotRecord> = {}

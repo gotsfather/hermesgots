@@ -1,6 +1,7 @@
 import { getStore } from "@netlify/blobs"
 
 import { handleCommunity, type Caller } from "../lib/community.ts"
+import { resolveDeviceSession } from "../lib/registry.ts"
 import { requireUser } from "../lib/identity.ts"
 import { knownCatalog } from "../lib/models-dev.ts"
 
@@ -49,10 +50,22 @@ export default async (req: Request) => {
       headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET" },
     })
   }
+  const registry = getStore({ name: "gots-registry", consistency: "strong" })
   let caller: Caller = null
-  const token = /^Bearer\s+(mh_\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1]
+  const authorization = req.headers.get("authorization") ?? ""
+  const token = /^Bearer\s+(mh_\S+)$/i.exec(authorization)?.[1]
+  const deviceToken = /^Bearer\s+(md_\S+)$/i.exec(authorization)?.[1]
   if (token) caller = { kind: "host", token }
-  else if (!(req.method === "GET" && route === "board")) {
+  else if (deviceToken) {
+    const device = await resolveDeviceSession(registry, deviceToken)
+    if (!device) return Response.json({ error: "Sign in first" }, { status: 401 })
+    caller = {
+      kind: "user",
+      userId: device.userId,
+      ...(device.provider ? { provider: device.provider } : {}),
+      ...(device.pictureUrl ? { pictureUrl: device.pictureUrl } : {}),
+    }
+  } else if (!(req.method === "GET" && route === "board")) {
     const user = await requireUser(req)
     if (user instanceof Response) return user
     caller = {
@@ -65,7 +78,7 @@ export default async (req: Request) => {
   const store = getStore({ name: "gots-community", consistency: "strong" })
   return handleCommunity(req, {
     store,
-    registry: getStore({ name: "gots-registry", consistency: "strong" }),
+    registry,
     caller,
     github: githubLogin,
     githubHas: githubHolds,

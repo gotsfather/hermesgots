@@ -676,7 +676,7 @@ async function enableNative(): Promise<PushPermission> {
   return "granted"
 }
 
-async function disableNative() {
+async function disableNative(removeRecord = true) {
   const { fcm } = await getSettings()
   if (!fcm) return
   await saveSettings({ fcm: { ...fcm, on: false } })
@@ -692,7 +692,8 @@ async function disableNative() {
     keyGiven.clear()
   }
   try {
-    await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
+    if (removeRecord)
+      await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
     if (isNative()) await (await plugin()).push.unregister()
   } catch {
     // Offline: the token is dropped when Firebase reports it gone.
@@ -701,17 +702,17 @@ async function disableNative() {
 
 /**
  * Stops Firebase notifications on this device when the account signs out: turns the switch off,
- * frees its token and removes the device's push record. When Firebase was already off but the
- * device record remains, only the record goes.
+ * frees its token and (unless the sign-out call already removed it) removes the device's push
+ * record. When Firebase was already off but the device record remains, only the record goes.
  */
-export async function stopFirebaseOnSignOut(): Promise<void> {
+export async function stopFirebaseOnSignOut(removeRecord = true): Promise<void> {
   const { fcm } = await getSettings()
   if (!fcm) return
   if (fcm.on) {
-    await disableNative()
+    await disableNative(removeRecord)
     return
   }
-  await deleteDeviceRecord()
+  if (removeRecord) await deleteDeviceRecord()
 }
 
 /** The re-registration waiting on the pass, one per app: the newest pass's read replaces it. */

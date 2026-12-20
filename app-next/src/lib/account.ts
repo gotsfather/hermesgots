@@ -17,8 +17,10 @@ import {
 } from "@/lib/identity-session"
 import { SITE_URL } from "@/lib/native"
 import { isNative } from "@/lib/platform"
+import { readDeviceSession } from "@/lib/account-device"
 import {
   loadNativeAccount,
+  nativeDeviceCall,
   nativeSignIn,
   nativeSignOut,
   nativeSyncCall,
@@ -42,7 +44,7 @@ export type Account =
   | { status: "unavailable" }
   /** Signed out, with the providers this deploy has: one button each. */
   | { status: "signed-out"; providers: Provider[] }
-  | { status: "signed-in"; user: User; accountId: string; orphanedAt?: number }
+  | { status: "signed-in"; user: User; accountId: string; orphanedAt?: number; session?: "device" }
 
 const FUNCTIONS = `${isNative() ? SITE_URL : ""}/.netlify/functions`
 
@@ -222,6 +224,20 @@ export async function callFunction(
   body?: unknown,
   { keepalive = false }: { keepalive?: boolean } = {},
 ) {
+  // A host-inherited device has no Identity session; its signed-in device token is what the
+  // account-feature functions (Community, push devices, sign-out) accept for it.
+  const device = readDeviceSession()
+  if (device) {
+    if (isNative()) return nativeDeviceCall(method, url, body, device.token)
+    const headers: Record<string, string> = { Authorization: `Bearer ${device.token}` }
+    if (body !== undefined) headers["Content-Type"] = "application/json"
+    return fetch(url, {
+      method,
+      keepalive,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }
   if (isNative()) return nativeSyncCall(method, url, body)
   const send = () =>
     fetch(url, {

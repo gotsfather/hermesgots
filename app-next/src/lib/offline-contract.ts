@@ -142,7 +142,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/account-hosts.ts",
     kind: "host-read",
     contract: "online-only",
-    note: "Giving a linked bot its host credential and taking it back are exchanges with the host and the site; offline the handoff is skipped and sign-out stops at the site's revoke.",
+    note: "Giving a linked bot its host credential, inheriting a linked host's sign-in and counting signed-in devices are exchanges with the host and the site; offline the handoff is skipped and sign-out stops at the site's sign-out.",
   },
   {
     item: "src/lib/bubble.ts",

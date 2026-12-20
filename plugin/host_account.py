@@ -19,6 +19,21 @@ from . import store
 from .host_env import profile_name
 
 FILE_NAME = "account.json"
+PROFILE_FIELDS = (("name", 200), ("email", 320), ("pictureUrl", 512), ("provider", 32), ("accountId", 65))
+
+
+def clean_profile(value: Any) -> Dict[str, str]:
+    """Keeps the profile fields a linked device may draw from the host, bounded and string-only."""
+    if not isinstance(value, dict):
+        return {}
+    out: Dict[str, str] = {}
+    for key, limit in PROFILE_FIELDS:
+        field = value.get(key)
+        if isinstance(field, str) and field.strip() and len(field) <= limit:
+            out[key] = field.strip()
+    if out.get("provider") not in ("github", "google"):
+        out.pop("provider", None)
+    return out
 
 
 def state_path(home: Path) -> Path:
@@ -51,11 +66,25 @@ def save_state(home: Path, state: Dict[str, Any]) -> None:
     os.replace(temp, path)
 
 
-def write(home: Path, site: str, hostId: str, token: str) -> Dict[str, Any]:
-    """Stores a freshly minted or rotated credential, deriving the bot id the charm draws with."""
-    profile = profile_name(home)
-    bot_id = hashlib.sha256(f"{hostId}:{profile}".encode("utf-8")).hexdigest()[:16]
-    state = {"site": site, "hostId": hostId, "token": token, "botId": bot_id}
+def write(
+    home: Path,
+    site: str,
+    hostId: str,
+    token: str,
+    profile: Any = None,
+) -> Dict[str, Any]:
+    """Stores a freshly minted or rotated credential, deriving the bot id the charm draws with.
+
+    The account profile rides with it, so a device linking to this host can inherit the signed-in
+    account without another Identity prompt. The token never leaves this file except through the
+    device enrollment route.
+    """
+    name = profile_name(home)
+    bot_id = hashlib.sha256(f"{hostId}:{name}".encode("utf-8")).hexdigest()[:16]
+    state: Dict[str, Any] = {"site": site, "hostId": hostId, "token": token, "botId": bot_id}
+    cleaned = clean_profile(profile)
+    if cleaned:
+        state["profile"] = cleaned
     save_state(home, state)
     return state
 
