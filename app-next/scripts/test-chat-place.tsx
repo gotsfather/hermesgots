@@ -2030,3 +2030,76 @@ test("a new thread opened with a send on its way draws its header at once, even 
   await db.conversations.clear()
   await db.profiles.clear()
 })
+
+/**
+ * A message sent here counts the session working at once: the sidebar row moves from Idle to
+ * Working before the host's live-runs answer names the run, and returns to Idle when the run ends.
+ */
+test("sending a message moves its sidebar row to Working at once", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  const fake = host()
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({
+      width: 1400,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1400,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        const section = (name: string) =>
+          find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
+        assert.match(section("Idle"), /Nightly build/, "the seeded thread starts under Idle")
+        assert.doesNotMatch(section("Working"), /Nightly build/)
+
+        await type("Run the build")
+        await submit()
+        assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+        assert.match(
+          section("Working"),
+          /Nightly build/,
+          "the row moves to Working at once, before a live-runs poll names the run",
+        )
+        assert.doesNotMatch(section("Idle"), /Nightly build/)
+
+        await fake.event({ event: "run.completed", seq: 0 })
+        await fake.end()
+        assert.match(section("Idle"), /Nightly build/, "the row goes back to Idle when the run ends")
+        assert.doesNotMatch(section("Working"), /Nightly build/)
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
