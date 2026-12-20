@@ -23,9 +23,9 @@ import {
   WaitLine,
   WorkRow,
 } from "./chat-parts"
-import { chatSeed, askedReceipt, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { chatSeed, askedReceipt, type ChatItem, type ChatStart } from "./chat-seed"
 import { useCallPanel } from "./call-panel"
-import { CoinFace } from "./coin-face"
+import { StartEmpty } from "./start-empty"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { useNow } from "./use-now"
@@ -293,7 +293,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       }
     >
       {items.length === 0 ? (
-        <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
+        <StartEmpty bot={bot} />
       ) : (
         <>
           {calls.wrap(
@@ -315,34 +315,5 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         </>
       )}
     </Hub>
-  )
-}
-
-/** The first open: the bot's face, its own empty-chat line, and three starters that send in a tap. */
-function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-      <span data-chat-greeting className="chat-greeting inline-flex">
-        <CoinFace coin={bot} size={72} />
-      </span>
-      <div>
-        <h2 className="text-xl font-semibold">Good morning</h2>
-        <p className="text-sm text-muted-foreground">
-          Ask me anything, or tell me what to keep an eye on at home.
-        </p>
-      </div>
-      <div className="flex w-full flex-col gap-2">
-        {STARTERS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => onStart(t)}
-            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }

@@ -289,12 +289,6 @@ const sizedItems: ChatItem[] = [
   },
 ]
 
-export const STARTERS = [
-  "Did last night’s backup finish?",
-  "What’s on my calendar today?",
-  "Remind me to call the garage at 5",
-]
-
 export function chatSeed(start: ChatStart, name: string): ChatSeed {
   switch (start) {
     case "empty":

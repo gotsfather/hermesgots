@@ -331,6 +331,13 @@ test("sends a message, streams the reply, and settles on the host's transcript",
   await mount(screen, async () => {
     await settle()
     assert.equal(find("h1")?.textContent?.startsWith("Good "), true, "an empty chat greets you")
+    assert.equal(
+      [...document.querySelectorAll("button")].filter((b) =>
+        /backup finish|calendar today|garage at 5/.test(b.textContent ?? ""),
+      ).length,
+      0,
+      "the empty chat offers no starter suggestions",
+    )
     await type("Is the backup done?")
     await submit()
     assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")

@@ -1,7 +1,7 @@
 /**
  * The log of a real chat: Detail 2's rows (your bubbles, the work line, the bot's words, a card for
  * each sub-agent), the status line with its rotating word while the bot works, the empty chat's
- * greeting and starters, and the to-do pill on the composer's edge.
+ * start and the to-do pill on the composer's edge.
  */
 import {
   useCallback,
@@ -31,8 +31,7 @@ import {
 import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { receiptOf } from "@/lib/clarify-receipt"
-import { STARTERS } from "@/components/chat-seed"
-import { CoinFace } from "@/components/coin-face"
+import { StartEmpty } from "@/components/start-empty"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
@@ -49,13 +48,9 @@ import { useRoutineRuns } from "./use-routine-runs"
 const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
 const WRITE = ["Stitching", "Drafting", "Kneading", "Composing"]
 
-/** What the empty chat says under the greeting. */
-const LINE = "Ask me to look into something, or tell me what to keep an eye on."
-
 export function ChatLog({
   bot,
   snap,
-  onStart,
   onOlder,
   onEarlier,
   onRetry,
@@ -78,7 +73,6 @@ export function ChatLog({
 }: {
   bot: Bot
   snap: ChatSnapshot
-  onStart: (words: string) => void
   onOlder: () => void
   /** Reads the rows a compaction archived. */
   onEarlier: () => void
@@ -358,7 +352,7 @@ export function ChatLog({
   }, [card?.agent, card?.t, card?.sub, card?.working])
 
   if (!rows.length && !cards?.length)
-    return <Empty bot={bot} onStart={onStart} failed={thread.error} />
+    return <StartEmpty bot={bot} failed={thread.error} />
 
   return (
     <div
@@ -637,47 +631,6 @@ function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
       )}
     </div>
   )
-}
-
-/** The first open: the bot's face, a greeting, and three starters that send in a tap. */
-function Empty({
-  bot,
-  onStart,
-  failed,
-}: {
-  bot: Bot
-  onStart: (t: string) => void
-  failed?: string
-}) {
-  return (
-    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center">
-      <span data-chat-greeting className="chat-greeting inline-flex">
-        <CoinFace coin={bot} size={96} />
-      </span>
-      <div className="flex flex-col items-center gap-1">
-        <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
-        <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>
-      </div>
-      <div className="mt-2 flex w-full flex-col gap-2">
-        {STARTERS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => onStart(t)}
-            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function greeting(hour = new Date().getHours()) {
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
 }
 
 /** The bot is writing words, rather than working: its last part is text. */
