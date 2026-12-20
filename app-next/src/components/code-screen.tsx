@@ -346,7 +346,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   )
 
   const starter = useThreadStart({
-    botName: "Hermes", fixedCode: true, tell: say,
+    botName: "Hermes",
+    fixedCode: true,
+    onFullScreen: start === "new" ? undefined : () => say("Opens the full screen code start"),
+    tell: say,
     onNew: () => undefined, onStartWith: () => say("Starts a voice session"),
     code: {
       projects: CODE_PROJECTS.map((name) => ({ id: name, name })),

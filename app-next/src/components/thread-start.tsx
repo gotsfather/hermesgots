@@ -1,5 +1,5 @@
 /** The shared first-message composer for Threads, Code and New code session. */
-import { CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { Maximize2Icon, CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -50,6 +50,8 @@ interface ThreadStartOptions {
   fixedCode?: boolean
   /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
   talkInPlace?: boolean
+  /** Opens the full-screen code start, for the pill on the Code board's composer. */
+  onFullScreen?: () => void
   scope?: string
 }
 
@@ -65,6 +67,7 @@ export function useThreadStart({
   tell,
   fixedCode = false,
   talkInPlace = false,
+  onFullScreen,
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
@@ -226,6 +229,17 @@ export function useThreadStart({
             <PlusIcon className="size-5" />
             {codeOn && <ModeBadge mode={mode} />}
           </button>
+          {codeOn && onFullScreen && (
+            <button
+              type="button"
+              aria-label="Full screen"
+              onClick={onFullScreen}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-base font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              <Maximize2Icon className="size-5 shrink-0" aria-hidden />
+              Full screen
+            </button>
+          )}
           {connection && (
             // Pulled in against +, as the chat composer does: the button's own inset is most of the gap.
             <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
