@@ -256,13 +256,13 @@ export interface CodeBoard {
   resolved: CodeCard[]
 }
 
-/** How long a finished session stays in Resting before only Show all brings it back. */
+/** How long a finished session stays in Idle before only Show all brings it back. */
 export const RESTING_MS = 7 * 86_400_000
 
 /**
  * Sorts sessions into the four bands: waiting on you, working, a pull request whose checks passed,
  * and resting. A failed check waits on you, since the reader has to look at it. A resolved session
- * leaves the bands for the Resolved list; one resting longer than a week is left to the full list.
+ * leaves the bands for the Done list; one resting longer than a week is left to the full list.
  */
 export function codeBoardOf(
   sessions: CodeSession[],
@@ -298,7 +298,7 @@ export function codeBoardOf(
         sub: `#${ready.number} checks passed`,
       })
     else if (all || now - s.at < RESTING_MS)
-      board.resting.push({ ...base, band: "resting", sub: `Resting since ${when(s.at).since}` })
+      board.resting.push({ ...base, band: "resting", sub: `Idle since ${when(s.at).since}` })
   }
   return board
 }

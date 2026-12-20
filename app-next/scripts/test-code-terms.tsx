@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { reasonText, type WaitingReason } from "@/lib/wait-text"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { find, mount, settle, until } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
 const profile: Profile = {
@@ -78,6 +78,57 @@ async function onCode(body: () => Promise<void>) {
     Element.prototype.getBoundingClientRect = realRect
   }
 }
+
+
+test("the Code board and the sidebar name resting and closed sessions alike", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host({})
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile])
+  await db.conversations.bulkPut([
+    session("rest", "Dark mode", { updatedAt: T - 3_600_000 }),
+    session("closed", "Fix the sync test", { resolvedAt: T - 60_000 }),
+  ])
+  try {
+    await onCode(async () => {
+      await until(
+        () =>
+          Boolean(find('main section[aria-label="Needs you"], main section')) &&
+          Boolean(find('aside[aria-label="Sidebar"]')?.textContent?.includes("Dark mode")) &&
+          Boolean(find("main")?.textContent?.includes("Dark mode")),
+        "the Code board and the sidebar draw the resting session",
+      )
+      await settle()
+      assert.ok(
+        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle"]')?.textContent?.includes("Dark mode")),
+        "the sidebar lists a resting session under Idle",
+      )
+      assert.ok(
+        Boolean(find('main section[aria-label="Idle"]')?.textContent?.includes("Dark mode")),
+        `the Code board names the resting band Idle, not ${JSON.stringify(find("main")?.textContent?.slice(0, 250))}`,
+      )
+      const toggle = [...document.querySelectorAll("main button")].find((button) =>
+        /done this week|resolved this week/.test(button.textContent ?? ""),
+      )
+      if (toggle) {
+        await click(toggle)
+        await settle()
+      }
+      assert.ok(
+        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Done"]')?.textContent?.includes("Fix the sync test")),
+        "the sidebar lists a closed session under Done",
+      )
+      assert.ok(
+        Boolean(find('main section[aria-label="Done"]')?.textContent?.includes("Fix the sync test")),
+        `the Code board names the closed band Done, not ${JSON.stringify(find("main")?.textContent?.slice(0, 250))}`,
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
 
 test("the Code board and the sidebar word a waiting session alike", async () => {
   const waits: Record<string, WaitingReason> = {

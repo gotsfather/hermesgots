@@ -482,7 +482,7 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
       find('section[aria-label="Ready"]')?.textContent ?? "",
       /Roster on tablet.*#212 checks passed/,
     )
-    assert.match(find('section[aria-label="Resting"]')?.textContent ?? "", /Dark mode/)
+    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Dark mode/)
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
@@ -620,7 +620,7 @@ test("Keep planning sets the plan aside on the host, so it doesn't ask again any
     await onCode(async () => {
       await settle()
       await settle()
-      await click(button("Plan the drawer") ?? find('section[aria-label="Resting"] button'))
+      await click(button("Plan the drawer") ?? find('section[aria-label="Idle"] button'))
       await settle()
       assert.ok(button("Keep planning"), "the plan asks")
       await click(button("Keep planning"))
@@ -671,10 +671,10 @@ test("Code leaves out empty lanes, and its resolved sessions list when asked", a
     assert.ok(find('section[aria-label="Working"]'), "the lane with a session shows")
     absent('section[aria-label="Needs you"]', "an empty lane is left out")
     absent('section[aria-label="Ready"]')
-    absent('section[aria-label="Resting"]')
-    await click(button("1 resolved this week"))
+    absent('section[aria-label="Idle"]')
+    await click(button("1 done this week"))
     assert.match(
-      find('section[aria-label="Resolved"]')?.textContent ?? "",
+      find('section[aria-label="Done"]')?.textContent ?? "",
       /Fix the sync test/,
       "the resolved session lists, though nothing rests",
     )

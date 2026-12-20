@@ -62,7 +62,7 @@ export const Rows: Story = {
         sub="#212 · all 7 checks passed · Gots app"
         acts={[{ t: "GitHub" }]}
       />
-      <SessionRow title="Meetings export" sub="Resting since yesterday · Gots app" />
+      <SessionRow title="Meetings export" sub="Idle since yesterday · Gots app" />
     </div>
   ),
 }

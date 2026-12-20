@@ -280,7 +280,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length}>
+          <Band name="Idle" dot="bg-muted-foreground/60" count={resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow
@@ -293,7 +293,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           {showDone && (
-            <Band name="Resolved" dot="bg-muted-foreground/60" count={done.length}>
+            <Band name="Done" dot="bg-muted-foreground/60" count={done.length}>
               <div className="flex flex-col divide-y divide-border">
                 {done.map((d) => (
                   <SessionRow
@@ -313,7 +313,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               onClick={() => setShowDone(!showDone)}
               className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
             >
-              {showDone ? "Show less" : `${done.length} resolved this week`}
+              {showDone ? "Show less" : `${done.length} done this week`}
             </button>
           )}
         </>
@@ -460,7 +460,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               type="button"
               aria-label="Stop"
               onClick={() => {
-                set(s.id, "resting", { since: "Resting since just now" })
+                set(s.id, "resting", { since: "Idle since just now" })
                 say("Stopped, with its sub-agents. It rests until you say more.")
               }}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
@@ -535,8 +535,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 title="Resolve"
                 sub={
                   s.pr
-                    ? `It moves to Resolved. Its branch and #${s.pr.n} stay as they are.`
-                    : "It moves to Resolved. Its branch stays as it is."
+                    ? `It moves to Done. Its branch and #${s.pr.n} stay as they are.`
+                    : "It moves to Done. Its branch stays as it is."
                 }
                 onClick={() => {
                   resolve(s.id)

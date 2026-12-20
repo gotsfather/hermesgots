@@ -300,7 +300,7 @@ export function WorkingView({
   )
 }
 
-/** A row in Ready or Resting: an icon, the title and one line, and its buttons if any. */
+/** A row in Ready or Idle: an icon, the title and one line, and its buttons if any. */
 export function SessionRow({
   title,
   sub,

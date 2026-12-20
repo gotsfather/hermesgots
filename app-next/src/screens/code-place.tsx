@@ -349,7 +349,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={board.resting.length}>
+          <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.resting.map((card) => (
                 <SessionRow
@@ -362,7 +362,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
             </div>
           </Band>
           {all && (
-            <Band name="Resolved" dot="bg-muted-foreground/60" count={board.resolved.length}>
+            <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
               <div className="flex flex-col divide-y divide-border">
                 {board.resolved.map((card) => (
                   <SessionRow
@@ -385,7 +385,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               {all
                 ? "Show less"
                 : board.resolved.length
-                  ? `${board.resolved.length} resolved this week`
+                  ? `${board.resolved.length} done this week`
                   : "Show older"}
             </button>
           )}

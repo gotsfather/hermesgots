@@ -254,7 +254,7 @@ export const SESSIONS: Session[] = [
     made: [],
     said: "The export works. I stopped before adding the menu row.",
     tools: [],
-    since: "Resting since yesterday",
+    since: "Idle since yesterday",
     who: "hermes",
   },
   {
@@ -271,13 +271,13 @@ export const SESSIONS: Session[] = [
     made: [],
     said: "The script is written. Say when you want it scheduled.",
     tools: [],
-    since: "Resting since Friday",
+    since: "Idle since Friday",
     who: "atlas",
   },
 ]
 
 export const CODE_PROJECTS = ["Gots app", "Website", "Homelab"]
-/** Sessions resolved this week, for the board's Resolved band. */
+/** Sessions resolved this week, for the board's Done band. */
 export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[] = [
   { id: "r1", title: "Fix the sync test", project: "Gots app" },
   { id: "r2", title: "Tidy the tag list", project: "Gots app" },
