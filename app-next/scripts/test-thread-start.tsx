@@ -243,7 +243,7 @@ test("a board code start box puts the repository icon between + and the thinking
   }
 })
 
-test("the board composer packs its three leading icons at the mic-to-Send spacing", async () => {
+test("the board composer overlaps each leading hit box by 6px", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -270,14 +270,8 @@ test("the board composer packs its three leading icons at the mic-to-Send spacin
         if (!repo || !chip) throw new Error("three leading controls draw")
         const holder = chip.parentElement?.parentElement
         if (!holder) throw new Error("no chip wrapper")
-        assert.ok(
-          repo.classList.contains("-ml-4"),
-          "the repository icon pulls in to the mic-to-Send icon gap",
-        )
-        assert.ok(
-          holder.classList.contains("-ml-[9px]"),
-          "the chip pulls in to the mic-to-Send icon gap",
-        )
+        assert.ok(repo.classList.contains("-ml-2.5"), "the repository icon overlaps its neighbour by 6px")
+        assert.ok(holder.classList.contains("-ml-2.5"), "the chip overlaps its neighbour by 6px")
         assert.ok(!holder.classList.contains("ml-1"), "no loose margin stands in the row")
       },
     )
@@ -295,7 +289,7 @@ test("the board composer packs its three leading icons at the mic-to-Send spacin
           holder.classList.contains("-ml-1.5"),
           "a two-control row keeps the chip pulled in against +",
         )
-        assert.ok(!holder.classList.contains("-ml-[9px]"), "and adds no board-row margin")
+        assert.ok(!holder.classList.contains("-ml-2.5"), "and adds no board-row overlap")
       },
     )
   } finally {
