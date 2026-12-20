@@ -74,13 +74,12 @@ import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /**
- * Every page of a bot's hub, in the order a slide between them reads: places, All threads, Workshop,
- * search, Settings and the bot's profile.
+ * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
+ * Settings and the bot's profile. Threads is Workshop's first tile.
  */
 type Page = Place | typeof ALL_THREADS | WorkshopId | "search" | "settings" | "profile"
 const PAGES: Page[] = [
   ...PLACES.map((p) => p.id),
-  ALL_THREADS,
   ...WORKSHOP.map((w) => w.id),
   "search",
   "settings",

@@ -1,9 +1,9 @@
 /**
- * Workshop: Projects, Code, Routines and Rooms, the four screens one step off the bot's hub. The name
- * is the code's only: the screens show the four with no heading. It never folds away and never
- * scrolls with the threads. The sidebar and the phone's menu pin it at their foot, above you, as four
- * tiles with a dot each; the tablet's rail keeps one square button at its
- * foot that opens the same four as a menu. On a Workshop screen the tile or button for it is marked.
+ * Workshop: Threads, Projects, Code, Routines and Rooms, the five screens one step off the bot's
+ * hub. The name is the code's only: the screens show the five with no heading. It never folds away
+ * and never scrolls with the threads. The sidebar and the phone's menu pin it at their foot, above
+ * you, as five tiles with a dot each; the tablet's rail keeps one square button at its foot that
+ * opens the same five as a menu. On a Workshop screen the tile or button for it is marked.
  */
 import { LayoutGridIcon } from "lucide-react"
 import { useState } from "react"
@@ -30,12 +30,13 @@ export interface WorkshopProps {
   onOpen?: (id: WorkshopId) => void
 }
 
-/** What a screen reader hears for the four: the sidebar shows them with no heading. */
-export const PANEL_LABEL = "Pinned: Projects, Code, Routines and Rooms"
+/** What a screen reader hears for the five: the sidebar shows them with no heading. */
+export const PANEL_LABEL = "Pinned: Threads, Projects, Code, Routines and Rooms"
 
 /** Every tile quiet: no line and no dot, while nothing reads what Workshop holds yet. */
 // oxlint-disable-next-line react/only-export-components
 export const QUIET_WORKSHOP: WorkshopLines = {
+  threads: { line: "" },
   projects: { line: "" },
   code: { line: "" },
   routines: { line: "" },
@@ -63,7 +64,7 @@ function loudest(lines?: WorkshopLines): string | undefined {
   return undefined
 }
 
-/** The four tiles, pinned at the foot of the sidebar and the phone's menu. */
+/** The five tiles, pinned at the foot of the sidebar and the phone's menu. */
 export function WorkshopPanel({
   current,
   lines,
@@ -76,7 +77,7 @@ export function WorkshopPanel({
       aria-label={PANEL_LABEL}
       className={cn("shrink-0 rounded-[14px] bg-muted p-1", className)}
     >
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-5 gap-1">
         {WORKSHOP.map(({ id, name, icon: Icon }) => {
           const on = id === current
           const { line, tone } = workshopLine(id, lines)
@@ -117,7 +118,7 @@ export function WorkshopPanel({
 }
 
 /**
- * The rail's square at its foot. It carries one dot for the loudest tile and opens the four as a
+ * The rail's square at its foot. It carries one dot for the loudest tile and opens the five as a
  * menu beside the rail, each with its live line. A click anywhere else closes it.
  */
 export function RailWorkshop({
@@ -142,7 +143,7 @@ export function RailWorkshop({
       <div className="relative">
         <button
           type="button"
-          aria-label="Open Projects, Code, Routines or Rooms"
+          aria-label="Open Threads, Projects, Code, Routines or Rooms"
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}

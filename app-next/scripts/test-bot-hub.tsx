@@ -185,10 +185,10 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
       const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
         tiles.map((t) => t.getAttribute("aria-label")),
-        ["Projects", "Code", "Routines", "Rooms"],
-        "four quiet tiles, with no counts made up",
+        ["Threads", "Projects", "Code", "Routines", "Rooms"],
+        "five quiet tiles, with no counts made up",
       )
-      await click(tiles[3])
+      await click(tiles[4])
       await leave()
       absent('aside[aria-label="Menu"]', "the menu goes")
       assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)

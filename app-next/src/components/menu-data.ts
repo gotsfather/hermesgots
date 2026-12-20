@@ -240,8 +240,8 @@ export const AWAY: SideGroup[] = [
   },
 ]
 
-/** The four screens Workshop opens. */
-export type WorkshopId = "projects" | "code" | "routines" | "rooms"
+/** The five screens Workshop opens. */
+export type WorkshopId = "threads" | "projects" | "code" | "routines" | "rooms"
 
 /**
  * Workshop, once for every view of it: the panel pinned at the foot of the sidebar and the phone's
@@ -255,6 +255,7 @@ export const WORKSHOP: {
   icon: LucideIcon
   tone?: LineTone
 }[] = [
+  { id: "threads", name: "Threads", line: "", icon: LayersIcon },
   { id: "projects", name: "Projects", line: "2 need you", icon: FolderIcon, tone: "info" },
   { id: "code", name: "Code", line: "3 need you", icon: CodeXmlIcon, tone: "info" },
   { id: "routines", name: "Routines", line: "1 failing", icon: HistoryIcon, tone: "danger" },
