@@ -39,7 +39,7 @@ import {
   type ShelfItem,
   type ShelfKind,
 } from "./shelf-data"
-import { EmptyState, FilterChips, LeadLine, StageList, WorkSpinner } from "./work-marks"
+import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -144,7 +144,6 @@ export function ShelfLoading({ label }: { label: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
-        <LeadLine className="flex-1" parts={[{ t: "0 saved · " }, { t: "0 unread" }]} />
         <div aria-hidden className="flex min-h-44 flex-col gap-4 rounded-3xl bg-muted/35 p-5">
           <span className="m-skeleton-block h-5 w-32 rounded-full" />
           <div className="flex gap-2">
@@ -837,7 +836,7 @@ export function ShelfHome({
       {phone && !inHub && <PhoneTop search="Search your shelf" />}
       {loading ? (
         <>
-          <HomeTitle title={title} />
+          <HomeTitle title={title}>{lead}</HomeTitle>
           <ShelfLoading label="Reading your shelf…" />
         </>
       ) : (
