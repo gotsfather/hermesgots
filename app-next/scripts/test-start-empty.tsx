@@ -1,6 +1,6 @@
 /**
  * The empty start of a new session: the bot's coin and its line, and under the line a new code
- * session's repository pills, chosen or switched off by a tap, sorted into balanced centred rows.
+ * session's repository pills, chosen or switched off by a tap, sorted A to Z into a simple centred vertical list.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -20,7 +20,7 @@ const bot = {
 } as unknown as Bot
 
 const repo = (name: string) => ({ name, path: `/w/${name}` })
-const GROUP = '[role="group"][aria-label="Repositories"]'
+const GROUP = 'ul[aria-label="Repositories"]'
 
 test("a chosen repository is a muted pill with a mark and an off one is dashed", async () => {
   await mount(
@@ -97,7 +97,7 @@ test("a code start draws its repositories under the line", async () => {
   )
 })
 
-test("repositories are listed A to Z in balanced centred rows", async () => {
+test("repositories are listed A to Z in one simple vertical column", async () => {
   await mount(
     <RepoList
       repos={[repo("website"), repo("hermesgots"), repo("docs"), repo("gots")]}
@@ -106,23 +106,21 @@ test("repositories are listed A to Z in balanced centred rows", async () => {
     />,
     async () => {
       const list = document.querySelector(GROUP)
-      assert.ok(list, "the group names itself Repositories")
-      const rows = [...(list?.children ?? [])]
+      assert.ok(list, "the list names itself Repositories")
+      const items = [...(list?.children ?? [])]
       assert.deepEqual(
-        rows.map((row) =>
-          [...row.querySelectorAll("button")].map((button) => button.textContent?.trim()),
-        ),
-        [
-          ["docs", "gots"],
-          ["hermesgots", "website"],
-        ],
-        "pills sort by name whatever order the host lists the folders in, and four settle as two rows of two",
+        items.map((item) => item.querySelector("button")?.textContent?.trim()),
+        ["docs", "gots", "hermesgots", "website"],
+        "pills sort by name whatever order the host lists the folders in",
       )
-      for (const row of rows) {
-        assert.match(row.getAttribute("class") ?? "", /\bflex-wrap\b/, "a row wraps if its pills cannot fit")
-        assert.match(row.getAttribute("class") ?? "", /\bjustify-center\b/, "rows stay centred")
+      for (const item of items) {
+        assert.equal(item.tagName, "LI", "one repository to a list item")
+        assert.equal(item.querySelectorAll("button").length, 1, "one toggle button to a repository")
       }
-      assert.match(list.getAttribute("class") ?? "", /\bflex-col\b/, "rows stack one under another")
+      const classes = list.getAttribute("class") ?? ""
+      assert.match(classes, /\bflex-col\b/, "the list stacks pills vertically")
+      assert.match(classes, /\bitems-center\b/, "pills sit centred in the column")
+      assert.doesNotMatch(classes, /\bflex-wrap\b|\bflex-row\b/, "nothing sits side by side")
     },
   )
 })

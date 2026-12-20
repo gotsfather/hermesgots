@@ -3,19 +3,14 @@
  * session lists its project's repositories under the line; a new chat has nothing under it.
  */
 import { FolderGit2Icon } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import { CoinFace } from "@/components/coin-face"
-import { balancedRows, fallbackRows, groupRows } from "@/lib/repo-rows"
 import { greeting } from "@/lib/start-greeting"
 import { cn } from "@/lib/utils"
 
 /** What the empty chat says under the greeting. */
 const LINE = "Ask me to look into something, or tell me what to keep an eye on."
-
-/** The gap between pills and between pill rows: `gap-1.5`. */
-const GAP = 6
 
 /** A repository a new coding session would work in: its name and the folder path it is. */
 export interface StartRepo {
@@ -26,9 +21,8 @@ export interface StartRepo {
 /**
  * A session's repositories, one pill each: its mark and its name, never the branch, sorted A to Z
  * by name. A chosen row keeps the muted pill's grey and a row switched off takes the dashed outline
- * that says it is not in the session. Each pill is as wide as its name and the pills settle into
- * balanced, centred rows — four as 2 + 2 when two pairs fit (a centred 1 + 2 + 1 fallback when they
- * don't), five as 3 + 2 — measured against the column so a balanced row never overflows.
+ * that says it is not in the session. Pills stack in a simple centred vertical list, one per line,
+ * each as wide as its name.
  */
 export function RepoList({
   repos,
@@ -41,79 +35,36 @@ export function RepoList({
   /** Switches one repository on or off. */
   onToggle: (path: string) => void
 }) {
-  const listRef = useRef<HTMLDivElement>(null)
+  if (!repos.length) return null
+  const chosen = new Set(selected)
   const sorted = [...repos].sort(
     (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
   )
-  const key = sorted.map((one) => one.path).join("|")
-  const [measured, setMeasured] = useState<{
-    key: string
-    available: number
-    widths: number[]
-  }>({ key: "", available: 0, widths: [] })
-  useLayoutEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    const measure = () => {
-      const available = el.getBoundingClientRect().width
-      const widths = [...el.querySelectorAll("button")].map(
-        (node) => node.getBoundingClientRect().width,
-      )
-      setMeasured((was) =>
-        was.key === key &&
-        Math.abs(was.available - available) < 0.5 &&
-        was.widths.length === widths.length &&
-        was.widths.every((w, i) => Math.abs(w - (widths[i] as number)) < 0.5)
-          ? was
-          : { key, available, widths },
-      )
-    }
-    measure()
-    if (typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(measure)
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [key])
-  if (!sorted.length) return null
-  const usable = measured.key === key && measured.widths.length === sorted.length
-  const plan = usable
-    ? balancedRows(measured.widths, measured.available, GAP)
-    : fallbackRows(sorted.length)
-  const rows = groupRows(sorted, plan)
-  const chosen = new Set(selected)
   return (
-    <div
-      ref={listRef}
-      role="group"
+    <ul
       aria-label="Repositories"
-      className="flex w-full flex-col items-center gap-1.5"
+      className="flex w-full flex-col items-center gap-2"
     >
-      {rows.map((row, at) => (
-        <div
-          key={at}
-          className="flex max-w-full flex-wrap items-center justify-center gap-1.5"
-        >
-          {row.map((repo) => {
-            const on = chosen.has(repo.path)
-            return (
-              <button
-                key={repo.path}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onToggle(repo.path)}
-                className={cn(
-                  "flex min-h-11 max-w-full min-w-0 items-center rounded-full px-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  on ? "bg-muted" : "border border-dashed text-muted-foreground",
-                )}
-              >
-                <FolderGit2Icon className="mr-1.5 size-4 shrink-0 opacity-70" aria-hidden />
-                <span className="min-w-0 truncate">{repo.name}</span>
-              </button>
-            )
-          })}
-        </div>
-      ))}
-    </div>
+      {sorted.map((repo) => {
+        const on = chosen.has(repo.path)
+        return (
+          <li key={repo.path} className="max-w-full">
+            <button
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(repo.path)}
+              className={cn(
+                "flex min-h-11 max-w-full min-w-0 items-center rounded-full px-4 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                on ? "bg-muted" : "border border-dashed text-muted-foreground",
+              )}
+            >
+              <FolderGit2Icon className="mr-2 size-4 shrink-0 opacity-70" aria-hidden />
+              <span className="min-w-0 truncate">{repo.name}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
