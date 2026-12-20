@@ -58,11 +58,17 @@ function host(
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (/^\/dictation\/[^/]+\/piece\?/.test(path)) return new Response(JSON.stringify({ ok: true }))
+    if (/^\/dictation\/[^/]+\/confirm$/.test(path))
+      return new Response(
+        JSON.stringify({ text: "turn the heating down", heard: "turn the heating down", ms: 900 }),
+      )
     if (init?.method === "POST" || init?.body) {
       wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
       return new Response(JSON.stringify({ ok: true }))
     }
-    if (path === "/info") return new Response(JSON.stringify({ features }))
+    if (path === "/info")
+      return new Response(JSON.stringify({ features, dictation: { ready: true } }))
     if (path === "/projects") return new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(
@@ -196,6 +202,96 @@ for (const wide of [false, true]) {
     }
   })
 }
+
+test("the New code session mic records in its box instead of opening New session", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+  })
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm"
+    state = "inactive"
+    mimeType = "audio/webm"
+    ondataavailable?: (event: { data: Blob }) => void
+    onstop?: () => void
+    private listeners: (() => void)[] = []
+    start() {
+      this.state = "recording"
+    }
+    stop() {
+      this.state = "inactive"
+      this.ondataavailable?.({ data: new Blob(["voice"], { type: "audio/webm" }) })
+      this.onstop?.()
+      for (const one of this.listeners) one()
+    }
+    addEventListener(_: string, listener: () => void) {
+      this.listeners.push(listener)
+    }
+  }
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("new-code-mic"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<><Address /><BotHubScreen /></>} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the blank start draws")
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the project list settles")
+        await click(find('button[aria-label="Talk"]'))
+        await settle()
+        const bar = () => find('[role="group"][aria-label="Talking to the bot"]')
+        assert.ok(bar(), "the voice bar takes the box's place on the New code session screen")
+        assert.equal(
+          find("[data-address]")?.textContent,
+          "/bot/p1/code/new",
+          "Talk keeps the New code session screen",
+        )
+        assert.match(find("[data-thread-head]")?.textContent ?? "", /New code session/)
+        const inBar = (label: string) => bar()?.querySelector(`[aria-label="${label}"]`) ?? null
+        await click(inBar("Stop"))
+        await settle()
+        assert.equal(bar(), null, "the box comes back")
+        assert.equal(
+          (find('textarea[aria-label="Start a code session"]') as HTMLTextAreaElement).value,
+          "turn the heating down",
+          "Stop puts the host's words in the New code session box",
+        )
+        await act(async () => {
+          const box = find('textarea[aria-label="Start a code session"]')
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "")
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('button[aria-label="Talk"]'))
+        await settle()
+        await click(bar()?.querySelector('[aria-label="Send"]') ?? null)
+        await settle()
+        await settle()
+        await settle()
+        const made = (await db.conversations.toArray())[0]
+        assert.ok(made, "the voice Send makes the session")
+        assert.equal(made.projectId, "gots")
+        assert.equal(made.mode, "auto")
+        assert.ok(wrote.some((one) => one.url.endsWith("/workspace")), "the host starts its worktree")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
+    else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+    ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
 
 test("Back from a session started on New code session returns to Main chat", async () => {
   const realFetch = globalThis.fetch
