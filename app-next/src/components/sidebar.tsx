@@ -27,6 +27,9 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { Presence } from "./presence"
+import { useDevice } from "./responsive"
+import { BottomSheet, SheetRow } from "./sheets"
 import { AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge } from "./status-marks"
@@ -611,7 +614,7 @@ export function SidebarFoot({
   )
 }
 
-/** The plus at the foot's end: the app's own menu, upward, for a side thread or a code session. */
+/** New starts: a phone bottom sheet, or an upward menu beside the wide sidebar or rail. */
 export function NewChatButton({
   onNewThread,
   onNewCode,
@@ -619,6 +622,88 @@ export function NewChatButton({
   onNewThread?: () => void
   onNewCode?: () => void
 }) {
+  const device = useDevice()
+  const [open, setOpen] = useState(false)
+  if (device === "phone") return (
+    <>
+      <button
+        type="button"
+        aria-label="New thread or code session"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+      >
+        <PlusIcon className="size-5" aria-hidden />
+      </button>
+      <Presence>
+        {open && (
+          <BottomSheet label="New" onClose={() => setOpen(false)}>
+            <SheetRow icon={MessageSquarePlusIcon} title="New thread" onClick={() => { setOpen(false); onNewThread?.() }} />
+            <SheetRow icon={CodeXmlIcon} title="New code session" onClick={() => { setOpen(false); onNewCode?.() }} />
+          </BottomSheet>
+        )}
+      </Presence>
+    </>
+  )
+  if (device === "tablet")
+    return (
+      <>
+        {open && (
+          <button
+            type="button"
+            aria-label="Close the menu"
+            tabIndex={-1}
+            onClick={() => setOpen(false)}
+            className="absolute inset-y-0 left-0 z-20 w-[100vw] cursor-default"
+          />
+        )}
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="New thread or code session"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+          >
+            <PlusIcon className="size-5" aria-hidden />
+          </button>
+          {open && (
+            <div
+              role="menu"
+              aria-label="New"
+              className="absolute bottom-0 left-[72px] z-30 w-[260px] rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onNewThread?.()
+                }}
+                className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-accent"
+              >
+                <MessageSquarePlusIcon className="size-4 shrink-0 text-(--hub-fg)" aria-hidden />
+                New thread
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onNewCode?.()
+                }}
+                className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-accent"
+              >
+                <CodeXmlIcon className="size-4 shrink-0 text-info" aria-hidden />
+                New code session
+              </button>
+            </div>
+          )}
+        </div>
+      </>
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -627,7 +712,7 @@ export function NewChatButton({
       >
         <PlusIcon className="size-5" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" sideOffset={6} className="p-1.5">
+      <DropdownMenuContent aria-label="New" side="top" align="end" sideOffset={6} className="p-1.5">
         <DropdownMenuItem
           onClick={() => onNewThread?.()}
           className="h-11 gap-3 rounded-xl px-3 text-sm font-medium"

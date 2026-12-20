@@ -5,7 +5,7 @@
 import { Drawer } from "@base-ui/react/drawer"
 import { useState, type ReactNode } from "react"
 
-import { useOverlayOpen } from "./overlay"
+import { OverlayFrameContext, useOverlayOpen } from "./overlay"
 
 export function PhoneMenuDrawer({
   onClose,
@@ -31,7 +31,7 @@ export function PhoneMenuDrawer({
               initialFocus={true}
               className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl outline-none transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] data-swiping:transition-none [transform:translateX(var(--drawer-swipe-movement-x))]"
             >
-              {children}
+              <OverlayFrameContext.Provider value={host}>{children}</OverlayFrameContext.Provider>
             </Drawer.Popup>
           </Drawer.Viewport>
         </Drawer.Portal>
