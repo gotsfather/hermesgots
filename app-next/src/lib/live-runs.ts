@@ -10,12 +10,9 @@ import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
 import { pluginCall } from "@/lib/plugin-info"
 
-/** Why a session waits on the reader. */
-export type WaitingReason =
-  | { kind: "question"; count: number }
-  | { kind: "approval"; command?: string }
-  | { kind: "plan" }
-  | { kind: "stalled"; reason: string }
+import { reasonText, type WaitingReason } from "./wait-text"
+
+export { reasonText, type WaitingReason }
 
 export interface LiveRuns {
   /** Sessions with a turn in flight, by Hermes session id. */
@@ -40,19 +37,6 @@ export const NO_RUNS: LiveRuns = {
   subagents: {},
   waking: {},
   ended: {},
-}
-
-/** A wait's one sentence, as every list that draws a waiting row says it. */
-export function reasonText(reason: WaitingReason) {
-  if (reason.kind === "question")
-    return reason.count > 1 ? `${reason.count} questions to answer` : "Awaiting your answer"
-  if (reason.kind === "approval") {
-    const command = reason.command?.split("\n")[0].trim()
-    return command ? `Approve ${command}` : "Needs approval to run a command"
-  }
-  if (reason.kind === "stalled") return reason.reason
-  if (reason.kind === "plan") return "Plan ready for review"
-  return "Needs you"
 }
 
 const object = (value: unknown) =>
