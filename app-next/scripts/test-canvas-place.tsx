@@ -404,6 +404,21 @@ test("Canvas starts a page from the bottom box, with ideas and files", async () 
   )
 })
 
+test("Canvas’s start box draws a disabled Send before any words are typed", async () => {
+  await onCanvas(
+    "startsend",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      const box = find('[data-slot="composer-box"]')
+      if (!box) throw new Error("the composer box")
+      const send = box.querySelector('button[aria-label="Send"]') as HTMLButtonElement | null
+      if (!send) throw new Error("Send stands in the row before any words are typed")
+      assert.equal(send.disabled, true, "muted while the box is empty")
+    },
+    [RECORD],
+  )
+})
+
 test("Canvas starts a widget from the bottom box with the widget prompt", async () => {
   const wrote: { path: string; body: Record<string, unknown> }[] = []
   await onCanvas(

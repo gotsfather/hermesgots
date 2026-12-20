@@ -1034,7 +1034,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               <PlusIcon className="size-5" />
             </button>
           }
-          after={(typed) => (typed ? <StartSend /> : null)}
+          after={(typed) => <StartSend typed={typed} />}
         />
       </div>
     ) : undefined
