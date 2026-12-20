@@ -1,7 +1,8 @@
 /**
- * The header face: 1.25× the old 48 px coin in a 56 px button, with its hold ring scaled to match.
- * No status dot sits over the coin; the button's outer ring carries its state, so the coin face
- * fills the button. In the phone header the menu and search keep their place as the face grows.
+ * The header face: a 70 px button whose coin face fills it (an 80 px coin box, about 61 px of
+ * face), with the bot's state ring on the button's outer ring and its hold ring scaled to match.
+ * No status dot sits over the coin. In the phone header the menu and search keep their place as
+ * the face grows.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -27,8 +28,14 @@ test("the header face is 1.25 times larger, with its outer ring carrying the loa
     assert.equal(coin?.getAttribute("height"), "80")
     assert.equal(coin?.querySelector(".bc-arc"), null, "the loader no longer turns inside the coin")
     assert.equal(coin?.querySelector(".bc-ring"), null, "no cue ring sits inside the coin")
-    const cue = button?.querySelector('[data-face-cue="busy"]')
+    const cue = button?.querySelector('[data-face-cue="busy"]') as SVGElement | null
     assert.ok(cue, "the outer ring carries the working cue")
+    assert.equal(cue?.style.width, "75px", "the cue ring fills the button's outer ring")
+    assert.equal(cue?.style.height, "75px")
+    assert.ok(
+      cue?.classList.contains("-inset-[2.5px]"),
+      "the cue sits 2.5 px outside the button, on its outer edge",
+    )
     assert.ok(cue?.querySelector(".face-ring-arc"), "the loader arc turns on the outer ring")
     assert.equal(
       cue?.querySelector("circle")?.getAttribute("stroke"),
