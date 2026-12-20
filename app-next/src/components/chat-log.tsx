@@ -52,6 +52,11 @@ const WRITE = ["Stitching", "Drafting", "Kneading", "Composing"]
 /** The share of the visible chat below its end that shows Scroll to end. */
 const SCROLL_TO_END_SHARE = 0.25
 
+/** Whether more than a quarter of the visible chat sits below the log's end. */
+const offEnd = (scroller: HTMLElement) =>
+  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
+  scroller.clientHeight * SCROLL_TO_END_SHARE
+
 /** What the empty chat says under the greeting. */
 const LINE = "Ask me to look into something, or tell me what to keep an eye on."
 
@@ -191,12 +196,8 @@ export function ChatLog({
   // up a footer that changed in the same frame as the log, after React commits its new padding. An
   // empty chat draws no log, so both the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
-  /** Whether the end of the log is in view, for the Scroll to end control. */
-  const [atEnd, setAtEnd] = useState(true)
-  /** Whether more than a quarter of the visible chat sits below the log's end. */
-  const offEnd = (scroller: HTMLElement) =>
-    scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
-    scroller.clientHeight * SCROLL_TO_END_SHARE
+  /** Whether the Scroll to end control floats over the log. */
+  const [showScrollToEnd, setShowScrollToEnd] = useState(false)
   /** Last observed scrollTop, so growth or a queued follow() scroll never reads as scrolling up. */
   const lastTop = useRef(0)
   /** How far the log's end sits below the scroller's top, kept for rows read in above. */
@@ -231,7 +232,7 @@ export function ChatLog({
       if (at) {
         lastTop.current = top
         pinned.current = true
-        setAtEnd(true)
+        setShowScrollToEnd(false)
       } else if (pinned.current && Math.abs(top - lastTop.current) < 0.5) {
         // A programmatic follow() queues an asynchronous scroll event; if new content arrived
         // before it fired (or the viewport shrank while pinned), scrollTop itself did not move.
@@ -239,7 +240,7 @@ export function ChatLog({
       } else {
         lastTop.current = top
         pinned.current = false
-        setAtEnd(!offEnd(scroller))
+        setShowScrollToEnd(offEnd(scroller))
       }
       if (!pinned.current) fromBottom.current = logEnd() ?? fromBottom.current
     }
@@ -256,7 +257,7 @@ export function ChatLog({
       if (pinned.current) follow(scroller)
       else {
         fromBottom.current = logEnd() ?? fromBottom.current
-        setAtEnd(!offEnd(scroller))
+        setShowScrollToEnd(offEnd(scroller))
       }
     })
     watch.observe(box)
@@ -277,7 +278,7 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!scroller) return
     pinned.current = true
-    setAtEnd(true)
+    setShowScrollToEnd(false)
     follow(scroller)
   }, [lastId, rows])
 
@@ -294,7 +295,7 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!scroller) return
     pinned.current = true
-    setAtEnd(true)
+    setShowScrollToEnd(false)
     follow(scroller)
   }
 
@@ -576,7 +577,7 @@ export function ChatLog({
           </div>
         )
       )}
-      {!atEnd && <ScrollToEnd onClick={jumpToEnd} />}
+      {showScrollToEnd && <ScrollToEnd onClick={jumpToEnd} />}
       <div ref={end} aria-hidden />
     </div>
   )
