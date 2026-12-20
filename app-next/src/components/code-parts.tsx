@@ -71,15 +71,12 @@ import {
 export type { Act }
 
 /** The round + at the Code board's corner: opens the blank New code session page. */
-export function NewSessionFab({ phone, onClick }: { phone?: boolean; onClick: () => void }) {
+export function NewSessionFab({ onClick }: { onClick: () => void }) {
   return (
     <FloatButton
       aria-label="New code session"
       onClick={onClick}
-      className={cn(
-        "absolute right-4 z-10",
-        phone ? "bottom-[calc(var(--safe-bottom)+76px)]" : "bottom-[calc(var(--safe-bottom)+16px)]",
-      )}
+      className="absolute right-4 bottom-[calc(var(--safe-bottom)+16px)] z-10"
     >
       <PlusIcon />
     </FloatButton>

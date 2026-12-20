@@ -213,12 +213,16 @@ for (const wide of [false, true]) {
         assert.equal(find("textarea"), null, "no box on the Code board")
         assert.match(
           find("main > div")?.className ?? "",
-          wide ? /pb-20/ : /pb-14/,
+          /pb-20/,
           "the board leaves room for the FAB under its last row",
         )
         assert.equal(find('[data-thread-head]'), null, "no New code session header yet")
         const fab = find('button[aria-label="New code session"]')
         assert.equal(fab?.textContent?.trim(), "", "the FAB is a mark alone")
+        assert.ok(
+          fab?.className.includes("bottom-[calc(var(--safe-bottom)+16px)]"),
+          "the FAB sits at the board's corner above the safe area",
+        )
         await click(fab)
         await until(
           () => find('[data-address]')?.textContent === "/bot/p1/code/new",

@@ -252,7 +252,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-14" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
+        phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
       )}
     >
       {phone ? (
@@ -423,7 +423,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       ? starter.over
       : undefined
     : canStart
-      ? <NewSessionFab phone={phone} onClick={onNewSession} />
+      ? <NewSessionFab onClick={onNewSession} />
       : undefined
 
   return {

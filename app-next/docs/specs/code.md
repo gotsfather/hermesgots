@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- New code session button: one 48 px round floating button at the board's corner, 16 px from the right edge, clearing the phone's place row, with a `+` and no words.
+- New code session button: one 48 px round floating button at the board's corner, 16 px from the right and bottom edges above the safe area, with a `+` and no words.
 - Work panel: at least 340 px on a desktop and 300 px on a tablet, at most 560 px. Where the pane has room it takes every pixel past the chat's 672 px column, up to 560 px; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. It slides in from the right. A Library file swaps the panel for the Previewer at the same width, and a changed file swaps it for the file change viewer at the same width; closing either brings the work list back. A sheet on a phone.
 - A changed file's viewer: the frame's own header holds a 40 px format icon, the file name over its folder and added/removed counts in the code font, then Close on a wide screen. The code below is one square block at full width, with a line-number column and rows tinted and edged for added and removed lines. A phone sheet is dismissed by its scrim, Escape or back, so it leaves Close off.
 - Code text, commands, branches and line counts use JetBrains Mono.
