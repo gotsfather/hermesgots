@@ -124,6 +124,7 @@ test("the chat store keeps a session's rows and sidecars", async () => {
   const copy = new SessionCopy("s-store")
   const fresh = await copy.load()
   assert.equal(fresh.hasCopy, false, "an unopened session has no device copy")
+  copy.confirm()
 
   const state = {
     ...initial,

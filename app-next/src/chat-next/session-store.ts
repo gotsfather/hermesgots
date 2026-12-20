@@ -198,6 +198,7 @@ export class SessionCopy {
     bases: { live: 0, archive: 0 },
   }
   private loaded = false
+  private active = false
   private next?: ThreadState
   private timer?: ReturnType<typeof setTimeout>
   private queue: Promise<void> = Promise.resolve()
@@ -219,7 +220,20 @@ export class SessionCopy {
       bases: { live: positions[0], archive: positions[1] },
     }
     this.loaded = true
+    this.active = held.hasCopy
     return held
+  }
+
+  /**
+   * Marks this session visited: the host answered, or this device already held its copy. Until then a
+   * chat whose first read failed writes nothing, so it still says it has no copy the next time.
+   */
+  confirm() {
+    if (this.active) return
+    this.active = true
+    if (this.next) {
+      this.queue = this.queue.then(() => this.flush()).catch(() => undefined)
+    }
   }
 
   /**
@@ -229,6 +243,7 @@ export class SessionCopy {
   keep(state: ThreadState, throttle = false) {
     if (!this.loaded) return
     this.next = state
+    if (!this.active) return
     if (throttle) {
       if (this.timer !== undefined) return
       this.timer = setTimeout(() => {

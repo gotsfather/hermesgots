@@ -196,9 +196,6 @@ export class ChatDriver {
     this.connection = connection
     this.opens = opens
     this.snap = this.snapshotOf(initial, {})
-    this.stopReconnect = onReconnect(() => {
-      if (!this.alive.signal.aborted) void this.open()
-    })
   }
 
   subscribe = (listener: () => void) => {
@@ -440,6 +437,10 @@ export class ChatDriver {
   async open() {
     this.alive = new AbortController()
     const { signal } = this.alive
+    if (!this.stopReconnect)
+      this.stopReconnect = onReconnect(() => {
+        if (!this.alive.signal.aborted) void this.open()
+      })
     const chat = await this.chatToOpen()
     if (signal.aborted) return
     if (!chat) {
@@ -473,6 +474,7 @@ export class ChatDriver {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      this.copy?.confirm()
       this.set({ todos: todosOf(read.rows) ?? undefined })
       this.set({ away: false, hasCopy: true })
     } catch (error) {
@@ -969,6 +971,7 @@ export class ChatDriver {
     this.session = chat.hermesSessionId
     this.copy = new SessionCopy(this.session)
     await this.copy.load()
+    this.copy.confirm()
     this.keep()
     return this.session
   }
