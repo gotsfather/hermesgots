@@ -8,7 +8,7 @@ import { dropChats, markChat, syncChats, writeMarks } from "@/lib/chat-sync"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { recordRead } from "@/lib/read-sync"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
-import { hasFeature, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { hasFeature, pluginCall, PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import { kindOf, PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { randomId } from "@/lib/utils"
 
@@ -90,9 +90,10 @@ export async function renameThread(bot: Profile, id: string, title: string) {
 
 /**
  * Archives or brings back threads; archiving clears a pin, as today. Hermes keeps a chat's archive on
- * its session, and the list's merge lays that flag back over the record, so the route has to land:
- * the list goes to the host first, so a chat made a moment ago is there to be archived, and a
- * refusal is said rather than undone quietly by the next merge.
+ * its session, and the list's merge lays that flag back over the record, so the host's flag is
+ * written before this device's mark is merged: merging first would hand the list back the old flag
+ * and undo the archive. A batch reads back until the host has its rows. A refusal is said rather
+ * than undone quietly by the next merge.
  */
 export async function archiveThreads(bot: Profile, ids: string[], archived: boolean) {
   const at = Date.now()
@@ -104,27 +105,60 @@ export async function archiveThreads(bot: Profile, ids: string[], archived: bool
         ? { archived, archivedAt: at, pinned: false, pinnedAt: undefined }
         : { archived, archivedAt: undefined },
   )
-  await syncChats(bots)
   const host = hostOf(bot)
   const own = chats.filter((chat) => !chat.room)
   let landed = true
-  if (own.length && archived && (await hasFeature(host, "batch")))
-    landed = await tried(() => startBatch(host, "archive", own))
-  else if (own.length && (await hasFeature(host, "session_archive")))
-    for (const chat of own)
-      landed =
-        (await tried(() =>
-          pluginCall(host, `/chats/${encodeURIComponent(chat.id)}/archived`, {
-            body: { archived },
-            signal: writeSignal(),
-          }),
-        )) && landed
+  let merge = true
+  if (own.length) {
+    const single = await hasFeature(host, "session_archive")
+    if (archived && (await hasFeature(host, "batch")) && (own.length > 1 || !single)) {
+      const taken = await triedBatch(() => startBatch(host, "archive", own))
+      if (!taken) landed = false
+      else if (!(await settledBatch(host, taken))) {
+        // The host is still working or lost the batch before its flag was written: do not merge the
+        // mark back over an old flag, which would undo it. The next list pass takes up its answer.
+        merge = false
+      }
+    } else if (single) {
+      for (const chat of own) landed = (await archiveOne(host, chat, archived)) && landed
+    }
+  }
+  if (merge) await syncChats(bots)
   if (!landed)
     return archived
       ? "Couldn’t archive it on the host. Try again."
       : "Couldn’t bring it back on the host. Try again."
   if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
   return undefined
+}
+
+/**
+ * One chat's archive flag on the host. A chat made a moment ago may not have reached its host yet;
+ * its session is on this device only until a merge lands, so merge once and ask again.
+ */
+async function archiveOne(
+  host: HostConnection,
+  chat: Conversation,
+  archived: boolean,
+): Promise<boolean> {
+  const write = () =>
+    pluginCall(host, `/chats/${encodeURIComponent(chat.id)}/archived`, {
+      body: { archived },
+      signal: writeSignal(),
+    })
+  try {
+    await write()
+    return true
+  } catch (error) {
+    if (!(error instanceof PluginRefused) || error.status !== 404) return false
+  }
+  await syncChats([chat.profileId])
+  try {
+    await write()
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Resolves coding sessions: a mark of the reader's, as today; Reopen clears it. */
@@ -168,8 +202,51 @@ export async function removeThreads(bot: Profile, ids: string[]) {
   return undefined
 }
 
+interface BatchRecord {
+  id?: string
+  state?: string
+  refused?: { id: string; error: string }[]
+}
+
+const BATCH_FIRST_MS = 250
+const BATCH_POLL_MS = 1_000
+const BATCH_FOLLOW_MS = 2 * 60_000
+const BATCH_MISSES = 3
+
+async function triedBatch(task: () => Promise<BatchRecord>): Promise<BatchRecord | undefined> {
+  try {
+    return await task()
+  } catch {
+    return undefined
+  }
+}
+
+/** Reads a batch the host took back until it is done; false says it is still running, lost or away. */
+async function settledBatch(host: HostConnection, started: BatchRecord): Promise<boolean> {
+  let batch = started
+  if (batch.state === "done") return true
+  if (batch.state !== "running" || !batch.id) return false
+  const id = batch.id
+  const until = Date.now() + BATCH_FOLLOW_MS
+  let wait = BATCH_FIRST_MS
+  let misses = 0
+  while (batch.state === "running" && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    wait = BATCH_POLL_MS
+    try {
+      batch = await pluginCall<BatchRecord>(host, `/batch/${encodeURIComponent(id)}`, {
+        signal: writeSignal(),
+      })
+      misses = 0
+    } catch {
+      if (++misses >= BATCH_MISSES) return false
+    }
+  }
+  return batch.state === "done"
+}
+
 function startBatch(host: HostConnection, verb: "archive" | "delete", chats: Conversation[]) {
-  return pluginCall(host, "/batch", {
+  return pluginCall<BatchRecord>(host, "/batch", {
     body: {
       id: randomId(),
       verb,
