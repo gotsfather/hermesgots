@@ -1344,7 +1344,7 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   }
 })
 
-test("the profile opens forward and returns back", async () => {
+test("the face morphs into the profile and back to chat", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1375,28 +1375,30 @@ test("the profile opens forward and returns back", async () => {
         await settle()
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
         assert.equal(calls, 1, "opening the profile runs in a view transition")
-        assert.equal(root.dataset.page, "forward", "the profile opens forward")
+        assert.equal(root.dataset.morph, "face", "the move is a face morph")
+        assert.equal(root.dataset.morphDir, "forward", "forward is the opening direction")
         assert.equal(faces(), 1, "the profile's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.page, undefined, "the page flag clears when the transition ends")
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
 
         await click(find('button[aria-label="Back"]'))
         await settle()
         assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
         assert.equal(calls, 2, "back runs in a view transition")
-        assert.equal(root.dataset.page, "back", "back runs backward")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(root.dataset.morphDir, "back", "back runs backward")
         assert.equal(faces(), 1, "the chat header's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.page, undefined, "the page flag clears after back")
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
       },
     )
   } finally {
     delete doc.startViewTransition
-        await db.profiles.clear()
+    await db.profiles.clear()
   }
 })
 
-test("a place other than chat opens the profile forward too", async () => {
+test("a place other than chat opens the profile with the face morph too", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1422,29 +1424,31 @@ test("a place other than chat opens the profile forward too", async () => {
       </MemoryRouter>,
       async () => {
         const faces = () => document.querySelectorAll("[data-bot-face]").length
-        assert.equal(faces(), 1, "the chat header's face is marked")
+        assert.equal(faces(), 1, "the page header's face is marked")
         await click(find('button[aria-label*="Tap for its profile"]'))
         await settle()
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
         assert.equal(calls, 1, "opening the profile runs in a view transition")
-        assert.equal(root.dataset.page, "forward", "the profile opens forward")
+        assert.equal(root.dataset.morph, "face", "a place's face morphs into the profile too")
+        assert.equal(root.dataset.morphDir, "forward", "forward is the opening direction")
         assert.equal(faces(), 1, "the profile's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.page, undefined, "the page flag clears when the transition ends")
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
 
         await click(find('button[aria-label="Back"]'))
         await settle()
-        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on chat")
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "back lands on the page it came from")
         assert.equal(calls, 2, "back runs in a view transition")
-        assert.equal(root.dataset.page, "back", "back runs backward")
-        assert.equal(faces(), 1, "the chat header's face is the one marked face")
+        assert.equal(root.dataset.morph, "face", "back is a face morph too")
+        assert.equal(root.dataset.morphDir, "back", "back runs backward")
+        assert.equal(faces(), 1, "the page header's face is the one marked face")
         await finish()
-        assert.equal(root.dataset.page, undefined, "the page flag clears after back")
+        assert.equal(root.dataset.morph, undefined, "the flag clears after back")
       },
     )
   } finally {
     delete doc.startViewTransition
-        await db.profiles.clear()
+    await db.profiles.clear()
   }
 })
 
