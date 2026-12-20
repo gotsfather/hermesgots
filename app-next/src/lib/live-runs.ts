@@ -221,12 +221,7 @@ function dropSeenMarks(botId: string, askedAt: number): boolean {
   return dropped
 }
 
-interface Answer {
-  runs: LiveRuns
-  /** When the read that answered was asked for, so stamps placed before it are reconciled. */
-  askedAt: number
-}
-const answers = new Map<string, Answer>()
+const answers = new Map<string, LiveRuns>()
 
 interface Watch {
   count: number
@@ -267,9 +262,8 @@ async function poll(first: Profile, chain: number) {
       })
       if (!ours()) return
       const next = parseLiveRuns(body)
-      const prev = answers.get(bot.id)?.runs
-      const changed = !sameLiveRuns(prev, next)
-      if (changed) answers.set(bot.id, { runs: next, askedAt })
+      const changed = !sameLiveRuns(answers.get(bot.id), next)
+      if (changed) answers.set(bot.id, next)
       const dropped = dropSeenMarks(bot.id, askedAt)
       if (changed || dropped) announce()
     } catch {
@@ -315,10 +309,10 @@ function snapshotFor(key: string, merge: boolean): Map<string, LiveRuns> {
     cached &&
     cached.rev === rev &&
     cached.ids.length === ids.length &&
-    cached.ids.every((id, i) => id === ids[i] && cached.from[i] === answers.get(id)?.runs)
+    cached.ids.every((id, i) => id === ids[i] && cached.from[i] === answers.get(id))
   )
     return cached.map
-  const from = ids.map((id) => answers.get(id)?.runs)
+  const from = ids.map((id) => answers.get(id))
   const map = new Map(
     ids.map((id, i): [string, LiveRuns] => {
       const host = from[i] ?? NO_RUNS

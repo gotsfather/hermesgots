@@ -2212,6 +2212,17 @@ test("a started thread keeps its Working mark after the reader goes back", async
           `the started thread is Working in the list at once — idle: ${section("Idle")}`,
         )
         assert.doesNotMatch(section("Idle"), /New chat/)
+        // Opening the started thread while its run is still going keeps its Working mark.
+        await click(find('aside[aria-label="Sidebar"] section[aria-label="Working"] button'))
+        await settle()
+        await settle()
+        assert.match(
+          section("Working"),
+          /New chat/,
+          "opening the started thread keeps its Working mark in the list",
+        )
+        assert.doesNotMatch(section("Idle"), /New chat/)
+        await until(() => find("[data-thread-head]") !== null)
         await act(async () => refreshRuns(profile))
         await settle()
         await until(() => section("Idle").includes("New chat"))

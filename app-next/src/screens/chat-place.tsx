@@ -183,12 +183,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     (send: () => Promise<boolean>) => {
       const start = driver?.session_
       const press = start ? expectWorking(bot.id, start) : undefined
-      return send().then((sent) => {
-        const session = driver?.session_ ?? start
-        if (sent && session) expectWorkingUntilSeen(bot.id, session)
-        press?.()
-        return sent
-      })
+      return send()
+        .then((sent) => {
+          const session = driver?.session_ ?? start
+          if (sent && session) expectWorkingUntilSeen(bot.id, session)
+          return sent
+        })
+        .finally(() => press?.())
     },
     [bot.id, driver],
   )
@@ -319,8 +320,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     return expectWorking(bot.id, sentSession)
   }, [bot.id, sentSession, working])
   // The open chat's turn ended or was refused: its send's stamp no longer holds the lists working.
+  // Only a working turn that stops clears it; opening a chat whose run is in flight does not.
+  const wasWorking = useRef<{ session?: string; working: boolean }>({ working: false })
   useEffect(() => {
-    if (!sentSession || working) return
+    const before = wasWorking.current
+    wasWorking.current = { session: sentSession, working: Boolean(working) }
+    if (!sentSession || working || !before.working || before.session !== sentSession) return
     settleWorking(bot.id, sentSession)
   }, [bot.id, sentSession, working])
 
