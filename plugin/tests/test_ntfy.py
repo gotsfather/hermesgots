@@ -355,7 +355,7 @@ class BothTransports(Env):
         ntfy.set_target(self.path, {**TARGET, "categories": ["chat_input"]})
         published, relayed = [], []
         with mock.patch.object(ntfy, "publish", lambda held, body, extra=None: published.append(body) or 200), \
-            mock.patch.object(link, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}), \
+            mock.patch.object(push.host_account, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}), \
             mock.patch.object(link, "call", lambda site, method, route, token=None, body=None: relayed.append(body) or {"sent": 0}):
             push._deliver(self.path, "question", "chat_input", "gots-1", {"title": "A chat"})
         self.assertEqual([body["title"] for body in published], ["A chat"])
@@ -377,7 +377,7 @@ class BothTransports(Env):
         web, published, relayed = [], [], []
         with mock.patch.object(push, "send", lambda row, payload, topic: web.append(payload) or 201), \
             mock.patch.object(ntfy, "publish", lambda held, body, extra=None: published.append((body, extra)) or 200), \
-            mock.patch.object(link, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}), \
+            mock.patch.object(push.host_account, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}), \
             mock.patch.object(link, "call", lambda site, method, route, token=None, body=None: relayed.append(body) or {"sent": 1}):
             if run is None:
                 push._deliver(self.path, "run_done", "chat_run_done", "gots-1", notice)

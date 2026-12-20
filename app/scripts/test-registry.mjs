@@ -20,10 +20,10 @@ const INBOX = { keyId: KEY_ID, publicKey: "-----BEGIN PUBLIC KEY-----\nnot read 
 const user = { kind: "user", userId: USER_ID }
 const host = { kind: "host", token: TOKEN }
 
-/** A store holding this site's one linked host: the token the plugin was handed, and its record. */
+/** A store holding this site's one linked host: the credential, and its host record. */
 function setup() {
   const store = memoryStore()
-  store.data.set(`tokens/${TOKEN_HASH}`, { userId: USER_ID, hostId: HOST_ID })
+  store.data.set(`host_credentials/${TOKEN_HASH}`, { userId: USER_ID, hostId: HOST_ID })
   store.data.set(`users/${USER_ID}/hosts/${HOST_ID}`, { tokenHash: TOKEN_HASH, createdAt: NOW })
   return store
 }
@@ -79,7 +79,7 @@ function sender(gone = "") {
 }
 
 async function call(store, caller, method, route, options = {}) {
-  const { query = {}, body, now = NOW, fcm, hostsRetired = false } = options
+  const { query = {}, body, now = NOW, fcm } = options
   const url = new URL("https://x.test/api")
   url.searchParams.set("route", route)
   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
@@ -93,8 +93,6 @@ async function call(store, caller, method, route, options = {}) {
     inbox: async () => INBOX,
     origins: ["https://hermesgots.dev"],
     fcm,
-    // The legacy host route is tested here as it was; production defaults it off.
-    hostsRetired,
     now,
   })
   return { status: res.status, body: res.status === 204 ? null : await res.json() }
@@ -115,52 +113,112 @@ test("the host code link routes are gone", async () => {
 })
 
 test("a host token is refused after the link retirement", async () => {
-  const store = setup()
+  const store = memoryStore()
+  store.data.set(`tokens/${TOKEN_HASH}`, { userId: USER_ID, hostId: HOST_ID })
 
-  const res = await call(store, host, "GET", "inbox", { hostsRetired: true })
+  const res = await call(store, host, "GET", "inbox")
 
   assert.equal(res.status, 410)
   assert.equal(res.body.error, "Host links are retired")
 })
 
-test("a check-in answers without writing a record", async () => {
-  const store = setup()
-  publish(store, "b1")
+test("an account mints a scoped host credential and an old host token stays refused", async () => {
+  const store = memoryStore()
+  // An mh_-shaped bearer token, as a plugin would send it.
+  const minted = await call(store, user, "POST", "host", { body: {} })
 
-  const res = await call(store, host, "POST", "seen", {
-    body: { bots: ["b1"], pluginVersion: "0.41.2" },
+  assert.equal(minted.status, 200)
+  assert.match(minted.body.hostId, /^[0-9a-f-]{36}$/)
+  assert.match(minted.body.token, /^mh_[0-9a-f]{48}$/)
+  const hash = await sha256(minted.body.token)
+  assert.deepEqual(store.data.get(`host_credentials/${hash}`), {
+    userId: USER_ID,
+    hostId: minted.body.hostId,
+  })
+  assert.deepEqual(store.data.get(`users/${USER_ID}/hosts/${minted.body.hostId}`), {
+    tokenHash: hash,
+    createdAt: NOW,
+  })
+  assert.equal(store.data.has(`tokens/${hash}`), false, "the new credential is no legacy record")
+
+  const mintedHost = { kind: "host", token: minted.body.token }
+  register(store, "d1")
+  const relay = await call(store, mintedHost, "POST", "push/dismiss", {
+    body: { session_id: "s1" },
+    fcm: sender(),
+  })
+  assert.equal(relay.status, 200)
+  assert.deepEqual(relay.body, { sent: 1, failed: 0 })
+
+  // An old token record is refused with 410, and a credential shaped like one but never issued is 401.
+  store.data.set(`tokens/${await sha256("mh_old_token")}`, { userId: USER_ID, hostId: HOST_ID })
+  const legacy = await call(store, { kind: "host", token: "mh_old_token" }, "POST", "push/dismiss", {
+    body: { session_id: "s1" },
+    fcm: sender(),
+  })
+  assert.equal(legacy.status, 410)
+  const unknown = await call(store, { kind: "host", token: "mh_never_issued" }, "POST", "push/dismiss", {
+    body: { session_id: "s1" },
+    fcm: sender(),
+  })
+  assert.equal(unknown.status, 401)
+})
+
+test("a host credential relays an approval to a registered Android device", async () => {
+  const store = setup()
+  register(store, "d1")
+  const fcm = sender()
+
+  const res = await call(store, host, "POST", "push", {
+    body: {
+      kind: "approval",
+      category: "chat_input",
+      session_id: "s1",
+      title: "Fix the build",
+      body: "Clear the build",
+      actions: [{ label: "Allow once", url: "https://bot.example/api/plugins/gots/push/answer/once-1" }],
+    },
+    fcm,
   })
 
   assert.equal(res.status, 200)
-  assert.deepEqual(res.body, { keyId: KEY_ID, bots: { b1: { enabled: true } } })
-  // Nothing is kept about when the host was heard: presence is the chat-list pass's answer now.
-  assert.equal(store.data.has(`users/${USER_ID}/seen/b1`), false)
+  assert.deepEqual(res.body, { sent: 1, failed: 0, skipped: 0, muted: 0 })
+  assert.deepEqual(fcm.sent, [{ token: "token-d1", kind: "approval", category: "chat_input" }])
 })
 
-test("a check-in answers null for a bot the store doesn't hold or another host owns", async () => {
+test("revoking the account host credentials refuses the relay at once", async () => {
   const store = setup()
-  publish(store, "b2", OTHER_HOST_ID)
 
-  const res = await call(store, host, "POST", "seen", {
-    body: { bots: ["gone", "b2"], pluginVersion: "0.41.2" },
+  const revoked = await call(store, user, "POST", "hosts/revoke")
+
+  assert.equal(revoked.status, 200)
+  assert.deepEqual(revoked.body, { revoked: 1 })
+  assert.equal(store.data.has(`host_credentials/${TOKEN_HASH}`), false)
+  assert.equal(store.data.has(`users/${USER_ID}/hosts/${HOST_ID}`), false)
+  const after = await call(store, host, "POST", "push/dismiss", {
+    body: { session_id: "s1" },
+    fcm: sender(),
   })
-
-  // The plugin publishes a bot it is told is gone; nothing is recorded as heard.
-  assert.deepEqual(res.body, { keyId: KEY_ID, bots: { gone: null, b2: null } })
-  assert.equal(store.data.has(`users/${USER_ID}/seen/gone`), false)
-  assert.equal(store.data.has(`users/${USER_ID}/seen/b2`), false)
+  assert.equal(after.status, 401)
 })
 
-test("deleting a bot takes its record and no other bot's", async () => {
+test("host routes inbox, bots and seen stay closed to a credential", async () => {
   const store = setup()
   publish(store, "b1")
-  publish(store, "b2")
 
-  const res = await call(store, host, "DELETE", "bots", { query: { id: "b1" } })
+  const inbox = await call(store, host, "GET", "inbox")
+  const put = await call(store, host, "PUT", "bots", {
+    query: { id: "b1" },
+    body: { keyId: KEY_ID, sealed: SEALED },
+  })
+  const remove = await call(store, host, "DELETE", "bots", { query: { id: "b1" } })
+  const seen = await call(store, host, "POST", "seen", {
+    body: { bots: ["b1"], pluginVersion: "0.41.2" },
+  })
 
-  assert.equal(res.status, 204)
-  assert.equal(store.data.has(`users/${USER_ID}/bots/b1`), false)
-  assert.equal(store.data.has(`users/${USER_ID}/bots/b2`), true)
+  assert.deepEqual([inbox.status, put.status, remove.status, seen.status], [404, 404, 404, 404])
+  assert.equal(store.data.has(`users/${USER_ID}/bots/b1`), true)
+  assert.equal(store.data.has(`users/${USER_ID}/seen/b1`), false)
 })
 
 test("deleting a host takes its token and its bots, and no other host's", async () => {
@@ -172,7 +230,7 @@ test("deleting a host takes its token and its bots, and no other host's", async 
 
   assert.equal(res.status, 204)
   // The plugin loses its way in, and everything the host published is unreachable with it.
-  assert.equal(store.data.has(`tokens/${TOKEN_HASH}`), false)
+  assert.equal(store.data.has(`host_credentials/${TOKEN_HASH}`), false)
   assert.equal(store.data.has(`users/${USER_ID}/hosts/${HOST_ID}`), false)
   assert.equal(store.data.has(`users/${USER_ID}/bots/b1`), false)
   // Another host's bot is not this host's to delete.
@@ -370,30 +428,4 @@ test("a host's widget refresh nudges every device, enforces host gap, drops gone
       android: { priority: "HIGH", ttl: "600s" },
     },
   })
-})
-
-test("host PUT bots records optional adopts for renamed profiles without overwriting existing adopts", async () => {
-  const store = setup()
-  const sealed = { v: 1, epk: "AAAA", iv: "BBBB", ct: "CCCC" }
-  const keyId = "0123456789abcdef"
-
-  const bad = await call(store, host, "PUT", "bots", {
-    query: { id: "new_bot" },
-    body: { keyId, sealed, adopts: "new_bot" },
-  })
-  assert.equal(bad.status, 400)
-
-  const first = await call(store, host, "PUT", "bots", {
-    query: { id: "new_bot" },
-    body: { keyId, sealed, adopts: "old_bot" },
-  })
-  assert.equal(first.status, 200)
-  assert.equal(store.data.get(`users/${USER_ID}/bots/new_bot`).adopts, "old_bot")
-
-  const second = await call(store, host, "PUT", "bots", {
-    query: { id: "new_bot" },
-    body: { keyId, sealed, adopts: "other_bot" },
-  })
-  assert.equal(second.status, 200)
-  assert.equal(store.data.get(`users/${USER_ID}/bots/new_bot`).adopts, "old_bot")
 })

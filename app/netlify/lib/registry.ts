@@ -1,8 +1,8 @@
 /**
  * The bot registry: Gots plugins register their Hermes profiles here, and the app reads them back.
- * A plugin joins an account by claiming a link code the app minted, which hands it a host token.
- * Bot records arrive sealed to the account's inbox key (`vault.ts`), so this only sees ids, flags
- * and times; chats never pass through here.
+ * A signed-in account mints a scoped host credential for each bot profile, which authorises only
+ * the relay push and Community routes. Bot records arrive sealed to the account's inbox key
+ * (`vault.ts`), so this only sees ids, flags and times; chats never pass through here.
  */
 
 import {
@@ -88,8 +88,6 @@ const TEST_GAP_MS = 3000
 const DEVICE_TOKEN = /^\S{20,4096}$/
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
-const KEY_ID = /^[0-9a-f]{16}$/
-const B64 = /^[A-Za-z0-9+/]+={0,2}$/
 
 /** The categories a device asked for, as a list of the ones this site sends; null if it isn't a list. */
 function cleanCategories(value: unknown): PushCategory[] | null {
@@ -174,6 +172,27 @@ async function read<T>(store: RegistryStore, key: string) {
   return entry ? { data: entry.data as T, etag: entry.etag } : null
 }
 
+/** A host caller resolved from its token: a new credential, a retired legacy token, or neither. */
+export type HostAuth =
+  | { kind: "credential"; userId: string; hostId: string }
+  | { kind: "retired" }
+  | { kind: "unknown" }
+
+/** Resolves a host bearer token against the new credential records, with legacy tokens refused. */
+export async function resolveHost(store: RegistryStore, token: string): Promise<HostAuth> {
+  const hash = await sha256(token)
+  const entry = await read<TokenEntry>(store, `host_credentials/${hash}`)
+  if (entry) return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
+  const legacy = await read<TokenEntry>(store, `tokens/${hash}`)
+  return legacy ? { kind: "retired" } : { kind: "unknown" }
+}
+
+/** A fresh opaque host credential token. */
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return `mh_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`
+}
+
 /** What an `update` did: the record as it now stands, and whether this call wrote it. */
 interface Update<T> {
   value: T | null
@@ -205,18 +224,12 @@ async function update<T>(
   throw new Error("Changed too often")
 }
 
-function validSealed(value: unknown): value is BotRecord["sealed"] {
-  if (!value || typeof value !== "object") return false
-  const { v, epk, iv, ct } = value as Record<string, unknown>
-  return (
-    v === 1 &&
-    [epk, iv, ct].every((part) => typeof part === "string" && part.length > 0 && B64.test(part))
-  )
-}
-
 async function deleteHost(store: RegistryStore, userId: string, hostId: string) {
   const host = await read<Host>(store, `users/${userId}/hosts/${hostId}`)
-  if (host) await store.delete(`tokens/${host.data.tokenHash}`)
+  if (host) {
+    await store.delete(`host_credentials/${host.data.tokenHash}`)
+    await store.delete(`tokens/${host.data.tokenHash}`)
+  }
   for (const { key } of (await store.list({ prefix: `users/${userId}/bots/` })).blobs) {
     const bot = await read<BotRecord>(store, key)
     if (bot?.data.hostId !== hostId) continue
@@ -234,8 +247,6 @@ export interface RegistryContext {
   origins: string[]
   /** Sends to Android installs; null when no Firebase service account is configured. */
   fcm?: FcmSender | null
-  /** Whether host tokens are refused wholesale; true after the link retirement, false in old tests. */
-  hostsRetired?: boolean
   now?: number
 }
 
@@ -247,86 +258,16 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
   const id = url.searchParams.get("id") ?? ""
   const op = `${req.method} ${route}`
 
-  // Host links are retired: every token the old code link minted is refused wholesale. The account
-  // routes below remain, so an account can clean up its hosts and devices with Identity.
-  if (caller?.kind === "host" && (ctx.hostsRetired ?? true)) {
-    return error("Host links are retired", 410)
-  }
-
   if (caller?.kind === "host") {
-    const entry = await read<TokenEntry>(store, `tokens/${await sha256(caller.token)}`)
-    if (!entry) return error("This host isn't linked", 401)
-    const { userId, hostId } = entry.data
-    const botKey = `users/${userId}/bots/${id}`
-
-    if (op === "GET inbox") {
-      const inbox = await ctx.inbox(userId)
-      return inbox ? json({ userId, inbox }) : error("No inbox", 404)
-    }
-
-    if (op === "PUT bots") {
-      if (!ID.test(id)) return error("Invalid bot id", 400)
-      const input = await body(req)
-      if (typeof input?.keyId !== "string" || !KEY_ID.test(input.keyId)) {
-        return error("Invalid key id", 400)
-      }
-      if (!validSealed(input.sealed)) return error("Invalid record", 400)
-      const adopts = input.adopts
-      if (adopts !== undefined && !(typeof adopts === "string" && ID.test(adopts) && adopts !== id)) {
-        return error("Invalid adopts", 400)
-      }
-      const { keyId, sealed } = input as { keyId: string; sealed: BotRecord["sealed"] }
-      let foreign = false
-      await update<BotRecord>(store, botKey, (current) => {
-        if (current && current.hostId !== hostId) {
-          foreign = true
-          return null
-        }
-        const keepAdopts = current?.adopts ?? (typeof adopts === "string" ? adopts : undefined)
-        return {
-          hostId,
-          keyId,
-          sealed,
-          enabled: current?.enabled ?? true,
-          ...(keepAdopts ? { adopts: keepAdopts } : {}),
-          createdAt: current?.createdAt ?? now,
-          updatedAt: now,
-        }
-      })
-      if (foreign) return error("Another host registered this bot", 403)
-      return json({ ok: true })
-    }
-
-    if (op === "DELETE bots") {
-      if (!ID.test(id)) return error("Invalid bot id", 400)
-      const current = await read<BotRecord>(store, botKey)
-      if (current && current.data.hostId !== hostId) return error("Not this host's bot", 403)
-      await store.delete(botKey)
-      return new Response(null, { status: 204 })
-    }
-
-    if (op === "POST seen") {
-      const input = await body(req)
-      const ids = input?.bots
-      if (
-        !Array.isArray(ids) ||
-        ids.length > 50 ||
-        !ids.every((b) => typeof b === "string" && ID.test(b))
-      ) {
-        return error("Invalid bots", 400)
-      }
-      // An answer, never a record: what the plugin asks is whether each bot it holds is still there
-      // and still on, which is what its own check-in reads to publish one that went or was switched
-      // off. When this device's chat-list pass last heard a host is the app's own business now.
-      const bots: Record<string, { enabled: boolean } | null> = {}
-      for (const botId of ids as string[]) {
-        const record = await read<BotRecord>(store, `users/${userId}/bots/${botId}`)
-        // Gone (or never published): the plugin publishes it again.
-        const held = record && record.data.hostId === hostId ? record.data : null
-        bots[botId] = held ? { enabled: held.enabled } : null
-      }
-      const inbox = await ctx.inbox(userId)
-      return json({ keyId: inbox?.keyId ?? null, bots })
+    const auth = await resolveHost(store, caller.token)
+    if (auth.kind === "retired") return error("Host links are retired", 410)
+    if (auth.kind === "unknown") return error("This host isn't linked", 401)
+    const { userId, hostId } = auth
+    // A host credential is scoped to the relay: push, its dismissal, widget refresh and the
+    // Community routes (the latter read in community.ts through resolveHost). Every old host
+    // route — inbox, bot publishing, seen, self-delete — stays closed.
+    if (!["POST push", "POST push/dismiss", "POST push/widget-refresh"].includes(op)) {
+      return error("Not found", 404)
     }
 
     if (op === "POST push") {
@@ -462,11 +403,6 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       return json({ sent, failed })
     }
 
-    if (op === "DELETE host") {
-      await deleteHost(store, userId, hostId)
-      return new Response(null, { status: 204 })
-    }
-
     return error("Not found", 404)
   }
 
@@ -590,6 +526,45 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
     if (!ID.test(id)) return error("Invalid device id", 400)
     await store.delete(`users/${userId}/devices/${id}`)
     return new Response(null, { status: 204 })
+  }
+
+  if (op === "POST host") {
+    const input = await body(req)
+    if (!input) return error("Invalid JSON", 400)
+    const asked = input.hostId
+    let hostId: string
+    let existing: Host | null = null
+    if (asked !== undefined) {
+      if (typeof asked !== "string" || !/^[0-9a-f-]{36}$/.test(asked)) {
+        return error("Invalid host id", 400)
+      }
+      const found = await read<Host>(store, `users/${userId}/hosts/${asked}`)
+      if (!found) return error("Not found", 404)
+      existing = found.data
+      hostId = asked
+      await store.delete(`host_credentials/${existing.tokenHash}`)
+      await store.delete(`tokens/${existing.tokenHash}`)
+    } else {
+      hostId = crypto.randomUUID()
+    }
+    const token = randomToken()
+    const tokenHash = await sha256(token)
+    await store.setJSON(`host_credentials/${tokenHash}`, { userId, hostId } satisfies TokenEntry)
+    await store.setJSON(`users/${userId}/hosts/${hostId}`, {
+      ...(existing ?? {}),
+      tokenHash,
+      createdAt: existing?.createdAt ?? now,
+    } satisfies Host)
+    return json({ hostId, token })
+  }
+
+  if (op === "POST hosts/revoke") {
+    let revoked = 0
+    for (const { key } of (await store.list({ prefix: `users/${userId}/hosts/` })).blobs) {
+      await deleteHost(store, userId, key.slice(key.lastIndexOf("/") + 1))
+      revoked++
+    }
+    return json({ revoked })
   }
 
   if (op === "DELETE hosts") {

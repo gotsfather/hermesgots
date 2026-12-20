@@ -256,7 +256,7 @@ class Answered(unittest.TestCase):
         subscribed(self.path, "desktop-2")
         self.state = {"token": "mh_x", "site": "https://app.example"}
         for patcher in (
-            mock.patch.object(link, "load_state", lambda home: self.state),
+            mock.patch.object(push.host_account, "load_state", lambda home: self.state),
             mock.patch.object(answers, "answer_run", lambda run_id, choice: 1),
         ):
             patcher.start()
@@ -342,7 +342,7 @@ class Answered(unittest.TestCase):
         buttons = answers.mint(
             self.path, answers.run_target("run_1", "gots-1"), BASE, push.TTL_SECONDS
         )
-        unlinked = mock.patch.object(link, "load_state", lambda home: {})
+        unlinked = mock.patch.object(push.host_account, "load_state", lambda home: {})
         sending, calling, bodies = self.answering()
         unlinked.start()
         sending.start()

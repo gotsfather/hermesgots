@@ -55,7 +55,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import answers, device_keys, link, media, ntfy
+from . import answers, device_keys, host_account, link, media, ntfy
 from .notice import (
     CATEGORIES,
     KINDS,
@@ -355,6 +355,7 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # character, or one the new app told to wear its coin or Face mark, wears that instead.
     picture = notification_picture(path, web(path), fields.get("bot"))
     answer = _post_relay(
+        path,
         state,
         "push",
         {
@@ -382,9 +383,9 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
 
 
 def _post_relay(
-    state: Dict[str, Any], route: str, body: Dict[str, Any], action: str
+    path: Path, state: Dict[str, Any], route: str, body: Dict[str, Any], action: str
 ) -> Optional[Any]:
-    """Posts to the linked registry relay, retrying on 429 per the one-push-a-second host gap."""
+    """Posts to the account's relay with the host credential, retrying on 429 per the host gap."""
     for attempt in range(RELAY_TRIES):
         try:
             return link.call(state["site"], "POST", route, token=state["token"], body=body)
@@ -392,6 +393,8 @@ def _post_relay(
             if error.status == 429 and attempt + 1 < RELAY_TRIES:
                 time.sleep(RELAY_RETRY_SECONDS)
                 continue
+            if error.status in (401, 403):
+                host_account.clear_matching(path, state.get("token", ""))
             logger.warning("gots: the registry wouldn't %s (%s)", action, error)
             return None
     return None
@@ -436,9 +439,9 @@ def reachable(path: Path) -> bool:
 
 
 def _link_state(path: Path) -> Optional[Dict[str, Any]]:
-    """The profile's registry link, or None where it is unlinked, revoked or names no site."""
-    state = link.load_state(home_of(path))
-    if not state.get("token") or state.get("revoked") or not state.get("site"):
+    """The profile's host credential, or None where it has none or names no site."""
+    state = host_account.load(path)
+    if not state.get("token") or not state.get("site"):
         return None
     return state
 
@@ -448,7 +451,7 @@ def _linked(path: Path) -> bool:
 
 
 def registry_ready(path: Path) -> bool:
-    """Whether a bot can ask the registry to push to a phone: a live host token and site."""
+    """Whether a bot can ask the registry to push to a phone: a stored host credential and site."""
     return _linked(path)
 
 
@@ -636,7 +639,7 @@ def dismissed(path: Path, session_id: str) -> None:
     state = _link_state(path)
     if state is None:
         return
-    _post_relay(state, "push/dismiss", {"session_id": session_id}, "dismiss")
+    _post_relay(path, state, "push/dismiss", {"session_id": session_id}, "dismiss")
 
 
 def _widget_loop() -> None:
@@ -657,7 +660,13 @@ def _widget_loop() -> None:
         for db_path, canvas_id in due:
             state = _link_state(Path(db_path))
             if state is not None:
-                _post_relay(state, "push/widget-refresh", {"canvas_id": canvas_id}, "refresh widget")
+                _post_relay(
+                    Path(db_path),
+                    state,
+                    "push/widget-refresh",
+                    {"canvas_id": canvas_id},
+                    "refresh widget",
+                )
 
 
 def widget_refresh(path: Path, canvas_id: str) -> bool:

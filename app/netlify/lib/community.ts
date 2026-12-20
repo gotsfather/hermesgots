@@ -15,7 +15,7 @@
  */
 
 import { modelKeys, type Catalog } from "./models-dev.ts"
-import { sha256, type RegistryStore } from "./registry.ts"
+import { resolveHost, type RegistryStore } from "./registry.ts"
 
 export const MODES = ["plan", "auto", "accept_edits", "chat"] as const
 export type Mode = (typeof MODES)[number]
@@ -79,8 +79,6 @@ export interface CommunityContext {
    * caller with no GitHub to hand, which reads as nobody holding it.
    */
   githubHas?: (login: string) => Promise<boolean | null>
-  /** Whether host tokens are refused wholesale; true after the link retirement, false in old tests. */
-  hostsRetired?: boolean
   now?: number
 }
 
@@ -165,11 +163,6 @@ interface Report {
   days: Days
   providers?: ProviderDays
   at: number
-}
-
-interface HostEntry {
-  userId: string
-  hostId: string
 }
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
@@ -761,15 +754,14 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   }
 
   const { caller } = ctx
-  // Host links are retired with the registry link; an account still reads and joins the board.
-  if (caller?.kind === "host" && (ctx.hostsRetired ?? true)) {
-    return error("Host links are retired", 410)
-  }
-
+  // A host credential authorises only reading the joined state and sending a report; legacy host
+  // tokens stay refused with 410.
   if (caller?.kind === "host") {
-    const entry = await read<HostEntry>(ctx.registry, `tokens/${await sha256(caller.token)}`)
-    if (!entry) return error("This host isn't linked", 401)
-    const { userId, hostId } = entry
+    const auth = await resolveHost(ctx.registry, caller.token)
+    if (auth.kind === "retired") return error("Host links are retired", 410)
+    if (auth.kind === "unknown") return error("This host isn't linked", 401)
+    if (!["GET community", "POST report"].includes(op)) return error("Not found", 404)
+    const { userId, hostId } = auth
     const account = await read<Account>(ctx.registry, accountKey(userId))
 
     if (op === "GET community") return json({ enabled: Boolean(account) })
