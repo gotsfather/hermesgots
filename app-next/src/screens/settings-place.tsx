@@ -26,12 +26,14 @@ import {
   SlidersHorizontalIcon,
   TerminalIcon,
   Trash2Icon,
+  UserIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { AccountSettings } from "@/components/account-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
@@ -47,6 +49,7 @@ import { bubbleAvailable } from "@/lib/bubble"
 import { db } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
+import { useAccountSession } from "@/lib/account-session"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -72,6 +75,7 @@ import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 
 const TITLES: Record<SettingsSectionId, string> = {
+  account: "Account",
   appearance: "Appearance",
   developer: "Developer",
   dictation: "Dictation",
@@ -106,6 +110,7 @@ export function SettingsList({
 }) {
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
+  const account = useAccountSession()
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
   const developer = useDeveloperShown() === true
@@ -113,6 +118,19 @@ export function SettingsList({
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
   const rows = [
+    ...(account.status === "signed-in" || account.status === "signed-out"
+      ? [
+          {
+            id: "account" as const,
+            icon: UserIcon,
+            title: "Account",
+            sub:
+              account.status === "signed-in"
+                ? account.user.email ?? account.user.name ?? "Signed in"
+                : "Sign in",
+          },
+        ]
+      : []),
     {
       id: "hosts" as const,
       icon: ServerIcon,
@@ -244,7 +262,9 @@ export function SettingsPage({
           {current ? TITLES[current] : "Settings"}
         </h1>
       </div>
-      {current === "dictation" ? (
+      {current === "account" ? (
+        <AccountSettings />
+      ) : current === "dictation" ? (
         <DictationSection />
       ) : current === "notifications" ? (
         <NotificationsSettings />

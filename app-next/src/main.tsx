@@ -10,6 +10,7 @@ import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { markNativeScrollbars } from "@/lib/platform"
 import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
+import { startAccountSession } from "@/lib/account-session"
 import { startPush } from "@/lib/push"
 import { watchDevice } from "@/lib/reach"
 import { startSync } from "@/lib/sync"
@@ -26,6 +27,7 @@ if (!handBackNativeSignIn()) {
   handleBackButton()
   void startSync()
   startChatSync()
+  startAccountSession()
   startPush()
   render()
 }

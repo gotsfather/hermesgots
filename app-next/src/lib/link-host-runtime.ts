@@ -5,6 +5,8 @@
 import { useSyncExternalStore } from "react"
 
 import { db, saveProfile } from "@/lib/db"
+import { giveHostCredential, hostOf } from "@/lib/account-hosts"
+import { isSignedIn } from "@/lib/account-session"
 import {
   HostLinkError,
   linkHost,
@@ -48,6 +50,11 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
     },
   })
   await syncNow()
+  if (isSignedIn()) {
+    await giveHostCredential(hostOf(linked.bot)).catch((error: unknown) => {
+      console.debug("[gots] host credential handoff failed", error)
+    })
+  }
   return linked
 }
 
