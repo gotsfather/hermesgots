@@ -18,6 +18,10 @@ test("the header face is 1.25 times larger, with its ring and no overlay dot", a
   await mount(<FaceButton bot={hermes} others={0} />, async () => {
     const button = document.querySelector('button[aria-haspopup="dialog"]')
     assert.ok(button?.classList.contains("size-[70px]"), "70 px button, 1.25 × 56")
+    assert.ok(
+      button?.classList.contains("z-10"),
+      "the face paints over the live status pill tucked under it",
+    )
     const coin = button?.querySelector("svg.bc")
     assert.equal(coin?.getAttribute("width"), "60")
     assert.equal(coin?.getAttribute("height"), "60")

@@ -121,7 +121,7 @@ export const WorkRow = memo(function WorkRow({
   if (!folding && wasOpen === open && frozenHidden !== hiddenNow) setFrozenHidden(hiddenNow)
   const hidden = folding ? frozenHidden : hiddenNow
   const latest = all.at(-1)
-  // The activity rail names the stretch itself ("Worked for 3s · 5 steps") and wants only the steps.
+  // The activity rail names the stretch itself ("Worked for 3s - 5 steps") and wants only the steps.
   if (bare)
     return (
       <ol className="m-0 flex list-none flex-col gap-3.5 p-0">

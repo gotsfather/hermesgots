@@ -598,7 +598,58 @@ test("the block at the end of a reply being written is at work, even between cal
   })
   const work = rows.find((row) => row.k === "work")
   assert.equal(work.done, false)
-  assert.equal(work.title, "Ran a command")
+  assert.equal(work.title, "Running a command")
+})
+
+test("an at-work block names only one call, the latest, in the continuous", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Go",
+        done: false,
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("1", "terminal", { command: "ls" }, { output: "a", exit_code: 0 }),
+              call("2", "browser_snapshot", {}, "{}"),
+            ],
+          },
+        ],
+      }),
+    ],
+    running: true,
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.done, false)
+  assert.equal(
+    work.title,
+    "Browsing a page",
+    "the status names the one call it is on now, in the continuous, not a list of what happened",
+  )
+})
+
+test("the call still running wins over a later finished one", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Go",
+        done: false,
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("1", "terminal", { command: "ls" }),
+              call("2", "browser_snapshot", {}, "{}"),
+            ],
+          },
+        ],
+      }),
+    ],
+    running: true,
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.title, "Running a command")
 })
 
 test("reads and searches in a row fold into one step that lists them", () => {

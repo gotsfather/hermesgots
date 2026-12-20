@@ -19,7 +19,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { CheckCheckIcon, ChevronRightIcon } from "lucide-react"
+import { CheckCheckIcon } from "lucide-react"
 import { Navigate, useLocation, useParams } from "react-router"
 import { useHubNavigation } from "@/lib/hub-navigation"
 
@@ -55,7 +55,7 @@ import { changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
-import { Spinner } from "@/components/ui/spinner"
+import { LiveActivityPill } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
@@ -653,16 +653,7 @@ function BotHubFor({
   // chat floats the bot's face over its top, as a phone's header does.
   /** What the bot is doing now: the compact pill tucked under its coin, on both widths. */
   const livePill = chat.workingLine ? (
-    <button
-      type="button"
-      onClick={chat.openActivity}
-      aria-label={`Current action: ${chat.workingLine}. Open activity`}
-      className="-mt-2.5 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md hover:bg-accent"
-    >
-      <Spinner className="size-3 shrink-0 text-(--hub-fg)" aria-hidden />
-      <span className="truncate">{chat.workingLine}</span>
-      <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-    </button>
+    <LiveActivityPill line={chat.workingLine} onOpen={chat.openActivity} />
   ) : undefined
 
 
