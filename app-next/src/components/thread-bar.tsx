@@ -129,11 +129,13 @@ export function ThreadBar({
   )
   const inner = (
     <>
-      {progress ? (
-        <ProgressRing progress={progress} bot={bot} />
-      ) : (
-        <CoinFace coin={bot} size={36} />
-      )}
+      <span data-thread-coin className="inline-flex shrink-0">
+        {progress ? (
+          <ProgressRing progress={progress} bot={bot} />
+        ) : (
+          <CoinFace coin={bot} size={36} />
+        )}
+      </span>
       <div className="min-w-0">
         <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
         {phone && progress ? (

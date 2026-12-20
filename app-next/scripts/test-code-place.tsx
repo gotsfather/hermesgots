@@ -1327,3 +1327,71 @@ test("the repositories left chosen on a new code session ride its workspace call
     await db.profiles.clear()
   }
 })
+
+test("sending from a new code session flies the start coin into the header it creates", async () => {
+  const realFetch = globalThis.fetch
+  const doc = document as Document & { startViewTransition?: unknown }
+  const was = doc.startViewTransition
+  const ends: (() => void)[] = []
+  const seen: { morph?: string; heads: number; coins: number }[] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    seen.push({
+      morph: document.documentElement.dataset.morph,
+      heads: document.querySelectorAll("[data-thread-head]").length,
+      coins: document.querySelectorAll("[data-start-coin]").length,
+    })
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("coin-fly"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the start draws")
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build it",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        assert.equal(seen.length, 1, "the send runs in a view transition")
+        assert.equal(seen[0].morph, "coin", "the coin morph flag is on before the snapshot")
+        assert.equal(seen[0].heads, 0, "the old page holds no thread header")
+        assert.equal(seen[0].coins, 1, "and the start's own coin, named for the morph")
+        await until(() => Boolean(find("[data-thread-head]")), "the thread's header is created")
+        assert.ok(
+          find("[data-thread-head] [data-thread-coin]"),
+          "wearing the coin the start gave it",
+        )
+        await until(() => !find("[data-start-coin]"), "the start's coin gives way to the log")
+        assert.equal(
+          document.documentElement.dataset.morph,
+          "coin",
+          "the flag stays until the transition ends",
+        )
+        await act(async () => {
+          ends.shift()?.()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        assert.equal(document.documentElement.dataset.morph, undefined, "and clears when it ends")
+      },
+    )
+  } finally {
+    if (was === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = was
+    delete document.documentElement.dataset.morph
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})

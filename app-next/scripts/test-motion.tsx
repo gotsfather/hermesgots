@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, morphFace, swapBot } from "@/lib/motion"
+import { changePage, morphCoin, morphFace, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -348,4 +348,60 @@ test("reduced motion fades a closing scrim or Roster on the same element", () =>
   if (!closing) return
   assert.ok(closing.includes("[data-closing].m-scrim"), "a closing scrim fades out on itself")
   assert.ok(closing.includes("[data-closing].m-roster"), "a closing Roster fades out on itself")
+})
+
+test("the coin morph flag is set before the snapshot and cleared when the transition ends", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  const seen: (string | undefined)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    seen.push(document.documentElement.dataset.morph)
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  try {
+    morphCoin(() => undefined)
+    assert.equal(seen[0], "coin", "the flag is on the root before the old snapshot")
+    assert.equal(root.dataset.morph, "coin")
+    assert.equal(root.dataset.morphDir, undefined, "the coin fly has no direction")
+    morphFace(() => undefined)
+    assert.equal(root.dataset.morph, "face", "a later face morph takes the flag")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, "face", "the coin ending late leaves the face morph its flag")
+    ends[1]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined, "the last morph clears it")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+  }
+})
+
+test("the start coin flies into the thread header the page fades behind", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const naming = css.indexOf(':root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]')
+  assert.notEqual(naming, -1, "the start's coin is named only while the page holds no thread header")
+  const rule = css.slice(naming, css.indexOf("}", naming) + 1)
+  assert.match(rule, /\[data-thread-coin\]\s*\{\s*view-transition-name:\s*bot-coin;/, "the header's coin shares the name")
+  const group = css.indexOf(':root[data-morph="coin"]::view-transition-group(bot-coin)')
+  assert.notEqual(group, -1, "the coin's group carries the fly")
+  const groupRule = css.slice(group, css.indexOf("}", group) + 1)
+  assert.match(groupRule, /animation-duration:\s*var\(--dur-medium2\);/, "the coin travels on medium2")
+  assert.match(groupRule, /animation-timing-function:\s*var\(--ease-standard\);/, "on the standard curve")
+  for (const part of ["old", "new"]) {
+    const at = css.indexOf(`:root[data-morph="coin"]::view-transition-${part}(bot-coin)`)
+    assert.notEqual(at, -1, `the ${part} coin snapshot exists`)
+    const text = css.slice(at, css.indexOf("}", at) + 1)
+    assert.match(text, /animation:\s*none;/, `the ${part} coin does not fade`)
+  }
+  const fresh = css.indexOf(':root[data-morph="coin"]::view-transition-new(root)')
+  assert.notEqual(fresh, -1, "the new page fades in around the landed coin")
+  assert.match(
+    css.slice(fresh, css.indexOf("}", fresh) + 1),
+    /m-fade-in\s+var\(--dur-short3\)\s+var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
+    "the header is created after the coin has started its flight",
+  )
 })

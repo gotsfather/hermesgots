@@ -51,7 +51,7 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
@@ -305,10 +305,18 @@ function BotHubFor({
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
-  const openThread = (id: string, state?: NewThread) => {
+  const openThread = (id: string, state?: NewThread, how: "forward" | "coin" = "forward") => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
+    if (how === "coin") {
+      // The first send of a new code session: the start's coin flies into the header it creates.
+      const run = () => morphCoin(() => navigate(to, { state }))
+      const leaving = leaveOverlays()
+      if (leaving) void leaving.then(run)
+      else run()
+      return
+    }
     turnPage(() => navigate(to, { state }), "forward", 1)
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
@@ -370,12 +378,16 @@ function BotHubFor({
       openThread(id)
     },
     onStart: (projectId, words, extra) => {
-      openThread("new", {
-        ...extra,
-        send: extra?.with ? undefined : words,
-        quote: extra?.with ? words : undefined,
-        projectId,
-      })
+      openThread(
+        "new",
+        {
+          ...extra,
+          send: extra?.with ? undefined : words,
+          quote: extra?.with ? words : undefined,
+          projectId,
+        },
+        newCode ? "coin" : "forward",
+      )
     },
     onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),

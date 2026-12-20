@@ -60,6 +60,7 @@ import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
+import { morphCoin } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
 
 /** A press on the mic held this long talks until you let go; today's app's own. */
@@ -475,7 +476,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       const held = quoted
       setStaged([])
       setQuoted([])
-      return void driver.send(words, { files, held, mentions: named })
+      const go = () => {
+        void driver.send(words, { files, held, mentions: named })
+      }
+      // The first send of a blank new thread flies its coin into the header it creates.
+      if (opens === null && !said) morphCoin(go)
+      else go()
+      return
     }
     if (staged.length || quoted.length) {
       setText(words)

@@ -1871,3 +1871,53 @@ test("a blank new thread greets from its body with no header, and the first send
   await db.conversations.clear()
   await db.profiles.clear()
 })
+
+test("the first send of a blank new thread flies its start coin into the header it creates", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  const doc = document as Document & { startViewTransition?: unknown }
+  const was = doc.startViewTransition
+  const ends: (() => void)[] = []
+  const seen: { morph?: string; heads: number; coins: number }[] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    seen.push({
+      morph: document.documentElement.dataset.morph,
+      heads: document.querySelectorAll("[data-thread-head]").length,
+      coins: document.querySelectorAll("[data-start-coin]").length,
+    })
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await type("Is the backup done?")
+        await submit()
+        assert.equal(seen.length, 1, "the first send runs in a view transition")
+        assert.equal(seen[0].morph, "coin", "the coin morph flag is on before the snapshot")
+        assert.equal(seen[0].heads, 0, "the old page holds no thread header")
+        assert.equal(seen[0].coins, 1, "and the start's own coin, named for the morph")
+        assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+        assert.ok(find("[data-thread-head] [data-thread-coin]"), "the header is created with its coin")
+        assert.equal(find("[data-start-coin]"), null, "the start's coin gives way to the log")
+        await act(async () => {
+          ends.shift()?.()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        assert.equal(document.documentElement.dataset.morph, undefined, "and clears when it ends")
+      },
+    )
+  } finally {
+    if (was === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = was
+    delete document.documentElement.dataset.morph
+  }
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
