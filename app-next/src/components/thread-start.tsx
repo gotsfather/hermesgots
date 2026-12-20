@@ -240,8 +240,12 @@ export function useThreadStart({
             </button>
           )}
           {connection && (
-            // Pulled in against +, as the chat composer does: the button's own inset is most of the gap.
-            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+            // The chip pulls in against + on a two-control row, as the chat composer does. With the
+            // repository button between them it keeps the row's gap plus the pill's smaller inset
+            // (ml-1), so the icon gaps match.
+            <span
+              className={`mr-1 flex shrink-0 items-center ${codeOn && onFullScreen ? "ml-1" : "-ml-1.5"}`}
+            >
               <ThinkingChip server={connection.server} apiKey={connection.key} />
             </span>
           )}
