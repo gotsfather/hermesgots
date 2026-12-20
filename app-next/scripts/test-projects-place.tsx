@@ -234,7 +234,7 @@ test("a project's board draws no Merge even where the host offers session_merge"
 test("a board opened by its address while the projects can't be read says so, with a way back", async () => {
   await onProjects("/bot/p1/projects/gots", { down: true }, async () => {
     await settle()
-    assert.ok(find('button[aria-label="Back to Projects"]'), "the way back")
+    assert.ok(find('button[aria-label="Back to Main chat"]'), "the way back")
     assert.match(main(), /Couldn’t reach/)
     assert.ok(button("Try again"), "and Try again")
   })

@@ -40,12 +40,14 @@ export function useThreadsPlace(
     onStartWith,
     onRemoved,
     onBack,
+    backTo,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
     onOpen: (t: Thread) => void
-    /** Back out of the page, to the Main chat it was opened over. */
+    /** Back out of the page, to the page it was opened over. */
     onBack?: () => void
+    backTo?: string
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
     /** Threads just deleted, so the one open can be left. */
@@ -134,6 +136,7 @@ export function useThreadsPlace(
     connection: host && { server: host.baseUrl, key: host.apiKey },
     rows,
     onBack,
+    backTo,
     marks,
     onOpen,
     onNew,

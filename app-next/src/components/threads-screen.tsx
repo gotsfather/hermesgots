@@ -77,8 +77,10 @@ export interface ThreadsListProps {
   rows: Thread[]
   marks: ThreadMarks
   onOpen: (t: Thread) => void
-  /** Back out of the page, to the Main chat it was opened over. */
+  /** Back out of the page, to the page it was opened over. */
   onBack?: () => void
+  /** The page Back names, or Main chat when none does. */
+  backTo?: string
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string, extra?: ThreadsSend) => void
   /** The box's mic: a new thread opens with the mic on. */
@@ -100,6 +102,7 @@ export function useThreadsList({
   marks,
   onOpen,
   onBack,
+  backTo,
   onNew,
   onStartWith,
   say,
@@ -317,7 +320,7 @@ export function useThreadsList({
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
       <div className="flex min-h-14 items-center gap-2">
-        <FloatButton aria-label="Back to Main chat" onClick={onBack}>
+        <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
           <ArrowLeftIcon />
         </FloatButton>
         <PageTitle title="Threads" sub="History & archive" className="flex-1" />

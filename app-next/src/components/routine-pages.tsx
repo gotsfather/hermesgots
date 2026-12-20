@@ -47,6 +47,7 @@ export type Landing = { to: "chats" } | { to: "none" } | { to: "other"; name: st
 
 export function RoutinePage({
   name,
+  backLabel,
   sub,
   face,
   bot,
@@ -70,6 +71,8 @@ export function RoutinePage({
   onResume,
 }: {
   name: string
+  /** The page Back names, or Routines when none does. */
+  backLabel?: string
   /** Its schedule in words, with its bot's name first on a super agent's board. */
   sub: string
   face: ReactNode
@@ -124,7 +127,7 @@ export function RoutinePage({
       <header
         className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
       >
-        <BackButton to="Routines" onClick={onBack} />
+        <BackButton to={backLabel ?? "Routines"} onClick={onBack} />
         {face}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg font-semibold">{name}</span>
@@ -356,6 +359,7 @@ export function RoutinePage({
 /** One run, read back as a page of its own: what it was asked, the tools it used, and what it said or the error. */
 export function RunPage({
   title,
+  backLabel,
   sub,
   prompt,
   tools,
@@ -368,6 +372,8 @@ export function RunPage({
   onBack,
 }: {
   title: string
+  /** The page Back names, or the routine's title when none does. */
+  backLabel?: string
   sub?: string
   prompt: string
   tools: ToolRow[]
@@ -387,7 +393,7 @@ export function RunPage({
   return (
     <div className="flex flex-col">
       <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-        <BackButton to={title} onClick={onBack} />
+        <BackButton to={backLabel ?? title} onClick={onBack} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg font-semibold">{title}</span>
           {sub && <span className="block truncate text-sm text-muted-foreground">{sub}</span>}

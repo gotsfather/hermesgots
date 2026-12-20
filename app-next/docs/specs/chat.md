@@ -141,7 +141,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A card lands under the message, at the log’s foot: the thread’s name in one line, and under it “Running in a side thread · Tap to open”, “Ready in side thread · Tap to open”, or “Couldn’t start it · Open to try again”. The card is not tappable until the chat has an id.
 - A tap opens that thread as a page over Main, and its Back reads “Back to Main chat” and comes back here, rather than to Threads.
 - `/thread` with nothing after it asks what the thread is about and sends nothing.
-- The card lives in Main while it stays open; after a reload the thread is in the sidebar and Threads, and a thread opened any way but its card goes Back to Threads. In a side thread, `/thread` is not a command: its words go to the bot.
+- The card lives in Main while it stays open; after a reload the thread is in the sidebar and Threads. A thread opened from Threads or another page goes Back to that page; a sidebar thread opens over Main chat and goes Back to Main chat. In a side thread, `/thread` is not a command: its words go to the bot.
 
 ### When it needs you
 

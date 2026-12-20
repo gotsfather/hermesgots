@@ -77,6 +77,10 @@ export interface ShelfPlaceOptions {
   onScreen: boolean
   /** The item whose page is open, by its id. */
   open?: string
+  /** The page an item's or answer's Back control names. */
+  backTo?: string
+  answerId?: string
+  onAnswer: (id: string) => void
   /** Opens an item's page, or the home with none. */
   onOpen: (id: string | undefined) => void
   /** Opens a new chat with its box filled in: an answer to carry on, or an ask to use Chrome. */
@@ -98,7 +102,7 @@ const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
 export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
-  const { onScreen, open, onOpen, onChat, onThread, onResearch } = options
+  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -179,7 +183,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   }, [unreadOpen, onScreen])
 
   // --- asking ---------------------------------------------------------------------------------
-  const askingId = asking?.state === "asking" ? asking.id : undefined
+  const askingId = onScreen && answerId && (asking?.id !== answerId || asking.state === "asking")
+    ? answerId : undefined
   useEffect(() => {
     if (!host || !askingId) return
     let gone = false
@@ -189,22 +194,25 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       try {
         const next = await readShelfAsk(host, askingId, AbortSignal.timeout(READ_TIMEOUT_MS))
         if (gone) return
-        if (next.state !== "asking") return setAsking(next)
+        setAsking(next)
+        if (next.state !== "asking") return
         misses = 0
       } catch (error) {
         if (gone) return
         // A question the host doesn't know, or a host gone for a while, ends the wait.
         if ((error instanceof PluginRefused && error.status === 404) || ++misses >= ASK_MISSES) {
           return setAsking((was) =>
-            was?.id === askingId
-              ? { ...was, state: "failed", error: said(error, `${bot.host} couldn’t be reached`) }
-              : was,
+            ({
+              ...(was?.id === askingId ? was : { id: askingId, question: "", answer: null }),
+              state: "failed",
+              error: said(error, `${bot.host} couldn’t be reached`),
+            }),
           )
         }
       }
       if (!gone) timer = window.setTimeout(() => void tick(), HOST_WORK_MS)
     }
-    timer = window.setTimeout(() => void tick(), HOST_WORK_MS)
+    void tick()
     return () => {
       gone = true
       window.clearTimeout(timer)
@@ -214,14 +222,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     if (!host) return
     if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`)
     setStartText("")
-    if (open) onOpen(undefined)
     try {
-      setAsking(await askShelf(host, q))
+      const next = await askShelf(host, q)
+      setAsking(next)
+      onAnswer(next.id)
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
     }
   }
-  const answer: ShelfAnswer | undefined = asking && {
+  const answer: ShelfAnswer | undefined = asking?.id === answerId && asking ? {
     question: asking.question,
     text:
       asking.state === "failed"
@@ -229,7 +238,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         : (asking.answer?.text ?? ""),
     used: asking.answer?.used ?? [],
     searched: asking.answer?.searched ?? 0,
-  }
+  } : undefined
 
   // --- changes --------------------------------------------------------------------------------
   const write = async (job: () => Promise<HostShelfItem | void>, done?: string) => {
@@ -433,7 +442,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const itemPage = current && host && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)} coin={bot}>
+      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot}>
         <HeadAction icon={Trash2Icon} danger onClick={() => setSheet("remove")}>
           Remove
         </HeadAction>
@@ -475,12 +484,11 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const answerPage = answer && (
     <>
-      <ShelfPageHead onBack={() => setAsking(undefined)} />
+      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} />
       <AnswerPage
         answer={answer}
         waiting={asking?.state === "asking"}
         onSource={(id) => {
-          setAsking(undefined)
           onOpen(id)
         }}
       />
@@ -488,7 +496,10 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   )
 
   const loadingShelf = info !== null && offered && !read.items && !read.failed
-  const body = itemPage || answerPage || home
+  const body =
+    itemPage ||
+    answerPage ||
+    (answerId ? <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} /> : home)
 
   const startBox =
     host && offered && (!missing || loadingShelf) ? (

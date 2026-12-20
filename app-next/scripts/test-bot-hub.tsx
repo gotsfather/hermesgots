@@ -129,7 +129,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
   await db.profiles.clear()
 })
 
-test("a place opens over Chat, the next replaces it, and Chat is back where it was", async () => {
+test("each sidebar place opens a fresh branch over Chat, and Chat is back where it was", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -147,7 +147,7 @@ test("a place opens over Chat, the next replaces it, and Chat is back where it w
       absent('textarea[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
       await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))
       assert.match(find("main")?.textContent ?? "", /Research/)
-      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH")
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "back on Hermes's chat")
@@ -648,7 +648,7 @@ test("a canvas card opens with forward motion", async () => {
 })
 
 
-test("a thread opened over Chat goes back to the list, and Chat is still a step back", async () => {
+test("a sidebar thread steps straight back to Main chat, with no unvisited list", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -668,14 +668,6 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       await settle()
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
-      await click(find('button[aria-label="Back to Threads"]'))
-      await settle()
-      assert.equal(
-        find("[data-nav]")?.getAttribute("data-nav"),
-        "REPLACE",
-        "the list takes its place",
-      )
-      assert.match(find("h1")?.textContent ?? "", /Threads/, "the list names itself")
       await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens, not the thread")
@@ -1561,7 +1553,7 @@ test("a deep-linked Advanced settings page still steps back through a page it op
       assert.match(main(), /Gotsntfy/, "the system back returns to Advanced settings")
       await click(find('main [aria-label="Back"]'))
       await settle()
-      assert.ok(find('[aria-label="Profile sections"]'), "Back returns to the profile")
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back reaches Main, not an unvisited profile")
     },
   )
   globalThis.fetch = realFetch
@@ -2453,7 +2445,7 @@ test("an upcoming routine on the profile opens its routine page", async () => {
     await settle()
     assert.ok(find('section[aria-label="What it does"]'), "the routine's page opens")
     assert.match(find('section[aria-label="What it does"]')?.textContent ?? "", /Sum up my unread mail/)
-    await click(find('button[aria-label="Back to Routines"]'))
+    await click(find('button[aria-label="Back to Profile"]'))
     await settle()
     await settle()
     await until(

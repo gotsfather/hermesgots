@@ -29,6 +29,7 @@ export function PageHead({
   coin,
   title,
   meta,
+  backLabel,
   onBack,
   onCopy,
   onMenu,
@@ -36,6 +37,7 @@ export function PageHead({
   coin: Bot
   title: string
   meta: string
+  backLabel?: string
   onBack: () => void
   onCopy?: () => void
   onMenu: (button: HTMLElement) => void
@@ -46,7 +48,7 @@ export function PageHead({
     <header
       className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
     >
-      <BackButton to="Meetings" onClick={onBack} />
+      <BackButton to={backLabel ?? "Meetings"} onClick={onBack} />
       <CoinFace coin={coin} size={phone ? 32 : 40} label={`${coin.name}’s profile`} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{title}</span>
@@ -69,6 +71,7 @@ export function WorkPage({
   meta,
   work: w,
   error,
+  backLabel,
   onBack,
   onMenu,
   onTryAgain,
@@ -78,6 +81,7 @@ export function WorkPage({
   meta: string
   work: PlanWork
   error?: string
+  backLabel?: string
   onBack: () => void
   onMenu: (button: HTMLElement) => void
   onTryAgain: () => void
@@ -102,7 +106,7 @@ export function WorkPage({
       : `${coin.name} is on it`
   return (
     <div className="flex flex-col">
-      <PageHead coin={coin} title={title} meta={meta} onBack={onBack} onMenu={onMenu} />
+      <PageHead coin={coin} title={title} meta={meta} backLabel={backLabel} onBack={onBack} onMenu={onMenu} />
       <div className={cn("flex max-w-[640px] flex-col gap-3", phone ? "p-4" : "px-7 py-6")}>
         <section
           className={cn(

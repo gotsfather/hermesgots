@@ -657,6 +657,13 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 - A bot's coin is a circle, or a scalloped disc with 5 to 9 lobes. Its shape is part of the bot's
   look, not a radius token.
 
+## Navigation history
+
+Back controls and browser Back retrace the pages the reader visited. Opening anything from the
+sidebar — a place, thread, All threads, Workshop item, Search, Settings or a new thread — starts a
+fresh branch above Main chat, so drilling in comes back the same way and ends on Main chat. Tabs
+and bot switches change in place instead of adding a step.
+
 ## Motion & Micro-interaction
 
 Motion says something is happening, and only that. Screen and layer transitions use the Material 3
@@ -723,7 +730,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 | Flow | M3 pattern | Verdict | Evidence |
 |---|---|---|---|
-| Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `go()` in `src/screens/bot-hub.tsx` calls `changePage(..., "top")` (and the phone drawer still path changes without motion). `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
+| Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `goRoot()` and `go()` in `src/screens/bot-hub.tsx` call `changePage(..., "top")`; `goRoot()` resets the in-app branch to Main chat before opening a sidebar destination (`lib/hub-navigation.ts`), and the phone drawer path changes without motion. `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
 | Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |

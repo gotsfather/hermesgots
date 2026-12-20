@@ -449,7 +449,7 @@ test("a meeting's page says so when the host can't list meetings", async () => {
       await on("/bot/p1/meetings/m1", async () => {
         await settled()
         assert.match(main(), /Couldn’t reach .*, so this meeting can’t open/)
-        assert.ok(button("Back to Meetings"))
+        assert.ok(button("Back to Main chat"))
       })
     },
     (path) => (path === "/meetings" ? new Response("{}", { status: 500 }) : undefined),
