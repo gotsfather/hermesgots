@@ -13,7 +13,7 @@ import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { PanelFrame } from "@/components/previewer"
 import { DeviceProvider, type Device } from "@/components/responsive"
-import { BottomSheet, SheetRow } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { click, find, leave, mount, settle } from "./component-kit"
 
 const popup = (label: string) => find(`[role="dialog"][aria-label="${label}"]`)
@@ -136,6 +136,129 @@ test("a phone menu opens the page over it", async () => {
     )
   })
 })
+
+/**
+ * A history whose `back()` lands in a later task even when something pushes an entry meanwhile, as
+ * Chrome's does: jsdom drops that traversal when a push follows, so it cannot reproduce a menu
+ * closing as the page it opened mounts.
+ */
+function queuedHistory() {
+  const real = window.history
+  const stack: { state: unknown }[] = [{ state: null }]
+  let index = 0
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const step = (target: number) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      index = target
+      window.dispatchEvent(new window.Event("popstate"))
+    }, 0)
+    timers.add(timer)
+  }
+  const history = {
+    get state() {
+      return stack[index].state
+    },
+    get length() {
+      return stack.length
+    },
+    pushState(state: unknown) {
+      stack.splice(index + 1)
+      stack.push({ state })
+      index = stack.length - 1
+    },
+    replaceState(state: unknown) {
+      stack[index] = { state }
+    },
+    back() {
+      if (index > 0) step(index - 1)
+    },
+    go(delta: number) {
+      const target = Math.min(stack.length - 1, Math.max(0, index + delta))
+      if (target !== index) step(target)
+    },
+  }
+  Object.defineProperty(window, "history", { value: history, configurable: true, writable: true })
+  return {
+    restore() {
+      for (const timer of timers) clearTimeout(timer)
+      timers.clear()
+      Object.defineProperty(window, "history", { value: real, configurable: true, writable: true })
+    },
+  }
+}
+
+/** A thread menu whose row closes the menu and opens its page or confirmation in the same commit. */
+function HandoffBoard({ kind }: { kind: "page" | "confirm" }) {
+  const [menu, setMenu] = useState(true)
+  const [page, setPage] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <DeviceProvider device="phone">
+      {menu && (
+        <OptionsMenu label="Thread options" onClose={() => setMenu(false)}>
+          <SheetRow
+            icon={FolderIcon}
+            title="Finish session"
+            onClick={() => {
+              setMenu(false)
+              setPage(true)
+            }}
+          />
+          <SheetRow
+            icon={FolderIcon}
+            title="Delete"
+            onClick={() => {
+              setMenu(false)
+              setConfirm(true)
+            }}
+          />
+        </OptionsMenu>
+      )}
+      <Presence>
+        {page && (
+          <PageSheet title="Finish this session" onClose={() => setPage(false)}>
+            <button type="button">Resolve</button>
+          </PageSheet>
+        )}
+      </Presence>
+      {kind === "confirm" && confirm && (
+        <AskOnce
+          title="Delete thread?"
+          body="This can’t be undone."
+          yes="Delete"
+          no="Cancel"
+          onYes={() => setConfirm(false)}
+          onNo={() => setConfirm(false)}
+        />
+      )}
+    </DeviceProvider>
+  )
+}
+
+for (const kind of ["page", "confirm"] as const) {
+  test(`a row closing its menu and opening a ${kind} leaves the ${kind} open`, async () => {
+    const history = queuedHistory()
+    try {
+      await mount(<HandoffBoard kind={kind} />, async () => {
+        const menu = popup("Thread options")
+        assert.ok(menu)
+        const row = [...(menu?.querySelectorAll("button") ?? [])].find((button) =>
+          button.textContent?.includes(kind === "confirm" ? "Delete" : "Finish session"),
+        )
+        await click(row ?? null)
+        const opened = () =>
+          kind === "confirm" ? find('[role="alertdialog"]') : popup("Finish this session")
+        await leave()
+        assert.ok(opened(), `the ${kind} stays open past the menu's queued history back`)
+        if (kind === "page")
+          assert.equal(closingAncestor(opened()), null, "the page is not on its way out")
+      })
+    } finally {
+      history.restore()
+    }
+  })
+}
 
 test("a phone sheet opens the Previewer's frame over it", async () => {
   await mount(<Board device="phone" inner="frame" />, async () => {
