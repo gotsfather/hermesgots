@@ -87,6 +87,7 @@ test("while the phone writes the words down the corner reads Writing and Stop an
       assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
       assert.equal(stage?.textContent?.trim(), "Writing", "the stage is one small word")
+      assert.equal(stage?.querySelector('[class*="-dot"]'), null, "the stage has no dot")
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       })
@@ -110,6 +111,7 @@ test("the timer shows in the corner while listening", async () => {
       const stage = panel()?.querySelector('[data-status="stage"]')
       assert.equal(timer?.getAttribute("data-on"), "1")
       assert.match(timer?.textContent ?? "", /\d+:\d{2}/)
+      assert.equal(timer?.querySelector('[class*="-dot"]'), null, "the timer has no record dot")
       assert.equal(stage?.getAttribute("data-on"), "0", "no stage shows while listening")
     },
   )
@@ -132,6 +134,7 @@ test("cleanup with the Smart model reads Tidying and hides the time", async () =
       assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
       assert.equal(stage?.textContent?.trim(), "Tidying", "one small word for Smart cleanup")
+      assert.equal(stage?.querySelector('[class*="-dot"]'), null, "the stage has no dot")
     },
   )
 })
@@ -162,6 +165,24 @@ test("the transcript keeps four whole lines above the composer's controls", asyn
         clearance >= 8 + 44 + 6,
         `the transcript ends ${clearance.toFixed(1)} px above the box's inside bottom, under the 52 px controls`,
       )
+    },
+  )
+})
+
+test("the local dictation box fills the composer it sits in", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="listening"
+      words={["hello"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const box = panel()?.querySelector('[data-dune="box"]') as HTMLElement | null
+      assert.ok(box, "the Dune box draws inside the panel")
+      assert.equal(box?.getAttribute("data-fill"), "1", "the box fills the composer's width")
     },
   )
 })

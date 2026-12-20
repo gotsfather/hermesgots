@@ -15,6 +15,35 @@ const TEXT_BOTTOM = 48
 const LINE = 20.5
 /** Whole lines the transcript keeps above the composer's footer. */
 const FOOTER_LINES = 4
+const BASE_W = 440
+const MIN_ROOM = 200
+const SCALE_MIN = 0.82
+const SCALE_MAX = 1.1
+const SCALE_BASE = 390
+const MAX_WIDTH = 560
+
+export interface DuneFit {
+  /** Type scale, 1 means 16 px type. */
+  s: number
+  /** Box width in CSS px. */
+  w: number
+}
+
+/**
+ * The Dune box's width and type scale for a root `cw` wide. The standalone atom keeps a side
+ * gutter and a 560 px cap; `fill` (the composer panel) uses the whole width instead.
+ */
+export function duneFit(
+  cw: number,
+  { size, gutter, fill = false }: { size?: number; gutter: number; fill?: boolean },
+): DuneFit {
+  if (size !== undefined) {
+    return { s: size, w: Math.max(MIN_ROOM * size, Math.min(BASE_W * size, cw - 2 * gutter)) }
+  }
+  const room = Math.max(MIN_ROOM, fill ? cw : cw - 2 * gutter)
+  const s = Math.max(SCALE_MIN, Math.min(SCALE_MAX, room / SCALE_BASE))
+  return { s, w: fill ? room : Math.min(room, MAX_WIDTH) }
+}
 
 export interface DuneLayout {
   /** Box height in CSS px, border included. */

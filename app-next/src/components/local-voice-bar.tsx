@@ -122,6 +122,7 @@ export function LocalVoiceBar({
             ariaLabel="Local dictation"
             showButton={false}
             footerInset={DICTATION_FOOTER_INSET}
+            fill
             color={tokens.color}
             moundColor="var(--hub)"
             glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"
