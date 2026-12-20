@@ -106,6 +106,35 @@ test("switches bots from Roster on a phone", async () => {
   await db.profiles.clear()
 })
 
+test("the phone status pill shows the bot's name on every page-row place", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  for (const page of ["canvas", "research", "meetings", "shelf"]) {
+    await mount(
+      <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        assert.ok(find('[aria-label^="Hermes,"]'), `${page} draws the bot's face`)
+        assert.equal(
+          find('[data-live-pill="idle"]')?.textContent,
+          "Hermes",
+          `${page} shows the bot's name under the coin`,
+        )
+        assert.match(
+          find(".m-page")?.getAttribute("class") ?? "",
+          /pt-\[calc\(var\(--safe-top\)\+118px\)\]/,
+          `${page} clears the status pill`,
+        )
+      },
+    )
+    await leave()
+  }
+  await db.profiles.clear()
+})
+
 /** Writes how the address last changed, so a test can tell a push from a replace. */
 function NavigationType() {
   return <output data-nav={useNavigationType()} />

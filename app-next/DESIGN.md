@@ -600,11 +600,11 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
 - **The header floats on the page row; a sidebar-row place draws a top bar.** A place in the page
   row (the first five of the arrangement) draws the current bot's face and the side buttons floating
-  8px below the safe area and 12px from the sides, over a 92px fade of the page colour — or 116px
-  where the status pill sits under the face — so content never runs under them; its navigation button
-  is the hamburger menu. A place in the sidebar row (the last five) draws its title and one-line
-  subtitle in a top bar with Back on the left and Search on the right, with no row of places under
-  the box. A chat starts 94px down, or 118px where the pill is drawn.
+  8px below the safe area and 12px from the sides, with the status pill under the face, over a
+  116px fade of the page colour, so content never runs under them; its navigation button is the
+  hamburger menu. A place in the sidebar row (the last five) draws its title and one-line subtitle
+  in a top bar with Back on the left and Search on the right, with no row of places under the box.
+  A page starts 118px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).

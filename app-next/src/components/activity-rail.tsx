@@ -24,7 +24,7 @@ export type ActivityWork = Extract<ChatRow, { k: "work" }>
  * carries no spinner of its own — the coin's working state says the bot is busy. */
 export function LiveActivityPill({ line, onOpen }: { line: string; onOpen?: () => void }) {
   const base =
-    "-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-[11px] font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md"
+    "-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-sm font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md"
   if (!onOpen) {
     return (
       <span data-live-pill="idle" className={base}>
