@@ -703,15 +703,6 @@ function BotHubFor({
             ))
         }
       />
-    ) : newCode ? (
-      <ThreadBar
-        bot={bot}
-        phone={device === "phone"}
-        title="New code session"
-        line={codePage.project?.name ?? ""}
-        backTo={backTo}
-        onBack={() => backPage("back")}
-      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
@@ -752,6 +743,7 @@ function BotHubFor({
           page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
+          newCode ||
           ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
             Boolean(thread)))
       }

@@ -162,7 +162,8 @@ for (const wide of [false, true]) {
         await click(row ?? null)
         await until(() => find('[data-address]')?.textContent === "/bot/p1/code/new", "a dedicated address, not the Threads page")
         await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the start composer")
-        assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.equal(find('[data-thread-head]'), null, "the blank start draws no header")
+        assert.match(find("main h1")?.textContent ?? "", /^Good /, "the body greets")
         assert.equal(await db.conversations.count(), 0)
         assert.equal(find('[role="radio"]'), null)
         await click(find('button[aria-label^="Add a photo"]'))
@@ -216,8 +217,10 @@ for (const path of ["/bot/p1/code", "/bot/p1/code/new"]) {
           await click(find('button[aria-label^="Add a photo"]'))
           assert.match(find('[role="dialog"][aria-label="Add to your message"]')?.textContent ?? "", /Skills and commands.*Point at a thread or a bot/, "same add sheet, including skills and mentions")
           if (path.endsWith("new")) {
-            assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
-            assert.equal(find('main h1'), null, "no Code board or Threads list")
+            assert.equal(find('[data-thread-head]'), null, "the blank code start draws no header")
+            assert.equal(find('main section[aria-label="Needs you"]'), null, "no Code board")
+            assert.ok(find('ul[aria-label="Repositories"]'), "its project's repositories are listed")
+            assert.match(find("main h1")?.textContent ?? "", /^Good /, "the body greets")
             assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
           }
         },
@@ -1176,6 +1179,88 @@ test("on a desktop the code session's pill keeps project and branch and is not a
           assert.ok(head.querySelector('svg[viewBox="0 0 36 36"]'), "the ring still shows")
         },
       ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a new code session lists its project's repositories to toggle, and starts nothing with all of them off", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const projects = [
+    {
+      id: "gots",
+      name: "Gots",
+      created_at: (T - 86_400_000 * 30) / 1000,
+      status: "ready",
+      folders: [
+        { path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" },
+        { path: "/w/website", git: true, repo: "gotsfather/website", branch: "main" },
+      ],
+    },
+  ]
+  globalThis.fetch = host(FEATURES, projects, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("repo-picks"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the repository pills draw")
+        const pills = () =>
+          [...document.querySelectorAll('ul[aria-label="Repositories"] button')] as HTMLElement[]
+        assert.deepEqual(
+          pills().map((b) => b.getAttribute("aria-pressed")),
+          ["true", "true"],
+          "every repository starts chosen",
+        )
+        assert.match(
+          find('ul[aria-label="Repositories"]')?.textContent ?? "",
+          /gotsfather\/hermesgots.*gotsfather\/website/,
+        )
+        await click(pills()[1])
+        assert.equal(pills()[1].getAttribute("aria-pressed"), "false", "a tap switches one off")
+        assert.match(
+          pills()[1].closest("li")?.getAttribute("class") ?? "",
+          /\bborder-dashed\b/,
+          "a switched-off pill takes the dashed outline",
+        )
+        await click(pills()[1])
+        assert.equal(pills()[1].getAttribute("aria-pressed"), "true", "and a second tap back on")
+        await click(pills()[0])
+        await click(pills()[1])
+        assert.deepEqual(
+          pills().map((b) => b.getAttribute("aria-pressed")),
+          ["false", "false"],
+        )
+        await act(async () => {
+          const box = find("textarea")
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build it",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        assert.equal(
+          wrote.some((one) => one.url.endsWith("/workspace")),
+          false,
+          "Send starts no workspace with no repository chosen",
+        )
+        assert.equal(await db.conversations.count(), 0, "and writes no session")
+        assert.equal(
+          (find("textarea") as HTMLTextAreaElement).value,
+          "Build it",
+          "the words stay in the box",
+        )
+      },
     )
   } finally {
     globalThis.fetch = realFetch
