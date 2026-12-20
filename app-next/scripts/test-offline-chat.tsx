@@ -135,6 +135,31 @@ const summary = (snap: ChatSnapshot) => ({
   queue: snap.thread.queue?.items.length ?? 0,
 })
 
+/** A host whose transcript answer waits until the test lets it go, so opening can be seen mid-read. */
+function heldHost(rows: unknown[] = TWO_ROWS) {
+  let release: (() => void) | undefined
+  let asked = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/messages?")) {
+      asked += 1
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return json({ data: rows })
+    }
+    if (url.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.endsWith("/agents")) return json({ agents: [AGENT] })
+    if (url.endsWith("/queue")) return json({ items: [], paused: false, sent: [] })
+    if (url.endsWith("/failure")) return json({})
+    return json({}, 404)
+  }) as typeof fetch
+  return {
+    asked: () => asked,
+    release: () => release?.(),
+  }
+}
+
 test.beforeEach(async () => {
   forgetReach()
   await db.conversations.clear()
@@ -260,5 +285,45 @@ test("a visited chat reads its host again when the network comes back", async ()
     assert.ok(host.asked.length > 0, "the reconnected chat asked its host")
   } finally {
     reopened.close()
+  }
+})
+
+test("an unvisited chat stays loading while its host answers online", async () => {
+  await seed(chat("c7", "s-c7"))
+  const host = heldHost()
+  const driver = new ChatDriver("p1", { server: BASE, key: "k" }, "c7")
+  const opening = driver.open()
+  await untilAsync(async () => host.asked() > 0, "the host was asked for the chat")
+  assert.equal(
+    driver.get().thread.status,
+    "loading",
+    "an unvisited chat draws no empty thread before its host answers",
+  )
+  host.release()
+  await opening
+  try {
+    assert.equal(driver.get().thread.rows.length, 2)
+  } finally {
+    driver.close()
+  }
+})
+
+test("a visited chat draws its kept rows while its host answers online", async () => {
+  await seed(chat("c8", "s-c8"))
+  await openOnline("c8", "s-c8")
+  const host = heldHost([
+    { id: 3, role: "assistant", content: "Fresh reply.", finish_reason: "stop", timestamp: 3 },
+    ...TWO_ROWS,
+  ])
+  const driver = new ChatDriver("p1", { server: BASE, key: "k" }, "c8")
+  const opening = driver.open()
+  await untilAsync(async () => host.asked() > 0, "the host was asked for the chat")
+  assert.equal(driver.get().thread.rows.length, 2, "the kept rows stand while the host answers")
+  host.release()
+  await opening
+  try {
+    assert.equal(driver.get().thread.rows.length, 3, "the host's answer replaces them")
+  } finally {
+    driver.close()
   }
 })
