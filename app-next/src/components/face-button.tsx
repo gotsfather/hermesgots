@@ -56,7 +56,7 @@ export function FaceButton({
       aria-haspopup="dialog"
       aria-expanded={!!open}
       className={cn(
-        "relative inline-flex size-[70px] shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+        "relative z-10 inline-flex size-[70px] shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
         open && "scale-105",
         className,
       )}
