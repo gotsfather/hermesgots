@@ -84,7 +84,7 @@ The board's own measures and rules for this screen.
 
 ### Motion
 
-- A note's Read and Write tabs and the Previous file and Next file arrows slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A note's Read and Write tabs slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. The Previous file and Next file arrows and the gallery tiles switch the file at once, so a picture never fades through the panel behind it. Under reduced motion the slide is dropped and the fade stays brief.
 - A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens

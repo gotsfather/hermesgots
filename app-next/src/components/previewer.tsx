@@ -34,7 +34,7 @@ import {
 
 import { Dialog } from "@base-ui/react/dialog"
 import { Drawer } from "@base-ui/react/drawer"
-import { swapTabs, swapTabsAcross, useClosing } from "@/lib/motion"
+import { swapTabsAcross, useClosing } from "@/lib/motion"
 import { openLink } from "@/lib/open-link"
 import {
   changedLines,
@@ -136,7 +136,6 @@ export function Previewer(props: PreviewerProps) {
   const [draft, setDraft] = useState<string | undefined>(props.start?.draft)
   // What the host holds once a save is through, ahead of the caller reading it back.
   const [saved, setSaved] = useState<string>()
-  const content = useRef<HTMLDivElement>(null)
   const base = saved ?? file?.text ?? ""
   const words = draft ?? base
   const edited = draft !== undefined && draft !== base
@@ -167,15 +166,11 @@ export function Previewer(props: PreviewerProps) {
       : measured?.key === file.key
         ? shapeOf(measured.w, measured.h)
         : undefined
-  const goTo = (next: number, from: number) => {
-    const dir: 1 | -1 = next > from ? 1 : -1
-    swapTabs(() => props.onIndex(next), dir, content.current)
-  }
   const step = (by: -1 | 1) => {
     const next = stepTo(index, files.length, by)
     if (next === undefined) return
     if (edited) setLeaving(next)
-    else goTo(next, index)
+    else props.onIndex(next)
   }
 
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head
@@ -212,7 +207,6 @@ export function Previewer(props: PreviewerProps) {
         onClose={sheet ? undefined : leave}
       />
       <div
-        ref={content}
         // The sheet's downward swipe belongs to the header and handle: a drag in the body scrolls
         // or pans the file, and Base UI would otherwise read it as a sheet swipe on a short picture.
         data-base-ui-swipe-ignore=""
@@ -246,7 +240,7 @@ export function Previewer(props: PreviewerProps) {
           files={files}
           index={index}
           others={props.others}
-          onIndex={(next) => next !== index && goTo(next, index)}
+          onIndex={(next) => next !== index && props.onIndex(next)}
           onPainted={props.onPainted}
           onShape={(w, h) => setMeasured({ key: file.key, w, h })}
         />
@@ -338,7 +332,7 @@ export function Previewer(props: PreviewerProps) {
               setLeaving(undefined)
               setDraft(undefined)
               if (leaving === "close") onClose()
-              else goTo(leaving, index)
+              else props.onIndex(leaving)
             }}
             onNo={() => setLeaving(undefined)}
           />

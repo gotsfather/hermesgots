@@ -1,40 +1,75 @@
 /**
- * Stepping the Previewer to a file still loading keeps the lateral swap name on its constant body
- * wrapper, so React rewriting the inner content class never strips `m-tab`.
+ * Switching files in the Previewer draws the next picture at once: no view transition runs, so a
+ * photo never fades through the panel behind it. A note's Read/Write tabs keep the lateral swap.
  */
 import assert from "node:assert/strict"
-import test from "node:test"
 import { useState } from "react"
+import test from "node:test"
 
 import type { PreviewFile } from "@/lib/preview-file"
 import { Previewer } from "@/components/previewer"
 import { click, find, installViewTransitions, mount, settle } from "./component-kit"
 
-const files: PreviewFile[] = [
-  { key: "a", name: "a.md", type: "text/markdown", text: "# Ready" },
-  { key: "b", name: "b.md", type: "text/markdown", loading: true },
+const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#335"/></svg>`,
+)}`
+
+const pictures: PreviewFile[] = [
+  { key: "harbor", name: "harbor.png", type: "image/png", src: PICTURE },
+  { key: "map", name: "map.png", type: "image/png", src: PICTURE },
 ]
 
-function Harness() {
-  const [index, setIndex] = useState(0)
-  return <Previewer files={files} index={index} onIndex={setIndex} onClose={() => undefined} />
+const note: PreviewFile = {
+  key: "plan",
+  name: "launch-plan.md",
+  type: "text/markdown",
+  text: "# Launch plan",
 }
 
-test("stepping to a loading file keeps the swap name on the content wrapper", async () => {
+function TwoPictures() {
+  const [index, setIndex] = useState(0)
+  return <Previewer files={pictures} index={index} onIndex={setIndex} onClose={() => undefined} />
+}
+
+test("stepping to the next picture draws it at once, with no tab swap", async () => {
   const vt = installViewTransitions()
   try {
-    await mount(<Harness />, async () => {
+    await mount(<TwoPictures />, async () => {
       await settle()
       await click(find('button[aria-label="Next file"]'))
-      const named = document.querySelector(".m-tab")
-      if (!named)
-        return assert.fail("the content wrapper keeps the swap name after the file changes")
-      assert.ok(named.classList.contains("flex-1"), "it is the Previewer's content wrapper")
-      assert.ok(!named.classList.contains("m-loaded"), "a loading file draws no loaded fade")
-      assert.ok(named.children.length > 0, "the inner content sits inside the named wrapper")
-      await vt.endAll()
-      assert.equal(document.querySelector(".m-tab"), null, "the swap name resets after the swap")
+      assert.equal(vt.started, 0, "the step starts no view transition")
+      assert.equal(document.querySelector(".m-tab"), null, "no body takes the swap name")
+      assert.ok(find('[role="dialog"] img[alt="map.png"]'), "the next picture is drawn")
     })
+  } finally {
+    vt.restore()
+  }
+})
+
+test("a note's Read and Write tabs keep the lateral swap", async () => {
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <Previewer
+        files={[note]}
+        index={0}
+        onIndex={() => undefined}
+        onClose={() => undefined}
+        onSave={async () => undefined}
+      />,
+      async () => {
+        await settle()
+        const write = [...document.querySelectorAll('[role="tab"]')].find(
+          (tab) => tab.textContent === "Write",
+        )
+        if (!write) return assert.fail("the note draws its Write tab")
+        await click(write)
+        assert.equal(vt.started, 1, "the tab change runs the tab swap")
+        assert.ok(document.querySelector(".m-tab"), "the body takes the swap name")
+        await vt.endAll()
+        assert.equal(document.querySelector(".m-tab"), null, "the swap name resets after the swap")
+      },
+    )
   } finally {
     vt.restore()
   }
