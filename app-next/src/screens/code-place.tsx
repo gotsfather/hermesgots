@@ -1,9 +1,9 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready and what's resting, and the box that starts a new one in a project. A session is
- * one of the bot's threads in a project, so opening one opens that thread, where the work sits
- * beside it. What the host can't do stays hidden: a session's whole diff against main needs plugin
- * work, and the app never merges a pull request.
+ * ready and what's resting, and a floating New code session button that opens the blank page whose
+ * box starts one in a project. A session is one of the bot's threads in a project, so opening one
+ * opens that thread, where the work sits beside it. What the host can't do stays hidden: a
+ * session's whole diff against main needs plugin work, and the app never merges a pull request.
  *
  * The bands are `lib/session-work.ts`'s, the session routes `lib/session-host.ts`'s.
  */
@@ -252,7 +252,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+        phone ? "pb-14" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
       )}
     >
       {phone ? (

@@ -219,7 +219,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   )
 
   const home = (
-    <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
+    <div className={cn("flex flex-col gap-6 pb-20", phone ? "px-4" : "px-7 pt-7")}>
       {phone ? <PhoneTop search="Search sessions">{title}</PhoneTop> : title}
       {!empty && (
         <FilterChips
@@ -492,8 +492,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       foot={box}
       over={
         <>
-          {!s && (
-            <NewSessionFab phone={phone} onClick={() => say("Opens New code session")} />
+          {!s && !superAgent && (
+            <NewSessionFab onClick={() => say("Opens New code session")} />
           )}
           {start === "agent" && s && (
             <SubAgentSheet

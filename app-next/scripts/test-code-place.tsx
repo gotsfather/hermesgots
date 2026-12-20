@@ -211,6 +211,11 @@ for (const wide of [false, true]) {
         )
         assert.equal(find(CODE_BOX), null, "no composer on the Code board")
         assert.equal(find("textarea"), null, "no box on the Code board")
+        assert.match(
+          find("main > div")?.className ?? "",
+          wide ? /pb-20/ : /pb-14/,
+          "the board leaves room for the FAB under its last row",
+        )
         assert.equal(find('[data-thread-head]'), null, "no New code session header yet")
         const fab = find('button[aria-label="New code session"]')
         assert.equal(fab?.textContent?.trim(), "", "the FAB is a mark alone")
@@ -221,7 +226,13 @@ for (const wide of [false, true]) {
         )
         await until(() => Boolean(find(CODE_BOX)), "the New code session composer draws")
         assert.match(find('[data-thread-head]')?.textContent ?? "", /New code session/)
+        assert.ok(find('button[aria-label="Back to Code"]'), "the new page names its opener")
         assert.equal(await db.conversations.count(), 0, "opening creates no conversation")
+        await click(find('button[aria-label="Back to Code"]'))
+        await until(
+          () => find('[data-address]')?.textContent === "/bot/p1/code",
+          "Back returns to the Code board",
+        )
       }
       const screen = <><Address /><BotHubScreen /></>
       const run = () =>
