@@ -146,6 +146,8 @@ export interface BotCoinProps {
   size?: number
   /** Holds every motion, for a coin that sits in a list or a picker. */
   still?: boolean
+  /** Draws the state's ring or arc round the coin; off when the surface draws that cue on its own ring. */
+  cue?: boolean
   /** Draws the coin for a dark surface in either colour mode, as the design canvas's `dark` asks. */
   dark?: boolean
   className?: string
@@ -157,6 +159,7 @@ export function BotCoin({
   state = "ready",
   size = 48,
   still = false,
+  cue = true,
   dark: darkSurface,
   className,
 }: BotCoinProps) {
@@ -297,7 +300,7 @@ export function BotCoin({
           </filter>
         )}
       </defs>
-      {(state === "needs" || state === "failed") && (
+      {cue && (state === "needs" || state === "failed") && (
         <circle
           className="bc-o bc-ring"
           cx="24"
@@ -308,7 +311,7 @@ export function BotCoin({
           strokeWidth="2"
         />
       )}
-      {working && (
+      {cue && working && (
         <g className="bc-o bc-arc">
           <circle
             cx="24"

@@ -16,15 +16,27 @@ interface Layer {
   popped: boolean
 }
 
+/** A detached layer's entry, waiting one task to see whether the overlay replacing it takes it. */
+interface Released {
+  token: string
+}
+
 const layers: Layer[] = []
 let next = 0
 let listening = false
+let released: Released | null = null
 
 function tokenNow(): string | undefined {
   if (typeof window === "undefined") return undefined
   const state = window.history.state as Record<string, unknown> | null
   const token = state?.[ENTRY]
   return typeof token === "string" ? token : undefined
+}
+
+function stepOff(one: Released) {
+  if (released !== one) return
+  released = null
+  if (tokenNow() === one.token) window.history.back()
 }
 
 function onPop() {
@@ -55,13 +67,24 @@ export function registerOverlay(close: () => void): OverlayLayer {
   listen()
   if (typeof window !== "undefined") {
     const state = (window.history.state as Record<string, unknown> | null) ?? {}
-    window.history.pushState({ ...state, [ENTRY]: token }, "")
+    // A menu that closes to open a page hands its entry over: the page replaces the entry instead
+    // of pushing a second one that the closing layer's queued back would then pop.
+    const handed = released
+    released = null
+    if (handed && tokenNow() === handed.token)
+      window.history.replaceState({ ...state, [ENTRY]: token }, "")
+    else window.history.pushState({ ...state, [ENTRY]: token }, "")
   }
   return {
     detach: () => {
       const at = layers.indexOf(layer)
       if (at >= 0) layers.splice(at, 1)
-      if (!layer.popped && tokenNow() === token) window.history.back()
+      if (layer.popped || typeof window === "undefined" || tokenNow() !== token) return
+      // Wait for the effects this commit mounts: an overlay opened in the same turn takes this
+      // entry over; otherwise the entry is stepped off once the turn ends.
+      const one: Released = { token }
+      released = one
+      queueMicrotask(() => stepOff(one))
     },
   }
 }

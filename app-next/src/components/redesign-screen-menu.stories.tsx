@@ -37,6 +37,16 @@ export const Open: Story = {
   ),
 }
 
+export const EditPlaces: Story = {
+  name: "Edit the places",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="edit" />
+    </Screen>
+  ),
+}
+
 export const Settings: Story = {
   name: "Settings",
   tags: ["works-today"],

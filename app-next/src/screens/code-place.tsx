@@ -75,6 +75,8 @@ export interface CodePlaceOptions {
   onBack: () => void
   backTo?: string
   onSearch: () => void
+  /** The Code board sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 const NEED_ICON: Record<string, LucideIcon> = {
@@ -86,8 +88,18 @@ const NEED_ICON: Record<string, LucideIcon> = {
 }
 
 export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
-  const { onScreen, newSession, onThread, onStart, onNewSession, onProjects, onBack, backTo, onSearch } =
-    options
+  const {
+    onScreen,
+    newSession,
+    onThread,
+    onStart,
+    onNewSession,
+    onProjects,
+    onBack,
+    backTo,
+    onSearch,
+    homeRow,
+  } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -265,7 +277,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
       )}
     >
-      {phone ? (
+      {phone && !homeRow ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {title}
         </PageTopBar>

@@ -428,9 +428,23 @@
 .bc-still * {
   animation: none !important;
 }
+/* The face button's outer ring carries the bot's state (components/face-ring.tsx): a turning arc
+   while it works, a slow ring while it waits on you, a red ring when its last run failed. */
+.face-ring {
+  transform-box: view-box;
+  transform-origin: 30px 30px;
+}
+.face-ring-arc {
+  animation: bc-spin 1.6s linear infinite;
+}
+.face-ring-pulse {
+  animation: bc-pulse 2.8s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .bc,
-  .bc * {
+  .bc *,
+  .face-ring-arc,
+  .face-ring-pulse {
     animation: none !important;
   }
 }

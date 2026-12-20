@@ -19,11 +19,14 @@ const NAMES: Record<Place | WorkshopId | "search", { name: string; icon: LucideI
 
 export function UnbuiltPage({
   page,
+  homeRow,
   onBack,
   backTo,
   onSearch,
 }: {
   page: Place | WorkshopId | "search"
+  /** The page is the page row's own hub page, with no Back bar above it. */
+  homeRow?: boolean
   onBack?: () => void
   backTo?: string
   onSearch?: () => void
@@ -35,7 +38,7 @@ export function UnbuiltPage({
     const title = <PageTitle title={name} sub="Not in this build yet." />
     return (
       <div className="flex flex-col gap-6">
-        {phone ? (
+        {phone && !homeRow ? (
           <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
             {title}
           </PageTopBar>

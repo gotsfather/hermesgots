@@ -1,7 +1,8 @@
 /**
- * The header face: 1.25× the old 48 px coin in a 56 px button, with its hold ring scaled to match.
- * No status dot sits over the coin; the coin's own boundary carries its state. In the phone header
- * the menu and search keep their place as the face grows.
+ * The header face: a 70 px button whose coin face sits inside it (a 70 px coin box, about 53 px
+ * of face), with the bot's state ring on the button's outer ring and its hold ring scaled to
+ * match. No status dot sits over the coin. In the phone header the menu and search keep their
+ * place as the face grows.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -14,7 +15,7 @@ import { mount } from "./component-kit"
 
 const hermes = BOTS[0]
 
-test("the header face is 1.25 times larger, with its ring and no overlay dot", async () => {
+test("the header face is 1.25 times larger, with its outer ring carrying the loader", async () => {
   await mount(<FaceButton bot={hermes} others={0} />, async () => {
     const button = document.querySelector('button[aria-haspopup="dialog"]')
     assert.ok(button?.classList.contains("size-[70px]"), "70 px button, 1.25 × 56")
@@ -23,10 +24,26 @@ test("the header face is 1.25 times larger, with its ring and no overlay dot", a
       "the face paints over the live status pill tucked under it",
     )
     const coin = button?.querySelector("svg.bc")
-    assert.equal(coin?.getAttribute("width"), "60")
-    assert.equal(coin?.getAttribute("height"), "60")
+    assert.equal(coin?.getAttribute("width"), "70")
+    assert.equal(coin?.getAttribute("height"), "70")
+    assert.equal(coin?.querySelector(".bc-arc"), null, "the loader no longer turns inside the coin")
+    assert.equal(coin?.querySelector(".bc-ring"), null, "no cue ring sits inside the coin")
+    const cue = button?.querySelector('[data-face-cue="busy"]') as SVGElement | null
+    assert.ok(cue, "the outer ring carries the working cue")
+    assert.equal(cue?.style.width, "75px", "the cue ring fills the button's outer ring")
+    assert.equal(cue?.style.height, "75px")
+    assert.ok(
+      cue?.classList.contains("-inset-[2.5px]"),
+      "the cue sits 2.5 px outside the button, on its outer edge",
+    )
+    assert.ok(cue?.querySelector(".face-ring-arc"), "the loader arc turns on the outer ring")
+    assert.equal(
+      cue?.querySelector("circle")?.getAttribute("stroke"),
+      "var(--hub, var(--primary))",
+      "the arc wears the bot's colour",
+    )
     const ring = [...(button?.querySelectorAll("svg") ?? [])].find(
-      (svg) => svg.getAttribute("viewBox") === "0 0 60 60",
+      (svg) => svg.getAttribute("viewBox") === "0 0 60 60" && !svg.hasAttribute("data-face-cue"),
     )
     assert.equal(ring?.style.width, "75px")
     assert.equal(ring?.style.height, "75px")
