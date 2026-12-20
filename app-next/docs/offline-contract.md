@@ -36,7 +36,7 @@ with no row fails the gates.
 
 | Item | Contract | What it means |
 | --- | --- | --- |
-| `all-threads` | local | The page pushed over the hub from the sidebar's All threads row. Its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers. |
+| `all-threads` | local | The Threads page, Workshop's first tile: side chats only. Its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers. |
 | `settings` | local | Every setting this app keeps is on the device; the pages that read a host's own settings say when they cannot reach it (step 5). |
 | `profile` | cached | A bot's profile files, model and fallbacks keep their last answer, and its subpages read from the same copy (step 5). |
 | `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |

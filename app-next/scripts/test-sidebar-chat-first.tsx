@@ -1,6 +1,6 @@
 /**
- * The sidebar the chat-first app draws: Pinned and Today with Done's five rows behind Show more, the
- * All threads row under them, a foot pairing New chat with Settings, and the page that row opens.
+ * The sidebar the chat-first app draws: Pinned and Today with Done's five rows behind Show more, no
+ * All threads row, a foot pairing New chat with Settings, and the Threads page that the tile opens.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -51,18 +51,11 @@ test("the sidebar lists Pinned and Today, and Done's sixth row waits behind Show
   })
 })
 
-test("the All threads row sits under the list and opens the page", async () => {
-  let opened = 0
-  await mount(
-    <SidebarThreads rows={rows} onOpen={() => undefined} onAll={() => (opened += 1)} />,
-    async () => {
-      const all = find('button[aria-label="All threads"]')
-      assert.ok(all, "the row is there")
-      assert.match(all.textContent ?? "", /All threads/)
-      await click(all)
-      assert.equal(opened, 1, "and opens the page it names")
-    },
-  )
+test("the sidebar lists no All threads row", async () => {
+  await mount(<SidebarThreads rows={rows} onOpen={() => undefined} />, async () => {
+    assert.equal(find('button[aria-label="All threads"]'), null, "no row opens a separate list")
+    assert.doesNotMatch(document.body.textContent ?? "", /All threads/, "and the words are gone")
+  })
 })
 
 test("the foot is one row: Settings, the search field, then the plus", async () => {
@@ -147,13 +140,18 @@ test("the search row is gone from the top of the sidebar", async () => {
   })
 })
 
-test("All threads is a page of its own: a Back bar, its own search, no places row", async () => {
+test("Threads is a page of its own: a Back bar, its own search, no places row", async () => {
   await mount(
     <DeviceProvider device="phone">
       <ThreadsScreen start="all" />
     </DeviceProvider>,
     async () => {
-      assert.equal(find("h1")?.textContent, "All threads", "the page names itself")
+      assert.equal(find("h1")?.textContent, "Threads", "the page names itself")
+      assert.equal(
+        find("h1")?.nextElementSibling?.textContent,
+        "History & archive",
+        "with a subtitle that names no bot",
+      )
       assert.ok(find('button[aria-label="Back to Main chat"]'), "with a way back to Main chat")
       assert.equal(
         document.querySelector('nav[aria-label="Places"]'),
@@ -163,10 +161,10 @@ test("All threads is a page of its own: a Back bar, its own search, no places ro
       const field = find('input[aria-label="Search Hermes’s threads"]')
       assert.ok(field, "its own search field, always drawn")
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-      set?.call(field, "changelog")
+      set?.call(field, "heat pump")
       field.dispatchEvent(new Event("input", { bubbles: true }))
       await settle()
-      assert.match(document.body.textContent ?? "", /Tidy the changelog/, "and it filters the list")
+      assert.match(document.body.textContent ?? "", /Heat pump quotes/, "and it filters the list")
     },
   )
 })

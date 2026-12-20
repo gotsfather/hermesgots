@@ -94,13 +94,13 @@ test("a sidebar selection discards the old drill-down above Chat", async () => {
         ) ?? null,
       )
       await at("settings/appearance")
-      await click(find(`${side} button[aria-label="All threads"]`))
+      await click(find(`${side} button[aria-label="Threads"]`))
       await at("threads")
       await click(find("[data-browser-back]"))
       assert.equal(
         address(),
         route("chat"),
-        "the sidebar opens All threads directly over Chat, not over Settings",
+        "the sidebar opens Threads directly over Chat, not over Settings",
       )
       await click(find(`${side} button[aria-label="Settings"]`))
       await at("settings")

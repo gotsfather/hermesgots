@@ -1,15 +1,14 @@
 /**
- * Threads, as Detail 3 draws it: one bot's side chats, rooms and coding sessions. Today groups them
- * by what they need from you and adds the routines still to run; All is today's list by date, with
- * today's pills plus Code and the pins in a band of their own. With nothing for today the list opens on
- * All with no switch. Finding a thread by its words is the header's search, not this list's. Hold a
- * row to select, open one to see a session waiting on you, resolved, or read-only.
+ * Threads, as Detail 3 draws it: one bot's side chats only. Today groups them by what they need from
+ * you; All is today's list by date, with today's pills and the pins in a band of their own. Rooms,
+ * code sessions and routines have their own pages. Finding a thread by its words is the header's
+ * search, not this list's. Hold a row to select, open one to see a session waiting on you, resolved,
+ * or read-only.
  */
 import {
   ArchiveIcon,
   ArrowLeftIcon,
   BellOffIcon,
-  CheckCheckIcon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
@@ -33,12 +32,11 @@ import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { FloatButton } from "./float-button"
 import { ChatScreen } from "./chat-screen"
-import { INPUT, PillButton } from "./page-frame"
+import { INPUT, PageTitle, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
-import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
-import { useThreadStart, type StartCode, type ThreadsSend } from "./thread-start"
+import { useThreadStart, type ThreadsSend } from "./thread-start"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
 
@@ -55,7 +53,6 @@ export type ThreadsStart =
   | "resolved"
   | "readonly"
   | "sending"
-  | "code"
   | "work"
 
 export type { ThreadsSend } from "./thread-start"
@@ -68,7 +65,6 @@ export interface ThreadMarks {
   mute: (t: Thread) => void | Promise<void>
   rename: (t: Thread, title: string) => string | void | Promise<string | void>
   archive: (ids: string[], archived: boolean) => string | void | Promise<string | void>
-  resolve: (ids: string[]) => string | void | Promise<string | void>
   remove: (ids: string[]) => string | void | Promise<string | void>
 }
 
@@ -93,12 +89,6 @@ export interface ThreadsListProps {
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
   onRemoved?: (ids: string[]) => void
-  /** Where the host runs code sessions: adds the choice and the project chip. */
-  code?: StartCode
-  /** The choice a story opens on. */
-  initialChoice?: string
-  /** Whether the list is the page open now: opening it again starts on Thread. */
-  shown?: boolean
   /** The moment a story opens on. */
   start?: ThreadsStart
 }
@@ -115,11 +105,8 @@ export function useThreadsList({
   backTo,
   onNew,
   onStartWith,
-  code,
-  initialChoice,
   say,
   onRemoved,
-  shown = true,
   start = "all",
 }: ThreadsListProps) {
   const [asking, setAsking] = useState("")
@@ -146,13 +133,15 @@ export function useThreadsList({
     else setToast(said)
   }
   const starter = useThreadStart({
-    botName, botId, connection, onNew, onStartWith, code, initialChoice, shown, start, tell,
+    botName, botId, connection, onNew, onStartWith, start, tell,
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
+  // The page lists side chats only: rooms, code sessions and routines have their own pages.
+  const chats = rows.filter((r) => r.kind === "chat")
   const q = query.trim().toLowerCase()
   const found = q
-    ? rows.filter(
+    ? chats.filter(
         (t) =>
           !t.archived && (t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q)),
       )
@@ -203,36 +192,16 @@ export function useThreadsList({
           tell(await marks.archive(live, archived))
         }}
       />
-      <ActionButton
-        icon={CheckCheckIcon}
-        label="Resolve"
-        disabled={!pickedRows.every((r) => r.kind === "session" && r.state !== "resolved")}
-        onClick={async () => {
-          done()
-          tell(await marks.resolve(live))
-        }}
-      />
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
     starter.dock
   )
-  // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
-  const allRooms = pickedRows.length > 0 && pickedRows.every((r) => r.kind === "room")
-  const pickedAsk = allRooms
-    ? {
-        title:
-          pickedRows.length === 1 ? "Disband this room?" : `Disband ${pickedRows.length} rooms?`,
-        body: "Every bot in it leaves, and its messages go. This can’t be undone.",
-        yes: "Disband",
-      }
-    : {
-        title: live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`,
-        body: pickedRows.some((r) => r.kind === "room")
-          ? "Rooms in it are disbanded. This can’t be undone."
-          : "This can’t be undone.",
-        yes: "Delete",
-      }
+  const pickedAsk = {
+    title: live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`,
+    body: "This can’t be undone.",
+    yes: "Delete",
+  }
   const menuRow = rows.find((r) => r.id === menu)
   const renameRow = rows.find((r) => r.id === renaming)
   const askingRow = rows.find((r) => r.id === asking)
@@ -294,7 +263,7 @@ export function useThreadsList({
           />
           <SheetRow
             icon={Trash2Icon}
-            title={menuRow.kind === "room" ? "Disband" : "Delete"}
+            title="Delete"
             danger
             onClick={() => {
               setMenu("")
@@ -332,13 +301,9 @@ export function useThreadsList({
       )}
       {askingRow && (
         <AskOnce
-          title={askingRow.kind === "room" ? "Disband this room?" : `Delete “${askingRow.title}”?`}
-          body={
-            askingRow.kind === "room"
-              ? "Every bot in it leaves, and its messages go. This can’t be undone."
-              : "This can’t be undone."
-          }
-          yes={askingRow.kind === "room" ? "Disband" : "Delete"}
+          title={`Delete “${askingRow.title}”?`}
+          body="This can’t be undone."
+          yes="Delete"
           no="Cancel"
           onYes={async () => {
             setAsking("")
@@ -358,14 +323,7 @@ export function useThreadsList({
         <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
           <ArrowLeftIcon />
         </FloatButton>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
-            All threads
-          </h1>
-          <p className="truncate px-1 text-xs text-muted-foreground">
-            {botName} · History &amp; archive
-          </p>
-        </div>
+        <PageTitle title="Threads" sub="History & archive" className="flex-1" />
       </div>
       {!selecting && (
         <SearchField
@@ -394,12 +352,12 @@ export function useThreadsList({
         )
       ) : (
         <div className="flex flex-col gap-3">
-          {rows.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+          {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
           <div ref={tabBody} className="flex flex-col gap-3">
-            {rows.length === 0 ? (
+            {chats.length === 0 ? (
               <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
             ) : (
-              <AllView rows={rows} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+              <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
             )}
           </div>
         </div>
@@ -449,35 +407,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   )
   /** Back leaves the page for the Main chat, as the hub's own Back does. */
   const [left, setLeft] = useState(false)
-  // The code session choice works in a ready project on the host; the code story opens on it.
-  const mockProjects = HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
     botName: hermes.name,
     rows,
     start,
-    shown: !open,
     onBack: () => setLeft(true),
-    initialChoice: start === "code" ? "code" : undefined,
-    code: {
-      projects: mockProjects,
-      project: mockProjects[0],
-      onProject: () => {},
-      onStart: (title) =>
-        setRows((rs) => [
-          {
-            id: `new-${rs.length}`,
-            kind: "session",
-            title,
-            line: "Starting",
-            when: "Now",
-            day: 0,
-            state: "working",
-          },
-          ...rs,
-        ]),
-    },
     onStartWith: () => {},
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
@@ -510,7 +446,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0, closedAt: Date.now() }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })

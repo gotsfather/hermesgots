@@ -29,7 +29,7 @@ import {
   PageSheet,
   PageFrame,
   FootSlot,
-  HomeTitle,
+  PageTitle,
   PhoneTop,
   SectionHead,
   SendButton,
@@ -72,7 +72,7 @@ import {
   GREEN_FILL,
   GREEN_SOFT,
   GREEN_TEXT,
-  LeadLine,
+  LeadParts,
   type Tone,
 } from "./work-marks"
 
@@ -200,11 +200,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
 
   const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
 
-  const home = (
-    <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
-      {phone && <PhoneTop search="Search sessions" />}
-      <HomeTitle title={superAgent ? "Everyone’s code" : "Code"}>
-        <LeadLine
+  const title = (
+    <PageTitle
+      title={superAgent ? "Everyone’s code" : "Code"}
+      sub={
+        <LeadParts
           parts={
             empty
               ? [{ t: "No sessions yet" }]
@@ -219,7 +219,13 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 ]
           }
         />
-      </HomeTitle>
+      }
+    />
+  )
+
+  const home = (
+    <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
+      {phone ? <PhoneTop search="Search sessions">{title}</PhoneTop> : title}
       {!empty && (
         <FilterChips
           label="Which project"

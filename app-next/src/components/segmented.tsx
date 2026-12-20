@@ -1,5 +1,5 @@
 /**
- * A switch of two or three labelled parts with a sliding pill: the Today / All threads switch and a
+ * A switch of two or three labelled parts with a sliding pill: a toolbar's filter and a
  * coding session's Mode switch draw the same control, so its height, gutter and pill stay in step.
  */
 import type { KeyboardEvent } from "react"

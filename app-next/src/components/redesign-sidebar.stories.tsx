@@ -60,7 +60,7 @@ export const PlacesOffline: Story = {
 }
 /** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
 export const Workshop: Story = {
-  name: "Projects, Code, Routines and Rooms",
+  name: "Threads, Projects, Code, Routines and Rooms",
   render: () => <WorkshopPanel />,
 }
 /** Workshop on the Code screen, its tile marked and its live line read out. */
@@ -80,7 +80,7 @@ export const RailWithPeek: Story = {
   ],
   render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek="shelf" />,
 }
-/** The rail's Workshop square, open: the four with their live lines, beside the rail. */
+/** The rail's Workshop square, open: the five with their live lines, beside the rail. */
 export const RailWorkshopOpen: Story = {
   decorators: [
     (Story) => (

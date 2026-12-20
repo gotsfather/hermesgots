@@ -620,15 +620,15 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 2. The places, each with one live line: Chat, Canvas, Research, Meetings and Shelf (`PLACES` in
    `src/components/places.ts`). On a phone they stay in the row under the composer, and on a
    tablet in the rail (`ROW_PLACES`).
-3. Pinned, then Today grouped by what you do next, then an All threads row that opens a page.
-4. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
+3. Pinned, then Today grouped by what you do next.
+4. Threads, Projects, Code, Routines and Rooms, pinned at the bottom as five tiles with no heading over
    them, each with a dot (blue needs you, green running, red failing).
 5. The foot: Settings, a Search field, and a plus for New thread or New code session. On the rail
    they stack under Workshop's square: the plus, a Search icon, then Settings.
 
 The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
-tablet rail, the four are one square at the foot showing their loudest dot, and it opens them as a
-menu. The code calls the four Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it.
+tablet rail, the five are one square at the foot showing their loudest dot, and it opens them as a
+menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it.
 
 ## Elevation & Depth
 

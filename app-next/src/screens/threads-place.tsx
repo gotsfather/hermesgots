@@ -1,10 +1,11 @@
 /**
- * Threads with a real bot: its side chats, rooms and coding sessions from this device's copy of its
- * chat list, their waits and runs from its host, and the routines it still runs today. The hub draws
- * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
+ * Threads with a real bot: its side chats from this device's copy of its chat list, their waits and
+ * runs from its host, and the routines it still runs today (for the sidebar's Later group). The hub
+ * draws the list in its middle and the box or the selection bar in its dock, so this hands back each
+ * part.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { Thread } from "@/components/threads-data"
@@ -12,18 +13,14 @@ import { useThreadsList, type ThreadsSend } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { startable } from "@/lib/project-board"
-import { PROJECT_FEATURES } from "@/lib/projects-host"
+import type { HostConnection } from "@/lib/plugin-info"
 import { laterToday, useHostJobs } from "@/lib/routines-today"
-import { useProjectList } from "@/screens/host-reads"
 import { tell } from "@/lib/tell"
 import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
 import {
   archiveThreads,
   removeThreads,
   renameThread,
-  resolveThreads,
   toggleMute,
   togglePin,
 } from "@/lib/thread-marks"
@@ -38,30 +35,21 @@ export function useThreadsPlace(
   bots: Bot[],
   {
     onScreen,
-    shown,
     onOpen,
     onNew,
     onStartWith,
-    onStartCode,
-    onProjects,
     onRemoved,
     onBack,
     backTo,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
-    /** Whether the All threads page is the page open now: opening it again starts on Thread. */
-    shown?: boolean
     onOpen: (t: Thread) => void
     /** Back out of the page, to the page it was opened over. */
     onBack?: () => void
     backTo?: string
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
-    /** Starts a new thread as a code session in the project. */
-    onStartCode?: (text: string, projectId: string, extra?: ThreadsSend) => void
-    /** Opens Projects where there is none ready. */
-    onProjects?: () => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
   },
@@ -92,15 +80,6 @@ export function useThreadsPlace(
     () => (server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined),
     [server, key],
   )
-  const info = usePluginInfo(onScreen ? host : undefined)
-  const canCode = Boolean(
-    onScreen && profile && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
-  )
-  const projectList = useProjectList(host, canCode, `threads-start:${bot.id}`)
-  const projects =
-    projectList.projects && startable(projectList.projects).map((p) => ({ id: p.id, name: p.name }))
-  const [projectId, setProjectId] = useState("")
-  const project = projects?.find((p) => p.id === projectId) ?? projects?.[0]
   const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
   const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
@@ -149,7 +128,6 @@ export function useThreadsPlace(
       profile ? renameThread(profile, t.id, title) : undefined,
     archive: (ids: string[], archived: boolean) =>
       profile ? archiveThreads(profile, ids, archived) : undefined,
-    resolve: (ids: string[]) => resolveThreads(ids),
     remove: (ids: string[]) => (profile ? removeThreads(profile, ids) : undefined),
   }
   const list = useThreadsList({
@@ -157,29 +135,12 @@ export function useThreadsPlace(
     botId: bot.id,
     connection: host && { server: host.baseUrl, key: host.apiKey },
     rows,
-    shown,
     onBack,
     backTo,
     marks,
     onOpen,
     onNew,
     onStartWith,
-    code: canCode
-      ? {
-          projects,
-          failed: projectList.failed,
-          project,
-          onProject: (picked) => setProjectId(picked.id),
-          onProjects,
-          onStart: (text, extra) => {
-            if (!project) {
-              tell("Choose a project first")
-              return
-            }
-            onStartCode?.(text, project.id, extra)
-          },
-        }
-      : undefined,
     say: (text) => tell(text),
     onRemoved,
   })

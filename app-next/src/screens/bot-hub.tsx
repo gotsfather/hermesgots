@@ -76,13 +76,12 @@ import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /**
- * Every page of a bot's hub, in the order a slide between them reads: places, All threads, Workshop,
- * search, Settings and the bot's profile.
+ * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
+ * Settings and the bot's profile. Threads is Workshop's first tile.
  */
 type Page = Place | typeof ALL_THREADS | WorkshopId | "search" | "settings" | "profile"
 const PAGES: Page[] = [
   ...PLACES.map((p) => p.id),
-  ALL_THREADS,
   ...WORKSHOP.map((w) => w.id),
   "search",
   "settings",
@@ -221,7 +220,7 @@ function BotHubFor({
   const location = useLocation()
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
-    : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "All threads")
+    : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
     : page === "profile" ? "Profile"
     : PLACES.find((p) => p.id === page)?.name ?? WORKSHOP.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
@@ -311,26 +310,17 @@ function BotHubFor({
     )
   }
   const threads = useThreadsPlace(bot, bots, {
-    // The list and its lines are read only where they show: the All threads page, the profile, Chat
+    // The list and its lines are read only where they show: the Threads page, the profile, Chat
     // (whose menu button wears the wait count), the desktop's sidebar, or the phone's open drawer.
     // The profile counts today's threads and lists the host's jobs, so it reads them too.
     onScreen:
       page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
-    shown: page === ALL_THREADS && opens === undefined,
     onBack: () => backPage("top"),
     backTo,
     onOpen: openRow,
     onNew: (text, extra) =>
       openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
-    onStartCode: (text, projectId, extra) =>
-      openThread("new", {
-        ...extra,
-        send: extra?.with ? undefined : text,
-        quote: extra?.with ? text : undefined,
-        projectId,
-      }),
-    onProjects: () => go("projects"),
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
@@ -622,6 +612,14 @@ function BotHubFor({
     lines: { ...QUIET_WORKSHOP, routines: routinesLine(threads.jobs) },
     onOpen: goRoot,
   }
+  /**
+   * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
+   * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
+   */
+  const sideThreads =
+    page === ALL_THREADS && opens === undefined
+      ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
+      : { rows: threads.rows, later: threads.later }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
   const openSettings = (id: SettingsSectionId) => {
@@ -729,13 +727,11 @@ function BotHubFor({
       waiting={threads.waiting}
       activity={page === "chat" ? livePill : undefined}
       threads={{
-        rows: threads.rows,
-        later: threads.later,
+        rows: sideThreads.rows,
+        later: sideThreads.later,
         current: opens ?? undefined,
         onOpen: sidebarRow,
         onLater: sidebarLater,
-        onAll: () => goRoot(ALL_THREADS),
-        allCurrent: page === ALL_THREADS && opens === undefined,
       }}
       // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
       bare={
@@ -743,7 +739,6 @@ function BotHubFor({
         (isWorkshop(page) ||
           page === "settings" ||
           page === "profile" ||
-          page === ALL_THREADS ||
           opens !== undefined ||
           ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
             Boolean(thread)))
@@ -752,7 +747,6 @@ function BotHubFor({
         isWorkshop(page) ||
         page === "settings" ||
         page === "profile" ||
-        page === ALL_THREADS ||
         ((page === "meetings" || page === "research" || page === "canvas" || page === "shelf") &&
           Boolean(thread))
       }
@@ -852,13 +846,11 @@ function BotHubFor({
                 others={others}
                 threads={
                   <SidebarThreads
-                    rows={threads.rows}
-                    later={threads.later}
+                    rows={sideThreads.rows}
+                    later={sideThreads.later}
                     current={opens ?? undefined}
                     onOpen={sidebarRow}
                     onLater={sidebarLater}
-                    onAll={() => goRoot(ALL_THREADS)}
-                    allCurrent={page === ALL_THREADS && opens === undefined}
                   />
                 }
                 workshop={workshop}
@@ -949,7 +941,7 @@ function BotHubFor({
 
 /**
  * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
- * and Today with the All threads row under them, and the foot's Workshop, New chat and Settings. No
+ * and Today, and the foot's Workshop, New chat and Settings. No
  * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
  * left over a dimmed screen, and out again.
  */
@@ -966,7 +958,7 @@ function Drawer({
 }: {
   bot: Bot
   others: number
-  /** Pinned and Today with this bot's threads, and the All threads row under them. */
+  /** Pinned and Today with this bot's threads. */
   threads: ReactNode
   workshop: WorkshopProps
   onNewThread: () => void

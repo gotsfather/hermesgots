@@ -26,7 +26,7 @@ import {
   BackButton,
   PageSheet,
   PageFrame,
-  HomeTitle,
+  PageTitle,
   INPUT,
   PhoneTop,
   PillButton,
@@ -63,7 +63,7 @@ import {
   type Project,
 } from "./projects-data"
 import { ProjectMenu } from "./project-sheets"
-import { EmptyState, FilterChips, LeadLine, LetterCoin } from "./work-marks"
+import { EmptyState, FilterChips, LeadParts, LetterCoin } from "./work-marks"
 
 export type ProjectsStart =
   | "home"
@@ -495,35 +495,42 @@ function ProjectsHome({
       onOpen={id === "gots" ? onOpen : () => onSay(`Opens ${PROJECTS_ON_HOST[id].name}`)}
     />
   )
+  const title = (
+    <PageTitle
+      title={superAgent ? "Everyone’s projects" : "Projects"}
+      sub={
+        <>
+          <LeadParts
+            parts={
+              empty
+                ? [{ t: "Nothing here yet" }]
+                : filter === "archived"
+                  ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
+                  : [
+                      {
+                        t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`,
+                        tone: "info",
+                      },
+                      { t: ", " },
+                      { t: `${sum("working")} sessions working`, tone: "green" },
+                      { t: ` and ${sum("todo")} to-dos` },
+                    ]
+            }
+          />
+          {!empty &&
+            ` · ${
+              superAgent
+                ? "Every host, with the bot that worked there last"
+                : "On Home server · Scout and Atlas see these too"
+            }`}
+        </>
+      }
+    />
+  )
+
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
-      {phone && <PhoneTop search="Search projects" />}
-      <HomeTitle title={superAgent ? "Everyone’s projects" : "Projects"}>
-        <LeadLine
-          parts={
-            empty
-              ? [{ t: "Nothing here yet" }]
-              : filter === "archived"
-                ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
-                : [
-                    {
-                      t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`,
-                      tone: "info",
-                    },
-                    { t: ", " },
-                    { t: `${sum("working")} sessions working`, tone: "green" },
-                    { t: ` and ${sum("todo")} to-dos` },
-                  ]
-          }
-        />
-        {!empty && (
-          <p className="text-sm text-muted-foreground">
-            {superAgent
-              ? "Every host, with the bot that worked there last"
-              : "On Home server · Scout and Atlas see these too"}
-          </p>
-        )}
-      </HomeTitle>
+      {phone ? <PhoneTop search="Search projects">{title}</PhoneTop> : title}
       {!superAgent && !empty && (
         <FilterChips
           label="Which projects"

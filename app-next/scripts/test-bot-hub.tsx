@@ -1,7 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
  * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
- * All threads and the whole shell are there: the row of places, search and Workshop each open a
+ * Threads and the whole shell are there: the row of places, search and Workshop each open a
  * page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
@@ -185,10 +185,10 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
       const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
         tiles.map((t) => t.getAttribute("aria-label")),
-        ["Projects", "Code", "Routines", "Rooms"],
-        "four quiet tiles, with no counts made up",
+        ["Threads", "Projects", "Code", "Routines", "Rooms"],
+        "five quiet tiles, with no counts made up",
       )
-      await click(tiles[3])
+      await click(tiles[4])
       await leave()
       absent('aside[aria-label="Menu"]', "the menu goes")
       assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)
@@ -355,7 +355,9 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
         assert.equal(root.dataset.page, "top", "a nav destination fades through")
         await click(find('button[aria-label^="Menu"]'))
-        await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
+        await click(
+          find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
+        )
         await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
         assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
       },
@@ -690,12 +692,14 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
     async () => {
       await settle()
       await click(find('button[aria-label^="Menu"]'))
-      await click(find('aside[aria-label="Menu"] button[aria-label="All threads"]'))
+      await click(
+        find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
+      )
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
-      await click(find('button[aria-label="Back to All threads"]'))
+      await click(find('button[aria-label="Back to Threads"]'))
       await settle()
       await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
@@ -1014,42 +1018,31 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
   }
 })
 
-test("the Threads box offers Thread and Code session, and starts in the picked project", async () => {
+test("the Threads page lists side chats only: no Code or Rooms pills, sessions or rooms", async () => {
   const realFetch = globalThis.fetch
-  const wrote: { url: string; body: unknown }[] = []
-  const projects = [
-    {
-      id: "gots",
-      name: "Gots",
-      created_at: 1_760_000_000,
-      status: "ready",
-      folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
-    },
-    {
-      id: "site",
-      name: "Website",
-      created_at: 1_759_999_900,
-      status: "ready",
-      folders: [{ path: "/w/site", git: true, repo: "gotsfather/site", branch: "main" }],
-    },
-  ]
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const hostJson = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
+  // A host that offers sessions and projects, so the old Code session choice would have shown.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
-    const at = url.indexOf("/api/plugins/gots")
-    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
-    if (init?.method === "POST" || init?.body) {
-      wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
-      return new Response(JSON.stringify({ ok: true }))
-    }
-    if (path === "/info") return new Response(JSON.stringify({ features: ["sessions", "projects"] }))
-    if (path === "/projects") return new Response(JSON.stringify({ projects }))
-    if (path === "/runs/live") return new Response(JSON.stringify({ sessions: {}, waiting: {} }))
-    return new Response(JSON.stringify({}))
+    if (url.includes("/api/plugins/gots/info")) return hostJson({ features: ["sessions", "projects"] })
+    if (url.includes("/api/plugins/gots/projects"))
+      return hostJson({ projects: [{ id: "gots", name: "Gots", path: "/gots" }] })
+    if (url.includes("/api/plugins/gots/runs/live")) return hostJson({ sessions: {}, waiting: {} })
+    return new Promise(() => undefined)
   }) as typeof fetch
-  await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://threads-start.invalid/v1" },
+  await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal" }),
+    chat("room1", {
+      title: "Saturday plans",
+      room: { members: [{ profile: "hermes", displayName: "Hermes" }] },
+    }),
+    chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
   ])
-  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   try {
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/threads"]}>
@@ -1061,149 +1054,132 @@ test("the Threads box offers Thread and Code session, and starts in the picked p
         await settle()
         await settle()
         await settle()
-        const radios = () => [
+        const tabs = [
           ...document.querySelectorAll(
-            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+            '[role="tablist"][aria-label="Filter threads"] [role="tab"]',
           ),
-        ]
-        assert.deepEqual(
-          radios().map((b) => b.textContent?.trim()),
-          ["Thread", "Code session"],
-        )
-        const threadBox = find('textarea[aria-label="Start a new thread with Hermes"]')
-        if (!(threadBox instanceof HTMLTextAreaElement)) throw new Error("the thread box is on screen")
-        assert.equal(threadBox.placeholder, "Start a new thread with Hermes")
-        await act(async () => {
-          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-            threadBox,
-            "Build the site",
-          )
-          threadBox.dispatchEvent(new Event("input", { bubbles: true }))
-        })
-        await settle()
-        await click(radios()[1])
-        await settle()
-        const codeBox = find('textarea[aria-label="Start a code session"]')
-        if (!(codeBox instanceof HTMLTextAreaElement)) throw new Error("the code box is on screen")
-        assert.equal(codeBox.placeholder, "What should it do?")
-        assert.equal(codeBox.value, "Build the site", "what was typed moves across")
-        assert.ok(
-          find('button[aria-label="Project: Gots"]'),
-          `the first ready project is on the chip: ${[
-            ...document.querySelectorAll('button[aria-label^="Project:"]'),
-          ].map((b) => b.getAttribute("aria-label"))}`,
-        )
-        const plus = () => find('button[aria-label^="Add a photo, file or skill"]')
+        ].map((t) => t.textContent)
+        assert.deepEqual(tabs, ["All", "Unread", "Archived", "Chats"], "no Rooms or Code pills")
+        const page = find("main")?.textContent ?? ""
+        assert.match(page, /Car insurance renewal/, "a side chat is listed")
+        assert.doesNotMatch(page, /Saturday plans/, "a room is not listed")
+        assert.doesNotMatch(page, /Fix the login bug/, "a code session is not listed")
         assert.equal(
-          plus()?.getAttribute("aria-label"),
-          "Add a photo, file or skill. Mode: Auto",
-          "the Code session's + wears the Auto mode badge",
-        )
-        await click(plus())
-        await settle()
-        assert.ok(
-          find('[role="dialog"][aria-label="Add to your message"]'),
-          "the add sheet opens in place",
-        )
-        const modeTabs = [
-          ...(find('[role="dialog"][aria-label="Add to your message"]')?.querySelectorAll(
-            '[role="tablist"][aria-label="Mode"] [role="tab"]',
-          ) ?? []),
-        ] as HTMLElement[]
-        assert.deepEqual(
-          modeTabs.map((tab) => tab.textContent),
-          ["Plan", "Accept edits", "Auto"],
-          "the + sheet carries the Mode switch",
-        )
-        await click(modeTabs[0])
-        await settle()
-        assert.equal(
-          plus()?.getAttribute("aria-label"),
-          "Add a photo, file or skill. Mode: Plan",
-          "picking Plan moves the badge",
-        )
-        assert.equal(radios()[1].getAttribute("aria-checked"), "true", "Code session stays picked")
-        assert.ok(find('button[aria-label="Project: Gots"]'), "the project chip stays in the row")
-        assert.equal(
-          [...document.querySelectorAll("button")].find(
-            (b) => b.textContent?.trim() === "Start a code session",
-          ) ?? null,
+          find('[role="radiogroup"][aria-label="What to start"]'),
           null,
-          "no Start a code session row in +",
+          "the box offers no Code session choice even with sessions on the host",
         )
-        await click(plus())
-        await settle()
-        await click(find('button[aria-label="Project: Gots"]'))
-        await settle()
-        const sheet = find('[role="dialog"][aria-label="Select Project"]')
-        assert.ok(sheet, "the project picker opens")
-        const website = [...sheet!.querySelectorAll("button")].find(
-          (b) => b.textContent?.trim() === "Website",
-        )
-        assert.ok(website, "a ready project is listed")
-        await click(website ?? null)
-        await settle()
-        assert.ok(
-          find('button[aria-label="Project: Website"]'),
-          `the chip names the picked project: ${[
-            ...document.querySelectorAll('button[aria-label^="Project:"]'),
-          ].map((b) => b.getAttribute("aria-label"))}`,
-        )
-        const targetHidden = () =>
-          find('button[aria-label="Project: Website"]')?.parentElement?.getAttribute("aria-hidden") ===
-          "true"
-        assert.equal(targetHidden(), false, "the picked project is in the row")
-        await click(radios()[1])
-        await settle()
-        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Code session backs out")
-        assert.equal(radios()[1].getAttribute("aria-hidden"), null)
-        assert.equal(targetHidden(), true, "the project leaves with it")
-        await click(radios()[1])
-        await settle()
-        assert.equal(radios()[1].getAttribute("aria-checked"), "true")
-        assert.equal(radios()[0].getAttribute("aria-hidden"), "true")
-        assert.equal(targetHidden(), false, "the project returns with the second step")
-        const submit = find('form button[type="submit"]')
-        assert.ok(submit, "the send button shows once there are words")
-        await click(submit)
-        await settle()
-        await settle()
-        const made = (await db.conversations.toArray()).find(
-          (c: Conversation) => c.id !== "car",
-        )
-        assert.ok(made, "the first message makes the chat")
-        assert.equal(made.projectId, "site", "in the picked project")
-        assert.equal(made.mode, "plan", "in the mode picked in +")
-        assert.ok(
-          wrote.some(
-            (w) =>
-              w.url.endsWith("/workspace") &&
-              (w.body as { mode?: string }).mode === "plan",
-          ),
-          "and asks the plugin for its worktree in that mode",
-        )
-        await click(find('button[aria-label="Back to All threads"]'))
-        await settle()
-        await settle()
-        assert.equal(radios()[0].getAttribute("aria-checked"), "true", "Thread is selected again")
-        assert.equal(radios()[1].getAttribute("aria-checked"), "false")
-        assert.ok(
-          find('textarea[aria-label="Start a new thread with Hermes"]'),
-          "and the thread box is back",
-        )
-        assert.equal(targetHidden(), true, "with no project chip hanging off it")
+        assert.ok(find('textarea[aria-label="Start a new thread with Hermes"]'))
       },
     )
   } finally {
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
-    localStorage.clear()
   }
 })
 
+test("the Threads page's sidebar lists side chats only until a thread opens", async () => {
+  const realFetch = globalThis.fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal" }),
+    chat("room1", {
+      title: "Saturday plans",
+      room: { members: [{ profile: "hermes", displayName: "Hermes" }] },
+    }),
+    chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
+  ])
+  const render = (path: string) => (
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  try {
+    await mount(render("/bot/p1/threads"), async () => {
+      await settle()
+      await settle()
+      assert.ok(find('aside[aria-label="Sidebar"]'), "a desktop draws the sidebar")
+      const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
+      assert.match(side, /Car insurance renewal/, "the list's side chat is there")
+      assert.doesNotMatch(side, /Saturday plans/, "no room on the Threads page")
+      assert.doesNotMatch(side, /Fix the login bug/, "no code session on the Threads page")
+    })
+    await mount(render("/bot/p1/threads/sess1"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
+      assert.match(side, /Car insurance renewal/, "side chats stay")
+      assert.match(side, /Saturday plans/, "a room is back with a thread open")
+      assert.match(side, /Fix the login bug/, "and so is the open code session")
+      const current = find('aside[aria-label="Sidebar"] button[aria-current="page"]')
+      assert.match(current?.textContent ?? "", /Fix the login bug/, "marked as the current page")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
 
-test("the Threads box has no choice row where the host runs no sessions", async () => {
+test("Workshop pages put their header in the phone's top bar, beside Menu and Search", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info")) return json({ features: ["projects", "sessions"] })
+    if (url.includes("/api/plugins/gots/projects")) return json({ projects: [] })
+    if (url.includes("/api/jobs")) return json({ jobs: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  // A host of its own, so a read another test cached for p1's address is never reused here.
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://workshop-bar.invalid/v1", apiKey: "own" },
+  ])
+  const pages: [string, string, string][] = [
+    ["projects", "Projects", "Nothing here yet"],
+    ["code", "Code", "No sessions yet"],
+    ["routines", "Routines", ""],
+    ["rooms", "Rooms", "Not in this build yet."],
+  ]
+  try {
+    for (const [page, title, sub] of pages) {
+      await mount(
+        <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(find('button[aria-label="Menu"]')?.parentElement?.querySelector("h1 + div")),
+            `${page}: the header draws in the top bar`,
+          )
+          const menu = find('button[aria-label="Menu"]')
+          const search = find('button[aria-label="Search"]')
+          const bar = menu?.parentElement
+          assert.ok(bar && search && bar.contains(search), `${page}: Menu and Search share one row`)
+          assert.equal(bar.querySelector("h1")?.textContent, title, `${page}: the title sits in that bar`)
+          assert.equal(document.querySelectorAll("h1").length, 1, `${page}: no second title on the page`)
+          assert.ok(bar.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
+          if (sub) assert.match(bar.textContent ?? "", new RegExp(sub), `${page}: the bar reads the subtitle`)
+        },
+      )
+      await db.conversations.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the Threads box has no choice row", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -1448,7 +1424,7 @@ test("a place other than chat opens the profile forward too", async () => {
   }
 })
 
-test("All threads steps back to Main chat as a top-level page change", async () => {
+test("Threads steps back to Main chat as a top-level page change", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1474,7 +1450,7 @@ test("All threads steps back to Main chat as a top-level page change", async () 
       </MemoryRouter>,
       async () => {
         await settle()
-        absent('button[aria-label*="Tap for its profile"]', "All threads has a Back bar, not a face")
+        absent('button[aria-label*="Tap for its profile"]', "Threads has a Back bar, not a face")
         await click(find('button[aria-label="Back to Main chat"]'))
         await settle()
         assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")

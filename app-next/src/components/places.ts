@@ -2,7 +2,6 @@
 import {
   AudioLinesIcon,
   FrameIcon,
-  LayersIcon,
   LibraryBigIcon,
   MessageCircleIcon,
   TelescopeIcon,
@@ -12,8 +11,8 @@ import {
 export type Place = "chat" | "canvas" | "research" | "meetings" | "shelf"
 
 /**
- * The places a sidebar lists, in their order. All threads is one of a bot's pages, not a place: the
- * row under them opens a page of its own (`threads-screen.tsx`), with its own Back bar.
+ * The places a sidebar lists, in their order. Threads is one of a bot's pages, not a place: it is
+ * Workshop's first tile (`menu-data.ts`) and opens `threads-screen.tsx`.
  */
 export const PLACES: { id: Place; name: string; icon: LucideIcon }[] = [
   { id: "chat", name: "Chat", icon: MessageCircleIcon },
@@ -23,11 +22,8 @@ export const PLACES: { id: Place; name: string; icon: LucideIcon }[] = [
   { id: "shelf", name: "Shelf", icon: LibraryBigIcon },
 ]
 
-/** The page All threads is drawn on: a step off the hub, which is why it is no place. */
+/** The page Threads is drawn on: Workshop's first tile, which is why it is no place. */
 export const ALL_THREADS = "threads" as const
-
-/** The icon All threads' row and its page's Back bar wear. */
-export const ALL_THREADS_ICON = LayersIcon
 
 /**
  * The five the row under the phone's box and the tablet's rail hold: Chat, Canvas, Research,

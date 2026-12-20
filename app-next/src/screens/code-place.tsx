@@ -12,9 +12,7 @@ import {
   CircleAlertIcon,
   CodeXmlIcon,
   MapIcon,
-  MenuIcon,
   MessageCircleQuestionIcon,
-  SearchIcon,
   ShieldAlertIcon,
   XCircleIcon,
   type LucideIcon,
@@ -24,10 +22,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import type { Bot } from "@/components/bots"
 import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
-import { FloatButton } from "@/components/float-button"
-import { HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
+import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
-import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
+import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readTodos, type Connection } from "@/chat-next/api"
 import { progressOf } from "@/chat-next/todos"
 import { db, type Profile } from "@/lib/db"
@@ -213,15 +210,33 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const noPlugin = Boolean(info) && !has(F.list)
   const noProjects = projects !== undefined && ready.length === 0
 
-  const top = phone && (
-    <div className="flex items-center justify-between">
-      <FloatButton aria-label="Menu" onClick={onMenu}>
-        <MenuIcon />
-      </FloatButton>
-      <FloatButton aria-label="Search" onClick={onSearch}>
-        <SearchIcon />
-      </FloatButton>
-    </div>
+  const title = (
+    <PageTitle
+      title="Code"
+      sub={
+        noPlugin
+          ? `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
+          : list.failed && !projects
+            ? `Couldn’t reach ${bot.host}`
+            : (
+                <LeadParts
+                  parts={
+                    empty
+                      ? [{ t: "No sessions yet" }]
+                      : [
+                          {
+                            t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
+                            tone: lead.needs ? "info" : undefined,
+                          },
+                          { t: ", " },
+                          { t: `${lead.working} working`, tone: "green" },
+                          { t: ` and ${board.ready.length} ready` },
+                        ]
+                  }
+                />
+              )
+      }
+    />
   )
 
   const body = (
@@ -231,32 +246,13 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      {top}
-      <HomeTitle title="Code">
-        {noPlugin ? (
-          <p className="text-[15px] text-muted-foreground">
-            The Gots plugin on {bot.host} has no projects yet. Update it to use Code.
-          </p>
-        ) : list.failed && !projects ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : (
-          <LeadLine
-            parts={
-              empty
-                ? [{ t: "No sessions yet" }]
-                : [
-                    {
-                      t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
-                      tone: lead.needs ? "info" : undefined,
-                    },
-                    { t: ", " },
-                    { t: `${lead.working} working`, tone: "green" },
-                    { t: ` and ${board.ready.length} ready` },
-                  ]
-            }
-          />
-        )}
-      </HomeTitle>
+      {phone ? (
+        <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+          {title}
+        </PageTopBar>
+      ) : (
+        title
+      )}
       {list.failed && !projects && (
         <div>
           <PillButton size={44} onClick={list.reread}>

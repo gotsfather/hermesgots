@@ -87,8 +87,8 @@ export interface ChatPlace {
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
   /**
-   * A new thread that starts a coding session, with the project's name where it is known: from the
-   * Threads box's Code session choice, or a page that opened it in a project.
+   * A new thread that starts a coding session, with the project's name where it is known: from
+   * Code's start box, or a page that opened it in a project.
    */
   session?: { name?: string }
   /** Sends a message as the box would, such as a plan's go-ahead. */
