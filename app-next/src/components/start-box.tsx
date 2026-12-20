@@ -17,10 +17,12 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react"
 
+import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { ComposerBox, PromptForm, type FieldMark } from "./composer"
 import { Layer, Presence } from "./presence"
@@ -149,6 +151,14 @@ export interface StartBoxProps {
   before?: ReactNode
   /** The mic, where this place can hear you: starts a new thread with the mic on. */
   onTalk?: () => void
+  /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
+  onTalkPress?: (event: PointerEvent<HTMLButtonElement>) => void
+  /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
+  micOff?: boolean
+  /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
+  voice?: ReactNode
+  /** What sits on the box's top edge, above the box: a note this place has for you. */
+  edge?: ReactNode
   /** The end button, told whether there are words. */
   after?: (typed: boolean) => ReactNode
   /** Replaces the box itself while recording. */
@@ -181,6 +191,10 @@ function StartBoxBase({
   before,
   after,
   onTalk,
+  onTalkPress,
+  micOff,
+  voice,
+  edge,
   children,
   ready,
   marks,
@@ -269,9 +283,17 @@ function StartBoxBase({
       {onTalk && (
         <button
           type="button"
-          aria-label="Talk"
-          onClick={onTalk}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          aria-label={micOff ? "Talk, not available yet" : "Talk"}
+          onPointerDown={onTalkPress}
+          onClick={(event) => {
+            // A pointer's press already started the take; a key's click has no pointer.
+            if (!onTalkPress || keyboardClick(event)) onTalk()
+          }}
+          onContextMenu={(event) => event.preventDefault()}
+          className={cn(
+            "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
+            micOff ? "text-muted-foreground opacity-50" : "text-muted-foreground hover:bg-accent",
+          )}
         >
           <MicIcon className="size-5" />
         </button>
@@ -377,6 +399,7 @@ function StartBoxBase({
         </div>
       )}
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
+      {edge}
       <ComposerBox
         files={
           files && files.length > 0 ? (
@@ -402,22 +425,23 @@ function StartBoxBase({
           ) : undefined
         }
       >
-        {children ?? (
-          <PromptForm
-            multiline
-            fieldRef={fieldRef}
-            value={text}
-            onChange={onText}
-            onSend={onSend}
-            onEscape={onEscape}
-            ready={ready}
-            marks={marks}
-            label={placeholder}
-            ariaLabel={label}
-            before={before}
-            after={controls}
-          />
-        )}
+        {children ??
+          voice ?? (
+            <PromptForm
+              multiline
+              fieldRef={fieldRef}
+              value={text}
+              onChange={onText}
+              onSend={onSend}
+              onEscape={onEscape}
+              ready={ready}
+              marks={marks}
+              label={placeholder}
+              ariaLabel={label}
+              before={before}
+              after={controls}
+            />
+          )}
       </ComposerBox>
     </div>
   )
