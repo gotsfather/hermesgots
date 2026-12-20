@@ -4,11 +4,8 @@
  * send the server's own `PATCH`. A run's transcript is read from its session, as any chat's is.
  * Every answer is read by `lib/routine-plan.ts`.
  */
-import { foldTurns } from "@/chat-next/fold"
-import { toolOf } from "@/chat-next/messages"
+import { foldTurns, type Row } from "@/chat-next/fold"
 import { readNewest, readTranscript, type Connection } from "@/chat-next/api"
-import { wordsOf } from "@/chat-next/rows"
-import type { ToolRow } from "@/components/code-data"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
 import { serverRoot } from "@/lib/host-url"
@@ -132,35 +129,20 @@ export async function deleteRoutine(host: HostConnection, id: string) {
   }
 }
 
-/** One run read back: what it was asked, the tools it used, and what it said. */
-export interface RunRead {
-  prompt: string
-  tools: ToolRow[]
-  said: string
-}
-
-const TERMINAL = /terminal|shell|bash|exec|command|process/i
-
-/** A run's session, folded as a chat is: its first request, every call it made, and its last words. */
+/** A run's session, read for the thread view: its rows, with a silent run worded friendly. */
 export async function readRunTranscript(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<RunRead> {
-  const turns = foldTurns(await readTranscript(connection, session, signal))
-  const tools: ToolRow[] = []
-  let said = ""
-  for (const turn of turns) {
-    for (const part of turn.parts) {
-      if (part.kind === "text" && part.text.trim()) said = part.text.trim()
-      if (part.kind !== "tools") continue
-      part.calls.forEach((call, i) => {
-        const verb = wordsOf(toolOf(call, i, turn.at ?? 0, { running: false, tail: false }))
-        tools.push({ verb, what: "", term: TERMINAL.test(call.name) })
-      })
-    }
-  }
-  return { prompt: turns[0]?.user ?? "", tools, said: saidWords(said) }
+): Promise<Row[]> {
+  const rows = await readTranscript(connection, session, signal)
+  return rows.map((row) =>
+    row.role === "assistant" &&
+    typeof row.content === "string" &&
+    /^\s*\[silent\]\s*$/i.test(row.content)
+      ? { ...row, content: saidWords(row.content) }
+      : row,
+  )
 }
 
 /** What a run said last, read off the newest page of its session. */

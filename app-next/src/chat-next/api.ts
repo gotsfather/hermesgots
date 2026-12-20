@@ -1,6 +1,7 @@
 import { pluginRoot, serverRoot } from "../lib/host-url.ts"
 import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "../lib/freshness.ts"
-import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
+import { sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
+import { hostRequest } from "../lib/plugin-request.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
 import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
@@ -52,6 +53,9 @@ const root = ({ server }: Connection) => serverRoot(server)
 // A bot served at `/p/<profile>` reaches its plugin inside the plugin's own prefix.
 const plugin = ({ server }: Connection) => pluginRoot(server)
 const headers = ({ key }: Connection) => ({ Authorization: `Bearer ${key}` })
+/** One request to this bot's host: no network refuses it at once and every answer marks the host. */
+const callHost = (connection: Connection, input: RequestInfo | URL, init?: RequestInit) =>
+  hostRequest({ baseUrl: connection.server }, String(input), init ?? {})
 const within = (signal?: AbortSignal, timeoutMs = READ_TIMEOUT_MS) =>
   AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(timeoutMs)])
 /** A read that got no answer at all (no connection, or none in time): the host is away. */
@@ -128,7 +132,7 @@ export async function readPage(
 ): Promise<Row[]> {
   let response: Response
   try {
-    response = await ask(
+    response = await callHost(connection, 
       `${root(connection)}/api/sessions/${encodeURIComponent(session)}/messages?order=latest&limit=${limit}&offset=${offset}&inline_images=false${archived ? "&include_compacted=true" : ""}`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -261,7 +265,7 @@ export async function postRun(
   const started = performance.now()
   let response: Response
   try {
-    response = await ask(`${root(connection)}/v1/runs`, {
+    response = await callHost(connection, `${root(connection)}/v1/runs`, {
       method: "POST",
       headers: {
         ...headers(connection),
@@ -285,7 +289,7 @@ export async function postRun(
 
 /** Stops a run; the plugin stops the subagents it started (`delegation.sweep_stops`). */
 export async function stopRun(connection: Connection, runId: string) {
-  const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`, {
+  const response = await callHost(connection, `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`, {
     method: "POST",
     headers: headers(connection),
     signal: within(),
@@ -305,7 +309,7 @@ export async function readLiveRun(
   signal?: AbortSignal,
 ): Promise<string | null | undefined> {
   try {
-    const response = await ask(`${plugin(connection)}/runs/live`, {
+    const response = await callHost(connection, `${plugin(connection)}/runs/live`, {
       headers: headers(connection),
       signal: within(signal),
     })
@@ -329,7 +333,7 @@ export async function readRun(
   signal?: AbortSignal,
 ): Promise<Waiting | undefined> {
   try {
-    const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}`, {
+    const response = await callHost(connection, `${root(connection)}/v1/runs/${encodeURIComponent(runId)}`, {
       headers: headers(connection),
       signal: within(signal),
     })
@@ -352,7 +356,7 @@ export async function readSessionFailure(
   signal?: AbortSignal,
 ): Promise<{ text: string; at?: number } | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(connection, 
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/failure`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -385,7 +389,7 @@ export async function readSessionCompactions(
   signal?: AbortSignal,
 ): Promise<SessionCompaction[] | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(connection, 
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/context`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -445,7 +449,7 @@ export async function readAgents(
   signal?: AbortSignal,
 ): Promise<Agent[] | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(connection, 
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/agents`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -521,7 +525,7 @@ export async function readQueue(
   signal?: AbortSignal,
 ): Promise<{ items: Queued[]; paused: boolean; started: Started[] } | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(connection, 
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
       {
         headers: headers(connection),
@@ -561,7 +565,7 @@ export async function actOnQueued(
   id: string,
   action: "remove" | "send",
 ) {
-  const response = await ask(
+  const response = await callHost(connection, 
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/${action}`,
     { method: "POST", headers: headers(connection), signal: within() },
   )
@@ -579,7 +583,7 @@ export async function queueMessage(
   text: string,
   body: Record<string, unknown>,
 ): Promise<Queued> {
-  const response = await ask(
+  const response = await callHost(connection, 
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
     {
       method: "POST",
@@ -600,7 +604,7 @@ export async function queueMessage(
  * Hermes hands back a steer the agent never read, and the plugin puts it first in the queue.
  */
 export async function steerQueued(connection: Connection, session: string, id: string) {
-  const response = await ask(
+  const response = await callHost(connection, 
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/steer`,
     { method: "POST", headers: headers(connection), signal: within() },
   )
@@ -621,7 +625,7 @@ export async function readSkills(
   connection: Connection,
   signal?: AbortSignal,
 ): Promise<SkillItem[]> {
-  const response = await ask(`${plugin(connection)}/skills`, {
+  const response = await callHost(connection, `${plugin(connection)}/skills`, {
     headers: headers(connection),
     signal: within(signal),
   })
@@ -672,7 +676,7 @@ export async function holdAnswers(
   runId: string,
   answers: HeldAnswer[],
 ): Promise<string> {
-  const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
+  const response = await callHost(connection, `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
     method: "POST",
     headers: { ...headers(connection), "Content-Type": "application/json" },
     body: JSON.stringify({ answers }),
@@ -692,7 +696,7 @@ export async function readHeldAnswers(
   signal?: AbortSignal,
 ): Promise<HeldAnswers | undefined> {
   try {
-    const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
+    const response = await callHost(connection, `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
       headers: headers(connection),
       signal: within(signal),
     })
@@ -720,16 +724,28 @@ export async function readHeldAnswers(
 }
 
 /**
+ * What an answer route says when nothing waits there: a refusal that gives the plugin route its
+ * chance. `not_found` is Hermes's refusal for a turn delivered to a Bot Chat, which binds no run
+ * admission for its own answer route to settle.
+ */
+const ANSWER_GONE = new Set([
+  "approval_not_pending",
+  "approval_not_active",
+  "run_not_found",
+  "not_found",
+])
+
+/**
  * Answers the prompt a run is held up on through Hermes's own route. It takes exactly the prompt's
  * id, its generation and the one field for the kind: `choice` for an approval, `answer` for a
- * question.
+ * question. A delivered turn's prompt settles on the plugin's own route instead.
  */
 export async function respond(connection: Connection, waiting: Waiting, value: string) {
   const kind = waiting.kind === "approval" ? "approval" : "clarify"
   // Hermes takes an empty answer as no answer at all and ends the whole call on it; its own skip
   // value is recorded as the question skipped, after which it asks the call's next one.
   const sent = kind === "clarify" && !value.trim() ? SKIPPED : value
-  const response = await ask(
+  const response = await callHost(connection, 
     `${root(connection)}/v1/runs/${encodeURIComponent(waiting.run)}/${kind}`,
     {
       method: "POST",
@@ -742,8 +758,38 @@ export async function respond(connection: Connection, waiting: Waiting, value: s
       signal: within(),
     },
   )
-  await goneRun(response, waiting.run)
-  ensure(response)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as
+      | { error?: { code?: unknown } }
+      | null
+    const code = typeof body?.error?.code === "string" ? body.error.code : undefined
+    if (code && ANSWER_GONE.has(code)) {
+      const fallback = await callHost(
+        connection,
+        `${plugin(connection)}/runs/${encodeURIComponent(waiting.run)}/${kind}`,
+        {
+          method: "POST",
+          headers: { ...headers(connection), "Content-Type": "application/json" },
+          body: JSON.stringify(
+            kind === "approval"
+              ? { choice: sent }
+              : {
+                  clarify_id: waiting.promptId,
+                  answers: { [waiting.promptId]: sent },
+                  outcome: "submitted",
+                },
+          ),
+          signal: within(),
+        },
+      )
+      if (fallback.ok) return
+      if (code === "run_not_found") throw new RunGone(`The host has no run ${waiting.run}.`)
+      throw new Error((await refusal(fallback)) ?? answered(fallback))
+    }
+    if (response.status === 404 && code === "run_not_found")
+      throw new RunGone(`The host has no run ${waiting.run}.`)
+    ensure(response)
+  }
 }
 
 /**
@@ -759,7 +805,7 @@ export async function followRun(
   lastSeq?: number,
 ) {
   const query = lastSeq === undefined ? "" : `?last_seq=${lastSeq}`
-  const response = await ask(
+  const response = await callHost(connection, 
     `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events${query}`,
     {
       headers: headers(connection),
@@ -842,7 +888,7 @@ export async function readModels(
   connection: Connection,
   { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
 ): Promise<ModelMenu> {
-  const response = await ask(
+  const response = await callHost(connection, 
     `${root(connection)}/api/model/options${refresh ? "?refresh=true" : ""}`,
     {
       headers: headers(connection),
@@ -908,7 +954,7 @@ export async function readDictation(
   connection: Connection,
   signal?: AbortSignal,
 ): Promise<{ ready: boolean; reason?: string; waitMs?: number }> {
-  const response = await ask(`${plugin(connection)}/info`, {
+  const response = await callHost(connection, `${plugin(connection)}/info`, {
     headers: headers(connection),
     signal: within(signal),
   })
@@ -935,7 +981,7 @@ export async function readDictation(
  * without the field.
  */
 export async function supportsModelOptions(connection: Connection): Promise<boolean | undefined> {
-  const response = await ask(`${root(connection)}/v1/capabilities`, {
+  const response = await callHost(connection, `${root(connection)}/v1/capabilities`, {
     headers: headers(connection),
   }).catch(() => undefined)
   if (!response?.ok) return undefined
@@ -949,7 +995,7 @@ export async function supportsModelOptions(connection: Connection): Promise<bool
 
 /** Has the host load its speech model while you talk, so the take's pieces don't wait for it. */
 export async function warmDictation(connection: Connection) {
-  await ask(`${plugin(connection)}/dictation/warm`, {
+  await callHost(connection, `${plugin(connection)}/dictation/warm`, {
     method: "POST",
     headers: headers(connection),
     signal: within(undefined, WRITE_TIMEOUT_MS),
@@ -971,7 +1017,7 @@ export async function uploadPiece(
 ) {
   const query = new URLSearchParams({ index: String(index) })
   if (ms > 0) query.set("ms", String(Math.round(ms)))
-  const response = await ask(
+  const response = await callHost(connection, 
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/piece?${query}`,
     {
       method: "POST",
@@ -1006,7 +1052,7 @@ export async function confirmTake(
   pieces: number,
   waitMs = CONFIRM_MS,
 ): Promise<ConfirmedTake | { missing: number[] }> {
-  const response = await ask(
+  const response = await callHost(connection, 
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
     {
       method: "POST",
@@ -1051,7 +1097,7 @@ export async function confirmTake(
 
 /** Takes a take off the host at once, rather than waiting for it to expire. */
 export async function cancelTake(connection: Connection, take: string) {
-  await ask(`${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
+  await callHost(connection, `${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
     method: "DELETE",
     headers: headers(connection),
     signal: within(undefined, WRITE_TIMEOUT_MS),
@@ -1060,7 +1106,7 @@ export async function cancelTake(connection: Connection, take: string) {
 
 /** A reply's words in the host's own voice (the plugin's `speak`): the sound, as the host made it. */
 export async function speak(connection: Connection, text: string, signal?: AbortSignal) {
-  const response = await ask(`${plugin(connection)}/speak`, {
+  const response = await callHost(connection, `${plugin(connection)}/speak`, {
     method: "POST",
     headers: { ...headers(connection), "Content-Type": "text/plain; charset=utf-8" },
     body: text,

@@ -26,6 +26,16 @@ export const Empty: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Loading a chat",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Talk: Story = {
   name: "Coming back",
   tags: ["new-in-the-app"],

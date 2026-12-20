@@ -234,14 +234,18 @@ export function useThreadStart({
               type="button"
               aria-label="Choose repositories"
               onClick={onFullScreen}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="-ml-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
               <FolderGit2Icon className="size-5 shrink-0" aria-hidden />
             </button>
           )}
           {connection && (
-            // Pulled in against +, as the chat composer does: the button's own inset is most of the gap.
-            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+            // A two-control row pulls the chip in against +, as the chat composer does. On the
+            // board's three-control row the repository button and the chip each carry -ml-2.5, so
+            // each adjacent pair of hit boxes overlaps by 6px.
+            <span
+              className={`mr-1 flex shrink-0 items-center ${codeOn && onFullScreen ? "-ml-2.5" : "-ml-1.5"}`}
+            >
               <ThinkingChip server={connection.server} apiKey={connection.key} />
             </span>
           )}

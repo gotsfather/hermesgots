@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **First open** · `empty` · New in the app
   The bot’s sticker, its greeting and its own empty-chat line, with nothing under them.
+- **Loading a chat** · `loading` · New in the app
+  While the newest page is read, or a chat this device has no copy of is opened, the log draws a chat-shaped skeleton in place of the rows.
 - **Coming back** · `talk` · New in the app
   A long job runs as a sub-agent, shown as a card you can open: it opens the sub-agent’s own transcript, read only. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
@@ -99,6 +101,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Loading a chat
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
+- While the newest page is read, or a chat this device has no copy of is opened, the log draws a chat-shaped skeleton in place of the rows: your bubbles on the right and the bot’s reply lines on the left, with no empty-chat greeting and no sentence.
 - A small centred loader sits above the rows while older pages load.
 - A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
@@ -156,7 +159,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.
 - The face’s outer ring turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
-- Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
+- Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”. A choice that needs more room wraps onto more lines and its row grows, while a one-line choice stays 48 px tall.
 - Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.
 - An answered clarify call draws a Receipt card where its call stood in the work, instead of a quiet line or your own words as a separate bubble. The calls before it and its own step stay in the work row above, and work the answer sets off draws in a new work row below. A clarify call still waiting draws no card and does not end the block. The card is read-only: the bot’s coin and name asked, the question, every offered choice as a chip, picked ones filled with a check and the rest outlined, a recommended star where the call’s arguments mark one. Own words show as a quote block, then “Instead of” and every choice as a dimmed chip; any real picks stay filled. Skipped shows a “Skipped” tag, a timeout and unanswered show “No answer”, and a single such card sits at opacity 85.
 - A call with several questions is one card: “N questions” on the right, each question numbered “1 of 2” above it and divided by a 1px border line, with a skipped or unanswered question’s tag above its number. Any choice over 28 characters switches that question to a list of rows, each with an empty ring or filled check-circle, text that wraps, and a soft tint on the picked row. More than four choices show every pick and the recommendation, then the first others until three show in Hermes’s order; the rest fold into “+N more” and tap open in place with “Show fewer”, for the session only. Nothing wraps button text, and chips carry a screen-reader picked word.

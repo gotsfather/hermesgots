@@ -29,6 +29,7 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
   const [menu, setMenu] = useState<{ key: string; menu: ModelMenu | null }>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [round, setRound] = useState({ n: 0, refresh: false })
+  const [refreshing, setRefreshing] = useState(false)
   const server = host?.baseUrl
   const apiKey = host?.apiKey
   const key = `${server}\n${apiKey}`
@@ -53,10 +54,12 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
       ({ value }) => {
         if (controller.signal.aborted) return
         remembered.set(k, { at: Date.now(), menu: value })
+        setRefreshing(false)
         setMenu({ key: k, menu: value })
       },
       () => {
         if (controller.signal.aborted) return
+        setRefreshing(false)
         // A failed read keeps the copy already on screen; with nothing to show, say it couldn't.
         if (!remembered.has(k)) setMenu({ key: k, menu: null })
       },
@@ -78,7 +81,11 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
     menu: shown,
     own,
     catalog,
+    refreshing,
     reread: () => setRound((r) => ({ n: r.n + 1, refresh: false })),
-    refresh: () => setRound((r) => ({ n: r.n + 1, refresh: true })),
+    refresh: () => {
+      setRefreshing(true)
+      setRound((r) => ({ n: r.n + 1, refresh: true }))
+    },
   }
 }

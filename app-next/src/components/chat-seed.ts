@@ -38,6 +38,7 @@ export type ChatItem =
 
 export type ChatStart =
   | "empty"
+  | "loading"
   | "talk"
   | "working"
   | "steps"
@@ -61,6 +62,8 @@ export type ChatStart =
 
 export interface ChatSeed {
   items: ChatItem[]
+  /** The transcript is still being read: the log draws the chat skeleton. */
+  loading?: boolean
   busy?: boolean
   word?: string
   /** The live pill's line while the bot works: the one call it is on in the continuous. */
@@ -295,6 +298,8 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
   switch (start) {
     case "empty":
       return { items: [] }
+    case "loading":
+      return { items: [], loading: true }
     case "talk":
       return { items: [...past, ...news], made: "2 files" }
     case "scrolledup":

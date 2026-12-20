@@ -296,7 +296,7 @@ test("a routine run is a pushed page and browser Back returns to its routine", a
         await until(() => Boolean(runButton()), "browser Back restores the routine, not the run")
         await click(find("[data-browser-forward]"))
         await at("routines/run/run-1")
-        await click(find('main button[aria-label^="Back"]'))
+        await click(find('button[aria-label^="Back"]'))
         await at("routines/brief")
       },
     )

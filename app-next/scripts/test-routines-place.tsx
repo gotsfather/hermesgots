@@ -245,9 +245,10 @@ test("a silent run says No response, and Open this run opens a full page rather 
       await settle()
       await settle()
       absent('[role="dialog"]', "the run is not a small sheet")
+      assert.ok(find('[role="log"]'), "the run draws the thread log")
       assert.match(main(), /Sum up my unread mail/, "the run reads as its own page")
       assert.match(main(), /No response/)
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
     })
   } finally {
     globalThis.fetch = realFetch
@@ -262,9 +263,13 @@ test("a bot's run route opens the run as a page and its back returns to Main cha
     await db.profiles.bulkPut([profile("run")])
     await on("/bot/p1/routines/run/s-brief", async () => {
       for (let i = 0; i < 6; i++) await settle()
-      assert.match(main(), /Morning brief/, "the run page names its routine")
+      assert.match(
+        find("[data-thread-head]")?.textContent ?? "",
+        /Morning brief/,
+        "the run page names its routine",
+      )
       assert.match(main(), /Sum up my unread mail/, "and its request")
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
       const back = find('button[aria-label="Back to Main chat"]')
       await click(back)
       for (let i = 0; i < 3; i++) await settle()
@@ -283,9 +288,13 @@ test("a cold /routines/run address finds the bot that holds the run and opens it
     await db.profiles.bulkPut([profile("link")])
     await on("/routines/run/s-brief", async () => {
       for (let i = 0; i < 8; i++) await settle()
-      assert.match(main(), /Morning brief/, "the address resolves to the run's own screen")
+      assert.match(
+        find("[data-thread-head]")?.textContent ?? "",
+        /Morning brief/,
+        "the address resolves to the run's own screen",
+      )
       assert.match(main(), /Sum up my unread mail/)
-      assert.match(main(), /A run can’t be continued/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued/)
     })
   } finally {
     globalThis.fetch = realFetch
@@ -326,5 +335,82 @@ test("an ask the host never took goes back in the box, not into the plan", async
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+  }
+})
+
+const RUN_VIEW_ROWS = [
+  { id: 1, role: "user", content: "Sum up my unread mail", timestamp: 1 },
+  {
+    id: 2,
+    role: "assistant",
+    content: "",
+    timestamp: 2,
+    tool_calls: [{ id: "c1", function: { name: "read_file", arguments: "{\"path\":\"mail.txt\"}" } }],
+  },
+  { id: 3, role: "tool", tool_call_id: "c1", content: "3 unread messages", timestamp: 3 },
+  { id: 4, role: "assistant", content: "You have three unread messages.", timestamp: 4 },
+]
+
+/** A host that answers the run's session with a transcript the thread log can draw. */
+function transcriptHost(rows: unknown[]) {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (path === "/info") return json({ features: ["cron_runs"] })
+    if (path === "/api/jobs") return json({ jobs: JOBS })
+    if (path.startsWith("/cron/runs")) return json(RUNS)
+    if (path.includes("/api/sessions/s-brief/messages")) return json({ data: rows })
+    if (path.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (path.endsWith("/agents")) return json({ agents: [] })
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+}
+
+test("a run opens in the thread view", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = transcriptHost(RUN_VIEW_ROWS)
+  try {
+    await db.profiles.bulkPut([profile("view")])
+    await db.conversations.put({
+      id: "c-brief",
+      profileId: "p1",
+      hermesSessionId: "s-brief",
+      title: "Morning brief",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await on("/bot/p1/routines/run/s-brief", async () => {
+      for (let i = 0; i < 8; i++) await settle()
+      const log = find('[role="log"]')
+      assert.ok(log, "the run draws the thread log")
+      assert.match(log?.textContent ?? "", /Sum up my unread mail/)
+      assert.match(log?.textContent ?? "", /You have three unread messages\./)
+      assert.ok(log?.querySelector('[data-slot="my-bubble"]'), "the prompt is a thread bubble")
+      assert.ok(
+        [...(log?.querySelectorAll("button") ?? [])].some((one) =>
+          /Show how it worked|Worked for/.test(one.textContent ?? ""),
+        ),
+        "the run draws the thread's work control",
+      )
+      const head = find("[data-thread-head]")
+      assert.ok(head, "the run draws the thread bar")
+      assert.match(head?.textContent ?? "", /Morning brief/)
+      assert.match(head?.textContent ?? "", /at .+ · Succeeded/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued\./)
+      absent('textarea[aria-label="Message Hermes"]', "a run shows no composer")
+    })
+    await on("/bot/p1/threads/c-brief", async () => {
+      for (let i = 0; i < 8; i++) await settle()
+      const log = find('[role="log"]')
+      assert.ok(log, "a normal thread draws its log")
+      assert.match(log?.textContent ?? "", /Sum up my unread mail/)
+      assert.match(log?.textContent ?? "", /You have three unread messages\./)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
   }
 })

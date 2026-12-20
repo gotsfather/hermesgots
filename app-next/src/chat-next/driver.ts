@@ -22,6 +22,7 @@ import {
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
+import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { retryText } from "@/lib/retry-message"
 import { getSettings } from "@/lib/device-settings"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
@@ -75,6 +76,7 @@ import {
   type Waiting,
 } from "./state"
 import { sendOf, startSend } from "./sends"
+import { SessionCopy } from "./session-store"
 import { todosOf, type SessionTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
@@ -98,6 +100,8 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
+  /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
+  hasCopy: boolean
   todos?: Pick<SessionTodos, "items" | "progress">
   /** The model this chat picked; none means the bot's own. */
   pick?: ModelChoice
@@ -163,6 +167,9 @@ export class ChatDriver {
   private statusTimer?: number
   /** Stop was pressed while the send was still on its way: settled once the run's id is known. */
   private stopWanted?: (stopped: boolean) => void
+  /** This page's copy of its session's thread on the device. */
+  private copy?: SessionCopy
+  private stopReconnect?: () => void
 
   private readonly profileId: string
   private readonly connection: Connection
@@ -214,6 +221,7 @@ export class ChatDriver {
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      hasCopy: false,
       answers: [],
     }
     const next = { ...base, ...patch, thread }
@@ -354,6 +362,7 @@ export class ChatDriver {
     const next = this.drainPending(this.snap.thread)
     if (next === this.snap.thread) return
     this.snap = this.snapshotOf(next, {})
+    this.keep(true)
     for (const listener of this.listeners) listener()
   }
 
@@ -377,12 +386,32 @@ export class ChatDriver {
   private set(patch: Partial<ChatSnapshot>) {
     const base = this.drainPending(this.snap.thread)
     this.snap = this.snapshotOf(base, patch)
+    this.keep()
     for (const listener of this.listeners) listener()
   }
 
   private apply = (event: ThreadEvent) => {
     const base = this.drainPending(this.snap.thread)
     this.snap = this.snapshotOf(reduce(base, event), {})
+    this.keep()
+    for (const listener of this.listeners) listener()
+  }
+
+  /** Whether this device can ask the bot's host now: no network, or a host held away, is not asked. */
+  private canAsk() {
+    const host = { baseUrl: this.connection.server }
+    return !deviceHasNoNetwork() && !awayHolds(awaySince(host), Date.now())
+  }
+
+  /** Keeps what this page says now in the device's copy of its session. */
+  private keep(throttle = false) {
+    this.copy?.keep(this.snap.thread, throttle)
+  }
+
+  /** Draws the session's kept copy before any host read, so a visited chat opens without one. */
+  private adopt(state: ThreadState, hasCopy: boolean) {
+    this.snap = this.snapshotOf(state, { todos: todosOf(state.rows) ?? undefined, hasCopy })
+    this.keep()
     for (const listener of this.listeners) listener()
   }
 
@@ -408,13 +437,36 @@ export class ChatDriver {
   async open() {
     this.alive = new AbortController()
     const { signal } = this.alive
+    if (!this.stopReconnect)
+      this.stopReconnect = onReconnect(() => {
+        if (!this.alive.signal.aborted) void this.open()
+      })
     const chat = await this.chatToOpen()
     if (signal.aborted) return
-    if (!chat) return this.apply({ type: "transcript", rows: [], more: false })
+    if (!chat) {
+      if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
+      return this.apply({ type: "transcript", rows: [], more: false })
+    }
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
     this.set({ pick: this.pick })
+    // Draw this device's kept copy first: a visited chat opens on its last page before the host
+    // answers, and stays on it when no host can be asked.
+    this.copy = new SessionCopy(this.session)
+    let held: Awaited<ReturnType<SessionCopy["load"]>> | undefined
+    try {
+      held = await this.copy.load()
+    } catch {
+      held = undefined
+    }
+    if (signal.aborted) return
+    if (held?.hasCopy) this.adopt(held.state, true)
+    if (!this.canAsk()) {
+      this.set({ away: true })
+      this.apply({ type: "read-failed" })
+      return
+    }
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
     const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
@@ -422,8 +474,9 @@ export class ChatDriver {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      this.copy?.confirm()
       this.set({ todos: todosOf(read.rows) ?? undefined })
-      this.set({ away: false })
+      this.set({ away: false, hasCopy: true })
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof HostAway) {
@@ -447,6 +500,9 @@ export class ChatDriver {
 
   /** Lets go of the host: a page that leaves follows nothing. */
   close() {
+    this.copy?.end()
+    this.stopReconnect?.()
+    this.stopReconnect = undefined
     this.alive.abort()
     this.cancelFlush()
     this.pendingDeltas = []
@@ -913,6 +969,10 @@ export class ChatDriver {
     const chat = await createChat(this.profileId, this.pick && storedPick(this.pick), this.starts)
     this.chatId = chat.id
     this.session = chat.hermesSessionId
+    this.copy = new SessionCopy(this.session)
+    await this.copy.load()
+    this.copy.confirm()
+    this.keep()
     return this.session
   }
 

@@ -32,6 +32,7 @@ import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { receiptOf } from "@/lib/clarify-receipt"
 import { StartEmpty } from "@/components/start-empty"
+import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
@@ -362,8 +363,11 @@ export function ChatLog({
       tell({ session: card.agent, title: card.t, sub: card.sub, working: Boolean(card.working) })
   }, [card?.agent, card?.t, card?.sub, card?.working])
 
-  if (!rows.length && !cards?.length)
+  if (!rows.length && !cards?.length) {
+    if (snap.away && !snap.hasCopy)
+      return <ChatSkeleton label="This chat isn’t on your device yet." />
     return <StartEmpty bot={bot} failed={thread.error} />
+  }
 
   return (
     <div

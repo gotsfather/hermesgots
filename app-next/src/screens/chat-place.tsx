@@ -23,6 +23,7 @@ import type { Bot } from "@/components/bots"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
+import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
@@ -678,9 +679,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         <ActivityRail work={activity} onClose={() => setActivity(undefined)} />
       ) : undefined,
     log:
-        !driver || !snap || snap.thread.status === "loading"
+        !driver || !snap
           ? null
-          : calls.wrap(
+          : snap.thread.status === "loading"
+            ? opens === null
+              ? null
+              : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
+            : calls.wrap(
               <VoiceProvider host={speaker}>
                 <ChatLog
                   key={bot.id}

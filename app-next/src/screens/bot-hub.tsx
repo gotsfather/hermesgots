@@ -789,6 +789,8 @@ function BotHubFor({
             ))
         }
       />
+    ) : page === "routines" ? (
+      routinesPage.head
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
@@ -852,7 +854,15 @@ function BotHubFor({
                       ? shelfPage.wide
                       : undefined
       }
-      aside={page === "chat" ? chat.aside : opens !== undefined ? codeSession.aside : undefined}
+      aside={
+        page === "chat"
+          ? chat.aside
+          : opens !== undefined
+            ? codeSession.aside
+            : page === "routines"
+              ? routinesPage.aside
+              : undefined
+      }
       workshop={workshop}
       onNewThread={() => sidebarThread("new")}
       onNewCode={startCode}
