@@ -171,8 +171,8 @@ test("the live status pill sits close to the coin and draws no loader of its own
       null,
       "the coin's own working state is the loader, not a second spinner in the pill",
     )
-    assert.ok(pill.className.includes("-mt-2"), "the pill tucks behind the coin's badge")
-    assert.ok(!pill.className.includes("-mt-3.5"), "not so far up that the coin hides the text")
+    assert.ok(pill.className.includes("-mt-1"), "the pill tucks behind the coin's badge")
+    assert.ok(!pill.className.includes("-mt-2"), "not so close that the coin crowds the text")
     await click(pill)
     assert.equal(opened, 1, "a tap opens the live activity")
   })
