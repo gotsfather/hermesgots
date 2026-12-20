@@ -99,14 +99,47 @@ export function PageFrame({
   )
 }
 
-/** A phone's top row on these screens: the menu on the left, search on the right. */
-export function PhoneTop({ search }: { search: string }) {
+/** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
+export function PhoneTop({
+  search,
+  children,
+}: {
+  search: string
+  children?: ReactNode
+}) {
   return (
-    <div className="flex items-center justify-between pt-2 pb-2">
+    <div className="flex min-h-14 items-center gap-2 pt-2 pb-2">
       <FloatButton aria-label="Open the menu">
         <MenuIcon />
       </FloatButton>
+      <div className="min-w-0 flex-1">{children}</div>
       <FloatButton aria-label={search}>
+        <SearchIcon />
+      </FloatButton>
+    </div>
+  )
+}
+
+/**
+ * A phone Workshop page's top bar: Menu on the left, the page's title beside it and Search on the
+ * right, the row Threads draws its title in beside Back.
+ */
+export function PageTopBar({
+  onMenu,
+  onSearch,
+  children,
+}: {
+  onMenu?: () => void
+  onSearch?: () => void
+  children?: ReactNode
+}) {
+  return (
+    <div className="flex min-h-14 items-center gap-2">
+      <FloatButton aria-label="Menu" onClick={onMenu}>
+        <MenuIcon />
+      </FloatButton>
+      <div className="min-w-0 flex-1">{children}</div>
+      <FloatButton aria-label="Search" onClick={onSearch}>
         <SearchIcon />
       </FloatButton>
     </div>
@@ -150,7 +183,9 @@ export function PageTitle({
       <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
         {title}
       </h1>
-      {sub !== undefined && <div className="px-1 text-xs text-muted-foreground">{sub}</div>}
+      {sub !== undefined && (
+        <div className="truncate px-1 text-xs text-muted-foreground">{sub}</div>
+      )}
     </div>
   )
 }

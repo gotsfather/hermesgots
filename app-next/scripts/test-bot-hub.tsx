@@ -1129,6 +1129,56 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
   }
 })
 
+test("Workshop pages put their header in the phone's top bar, beside Menu and Search", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/info")) return json({ features: ["projects", "sessions"] })
+    if (url.includes("/api/plugins/gots/projects")) return json({ projects: [] })
+    if (url.includes("/api/jobs")) return json({ jobs: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  // A host of its own, so a read another test cached for p1's address is never reused here.
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://workshop-bar.invalid/v1", apiKey: "own" },
+  ])
+  const pages: [string, string, string][] = [
+    ["projects", "Projects", "Nothing here yet"],
+    ["code", "Code", "No sessions yet"],
+    ["routines", "Routines", ""],
+    ["rooms", "Rooms", "Not in this build yet."],
+  ]
+  try {
+    for (const [page, title, sub] of pages) {
+      await mount(
+        <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(find('button[aria-label="Menu"]')?.parentElement?.querySelector("h1 + div")),
+            `${page}: the header draws in the top bar`,
+          )
+          const menu = find('button[aria-label="Menu"]')
+          const search = find('button[aria-label="Search"]')
+          const bar = menu?.parentElement
+          assert.ok(bar && search && bar.contains(search), `${page}: Menu and Search share one row`)
+          assert.equal(bar.querySelector("h1")?.textContent, title, `${page}: the title sits in that bar`)
+          assert.equal(document.querySelectorAll("h1").length, 1, `${page}: no second title on the page`)
+          assert.ok(bar.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
+          if (sub) assert.match(bar.textContent ?? "", new RegExp(sub), `${page}: the bar reads the subtitle`)
+        },
+      )
+      await db.conversations.clear()
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("the Threads box has no choice row", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])

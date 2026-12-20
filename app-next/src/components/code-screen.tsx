@@ -200,29 +200,32 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
 
   const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
 
+  const title = (
+    <PageTitle
+      title={superAgent ? "Everyone’s code" : "Code"}
+      sub={
+        <LeadParts
+          parts={
+            empty
+              ? [{ t: "No sessions yet" }]
+              : [
+                  {
+                    t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
+                    tone: needs.length ? "info" : undefined,
+                  },
+                  { t: ", " },
+                  { t: `${working.length} working`, tone: "green" },
+                  { t: ` and ${ready.length} ready` },
+                ]
+          }
+        />
+      }
+    />
+  )
+
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
-      {phone && <PhoneTop search="Search sessions" />}
-      <PageTitle
-        title={superAgent ? "Everyone’s code" : "Code"}
-        sub={
-          <LeadParts
-            parts={
-              empty
-                ? [{ t: "No sessions yet" }]
-                : [
-                    {
-                      t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
-                      tone: needs.length ? "info" : undefined,
-                    },
-                    { t: ", " },
-                    { t: `${working.length} working`, tone: "green" },
-                    { t: ` and ${ready.length} ready` },
-                  ]
-            }
-          />
-        }
-      />
+      {phone ? <PhoneTop search="Search sessions">{title}</PhoneTop> : title}
       {!empty && (
         <FilterChips
           label="Which project"

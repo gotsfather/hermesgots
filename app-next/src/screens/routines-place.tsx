@@ -11,11 +11,9 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   CalendarClockIcon,
-  MenuIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
-  SearchIcon,
   Trash2Icon,
 } from "lucide-react"
 import {
@@ -30,9 +28,8 @@ import {
 
 import type { Bot } from "@/components/bots"
 import { CoinFace } from "@/components/coin-face"
-import { FloatButton } from "@/components/float-button"
 import { Markdown } from "@/components/markdown"
-import { AskBox, PageSheet, PageTitle, PillButton, SectionHead } from "@/components/page-frame"
+import { AskBox, PageSheet, PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
@@ -359,15 +356,17 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             : []),
         ]
 
-  const top = phone && (
-    <div className="flex items-center justify-between">
-      <FloatButton aria-label="Menu" onClick={onMenu}>
-        <MenuIcon />
-      </FloatButton>
-      <FloatButton aria-label="Search" onClick={onSearch}>
-        <SearchIcon />
-      </FloatButton>
-    </div>
+  const title = (
+    <PageTitle
+      title="Routines"
+      sub={
+        read.failed && !routines ? (
+          `Couldn’t reach ${bot.host}`
+        ) : routines ? (
+          <LeadParts parts={lead} />
+        ) : undefined
+      }
+    />
   )
 
   const home = (
@@ -377,17 +376,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      {top}
-      <PageTitle
-        title="Routines"
-        sub={
-          read.failed && !routines ? (
-            `Couldn’t reach ${bot.host}`
-          ) : routines ? (
-            <LeadParts parts={lead} />
-          ) : undefined
-        }
-      />
+      {phone ? (
+        <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+          {title}
+        </PageTopBar>
+      ) : (
+        title
+      )}
       {read.failed && !routines && (
         <div>
           <PillButton size={44} onClick={read.reread}>

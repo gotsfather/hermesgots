@@ -69,6 +69,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
 - Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
+- A Workshop page on a phone draws its title and one-line subtitle in the top bar, Menu on the left and Search on the right, as Threads draws its title beside Back; a longer subtitle is cut with an ellipsis.
 - Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
 
 ### Top to bottom
