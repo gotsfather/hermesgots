@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { forgetReach, noteDevice } from "@/lib/reach"
+import { forgetReach, noteAway, noteDevice } from "@/lib/reach"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { find, mount, until } from "./component-kit"
 
@@ -48,8 +48,13 @@ const chat = (id: string, session: string, extra: Partial<Conversation> = {}): C
 
 const AGENT = { id: "a1", goal: "Check the logs", started_at: 1, status: "running" }
 
+const TWO_ROWS = [
+  { id: 2, role: "assistant", content: "It is done.", finish_reason: "stop", timestamp: 2 },
+  { id: 1, role: "user", content: "Fix the build.", timestamp: 1 },
+]
+
 /** A host answering a session's newest page and its sidecars. */
-function answeringHost() {
+function answeringHost(rows: unknown[] = TWO_ROWS) {
   const asked: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -57,12 +62,7 @@ function answeringHost() {
     if (url.includes("/messages?")) {
       const query = new URL(url).searchParams
       if (Number(query.get("offset") ?? 0) > 0) return json({ data: [] })
-      return json({
-        data: [
-          { id: 2, role: "assistant", content: "It is done.", finish_reason: "stop", timestamp: 2 },
-          { id: 1, role: "user", content: "Fix the build.", timestamp: 1 },
-        ],
-      })
+      return json({ data: rows })
     }
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [AGENT] })
@@ -217,4 +217,48 @@ test("a chat this device never opened tells the reader it has no copy", async ()
     )
     assert.equal(find("[data-chat-greeting]"), null, "no new-chat greeting stands in for it")
   })
+})
+
+test("a visited chat reopens when its host is held away, and asks it nothing", async () => {
+  await seed(chat("c5", "s-c5"))
+  await openOnline("c5", "s-c5")
+  let asked = 0
+  forgetReach()
+  noteAway({ baseUrl: BASE })
+  globalThis.fetch = (async () => {
+    asked += 1
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  const reopened = new ChatDriver("p1", { server: BASE, key: "k" }, "c5")
+  await reopened.open()
+  try {
+    assert.equal(reopened.get().thread.rows.length, 2, "the kept transcript stands")
+    assert.equal(reopened.get().away, true)
+    assert.equal(asked, 0, "a host held away was not asked")
+  } finally {
+    reopened.close()
+  }
+})
+
+test("a visited chat reads its host again when the network comes back", async () => {
+  await seed(chat("c6", "s-c6"))
+  await openOnline("c6", "s-c6")
+  offline()
+  const reopened = new ChatDriver("p1", { server: BASE, key: "k" }, "c6")
+  await reopened.open()
+  try {
+    assert.equal(reopened.get().thread.rows.length, 2, "the kept transcript opens offline")
+    const host = answeringHost([
+      { id: 3, role: "assistant", content: "New reply.", finish_reason: "stop", timestamp: 3 },
+      ...TWO_ROWS,
+    ])
+    noteDevice(true)
+    await untilAsync(
+      async () => reopened.get().thread.rows.length === 3,
+      "the chat reads its host again when the network returns",
+    )
+    assert.ok(host.asked.length > 0, "the reconnected chat asked its host")
+  } finally {
+    reopened.close()
+  }
 })
