@@ -171,8 +171,8 @@ test("the live status pill sits close to the coin and draws no loader of its own
       null,
       "the coin's own working state is the loader, not a second spinner in the pill",
     )
-    assert.ok(pill.className.includes("-mt-0.5"), "the pill overlaps the coin by a hair")
-    assert.ok(!pill.className.includes("-mt-2.5"), "not the deep overlap it had")
+    assert.ok(pill.className.includes("-mt-3.5"), "the pill overlaps the coin by a hair")
+    assert.ok(!pill.className.includes("-mt-0.5"), "not the shallow overlap it had")
     await click(pill)
     assert.equal(opened, 1, "a tap opens the live activity")
   })

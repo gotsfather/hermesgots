@@ -83,7 +83,7 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
-        title="Running a command, read a file"
+        title="Running a command"
         steps={[
           { kind: "command", t: "Running a command", running: true, input: "pnpm test" },
           { kind: "read", t: "Read app.log", input: "/var/log/app.log" },
@@ -239,7 +239,7 @@ export const ActivitySheet: Story = {
 /** The live status pill under the coin while a simple chat works: the line and a chevron, no spinner. */
 export const LiveStatus: Story = {
   render: () => (
-    <LiveActivityPill line="Running a command, browsing a page" onOpen={() => undefined} />
+    <LiveActivityPill line="Running a command" onOpen={() => undefined} />
   ),
 }
 
