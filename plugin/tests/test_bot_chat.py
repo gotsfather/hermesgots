@@ -201,6 +201,17 @@ class ProjectionTest(unittest.TestCase):
         self.assertIn("timestamp", event)
         self.assertEqual(self.adapter.status["status"], "waiting_for_approval")
 
+    def test_a_delivered_approval_rides_the_run_in_the_apps_prompt_shape(self) -> None:
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("approval.request")
+        self.assertEqual(event["kind"], "approval")
+        self.assertEqual(event["prompt_id"], "req-1")
+        self.assertEqual(event["execution_generation"], 3)
+        self.assertEqual(event["request_id"], "req-1", "an older client keeps its field")
+        self.assertEqual(self.adapter.status["approval"]["prompt_id"], "req-1")
+
     def test_a_delivered_question_rides_the_run_as_one_question(self) -> None:
         self.live.controls.add(question())
         bc.sweep(self.adapter)
@@ -211,6 +222,20 @@ class ProjectionTest(unittest.TestCase):
         self.assertEqual(one["id"], "cl-1")
         self.assertEqual(one["question"], "Which logs count as old?")
         self.assertEqual(one["choices"], ["Older than 90 days", "Older than a year"])
+
+    def test_a_delivered_question_rides_the_run_in_the_apps_prompt_shape(self) -> None:
+        self.live.controls.add(question())
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("clarify.request")
+        self.assertEqual(event["kind"], "clarify")
+        self.assertEqual(event["prompt_id"], "cl-1")
+        self.assertEqual(event["execution_generation"], 3)
+        self.assertEqual(event["question"], "Which logs count as old?")
+        self.assertEqual(event["choices"], ["Older than 90 days", "Older than a year"])
+        self.assertFalse(event["multi_select"])
+        self.assertEqual(event["clarify_id"], "cl-1", "an older client keeps its field")
+        self.assertEqual(self.adapter.status["clarify"]["prompt_id"], "cl-1")
 
     def test_a_prompt_is_published_once_however_often_the_sweep_runs(self) -> None:
         self.live.controls.add(approval())
@@ -372,6 +397,9 @@ class ApprovalAnswerTest(unittest.TestCase):
         self.live.controls.drop("req-1")
         bc.sweep(self.adapter)
         self.assertEqual(self.adapter.stream.named("approval.responded")[0]["choice"], "once")
+        [settled] = self.adapter.stream.named("approval.settled")
+        self.assertEqual(settled["prompt_id"], "req-1")
+        self.assertEqual(settled["execution_generation"], 3)
 
     def test_an_approval_nobody_answered_settles_as_expired(self) -> None:
         self.live.controls.drop("req-1")
@@ -452,6 +480,9 @@ class AnswerTest(unittest.TestCase):
         [event] = self.adapter.stream.named("clarify.responded")
         self.assertEqual(event["answers"], {"cl-1": "Older than 90 days"})
         self.assertEqual(event["outcome"], "submitted")
+        [settled] = self.adapter.stream.named("clarify.settled")
+        self.assertEqual(settled["prompt_id"], "cl-1")
+        self.assertEqual(settled["execution_generation"], 3)
 
     def test_a_form_for_another_question_answers_nothing(self) -> None:
         async def body():

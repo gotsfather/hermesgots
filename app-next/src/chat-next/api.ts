@@ -724,9 +724,21 @@ export async function readHeldAnswers(
 }
 
 /**
+ * What an answer route says when nothing waits there: a refusal that gives the plugin route its
+ * chance. `not_found` is Hermes's refusal for a turn delivered to a Bot Chat, which binds no run
+ * admission for its own answer route to settle.
+ */
+const ANSWER_GONE = new Set([
+  "approval_not_pending",
+  "approval_not_active",
+  "run_not_found",
+  "not_found",
+])
+
+/**
  * Answers the prompt a run is held up on through Hermes's own route. It takes exactly the prompt's
  * id, its generation and the one field for the kind: `choice` for an approval, `answer` for a
- * question.
+ * question. A delivered turn's prompt settles on the plugin's own route instead.
  */
 export async function respond(connection: Connection, waiting: Waiting, value: string) {
   const kind = waiting.kind === "approval" ? "approval" : "clarify"
@@ -746,8 +758,38 @@ export async function respond(connection: Connection, waiting: Waiting, value: s
       signal: within(),
     },
   )
-  await goneRun(response, waiting.run)
-  ensure(response)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as
+      | { error?: { code?: unknown } }
+      | null
+    const code = typeof body?.error?.code === "string" ? body.error.code : undefined
+    if (code && ANSWER_GONE.has(code)) {
+      const fallback = await callHost(
+        connection,
+        `${plugin(connection)}/runs/${encodeURIComponent(waiting.run)}/${kind}`,
+        {
+          method: "POST",
+          headers: { ...headers(connection), "Content-Type": "application/json" },
+          body: JSON.stringify(
+            kind === "approval"
+              ? { choice: sent }
+              : {
+                  clarify_id: waiting.promptId,
+                  answers: { [waiting.promptId]: sent },
+                  outcome: "submitted",
+                },
+          ),
+          signal: within(),
+        },
+      )
+      if (fallback.ok) return
+      if (code === "run_not_found") throw new RunGone(`The host has no run ${waiting.run}.`)
+      throw new Error((await refusal(fallback)) ?? answered(fallback))
+    }
+    if (response.status === 404 && code === "run_not_found")
+      throw new RunGone(`The host has no run ${waiting.run}.`)
+    ensure(response)
+  }
 }
 
 /**

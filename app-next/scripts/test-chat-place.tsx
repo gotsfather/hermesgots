@@ -47,11 +47,13 @@ const profile: Profile = {
 function host({
   refuse = false,
   refuseSteer = false,
+  delivered = false,
   holdOffset,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
   refuseSteer?: boolean
+  delivered?: boolean
   holdOffset?: number
   rows?: unknown[]
 } = {}) {
@@ -141,7 +143,12 @@ function host({
       bodies.run = JSON.parse(String(init?.body))
       return json({ run_id: "r1" })
     }
-    if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
+    if (method === "POST" && /\/v1\/runs\/r1\/(approval|clarify)$/.test(url)) {
+      bodies[url.replace(HOST, "")] = JSON.parse(String(init?.body))
+      if (delivered) return json({ error: { message: "not_found", code: "not_found" } }, 409)
+      return json({ ok: true })
+    }
+    if (method === "POST" && /\/api\/plugins\/gots\/runs\/r1\/(approval|clarify)$/.test(url)) {
       bodies[url.replace(HOST, "")] = JSON.parse(String(init?.body))
       return json({ ok: true })
     }
@@ -584,6 +591,46 @@ test("a command waiting on your OK takes the composer's place, and your answer g
     })
     assert.match(log(), /You allowed it once/)
     assert.ok(find("form textarea"), "the composer is back")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("an answer refused for a delivered turn falls through to the plugin route", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ delivered: true })
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      choices: ["once", "deny"],
+    })
+    await click(button("Allow once"))
+    await settle()
+    assert.deepEqual(fake.bodies["/api/plugins/gots/runs/r1/approval"], { choice: "once" })
+    assert.match(log(), /You allowed it once/)
+    await fake.event({
+      event: "clarify.request",
+      seq: 1,
+      prompt_id: "q1",
+      execution_generation: 2,
+      question: "Open it as a draft?",
+      choices: ["Yes", "No"],
+    })
+    assert.match(log(), /Hermes has a question for you below/)
+    await click(button("Yes"))
+    await settle()
+    assert.deepEqual(fake.bodies["/api/plugins/gots/runs/r1/clarify"], {
+      clarify_id: "q1",
+      answers: { q1: "Yes" },
+      outcome: "submitted",
+    })
   })
   await db.conversations.clear()
   await db.profiles.clear()

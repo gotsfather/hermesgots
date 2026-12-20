@@ -378,6 +378,12 @@ def _raise(projection: Projection, prompt_id: str, prompt: Dict[str, Any]) -> No
     _put(projection, event)
 
 
+def _generation(prompt: Dict[str, Any]) -> int:
+    """The execution a prompt belongs to, as Hermes's pending controls name it."""
+    generation = prompt.get("execution_generation")
+    return generation if isinstance(generation, int) else 0
+
+
 def _approval_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict[str, Any]:
     """One approval, as the app's card reads it: the command, what it is, and the choices."""
     fields: Dict[str, Any] = {}
@@ -386,7 +392,8 @@ def _approval_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict
         if isinstance(value, str) and value:
             fields[name] = value
     choices = [choice for choice in (prompt.get("choices") or []) if isinstance(choice, str)]
-    return _event(run_id, "approval.request", request_id=prompt_id,
+    return _event(run_id, "approval.request", kind="approval", prompt_id=prompt_id,
+                  execution_generation=_generation(prompt), request_id=prompt_id,
                   choices=choices or ["once", "deny"], **fields)
 
 
@@ -403,7 +410,19 @@ def _clarify_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict[
             question[name] = value
     if prompt.get("multi_select"):
         question["multi_select"] = True
-    return _event(run_id, "clarify.request", clarify_id=prompt_id, questions=[question])
+    fields: Dict[str, Any] = {
+        "kind": "clarify",
+        "prompt_id": prompt_id,
+        "execution_generation": _generation(prompt),
+        "clarify_id": prompt_id,
+        "questions": [question],
+        "multi_select": bool(prompt.get("multi_select")),
+    }
+    for name in ("question", "choices"):
+        value = prompt.get(name)
+        if value:
+            fields[name] = value
+    return _event(run_id, "clarify.request", **fields)
 
 
 def _settle(projection: Projection, gone: List[str]) -> None:
@@ -412,13 +431,19 @@ def _settle(projection: Projection, gone: List[str]) -> None:
     if not closed:
         return
     for prompt_id in closed:
-        kind = projection.open.pop(prompt_id).get("kind")
+        prompt = projection.open.pop(prompt_id)
+        kind = prompt.get("kind")
+        generation = _generation(prompt)
         given = projection.given.pop(prompt_id, _MISSING)
         if kind == "approval":
             choice = given if isinstance(given, str) and given != _MISSING else "expired"
+            _put(projection, _event(projection.run_id, "approval.settled", prompt_id=prompt_id,
+                                    execution_generation=generation))
             _put(projection, _event(projection.run_id, "approval.responded", choice=choice))
         else:
             answered = {prompt_id: given} if given is not _MISSING else {}
+            _put(projection, _event(projection.run_id, "clarify.settled", prompt_id=prompt_id,
+                                    execution_generation=generation))
             _put(projection, _event(projection.run_id, "clarify.responded", clarify_id=prompt_id,
                                     outcome="submitted" if answered else "settled", answers=answered))
     if not projection.open and projection.adapter_status() == "waiting_for_approval":
