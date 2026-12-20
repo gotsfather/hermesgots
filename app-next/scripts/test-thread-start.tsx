@@ -243,6 +243,60 @@ test("a board code start box puts the repository icon between + and the thinking
   }
 })
 
+test("the board composer overlaps each leading hit box by 6px", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    const body = url.pathname.endsWith("/v1/capabilities")
+      ? { features: { run_submission: true, run_events_sse: true, model_options: true } }
+      : {}
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof fetch
+  const chipSel = 'button[aria-label^="How hard it thinks"]'
+  try {
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter onFullScreen={() => undefined} />
+      </DeviceProvider>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
+          "the repository icon and the thinking chip draw",
+        )
+        const repo = find('button[aria-label="Choose repositories"]')
+        const chip = find(chipSel)
+        if (!repo || !chip) throw new Error("three leading controls draw")
+        const holder = chip.parentElement?.parentElement
+        if (!holder) throw new Error("no chip wrapper")
+        assert.ok(repo.classList.contains("-ml-2.5"), "the repository icon overlaps its neighbour by 6px")
+        assert.ok(holder.classList.contains("-ml-2.5"), "the chip overlaps its neighbour by 6px")
+        assert.ok(!holder.classList.contains("ml-1"), "no loose margin stands in the row")
+      },
+    )
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter />
+      </DeviceProvider>,
+      async () => {
+        await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")
+        const chip = find(chipSel)
+        if (!chip) throw new Error("no chip")
+        const holder = chip.parentElement?.parentElement
+        if (!holder) throw new Error("no chip wrapper")
+        assert.ok(
+          holder.classList.contains("-ml-1.5"),
+          "a two-control row keeps the chip pulled in against +",
+        )
+        assert.ok(!holder.classList.contains("-ml-2.5"), "and adds no board-row overlap")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 /** The same start box with the connection a linked host hands it. */
 function LinkedStarter({
   fixedCode = true,
