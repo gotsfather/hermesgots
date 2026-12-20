@@ -94,6 +94,8 @@ const transcriptText = (driver: ChatDriver) =>
 async function seed() {
   await db.profiles.clear()
   await db.conversations.clear()
+  await db.sessionRows.clear()
+  await db.sessionStates.clear()
   await db.profiles.put({
     id: "p1",
     name: "Hermes",

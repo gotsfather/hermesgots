@@ -7,7 +7,7 @@
  * Unlike the bots document this needs no sync key: the list lives on the bot's own host.
  */
 
-import { db, type Conversation, type Profile, type Tombstone } from "@/lib/db"
+import { db, forgetSessions, type Conversation, type Profile, type Tombstone } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
@@ -149,18 +149,28 @@ async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
     writes.put.push({ ...synced, id, profileId, changedAt: entry.at })
   })
   if (!writes.put.length && !writes.drop.length) return
-  await db.transaction("rw", db.conversations, db.tombstones, async () => {
-    // Read again inside the transaction, so this device's own fields (a read mark, a kept line)
-    // written while the host answered are kept beside the synced ones.
-    const now = await db.conversations.bulkGet(writes.put.map((row) => row.id))
-    await db.conversations.bulkPut(
-      writes.put.map((row, at) => ({ ...now[at], ...row }) as Conversation),
-    )
-    await db.conversations.bulkDelete(writes.drop)
-    await db.tombstones.bulkDelete(
-      writes.put.filter((row) => !row.room).map((row) => `chat:${row.id}` as const),
-    )
-  })
+  await db.transaction(
+    "rw",
+    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates],
+    async () => {
+      // Read again inside the transaction, so this device's own fields (a read mark, a kept line)
+      // written while the host answered are kept beside the synced ones.
+      const now = await db.conversations.bulkGet(writes.put.map((row) => row.id))
+      const dropping = writes.drop.length ? await db.conversations.bulkGet(writes.drop) : []
+      await db.conversations.bulkPut(
+        writes.put.map((row, at) => ({ ...now[at], ...row }) as Conversation),
+      )
+      await db.conversations.bulkDelete(writes.drop)
+      await forgetSessions(
+        dropping.flatMap((chat) =>
+          typeof chat?.hermesSessionId === "string" ? [chat.hermesSessionId] : [],
+        ),
+      )
+      await db.tombstones.bulkDelete(
+        writes.put.filter((row) => !row.room).map((row) => `chat:${row.id}` as const),
+      )
+    },
+  )
 }
 
 function sameFields(existing: Conversation, synced: Value) {
@@ -320,15 +330,22 @@ export async function markChat(id: string, changes: Value) {
 export async function dropChats(ids: string[]) {
   const at = Date.now()
   const bots = new Set<string>()
-  await db.transaction("rw", db.conversations, db.tombstones, async () => {
-    for (const chat of await db.conversations.bulkGet(ids)) {
-      if (!chat) continue
-      await db.conversations.delete(chat.id)
-      if (chat.room) continue
-      await db.tombstones.put({ id: `chat:${chat.id}`, profileId: chat.profileId, deletedAt: at })
-      bots.add(chat.profileId)
-    }
-  })
+  await db.transaction(
+    "rw",
+    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates],
+    async () => {
+      const dropped: string[] = []
+      for (const chat of await db.conversations.bulkGet(ids)) {
+        if (!chat) continue
+        if (typeof chat.hermesSessionId === "string") dropped.push(chat.hermesSessionId)
+        await db.conversations.delete(chat.id)
+        if (chat.room) continue
+        await db.tombstones.put({ id: `chat:${chat.id}`, profileId: chat.profileId, deletedAt: at })
+        bots.add(chat.profileId)
+      }
+      await forgetSessions(dropped)
+    },
+  )
   return [...bots]
 }
 

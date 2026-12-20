@@ -36,7 +36,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "chat",
     kind: "place",
     contract: "cached",
-    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you (step 6).",
+    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you.",
   },
   {
     item: "all-threads",
@@ -92,7 +92,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "code",
     kind: "screen",
     contract: "cached",
-    note: "A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep (steps 5 and 6).",
+    note: "A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep.",
   },
   {
     item: "host-detail",
@@ -329,7 +329,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/chat-next/api.ts",
     kind: "host-read",
     contract: "cached",
-    note: "The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The rows keep on the device with the chat they belong to, so a visited chat opens without its host (step 6).",
+    note: "The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The chat store keeps the rows the chat and code session drivers read, so a visited chat opens without its host; the sub-agent and routine callers still need their step 6 copy.",
   },
   {
     item: "src/chat-next/attach.ts",

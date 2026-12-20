@@ -96,7 +96,7 @@ const opened = () => (opening ??= openStore())
 
 test("the version-9 upgrade adds the table and moves nothing already stored", async () => {
   const { db } = await opened()
-  assert.equal(db.verno, 9)
+  assert.ok(db.verno >= 9, `the store is at version ${db.verno}`)
   assert.equal((await db.settings.get("theme"))?.value, "dark")
   assert.equal((await db.profiles.get("bot1"))?.name, "Hermes")
   const chat = await db.conversations.get("chat1")
