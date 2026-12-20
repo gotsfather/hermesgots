@@ -2316,3 +2316,42 @@ test("a new code session keeps each project's repository choice while switching 
     globalThis.localStorage.clear()
   }
 })
+
+test("a code session lights Code in the places row and a side chat lights Threads", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  const order = movePlace(movePlace(DEFAULT_PLACE_ORDER, "threads", 0), "code", 1)
+  try {
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.profiles.put(profile("place-highlight"))
+    await db.conversations.bulkPut([
+      session("sess1", "Fix the login bug"),
+      session("chat1", "Car insurance renewal", { projectId: undefined }),
+    ])
+    await saveSettings({ placeOrder: order })
+    for (const [path, place] of [
+      ["/bot/p1/threads/sess1", "Code"],
+      ["/bot/p1/threads/chat1", "Threads"],
+    ] as const) {
+      await onCode(async () => {
+        await until(
+          () => Boolean(find('nav[aria-label="Places"] button[aria-label="Threads"]')),
+          "the places row draws",
+        )
+        await settle()
+        const current = [
+          ...(find('nav[aria-label="Places"]')?.querySelectorAll('button[aria-current="page"]') ??
+            []),
+        ].map((one) => one.getAttribute("aria-label"))
+        assert.deepEqual(current, [place], `${path} lights ${place} in the places row`)
+      }, path)
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
+  }
+})
