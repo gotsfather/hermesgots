@@ -256,7 +256,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const cvRef = React.useRef(null as HTMLCanvasElement | null)
     const glowRef = React.useRef(null as HTMLCanvasElement | null)
     const btnRef = React.useRef(null as HTMLButtonElement | null)
-    const procDotRef = React.useRef(null as HTMLSpanElement | null)
     const thinkRef = React.useRef(null as HTMLSpanElement | null)
     const textRef = React.useRef(null as HTMLParagraphElement | null)
     const wordEls = React.useRef(new Map<number, HTMLElement>())
@@ -1206,16 +1205,13 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
           }
         }
 
-        // button spring and status dots
+        // button spring
         const bt = E.pressed ? 0.92 : 1
         E.bv += (620 * (bt - E.bs) - 26 * E.bv) * dt
         E.bs += E.bv * dt
         const btn = btnRef.current
         if (btn)
           btn.style.transform = Math.abs(E.bs - 1) > 0.0008 ? `scale(${E.bs.toFixed(4)})` : ""
-        const pd = procDotRef.current
-        if (pd)
-          pd.style.transform = `scale(${(E.reduced ? 1 : 1.12 + 0.2 * Math.sin(T * 4.6)).toFixed(3)})`
         const th = thinkRef.current
         if (th && E.processing) {
           const kids = th.children
@@ -1384,7 +1380,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
 .${c}-ph[data-on="1"]{opacity:1;transition:opacity .32s ease .5s}
 .${c}-st{position:absolute;z-index:3;right:calc(var(--s)*18px);top:calc(var(--s)*15.75px);height:20px;display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s ease}
 .${c}-st[data-on="1"]{opacity:1}
-.${c}-dot{width:6px;height:6px;border-radius:50%;flex:none}
 .${c}-btn{position:absolute;z-index:3;right:calc(var(--s)*14px);bottom:calc(var(--s)*20px);width:calc(var(--s)*41px);height:calc(var(--s)*41px);border-radius:50%;padding:0;margin:0;border:1px solid rgba(255,255,255,0.07);cursor:pointer;display:grid;place-items:center;-webkit-appearance:none;appearance:none;touch-action:manipulation;transition:filter .18s ease;outline:none}
 .${c}-btn:hover{filter:brightness(1.14)}
 .${c}-btn:focus-visible{box-shadow:0 0 0 calc(var(--s)*2px) ${surface},0 0 0 calc(var(--s)*4px) ${color}}
@@ -1481,7 +1476,6 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             style={{ color: muted }}
             aria-hidden="true"
           >
-            <span ref={procDotRef} className={`${c}-dot`} style={{ background: color }} />
             <span>{processingLabel}</span>
           </div>
           {showButton && (

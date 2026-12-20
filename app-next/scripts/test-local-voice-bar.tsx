@@ -87,6 +87,7 @@ test("while the phone writes the words down the corner reads Writing and Stop an
       assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
       assert.equal(stage?.textContent?.trim(), "Writing", "the stage is one small word")
+      assert.equal(stage?.querySelector('[class*="-dot"]'), null, "the stage has no dot")
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       })
@@ -133,6 +134,7 @@ test("cleanup with the Smart model reads Tidying and hides the time", async () =
       assert.equal(timer?.getAttribute("data-on"), "0", "the time hides once the status shows")
       assert.equal(stage?.getAttribute("data-on"), "1")
       assert.equal(stage?.textContent?.trim(), "Tidying", "one small word for Smart cleanup")
+      assert.equal(stage?.querySelector('[class*="-dot"]'), null, "the stage has no dot")
     },
   )
 })
