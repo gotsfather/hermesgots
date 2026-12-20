@@ -16,6 +16,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+export const NewSession: Story = {
+  name: "New code session",
+  tags: ["new-in-the-app"],
+  render: () => <Screen><CodeScreen start="new" /></Screen>,
+}
+
 export const Home: Story = {
   name: "Code",
   tags: ["new-in-the-app"],

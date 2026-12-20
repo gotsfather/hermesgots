@@ -76,7 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - The five places, each with one live line: a count, Reading, Record, 4 unread.
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. Under them, the `All threads` row opens the page that holds the whole history.
-- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right whose menu starts at its own edge and offers New thread or New code session, one line each.
+- Projects, Code, Routines and Rooms, pinned at the bottom with no heading, above a hairline. Then one row: Settings on the left, a search field reading Search in the middle, and a plus on the right offering New thread or New code session, one line each. Below 1024 px it raises a bottom sheet headed New over the whole screen, in front of the drawer; from 1024 px it opens a dropdown above the plus. New thread opens its blank thread page; New code session opens the blank `/bot/:bot/code/new` page with its project picker.
 
 ### What’s already in the app
 

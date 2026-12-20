@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { DeviceProvider } from "@/components/responsive"
-import { SidebarFoot, SidebarThreads, ThreadSideList } from "@/components/sidebar"
+import { NewChatButton, SidebarFoot, SidebarThreads, ThreadSideList } from "@/components/sidebar"
 import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
 import { click, find, mount, settle } from "./component-kit"
@@ -68,13 +68,15 @@ test("the All threads row sits under the list and opens the page", async () => {
 test("the foot is one row: Settings, the search field, then the plus", async () => {
   const went: string[] = []
   await mount(
-    <SidebarFoot
-      workshop={false}
-      onNewThread={() => went.push("thread")}
-      onNewCode={() => went.push("code")}
-      onSettings={() => went.push("settings")}
-      onSearch={() => went.push("search")}
-    />,
+    <DeviceProvider device="desktop">
+      <SidebarFoot
+        workshop={false}
+        onNewThread={() => went.push("thread")}
+        onNewCode={() => went.push("code")}
+        onSettings={() => went.push("settings")}
+        onSearch={() => went.push("search")}
+      />
+    </DeviceProvider>,
     async () => {
       const row = find('button[aria-label="Settings"]')?.parentElement
       const labels = [...(row?.querySelectorAll("button") ?? [])].map((one) =>
@@ -102,6 +104,28 @@ test("the foot is one row: Settings, the search field, then the plus", async () 
     },
   )
 })
+
+for (const device of ["phone", "tablet", "desktop"] as const) {
+  test(`New uses ${device === "phone" ? "a bottom sheet" : "a dropdown"} on ${device}`, async () => {
+    let opened = ""
+    await mount(
+      <DeviceProvider device={device}>
+        <NewChatButton onNewThread={() => { opened = "thread" }} onNewCode={() => { opened = "code" }} />
+      </DeviceProvider>,
+      async () => {
+        await click(find('button[aria-label="New thread or code session"]'))
+        const role = device === "phone" ? "dialog" : "menu"
+        const popup = find(`[role="${role}"][aria-label="New"]`)
+        assert.ok(popup, `New has the ${role} surface`)
+        assert.equal(find(`[role="${device === "phone" ? "menu" : "dialog"}"][aria-label="New"]`), null)
+        assert.match(popup.textContent ?? "", /New thread.*New code session/)
+        const code = [...popup.querySelectorAll('button, [role="menuitem"]')].find((one) => one.textContent?.trim() === "New code session")
+        await click(code ?? null)
+        assert.equal(opened, "code")
+      },
+    )
+  })
+}
 
 test("the search row is gone from the top of the sidebar", async () => {
   await mount(<ThreadSideList rows={[thread("one")]} onOpen={() => undefined} />, async () => {
