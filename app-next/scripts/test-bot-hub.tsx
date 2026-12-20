@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"
 import {
+  BrowserRouter,
   MemoryRouter,
   Route,
   Routes,
@@ -19,6 +20,7 @@ import {
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
+import { answerBackPress } from "@/lib/native"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
@@ -147,6 +149,21 @@ function StepBack() {
     <button type="button" data-step-back onClick={() => navigate(-1)}>
       Step back
     </button>
+  )
+}
+
+/** Browser Back and Forward controls over the real history, as the browser's own buttons drive it. */
+function HistoryControls() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <button type="button" data-history-back onClick={() => navigate(-1)}>
+        History back
+      </button>
+      <button type="button" data-history-forward onClick={() => navigate(1)}>
+        History forward
+      </button>
+    </>
   )
 }
 
@@ -2782,5 +2799,194 @@ test("an expired browser answer never hides a failed read", async () => {
     globalThis.fetch = realFetch
     localStorage.removeItem("gots-next:webbridge:stale")
     await db.profiles.clear()
+  }
+})
+
+const appearancePage = () =>
+  [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+    b.textContent?.includes("Appearance"),
+  ) ?? null
+
+async function openSettingsAppearance() {
+  await click(find('button[aria-label^="Menu"]'))
+  await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
+  await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+  await click(appearancePage())
+  await until(() => find("h1")?.textContent === "Appearance", "Appearance draws")
+}
+
+test("Android back runs the page transition its header Back runs", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = () => new Promise(() => undefined)
+  window.history.replaceState(null, "", "/bot/p1/chat")
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <BrowserRouter useTransitions={false}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        await settle()
+        await until(() => Boolean(find("textarea")), "chat loads")
+        await openSettingsAppearance()
+        await vt.endAll()
+
+        let before = vt.started
+        await click(find('main button[aria-label^="Back"]'))
+        await until(() => window.location.pathname === "/bot/p1/settings", "header Back lands")
+        assert.equal(vt.started - before, 1, "header Back starts a view transition")
+        assert.equal(root.dataset.page, "settings", "header Back uses the Settings pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "header Back slides backward")
+        await vt.endAll()
+
+        await click(appearancePage())
+        await until(() => find("h1")?.textContent === "Appearance", "Appearance draws again")
+        await vt.endAll()
+        before = vt.started
+        let answer = ""
+        await act(async () => {
+          answer = answerBackPress()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await settle()
+        await until(() => window.location.pathname === "/bot/p1/settings", "Android back lands")
+        assert.equal(answer, "history", "Android back steps history")
+        assert.equal(vt.started - before, 1, "Android back starts the same view transition")
+        assert.equal(root.dataset.page, "settings", "Android back uses the Settings pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "Android back slides backward")
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.page
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+    root.style.removeProperty("--page-dir")
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    window.history.replaceState(null, "", "/")
+  }
+})
+
+test("browser Back and Forward animate their page transitions", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = () => new Promise(() => undefined)
+  window.history.replaceState(null, "", "/bot/p1/chat")
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <BrowserRouter useTransitions={false}>
+        <HistoryControls />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        await settle()
+        await until(() => Boolean(find("textarea")), "chat loads")
+        await openSettingsAppearance()
+        await vt.endAll()
+
+        let before = vt.started
+        await click(find("[data-history-back]"))
+        await until(() => window.location.pathname === "/bot/p1/settings", "browser Back lands")
+        await settle()
+        assert.equal(vt.started - before, 1, "browser Back starts a view transition")
+        assert.equal(root.dataset.page, "settings", "browser Back keeps the Settings pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "-1", "browser Back slides backward")
+        await vt.endAll()
+
+        before = vt.started
+        await click(find("[data-history-forward]"))
+        await until(
+          () => window.location.pathname === "/bot/p1/settings/appearance",
+          "browser Forward lands",
+        )
+        await settle()
+        assert.equal(vt.started - before, 1, "browser Forward starts a view transition")
+        assert.equal(root.dataset.page, "settings", "browser Forward keeps the Settings pattern")
+        assert.equal(root.style.getPropertyValue("--page-dir"), "1", "browser Forward slides forward")
+        await vt.endAll()
+
+        await click(find("[data-history-back]"))
+        await until(() => window.location.pathname === "/bot/p1/settings", "back to Settings")
+        await vt.endAll()
+        before = vt.started
+        await click(find("[data-history-back]"))
+        await until(() => window.location.pathname === "/bot/p1/chat", "back to Chat")
+        await settle()
+        assert.equal(vt.started - before, 1, "browser Back from Settings to Chat animates")
+        assert.equal(root.dataset.page, "top", "browser Back to Chat fades through")
+        await vt.endAll()
+
+        before = vt.started
+        await click(find("[data-history-forward]"))
+        await until(() => window.location.pathname === "/bot/p1/settings", "forward to Settings")
+        await settle()
+        assert.equal(vt.started - before, 1, "browser Forward to Settings animates")
+        assert.equal(root.dataset.page, "top", "browser Forward to Settings fades through")
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.page
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+    root.style.removeProperty("--page-dir")
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    window.history.replaceState(null, "", "/")
+  }
+})
+
+test("Android back morphs the profile like the header Back button", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = () => new Promise(() => undefined)
+  window.history.replaceState(null, "", "/bot/p1/chat")
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    await mount(
+      <BrowserRouter useTransitions={false}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        await settle()
+        await until(() => Boolean(find("textarea")), "chat loads")
+        await click(find('button[aria-label*="Tap for its profile"]'))
+        await until(() => Boolean(find('[aria-label="Profile sections"]')), "profile draws")
+        await vt.endAll()
+        const before = vt.started
+        await act(async () => {
+          answerBackPress()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await settle()
+        await until(() => window.location.pathname === "/bot/p1/chat", "Android back lands on chat")
+        assert.equal(vt.started - before, 1, "Android back from Profile starts a view transition")
+        assert.equal(root.dataset.morph, "face", "Android back morphs the face")
+        assert.equal(root.dataset.morphDir, "back", "Android back morphs backward")
+        await vt.endAll()
+      },
+    )
+  } finally {
+    vt.restore()
+    delete root.dataset.page
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    window.history.replaceState(null, "", "/")
   }
 })
