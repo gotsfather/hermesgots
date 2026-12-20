@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { changePage, morphCoin, morphFace, swapBot } from "@/lib/motion"
+import { popMotionFor } from "@/lib/history-motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -436,4 +437,65 @@ test("the start coin flies into the thread header the page fades behind", () => 
     /m-fade-in\s+var\(--dur-medium2\)\s+var\(--ease-emphasized-decelerate\)\s+var\(--dur-short4\)/,
     "the header is created after the coin has started its flight and finishes as it lands",
   )
+})
+
+test("history pops pick the page transition the header Back button runs", () => {
+  const back = (from: string, to: string) => popMotionFor(from, to, "back")
+  const forward = (from: string, to: string) => popMotionFor(from, to, "forward")
+  assert.deepEqual(back("/bot/p1/settings/appearance", "/bot/p1/settings"), {
+    kind: "page",
+    pattern: "settings",
+    dir: -1,
+  })
+  assert.deepEqual(forward("/bot/p1/settings", "/bot/p1/settings/appearance"), {
+    kind: "page",
+    pattern: "settings",
+    dir: 1,
+  })
+  assert.deepEqual(back("/bot/p1/settings", "/bot/p1/chat"), {
+    kind: "page",
+    pattern: "top",
+    dir: 1,
+  })
+  assert.deepEqual(forward("/bot/p1/chat", "/bot/p1/settings"), {
+    kind: "page",
+    pattern: "top",
+    dir: 1,
+  })
+  assert.deepEqual(back("/bot/p1/profile", "/bot/p1/chat"), { kind: "face", dir: "back" })
+  assert.deepEqual(forward("/bot/p1/chat", "/bot/p1/profile"), {
+    kind: "face",
+    dir: "forward",
+  })
+  assert.deepEqual(back("/bot/p1/profile/upcoming", "/bot/p1/chat"), {
+    kind: "face",
+    dir: "back",
+  })
+  assert.deepEqual(back("/bot/p1/profile/skills", "/bot/p1/profile"), {
+    kind: "page",
+    pattern: "back",
+    dir: -1,
+  })
+  assert.deepEqual(back("/bot/p1/canvas/c1", "/bot/p1/canvas"), {
+    kind: "page",
+    pattern: "back",
+    dir: -1,
+  })
+  assert.deepEqual(forward("/bot/p1/canvas", "/bot/p1/canvas/c1"), {
+    kind: "page",
+    pattern: "forward",
+    dir: 1,
+  })
+  assert.deepEqual(back("/bot/p1/code/new", "/bot/p1/code"), {
+    kind: "page",
+    pattern: "back",
+    dir: -1,
+  })
+  assert.deepEqual(back("/bot/p1/shelf?ask=a1", "/bot/p1/shelf"), {
+    kind: "page",
+    pattern: "back",
+    dir: -1,
+  })
+  assert.equal(back("/bot/p1/shelf", "/bot/p1/shelf"), undefined, "an overlay pop stays still")
+  assert.equal(back("/share", "/bot/p1/chat"), undefined, "a pop outside the hub has no pattern")
 })
