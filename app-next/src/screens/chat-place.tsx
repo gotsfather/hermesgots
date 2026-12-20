@@ -63,6 +63,8 @@ export interface ChatPlace {
   sheet: ReactNode
   /** The activity's panel when it is open on a bigger screen, else nothing. */
   aside?: ReactNode
+  /** The live activity's sheet, shown wherever the status pill can open it. */
+  activitySheet?: ReactNode
   /** The sheets with a page's own parts: a coding session's mode switches in the + menu. */
   sheetWith: (extra: { mode?: ModeControl }) => ReactNode
   /** What a simple chat is doing now, in the bot's own words: the pill under its face. */
@@ -634,6 +636,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       !phone && activity ? (
         <ActivityRail work={activity} onClose={() => setActivity(undefined)} inline />
       ) : undefined,
+    activitySheet:
+      activity && phone ? (
+        <ActivityRail work={activity} onClose={() => setActivity(undefined)} />
+      ) : undefined,
     log:
         !driver || !snap || snap.thread.status === "loading"
           ? null
@@ -730,9 +736,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   function sheetWith({ mode }: { mode?: ModeControl }) {
     return (
       <>
-        {activity && phone && (
-          <ActivityRail work={activity} onClose={() => setActivity(undefined)} />
-        )}
         {preview.node}
         {calls.node}
         {agent && connection ? (
