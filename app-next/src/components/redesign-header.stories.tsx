@@ -47,6 +47,20 @@ export const FaceWorking: Story = {
     </div>
   ),
 }
+export const FaceWaiting: Story = {
+  render: () => (
+    <div className="flex h-full items-center justify-center">
+      <FaceButton bot={{ ...hermes, presence: "waiting" }} others={0} />
+    </div>
+  ),
+}
+export const FaceFailed: Story = {
+  render: () => (
+    <div className="flex h-full items-center justify-center">
+      <FaceButton bot={{ ...hermes, presence: "stuck" }} others={0} />
+    </div>
+  ),
+}
 /** Three floating buttons over a fade, with no bar and no words. */
 export const FloatingHeaderAtRest: Story = {
   render: () => <FloatingHeader bot={hermes} others={1} />,

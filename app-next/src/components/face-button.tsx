@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FACE_WORDS, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { FaceRing } from "./face-ring"
 import { HOLD_MS, HoldRing } from "./hold-ring"
 import { CountBadge } from "./status-marks"
 
@@ -49,6 +50,7 @@ export function FaceButton({
     ? "Tap, hold or press the menu key to switch bots."
     : "Tap for its profile. Hold, or press the menu key, to switch bots."
   const label = `${bot.name}, ${FACE_WORDS[bot.presence]}. ${others ? need + ". " : ""}${how}`
+  const state = faceState(bot)
   return (
     <button
       type="button"
@@ -94,8 +96,9 @@ export function FaceButton({
       }}
     >
       <span data-bot-face className="inline-flex">
-        <CoinFace coin={bot} state={faceState(bot)} size={60} />
+        <CoinFace coin={bot} state={state} size={80} cue={false} />
       </span>
+      <FaceRing state={state} />
       <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />
       <CountBadge count={others} className="absolute -top-1 -right-1" />
     </button>

@@ -9,14 +9,14 @@ const meta = {
   title: "Redesign/Atoms/Hold ring",
   parameters: { layout: "padded" },
   component: HoldRing,
-  args: { holding: true },
+  args: { holding: true, className: "-inset-[2.5px]" },
   decorators: [
     (Story) => (
       <HubScope
         bot={BOTS[0]}
-        className="relative inline-flex size-[75px] items-center justify-center"
+        className="relative inline-flex size-[70px] items-center justify-center"
       >
-        <CoinFace coin={BOTS[0]} size={60} label="Hermes" />
+        <CoinFace coin={BOTS[0]} size={80} cue={false} label="Hermes" />
         <Story />
       </HubScope>
     ),

@@ -132,7 +132,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### A simple chat's steps
 
 - A simple chat — Main and its side threads — keeps its steps out of the stream. Each finished reply is prose; a tap anywhere on its words reveals one pill, “Worked for 3s - 5 steps”, under the reply's own row, and nothing else. A tap on Copy, Read it aloud, Make it a thread or a link does only what it says, and the keyboard reaches the pill through a “Show how it worked” button that appears on focus.
-- While it works, a compact pill under the bot's coin names the one call it is on now in the continuous (“Running a command”, “Reading rotate.py”), tucks behind the coin's circular badge with the badge's bottom clear of the pill's capital letters, and carries no spinner of its own — the coin's working state is the loader. A tap opens the live activity.
+- While it works, a compact pill under the bot's coin names the one call it is on now in the continuous (“Running a command”, “Reading rotate.py”), tucks behind the coin's circular badge with the badge's bottom clear of the pill's capital letters, and carries no spinner of its own — the face's outer ring turning is the loader. A tap opens the live activity.
 - The pill opens the activity: the sheet on a phone, a 400 px panel beside the chat from 1024 px, the way a code session’s Work panel sits. The phone sheet's header names the stretch, “Worked for 3s - 5 steps”, and its body is the steps alone, with no duplicate row and no second close button; the panel beside the chat heads itself “Worked for 3s” with “5 steps” under it. Every step shows underneath as the stream draws it — the timeline without the row that folds it.
 - A reply still being written is not wrapped, and a code session is never calm: its work block, diffs and Work panel stay in the stream.
 
@@ -147,7 +147,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### When it needs you
 
 - Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.
-- The face’s coin wears a blue ring. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
+- The face’s outer ring turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
 - Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
 - Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.

@@ -825,13 +825,18 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
   work.
 - **Sizes** run from 20px to 104px. At 44px and under, an idle coin keeps still; under 24px the eyes
   hold still; under 28px chalk and clay draw plain.
+- **The header face button draws the coin with no cue inside it** (`CoinFace cue={false}`) and puts
+  the bot's state on the button's own outer ring — a turning arc while it works, a blue ring while
+  it waits on you, a red ring when its last run failed — so the coin face fills the 70px button
+  (an 80px coin box, about 61px of face). Every other surface keeps the coin's own cue ring.
 - **The look is kept in the bot's profile** and synced with the account.
 - `GlyphCoin`, the older coin with a sign on a disc, is still drawn for the super agent and for the
   profile's coin maker until both are redrawn with eyes. Don't use it anywhere new.
 
 ### Header, face button and Roster
 
-The header is three floating buttons: the face (70px with a 60px coin) in the middle, the menu and
+The header is three floating buttons: the face (70px, its coin face filling it and the ring round
+the button carrying the bot's state) in the middle, the menu and
 search (48px) at the sides, 4px down from the face's top edge so they keep their place when it
 grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
