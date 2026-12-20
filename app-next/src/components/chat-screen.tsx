@@ -28,6 +28,7 @@ import {
 import { chatSeed, askedReceipt, type ChatItem, type ChatStart } from "./chat-seed"
 import { useCallPanel } from "./call-panel"
 import { StartEmpty } from "./start-empty"
+import { ChatSkeleton } from "./chat-skeleton"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { useNow } from "./use-now"
@@ -310,7 +311,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         </>
       }
     >
-      {items.length === 0 ? (
+      {seed.loading ? (
+        <ChatSkeleton label="Reading this chat…" />
+      ) : items.length === 0 ? (
         <StartEmpty bot={bot} />
       ) : (
         <>

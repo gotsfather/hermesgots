@@ -49,8 +49,8 @@ const chat = (id: string, session: string, extra: Partial<Conversation> = {}): C
 const AGENT = { id: "a1", goal: "Check the logs", started_at: 1, status: "running" }
 
 const TWO_ROWS = [
-  { id: 2, role: "assistant", content: "It is done.", finish_reason: "stop", timestamp: 2 },
   { id: 1, role: "user", content: "Fix the build.", timestamp: 1 },
+  { id: 2, role: "assistant", content: "It is done.", finish_reason: "stop", timestamp: 2 },
 ]
 
 /** A host answering a session's newest page and its sidecars. */
@@ -135,6 +135,31 @@ const summary = (snap: ChatSnapshot) => ({
   queue: snap.thread.queue?.items.length ?? 0,
 })
 
+/** A host whose transcript answer waits until the test lets it go, so opening can be seen mid-read. */
+function heldHost(rows: unknown[] = TWO_ROWS) {
+  let release: (() => void) | undefined
+  let asked = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/messages?")) {
+      asked += 1
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return json({ data: rows })
+    }
+    if (url.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.endsWith("/agents")) return json({ agents: [AGENT] })
+    if (url.endsWith("/queue")) return json({ items: [], paused: false, sent: [] })
+    if (url.endsWith("/failure")) return json({})
+    return json({}, 404)
+  }) as typeof fetch
+  return {
+    asked: () => asked,
+    release: () => release?.(),
+  }
+}
+
 test.beforeEach(async () => {
   forgetReach()
   await db.conversations.clear()
@@ -200,7 +225,7 @@ test("opening a visited chat with no network asks its host nothing", async () =>
   }
 })
 
-test("a chat this device never opened tells the reader it has no copy", async () => {
+test("a chat this device never opened draws the chat skeleton", async () => {
   await seed(chat("c4", "s-c4"))
   offline()
   const screen = (
@@ -212,10 +237,18 @@ test("a chat this device never opened tells the reader it has no copy", async ()
   )
   await mount(screen, async () => {
     await until(
-      () => /isn’t on your device yet/.test(document.body.textContent ?? ""),
-      "the reader is told this chat has no copy",
+      () => Boolean(find('[data-skeleton="chat"]')),
+      "the chat skeleton stands in for a missing thread",
+    )
+    const skeleton = find('[data-skeleton="chat"]')
+    assert.equal(skeleton?.getAttribute("role"), "status")
+    assert.equal(
+      skeleton?.querySelector(".sr-only")?.textContent,
+      "This chat isn’t on your device yet.",
+      "screen readers still hear why the chat has no rows",
     )
     assert.equal(find("[data-chat-greeting]"), null, "no new-chat greeting stands in for it")
+    assert.equal(find('[role="log"]'), null, "the old sentence view is gone")
   })
 })
 
@@ -249,8 +282,8 @@ test("a visited chat reads its host again when the network comes back", async ()
   try {
     assert.equal(reopened.get().thread.rows.length, 2, "the kept transcript opens offline")
     const host = answeringHost([
-      { id: 3, role: "assistant", content: "New reply.", finish_reason: "stop", timestamp: 3 },
       ...TWO_ROWS,
+      { id: 3, role: "assistant", content: "New reply.", finish_reason: "stop", timestamp: 3 },
     ])
     noteDevice(true)
     await untilAsync(
@@ -261,4 +294,104 @@ test("a visited chat reads its host again when the network comes back", async ()
   } finally {
     reopened.close()
   }
+})
+
+test("an unvisited chat stays loading while its host answers online", async () => {
+  await seed(chat("c7", "s-c7"))
+  const host = heldHost()
+  const driver = new ChatDriver("p1", { server: BASE, key: "k" }, "c7")
+  const opening = driver.open()
+  await untilAsync(async () => host.asked() > 0, "the host was asked for the chat")
+  assert.equal(
+    driver.get().thread.status,
+    "loading",
+    "an unvisited chat draws no empty thread before its host answers",
+  )
+  host.release()
+  await opening
+  try {
+    assert.equal(driver.get().thread.rows.length, 2)
+  } finally {
+    driver.close()
+  }
+})
+
+test("a visited chat draws its kept rows while its host answers online", async () => {
+  await seed(chat("c8", "s-c8"))
+  await openOnline("c8", "s-c8")
+  const host = heldHost([
+    ...TWO_ROWS,
+    { id: 3, role: "assistant", content: "Fresh reply.", finish_reason: "stop", timestamp: 3 },
+  ])
+  const driver = new ChatDriver("p1", { server: BASE, key: "k" }, "c8")
+  const opening = driver.open()
+  await untilAsync(async () => host.asked() > 0, "the host was asked for the chat")
+  assert.equal(driver.get().thread.rows.length, 2, "the kept rows stand while the host answers")
+  host.release()
+  await opening
+  try {
+    assert.equal(driver.get().thread.rows.length, 3, "the host's answer replaces them")
+  } finally {
+    driver.close()
+  }
+})
+
+test("an unvisited chat draws the chat skeleton until its host answers", async () => {
+  await seed(chat("c9", "s-c9"))
+  const host = heldHost()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/c9"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(
+        () => Boolean(find('[data-skeleton="chat"]')),
+        "the chat skeleton shows while the host answers",
+      )
+      assert.equal(find("[data-chat-greeting]"), null, "no new-chat greeting stands in for it")
+      assert.match(
+        find('[data-skeleton="chat"]')?.textContent ?? "",
+        /Reading this chat…/,
+        "the skeleton is named for screen readers",
+      )
+      await until(() => host.asked() > 0, "the host was asked for the chat")
+      host.release()
+      await until(
+        () => /Fix the build\./.test(find('[role="log"]')?.textContent ?? ""),
+        "the transcript replaces the skeleton",
+      )
+      assert.equal(find('[data-skeleton="chat"]'), null, "the skeleton goes once the rows land")
+    },
+  )
+})
+
+test("a visited chat draws its kept rows with no skeleton while its host answers", async () => {
+  await seed(chat("c10", "s-c10"))
+  await openOnline("c10", "s-c10")
+  const host = heldHost([
+    ...TWO_ROWS,
+    { id: 3, role: "assistant", content: "Fresh reply.", finish_reason: "stop", timestamp: 3 },
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/c10"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(
+        () => /Fix the build\./.test(find('[role="log"]')?.textContent ?? ""),
+        "the kept rows draw while the host answers",
+      )
+      assert.equal(find('[data-skeleton="chat"]'), null, "a kept chat shows no skeleton")
+      await until(() => host.asked() > 0, "the host was asked for the chat")
+      host.release()
+      await until(
+        () => /Fresh reply\./.test(find('[role="log"]')?.textContent ?? ""),
+        "the host's answer replaces the kept rows",
+      )
+    },
+  )
 })

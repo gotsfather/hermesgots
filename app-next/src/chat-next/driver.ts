@@ -461,7 +461,7 @@ export class ChatDriver {
       held = undefined
     }
     if (signal.aborted) return
-    if (held) this.adopt(held.state, held.hasCopy)
+    if (held?.hasCopy) this.adopt(held.state, true)
     if (!this.canAsk()) {
       this.set({ away: true })
       this.apply({ type: "read-failed" })
