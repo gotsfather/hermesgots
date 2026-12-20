@@ -713,6 +713,105 @@ test("the full-screen pill opens /code/new from the board code composer and stay
   }
 })
 
+test("a board send with no narrowed repositories leaves the repository list to the host", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("board-send-default"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+        await act(async () => {
+          const box = find(CODE_BOX)
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build it",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await until(
+          () => wrote.some((one) => one.url.endsWith("/workspace")),
+          "the board send starts the worktree",
+        )
+        const made = (await db.conversations.toArray())[0]
+        assert.equal(made?.projectId, "gots")
+        assert.equal(
+          made?.startRepos,
+          undefined,
+          "the board send stores no narrowed repository list",
+        )
+        const started = wrote.find((one) => one.url.endsWith("/workspace"))
+        const body = (started?.body ?? {}) as { repos?: string[] }
+        assert.equal("repos" in body, false, "the host uses the project's repositories")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a board send stays held when the full page leaves every repository off", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("board-send-none"))
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code"]}>
+        <Routes>
+          <Route
+            path="/bot/:botId/*"
+            element={<><Address /><BackStep /><BotHubScreen /></>}
+          />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+        await click(find('button[aria-label="Full screen"]'))
+        await until(() => Boolean(find('ul[aria-label="Repositories"]')), "the full page draws")
+        const repo = find('ul[aria-label="Repositories"] button')
+        await click(repo)
+        await click(find("[data-step-back]"))
+        await until(() => Boolean(find(CODE_BOX)), "the board composer draws again")
+        await act(async () => {
+          const box = find(CODE_BOX)
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            box,
+            "Build it",
+          )
+          box?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await click(find('form button[type="submit"]'))
+        await settle()
+        assert.equal(
+          wrote.some((one) => one.url.endsWith("/workspace")),
+          false,
+          "no workspace runs with every repository off",
+        )
+        assert.equal(await db.conversations.count(), 0, "no session starts")
+        assert.equal(
+          (find(CODE_BOX) as HTMLTextAreaElement).value,
+          "Build it",
+          "the words stay in the box",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 for (const wide of [false, true]) {
   test(`Code home draws the shared code composer on every width (${wide ? "wide" : "phone"})`, async () => {
     const realFetch = globalThis.fetch

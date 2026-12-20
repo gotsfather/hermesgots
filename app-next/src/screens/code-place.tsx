@@ -1,9 +1,10 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready and what's resting, and a floating New code session button that opens the blank page whose
- * box starts one in a project. A session is one of the bot's threads in a project, so opening one
- * opens that thread, where the work sits beside it. What the host can't do stays hidden: a
- * session's whole diff against main needs plugin work, and the app never merges a pull request.
+ * ready and what's resting, and the composer that starts a new one in a project, with a full-screen
+ * pill that opens the blank New code session page. A session is one of the bot's threads in a
+ * project, so opening one opens that thread, where the work sits beside it. What the host can't do
+ * stays hidden: a session's whole diff against main needs plugin work, and the app never merges a
+ * pull request.
  *
  * The bands are `lib/session-work.ts`'s, the session routes `lib/session-host.ts`'s.
  */
@@ -406,8 +407,9 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const project = (pickedId ? ready.find((p) => p.id === pickedId) : undefined) ?? ready[0]
   const projectRepos = project ? sessionRepos(project) : []
   const repoPaths = projectRepos.map((one) => one.path)
-  const chosenRepos =
-    reposPicked && reposPicked.project === project?.id ? reposPicked.paths : repoPaths
+  const pickedPaths =
+    reposPicked && reposPicked.project === project?.id ? reposPicked.paths : undefined
+  const chosenRepos = pickedPaths ?? repoPaths
   const toggleRepo = (path: string) => {
     if (!project) return
     const next = chosenRepos.includes(path)
@@ -438,10 +440,20 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       },
       onProjects,
       blocked:
-        newSession && !chosenRepos.length ? "Select a repository to start a session." : undefined,
+        (newSession || pickedPaths !== undefined) && !chosenRepos.length
+          ? "Select a repository to start a session."
+          : undefined,
       onStart: (words, extra) => {
         setChip("all")
-        if (project) onStart(project.id, words, { ...extra, startRepos: chosenRepos })
+        if (project)
+          onStart(project.id, words, {
+            ...extra,
+            ...(pickedPaths !== undefined
+              ? { startRepos: pickedPaths }
+              : newSession
+                ? { startRepos: chosenRepos }
+                : {}),
+          })
         setPickedId(undefined)
         setReposPicked(undefined)
       },
