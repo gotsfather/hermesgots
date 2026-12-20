@@ -97,7 +97,7 @@ test("the rail names the work once and shows every step under it", async () => {
           `${device === "phone" ? "the phone sheet leaves the heading to its own header" : "the panel keeps its own heading"}`,
         )
         assert.equal(
-          dialog.querySelectorAll("button[aria-label*=\"Close\"]").length,
+          dialog.querySelectorAll('button[aria-label*="Close"]').length,
           1,
           `${device} has one close control`,
         )
@@ -125,6 +125,12 @@ test("a tap on a reply's own buttons leaves the work hidden", async () => {
       await click(find('button[aria-label="Copy this text"]'))
       assert.deepEqual(copied, ["Done."], "Copy still copies")
       assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and the pill stays away")
+      await click(find('[data-slot="reply-actions"]'))
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        null,
+        "a tap on the actions row itself does not reveal it",
+      )
       await click(find("p"))
       assert.equal(find("[data-reveal]")?.getAttribute("data-open"), "true", "a tap on the words reveals it")
     },

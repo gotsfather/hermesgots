@@ -144,7 +144,9 @@ export function ActivityRail({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-[15px] leading-snug font-semibold">{work.title}</h3>
-            <p className="truncate text-[13px] leading-snug text-muted-foreground">{stepsOf(work)}</p>
+            <p className="truncate text-[13px] leading-snug text-muted-foreground">
+              {stepsOf(work)}
+            </p>
           </div>
           <button
             type="button"
