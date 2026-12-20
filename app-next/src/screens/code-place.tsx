@@ -399,6 +399,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     botId: bot.id,
     connection,
     fixedCode: true,
+    talkInPlace: Boolean(newSession),
     scope: `${bot.id}:${Boolean(newSession)}`,
     shown: onScreen,
     tell,

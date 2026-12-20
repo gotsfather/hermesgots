@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 ### Starting and finishing
 
 - **New code session** · `new` · New in the app
-  The Code board's floating New code session button, or the sidebar's New code session, opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Nothing starts until the first send.
+  The Code board's floating New code session button, or the sidebar's New code session, opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Its mic records a take in that box, Stop puts the words in the draft and Send starts the session. Nothing starts until the first send.
 
 - **Finish** · `finish` · Works today · desktop
   Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.
@@ -106,7 +106,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
-- The blank New code session page uses the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header whose Back names its opener (Main chat from the sidebar, Code from the board's button). The first send carries project, files, mentions and mode; opening the page creates no conversation. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
+- The blank New code session page uses the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header whose Back names its opener (Main chat from the sidebar, Code from the board's button). The first send carries project, files, mentions and mode and replaces the blank page in history, so Back returns to where the reader opened it; opening the page creates no conversation. On the blank New code session page the mic records its take in the box itself, with the voice bar in the form's place, and Stop lands the words in the draft while Send makes the first message. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
 - Code home has no composer: its floating New code session button opens `/code/new`, and the sidebar's + menu New code session opens the same page. Its empty sentence names starting a session rather than a box below.
 
 ### Where tasks fit
