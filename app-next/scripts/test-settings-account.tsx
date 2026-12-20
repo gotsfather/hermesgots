@@ -1,7 +1,7 @@
 /**
  * Settings › Account: sign-in hands linked bots their host credentials, the signed-in profile and
- * its orphaned-documents prompt draw, sign-out stops hosts account-wide first, and a refused revoke
- * leaves the account signed in.
+ * its orphaned-documents prompt draw, sign-out removes only this device while the last device
+ * disconnects the account's hosts, and a refused sign-out leaves the account signed in.
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"

@@ -3935,6 +3935,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         state = await asyncio.to_thread(host_account.load_state, home)
         if not state:
             return web.json_response({"object": "gots.account", "linked": False})
+        profile_path = store_path()
         raw_profile = state.get("profile")
         profile: Dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
         try:
@@ -3952,7 +3953,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             )
         except link.LinkError as error:
             if error.status in (401, 403):
-                await asyncio.to_thread(host_account.clear_state, home)
+                await asyncio.to_thread(
+                    host_account.clear_matching, profile_path, state["token"]
+                )
             return _error(web, str(error), error.status or 502)
         token = answer.get("token") if isinstance(answer, dict) else None
         account_id = answer.get("accountId") if isinstance(answer, dict) else None

@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import stat
+import threading
 import unittest
 from unittest import mock
 
@@ -183,6 +184,49 @@ class HostAccountTest(unittest.TestCase):
         self.assertEqual(refused["status"], 401)
         self.assertEqual(host_account.load_state(self.home), {})
         self.assertFalse(host_account.state_path(self.home).exists())
+
+    def test_a_stale_enrollment_refusal_keeps_a_newer_stored_credential(self) -> None:
+        async def scenario() -> None:
+            host_account.write(
+                self.home,
+                "https://app.hermesgots.dev",
+                HOST_ID,
+                "mh_old",
+                {"name": "Ada Lovelace"},
+            )
+            captured = threading.Event()
+            release = threading.Event()
+
+            def stale_refusal(*args, **kwargs):
+                captured.set()
+                release.wait(5)
+                raise link.LinkError("This host isn't linked", 401)
+
+            request = FakeWeb.Request()
+            request.match_info = {}
+            request.headers = {}
+            request.query = {}
+            request.path = ACCOUNT + "/device"
+            request.json = mock.AsyncMock(return_value={"deviceId": "device-a"})
+            request.text = mock.AsyncMock(return_value='{"deviceId": "device-a"}')
+            with mock.patch.object(link, "call", stale_refusal):
+                handler = route(self.app, ACCOUNT + "/device", "POST")
+                task = asyncio.create_task(handler(request))
+                while not captured.is_set():
+                    await asyncio.sleep(0.01)
+                host_account.write(
+                    self.home,
+                    "https://app.hermesgots.dev",
+                    HOST_ID,
+                    "mh_new",
+                    {"name": "Ada Lovelace"},
+                )
+                release.set()
+                answer = await task
+            self.assertEqual(answer["status"], 401)
+            self.assertEqual(host_account.load_state(self.home)["token"], "mh_new")
+
+        asyncio.run(scenario())
 
     def test_a_refused_relay_clears_the_stored_host_credential(self) -> None:
         host_account.write(self.home, "https://app.hermesgots.dev", HOST_ID, "mh_abc123")

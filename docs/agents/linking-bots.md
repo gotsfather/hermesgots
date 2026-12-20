@@ -104,10 +104,12 @@ and leaves the host's documents alone. A host whose bots are all gone can be lin
 sync host back recovers every linked host from the `bots` document.
 
 **The registry link is retired.** `hermes gots link <code> --site <url>` is refused with the host
-link command. The plugin keeps no host token, publishes no bot record, checks in nowhere and adopts
-no sibling profile; a host's profiles arrive through `GET /profiles` and the sync pass above. The
-deprecated `app/` keeps its registry functions but can no longer link a host or hear that a bot
-changed (ADR 0281). Its code and the Netlify functions stay for that app, its documents and its
-deferred features.
+link command. The plugin keeps no legacy host token, publishes no bot record, checks in nowhere and
+adopts no sibling profile; its only account credential is the account-minted host credential stored
+per profile for Android relay and Community reporting (ADR 0295), and a host's profiles arrive
+through `GET /profiles` and the sync pass above. The deprecated `app/` keeps its registry functions
+but can no longer link a host or hear that a bot changed (ADR 0281). Its code and the Netlify
+functions stay for that app, its documents and the new app's Account, Firebase and Community
+features (ADR 0295).
 
 `hermes gots status` prints the saved host address and the profiles the host serves.

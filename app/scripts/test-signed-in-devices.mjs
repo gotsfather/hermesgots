@@ -111,6 +111,50 @@ test("enrolling another device does not disconnect a host on the first sign-out"
   assert.equal((await resolveHost(store, TOKEN)).kind, "unknown")
 })
 
+test("a concurrent host rotation leaves one credential current and revoke refuses every orphan", async () => {
+  const base = memoryStore()
+  let waiting = []
+  let armed = false
+  const store = {
+    ...base,
+    async getWithMetadata(key, options) {
+      const result = await base.getWithMetadata(key, options)
+      if (armed && key.startsWith(`users/${USER_ID}/hosts/`)) {
+        await new Promise((resolve) => {
+          waiting.push(resolve)
+          if (waiting.length === 2) {
+            const waitingNow = waiting
+            waiting = []
+            for (const done of waitingNow) done()
+          }
+        })
+      }
+      return result
+    },
+  }
+  const started = await call(store, identity, "POST", "host", { body: {} })
+  assert.equal(started.status, 200)
+  armed = true
+  const [first, second] = await Promise.all([
+    call(store, identity, "POST", "host", { body: { hostId: started.body.hostId } }),
+    call(store, identity, "POST", "host", { body: { hostId: started.body.hostId } }),
+  ])
+  armed = false
+  assert.deepEqual([first.status, second.status], [200, 200])
+  const live = (
+    await Promise.all([
+      resolveHost(store, first.body.token),
+      resolveHost(store, second.body.token),
+    ])
+  ).filter((auth) => auth.kind === "credential")
+  assert.equal(live.length, 1, "only the host record's current token resolves")
+  const revoked = await call(store, identity, "POST", "hosts/revoke", { body: {} })
+  assert.equal(revoked.status, 200)
+  assert.equal((await resolveHost(store, started.body.token)).kind, "unknown")
+  assert.equal((await resolveHost(store, first.body.token)).kind, "unknown")
+  assert.equal((await resolveHost(store, second.body.token)).kind, "unknown")
+})
+
 test("a device token authorises Community but not owner or host minting", async () => {
   const store = setup()
   const enrolled = await call(store, identity, "POST", "signed-in-devices", {

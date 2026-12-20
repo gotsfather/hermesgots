@@ -209,7 +209,17 @@ export type HostAuth =
 export async function resolveHost(store: RegistryStore, token: string): Promise<HostAuth> {
   const hash = await sha256(token)
   const entry = await read<TokenEntry>(store, `host_credentials/${hash}`)
-  if (entry) return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
+  if (entry) {
+    // A concurrent rotation can leave an older credential entry behind; the host record is the
+    // authority on which token is current, so an orphan entry never resolves.
+    const host = await read<Host>(
+      store,
+      `users/${entry.data.userId}/hosts/${entry.data.hostId}`,
+    )
+    if (host?.data.tokenHash === hash)
+      return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
+    return { kind: "unknown" }
+  }
   const legacy = await read<TokenEntry>(store, `tokens/${hash}`)
   return legacy ? { kind: "retired" } : { kind: "unknown" }
 }

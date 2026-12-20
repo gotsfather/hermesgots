@@ -250,7 +250,8 @@ export async function deleteDeviceRecord(): Promise<void> {
       functionUrl("registry", { route: "devices", id: fcm.device }),
     )
   } catch {
-    // The account's hosts are already revoked; a device record the site can't be told about is
-    // harmless and its token is dropped by the next push Firebase refuses.
+    // The account's hosts are cleared when the last signed-in device signs out; a device record the
+    // site can't be told about is harmless and its token is dropped by the next push Firebase
+    // refuses.
   }
 }

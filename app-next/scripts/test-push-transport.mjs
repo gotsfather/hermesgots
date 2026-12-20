@@ -72,6 +72,14 @@ test("Settings reads the signed-in state for the delivery choice", () => {
   )
 })
 
+test("a cold launch reruns the native pass when sign-in lands", () => {
+  const push = read("push.ts")
+  const native = push.match(/function startNative\(\)[\s\S]*?\n\}/)?.[0] ?? ""
+  assert.ok(native, "startNative is in push.ts")
+  assert.match(native, /let signedIn = isSignedIn\(\)/)
+  assert.match(native, /subscribeAccount\(\(\) => \{[\s\S]*?pass\(\)/)
+})
+
 test("enabling Firebase hands each linked host its credential before registering", () => {
   const push = read("push.ts")
   const enable = push.match(/async function enableNative\(\)[\s\S]*?\n\}/)?.[0] ?? ""

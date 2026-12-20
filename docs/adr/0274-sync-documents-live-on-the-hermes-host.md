@@ -49,7 +49,8 @@ the servers that share them form a sync group.**
   Netlify session and the old data key (from the deprecated app's `gots` IndexedDB database),
   pulls and unseals the five documents, and merges them into the host's copies with the same
   etag retry. A device without the old session or key skips the import with no error. The old
-  Netlify functions stay for the deprecated app, migration and deferred features.
+  Netlify functions stay for the deprecated app, migration and the new app's Account, Firebase push
+  and Community features (ADR 0295).
 
 ## Considered options
 

@@ -912,6 +912,15 @@ function startNative() {
     void syncNoticeKeys().catch(() => {})
   }
   pass()
+  // The native account load runs after startPush on a cold launch: a pass that ran while the
+  // account was still loading saw the signed-out transport. Run again when signing in lands.
+  let signedIn = isSignedIn()
+  subscribeAccount(() => {
+    const next = isSignedIn()
+    if (next === signedIn) return
+    signedIn = next
+    pass()
+  })
   void App.addListener("resume", pass)
   // Both presses a tray can queue with the app closed — a Mark as read, and a swipe — leave the
   // phone's tray already, and the subject is dismissed on every other device too (ADR 0169).
