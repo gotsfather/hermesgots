@@ -33,7 +33,6 @@ import { CanvasFrame } from "@/components/canvas-frame"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
-  CanvasLoading,
   CanvasStartSheet,
   GallerySheet,
   MakeSheet,
@@ -58,7 +57,7 @@ import {
   WidgetFace,
   WidgetTile,
 } from "@/components/canvas-parts"
-import { PageSheet, PillButton } from "@/components/page-frame"
+import { HomeTitle, PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
@@ -601,13 +600,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         {bot.name}’s host doesn’t have Canvas yet. Update its Gots plugin to have it make pages and
         widgets for you.
       </EmptyState>
-    ) : !read.list ? (
-      read.failed ? (
-        <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-      ) : (
-        <CanvasLoading board={boardView} />
-      )
+    ) : !read.list && read.failed ? (
+      <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
     ) : undefined
+  const loading = missing === undefined && !read.list
 
   const home = missing ? (
     <div
@@ -616,13 +612,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Canvas</h1>
+      <HomeTitle title="Canvas" />
       {missing}
     </div>
   ) : (
     <CanvasHome
       inHub
       title="Canvas"
+      loading={loading}
       botName={bot.name}
       lead={lead}
       board={mine.length || board.length ? boardView : undefined}
