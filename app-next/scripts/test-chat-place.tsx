@@ -2092,7 +2092,11 @@ test("sending a message moves its sidebar row to Working at once", async () => {
 
         await fake.event({ event: "run.completed", seq: 0 })
         await fake.end()
-        assert.match(section("Idle"), /Nightly build/, "the row goes back to Idle when the run ends")
+        assert.match(
+          section("Idle"),
+          /Nightly build/,
+          "the row goes back to Idle when the run ends",
+        )
         assert.doesNotMatch(section("Working"), /Nightly build/)
       },
     )
