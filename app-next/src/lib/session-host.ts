@@ -27,10 +27,15 @@ const at = (session: string, route: string) => `/sessions/${encodeURIComponent(s
 export async function ensureWorkspace(
   host: HostConnection,
   session: string,
-  ask: { projectId: string; task?: string; mode?: SessionMode },
+  ask: { projectId: string; task?: string; mode?: SessionMode; repos?: string[] },
 ): Promise<SessionWorkspace> {
   const body = await pluginCall(host, at(session, "/workspace"), {
-    body: { project_id: ask.projectId, task: ask.task, mode: ask.mode },
+    body: {
+      project_id: ask.projectId,
+      task: ask.task,
+      mode: ask.mode,
+      ...(ask.repos ? { repos: ask.repos } : {}),
+    },
   })
   const workspace = workspaceIn(body, session)
   if (!workspace) throw new Error("The plugin didn't make the session's workspace.")

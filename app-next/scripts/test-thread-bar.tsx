@@ -4,11 +4,12 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 
 import type { Bot } from "@/components/bots"
 import { ThreadBar, type ThreadProgress } from "@/components/thread-bar"
-import { mount } from "./component-kit"
+import { morphCoin } from "@/lib/motion"
+import { click, mount } from "./component-kit"
 
 const bot = {
   id: "p1",
@@ -165,4 +166,52 @@ test("an empty ring with no fraction draws no arc, while a full one fills it", a
     const arc = document.querySelector("[data-progress-arc]") as HTMLElement
     assert.equal(Number(arc.style.strokeDashoffset), 0, "the full ring's arc shows all the way round")
   })
+})
+
+function FlyingBar() {
+  const [shown, setShown] = useState(false)
+  return (
+    <>
+      <button type="button" aria-label="Start flying" onClick={() => morphCoin(() => setShown(true))}>
+        go
+      </button>
+      {shown && bar({ progress: progress(), onMenu: () => {} })}
+    </>
+  )
+}
+
+test("a phone pill with progress keeps one element while the start's coin is flying", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const was = doc.startViewTransition
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  try {
+    await mount(<FlyingBar />, async () => {
+      await click(document.querySelector('button[aria-label="Start flying"]'))
+      const head = document.querySelector("[data-thread-head]")
+      assert.ok(head, "the header is drawn while the coin is still flying")
+      assert.equal(
+        head.querySelector('button[aria-label^="Smoother drawer."]'),
+        null,
+        "the pill is not swapped for a button mid-flight",
+      )
+      const coin = head.querySelector("[data-thread-coin]")
+      assert.ok(coin, "the named coin stays in the DOM for the transition to land in")
+      await act(async () => {
+        ends.shift()?.()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      assert.ok(
+        head.querySelector('button[aria-label^="Smoother drawer."]'),
+        "once the coin has landed the pill is the button that opens the work",
+      )
+    })
+  } finally {
+    if (was === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = was
+    delete document.documentElement.dataset.morph
+  }
 })

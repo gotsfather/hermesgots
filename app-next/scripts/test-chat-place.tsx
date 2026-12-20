@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { refreshRuns } from "@/lib/live-runs"
+import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, settle } from "./component-kit"
 
@@ -330,7 +331,17 @@ test("sends a message, streams the reply, and settles on the host's transcript",
   const fake = host()
   await mount(screen, async () => {
     await settle()
-    assert.equal(find("h1")?.textContent?.startsWith("Good "), true, "an empty chat greets you")
+    assert.ok(
+      DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("h1")?.textContent ?? "")),
+      "an empty chat greets you from the day's variations",
+    )
+    assert.equal(
+      [...document.querySelectorAll("button")].filter((b) =>
+        /backup finish|calendar today|garage at 5/.test(b.textContent ?? ""),
+      ).length,
+      0,
+      "the empty chat offers no starter suggestions",
+    )
     await type("Is the backup done?")
     await submit()
     assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
@@ -1907,4 +1918,115 @@ test("a run the poll names while already waiting docks its prompt", async () => 
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+test("a blank new thread greets from its body with no header, and the first send creates the header", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.equal(find("[data-thread-head]"), null, "the blank thread draws no header")
+      assert.equal(find('button[aria-label^="Menu"]'), null, "and no phone menu header")
+      assert.ok(find("[data-start-coin]"), "the body holds the bot's coin")
+      assert.ok(
+        DAY_PARTS.some((part) => dayPartGreetings(part).includes(find("h1")?.textContent ?? "")),
+        "with its greeting from the day's variations",
+      )
+      assert.match(
+        document.body.textContent ?? "",
+        /Ask me to look into something/,
+        "and its line, nothing under it",
+      )
+      await type("Is the backup done?")
+      await submit()
+      assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+      assert.ok(find("[data-thread-head]"), "the first send creates the thread's header")
+      assert.equal(find("[data-start-coin]"), null, "and the start's coin gives way to it")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the first send of a blank new thread flies its start coin into the header it creates", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  const doc = document as Document & { startViewTransition?: unknown }
+  const was = doc.startViewTransition
+  const ends: (() => void)[] = []
+  const seen: { morph?: string; heads: number; coins: number }[] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    seen.push({
+      morph: document.documentElement.dataset.morph,
+      heads: document.querySelectorAll("[data-thread-head]").length,
+      coins: document.querySelectorAll("[data-start-coin]").length,
+    })
+    void update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await type("Is the backup done?")
+        await submit()
+        assert.equal(seen.length, 1, "the first send runs in a view transition")
+        assert.equal(seen[0].morph, "coin", "the coin morph flag is on before the snapshot")
+        assert.equal(seen[0].heads, 0, "the old page holds no thread header")
+        assert.equal(seen[0].coins, 1, "and the start's own coin, named for the morph")
+        assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+        assert.ok(find("[data-thread-head] [data-thread-coin]"), "the header is created with its coin")
+        assert.equal(find("[data-start-coin]"), null, "the start's coin gives way to the log")
+        await act(async () => {
+          ends.shift()?.()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        assert.equal(document.documentElement.dataset.morph, undefined, "and clears when it ends")
+      },
+    )
+  } finally {
+    if (was === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = was
+    delete document.documentElement.dataset.morph
+  }
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a new thread opened with a send on its way draws its header at once, even with no words", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(
+    <MemoryRouter
+      initialEntries={[{ pathname: "/bot/p1/threads/new", state: { send: "", files: [] } }]}
+    >
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      assert.ok(find("[data-thread-head]"), "the header stands from the first render")
+      assert.ok(find("[data-thread-head] [data-thread-coin]"), "with the coin the start gives it")
+      assert.equal(
+        fake.seen.includes("POST /v1/runs"),
+        false,
+        "and nothing was sent with no words or files",
+      )
+      assert.equal(await db.conversations.count(), 0, "nor was a session written")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
 })

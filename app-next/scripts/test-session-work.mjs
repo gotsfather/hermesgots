@@ -26,6 +26,7 @@ import {
   sessionPr,
   sessionProgress,
   shortPath,
+  startReposOf,
   workspaceIn,
 } from "../src/lib/session-work.ts"
 
@@ -491,4 +492,14 @@ test("session progress: the priority order and nothing to show", () => {
   assert.equal(sessionProgress({ items: [], busy: false, prs: [] }), null)
   // Work that is not steps still has a pill to open the work sheet.
   assert.ok(sessionProgress({ work: true }))
+})
+
+test("a session's chosen repositories are the paths its conversation keeps, and nothing else is a list", () => {
+  assert.deepEqual(startReposOf({ startRepos: ["/w/hermesgots", "/w/website"] }), [
+    "/w/hermesgots",
+    "/w/website",
+  ])
+  assert.equal(startReposOf({}), undefined, "a record with no list asks for every repository")
+  assert.equal(startReposOf({ startRepos: "hermesgots" }), undefined)
+  assert.equal(startReposOf({ startRepos: [1] }), undefined, "a list that is not paths is no list")
 })

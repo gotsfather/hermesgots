@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 ### Starting and finishing
 
 - **New code session** · `new` · New in the app
-  The Code board's floating New code session button, or the sidebar's New code session, opens a blank page headed New code session, not the Threads page. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Its mic records a take in that box, Stop puts the words in the draft and Send starts the session. Nothing starts until the first send.
+  The Code board's floating New code session button, or the sidebar's New code session, opens its blank start, not the Threads page: the bot's coin and its line, and under the line the selected project's repositories as pills, a tap switching one off, all chosen to start. No header is drawn. The shared first-message composer has code fixed and hidden, leaving the project chip above the box. Its mic records a take in that box, Stop puts the words in the draft and Send starts the session. Nothing starts until the first send, when the coin flies into the thread header it creates.
 
 - **Finish** · `finish` · Works today · desktop
   Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.
@@ -106,7 +106,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The strip of counts under the header goes: a ring around the coin fills as steps finish, and on a phone the line says what is happening and the pill opens the work sheet.
-- The blank New code session page uses the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`, with a floating thread header whose Back names its opener (Main chat from the sidebar, Code from the board's button). The first send carries project, files, mentions and mode and replaces the blank page in history, so Back returns to where the reader opened it; opening the page creates no conversation. On the blank New code session page the mic records its take in the box itself, with the voice bar in the form's place, and Stop lands the words in the draft while Send makes the first message. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
+- The blank New code session page uses the first-message composer in `thread-start.tsx`, with the type fixed to code and hidden. Only the project chip shows above the box; +, files, skills, mentions and Mode work as on Threads. New code session uses `/bot/:bot/code/new`: its empty start draws the bot's coin and the day's greeting with the selected project's repositories under it as toggling pills sorted by name in a simple centred vertical list, one to a line, and draws no header, and with every repository switched off Send says “Select a repository to start a session.” and keeps the draft. The first send carries the chosen folder paths, project, files, mentions and mode, flies the coin into the thread header it creates and replaces the blank page in history, so Back returns to where the reader opened it; opening the page creates no conversation. On the blank New code session page the mic records its take in the box itself, with the voice bar in the form's place, and Stop lands the words in the draft while Send makes the first message. A missing project keeps the draft and asks for a project. Each fresh start defaults to Auto.
 - Code home has no composer: its floating New code session button opens `/code/new`, and the sidebar's + menu New code session opens the same page. Its empty sentence names starting a session rather than a box below.
 
 ### Where tasks fit
@@ -118,6 +118,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
+- The first send of a new session flies the start's coin into the thread header it creates: Material's container transform (`morphCoin` in `src/lib/motion.ts`, `data-morph="coin"` in `src/index.css`), where the coin is the one continuous element and the page fades through behind it. The blank New code session's send and a blank new thread's first send both use it in place of the forward slide.
 - A sub-agent sheet whose transcript is still being read draws skeleton rows, then fades the transcript in. The new-thread project picker’s “Reading projects…” wait draws skeleton rows too. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly

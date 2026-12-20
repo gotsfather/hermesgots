@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### An ordinary day
 
 - **First open** · `empty` · New in the app
-  The bot’s sticker and its own empty-chat lines, as today. New: three of them are buttons, and one tap sends one.
+  The bot’s sticker, its greeting and its own empty-chat line, with nothing under them.
 - **Coming back** · `talk` · New in the app
   A long job runs as a sub-agent, shown as a card you can open: it opens the sub-agent’s own transcript, read only. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
@@ -88,6 +88,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
 - On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it, up to 560 px. The to-do pill then leaves the box, and the panel slides in from the right. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
+
+### The empty start
+
+- An empty chat greets from the body: the bot's coin at 96 px, a greeting for the reader's own time of day and one line under it, and nothing under the line. No suggestions are offered.
+- The greeting comes from a few variations for each part of the reader's own day — morning, afternoon, evening and late night, where night never says good night and asks whether they're a night owl instead — picked by a hash of the local date so it turns over day to day and holds still while the page is open.
+- A blank new thread page draws that same start and no header — no title, no Back, no menu. The first send flies the coin into the thread header it creates (`morphCoin`), and from then on the header stands.
+- A new code session's start draws the same coin and greeting, with the selected project's repositories under the line as pills sorted A to Z by name, each pill as wide as its name stacked in a simple centred vertical list, one to a line, and a tap switches one on or off: a chosen row is a muted pill wearing the repository mark and a row switched off takes the dashed outline. Pills keep a 44 px press height with 16 px sides, an 8 px mark gap and 8 px between pills. With every one off Send says “Select a repository to start a session.” and starts nothing.
 
 ### Loading a chat
 
