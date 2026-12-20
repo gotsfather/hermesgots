@@ -1,9 +1,10 @@
 /**
  * Code, with a real bot: its coding sessions sorted into what needs you, what's working, what's
- * ready and what's resting, and a floating New code session button that opens the blank page whose
- * box starts one in a project. A session is one of the bot's threads in a project, so opening one
- * opens that thread, where the work sits beside it. What the host can't do stays hidden: a
- * session's whole diff against main needs plugin work, and the app never merges a pull request.
+ * ready and what's resting, and the composer that starts a new one in a project, with a repository
+ * icon that opens the blank New code session page. A session is one of the bot's threads in a
+ * project, so opening one opens that thread, where the work sits beside it. What the host can't do
+ * stays hidden: a session's whole diff against main needs plugin work, and the app never merges a
+ * pull request.
  *
  * The bands are `lib/session-work.ts`'s, the session routes `lib/session-host.ts`'s.
  */
@@ -20,13 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import {
-  NeedView,
-  NewSessionFab,
-  SessionRow,
-  WorkingView,
-  type Act,
-} from "@/components/code-parts"
+import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -299,7 +294,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-20" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-20",
+        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
       {phone && !homeRow ? (
@@ -343,8 +338,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           </EmptyState>
         ) : (
           <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-            Nothing is being built. Start a session and {bot.name} works on its own branch in your
-            project.
+            Nothing is being built. Ask {bot.name} for a change below, and it works on its own
+            branch in your project.
           </EmptyState>
         ))
       ) : (
@@ -442,6 +437,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const project = ready.find((p) => p.id === chosenProject(remembered, ready))
   const projectRepos = project ? sessionRepos(project) : []
   const repoPaths = projectRepos.map((one) => one.path)
+  const rememberedPaths = project ? remembered.repos[project.id] : undefined
   const selectedRepos = project ? chosenRepos(remembered, project.id, repoPaths) : []
   const remember = (projectId: string, paths?: string[]) => {
     const next: CodeStartChoice = {
@@ -463,7 +459,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     connection,
     fixedCode: true,
     talkInPlace: Boolean(newSession),
-    scope: `${bot.id}:${Boolean(newSession)}`,
+    onFullScreen: newSession ? undefined : onNewSession,
+    scope: `${bot.id}:code`,
     shown: onScreen,
     tell,
     onNew: () => undefined,
@@ -475,28 +472,26 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       onProject: (picked) => remember(picked.id),
       onProjects,
       blocked:
-        newSession && !selectedRepos.length ? "Select a repository to start a session." : undefined,
+        (newSession || rememberedPaths !== undefined) && !selectedRepos.length
+          ? "Select a repository to start a session."
+          : undefined,
       onStart: (words, extra) => {
         setChip("all")
         if (project) {
           remember(project.id, selectedRepos)
           onStart(project.id, words, {
             ...extra,
-            ...(newSession ? { startRepos: selectedRepos } : {}),
+            ...(newSession || rememberedPaths !== undefined
+              ? { startRepos: selectedRepos }
+              : {}),
           })
         }
       },
     },
   })
   const canStart = has("sessions") && has(F.list)
-  const dock = newSession && canStart ? starter.dock : undefined
-  const over = newSession
-    ? canStart
-      ? starter.over
-      : undefined
-    : canStart
-      ? <NewSessionFab onClick={onNewSession} />
-      : undefined
+  const dock = canStart ? starter.dock : undefined
+  const over = canStart ? starter.over : undefined
 
   return {
     body: newSession

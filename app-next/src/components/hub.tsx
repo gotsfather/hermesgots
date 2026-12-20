@@ -187,8 +187,8 @@ function PhoneHub({
         </FloatingHeader>
       )}
       {(bare || head) && (
-        // A Workshop page draws no header, but Roster still opens from the menu's bot card: it
-        // takes the header's place at the top.
+        // A screen that draws no header of its own still opens Roster from the menu's bot card: it
+        // takes the top.
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
           <div className="pointer-events-auto absolute top-[calc(var(--safe-top)+8px)] left-1/2 -translate-x-1/2">
             {roster}

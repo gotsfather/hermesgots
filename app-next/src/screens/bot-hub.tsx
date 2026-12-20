@@ -27,7 +27,7 @@ import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
 import { FaceButton } from "@/components/face-button"
-import { FaceBar, ThreadBar } from "@/components/thread-bar"
+import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
 import {
@@ -728,7 +728,7 @@ function BotHubFor({
     />
   )
 
-  /** A new thread opened with nothing said yet draws its start, and no header until its first send. */
+  /** A new thread opened with nothing said yet draws its start, and no thread header until its first send. */
   const blankNew = opens === null && starting?.send === undefined && !chat.said
 
   const placeBar =
@@ -750,7 +750,9 @@ function BotHubFor({
     ) : undefined
 
   const head =
-    opens !== undefined && !blankNew ? (
+    newCode || blankNew ? (
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={leaveThread} />
+    ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
         phone={device === "phone"}

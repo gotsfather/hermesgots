@@ -556,18 +556,11 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
   })
 })
 
-test("the Code board's prototype draws its New code session FAB, not on a super agent", async () => {
+test("the Code board's prototype draws its composer", async () => {
   await mount(<CodeScreen start="home" />, async () => {
     assert.ok(
-      document.querySelector('button[aria-label="New code session"]'),
-      "the board draws the FAB",
-    )
-  })
-  await mount(<CodeScreen start="super" />, async () => {
-    assert.equal(
-      document.querySelector('button[aria-label="New code session"]'),
-      null,
-      "a super agent has no single-bot New code session FAB",
+      document.querySelector('textarea[aria-label="Start a code session"]'),
+      "the board draws the composer",
     )
   })
 })

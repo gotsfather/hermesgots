@@ -1920,6 +1920,44 @@ test("a run the poll names while already waiting docks its prompt", async () => 
   }
 })
 
+test("a blank new thread draws only a Back button that returns to Main chat", async () => {
+  await db.profiles.put(profile)
+  host()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+      <>
+        <Where />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const back = find('button[aria-label="Back to Main chat"]')
+      if (!back) throw new Error("a blank new thread draws a Back button to its opener")
+      assert.equal(find("[data-thread-head]"), null, "the blank thread still draws no title header")
+      assert.equal(find('button[aria-label^="Menu"]'), null, "no phone menu header")
+      assert.equal(
+        document.querySelectorAll('button[aria-label^="Back to"]').length,
+        1,
+        "the Back button stands alone",
+      )
+      await click(back)
+      await settle()
+      await settle()
+      assert.match(
+        find('[data-slot="where"]')?.textContent ?? "",
+        /^\/bot\/p1\/chat\|/,
+        "Back leaves the blank thread for Main chat",
+      )
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a blank new thread greets from its body with no header, and the first send creates the header", async () => {
   await db.profiles.put(profile)
   const fake = host()

@@ -71,7 +71,7 @@ export interface ChatPlace {
   openActivity: () => void
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
-  /** Whether the thread holds words or a send yet; a blank new thread draws no header. */
+  /** Whether the thread holds words or a send yet; a blank new thread draws no thread header. */
   said: boolean
   /**
    * A new thread that starts a coding session, with the project's name where it is known: from

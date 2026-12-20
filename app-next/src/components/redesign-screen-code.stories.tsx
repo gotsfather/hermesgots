@@ -112,6 +112,16 @@ export const Ready: Story = {
   ),
 }
 
+export const Started: Story = {
+  name: "Start from the home",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CodeScreen start="started" />
+    </Screen>
+  ),
+}
+
 export const Finish: Story = {
   name: "Finish",
   tags: ["works-today"],
