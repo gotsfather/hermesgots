@@ -103,6 +103,16 @@ export function reposOf(project: HostProject): [string, string][] {
   return (repos.length ? repos : live).map((f) => [folderName(f), f.branch ?? ""])
 }
 
+/**
+ * A project's repositories as a new coding session's list draws them: each git folder not being
+ * removed, with the folder path the host names a worktree by.
+ */
+export function sessionRepos(project: HostProject): { name: string; path: string }[] {
+  return project.folders
+    .filter((f) => f.git && f.status !== "removing")
+    .map((f) => ({ name: folderName(f), path: f.path }))
+}
+
 /** While a project clones: how far along, and the words today's list already says. */
 export function cloningOf(project: HostProject): { part: number; words: string } | undefined {
   if (project.status !== "cloning") return undefined
