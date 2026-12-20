@@ -38,7 +38,7 @@ import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
-import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
+import { NO_RUNS, expectWorking, useHostRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
@@ -172,7 +172,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     return () => driver.close()
   }, [driver])
   const watched = useMemo(() => (profile ? [profile] : []), [profile])
-  const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  // The host's own answer: a session this chat expects at work must never read back as host work.
+  const live = useHostRuns(watched).get(bot.id) ?? NO_RUNS
   useEffect(() => {
     driver?.see(live)
   }, [driver, live])
@@ -289,6 +290,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
   const working = Boolean(snap?.working)
+  // A send counts its session working in the lists at once, before the host's poll names the run.
+  // The driver holds the mark while it works, and its answer when the turn ends releases it.
+  const sentSession = driver?.session_
+  useEffect(() => {
+    if (!sentSession || !working) return
+    return expectWorking(bot.id, sentSession)
+  }, [bot.id, sentSession, working])
 
   // A file in a bubble opens in the Previewer beside the chat, with the chat's other files a tap away.
   const host = useMemo<HostConnection | undefined>(
