@@ -12,6 +12,7 @@ import { PickMenu } from "./pick-menu"
 import { Presence } from "./presence"
 import { PlusSheet, ProjectSheet } from "./sheets"
 import { StartBox, StartSend } from "./start-box"
+import { ThinkingChip } from "./thinking-chip"
 
 export interface ThreadsSend {
   files?: File[]
@@ -179,22 +180,30 @@ export function useThreadStart({
         ) : undefined
       }
       before={
-        <button
-          ref={plusAnchor}
-          type="button"
-          aria-label={
-            codeOn
-              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-              : "Add a photo, file or skill"
-          }
-          aria-haspopup="dialog"
-          aria-expanded={plus}
-          onClick={() => setPlus((open) => !open)}
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-          {codeOn && <ModeBadge mode={mode} />}
-        </button>
+        <>
+          <button
+            ref={plusAnchor}
+            type="button"
+            aria-label={
+              codeOn
+                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                : "Add a photo, file or skill"
+            }
+            aria-haspopup="dialog"
+            aria-expanded={plus}
+            onClick={() => setPlus((open) => !open)}
+            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <PlusIcon className="size-5" />
+            {codeOn && <ModeBadge mode={mode} />}
+          </button>
+          {connection && (
+            // Pulled in against +, as the chat composer does: the button's own inset is most of the gap.
+            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+              <ThinkingChip server={connection.server} apiKey={connection.key} />
+            </span>
+          )}
+        </>
       }
       onTalk={
         onStartWith
@@ -218,7 +227,7 @@ export function useThreadStart({
             }
           : undefined
       }
-      after={(typed) => (typed ? <StartSend /> : null)}
+      after={(typed) => <StartSend typed={typed} />}
     />
   )
   const over = (
