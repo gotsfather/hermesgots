@@ -447,7 +447,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
         : <StartEmpty bot={bot} repos={projectRepos} selected={chosenRepos} onToggle={toggleRepo} />
       : body,
-    dock, over, wide: newSession ? undefined : "scroll" as const,
+    dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
     needs: board.needs.length, project,
   }
 }
