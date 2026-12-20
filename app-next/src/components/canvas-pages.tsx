@@ -94,7 +94,9 @@ export function CanvasHome({
       {phone && !inHub && <PhoneTop search="Search canvases" />}
       {loading ? (
         <>
-          <HomeTitle title={title} />
+          <HomeTitle title={title}>
+            <LeadLine parts={lead} />
+          </HomeTitle>
           <CanvasLoading board={board} />
         </>
       ) : (
@@ -171,7 +173,6 @@ export function CanvasLoading({ board }: { board?: ReactNode }) {
   return (
     <div role="status" data-skeleton="canvas" className="m-skeleton flex flex-col gap-6">
       <span className="sr-only">Reading your canvases…</span>
-      <LeadLine parts={[{ t: "0 widgets on your board." }]} />
       {board}
       <section aria-label="Canvases" className="flex flex-col gap-3">
         <div className="flex items-center gap-2">

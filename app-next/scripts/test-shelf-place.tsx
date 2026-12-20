@@ -481,3 +481,46 @@ test("Shelf keeps the typed words when the choice switches", async () => {
     })
   })
 })
+
+const heading = () => {
+  const h = find("main h1")
+  if (!h) assert.fail("the page draws its heading")
+  return { cls: h.className, parent: h.parentElement?.className ?? "" }
+}
+const HOME_HEADING = { cls: "font-semibold tracking-tight text-[32px]", parent: "flex flex-col gap-1.5" }
+
+test("Shelf's heading is the shared home title while loading, loaded and missing", async () => {
+  const seen: Record<string, { cls: string; parent: string }> = {}
+  await withHost("heading-loaded", ["shelf"], async () => {
+    await on("/bot/p1/shelf", async () => {
+      await settled()
+      seen.loaded = heading()
+    })
+  })
+  await withHost("heading-missing", [], async () => {
+    await on("/bot/p1/shelf", async () => {
+      await settled()
+      seen.missing = heading()
+    })
+  })
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("heading-loading")])
+    await on("/bot/p1/shelf", async () => {
+      await settled()
+      seen.loading = heading()
+      assert.match(
+        find("main h1")?.parentElement?.textContent ?? "",
+        /0 saved · 0 unread/,
+        "the stats line sits in Shelf's header while loading",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    localStorage.clear()
+  }
+  for (const state of ["loading", "missing", "loaded"])
+    assert.deepEqual(seen[state], HOME_HEADING, `${state} Shelf draws the shared heading`)
+})
