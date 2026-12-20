@@ -100,7 +100,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Scrolling
 
 - A chat follows new content while you sit at its end and stays where you are while scrolled away. Sending your own message brings the chat to it.
-- Scrolled away, a 24 px round Scroll to end button floats centred above the box with a 44 px hit area; a tap returns the chat to its end and hides the button.
+- Scrolled away so more than 25% of the visible chat sits below the end, a 24 px round Scroll to end button floats centred above the box with a 44 px hit area; a tap returns the chat to its end and hides the button.
 
 ### A reply, start to finish
 
