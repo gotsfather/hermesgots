@@ -243,7 +243,7 @@ test("a board code start box puts the repository icon between + and the thinking
   }
 })
 
-test("the board composer's thinking chip keeps the row gap instead of pulling in against the repository icon", async () => {
+test("the board composer packs its three leading icons at the mic-to-Send spacing", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -265,15 +265,20 @@ test("the board composer's thinking chip keeps the row gap instead of pulling in
           () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
           "the repository icon and the thinking chip draw",
         )
+        const repo = find('button[aria-label="Choose repositories"]')
         const chip = find(chipSel)
-        if (!chip) throw new Error("no chip")
+        if (!repo || !chip) throw new Error("three leading controls draw")
         const holder = chip.parentElement?.parentElement
         if (!holder) throw new Error("no chip wrapper")
         assert.ok(
-          holder.classList.contains("ml-1"),
-          "the pill's smaller inset is met so its icon gap matches plus to repository",
+          repo.classList.contains("-ml-4"),
+          "the repository icon pulls in to the mic-to-Send icon gap",
         )
-        assert.ok(!holder.classList.contains("-ml-1.5"), "the chip pulls in against no icon")
+        assert.ok(
+          holder.classList.contains("-ml-[9px]"),
+          "the chip pulls in to the mic-to-Send icon gap",
+        )
+        assert.ok(!holder.classList.contains("ml-1"), "no loose margin stands in the row")
       },
     )
     await mount(
@@ -290,7 +295,7 @@ test("the board composer's thinking chip keeps the row gap instead of pulling in
           holder.classList.contains("-ml-1.5"),
           "a two-control row keeps the chip pulled in against +",
         )
-        assert.ok(!holder.classList.contains("ml-1"), "and adds no extra margin")
+        assert.ok(!holder.classList.contains("-ml-[9px]"), "and adds no board-row margin")
       },
     )
   } finally {
