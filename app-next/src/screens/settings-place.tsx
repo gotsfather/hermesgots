@@ -196,12 +196,15 @@ function VersionLabel({ unlocked }: { unlocked: boolean }) {
 /** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
 export function SettingsPage({
   section,
+  backTo,
   hostUrl,
   onOpen,
   onOpenHost,
   onBack,
 }: {
   section?: SettingsSectionId
+  /** The page the Back control names, from the history entry that opened this one. */
+  backTo?: string
   /** The host open under `settings/hosts/<url>`, read from the route so Back and reload stay in step. */
   hostUrl?: string
   onOpen: (id: SettingsSectionId) => void
@@ -229,7 +232,7 @@ export function SettingsPage({
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
         {wide ? (
-          <BackButton to={current ? "Settings" : undefined} onClick={onBack} />
+          <BackButton to={backTo} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />

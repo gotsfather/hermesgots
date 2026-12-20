@@ -255,7 +255,7 @@ test("a silent run says No response, and Open this run opens a full page rather 
   }
 })
 
-test("a bot's run route opens the run as a page and its back returns to the routine", async () => {
+test("a bot's run route opens the run as a page and its back returns to Main chat", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(["cron_runs"], [])
   try {
@@ -265,11 +265,10 @@ test("a bot's run route opens the run as a page and its back returns to the rout
       assert.match(main(), /Morning brief/, "the run page names its routine")
       assert.match(main(), /Sum up my unread mail/, "and its request")
       assert.match(main(), /A run can’t be continued/)
-      const back = find('button[aria-label="Back to Morning brief"]')
+      const back = find('button[aria-label="Back to Main chat"]')
       await click(back)
       for (let i = 0; i < 3; i++) await settle()
-      assert.match(main(), /What it does|Next run|Last time/, "back lands on the routine's page")
-      assert.ok(find('button[aria-label="Run Morning brief now"]'), "the routine's own page offers Run now")
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "back lands on Main chat")
     })
   } finally {
     globalThis.fetch = realFetch

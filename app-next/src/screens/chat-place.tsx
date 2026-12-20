@@ -133,6 +133,7 @@ export interface ChatPlaceOptions {
   sessionName?: string
   /** Opens a side thread started from Main: a page pushed over it, whose Back returns here. */
   onOpenThread?: (id: string) => void
+  onRoutine?: (target: { runId?: string; jobId?: string }) => void
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
@@ -195,6 +196,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
    * bot hint lets the run address open this bot's run screen without asking every bot first.
    */
   const openRoutine = (target: { runId?: string; jobId?: string }) => {
+    if (options.onRoutine) return options.onRoutine(target)
     if (target.runId) {
       navigate(routineRunPath(target.runId), { state: { botId: bot.id } })
       return

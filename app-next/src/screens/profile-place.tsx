@@ -161,6 +161,7 @@ export interface ProfilePlaceOptions {
   onTab: (tab: ProfileTab) => void
   /** The page open over the profile: Advanced settings, Skills, or a Hermes settings page from it. */
   settings?: ProfileSubpage
+  backTo?: string
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
   onBack: () => void
@@ -396,7 +397,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const body = page ? (
     <ProfileFrame
       name={name}
-      back={parent ? subpageTitle(parent) : "Profile"}
+      back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
       title={subpageTitle(page)}
       onBack={() => onSettings(undefined)}
     >
@@ -444,6 +445,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   ) : (
     <ProfileFrame
       name={name}
+      back={options.backTo ?? "Main chat"}
       onBack={onBack}
       onMore={(button) => {
         menuFrom.current = button

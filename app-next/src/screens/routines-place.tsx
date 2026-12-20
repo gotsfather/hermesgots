@@ -105,6 +105,8 @@ export interface RoutinesPlaceOptions {
   open?: string
   /** The run open as its own page, from `/bot/:bot/routines/run/:run`. */
   openRun?: string
+  backTo?: string
+  onOpenRun: (id: string) => void
   /** Opens a routine's page, or the home with none. */
   onOpen: (id: string | undefined) => void
   /** Opens one of the bot's chats. */
@@ -128,7 +130,7 @@ const CHIPS: { key: "all" | Kind; name: string }[] = [
   { key: "other", name: "Other" },
 ]
 
-type Sheet = "" | "run" | "edit" | "new" | "delete" | "menu"
+type Sheet = "" | "edit" | "new" | "delete" | "menu"
 
 /** A routine asked for in plain words: the chat it's being set up in. */
 interface Asking {
@@ -144,7 +146,7 @@ interface Asking {
 }
 
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpen, onThread, onAsk, onMenu, onSearch } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onMenu, onSearch, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -187,7 +189,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const [chip, setChip] = useState<"all" | Kind>("all")
   const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>("")
-  const [runIdx, setRunIdx] = useState(0)
+
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -466,9 +468,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               onPick={
                 done.length
                   ? (i) => {
-                      onOpen(r.id)
-                      setRunIdx(i)
-                      setSheet("run")
+                      const run = pickRun(done, i)
+                      if (run) onOpenRun(run.id)
                     }
                   : undefined
               }
@@ -594,6 +595,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         return (
           <RoutinePage
             name={r.name}
+            backLabel={backTo}
             sub={words(r)}
             face={<CoinFace coin={bot} size={phone ? 32 : 36} />}
             bot={bot.name}
@@ -609,8 +611,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               body,
               onOpen: last?.session
                 ? () => {
-                    setRunIdx(done.length - 1)
-                    setSheet("run")
+                    onOpenRun(last.id)
                   }
                 : undefined,
             }}
@@ -641,8 +642,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             }}
             onEdit={has(F.edit) ? () => setSheet("edit") : undefined}
             onOpenRun={(i) => {
-              setRunIdx(i)
-              setSheet("run")
+              const run = pickRun(done, i)
+              if (run) onOpenRun(run.id)
             }}
             onAskFix={() => askFix(r)}
             onResume={() => void resume(r)}
@@ -663,13 +664,9 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         return undefined
       })()
     : undefined
-  const runFor = openRun
-    ? runOwner?.run
-    : current && sheetFor === "run"
-      ? pickRun(finished(current), runIdx)
-      : undefined
+  const runFor = runOwner?.run
   const runRead = useRunRead(connection, runFor?.session)
-  const runRoutine = openRun ? runOwner?.routine : current
+  const runRoutine = runOwner?.routine
 
   const runPage =
     runFor && runRoutine ? (
@@ -677,6 +674,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         <RunPage
           key="run"
           title={runRoutine.name}
+          backLabel={backTo}
           sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
           prompt={runRead.value?.prompt || runRoutine.prompt}
           tools={runRead.value?.tools ?? []}
@@ -692,7 +690,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                 ? `Couldn’t read this run from ${bot.host}`
                 : undefined
           }
-          onBack={openRun && runOwner ? () => onOpen(runOwner.routine.id) : () => setSheet("")}
+          onBack={() => onOpen(undefined)}
         />
       </div>
     ) : openRun && routines ? (

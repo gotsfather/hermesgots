@@ -46,6 +46,7 @@ export function useThreadsPlace(
     onProjects,
     onRemoved,
     onBack,
+    backTo,
     startCode,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
@@ -53,8 +54,9 @@ export function useThreadsPlace(
     /** Whether the All threads page is the page open now: opening it again starts on Thread. */
     shown?: boolean
     onOpen: (t: Thread) => void
-    /** Back out of the page, to the Main chat it was opened over. */
+    /** Back out of the page, to the page it was opened over. */
     onBack?: () => void
+    backTo?: string
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
     /** Starts a new thread as a code session in the project. */
@@ -160,6 +162,7 @@ export function useThreadsPlace(
     rows,
     shown,
     onBack,
+    backTo,
     initialChoice: startCode ? "code" : undefined,
     marks,
     onOpen,

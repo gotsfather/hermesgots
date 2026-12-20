@@ -116,6 +116,8 @@ export interface MissionView {
 
 /** What a mission's page can do. */
 export interface MissionActions {
+  /** The page Back names, from the history entry that opened the mission. */
+  backTo?: string
   onTab: (t: string) => void
   onPick: (key: string, i: number) => void
   onMake: (format: string) => void
@@ -173,7 +175,7 @@ export function MissionPage({
 }) {
   const device = useDevice()
   const { tab, revs, made, making, picked } = view
-  const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry } = act
+  const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry, backTo } = act
   const phone = device === "phone"
   const K = KINDS[m.kind]
   const bot = coin ?? botById(m.who)
@@ -305,7 +307,7 @@ export function MissionPage({
             past ? "border-border" : "border-transparent",
           )}
         >
-          <BackButton to="Research" onClick={onBack} />
+          <BackButton to={backTo ?? "Research"} onClick={onBack} />
           <button
             type="button"
             aria-label={`${bot.name}’s profile`}

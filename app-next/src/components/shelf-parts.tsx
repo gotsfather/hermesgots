@@ -356,17 +356,19 @@ export function EmptyWays({ botName }: { botName: string }) {
 /** A page's head: back to the shelf, and anything the page adds on the right. */
 export function ShelfPageHead({
   onBack,
+  backTo,
   coin,
   children,
 }: {
   onBack: () => void
+  backTo?: string
   coin?: Bot
   children?: ReactNode
 }) {
   const phone = useDevice() === "phone"
   return (
     <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-      <BackButton to="Shelf" onClick={onBack} />
+      <BackButton to={backTo ?? "Shelf"} onClick={onBack} />
       <span className="flex-1" />
       {phone && coin && <CoinFace coin={coin} size={32} />}
       <span className="flex-1" />

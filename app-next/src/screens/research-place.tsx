@@ -116,6 +116,8 @@ export interface ResearchPlaceOptions {
   onProfile: () => void
   /** Words to put in the box, from another place (Shelf's "Research more"). You still start it. */
   fill?: { words: string; at: number }
+  /** The page a mission's Back control names. */
+  backTo?: string
 }
 
 const CHIPS: { key: "all" | Kind; name: string }[] = [
@@ -183,7 +185,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, onProfile, fill } = options
+  const { onScreen, open, onOpen, onProfile, fill, backTo } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -680,6 +682,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         busy: inHand,
       }}
       act={{
+        backTo,
         onMenu: (button) => {
           menuFrom.current = button
           setSheet((s) => (s === "menu" ? "" : "menu"))
@@ -713,7 +716,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       icon={<TelescopeIcon aria-hidden />}
       action={
         <PillButton size={44} onClick={() => onOpen(undefined)}>
-          Back to Research
+          Back to {backTo ?? "Research"}
         </PillButton>
       }
     >
@@ -734,7 +737,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             Try again
           </PillButton>
           <PillButton size={44} onClick={() => onOpen(undefined)}>
-            Back to Research
+            Back to {backTo ?? "Research"}
           </PillButton>
         </div>
       }
