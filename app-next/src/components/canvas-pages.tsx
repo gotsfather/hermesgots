@@ -38,10 +38,10 @@ import {
 } from "./canvas-data"
 import { CanvasMark } from "./canvas-parts"
 import { OptionsMenu } from "./options-menu"
-import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
+import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
+import { EmptyState, FilterChips, LeadParts, type Tone } from "./work-marks"
 
 /**
  * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
@@ -61,6 +61,10 @@ export function CanvasHome({
   botName = "Hermes",
   inHub,
   loading,
+  homeRow,
+  onBack,
+  backTo,
+  onSearch,
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
@@ -81,9 +85,18 @@ export function CanvasHome({
   inHub?: boolean
   /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
   loading?: boolean
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
+  onBack?: () => void
+  backTo?: string
+  onSearch?: () => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
+  const bar = phone && inHub && !homeRow
+  const heading = (
+    <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
+  )
   return (
     <div
       className={cn(
@@ -92,16 +105,17 @@ export function CanvasHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
+      {bar ? (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          {heading}
+        </PageTopBar>
+      ) : (
+        heading
+      )}
       {loading ? (
-        <>
-          <HomeTitle title={title}>
-            <LeadLine parts={lead} />
-          </HomeTitle>
-          <CanvasLoading board={board} />
-        </>
+        <CanvasLoading board={board} />
       ) : (
         <>
-          <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
           {empty && board}
           {empty ? (
             <EmptyState

@@ -39,7 +39,6 @@ import {
   ShelfFilters,
 } from "./shelf-parts"
 import { StartBox, StartButton, StartSend, useStartChoice } from "./start-box"
-import { LeadLine } from "./work-marks"
 
 export type ShelfStart =
   | "home"
@@ -193,14 +192,10 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
       loading={start === "loading"}
       botName={bot.name}
       empty={!shown.length}
-      lead={
-        <LeadLine
-          parts={[
-            { t: `${ready.length} saved · ` },
-            { t: `${unread} unread`, tone: unread ? "info" : undefined },
-          ]}
-        />
-      }
+      lead={[
+        { t: `${ready.length} saved · ` },
+        { t: `${unread} unread`, tone: unread ? "info" : undefined },
+      ]}
       pick={
         <PickCard
           time={time}

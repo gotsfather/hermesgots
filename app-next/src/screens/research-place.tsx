@@ -19,7 +19,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { ModelChooser } from "@/components/model-picker"
-import { HomeTitle, PillButton, SectionHead } from "@/components/page-frame"
+import { PageTitle, PageTopBar, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { BriefForm, ScopeForm } from "@/components/research-forms"
@@ -47,7 +47,7 @@ import {
 import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "@/components/research-parts"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { BottomSheet } from "@/components/sheets"
-import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
+import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
 import { db } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readEach, useHostList, type ListCache } from "@/screens/host-list"
@@ -118,6 +118,10 @@ export interface ResearchPlaceOptions {
   fill?: { words: string; at: number }
   /** The page a mission's Back control names. */
   backTo?: string
+  onBack: () => void
+  onSearch: () => void
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 const CHIPS: { key: "all" | Kind; name: string }[] = [
@@ -185,7 +189,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, onProfile, fill, backTo } = options
+  const { onScreen, open, onOpen, onProfile, fill, backTo, onBack, onSearch, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -507,6 +511,18 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     ) : undefined
 
   const cols = device === "desktop" ? "grid-cols-2" : "grid-cols-1"
+  const homeTitle = (
+    <PageTitle
+      title="Research"
+      sub={
+        offered && listed ? (
+          <LeadParts parts={lead} />
+        ) : offered && read.failed ? (
+          `Couldn’t reach ${bot.host}`
+        ) : undefined
+      }
+    />
+  )
   const home = (
     <div
       className={cn(
@@ -514,13 +530,13 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <HomeTitle title="Research">
-        {offered && listed ? (
-          <LeadLine parts={lead} />
-        ) : offered && read.failed ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : null}
-      </HomeTitle>
+      {phone && !homeRow ? (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          {homeTitle}
+        </PageTopBar>
+      ) : (
+        homeTitle
+      )}
       {missing ?? (
         <>
           {needs.length > 0 && (

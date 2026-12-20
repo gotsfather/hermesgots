@@ -19,7 +19,7 @@ import {
 } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
-import { HeadAction, FootSlot, HomeTitle, PageFrame, PhoneTop, SectionHead } from "./page-frame"
+import { HeadAction, FootSlot, PageFrame, PageTitle, PhoneTop, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
@@ -58,7 +58,7 @@ import {
   type Mission,
   type ShareLink,
 } from "./research-data"
-import { FilterChips, LeadLine } from "./work-marks"
+import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
   learn: "learn",
@@ -372,9 +372,10 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       {phone && <PhoneTop search="Search research" />}
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <HomeTitle title={superAgent ? "Everyone’s research" : "Research"}>
-            <LeadLine parts={lead} />
-          </HomeTitle>
+          <PageTitle
+            title={superAgent ? "Everyone’s research" : "Research"}
+            sub={<LeadParts parts={lead} />}
+          />
         </div>
         {wide && (
           <HeadAction
