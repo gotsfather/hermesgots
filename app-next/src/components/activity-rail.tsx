@@ -68,7 +68,11 @@ export function ActivityReveal({
         data-reveal=""
         data-open={open || undefined}
         onClick={(event) => {
-          if ((event.target as Element).closest('button, a, input, textarea, [data-slot="reply-actions"]'))
+          if (
+            (event.target as Element).closest(
+              'button, a, input, textarea, [data-slot="reply-actions"]',
+            )
+          )
             return
           if (window.getSelection()?.toString()) return
           setOpen((was) => !was)

@@ -90,11 +90,7 @@ test("the rail names the work once and shows every step under it", async () => {
           1,
           `${device} names the stretch once, in its header`,
         )
-        assert.equal(
-          (text.match(/1 step/g) ?? []).length,
-          1,
-          `${device} counts the steps once`,
-        )
+        assert.equal((text.match(/1 step/g) ?? []).length, 1, `${device} counts the steps once`)
         assert.equal(
           dialog.querySelectorAll("h3").length,
           device === "phone" ? 0 : 1,
@@ -150,29 +146,30 @@ test("a tap on the words inside the reply's markdown reveals the pill", async ()
         "the prose itself takes the tap, not only the padding around it",
       )
       await click(find("p"))
-      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and a second tap hides it")
+      assert.equal(
+        find("[data-reveal]")?.getAttribute("data-open"),
+        null,
+        "and a second tap hides it",
+      )
     },
   )
 })
 
 test("the live status pill sits close to the coin and draws no loader of its own", async () => {
   let opened = 0
-  await mount(
-    <LiveActivityPill line="Running a command" onOpen={() => opened++} />,
-    async () => {
-      const pill = find('button[aria-label="Current action: Running a command. Open activity"]')!
-      assert.ok(pill, "the pill names what is happening now")
-      assert.equal(
-        pill.querySelector('[data-slot="spinner"]'),
-        null,
-        "the coin's own working state is the loader, not a second spinner in the pill",
-      )
-      assert.ok(pill.className.includes("-mt-0.5"), "the pill overlaps the coin by a hair")
-      assert.ok(!pill.className.includes("-mt-2.5"), "not the deep overlap it had")
-      await click(pill)
-      assert.equal(opened, 1, "a tap opens the live activity")
-    },
-  )
+  await mount(<LiveActivityPill line="Running a command" onOpen={() => opened++} />, async () => {
+    const pill = find('button[aria-label="Current action: Running a command. Open activity"]')!
+    assert.ok(pill, "the pill names what is happening now")
+    assert.equal(
+      pill.querySelector('[data-slot="spinner"]'),
+      null,
+      "the coin's own working state is the loader, not a second spinner in the pill",
+    )
+    assert.ok(pill.className.includes("-mt-0.5"), "the pill overlaps the coin by a hair")
+    assert.ok(!pill.className.includes("-mt-2.5"), "not the deep overlap it had")
+    await click(pill)
+    assert.equal(opened, 1, "a tap opens the live activity")
+  })
 })
 
 test("a reply with no steps is just its words", async () => {
