@@ -158,7 +158,7 @@ export function QuestionCard({
               aria-checked={multi ? on : undefined}
               onClick={() => onPick?.(c)}
               className={cn(
-                "flex h-12 items-center gap-3 rounded-2xl px-4 text-left font-medium",
+                "flex min-h-12 items-center gap-3 rounded-2xl px-4 py-2 text-left font-medium",
                 on ? "bg-(--hub-soft)" : "bg-muted hover:bg-accent",
               )}
             >
@@ -175,7 +175,7 @@ export function QuestionCard({
                   {on && <CheckIcon className="size-3.5" />}
                 </span>
               )}
-              <span className="min-w-0 flex-1 truncate">{c}</span>
+              <span className="min-w-0 flex-1 break-words">{c}</span>
               {c === recommended && (
                 <span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   Recommended
