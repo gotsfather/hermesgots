@@ -8,6 +8,8 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
+import { DEFAULT_PLACE_ORDER, movePlace } from "@/lib/place-order"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { absent, click, find, mount, settle, until } from "./component-kit"
@@ -371,6 +373,42 @@ test("Back from a session started on New code session returns to Main chat", asy
     await db.conversations.clear()
     await db.profiles.clear()
     globalThis.localStorage.clear()
+  }
+})
+
+test("a pinned Code board draws the code composer above the places row and no New code session FAB", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("code-pinned"))
+    await saveSettings({ placeOrder: movePlace(DEFAULT_PLACE_ORDER, "code", 2) })
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/code"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find(CODE_BOX)), "the board code composer draws")
+        const row = find('nav[aria-label="Places"]')
+        if (!row) throw new Error("the places row draws when Code is pinned to it")
+        assert.equal(
+          find('button[aria-label="New code session"]'),
+          null,
+          "no New code session FAB on the board",
+        )
+        const form = find(CODE_BOX)?.closest("form")
+        if (!form) throw new Error("the composer sits in a box")
+        assert.ok(
+          form.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+          "the composer stands above the places row",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
   }
 })
 
