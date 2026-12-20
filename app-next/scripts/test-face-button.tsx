@@ -1,8 +1,8 @@
 /**
- * The header face: a 70 px button whose coin face fills it (an 80 px coin box, about 61 px of
- * face), with the bot's state ring on the button's outer ring and its hold ring scaled to match.
- * No status dot sits over the coin. In the phone header the menu and search keep their place as
- * the face grows.
+ * The header face: a 70 px button whose coin face sits inside it (a 70 px coin box, about 53 px
+ * of face), with the bot's state ring on the button's outer ring and its hold ring scaled to
+ * match. No status dot sits over the coin. In the phone header the menu and search keep their
+ * place as the face grows.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -24,8 +24,8 @@ test("the header face is 1.25 times larger, with its outer ring carrying the loa
       "the face paints over the live status pill tucked under it",
     )
     const coin = button?.querySelector("svg.bc")
-    assert.equal(coin?.getAttribute("width"), "80")
-    assert.equal(coin?.getAttribute("height"), "80")
+    assert.equal(coin?.getAttribute("width"), "70")
+    assert.equal(coin?.getAttribute("height"), "70")
     assert.equal(coin?.querySelector(".bc-arc"), null, "the loader no longer turns inside the coin")
     assert.equal(coin?.querySelector(".bc-ring"), null, "no cue ring sits inside the coin")
     const cue = button?.querySelector('[data-face-cue="busy"]') as SVGElement | null

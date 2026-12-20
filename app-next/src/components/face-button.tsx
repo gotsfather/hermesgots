@@ -96,7 +96,7 @@ export function FaceButton({
       }}
     >
       <span data-bot-face className="inline-flex">
-        <CoinFace coin={bot} state={state} size={80} cue={false} />
+        <CoinFace coin={bot} state={state} size={70} cue={false} />
       </span>
       <FaceRing state={state} />
       <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />

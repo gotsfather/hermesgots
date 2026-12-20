@@ -45,7 +45,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Header row sits 8 px below the safe area, 12 px from each side.
-- Face button 70 px, the coin face filling it (about 61 px across), with its state ring on the button’s outer edge; menu and search 48 px, 4 px below the face’s top edge so they keep their place as it grows. All white at 86% with a 12 px blur and a hairline.
+- Face button 70 px, its 70 px coin box drawing the face about 53 px across, with its state ring on the button’s outer edge; menu and search 48 px, 4 px below the face’s top edge so they keep their place as it grows. All white at 86% with a 12 px blur and a hairline.
 - A 92 px white fade behind them, so content never runs under the buttons.
 - Roster: 342 px wide, 12 px under the face with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
 - Rows 56 px with 40 px faces; captions 12 px; search 44 px; footer buttons 44 px.
