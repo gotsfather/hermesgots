@@ -168,7 +168,7 @@ const SAYS = new Map<string, Record<string, string>>([
     {
       failing: "Connection refused",
       empty: "Nothing runs on its own yet",
-      home: "Next up: Watch Lisbon fares at 09:00.",
+      home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
       super: "Everyone’s routines",
     },
@@ -510,6 +510,22 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await leave()
     await click(button("Discard"))
     absent("textarea", "Discard left the file open")
+  })
+})
+
+test("the Code board's prototype draws its New code session FAB, not on a super agent", async () => {
+  await mount(<CodeScreen start="home" />, async () => {
+    assert.ok(
+      document.querySelector('button[aria-label="New code session"]'),
+      "the board draws the FAB",
+    )
+  })
+  await mount(<CodeScreen start="super" />, async () => {
+    assert.equal(
+      document.querySelector('button[aria-label="New code session"]'),
+      null,
+      "a super agent has no single-bot New code session FAB",
+    )
   })
 })
 

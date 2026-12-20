@@ -138,3 +138,65 @@ test("a code start held back for a repository says so and keeps the words", asyn
     },
   )
 })
+
+test("the shared start box draws the thinking chip and a disabled Send before typing", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    const body = url.pathname.endsWith("/v1/capabilities")
+      ? { features: { run_submission: true, run_events_sse: true, model_options: true } }
+      : {}
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof fetch
+  try {
+    await mount(
+      <DeviceProvider device="phone">
+        <LinkedStarter />
+      </DeviceProvider>,
+      async () => {
+        const controls = find("[data-slot='composer-controls']")
+        if (!controls) throw new Error("no controls row")
+        const chipSel = 'button[aria-label^="How hard it thinks"]'
+        await until(
+          () => Boolean(find(chipSel)) && Boolean(find('button[aria-label="Send"]')),
+          "the thinking chip beside + and Send standing in the row",
+        )
+        const chip = find(chipSel)
+        assert.ok(chip && controls.contains(chip), "the thinking chip sits on the controls row")
+        const send = find('button[aria-label="Send"]') as HTMLButtonElement | null
+        if (!send) throw new Error("Send stands in the row before any words are typed")
+        assert.equal(send.disabled, true, "muted while the box is empty")
+        const talk = find('button[aria-label="Talk"]')
+        if (!talk) throw new Error("no mic")
+        assert.ok(
+          Boolean(talk.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING),
+          "the mic sits before Send",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+/** The same start box with the connection a linked host hands it. */
+function LinkedStarter() {
+  const starter = useThreadStart({
+    botName: "Hermes",
+    botId: "linked",
+    connection: { server: "http://thread-level.test", key: "k" },
+    fixedCode: true,
+    onNew: () => undefined,
+    onStartWith: () => undefined,
+    tell: () => undefined,
+    code: {
+      projects: [{ id: "gots", name: "Gots" }],
+      project: { id: "gots", name: "Gots" },
+      onProject: () => undefined,
+      onStart: () => undefined,
+    },
+  })
+  return starter.dock
+}

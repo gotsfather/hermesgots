@@ -160,6 +160,11 @@ test("the gallery says which project needs you, and a cloning one says how far a
     { sessions: [session("ready", "Roster on tablet"), session("run", "Smoother drawer")] },
     async (wrote) => {
       assert.match(main(), /1 project needs you, 1 session working/)
+      assert.doesNotMatch(
+        find("main h1")?.parentElement?.textContent ?? "",
+        / · On /,
+        "the subtitle names no host",
+      )
       const gots = find('button[aria-label="Gots: needs you"]')
       assert.ok(gots, "Gots's card wears what it needs")
       assert.match(gots?.textContent ?? "", /1 needs you1 working/)

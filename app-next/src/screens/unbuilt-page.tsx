@@ -19,11 +19,13 @@ const NAMES: Record<Place | WorkshopId | "search", { name: string; icon: LucideI
 
 export function UnbuiltPage({
   page,
-  onMenu,
+  onBack,
+  backTo,
   onSearch,
 }: {
   page: Place | WorkshopId | "search"
-  onMenu?: () => void
+  onBack?: () => void
+  backTo?: string
   onSearch?: () => void
 }) {
   const phone = useDevice() === "phone"
@@ -34,7 +36,7 @@ export function UnbuiltPage({
     return (
       <div className="flex flex-col gap-6">
         {phone ? (
-          <PageTopBar onMenu={onMenu} onSearch={onSearch}>
+          <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
             {title}
           </PageTopBar>
         ) : (

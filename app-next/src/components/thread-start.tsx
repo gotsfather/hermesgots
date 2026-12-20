@@ -7,11 +7,14 @@ import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import type { Mention } from "@/lib/mention-marker"
 import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { usePicks } from "@/screens/use-picks"
+import { useVoiceTake } from "@/screens/use-voice-take"
+import { EdgeNote } from "./composer"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
 import { Presence } from "./presence"
 import { PlusSheet, ProjectSheet } from "./sheets"
 import { StartBox, StartSend } from "./start-box"
+import { ThinkingChip } from "./thinking-chip"
 
 export interface ThreadsSend {
   files?: File[]
@@ -45,6 +48,8 @@ interface ThreadStartOptions {
   start?: string
   tell: (text: string) => void
   fixedCode?: boolean
+  /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
+  talkInPlace?: boolean
   scope?: string
 }
 
@@ -59,11 +64,13 @@ export function useThreadStart({
   start = "",
   tell,
   fixedCode = false,
+  talkInPlace = false,
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
   const plusAnchor = useRef<HTMLButtonElement>(null)
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [plus, setPlus] = useState(false)
   const [staged, setStaged] = useState<Staged[]>([])
   const [mentions, setMentions] = useState<Mention[]>([])
@@ -98,8 +105,47 @@ export function useThreadStart({
     setChoice("thread")
     setMode(DEFAULT_MODE)
   }
+  const send = (words: string) => {
+    const said = words.trim()
+    const files = staged.map((one) => one.file)
+    if (!said && !files.length) return
+    const named = mentions.filter((one) => said.includes(`@${one.name}`))
+    const extra: ThreadsSend = {
+      ...(files.length ? { files } : {}),
+      ...(named.length ? { mentions: named } : {}),
+    }
+    if (codeOn) {
+      if (!code?.project) {
+        tell("Choose a project first")
+        // A typed draft keeps its own words; a take's heard words land in the box.
+        setText((was) => (was.trim() === said ? was : words))
+        return
+      }
+      if (code.blocked) {
+        tell(code.blocked)
+        return
+      }
+      code.onStart(said, { ...extra, projectName: code.project.name, mode })
+      setChoice("thread")
+      setMode(DEFAULT_MODE)
+    } else onNew(said, extra)
+    setText("")
+    setStaged([])
+    setMentions([])
+  }
   const token = pickToken(text)
   const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
+  const take = useVoiceTake({
+    botId: botId ?? "hermes",
+    botName,
+    connection: talkInPlace ? connection : undefined,
+    fieldRef,
+    onScreen: shown && talkInPlace,
+    scope: scope ?? botId ?? "hermes",
+    text,
+    onText: setText,
+    onSend: send,
+  })
   const fieldMarks = pickMarks(
     text,
     skillNames,
@@ -147,32 +193,8 @@ export function useThreadStart({
       ready={staged.length > 0}
       marks={fieldMarks}
       menu={pickMenu}
-      onSend={() => {
-        const words = text.trim()
-        const files = staged.map((one) => one.file)
-        if (!words && !files.length) return
-        const named = mentions.filter((one) => words.includes(`@${one.name}`))
-        const extra: ThreadsSend = {
-          ...(files.length ? { files } : {}),
-          ...(named.length ? { mentions: named } : {}),
-        }
-        if (codeOn) {
-          if (!code?.project) {
-            tell("Choose a project first")
-            return
-          }
-          if (code.blocked) {
-            tell(code.blocked)
-            return
-          }
-          code.onStart(words, { ...extra, projectName: code.project.name, mode })
-          setChoice("thread")
-          setMode(DEFAULT_MODE)
-        } else onNew(words, extra)
-        setText("")
-        setStaged([])
-        setMentions([])
-      }}
+      onSend={() => send(text)}
+      fieldRef={fieldRef}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
       label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
       target={
@@ -187,50 +209,64 @@ export function useThreadStart({
         ) : undefined
       }
       before={
-        <button
-          ref={plusAnchor}
-          type="button"
-          aria-label={
-            codeOn
-              ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-              : "Add a photo, file or skill"
-          }
-          aria-haspopup="dialog"
-          aria-expanded={plus}
-          onClick={() => setPlus((open) => !open)}
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-          {codeOn && <ModeBadge mode={mode} />}
-        </button>
+        <>
+          <button
+            ref={plusAnchor}
+            type="button"
+            aria-label={
+              codeOn
+                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                : "Add a photo, file or skill"
+            }
+            aria-haspopup="dialog"
+            aria-expanded={plus}
+            onClick={() => setPlus((open) => !open)}
+            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <PlusIcon className="size-5" />
+            {codeOn && <ModeBadge mode={mode} />}
+          </button>
+          {connection && (
+            // Pulled in against +, as the chat composer does: the button's own inset is most of the gap.
+            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+              <ThinkingChip server={connection.server} apiKey={connection.key} />
+            </span>
+          )}
+        </>
       }
       onTalk={
-        onStartWith
-          ? () => {
-              if (codeOn) {
-                if (!code?.project) {
-                  tell("Choose a project first")
-                  return
-                }
-                if (code.blocked) {
-                  tell(code.blocked)
-                  return
-                }
-                code.onStart(text, {
-                  projectName: code.project.name,
-                  mode,
-                  with: "talk",
-                  files: staged.map((one) => one.file),
-                  mentions,
-                })
-              } else onStartWith("talk", text)
-              setText("")
-              setStaged([])
-              setMentions([])
-            }
-          : undefined
+        talkInPlace
+          ? take.onTalk
+          : onStartWith
+            ? () => {
+                if (codeOn) {
+                  if (!code?.project) {
+                    tell("Choose a project first")
+                    return
+                  }
+                  if (code.blocked) {
+                    tell(code.blocked)
+                    return
+                  }
+                  code.onStart(text, {
+                    projectName: code.project.name,
+                    mode,
+                    with: "talk",
+                    files: staged.map((one) => one.file),
+                    mentions,
+                  })
+                } else onStartWith("talk", text)
+                setText("")
+                setStaged([])
+                setMentions([])
+              }
+            : undefined
       }
-      after={(typed) => (typed ? <StartSend /> : null)}
+      onTalkPress={talkInPlace ? take.onTalkPress : undefined}
+      micOff={talkInPlace ? take.micOff : undefined}
+      voice={talkInPlace ? take.voice : undefined}
+      edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : undefined}
+      after={(typed) => <StartSend typed={typed} />}
     />
   )
   const over = (

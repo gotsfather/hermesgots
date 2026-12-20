@@ -305,19 +305,29 @@ function BotHubFor({
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
-  const openThread = (id: string, state?: NewThread, how: "forward" | "coin" = "forward") => {
+  /** `replace` hands the current screen's place to the thread, as the blank New code session's first send does. */
+  const openThread = (
+    id: string,
+    state?: NewThread,
+    replace = false,
+    how: "forward" | "coin" = "forward",
+  ) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
     if (how === "coin") {
       // The first send of a new code session: the start's coin flies into the header it creates.
-      const run = () => morphCoin(() => navigate(to, { state }))
+      const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
       const leaving = leaveOverlays()
       if (leaving) void leaving.then(run)
       else run()
       return
     }
-    turnPage(() => navigate(to, { state }), "forward", 1)
+    turnPage(
+      () => navigate(to, replace ? { state, replace: true } : { state }),
+      "forward",
+      1,
+    )
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
@@ -338,6 +348,7 @@ function BotHubFor({
     onScreen:
       page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
     onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     backTo,
     onOpen: openRow,
     onNew: (text, extra) =>
@@ -368,7 +379,7 @@ function BotHubFor({
     onThread: (id) => {
       openThread(id)
     },
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
     onSearch: () => go("search"),
   })
   const codePage = useCodePlace(bot, {
@@ -378,19 +389,20 @@ function BotHubFor({
       openThread(id)
     },
     onStart: (projectId, words, extra) => {
-      openThread(
-        "new",
-        {
-          ...extra,
-          send: extra?.with ? undefined : words,
-          quote: extra?.with ? words : undefined,
-          projectId,
-        },
-        newCode ? "coin" : "forward",
-      )
+      const state: NewThread = {
+        ...extra,
+        send: extra?.with ? undefined : words,
+        quote: extra?.with ? words : undefined,
+        projectId,
+      }
+      // The blank New code session page is the new session's composer, not a screen to return to.
+      openThread("new", state, newCode, newCode ? "coin" : "forward")
     },
+    onNewSession: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
     onProjects: () => go("projects"),
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
+    backTo,
     onSearch: () => go("search"),
   })
   const routinesPath = botPath(bot.id, "routines")
@@ -407,7 +419,7 @@ function BotHubFor({
     onAsk: (words) => {
       openThread("new", { quote: words })
     },
-    onMenu: () => setDrawer(true),
+    onBack: () => backPage("top"),
     onSearch: () => go("search"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
@@ -953,7 +965,12 @@ function BotHubFor({
       ) : page === "shelf" ? (
         shelfPage.body
       ) : (
-        <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
+        <UnbuiltPage
+          page={page}
+          onBack={() => backPage("top")}
+          backTo={backTo}
+          onSearch={() => go("search")}
+        />
       )}
     </Hub>
   )
