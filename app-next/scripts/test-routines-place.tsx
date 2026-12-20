@@ -328,3 +328,80 @@ test("an ask the host never took goes back in the box, not into the plan", async
     await db.profiles.clear()
   }
 })
+
+const RUN_VIEW_ROWS = [
+  { id: 1, role: "user", content: "Sum up my unread mail", timestamp: 1 },
+  {
+    id: 2,
+    role: "assistant",
+    content: "",
+    timestamp: 2,
+    tool_calls: [{ id: "c1", function: { name: "read_file", arguments: "{\"path\":\"mail.txt\"}" } }],
+  },
+  { id: 3, role: "tool", tool_call_id: "c1", content: "3 unread messages", timestamp: 3 },
+  { id: 4, role: "assistant", content: "You have three unread messages.", timestamp: 4 },
+]
+
+/** A host that answers the run's session with a transcript the thread log can draw. */
+function transcriptHost(rows: unknown[]) {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (path === "/info") return json({ features: ["cron_runs"] })
+    if (path === "/api/jobs") return json({ jobs: JOBS })
+    if (path.startsWith("/cron/runs")) return json(RUNS)
+    if (path.includes("/api/sessions/s-brief/messages")) return json({ data: rows })
+    if (path.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (path.endsWith("/agents")) return json({ agents: [] })
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+}
+
+test("a run opens in the thread view", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = transcriptHost(RUN_VIEW_ROWS)
+  try {
+    await db.profiles.bulkPut([profile("view")])
+    await db.conversations.put({
+      id: "c-brief",
+      profileId: "p1",
+      hermesSessionId: "s-brief",
+      title: "Morning brief",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await on("/bot/p1/routines/run/s-brief", async () => {
+      for (let i = 0; i < 8; i++) await settle()
+      const log = find('[role="log"]')
+      assert.ok(log, "the run draws the thread log")
+      assert.match(log?.textContent ?? "", /Sum up my unread mail/)
+      assert.match(log?.textContent ?? "", /You have three unread messages\./)
+      assert.ok(log?.querySelector('[data-slot="my-bubble"]'), "the prompt is a thread bubble")
+      assert.ok(
+        [...(log?.querySelectorAll("button") ?? [])].some((one) =>
+          /Show how it worked|Worked for/.test(one.textContent ?? ""),
+        ),
+        "the run draws the thread's work control",
+      )
+      const head = find("[data-thread-head]")
+      assert.ok(head, "the run draws the thread bar")
+      assert.match(head?.textContent ?? "", /Morning brief/)
+      assert.match(head?.textContent ?? "", /at .+ · Succeeded/)
+      assert.match(document.body.textContent ?? "", /A run can’t be continued\./)
+      absent('textarea[aria-label="Message Hermes"]', "a run shows no composer")
+    })
+    await on("/bot/p1/threads/c-brief", async () => {
+      for (let i = 0; i < 8; i++) await settle()
+      const log = find('[role="log"]')
+      assert.ok(log, "a normal thread draws its log")
+      assert.match(log?.textContent ?? "", /Sum up my unread mail/)
+      assert.match(log?.textContent ?? "", /You have three unread messages\./)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
