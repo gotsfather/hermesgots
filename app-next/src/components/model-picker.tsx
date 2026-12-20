@@ -101,24 +101,45 @@ export interface ModelChooserProps {
   ranked?: boolean
 }
 
-/** The picker itself, the same inside the sheet and the popover. */
 /** The picker's provider groups and model rows while its menu reads. */
-function ModelListSkeleton({ label }: { label: string }) {
+function ModelListSkeleton({
+  label,
+  rows = 3,
+  leading = true,
+  head = true,
+}: {
+  label: string
+  rows?: number
+  leading?: boolean
+  head?: boolean
+}) {
   return (
     <div role="status" data-skeleton="model-picker" className="m-skeleton flex flex-col gap-1">
       <span className="sr-only">{label}</span>
-      <div aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl bg-primary/10 px-2.5 py-2">
-        <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
-          <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
-        </span>
-      </div>
-      <div className="px-2.5 pt-2">
-        <span className="m-skeleton-block inline-block h-3.5 w-16 rounded-full" />
-      </div>
-      {[0, 1].map((row) => (
-        <div key={row} aria-hidden className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2">
+      {leading && (
+        <div
+          aria-hidden
+          className="flex min-h-15 items-center gap-3 rounded-2xl bg-primary/10 px-2.5 py-2"
+        >
+          <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="m-skeleton-block h-4 w-1/2 rounded-full" />
+            <span className="m-skeleton-block h-3 w-2/3 rounded-full" />
+          </span>
+        </div>
+      )}
+      {head && (
+        <div className="px-2.5 pt-2">
+          <span className="m-skeleton-block inline-block h-3.5 w-16 rounded-full" />
+        </div>
+      )}
+      {Array.from({ length: rows }, (_, row) => (
+        <div
+          key={row}
+          data-skeleton-row
+          aria-hidden
+          className="flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2"
+        >
           <span className="m-skeleton-block size-7 shrink-0 rounded-md" />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="m-skeleton-block h-4 w-1/3 rounded-full" />
@@ -131,6 +152,7 @@ function ModelListSkeleton({ label }: { label: string }) {
   )
 }
 
+/** The picker itself, the same inside the sheet and the popover. */
 export function ModelChooser({
   botName,
   face,
@@ -188,6 +210,8 @@ export function ModelChooser({
   const SortArrow = sort.dir === "up" ? ArrowUpNarrowWideIcon : ArrowDownWideNarrowIcon
   const date = rankedOn()
   const search = provider ? `Search ${provider.name}` : "Search models"
+  const known = menu !== undefined && menu !== null
+  const skeletonRows = known ? (flat ? rows.length : providers.length) : undefined
 
   return (
     <div
@@ -261,7 +285,12 @@ export function ModelChooser({
       <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
         <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
           {menu === undefined || refreshing ? (
-            <ModelListSkeleton label={`Reading ${botName}’s models…`} />
+            <ModelListSkeleton
+              label={`Reading ${botName}’s models…`}
+              rows={skeletonRows}
+              leading={!flat && (!known || none !== null || recent.length > 0)}
+              head={!flat}
+            />
           ) : menu === null ? (
             <Note>Couldn’t read {botName}’s models.</Note>
           ) : (
