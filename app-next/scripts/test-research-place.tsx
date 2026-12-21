@@ -112,7 +112,7 @@ const labelled = (label: string) => find(`button[aria-label="${label}"]`)
 async function toggleReferences(expected: boolean) {
   await click(labelled("Mission options"))
   const toggle = document.querySelector('[role="menuitemcheckbox"]')
-  assert.match(toggle?.textContent ?? "", /Show references/)
+  assert.equal(toggle?.textContent?.trim(), "Show references")
   assert.equal(toggle?.getAttribute("aria-checked"), String(expected))
   await click(toggle)
   await settle()
@@ -315,13 +315,18 @@ test("a mission's page leads with its answer, each sentence carrying its claim",
   })
 })
 
-test("a host that reads for more offers Missed something?", async () => {
+test("a host that reads for more offers Research further directly, not in the Learn menu", async () => {
   await withHost("more", ["research", "research_followup"], async (wrote) => {
     await on("/bot/p1/research/r1", async () => {
       await settled()
+      assert.ok(button("Research further"))
       await click(labelled("Mission options"))
       await settle()
-      await click(button("Missed something?"))
+      assert.doesNotMatch(body(), /Missed something\?/)
+    })
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      await click(button("Research further"))
       await settle()
       const ask = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
         /What is a KV cache\?/.test(b.textContent ?? ""),

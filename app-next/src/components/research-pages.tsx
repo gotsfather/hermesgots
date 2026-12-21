@@ -1210,8 +1210,8 @@ export function Sheets({
               title="Reading stats"
               onClick={() => onSheet("stats")}
             />
-            {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
-            {missed.on && (
+            {/* Learn offers follow-up directly in its workspace; no duplicate menu action. */}
+            {m.kind !== "learn" && missed.on && (
               <SheetRow
                 icon={CircleHelpIcon}
                 title="Missed something?"

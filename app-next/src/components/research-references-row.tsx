@@ -8,13 +8,5 @@ export function ResearchReferencesRow({
   checked: boolean
   onToggle: () => void
 }) {
-  return (
-    <SheetRow
-      icon={ListIcon}
-      title="Show references"
-      sub="All research missions"
-      checked={checked}
-      onClick={onToggle}
-    />
-  )
+  return <SheetRow icon={ListIcon} title="Show references" checked={checked} onClick={onToggle} />
 }

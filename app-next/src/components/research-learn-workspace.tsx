@@ -395,30 +395,6 @@ export function LearnWorkspace({
         </div>
         {(!phone || mode === "Guide") && (
           <aside className="flex min-w-0 flex-col gap-3">
-            {!phone && (
-              <EvidenceLedger
-                sample={sample}
-                onClaim={onClaim}
-                onSource={onSource}
-                compact
-                expandFirst={initialMode === "Sources"}
-              />
-            )}
-            {mode === "Guide" && (
-              <SideCard>
-                <h2 className="font-semibold">Put it into practice</h2>
-                <p className="text-sm text-muted-foreground">
-                  {answered
-                    ? `${answered} of ${questions.length} answered`
-                    : made.includes("Quiz")
-                      ? `${questions.length} ${questions.length === 1 ? "question" : "questions"} from your sources`
-                      : "Make a quiz from your sources"}
-                </p>
-                <PillButton dark size={44} onClick={() => setMode("Practice")}>
-                  {answered ? "Continue practice" : "Test yourself"}
-                </PillButton>
-              </SideCard>
-            )}
             {(onMore || pending) && (
               <SideCard>
                 <h2 className="font-semibold">Go deeper</h2>
@@ -432,6 +408,15 @@ export function LearnWorkspace({
                 </PillButton>
                 {requestPreview}
               </SideCard>
+            )}
+            {!phone && (
+              <EvidenceLedger
+                sample={sample}
+                onClaim={onClaim}
+                onSource={onSource}
+                compact
+                expandFirst={initialMode === "Sources"}
+              />
             )}
             {sample.revs.length > 0 && (
               <SideCard>
@@ -544,6 +529,11 @@ function EvidenceLedger({
         <h2 className="text-xl font-semibold">Evidence ledger</h2>
         <p className="text-sm text-muted-foreground">Open a claim to see the passage behind it.</p>
       </div>
+      {onMore && (
+        <PillButton size={44} className="self-start" onClick={onMore} disabled={busy}>
+          <CircleHelpIcon className="size-4" aria-hidden /> Research further
+        </PillButton>
+      )}
       {!sources.length && (
         <p className="text-sm text-muted-foreground">No sources were returned.</p>
       )}
@@ -559,11 +549,6 @@ function EvidenceLedger({
           {claims(id)}
         </SideCard>
       ))}
-      {onMore && (
-        <PillButton size={44} className="self-start" onClick={onMore} disabled={busy}>
-          <CircleHelpIcon className="size-4" aria-hidden /> Research further
-        </PillButton>
-      )}
     </section>
   )
 }

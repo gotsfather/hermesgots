@@ -618,7 +618,12 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       assert.equal(items.length, device === "phone" ? 3 : 2)
       assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
       assert.match(document.body.textContent ?? "", /TL;DR/)
-      assert.doesNotMatch(document.body.textContent ?? "", /Start here/)
+      assert.doesNotMatch(document.body.textContent ?? "", /Start here|Put it into practice/)
+      assert.match(document.body.textContent ?? "", /Go deeper/)
+      if (device !== "phone") {
+        const sidebar = document.querySelector('[aria-label="Sources sidebar"]')?.closest("aside")
+        assert.equal(sidebar?.querySelector("h2")?.textContent, "Go deeper")
+      }
       assert.equal(
         Boolean(document.querySelector('[aria-label="Sources sidebar"]')),
         device !== "phone",
@@ -630,7 +635,10 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       )
       if (device === "phone") {
         await click(button("Sources"))
-        assert.ok(document.querySelector('[aria-label="Evidence ledger"]'))
+        const ledger = document.querySelector('[aria-label="Evidence ledger"]')
+        assert.ok(ledger)
+        assert.ok(ledger.textContent?.includes("Research further"))
+        assert.ok(ledger.querySelector("button")?.textContent?.includes("Research further"))
       }
     })
   }
@@ -643,6 +651,7 @@ test("Learn proposal: the mission menu toggles inline references independently o
       await click(button("Mission options"))
       const toggle = document.querySelector('[role="menuitemcheckbox"]')
       assert.equal(toggle?.getAttribute("aria-checked"), "false")
+      assert.equal(toggle?.textContent?.trim(), "Show references")
       await click(toggle)
       assert.ok(document.querySelector('[aria-label="Claim 5"]'))
       await click(button("Mission options"))
