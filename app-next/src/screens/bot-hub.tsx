@@ -54,6 +54,8 @@ import { quoteText } from "@/lib/words"
 import { type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
+import { useBotsActivity } from "@/lib/bot-activity"
+import type { Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
@@ -139,7 +141,7 @@ export function BotHubScreen() {
 
 function BotHub() {
   const { botId, "*": rest } = useParams()
-  const { bots, loaded } = useHubBots()
+  const { bots, loaded, profiles } = useHubBots()
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
@@ -197,6 +199,7 @@ function BotHub() {
     <BotHubFor
       bot={bot}
       bots={bots}
+      profiles={profiles}
       recent={recent}
       page={page}
       thread={runId ? undefined : sub || undefined}
@@ -206,8 +209,9 @@ function BotHub() {
 }
 
 function BotHubFor({
-  bot,
-  bots,
+  bot: shown,
+  bots: listedBots,
+  profiles,
   recent,
   page,
   thread,
@@ -215,6 +219,7 @@ function BotHubFor({
 }: {
   bot: Bot
   bots: Bot[]
+  profiles: Profile[]
   recent: string[]
   page: Page
   /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
@@ -223,6 +228,8 @@ function BotHubFor({
   runId?: string
 }) {
   const location = useLocation()
+  const bots = useBotsActivity(listedBots, profiles)
+  const bot = bots.find((b) => b.id === shown.id) ?? shown
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")

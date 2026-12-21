@@ -45,7 +45,7 @@ export function FaceButton({
     clearTimeout(timer.current)
     setPressed(false)
   }
-  const need = others === 1 ? "1 other bot needs you" : `${others} other bots need you`
+  const need = others === 1 ? "1 other bot has news" : `${others} other bots have news`
   const how = noProfile
     ? "Tap, hold or press the menu key to switch bots."
     : "Tap for its profile. Hold, or press the menu key, to switch bots."
