@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
+import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { db } from "@/lib/db"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { parseHostLink } from "@/lib/link-host"
@@ -60,15 +61,6 @@ function Arrivals() {
       void navigate("/share")
     })
     onAppLink((url) => {
-      if (url.startsWith("gots://canvas")) {
-        const link = new URL(url).searchParams
-        const id = link.get("id") ?? ""
-        const bot = link.get("bot") ?? ""
-        void navigate(
-          bot && id ? `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}` : "/",
-        )
-        return true
-      }
       if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
@@ -116,6 +108,7 @@ export default function App() {
   return (
     <>
       <Arrivals />
+      <CanvasShortcutLinks />
       <Routes>
         <Route path="*" element={<Home />} />
       </Routes>

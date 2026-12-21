@@ -4,6 +4,7 @@
  * changed, its helpers, its pull request and what it made. Its state is one of the waits the app
  * already shows (a command to allow, a plan to read, a question), working, checks passed or resting.
  */
+import type { WorkListHelper } from "@/lib/session-work"
 
 export type SessionState = "approval" | "plan" | "question" | "working" | "ready" | "resting"
 export type Mode = "plan" | "edits" | "auto"
@@ -32,7 +33,7 @@ export interface Session {
   options?: string[]
   todos: [string, StepKind][]
   changes: [string, number, number][]
-  helpers: string[]
+  helpers: WorkListHelper[]
   pr?: { n: number; passed: boolean }
   made: [string, string][]
   said: string
@@ -149,7 +150,20 @@ export const SESSIONS: Session[] = [
       ["stories/redesign/atoms/pill.stories.tsx", 9, 0],
       [".storybook/preview.ts", 3, 2],
     ],
-    helpers: ["Checking the Atoms against the canvas", "Drafting the Molecules stories"],
+    helpers: [
+      {
+        id: "h-atoms",
+        goal: "Checking the Atoms against the canvas",
+        state: "running",
+        model: "opencode-go/deepseek-v4.1-flash",
+      },
+      {
+        id: "h-molecules",
+        goal: "Drafting the Molecules stories",
+        state: "done",
+        model: "opencode-go/deepseek-v4.1-flash",
+      },
+    ],
     made: [
       ["tokens-check.md", "Today, 08:02"],
       ["atoms-sheet.png", "Today, 08:10"],

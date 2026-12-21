@@ -10,7 +10,6 @@ import {
   type Phase,
   type VersionView,
 } from "@/components/canvas-data"
-import { canvasLibraryPlan } from "@/lib/canvas-document"
 import type { HostBuild, HostCanvas, HostLaneRow } from "@/lib/canvas-host"
 
 const WORKING: readonly Phase[] = ["planning", "waiting", "building", "checking", "publishing"]
@@ -132,34 +131,4 @@ export function lastEnding(rows: HostLaneRow[]): string | undefined {
   }
   if (last.phase === "stopped") return "The last change was stopped. Nothing changed."
   return undefined
-}
-
-/** What each library a page can ask for draws, as a line says it (`data-canvas-lib`). */
-const LIBRARY_KINDS: Record<string, string> = {
-  chart: "charts",
-  d3: "charts",
-  leaflet: "maps",
-  three: "3D",
-  date: "dates",
-  icons: "icons",
-  alpine: "interactive parts",
-}
-
-/** The line over a page that asked for libraries the new app doesn't carry yet, or none. */
-export function librariesLine(names: string[]) {
-  const kinds = [...new Set(names.map((n) => LIBRARY_KINDS[n.toLowerCase()] ?? n))]
-  if (!kinds.length) return ""
-  const list =
-    kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}`
-  return `This page uses ${list}, which this app doesn’t draw yet. Some parts may be missing.`
-}
-
-/** The last page scanned and its line, so a screen drawn again doesn't walk the whole page again. */
-let scanned: { html: string; line: string } | undefined
-
-/** The libraries line for a page's document, scanned once per document. */
-export function pageLibrariesLine(html: string | undefined) {
-  if (!html) return ""
-  if (scanned?.html !== html) scanned = { html, line: librariesLine(canvasLibraryPlan(html)) }
-  return scanned.line
 }

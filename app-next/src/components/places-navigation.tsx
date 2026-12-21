@@ -46,7 +46,7 @@ const attentionRank = (line?: PlaceLine) =>
   line?.tone === "danger" ? 0 : line?.tone === "info" || line?.dot ? 1 : 2
 
 /** Surface places needing attention at the top when browsing More without mutating saved order. */
-export function sortByAttention(ids: readonly HubPlaceId[], lines: Lines): HubPlaceId[] {
+function sortByAttention(ids: readonly HubPlaceId[], lines: Lines): HubPlaceId[] {
   return [...ids].sort((a, b) => attentionRank(lines[a]) - attentionRank(lines[b]))
 }
 
@@ -210,6 +210,7 @@ function MoreGrid({
   const adaptive = layout === "rows"
   return (
     <div
+      role="group"
       aria-label="More destinations"
       className={cn(
         "grid min-h-0 gap-1 overflow-y-auto overscroll-contain px-3 pb-3",
@@ -351,7 +352,7 @@ export function DesktopMoreSection({
         />
       </button>
       {expanded && (
-        <div aria-label="More destinations" className="flex flex-col gap-1">
+        <div role="group" aria-label="More destinations" className="flex flex-col gap-1">
           {orderedMore.map((id) => {
             const { name, icon: Icon } = hubPlace(id)
             const on = id === current
@@ -477,7 +478,9 @@ function ReorderPlaces({
   const [said, setSaid] = useState("")
   const root = useRef<HTMLDivElement>(null)
   const current = useRef(order)
-  current.current = order
+  useEffect(() => {
+    current.current = order
+  }, [order])
   const touch = useRef<{
     id: HubPlaceId
     pointer: number

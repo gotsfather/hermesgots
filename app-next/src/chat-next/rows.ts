@@ -19,6 +19,7 @@ import { cardsByPart, type Card } from "./agents.ts"
 import { drawsRequest, type SentFile, type ToolCall, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
+import { subagentState, subagentWords } from "../lib/session-work.ts"
 
 export type { DiffLine, Step, StepKind } from "./steps.ts"
 
@@ -205,13 +206,6 @@ export function titleOf(tools: ToolEvent[]): string {
   if (!said.length) return "Working"
   const line = said.join(", ").toLowerCase()
   return line.charAt(0).toUpperCase() + line.slice(1)
-}
-
-const HELPER_SUB: Record<Card["status"], string> = {
-  starting: "Sub-agent starting",
-  running: "Sub-agent at work",
-  done: "Sub-agent finished",
-  stopped: "Sub-agent stopped",
 }
 
 export function chatRows({
@@ -476,7 +470,7 @@ function helperRow(id: string, card: Card): ChatRow {
     k: "helper",
     id,
     t: oneLine(card.goal, 80) ?? card.goal,
-    sub: HELPER_SUB[card.status],
+    sub: subagentWords(subagentState(card.status), card.agent?.model),
     ...(card.agent ? { agent: card.agent.id } : {}),
     ...(card.status === "running" || card.status === "starting" ? { working: true } : {}),
   }

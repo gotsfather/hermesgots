@@ -7,7 +7,7 @@ The ten destinations are currently divided between the bottom row and the sideba
 
 ## Selected responsive navigation
 
-Design direction: **compact expanded dock on phones, inline collapsible More on desktop sidebars, and compact anchored pop-up on the 80 px tablet rail**. On phone, shortcuts use a compact icon pill and `More` acts purely as a launcher (never highlighted as a destination tab). Browsing `More` surfaces places needing attention first with terse live status lines (`1 failing`, `3 need you`, `4 unread`). Editing uses instant one-tap pin/unpin (plus drag and arrow keys) with a single bot-accented `Done` action, no explanatory copy, and the phone dock staying visible so shortcuts update live.
+Design direction: **compact expanded dock on phones, inline collapsible More on desktop sidebars, and compact anchored pop-up on the 80 px tablet rail**. On phone, shortcuts use a compact icon pill and `More` acts purely as a launcher (never highlighted as a destination tab). Browsing `More` surfaces places needing attention first with terse live status lines (`1 failing`, `3 need you`, `4 unread`). Editing uses instant one-tap pin/unpin (plus drag and arrow keys) with a bot-accented `Done` action and a `Reset` action to restore defaults, no explanatory copy, and the phone dock staying visible so shortcuts update live.
 
 ## Moments
 
@@ -16,11 +16,11 @@ Design direction: **compact expanded dock on phones, inline collapsible More on 
 - **Selected · More** · `selected-more` · New in the app · phone
   The non-modal expanded dock retains the four shortcuts and surfaces remaining destinations above them, ordered by attention with terse live status lines.
 - **Selected · Edit** · `selected-edit` · New in the app · phone
-  Inline pin/reorder panel above the live bottom dock: tap any place to pin or unpin it immediately, or drag/use arrows to reorder, then tap Done.
+  Inline pin/reorder panel above the live bottom dock: tap any place to pin or unpin it immediately, or drag/use arrows to reorder, then tap Done, or Reset to restore defaults.
 - **A · Compact sheet** · `more` · New in the app · phone
   A compact bottom sheet titled More with remaining destinations, attention priority, terse status lines, and an Edit icon next to Close.
 - **A · Compact sheet (edit)** · `edit` · New in the app · phone
-  The same sheet transforms into an instant pin/reorder editor: pinned shortcuts at the top, remaining places below, and a single Done button.
+  The same sheet transforms into an instant pin/reorder editor: pinned shortcuts at the top, remaining places below, with Reset and Done actions.
 - **Coding bot** · `coding` · New in the app · phone
   Chat, Threads, Code, Projects, More. Switch bots using the existing face; the order stays separate.
 - **Research bot** · `research` · New in the app · phone

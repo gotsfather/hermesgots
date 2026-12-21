@@ -15,7 +15,7 @@ import {
   SettingsIcon,
   SlidersHorizontalIcon,
 } from "lucide-react"
-import { Fragment, useState, type ReactNode } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 
 import {
   DropdownMenu,
@@ -30,10 +30,29 @@ import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
-import { DEFAULT_HOME_ROW, PLACES, hubPlace, type HubPlaceId, type Place } from "./places"
+import {
+  AWAY,
+  NO_LINES,
+  TODAY,
+  TONE_CLASS,
+  type PlaceLine,
+  type SideGroup,
+} from "./menu-data"
+import {
+  DEFAULT_HOME_ROW,
+  PLACES,
+  hubPlace,
+  type HubPlaceId,
+  type Place,
+} from "./places"
 import { CountBadge } from "./status-marks"
-import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import {
+  DONE_SHOWN,
+  KIND_ICON,
+  todayGroups,
+  type LaterRow,
+  type Thread,
+} from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -139,8 +158,22 @@ export function PlaceList({
   canResetPlaces?: boolean
   overflow?: ReactNode
 }) {
+  const editButton = useRef<HTMLButtonElement>(null)
+  const finishEdit = () => {
+    onEditPlaces?.()
+    requestAnimationFrame(() => editButton.current?.focus())
+  }
   return (
-    <nav aria-label="Places" className="flex flex-col gap-1">
+    <nav
+      aria-label="Places"
+      className="flex flex-col gap-1"
+      onKeyDown={editingPlaces ? (e) => {
+        if (e.key !== "Escape") return
+        e.preventDefault()
+        e.stopPropagation()
+        finishEdit()
+      } : undefined}
+    >
       {(onEditPlaces || overflow) && (
         <div className="flex min-h-11 items-center justify-between gap-2 pl-3">
           <h2 className="text-xs font-semibold text-muted-foreground">Places</h2>
@@ -153,15 +186,15 @@ export function PlaceList({
                     disabled={!canResetPlaces}
                     onClick={onResetPlaces}
                     aria-label="Reset places to default"
-                    className="h-8 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+                    className="min-h-11 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
                   >
                     Reset
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={onEditPlaces}
-                  className="h-8 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+                  onClick={finishEdit}
+                  className="min-h-11 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
                 >
                   Done
                 </button>
@@ -169,6 +202,7 @@ export function PlaceList({
             ) : (
               <button
                 type="button"
+                ref={editButton}
                 aria-label="Edit places"
                 onClick={onEditPlaces}
                 className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
@@ -368,84 +402,84 @@ export function ThreadSideList({
           {at === pinned.length && (
             <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
           )}
-          <section
-            key={g.id}
-            aria-label={g.name}
-            className="flex flex-col gap-1"
-            style={{ order: g.id === "done" ? 2 : 0 }}
+        <section
+          key={g.id}
+          aria-label={g.name}
+          className="flex flex-col gap-1"
+          style={{ order: g.id === "done" ? 2 : 0 }}
+        >
+          <h3
+            className={cn(
+              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+              g.urgent ? "text-info-ink" : "text-muted-foreground",
+            )}
           >
-            <h3
-              className={cn(
-                "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-                g.urgent ? "text-info-ink" : "text-muted-foreground",
-              )}
-            >
-              {g.name}
-              {g.note && <span className="font-normal">{g.note}</span>}
-            </h3>
-            {g.rows.map((r) => {
-              const waiting = r.state === "waiting"
-              const working = r.state === "working"
-              const Icon = KIND_ICON[r.kind]
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  aria-current={r.id === current ? "page" : undefined}
-                  onClick={() => onOpen(r)}
+            {g.name}
+            {g.note && <span className="font-normal">{g.note}</span>}
+          </h3>
+          {g.rows.map((r) => {
+            const waiting = r.state === "waiting"
+            const working = r.state === "working"
+            const Icon = KIND_ICON[r.kind]
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-current={r.id === current ? "page" : undefined}
+                onClick={() => onOpen(r)}
+                className={cn(
+                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
+                  r.id === current && "bg-accent",
+                )}
+              >
+                <span
                   className={cn(
-                    "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
-                    r.id === current && "bg-accent",
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                    waiting
+                      ? "bg-info/12 text-info-ink"
+                      : working
+                        ? "bg-(--hub-soft) text-(--hub-fg)"
+                        : "bg-muted text-muted-foreground",
                   )}
                 >
+                  <Icon className="size-3.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
                   <span
                     className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                      waiting
-                        ? "bg-info/12 text-info-ink"
-                        : working
-                          ? "bg-(--hub-soft) text-(--hub-fg)"
-                          : "bg-muted text-muted-foreground",
+                      "block truncate text-sm",
+                      r.unread ? "font-semibold" : "font-medium",
                     )}
                   >
-                    <Icon className="size-3.5" aria-hidden />
+                    {r.title}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        "block truncate text-sm",
-                        r.unread ? "font-semibold" : "font-medium",
-                      )}
-                    >
-                      {r.title}
-                    </span>
-                    <span
-                      className={cn(
-                        "block truncate text-xs",
-                        waiting ? "text-info-ink" : "text-muted-foreground",
-                      )}
-                    >
-                      {(waiting && r.reason) || r.line || r.when}
-                    </span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      waiting ? "text-info-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {(waiting && r.reason) || r.line || r.when}
                   </span>
-                  {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
-                  {!working && r.unread && (
-                    <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
-                  )}
-                </button>
-              )
-            })}
-            {g.id === "done" && done.length > DONE_SHOWN && (
-              <button
-                type="button"
-                aria-expanded={allDone}
-                onClick={() => setAllDone(!allDone)}
-                className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-              >
-                {allDone ? "Show less" : "Show more"}
+                </span>
+                {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
+                {!working && r.unread && (
+                  <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
+                )}
               </button>
-            )}
-          </section>
+            )
+          })}
+          {g.id === "done" && done.length > DONE_SHOWN && (
+            <button
+              type="button"
+              aria-expanded={allDone}
+              onClick={() => setAllDone(!allDone)}
+              className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              {allDone ? "Show less" : "Show more"}
+            </button>
+          )}
+        </section>
         </Fragment>
       ))}
       {shown.every((g) => g.id === "pinned") && (
@@ -538,7 +572,7 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="m-side flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
+      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         {children}
       </div>
       <SidebarFoot
@@ -645,43 +679,28 @@ export function NewChatButton({
 }) {
   const device = useDevice()
   const [open, setOpen] = useState(false)
-  if (device === "phone")
-    return (
-      <>
-        <button
-          type="button"
-          aria-label="New thread or code session"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
-        >
-          <PlusIcon className="size-5" aria-hidden />
-        </button>
-        <Presence>
-          {open && (
-            <BottomSheet label="New" onClose={() => setOpen(false)}>
-              <SheetRow
-                icon={MessageSquarePlusIcon}
-                title="New thread"
-                onClick={() => {
-                  setOpen(false)
-                  onNewThread?.()
-                }}
-              />
-              <SheetRow
-                icon={CodeXmlIcon}
-                title="New code session"
-                onClick={() => {
-                  setOpen(false)
-                  onNewCode?.()
-                }}
-              />
-            </BottomSheet>
-          )}
-        </Presence>
-      </>
-    )
+  if (device === "phone") return (
+    <>
+      <button
+        type="button"
+        aria-label="New thread or code session"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+      >
+        <PlusIcon className="size-5" aria-hidden />
+      </button>
+      <Presence>
+        {open && (
+          <BottomSheet label="New" onClose={() => setOpen(false)}>
+            <SheetRow icon={MessageSquarePlusIcon} title="New thread" onClick={() => { setOpen(false); onNewThread?.() }} />
+            <SheetRow icon={CodeXmlIcon} title="New code session" onClick={() => { setOpen(false); onNewCode?.() }} />
+          </BottomSheet>
+        )}
+      </Presence>
+    </>
+  )
   if (device === "tablet")
     return (
       <>
@@ -887,6 +906,7 @@ export function Rail({
       )}
       {unified ? (
         <div
+          role="group"
           aria-label="Sidebar places"
           className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
         >

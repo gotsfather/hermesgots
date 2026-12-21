@@ -71,6 +71,7 @@ import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
 import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
+import { standsAlone } from "@/lib/canvas-shortcut"
 import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
@@ -298,9 +299,12 @@ function BotHubFor({
   const [researchFill, setResearchFill] = useState<{ words: string; at: number }>()
 
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
+  /** A coding session draws a sub-agent in its work panel instead of the chat's sheet. */
+  const openAgentRef = useRef<(session: string) => boolean>(() => false)
   const chat = useChatPlace(bot, {
     opens,
     onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
+    onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,
@@ -385,6 +389,9 @@ function BotHubFor({
     chatId: opens ?? undefined,
     onScreen: opens !== undefined,
     onBack: leaveThread,
+  })
+  useEffect(() => {
+    openAgentRef.current = (session) => codeSession.openAgent?.(session) ?? false
   })
   // A coding session opens at threads/<id>; its place is Code, not Threads.
   const place: HubPlaceId | null = pagePlace === "threads" && codeSession.on ? "code" : pagePlace
@@ -475,10 +482,13 @@ function BotHubFor({
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
+  const canvasStandalone =
+    page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
   const canvasPage = useCanvasPlace(bot, {
     onScreen: page === "canvas",
     homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
+    standalone: canvasStandalone,
     onOpen: boardOpener(canvasPath),
     backTo,
     onBack: () => backPage("top"),
@@ -833,6 +843,15 @@ function BotHubFor({
         </div>
       </FaceBar>
     ) : placeBar
+
+  if (canvasStandalone) {
+    return (
+      <div className="fixed inset-0 flex min-h-0 flex-col bg-background text-foreground">
+        {canvasPage.body}
+        {canvasPage.over}
+      </div>
+    )
+  }
 
   return (
     <Hub

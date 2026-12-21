@@ -32,7 +32,7 @@ class ChildrenTest(unittest.TestCase):
             "CREATE TABLE sessions (id TEXT PRIMARY KEY, model TEXT, model_config TEXT, parent_session_id TEXT,"
             " started_at REAL, ended_at REAL, end_reason TEXT, tool_call_count INTEGER DEFAULT 0, source TEXT)"
         )
-        self.conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)")
+        self.conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, finish_reason TEXT)")
         self.clock = 0.0
 
     def tearDown(self) -> None:
@@ -84,6 +84,11 @@ class ChildrenTest(unittest.TestCase):
     def test_lists_the_delegations_with_their_goal(self) -> None:
         self.session("s")
         self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close", calls=3, goal="Build  CP1\nnow")
+        self.conn.execute(
+            "INSERT INTO messages (session_id, role, content, finish_reason) VALUES (?, 'assistant', 'Built CP1', 'stop')",
+            ("c1",),
+        )
+        self.conn.commit()
         self.session("other")
         self.session("c2", "other", delegate_from="other", ended=True)
         found = delegation.children(self.home, "s", set())
@@ -91,6 +96,54 @@ class ChildrenTest(unittest.TestCase):
         self.assertEqual(found[0]["goal"], "Build CP1 now")
         self.assertEqual(found[0]["status"], "done")
         self.assertEqual(found[0]["tool_calls"], 3)
+
+    def test_a_child_whose_first_message_carries_a_context_header_lists_its_task_goal(self) -> None:
+        # Hermes writes a child's first user turn as CONTEXT, then the goal under TASK.
+        self.session("s")
+        self.session(
+            "c1",
+            "s",
+            delegate_from="s",
+            ended=True,
+            reason="agent_close",
+            goal="CONTEXT:\nPR: #414\nRepo: gots\n\nTASK:\nBuild CP1\nnow",
+        )
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual(found[0]["goal"], "Build CP1 now")
+
+    def test_a_lean_store_without_turn_columns_still_lists_its_children(self) -> None:
+        # A store whose messages table lacks finish_reason/tool_calls must not empty the list.
+        self.conn.execute("DROP TABLE messages")
+        self.conn.execute(
+            "CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)"
+        )
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close")
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual([c["id"] for c in found], ["c1"])
+        self.assertEqual(found[0]["status"], "done")
+
+    def test_a_child_that_ended_in_an_error_reads_failed(self) -> None:
+        # A provider error leaves the child closed cleanly, with an error finish on its last reply.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close", goal="Build CP1")
+        self.conn.execute(
+            "INSERT INTO messages (session_id, role, content, finish_reason) VALUES (?, 'assistant', 'boom', 'error')",
+            ("c1",),
+        )
+        self.conn.commit()
+        self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "failed")
+
+    def test_a_child_that_trails_off_reads_stopped(self) -> None:
+        # An ended row whose transcript stops mid-turn (an unanswered user or tool row) is not done.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close", goal="Build CP1")
+        self.conn.execute(
+            "INSERT INTO messages (session_id, role, content) VALUES (?, 'user', 'go on')",
+            ("c1",),
+        )
+        self.conn.commit()
+        self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "stopped")
 
     def test_follows_the_session_through_compression(self) -> None:
         self.session("s", ended=True, reason="compression")

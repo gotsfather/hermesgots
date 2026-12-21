@@ -8,7 +8,7 @@ import { Hub } from "./hub"
 import { PLACE_LINES, TODAY } from "./menu-data"
 import { PageTitle } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
-import { DEFAULT_PLACE_ORDER, hubPlace, normalizePlaceOrder, type HubPlaceId } from "./places"
+import { DEFAULT_PLACE_ORDER, hubPlace, isDefaultPlaceOrder, normalizePlaceOrder, type HubPlaceId } from "./places"
 import {
   DesktopMoreSection,
   PlacesDock,
@@ -135,14 +135,9 @@ export function PlacesNavigationScreen({
     if (inline && expanded) requestAnimationFrame(() => inlineMoreRef.current?.focus())
   }
   const edit = () => setOverlay("edit")
-  const doneEdit = () => {
-    if (desktopInline) setOverlay("more")
-    else close()
-  }
   const go = (id: HubPlaceId) => {
     setPlace(id)
     if (!desktopInline) close()
-    else if (overlay === "edit") setOverlay("more")
     setRoster(false)
   }
   const switchBot = (id: string) => {
@@ -151,9 +146,7 @@ export function PlacesNavigationScreen({
     setRoster(false)
     close()
   }
-  const canReset =
-    order.length !== DEFAULT_PLACE_ORDER.length ||
-    order.some((id, index) => id !== DEFAULT_PLACE_ORDER[index])
+  const canReset = !isDefaultPlaceOrder(order)
   const resetOrder = () => updateOrder([...DEFAULT_PLACE_ORDER])
   const navigationOverlay =
     expanded && !desktopInline ? (
@@ -166,7 +159,7 @@ export function PlacesNavigationScreen({
         editing={overlay === "edit"}
         onOrder={updateOrder}
         onEdit={edit}
-        onDoneEdit={doneEdit}
+        onDoneEdit={close}
         onReset={resetOrder}
         canReset={canReset}
         onGo={go}

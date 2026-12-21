@@ -967,10 +967,24 @@ test("Unified places expands More inline on desktop and uses an anchored pop-up 
     // Entire Places section transforms in place: 10 edit rows + Reset + Done, no duplicate pinned rows.
     assert.equal(list!.querySelectorAll("[data-edit-place]").length, 10)
     assert.equal(list!.querySelectorAll("button").length, 12)
-    assert.ok(button("Done"))
+    const done = button("Done")!
+    assert.ok(done.classList.contains("min-h-11"))
+    assert.ok(list!.querySelector('[aria-label="Reset places to default"]')?.classList.contains("min-h-11"))
     // Coding bot starts customized, so Reset restores the shipped default order.
     await click(document.querySelector('button[aria-label="Reset places to default"]'))
     await click(button("Done"))
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const edit = list!.querySelector<HTMLButtonElement>('[aria-label="Edit places"]')!
+    assert.equal(document.activeElement, edit)
+    await click(edit)
+    const tile = list!.querySelector<HTMLButtonElement>("[data-edit-place]")!
+    tile.focus()
+    await act(async () => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    assert.equal(list!.querySelectorAll("[data-edit-place]").length, 0)
+    assert.equal(document.activeElement, list!.querySelector('[aria-label="Edit places"]'))
     const resetNames = [...list!.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "")
     assert.ok(resetNames.some((x) => x.startsWith("Canvas")))
     assert.ok(resetNames.some((x) => x.startsWith("Research")))

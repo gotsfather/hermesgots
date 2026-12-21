@@ -158,7 +158,7 @@ export interface DelegatedAgent {
   startedAt: number | null
   endedAt: number | null
   toolCalls: number
-  status: "running" | "done" | "stopped"
+  status: "running" | "done" | "stopped" | "failed"
   /**
    * Why a stop this device asked for didn't happen, in the host's words. Kept on the device, from
    * the answer to that press: the host's own row says nothing about a stop it refused.

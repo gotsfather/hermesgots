@@ -126,6 +126,11 @@ export interface ChatPlaceOptions {
   /** Opens a side thread started from Main: a page pushed over it, whose Back returns here. */
   onOpenThread?: (id: string) => void
   onRoutine?: (target: { runId?: string; jobId?: string }) => void
+  /**
+   * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
+   * panel. Answers true when it did.
+   */
+  onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => boolean
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
@@ -142,6 +147,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onThread,
     onStarted,
     onOpenThread,
+    onAgent: handOffAgent,
   } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
@@ -726,7 +732,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                     })
                   }
                   onThread={onThread}
-                  onAgent={(next) =>
+                  onAgent={(next) => {
+                    if (handOffAgent?.(next)) return
                     setAgent((was) =>
                       was &&
                       was.session === next.session &&
@@ -736,7 +743,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                         ? was
                         : next,
                     )
-                  }
+                  }}
                   openAgent={agent?.session}
                   onOpenFile={openFile}
                   onOpenMedia={openMedia}

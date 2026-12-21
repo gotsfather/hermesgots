@@ -8,6 +8,7 @@ import {
   ArchiveRestoreIcon,
   DownloadIcon,
   FrameIcon,
+  HousePlusIcon,
   ImportIcon,
   PaperclipIcon,
   PinIcon,
@@ -612,6 +613,7 @@ export function CanvasMenu({
   onPin,
   onSettings,
   onHome,
+  onHomeShortcut,
   onArchive,
   onDelete,
   onClose,
@@ -626,6 +628,7 @@ export function CanvasMenu({
   onPin: () => void
   onSettings: () => void
   onHome?: () => void
+  onHomeShortcut?: () => void
   onArchive: () => void
   onDelete: () => void
   onClose: () => void
@@ -647,8 +650,11 @@ export function CanvasMenu({
         onClick={onPin}
       />
       {settings && <SheetRow icon={SlidersHorizontalIcon} title="Settings" onClick={onSettings} />}
+      {onHomeShortcut && (
+        <SheetRow icon={HousePlusIcon} title="Add to Home" onClick={onHomeShortcut} />
+      )}
       {w && onHome && (
-        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+        <SheetRow icon={SmartphoneIcon} title="Add Widget to Home" onClick={onHome} />
       )}
       <SheetRow
         icon={canvas.archived ? ArchiveRestoreIcon : ArchiveIcon}

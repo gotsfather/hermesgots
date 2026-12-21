@@ -204,7 +204,9 @@ def children(hermes_home: Path, session_id: str, live: Collection[str]) -> List[
                 tip = _tip(conn, row)
                 # The registry names a child by the session it is writing under, which is its tip
                 # once it has compressed; the row's own id covers the moment before that.
-                found.append(_child(row, tip, running, row["id"] in working or tip["id"] in working))
+                found.append(
+                    _child(conn, row, tip, running, row["id"] in working or tip["id"] in working)
+                )
             return found
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's delegations", session_id, exc_info=True)
@@ -217,6 +219,23 @@ def _delegated_from(model_config: Any) -> Optional[str]:
     except (TypeError, ValueError, AttributeError):
         return None
     return value if isinstance(value, str) and value else None
+
+
+# Hermes writes a child's first user turn as its CONTEXT block and then the task goal under TASK
+# (`agent/subagents/progress.py::child_task_message`), so the goal is what follows this header.
+_CONTEXT_HEADER = "CONTEXT:"
+_TASK_HEADER = "\n\nTASK:\n"
+
+
+def _goal_of(text: Any) -> str:
+    """The child's goal, one line and cut short: its first user message without Hermes's CONTEXT block."""
+    raw = str(text or "")
+    flat = " ".join(raw.split())
+    if flat.startswith(_CONTEXT_HEADER):
+        at = raw.find(_TASK_HEADER)
+        if at >= 0:
+            flat = " ".join(raw[at + len(_TASK_HEADER):].split())
+    return flat[:GOAL_CHARS]
 
 
 def _lineage(conn: sqlite3.Connection, session_id: str) -> List[str]:
@@ -267,18 +286,50 @@ def _tip(conn: sqlite3.Connection, row: sqlite3.Row) -> Dict[str, Any]:
     return {**current, "tool_calls": calls}
 
 
-def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live: bool) -> Dict[str, Any]:
+def _last_message(conn: sqlite3.Connection, session_id: str) -> Optional[Dict[str, Any]]:
+    """The child's last message, or None; a lean store without the turn columns still reads."""
+    try:
+        row = conn.execute(
+            """SELECT role, content, tool_calls, finish_reason FROM messages
+               WHERE session_id = ? ORDER BY id DESC LIMIT 1""",
+            (session_id,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = conn.execute(
+            "SELECT role, content FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    keys = row.keys()
+    return {
+        "role": row["role"],
+        "content": row["content"],
+        "tool_calls": row["tool_calls"] if "tool_calls" in keys else None,
+        "finish_reason": row["finish_reason"] if "finish_reason" in keys else None,
+    }
+
+
+def _child(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    tip: Dict[str, Any],
+    parent_live: bool,
+    child_live: bool,
+) -> Dict[str, Any]:
     reason = tip["end_reason"] or ""
     if tip["ended_at"] is None:
         status = "running" if parent_live or child_live else "stopped"
     elif "interrupt" in reason or reason in ("cancelled", "stopped"):
         status = "stopped"
     else:
-        status = "done"
-    goal = " ".join(str(row["goal"] or "").split())
+        last = _last_message(conn, tip["id"])
+        ending = _status(reason, last)
+        status = "failed" if ending == "error" else "stopped" if ending == "interrupted" else "done"
+    goal = _goal_of(row["goal"])
     return {
         "id": row["id"],
-        "goal": goal[:GOAL_CHARS],
+        "goal": goal,
         "model": row["model"],
         "started_at": row["started_at"],
         "ended_at": tip["ended_at"],
@@ -451,7 +502,7 @@ def _delegation(row: sqlite3.Row) -> Optional[Dict[str, Any]]:
         "end_reason": row["end_reason"] or "",
         "tool_calls": row["tool_call_count"] or 0,
         "api_calls": row["api_call_count"] or 0,
-        "goal": " ".join(str(row["goal"] or "").split())[:GOAL_CHARS],
+        "goal": _goal_of(row["goal"]),
     }
 
 

@@ -5,8 +5,7 @@
  * locked-down frame (`components/canvas-frame.tsx`), and its changes beside it or over it on a
  * phone: the plan waiting for your OK, the build's steps, the versions to go back to and the box.
  *
- * The board is kept on this device. A page's libraries (charts, maps and the rest) aren't in the
- * new app yet, so a page that asks for one says so. The Android app pins a widget to the home screen
+ * The board is kept on this device. The Android app pins a widget to the home screen
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
@@ -106,7 +105,7 @@ import {
   type HostLaneRow,
   type HostPage,
 } from "@/lib/canvas-host"
-import { canvasView, isWorking, lastEnding, pageLibrariesLine, versionsOf } from "@/lib/canvas-view"
+import { canvasView, isWorking, lastEnding, versionsOf } from "@/lib/canvas-view"
 import {
   WIDGET_CREATE_PROMPT,
   WIDGET_DEFAULT_REFRESH_MINUTES,
@@ -124,6 +123,8 @@ import { db } from "@/lib/db"
 import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pointText, type CanvasPoint } from "@/lib/point-marker"
+import { canPinCanvas, pinCanvasShortcut } from "@/lib/canvas-shortcut"
+import { exitOnSecondBack, setBackGuard } from "@/lib/native"
 import { words as said } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
@@ -172,12 +173,15 @@ export interface CanvasPlaceOptions {
   onSearch: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /** A canvas opened from its home-screen shortcut: the page alone, and back arms the exit. */
+  standalone?: boolean
 }
 
 type Sheet = CanvasSheet
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, onOther, bots, backTo, onBack, onSearch, homeRow } = options
+  const { onScreen, open, onOpen, onOther, bots, backTo, onBack, onSearch, homeRow, standalone } =
+    options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -249,6 +253,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   useEffect(() => {
     if (gone && onScreen) leave()
   }, [gone, onScreen])
+  // A standalone canvas's back press is its own: the first arms the exit and the second leaves,
+  // never stepping back into the app's list behind it (ADR 0233).
+  useEffect(() => {
+    if (!standalone) return
+    return setBackGuard(exitOnSecondBack)
+  }, [standalone])
 
   const [shownPlan, setShownPlan] = useState<string>()
   // A new page starts with its changes closed, nothing pointed at, and its widget at its own size.
@@ -526,6 +536,13 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     )
   }
 
+  const pinShortcut = (c: HostCanvas) => {
+    pinCanvasShortcut(c, bot.id).then(
+      () => {},
+      (error: unknown) => tell.error(said(error, "Couldn’t add it to the home screen")),
+    )
+  }
+
   const askConsent = (tool: string) =>
     new Promise<boolean>((resolve) => setAsks((all) => [...all, { tool, answer: resolve }]))
   const answerConsent = (yes: boolean) => {
@@ -672,7 +689,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   )
 
   // --- one canvas ---------------------------------------------------------------------------
-  const libraries = pageLibrariesLine(page?.html)
   const versions = page ? versionsOf(read.lane, page.keptFrom, now, page.version) : []
   const note = record && !record.build ? lastEnding(read.lane) : undefined
 
@@ -680,30 +696,32 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     <div
       className={cn(
         "relative flex min-h-0",
-        phone ? "-mx-4 -mt-4 -mb-4 h-[calc(100%+2rem)]" : "size-full",
+        standalone ? "size-full" : phone ? "-mx-4 -mt-4 -mb-4 h-[calc(100%+2rem)]" : "size-full",
       )}
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageHeader
-          canvas={current}
-          changesOpen={changes}
-          backLabel={backTo}
-          onBack={() => onOpen(undefined)}
-          onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
-          onChanges={() => setChanges((o) => !o)}
-          onMore={(button) => {
-            menuFrom.current = button
-            setSheet(sheet === "options" ? "" : "options")
-          }}
-        />
-        {record.foreign && (
+        {!standalone && (
+          <PageHeader
+            canvas={current}
+            changesOpen={changes}
+            backLabel={backTo}
+            onBack={() => onOpen(undefined)}
+            onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
+            onChanges={() => setChanges((o) => !o)}
+            onMore={(button) => {
+              menuFrom.current = button
+              setSheet(sheet === "options" ? "" : "options")
+            }}
+          />
+        )}
+        {!standalone && record.foreign && (
           <ForeignBand
             onTrust={() =>
               patch(record, { foreign: false }, `${record.title} can use its tools now`)
             }
           />
         )}
-        {galleryUpdate && !pointing && (
+        {!standalone && galleryUpdate && !pointing && (
           <GalleryBand
             latest={galleryUpdate.latest}
             needs={galleryUpdate.needs}
@@ -717,12 +735,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             }
           />
         )}
-        {pointing && <PointBand onCancel={() => setPointing(false)} />}
-        {libraries && !pointing && (
-          <p className="border-b border-border px-4 py-2 text-[13px] text-muted-foreground">
-            {libraries}
-          </p>
-        )}
+        {!standalone && pointing && <PointBand onCancel={() => setPointing(false)} />}
         <div className="relative flex min-h-0 flex-1 flex-col">
           {page?.version ? (
             <CanvasFrame
@@ -745,7 +758,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           )}
         </div>
       </div>
-      {changes && (
+      {!standalone && changes && (
         <ChangesPanel
           canvas={current}
           botName={bot.name}
@@ -908,6 +921,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               patch(record, { pinned: !record.pinned })
             }}
             onSettings={() => setSheet("settings")}
+            onHomeShortcut={
+              canPinCanvas()
+                ? () => {
+                    setSheet("")
+                    pinShortcut(record)
+                  }
+                : undefined
+            }
             onHome={
               native
                 ? () => {

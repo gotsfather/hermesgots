@@ -212,7 +212,34 @@ test("a helper the turn set to work is a card under its call", () => {
   })
   const helper = rows.find((row) => row.k === "helper")
   assert.equal(helper.t, "Heat pump quotes")
-  assert.equal(helper.sub, "Sub-agent at work")
+  assert.equal(helper.sub, "Running")
+})
+
+test("a helper's card names its model and status when its child is known", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Get quotes",
+        parts: [
+          {
+            kind: "tools",
+            calls: [{ id: "1", name: "delegate_task", arguments: '{"goal":"Heat pump quotes"}' }],
+          },
+        ],
+      }),
+    ],
+    cards: [
+      [
+        {
+          goal: "Heat pump quotes",
+          status: "failed",
+          agent: { id: "c1", goal: "Heat pump quotes", model: "opencode-go/deepseek-v4.1-flash", status: "failed" },
+        },
+      ],
+    ],
+  })
+  const helper = rows.find((row) => row.k === "helper")
+  assert.equal(helper.sub, "opencode-go/deepseek-v4.1-flash - Failed")
 })
 
 test("messages that didn't go stand at the end", () => {
@@ -342,7 +369,7 @@ test("helpers no call claims still get their cards at the end of the turn", () =
     k: "helper",
     id: "t0-o0",
     t: "Heat pump quotes",
-    sub: "Sub-agent finished",
+    sub: "Done",
   })
 })
 
