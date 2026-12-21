@@ -47,6 +47,13 @@ test("an Android plugin launches ACTION_CREATE_DOCUMENT and MainActivity registe
   }
 })
 
+test("the Android save plugin streams a file's URL as well as taking bytes", () => {
+  const plugin = readFileSync(new URL("SaveFilePlugin.java", PLUGINS), "utf8")
+  assert.match(plugin, /call\.getString\("url"\)/, "the plugin reads the file's address")
+  assert.match(plugin, /\.openConnection\(\)/, "the plugin fetches the address itself")
+  assert.match(plugin, /\.getInputStream\(\)/, "and streams the answer into the chosen file")
+})
+
 test("Android's predictive back callback is opted in and sends progress, cancel and commit", () => {
   const manifest = readFileSync(
     new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url),

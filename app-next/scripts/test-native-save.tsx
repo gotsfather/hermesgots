@@ -109,6 +109,61 @@ test("a native Download hands the bytes to the Android save plugin", async () =>
   }
 })
 
+test("a native Download of a host file hands its URL to the Android save plugin", async () => {
+  const { Previewer } = await import("@/components/previewer")
+  const { DeviceProvider } = await import("@/components/responsive")
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const anchorProto = Object.getPrototypeOf(document.createElement("a")) as HTMLAnchorElement
+  const wasClick = anchorProto.click
+  let clicked = 0
+  let fetches = 0
+  URL.createObjectURL = (() => "blob:none") as typeof URL.createObjectURL
+  anchorProto.click = function () {
+    clicked += 1
+  }
+  globalThis.fetch = (async () => {
+    fetches += 1
+    return new Response("clip bytes", { headers: { "Content-Type": "video/mp4" } })
+  }) as typeof fetch
+  const clip = {
+    key: "harbor-clip",
+    name: "harbor-clip.mp4",
+    type: "video/mp4",
+    size: 180_000_000,
+    where: "site/assets",
+    src: "https://host.invalid/media/harbor-clip.mp4?signature=abc",
+  }
+  try {
+    saved.length = 0
+    saveAnswer = { saved: true }
+    await mount(
+      <DeviceProvider device="phone">
+        <Previewer files={[clip]} index={0} onIndex={() => {}} onClose={() => {}} />
+      </DeviceProvider>,
+      async () => {
+        await click(find('[role="dialog"] button[aria-label="Download"]'))
+        await until(() => saveCalls().length > 0, "the native save asks the Android plugin")
+        const call = saveCalls()[0]!
+        assert.equal(call.options?.name, "harbor-clip.mp4", "the file keeps its own name")
+        assert.equal(call.options?.type, "video/mp4", "the clip keeps its own type")
+        assert.equal(call.options?.url, clip.src, "the plugin streams from the signed address")
+        assert.equal(call.options?.dataBase64, undefined, "the bytes never cross the bridge")
+        assert.equal(fetches, 0, "the page never pulls the file into memory")
+        assert.equal(clicked, 0, "the browser anchor is not clicked on Android")
+        await until(
+          () => toasts().some((text) => text.includes("Saved harbor-clip.mp4")),
+          "a written file shows its Saved toast",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    URL.createObjectURL = make
+    anchorProto.click = wasClick
+  }
+})
+
 const CANVAS = {
   id: "c1",
   title: "Plant log",

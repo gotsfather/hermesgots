@@ -6,8 +6,9 @@ Previewer at its own width, and closing it brings the work list back. A picture 
 the folder's other files as a simple horizontal gallery of fixed tiles under it, with where, shape
 and size under its name. The quote button in the header, marked with an @, puts the file in the
 chat's box as an attachment, and closes the sheet on a phone; its download button saves the open
-file to the device under its own name, through Android's own save picker in the app. Notes open on
-Read, and Write edits the markdown where
+file to the device under its own name; in the app Android's own save picker asks where it goes, and
+a host file streams straight from its signed link into the chosen file, while words and drawings
+already in the page cross as bytes. Notes open on Read, and Write edits the markdown where
 the host can save it. A command from a reply's work opens in the same frame, whole (see
 [chat.md](chat.md)).
 

@@ -1,8 +1,10 @@
 /**
- * Saving bytes to this device: in the Android app the system's own save picker asks where the file
+ * Saving files to this device: in the Android app the system's own save picker asks where the file
  * goes (through the `SaveFile` plugin MainActivity registers), and on the web the browser downloads
- * it through its anchor click. Answers whether the file was written: a reader who cancels the
- * Android picker saved nothing, while the browser's own download has no answer to wait for.
+ * it through its anchor click. A host file with a web address streams straight from that address
+ * into the chosen document; bytes already in the page cross the bridge as base64. Answers whether
+ * the file was written: a reader who cancels the Android picker saved nothing, while the browser's
+ * own download has no answer to wait for.
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
@@ -10,14 +12,21 @@ import { saveBlob } from "./canvas-file.ts"
 import { isNative } from "./platform.ts"
 
 interface SaveFileBridge {
-  save(options: { name: string; type: string; dataBase64: string }): Promise<{ saved?: boolean }>
+  save(options: {
+    name: string
+    type: string
+    dataBase64?: string
+    url?: string
+  }): Promise<{ saved?: boolean }>
 }
 
 const SAVE_FILE_PLUGIN = "SaveFile"
 const SaveFile = registerPlugin<SaveFileBridge>(SAVE_FILE_PLUGIN)
 
 /** Whether the Android app's own save picker is in this build. */
-const hasSavePicker = () => isNative() && Capacitor.isPluginAvailable(SAVE_FILE_PLUGIN)
+export function hasSavePicker(): boolean {
+  return isNative() && Capacitor.isPluginAvailable(SAVE_FILE_PLUGIN)
+}
 
 /** The bytes behind a blob, as the base64 string the Android bridge carries. */
 async function bytesBase64(blob: Blob): Promise<string> {
@@ -42,6 +51,20 @@ export async function saveToDevice(blob: Blob, name: string): Promise<boolean> {
     name,
     type: blob.type || "application/octet-stream",
     dataBase64: await bytesBase64(blob),
+  })
+  return Boolean(answer?.saved)
+}
+
+/**
+ * Saves a host file straight from its web address on Android, where the plugin streams the answer
+ * into the chosen document without the bytes crossing the bridge. Answers true when the file was
+ * written, false when the reader cancelled the picker.
+ */
+export async function saveUrlToDevice(url: string, name: string, type?: string): Promise<boolean> {
+  const answer = await SaveFile.save({
+    name,
+    type: type || "application/octet-stream",
+    url,
   })
   return Boolean(answer?.saved)
 }
