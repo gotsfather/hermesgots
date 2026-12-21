@@ -33,8 +33,11 @@ no configuration, and nothing wires one to the other.
   what lands there as messages to the agent and would be handed its own notifications. The
   categories a topic carries are one list for every phone on it, and the "app is open, say nothing"
   rule holds a publish back only while *every* phone that chose ntfy has the app open.
-- *Auth*: a token is **required** before anything is published, though Hermes's own platform
-  treats `NTFY_TOKEN` as optional. It never leaves the host: a read answers only `token_set`.
+- *Auth*: a token is **optional** (changed 2026-12-21). The original decision required one before
+  anything is published, though Hermes's own platform treats `NTFY_TOKEN` as optional. A
+  self-hosted server that allows anonymous publish has no token to set, so a topic alone is a whole
+  target, and a publish without a token sends no auth header. Where a profile holds `NTFY_TOKEN`, it
+  never leaves the host: a read answers only `token_set`.
 - *Existing installs*: keep Firebase as the default where the build has it.
 - *Name*: the one entry is **Notifications**.
 - *Tap*: the notification carries `gots://open?kind=&id=`, which opens the Android app.
