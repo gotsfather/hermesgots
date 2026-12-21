@@ -165,11 +165,8 @@ test("Code in the sidebar leaves New code session for the Code board", async () 
         </MemoryRouter>,
         async () => {
           await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the blank start draws")
-          const code = [...document.querySelectorAll('nav button, aside button, button')].find(
-            (one) => one.getAttribute("aria-label") === "Code" || one.textContent?.trim() === "Code",
-          )
-          assert.ok(code, "the sidebar names Code")
-          await click(code ?? null)
+          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+          await click(find('[data-more-place="code"]'))
           await until(() => find('[data-address]')?.textContent === "/bot/p1/code", "Code lands on its board")
           assert.doesNotMatch(find('[data-thread-head]')?.textContent ?? "", /New code session/)
           assert.ok(find("main h1"), "the board is drawn, not the blank start")

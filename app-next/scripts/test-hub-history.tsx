@@ -94,7 +94,8 @@ test("a sidebar selection discards the old drill-down above Chat", async () => {
         ) ?? null,
       )
       await at("settings/appearance")
-      await click(find(`${side} button[aria-label="Threads"]`))
+      await click(find(`${side} button[aria-label^="More"]`))
+      await click(find(`${side} [data-more-place="threads"]`))
       await at("threads")
       await click(find("[data-browser-back]"))
       assert.equal(

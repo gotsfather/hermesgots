@@ -50,6 +50,7 @@ interface FrameProps {
   /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
   onCard?: () => void
   dock?: ReactNode
+  dockInert?: boolean
   /**
    * A bar of the screen's own floating over the top of its pane, such as an open thread's, with the
    * content scrolling under it. On a phone it takes the floating header's place.
@@ -147,6 +148,7 @@ function PhoneHub({
   onFaceTap,
   onMenu,
   dock,
+  dockInert,
   head,
   over,
   activity,
@@ -168,7 +170,7 @@ function PhoneHub({
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
   const [arranging, setArranging] = useState(!!placesEditing)
-  const row = (!noRow || arranging) && (!places || places.length > 1)
+  const row = (!noRow || arranging) && (placesDock != null || !places || places.length > 1)
   const ordered = normalizePlaceOrder(order)
   return (
     <HubScope
@@ -244,7 +246,7 @@ function PhoneHub({
           />
         )}
         <div className="pointer-events-auto relative">
-          {dock && <div className="pb-2">{dock}</div>}
+          {dock && <div className="pb-2" inert={dockInert}>{dock}</div>}
           {row &&
             (placesDock ?? (
               <PlacesRow

@@ -26,7 +26,7 @@ import {
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { SheetFrame } from "./sheets"
-import { useOverlayOpen } from "./overlay"
+import { useOverlayLayer, useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 
 export type PlacesVariant = "sheet" | "launcher" | "dock"
@@ -95,22 +95,24 @@ export function PlacesDock({
   moreOpen,
   inline = false,
   moreRef,
+  label = "Quick places",
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   onGo: (id: HubPlaceId) => void
   onMore: () => void
   moreOpen: boolean
   inline?: boolean
   moreRef?: RefObject<HTMLButtonElement | null>
+  label?: string
 }) {
   const { quick, more } = splitPlaces(order)
-  const moreActive = more.includes(current)
+  const moreActive = current !== null && more.includes(current)
   const { urgent, dot: moreDot } = urgentSummary(more, lines)
   return (
     <nav
-      aria-label="Quick places"
+      aria-label={label}
       className="mx-auto mb-1.5 grid h-[56px] w-full max-w-[390px] gap-0.5 px-4"
       style={{
         gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
@@ -155,7 +157,7 @@ export function PlacesDock({
           data-more-active={moreActive || undefined}
           aria-label={[
             "More",
-            moreActive ? `${hubPlace(current).name} is open` : "",
+            moreActive && current ? `${hubPlace(current).name} is open` : "",
             urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)
@@ -201,7 +203,7 @@ function MoreGrid({
   layout = "rows",
 }: {
   ids: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   onGo: (id: HubPlaceId) => void
   layout?: MoreLayout
@@ -295,7 +297,7 @@ export function DesktopMoreSection({
   onOrder,
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   open: boolean
   editing: boolean
@@ -308,7 +310,7 @@ export function DesktopMoreSection({
     return <ReorderPlaces order={order} onOrder={onOrder} layout="sidebar" />
   }
   if (!more.length) return null
-  const moreActive = more.includes(current)
+  const moreActive = current !== null && more.includes(current)
   const expanded = open
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
   const orderedMore = sortByAttention(more, lines)
@@ -320,7 +322,7 @@ export function DesktopMoreSection({
         data-more-active={moreActive || undefined}
         aria-label={[
           "More",
-          moreActive ? `${hubPlace(current).name} is open` : "",
+          moreActive && current ? `${hubPlace(current).name} is open` : "",
           urgent.length ? `${urgent.length} places need attention` : "",
         ]
           .filter(Boolean)
@@ -410,7 +412,7 @@ export function WideMoreButton({
   rail,
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   open: boolean
   onOpen: () => void
@@ -418,7 +420,7 @@ export function WideMoreButton({
   rail?: boolean
 }) {
   const { more } = splitPlaces(order)
-  const active = more.includes(current)
+  const active = current !== null && more.includes(current)
   const { urgent, dot } = urgentSummary(more, lines)
   if (!more.length) return null
   return (
@@ -430,7 +432,7 @@ export function WideMoreButton({
       data-more-active={active || undefined}
       aria-label={[
         "More",
-        active ? `${hubPlace(current).name} is open` : "",
+        active && current ? `${hubPlace(current).name} is open` : "",
         urgent.length ? `${urgent.length} places need attention` : "",
       ]
         .filter(Boolean)
@@ -744,7 +746,7 @@ export function PlacesOverlay({
   variant = "sheet",
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   editing: boolean
   onOrder: (next: HubPlaceId[]) => void
@@ -760,6 +762,7 @@ export function PlacesOverlay({
   const phone = useDevice() === "phone"
   const { more } = splitPlaces(order)
   const inline = phone && variant === "dock"
+  useOverlayLayer(inline, onClose)
   const inlinePanel = useRef<HTMLElement>(null)
   useEffect(() => {
     if (inline) inlinePanel.current?.focus()

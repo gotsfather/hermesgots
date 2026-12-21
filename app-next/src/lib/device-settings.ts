@@ -4,7 +4,7 @@
  * one transaction so two writers never undo each other's field.
  */
 import { db, type Profile } from "@/lib/db"
-import type { HubPlaceId } from "@/lib/place-order"
+import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
 import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
@@ -38,6 +38,8 @@ export interface DeviceSettings {
    * account.
    */
   placeOrder?: HubPlaceId[]
+  /** Per-bot navigation overrides on this device. The old arrangement seeds new overrides. */
+  botPlaceOrders?: Record<string, HubPlaceId[]>
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */
@@ -77,5 +79,19 @@ export async function saveSettings(patch: Partial<DeviceSettings>) {
       (key) => JSON.stringify(stored[key]) !== JSON.stringify(patch[key]),
     )
     if (changed) await db.settings.put({ key: KEY, value: { ...stored, ...patch } })
+  })
+}
+
+/** A pin on one bot never overwrites another bot's order, even across tabs. */
+export async function saveBotPlaceOrder(botId: string, order: readonly HubPlaceId[]) {
+  await db.transaction("rw", db.settings, async () => {
+    const stored = await getSettings()
+    const previous = stored.botPlaceOrders ?? {}
+    const next = normalizePlaceOrder(order)
+    if (JSON.stringify(previous[botId]) === JSON.stringify(next)) return
+    await db.settings.put({
+      key: KEY,
+      value: { ...stored, botPlaceOrders: { ...previous, [botId]: next } },
+    })
   })
 }

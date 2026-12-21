@@ -22,7 +22,6 @@ import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, movePlace, type HubPlaceId } from "@/lib/place-order"
 import { answerBackPress } from "@/lib/native"
-import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
   absent,
@@ -216,45 +215,41 @@ test("each sidebar place opens a fresh branch over Chat, and Chat is back where 
   await db.profiles.clear()
 })
 
-test("the phone's menu has search and Workshop, and a tile opens its page", async () => {
+async function openMorePlace(id: string) {
+  await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+  await click(find(`[data-more-place="${id}"]`))
+  await settle()
+}
+
+test("the phone keeps every destination in Places, not the thread drawer", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const row = [...document.querySelectorAll('nav[aria-label="Places"] button')]
-      assert.deepEqual(
-        row.map((b) => b.getAttribute("aria-label")),
-        ["Chat", "Canvas", "Research", "Meetings", "Shelf"],
-        "the row under the box keeps its five places, with Shelf in Threads’ place",
-      )
-      await click(find('button[aria-label^="Menu"]'))
-      const menu = find('aside[aria-label="Menu"]')
-      assert.ok(menu, "the menu opens")
-      assert.doesNotMatch(menu?.textContent ?? "", /Search Hermes/, "the drawer draws no search field")
-      assert.equal(
-        menu?.querySelector('nav[aria-label="Places"]'),
-        null,
-        "the drawer lists no places: the row under the box has them",
-      )
-      const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
-      assert.deepEqual(
-        tiles.map((t) => t.getAttribute("aria-label")),
-        ["Threads", "Projects", "Code", "Routines", "Rooms"],
-        "five quiet tiles, with no counts made up",
-      )
-      await click(tiles[4])
-      await leave()
-      absent('aside[aria-label="Menu"]', "the menu goes")
-      assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)
-      absent('nav[aria-label="Places"]', "a Workshop screen sits off the hub, with no row")
-    },
-  )
-  await db.profiles.clear()
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const bar = find('nav[aria-label="Places"]')!
+        assert.deepEqual([...bar.querySelectorAll("button")].map(b => b.textContent), [
+          "Chat", "Canvas", "Research", "Meetings", "More",
+        ])
+        await click(find('button[aria-label^="Menu"]'))
+        const menu = find('aside[aria-label="Menu"]')!
+        assert.ok(menu)
+        assert.equal(menu.querySelector('[aria-label="Workshop"]'), null)
+        await act(async () => {
+          menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        })
+        await leave()
+        await openMorePlace("rooms")
+        assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)
+        assert.ok(find('nav[aria-label="Places"]'), "a More destination keeps the dock")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
 })
 
 test("a host that doesn't answer reads as Offline, with no last-seen time made up", () => {
@@ -413,10 +408,7 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
         await settle()
         await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
         assert.equal(root.dataset.page, "top", "a nav destination fades through")
-        await click(find('button[aria-label^="Menu"]'))
-        await click(
-          find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
-        )
+        await openMorePlace("threads")
         await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
         assert.equal(root.dataset.page, "forward", "a drill-down keeps its forward slide")
       },
@@ -433,12 +425,7 @@ test("a nav destination fades through and a drill-down keeps its slide", async (
       async () => {
         await settle()
         await click(find('button[aria-label^="Menu"]'))
-        const tiles = [
-          ...(find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"]`)?.querySelectorAll(
-            "button",
-          ) ?? []),
-        ]
-        await click(tiles[0])
+        await click([...document.querySelectorAll('aside[aria-label="Menu"] button')].find(b => b.textContent?.includes("Car insurance renewal")) ?? null)
         assert.equal(root.dataset.page, undefined, "the drawer path leaves the flag alone")
         assert.equal(vt.started, before, "the drawer path starts no transition")
       },
@@ -750,17 +737,14 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('button[aria-label^="Menu"]'))
-      await click(
-        find(`aside[aria-label="Menu"] [aria-label="${PANEL_LABEL}"] button[aria-label="Threads"]`),
-      )
+      await openMorePlace("threads")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "Threads opened over Chat")
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
       await click(find('button[aria-label="Back to Threads"]'))
       await settle()
-      await click(find('button[aria-label="Back to Main chat"]'))
+      await click(find('[data-quick-place="chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens on the first press")
       absent("h2", "with no thread's header")
@@ -1188,109 +1172,31 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
   }
 })
 
-test("Workshop pages put their header in one phone top bar: Back, title, Search", async () => {
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes("/api/plugins/gots/info")) return json({ features: ["projects", "sessions"] })
-    if (url.includes("/api/plugins/gots/projects")) return json({ projects: [] })
-    if (url.includes("/api/plugins/gots/runs/live")) return json({ sessions: {}, waiting: {} })
-    if (url.includes("/api/jobs")) return json({ jobs: [] })
-    return new Promise(() => undefined)
-  }) as typeof fetch
-  // A host of its own, so a read another test cached for p1's address is never reused here.
-  await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://workshop-bar.invalid/v1", apiKey: "own" },
-  ])
-  const pages: [string, string, string][] = [
-    ["threads", "Threads", "History & archive"],
-    ["projects", "Projects", "Nothing here yet"],
-    ["code", "Code", "No sessions yet"],
-    ["routines", "Routines", ""],
-    ["rooms", "Rooms", "Not in this build yet."],
-  ]
-  const mountAt = (page: string, body: () => Promise<void>) =>
-    mount(
-      <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      body,
-    )
+test("overflow homes keep the hub header, Search, and the same Places dock", async () => {
+  await db.profiles.put(profile("p1", "Hermes", 1))
   try {
-    for (const [page, title, sub] of pages) {
-      await mountAt(page, async () => {
-        await until(
-          () =>
-            Boolean(
-              find("main h1 + div") &&
-                find("main h1")
-                  ?.closest("div.flex.min-h-14")
-                  ?.querySelector('button[aria-label^="Back to "]'),
-            ),
-          `${page}: the header draws in the top bar`,
-        )
-        const main = find("main")
-        assert.equal(main?.querySelector('button[aria-label="Menu"]'), null, `${page}: no hamburger`)
-        assert.equal(
-          main?.querySelector('input[type="search"]'),
-          null,
-          `${page}: no search field on the page`,
-        )
-        const h1 = main?.querySelector("h1")
-        const back = [...(main?.querySelectorAll('button[aria-label^="Back to "]') ?? [])].find(
-          (b) => b.getAttribute("aria-label") === "Back to Main chat",
-        )
-        const search = main?.querySelector('button[aria-label="Search"]')
-        assert.ok(back, `${page}: Back sits on the left, naming Main chat`)
-        assert.ok(search, `${page}: Search sits on the right`)
-        const bar = back.parentElement
-        assert.equal(search.parentElement, bar, `${page}: Back and Search share one row`)
-        assert.ok(bar?.contains(h1), `${page}: the title sits in that bar`)
-        assert.equal(bar.querySelector("h1")?.textContent, title, `${page}: the title is the page's`)
-        assert.equal(document.querySelectorAll("h1").length, 1, `${page}: no second title on the page`)
-        assert.ok(bar.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
-        if (sub) assert.match(bar.textContent ?? "", new RegExp(sub), `${page}: the bar reads the subtitle`)
-        assert.equal(
-          back.compareDocumentPosition(h1!) & Node.DOCUMENT_POSITION_FOLLOWING,
-          Node.DOCUMENT_POSITION_FOLLOWING,
-          `${page}: Back comes before the title`,
-        )
-        assert.equal(
-          h1!.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
-          Node.DOCUMENT_POSITION_FOLLOWING,
-          `${page}: Search comes after the title`,
-        )
-      })
-      await mountAt(page, async () => {
-        await settle()
-        await click(find('button[aria-label="Search"]'))
-        await settle()
-        assert.match(
-          find("main")?.textContent ?? "",
-          /SearchNot in this build yet\./,
-          `${page}: Search opens the unbuilt search page`,
-        )
-      })
-      await mountAt(page, async () => {
-        await settle()
-        await click(find('button[aria-label="Back to Main chat"]'))
-        await settle()
-        assert.ok(
-          find('textarea[aria-label="Message Hermes"]'),
-          `${page}: Back returns to Main chat`,
-        )
-      })
-      await db.conversations.clear()
+    for (const page of ["threads", "projects", "code", "routines", "rooms"]) {
+      await mount(
+        <MemoryRouter initialEntries={[`/bot/p1/${page}`]}>
+          <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          assert.ok(find('button[aria-label^="Menu"]'), `${page}: the thread drawer is available`)
+          assert.ok(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+          assert.equal(document.querySelectorAll("main h1").length, 1)
+          await click(find('button[aria-label^="Search "]'))
+          await settle()
+          assert.match(find("main")?.textContent ?? "", /SearchNot in this build yet\./)
+        },
+      )
     }
   } finally {
-    globalThis.fetch = realFetch
     await db.profiles.clear()
   }
 })
 
-test("every place home draws one shared heading and one title in the sidebar row", async () => {
+test("a place home keeps its shared heading when its shortcut moves into More", async () => {
   const realFetch = globalThis.fetch
   const T = Date.now()
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -1410,20 +1316,10 @@ test("every place home draws one shared heading and one title in the sidebar row
           1,
           `${page}: the sidebar row draws one title`,
         )
-        const main = find("main")!
-        const h1 = main.querySelector("h1")!
-        const back = [...main.querySelectorAll('button[aria-label^="Back to "]')].find(
-          (b) => b.getAttribute("aria-label") === "Back to Main chat",
-        )
-        const search = main.querySelector('button[aria-label="Search"]')
-        assert.ok(back, `${page}: Back sits on the left`)
-        assert.ok(search, `${page}: Search sits on the right`)
-        const bar = back!.parentElement!
-        assert.equal(search!.parentElement, bar, `${page}: Back and Search share one row`)
-        assert.ok(bar?.contains(h1), `${page}: the title sits in that bar`)
-        assert.equal(h1.textContent, title, `${page}: the title names the place`)
-        assert.ok(bar?.querySelector("h1 + div"), `${page}: the subtitle sits under the title in the bar`)
-        assert.equal(h1.closest(".m-head"), null, `${page}: the page draws its own bar, not the hub`)
+        assert.equal(find("main h1")?.textContent, title)
+        assert.equal(find("main h1")?.className, shared)
+        assert.ok(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+
       })
     }
   } finally {
@@ -1482,7 +1378,7 @@ test("a page opens at its top, not where the last page was scrolled to", async (
   await db.profiles.clear()
 })
 
-test("a Workshop page goes Back to Main chat, where the menu's bot card still opens Roster", async () => {
+test("More opens Projects, and the hub menu still opens Roster", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -1492,11 +1388,9 @@ test("a Workshop page goes Back to Main chat, where the menu's bot card still op
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('[aria-label^="Menu"]'))
-      await click(find('[aria-label^="Projects"]'))
-      await leave()
+      await openMorePlace("projects")
       assert.equal(find('textarea[aria-label="Message Hermes"]'), null, "Projects is open")
-      await click(find('button[aria-label="Back to Main chat"]'))
+      await click(find('[data-quick-place="chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")
       await click(find('[aria-label^="Menu"]'))
@@ -1685,7 +1579,7 @@ test("a place other than chat opens the profile with the face morph too", async 
   }
 })
 
-test("Threads steps back to Main chat as a top-level page change", async () => {
+test("the Chat shortcut from Threads returns to Main as a top-level page change", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }
   const ends: (() => void)[] = []
@@ -1711,8 +1605,8 @@ test("Threads steps back to Main chat as a top-level page change", async () => {
       </MemoryRouter>,
       async () => {
         await settle()
-        absent('button[aria-label*="Tap for its profile"]', "Threads has a Back bar, not a face")
-        await click(find('button[aria-label="Back to Main chat"]'))
+        assert.ok(find('button[aria-label*="Tap for its profile"]'), "Threads uses the hub header")
+        await click(find('[data-quick-place="chat"]'))
         await settle()
         assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")
         assert.equal(calls, 1, "Back runs in a view transition")

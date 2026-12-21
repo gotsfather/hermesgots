@@ -36,12 +36,6 @@ const profile = (id: string, name: string, createdAt: number): Profile => ({
   updatedAt: createdAt,
 })
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  })
-
 const realFetch = globalThis.fetch
 
 const withHub = async (body: () => Promise<void>) => {
@@ -59,7 +53,7 @@ async function waitForOrder(wanted: readonly HubPlaceId[]) {
   let stored: unknown
   for (let i = 0; i < 80; i += 1) {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
-    stored = (await getSettings()).placeOrder
+    stored = (await getSettings()).botPlaceOrders?.p1
     if (JSON.stringify(stored) === JSON.stringify(wanted)) return
   }
   assert.deepEqual(stored, wanted, "the device settings keep the new order")
@@ -273,122 +267,41 @@ test("a drag puts a place in another slot of the ten", async () => {
   )
 })
 
-test("an arrow key moves a place across rows, writes the device order, and every row follows", async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes("/api/plugins/gots/info")) return json({ features: [] })
-    if (url.includes("/api/jobs")) return json({ jobs: [] })
-    return new Promise(() => undefined)
-  }) as typeof fetch
-  await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1) }])
-  const wanted = movePlace(DEFAULT_PLACE_ORDER, "canvas", 6)
+test("live Places seeds the old order, edits per bot, and survives a reload", async () => {
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  const legacy = movePlace(DEFAULT_PLACE_ORDER, "threads", 1)
+  await saveSettings({ placeOrder: legacy })
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const row = () => namesIn('nav[aria-label="Places"]')
+  const more = () => find('nav[aria-label="Places"] button[aria-label^="More"]')
   try {
     await withHub(async () => {
-      await until(
-        () => Boolean(find('nav[aria-label="Places"] button[aria-label="Chat"]')),
-        "the hub draws its row",
-      )
-      const tile = find('nav[aria-label="Places"] button[aria-label="Canvas"]')
+      await until(() => row()[1] === "Threads", "legacy custom order seeds each bot")
+      await click(more())
+      await click(find('button[aria-label="Edit places"]'))
+      await click(find('[data-edit-place="code"]'))
+      assert.deepEqual(row(), ["Chat", "Threads", "Canvas", "Code", "More"])
+      const code = find('[data-edit-place="code"]')
       await act(async () => {
-        tile?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        code?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
       })
-      await settle()
-      const editCanvas = find('[data-places-row="home"] button[aria-label="Canvas"]')
-      await act(async () => {
-        editCanvas?.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-        )
-      })
-      await settle()
-      assert.deepEqual(namesIn('[data-places-row="home"]'), [
-        "Chat",
-        "Research",
-        "Meetings",
-        "Shelf",
-        "Threads",
-      ])
-      assert.deepEqual(namesIn('[data-places-row="sidebar"]'), [
-        "Projects",
-        "Canvas",
-        "Code",
-        "Routines",
-        "Rooms",
-      ])
-      await waitForOrder(wanted)
-      await act(async () => {
-        document.body.dispatchEvent(
-          new window.PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
-        )
-      })
-      await settle()
-      await until(
-        () =>
-          JSON.stringify(namesIn('nav[aria-label="Places"]')) ===
-          JSON.stringify(["Chat", "Research", "Meetings", "Shelf", "Threads"]),
-        "the home row shows the stored order",
-      )
-      await click(find('button[aria-label="Menu"]'))
-      await until(() => Boolean(find('aside[aria-label="Menu"]')), "the drawer opens")
-      const panel = find('aside[aria-label="Menu"] [role="group"]')
-      assert.equal(
-        panel?.getAttribute("aria-label"),
-        "Pinned: Projects, Canvas, Code, Routines and Rooms",
-      )
-      const tiles = [...(panel?.querySelectorAll("button") ?? [])].map((b) =>
-        b.getAttribute("aria-label"),
-      )
-      assert.deepEqual(tiles, ["Projects", "Canvas", "Code", "Routines", "Rooms"])
+      await click([...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null)
+      await waitForOrder(movePlace(movePlace(legacy, "code", 3), "code", 2))
     })
-  } finally {
-    globalThis.fetch = realFetch
-    await db.settings.clear()
-    await db.conversations.clear()
-    await db.profiles.clear()
-  }
-})
-
-test("a place in the sidebar row draws Back with no places row; one on the page row draws the hamburger", async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes("/api/plugins/gots/info")) return json({ features: [] })
-    if (url.includes("/api/jobs")) return json({ jobs: [] })
-    return new Promise(() => undefined)
-  }) as typeof fetch
-  const order = movePlace(movePlace(DEFAULT_PLACE_ORDER, "rooms", 0), "chat", 9)
-  await saveSettings({ placeOrder: order })
-  await db.profiles.bulkPut([{ ...profile("pzone", "Hermes", 1) }])
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/bot/pzone/chat"]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await until(() => Boolean(find('button[aria-label^="Back"]')), "Chat opens with Back")
-        assert.equal(find('button[aria-label="Menu"]'), null, "no hamburger on a sidebar place")
-        assert.equal(find('nav[aria-label="Places"]'), null, "no home row on a sidebar place")
-      },
-    )
-    await mount(
-      <MemoryRouter initialEntries={["/bot/pzone/rooms"]}>
-        <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await until(() => Boolean(find('nav[aria-label="Places"]')), "Rooms opens with the home row")
-        assert.deepEqual(namesIn('nav[aria-label="Places"]'), [
-          "Rooms",
-          "Canvas",
-          "Research",
-          "Meetings",
-          "Shelf",
-        ])
-        assert.ok(find('button[aria-label="Menu"]'), "the hamburger shows on the page row")
-        assert.equal(find('button[aria-label^="Back"]'), null, "no Back on the page row")
-      },
-    )
+    await withHub(async () => {
+      await until(() => row()[2] === "Code", "the new order survives remount")
+      await click(find('button[aria-label^="Menu"]'))
+      await click(find('button[aria-label$="Switch bots"]'))
+      await click(find('[data-bot-id="p2"]'))
+      await until(() => row()[1] === "Threads" && row()[2] === "Canvas", "Scout still has the legacy order")
+      await click(more())
+      await click(find('button[aria-label="Edit places"]'))
+      await click(find('[aria-label="Reset places to default"]'))
+      await until(() => row()[1] === "Canvas", "reset affects Scout only")
+      const settings = await getSettings()
+      assert.equal(settings.botPlaceOrders?.p1?.[2], "code")
+      assert.deepEqual(settings.placeOrder, legacy, "the old order is not rewritten")
+    })
   } finally {
     globalThis.fetch = realFetch
     await db.settings.clear()

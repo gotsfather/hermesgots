@@ -1,8 +1,9 @@
 # Unified bot places navigation proposal
 
-The ten destinations are currently divided between the bottom row and the sidebar's pinned five. This proposal makes them one ordered catalog, with four one-tap shortcuts and a stable More entry on every width; it never relies on a hidden gesture or a horizontal swipe. It is a Storybook navigation prototype, not an app migration.
+The live bot hub presents one ordered catalog of destinations, with four one-tap shortcuts and a stable More entry on every width. There is no hidden gesture or horizontal swipe required. The Storybook screen demonstrates the same controls with sample data.
 
-- **Screen:** `PlacesNavigationScreen` in `src/components/places-navigation-screen.tsx`
+- **Live hub:** `BotHubScreen` in `src/screens/bot-hub.tsx`
+- **Storybook screen:** `PlacesNavigationScreen` in `src/components/places-navigation-screen.tsx`
 - **Stories:** `Redesign/Screens/Places navigation` in `src/components/redesign-screen-places-navigation.stories.tsx`
 
 ## Selected responsive navigation
@@ -52,4 +53,4 @@ Design direction: **compact expanded dock on phones, inline collapsible More on 
 - On a phone, four shortcuts plus one More control preserve a 44 px minimum target with compact icon pills. More is a launcher, not a destination tab: it highlights only while open, and the destination heading says which overflow place is open.
 - Browsing More sorts places needing attention first (failing, then waiting/unread) and shows terse live status lines without mutating the bot's saved order.
 - Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a bot-accented Done button, a Reset action to restore the default arrangement, and no explanatory copy. On phone the bottom dock stays visible and updates live; on desktop the entire Places list transforms into the editor in place.
-- Navigation remains on every place's home. Nested detail pages continue to use their existing back behavior. No feature routing, host writes, settings migration or persistence is attempted by this prototype.
+- The live hub uses the same layout on every destination home; nested screens keep their existing Back behavior and standalone canvases stay chrome-free. Places open real routes. The phone drawer shows threads and account actions, not a second destination list. Overflow preserves existing destinations even on hosts where a page explains that a capability is unavailable. The app saves overrides separately for each bot on this device; the former device-wide order seeds bots without an override. Reset affects only the current bot. Storybook uses sample data without writing device settings.

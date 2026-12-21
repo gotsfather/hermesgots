@@ -73,7 +73,7 @@ async function openRoster(face: Element | null) {
   await settle()
 }
 
-test("this bot's unread thread and code session count on the menu and mark their Workshop tiles", async () => {
+test("this bot's unread thread and code session count on the menu and mark their More destinations", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = hosts({
     p1: { ended: { "s-side": T - 60_000, "s-work": T - 60_000 } },
@@ -93,18 +93,11 @@ test("this bot's unread thread and code session count on the menu and mark their
       )
       const menu = find('button[aria-label="Menu, 2 unread"]')
       assert.equal(menu?.parentElement?.textContent, "2", "and wears the count")
-      await click(menu)
-      await settle()
-      const drawer = find('aside[aria-label="Menu"]')
-      assert.ok(drawer, "the menu opens")
-      assert.ok(
-        drawer.querySelector('button[aria-label="Threads: 1 unread"]'),
-        "Threads carries its unread line",
-      )
-      assert.ok(
-        drawer.querySelector('button[aria-label="Code: 1 unread"]'),
-        "Code carries its unread line",
-      )
+      await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+      const panel = find('#places-expanded-dock')!
+      assert.ok(panel.querySelector('[aria-label="Threads: 1 unread"]'))
+      assert.ok(panel.querySelector('[aria-label="Code: 1 unread"]'))
+
     })
   } finally {
     globalThis.fetch = realFetch
