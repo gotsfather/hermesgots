@@ -6,7 +6,8 @@ Previewer at its own width, and closing it brings the work list back. A picture 
 the folder's other files as a simple horizontal gallery of fixed tiles under it, with where, shape
 and size under its name. The quote button in the header, marked with an @, puts the file in the
 chat's box as an attachment, and closes the sheet on a phone; its download button saves the open
-file to the device under its own name. Notes open on Read, and Write edits the markdown where
+file to the device under its own name, through Android's own save picker in the app. Notes open on
+Read, and Write edits the markdown where
 the host can save it. A command from a reply's work opens in the same frame, whole (see
 [chat.md](chat.md)).
 
@@ -103,7 +104,8 @@ The board's own measures and rules for this screen.
 ### What this needs, honestly
 
 - Works today: signed links to any file the host keeps (ten minutes each), notes and pages read
-  from them, pages run locked down, Download saving the open file, and saving Soul, User and Memory.
+  from them, pages run locked down, Download saving the open file through Android's save picker in
+  the app and the browser's download on the web, and saving Soul, User and Memory.
 - Works today: Quote in chat puts the file in the chat's box by its path on the host, as the old
   app's attachments do, and closes the sheet on a phone.
 - New in the app: the panel and sheet, the fixed-tile gallery, Read and Write

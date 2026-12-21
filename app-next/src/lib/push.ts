@@ -1065,11 +1065,11 @@ export async function disablePush() {
 }
 
 /**
- * ntfy, for the Android app: each bot's own target — a server, a topic and an access token — held by
- * that bot's host, which publishes there itself (`plugin/ntfy.py`). The target follows the bot to
- * every phone, so this device keeps only whether it is one of the phones to publish to. The ntfy app
- * shows the notification, so there is no token of the phone's to collect and no permission of this
- * app's to ask for.
+ * ntfy, for the Android app: each bot's own target — a topic, with Hermes's server and token where
+ * set — held by that bot's host, which publishes there itself (`plugin/ntfy.py`). The target follows
+ * the bot to every phone, so this device keeps only whether it is one of the phones to publish to.
+ * The ntfy app shows the notification, so there is no token of the phone's to collect and no
+ * permission of this app's to ask for.
  */
 
 /** This phone's id, the one its stream carries: Firebase's where it has one, else minted here. */
@@ -1152,7 +1152,7 @@ async function enableNtfy(): Promise<PushPermission> {
     throw new AppWords(
       configured
         ? "No bot's host took this phone"
-        : "Set up ntfy for a bot first: add its server, topic and token",
+        : "Set up ntfy for a bot first: add its topic on its ntfy page",
     )
   }
   ntfyChanged()
@@ -1181,7 +1181,7 @@ export type NtfyField = "server" | "topic" | "token"
  * Writes one value of a bot's ntfy target to its host, so every phone reads it from there. The topic
  * is Gots's own; the server URL and the token are Hermes's `NTFY_SERVER_URL` and `NTFY_TOKEN`, which
  * the host writes into the profile's environment — Hermes's own ntfy platform reads the same two. A
- * target is whole once it has a topic and Hermes holds a token, and a phone that is on joins it then.
+ * target is whole once it has a topic, and a phone that is on joins it then.
  */
 export async function saveNtfyField(bot: Profile, field: NtfyField, value: string) {
   const typed = value.trim()

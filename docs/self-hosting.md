@@ -145,7 +145,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 There are three ways a device can be notified, and the app uses the ones its build and account offer.
 
-- **ntfy**, from your host: set `NTFY_SERVER_URL` and `NTFY_TOKEN` in the profile's `.env`, then join the phone in **Settings → Notifications → ntfy**. Nothing leaves your infrastructure except what ntfy itself carries. A signed-out Android build offers ntfy alone.
+- **ntfy**, from your host: set `NTFY_SERVER_URL` and, where your server asks for auth, `NTFY_TOKEN` in the profile's `.env`, then join the phone in **Settings → Notifications → ntfy**. Nothing leaves your infrastructure except what ntfy itself carries. A signed-out Android build offers ntfy alone.
 - **Firebase**, from your Netlify site: in `app-next`, sign in from **Settings › Sign in** on an approved account first — a signed-out Android build hides Firebase and offers ntfy alone — and set `FIREBASE_SERVICE_ACCOUNT` on the site; the APK needs `google-services.json` in its build (`FIREBASE_GOOGLE_SERVICES` in CI). The plugin then asks the registry to send with the account-minted host credential, so the service account key stays on the function and never on a host or a phone (ADR 0295).
 
 A PWA on a desktop or an Android phone can also subscribe to browser push, which needs no Firebase at all and works signed out.
