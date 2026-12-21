@@ -124,7 +124,10 @@ export interface Content {
    *  couldn't be checked (its page couldn't be read again). */
   cl: Record<string, [text: string, source: string, quote?: string, unchecked?: boolean]>
   secs: [title: string, segs: Seg[]][]
-  quiz?: [q: string, opts: string[], answer: number][]
+  /** Learn's original paragraphs and cited extract, kept separate from the library card preview. */
+  guide?: [title: string, paragraphs: Seg[][]][]
+  learnSummary?: Seg[]
+  quiz?: [q: string, opts: string[], answer: number, cite?: string][]
   gloss?: [term: string, says: string, claim: string][]
   opts?: string[]
   crit?: [name: string, scores: number[]][]
@@ -223,6 +226,8 @@ export interface HostRevision {
   questions: string[]
   model?: Choice
   at: number
+  /** Delivered format snapshots, when the host returns them. */
+  outputs?: Outputs
 }
 
 /** The judge's score of one option on one criterion; flagged when no claim or reason backs it. */
@@ -673,6 +678,7 @@ export function missionOf(v: unknown): HostMission | undefined {
             questions: strings(r.questions),
             ...(choiceOf(r.model) ? { model: choiceOf(r.model) } : {}),
             at: num(r.at),
+            ...(obj(r.outputs) ? { outputs: outputsOf(r.outputs) } : {}),
           })),
         }
       : {}),
@@ -893,7 +899,11 @@ function memoOf(m: HostMission, memo: NonNullable<Outputs["memo"]>): Memo {
     cases: order
       .map((id) => cases.get(id))
       .filter((o): o is NonNullable<typeof o> => Boolean(o))
-      .map((o) => ({ name: o.name || named(o.id), case: parasOf(o.case), answer: parasOf(o.rebuttal) })),
+      .map((o) => ({
+        name: o.name || named(o.id),
+        case: parasOf(o.case),
+        answer: parasOf(o.rebuttal),
+      })),
     ...(memo.judge ? { judge: memo.judge.model } : {}),
   }
 }
@@ -916,7 +926,10 @@ function namedRun(name: string, why: Span[][]): Seg[] {
 
 /** What a delivered mission came back with, in the shapes its page draws. */
 export function contentOf(m: HostMission, now: number): Content {
-  const out = m.outputs ?? {}
+  // While a follow-up is writing, the host may overwrite partial output. Keep the saved delivery
+  // on screen until it completes, including its original quiz and claim IDs.
+  const out =
+    (m.type === "learn" && m.pending ? m.revisions?.at(-1)?.outputs : undefined) ?? m.outputs ?? {}
   const ledger = m.ledger ?? { sources: [], claims: [] }
   const src: Content["src"] = {}
   for (const s of ledger.sources)
@@ -1075,8 +1088,28 @@ export function contentOf(m: HostMission, now: number): Content {
     ...base,
     sum: guide[0] ? firstSentence(plain(guide[0].paragraphs.slice(0, 1))) : "",
     secs: guide.map((s): [string, Seg[]] => [s.title, segsOf(s.paragraphs)]),
+    guide: guide.map((s): [string, Seg[][]] => [s.title, parasOf(s.paragraphs)]),
+    // Older hosts do not write a separate abstract. Take short, checked excerpts from the
+    // opening sections; do not generate or attribute a new claim on the device.
+    learnSummary: guide
+      .flatMap((s) =>
+        segsOf(s.paragraphs)
+          .flatMap(([, id, more]) => [id, ...(more ?? [])])
+          .filter((id) => id && cl[id] && !cl[id][3])
+          .slice(0, 1),
+      )
+      .filter((id, i, all) => all.indexOf(id) === i)
+      .slice(0, 2)
+      .map((id): Seg => [cl[id]![0], id]),
     ...(out.quiz
-      ? { quiz: out.quiz.map((q): [string, string[], number] => [q.question, q.choices, q.answer]) }
+      ? {
+          quiz: out.quiz.map((q): [string, string[], number, string] => [
+            q.question,
+            q.choices,
+            q.answer,
+            q.cite,
+          ]),
+        }
       : {}),
     ...(out.glossary
       ? {

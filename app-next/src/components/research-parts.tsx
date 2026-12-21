@@ -9,11 +9,14 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./page-frame"
+import { useDevice } from "./responsive"
 import {
   KINDS,
   VERDICT_TONE,
+  type Content,
   type Kind,
   type NeedKind,
+  type Seg,
   type Verdict,
 } from "./research-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
@@ -45,6 +48,107 @@ export function KindPill({
       <Icon aria-hidden className={big ? "size-[13px]" : "size-3"} />
       {K.short}
     </span>
+  )
+}
+
+/** Keep provenance and evidence counts together, so a phone never gets a lonely claim count. */
+export function MissionFacts({
+  botName,
+  when,
+  depth,
+  evidence,
+}: {
+  botName?: string
+  when: string
+  depth?: string
+  evidence?: { sources: number; claims: number; onSources?: () => void }
+}) {
+  const provenance = [botName, when, depth].filter(Boolean)
+  const sources = evidence && `${evidence.sources} ${evidence.sources === 1 ? "source" : "sources"}`
+  return (
+    <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {provenance.map((fact, i) => (
+          <span key={i} className="inline-flex max-w-full min-w-0 items-center gap-2">
+            {i > 0 && <span aria-hidden>·</span>}
+            <span className="min-w-0 wrap-anywhere">{fact}</span>
+          </span>
+        ))}
+      </span>
+      {evidence && (
+        <span className="inline-flex max-w-full items-center gap-2">
+          {evidence.onSources ? (
+            <button
+              type="button"
+              onClick={evidence.onSources}
+              className="-my-3 inline-flex min-h-11 items-center underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
+            >
+              {sources}
+            </button>
+          ) : (
+            <span>{sources}</span>
+          )}
+          <span aria-hidden>·</span>
+          <span>
+            {evidence.claims} {evidence.claims === 1 ? "claim" : "claims"}
+          </span>
+        </span>
+      )}
+    </p>
+  )
+}
+
+/** The full title belongs in the scrolling page, never the navigation bar. */
+export function MissionHeading({
+  kind,
+  title,
+  facts,
+  learningGoal,
+  shared,
+  question,
+}: {
+  kind: Kind
+  title: string
+  facts: ReactNode
+  learningGoal?: string
+  shared?: boolean
+  question?: string
+}) {
+  const phone = useDevice() === "phone"
+  return (
+    <section aria-label="Mission details" className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {shared ? (
+          <KindPill kind={kind} big className="self-start" />
+        ) : (
+          <p className="text-sm font-medium text-muted-foreground">{KINDS[kind].name}</p>
+        )}
+        <h1
+          className={cn(
+            "min-w-0 font-semibold tracking-tight wrap-anywhere",
+            phone ? "text-[26px]/[1.16]" : "text-[34px]/[1.15]",
+          )}
+        >
+          {title}
+        </h1>
+        {learningGoal && (
+          <p
+            className={cn(
+              "leading-snug wrap-anywhere text-muted-foreground",
+              phone ? "text-base" : "text-lg",
+            )}
+          >
+            {learningGoal}
+          </p>
+        )}
+      </div>
+      {facts}
+      {question && (
+        <p className="text-base leading-normal wrap-anywhere text-foreground/70">
+          You asked: “{question}”
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -315,6 +419,48 @@ export function ClaimChip({
       {n}
     </button>
   )
+}
+
+/** A paragraph and its inline evidence, with original punctuation and missing-source warnings. */
+export function ResearchSegments({
+  segs,
+  claims,
+  references,
+  onClaim,
+  warnMissing = true,
+}: {
+  segs: Seg[]
+  claims: Content["cl"]
+  references: boolean
+  onClaim: (id: string) => void
+  warnMissing?: boolean
+}) {
+  return segs.map(([text, cid, more], i) => {
+    const ids = [...new Set([cid, ...(more ?? [])])].filter((id) => id && claims[id])
+    return (
+      <span key={i}>
+        {text}
+        {ids.length ? (
+          references &&
+          ids.map((id) => (
+            <ClaimChip
+              key={id}
+              n={id.replace(/^c/, "")}
+              onClick={() => onClaim(id)}
+              className="mr-1.5 ml-0.5"
+            />
+          ))
+        ) : warnMissing ? (
+          <span className="mr-1.5 ml-0.5 inline-flex h-5 items-center rounded-full bg-warning/16 px-1.5 align-middle text-[11px] font-semibold text-warning-ink">
+            No source
+          </span>
+        ) : null}
+        {i + 1 < segs.length && !/\s$/.test(text) && !/^[\s.,;:!?)]/.test(segs[i + 1]![0])
+          ? " "
+          : null}
+      </span>
+    )
+  })
 }
 
 /** A comparison's options scored against what matters: five dots each, the pick in purple. */

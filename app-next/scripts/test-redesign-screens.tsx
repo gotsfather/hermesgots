@@ -33,6 +33,9 @@ import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
+import { LearnWorkspace } from "@/components/research-learn-workspace"
+import { ResearchSegments } from "@/components/research-parts"
+import { CONTENT } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
@@ -42,8 +45,9 @@ import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
 import { FaceButton } from "@/components/face-button"
+import { setResearchReferences, forgetResearchReferences } from "@/lib/research-references"
 import { HOLD_MS } from "@/lib/press-hold"
-import { act, isValidElement } from "react"
+import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
@@ -258,7 +262,11 @@ test("a board's ages are distances back from the moment it is drawn, never a fix
   // while the moment it names says five minutes.
   const items = chatSeed("copy", "Hermes").items
   const ages = items.flatMap((item) => ("ago" in item && item.ago !== undefined ? [item.ago] : []))
-  assert.deepEqual(ages, [6 * 60_000, 5 * 60_000], "the moment's two messages stay six and five minutes old")
+  assert.deepEqual(
+    ages,
+    [6 * 60_000, 5 * 60_000],
+    "the moment's two messages stay six and five minutes old",
+  )
   assert.deepEqual(
     items.filter((item) => "at" in item),
     [],
@@ -578,4 +586,195 @@ test("answering a prototype question draws a receipt card, not the old answer li
       },
     )
   }
+})
+
+test("Learn proposal: an answer leads back to its evidence and guide section", async () => {
+  await mount(at("phone", <ResearchScreen start="learn-practice" />), async () => {
+    const byText = (words: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+    await click(byText("Skip the rest of the sentence"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered · 0 correct/)
+    assert.match(document.body.textContent ?? "", /Not quite/)
+    await click(byText("View evidence"))
+    assert.match(document.body.textContent ?? "", /The Illustrated Transformer/)
+    await click(byText("Read Attention"))
+    assert.match(
+      document.querySelector('[aria-label="Current chapter"]')?.textContent ?? "",
+      /Attention/,
+    )
+    await click(byText("Practice"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered · 0 correct/)
+    await click(byText("Try again"))
+    assert.match(document.body.textContent ?? "", /0 of 3 answered · 0 correct/)
+  })
+})
+
+test("Learn proposal: the phone tabs span the width and guide begins with TL;DR", async () => {
+  for (const device of ["phone", "tablet", "desktop"] as const) {
+    await mount(at(device, <ResearchScreen start="learn-proposal" />), async () => {
+      const tabs = document.querySelector('[aria-label="Learning workspace"]')
+      assert.ok(tabs)
+      assert.equal(tabs.classList.contains("w-full"), device === "phone")
+      const items = [...tabs.querySelectorAll('[role="tab"]')]
+      assert.equal(items.length, device === "phone" ? 3 : 2)
+      assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
+      assert.ok(items.every((tab) => tab.classList.contains("h-11")))
+      assert.ok(button("Key terms")?.classList.contains("min-h-11"))
+      const details = document.querySelector('[aria-label="Mission details"]')
+      assert.equal(details?.querySelector("h1")?.textContent, "How transformers work")
+      assert.doesNotMatch(
+        document.querySelector("header")?.textContent ?? "",
+        /How transformers work/,
+      )
+      assert.match(
+        details?.textContent ?? "",
+        /Learn & understand.*How transformers work.*Understand attention.*Hermes/,
+      )
+      assert.equal(
+        details?.querySelector("h1")?.nextElementSibling?.textContent,
+        "Understand attention, layers and where transformers struggle.",
+      )
+      assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
+      assert.match(document.body.textContent ?? "", /TL;DR/)
+      assert.doesNotMatch(document.body.textContent ?? "", /Start here|Put it into practice/)
+      assert.match(document.body.textContent ?? "", /Go deeper/)
+      if (device !== "phone") {
+        const sidebar = document.querySelector('[aria-label="Sources sidebar"]')?.closest("aside")
+        assert.equal(sidebar?.querySelector("h2")?.textContent, "Go deeper")
+      }
+      assert.equal(
+        Boolean(document.querySelector('[aria-label="Sources sidebar"]')),
+        device !== "phone",
+      )
+      await click(button("Practice"))
+      assert.equal(
+        Boolean(document.querySelector('[aria-label="Sources sidebar"]')),
+        device !== "phone",
+      )
+      if (device === "phone") {
+        await click(button("Sources"))
+        const ledger = document.querySelector('[aria-label="Evidence ledger"]')
+        assert.ok(ledger)
+        assert.doesNotMatch(ledger.textContent ?? "", /Open a claim to see the passage behind it/)
+        assert.ok(ledger.textContent?.includes("Research further"))
+        assert.ok(ledger.querySelector("button")?.textContent?.includes("Research further"))
+      }
+    })
+  }
+})
+
+test("shared research segments preserve punctuation and warn when nothing is sourced", async () => {
+  for (const references of [false, true]) {
+    const opened: string[] = []
+    await mount(
+      <p data-segments>
+        <ResearchSegments
+          segs={[
+            ["Hello", "c1"],
+            [", world.", "missing", ["c2", "c2"]],
+            ["Uncited.", "missing"],
+          ]}
+          claims={{ c1: ["Hello", "s1"], c2: ["World", "s2"] }}
+          references={references}
+          onClaim={(id) => opened.push(id)}
+        />
+      </p>,
+      async () => {
+        const paragraph = document.querySelector("[data-segments]")!
+        assert.equal(
+          paragraph.textContent,
+          references ? "Hello1, world.2 Uncited.No source" : "Hello, world. Uncited.No source",
+        )
+        assert.ok(
+          paragraph.querySelector(".rounded-full.bg-warning\\/16"),
+          "both layouts use the warning pill",
+        )
+        const chips = paragraph.querySelectorAll("button")
+        assert.equal(chips.length, references ? 2 : 0)
+        if (references) {
+          await click(chips[1])
+          assert.deepEqual(opened, ["c2"])
+        }
+      },
+    )
+  }
+})
+
+test("Learn long title story uses the page heading without truncating the navigation bar", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="learn-long-title" />), async () => {
+      const title = document.querySelector('[aria-label="Mission details"] h1')
+      assert.match(title?.textContent ?? "", /handle the limits of modern language models/)
+      assert.ok(title?.classList.contains("wrap-anywhere"))
+      assert.doesNotMatch(
+        document.querySelector("header")?.textContent ?? "",
+        /How transformers use attention/,
+      )
+    })
+  }
+})
+
+test("Learn proposal: the mission menu toggles inline references independently of the sources sidebar", async () => {
+  for (const device of ["phone", "desktop"] as const) {
+    await mount(at(device, <ResearchScreen start="learn-proposal" />), async () => {
+      assert.equal(document.querySelector('[aria-label="Claim 5"]'), null)
+      await click(button("Mission options"))
+      const toggle = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(toggle?.getAttribute("aria-checked"), "false")
+      assert.equal(toggle?.textContent?.trim(), "Show references")
+      await click(toggle)
+      assert.ok(document.querySelector('[aria-label="Claim 5"]'))
+      await click(button("Mission options"))
+      const again = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(again?.getAttribute("aria-checked"), "true")
+      await click(again)
+      assert.equal(document.querySelector('[aria-label="Claim 5"]'), null)
+    })
+  }
+})
+
+test("the saved Research preference also controls Compare and Verify mission references", async () => {
+  forgetResearchReferences()
+  try {
+    for (const kind of ["compare", "verify"] as const) {
+      await mount(at("phone", <ResearchScreen start={kind} />), async () => {
+        assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
+        await act(async () => setResearchReferences(true))
+        assert.ok(document.querySelector('button[aria-label^="Claim "]'))
+        await act(async () => setResearchReferences(false))
+        assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
+      })
+    }
+  } finally {
+    forgetResearchReferences()
+  }
+})
+
+test("Learn practice retains answers while a version is pending, then clears them on delivery", async () => {
+  function HostDelivery() {
+    const [stage, setStage] = useState(0)
+    return (
+      <>
+        <button onClick={() => setStage((old) => old + 1)}>Advance test host</button>
+        <LearnWorkspace
+          content={CONTENT.r1!}
+          missionId="test"
+          initialMode="Practice"
+          made={["Guide", "Quiz"]}
+          pending={stage === 1 ? "Reading for your questions." : undefined}
+          revision={stage < 2 ? 1 : 2}
+          onMake={() => {}}
+          onClaim={() => {}}
+        />
+      </>
+    )
+  }
+  await mount(at("phone", <HostDelivery />), async () => {
+    await click(button("Skip the rest of the sentence"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered/)
+    await click(button("Advance test host"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered/)
+    await click(button("Advance test host"))
+    assert.match(document.body.textContent ?? "", /0 of 3 answered/)
+  })
 })

@@ -17,7 +17,9 @@ async function typeInto(input: Element | null, text: string) {
   assert.ok(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
   await act(async () => {
     const proto =
-      input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+      input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype
     const set = Object.getOwnPropertyDescriptor(proto, "value")?.set
     set?.call(input, text)
     input.dispatchEvent(new Event("input", { bubbles: true }))
@@ -107,6 +109,14 @@ const body = () => document.body.textContent ?? ""
 const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
+async function toggleReferences(expected: boolean) {
+  await click(labelled("Mission options"))
+  const toggle = document.querySelector('[role="menuitemcheckbox"]')
+  assert.equal(toggle?.textContent?.trim(), "Show references")
+  assert.equal(toggle?.getAttribute("aria-checked"), String(expected))
+  await click(toggle)
+  await settle()
+}
 
 type Odd = {
   broken?: boolean
@@ -115,6 +125,7 @@ type Odd = {
   ready?: boolean
   reason?: string
   identity?: boolean
+  detail?: Record<string, unknown>
 }
 
 function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
@@ -123,8 +134,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
     if (more.identity) {
       const json = (body: unknown) =>
         new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
-      if (url.includes("/.netlify/identity/settings"))
-        return json({ external: { github: true } })
+      if (url.includes("/.netlify/identity/settings")) return json({ external: { github: true } })
       if (url.includes("/.netlify/identity/user"))
         return json({ id: "u1", email: "ada@example.com", user_metadata: {}, app_metadata: {} })
       if (url.includes("/.netlify/functions/account") && url.includes("route=owner"))
@@ -154,7 +164,8 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
         JSON.stringify({ missions: [DONE, BRIEF, READING, ...(more.rows ?? [])], unavailable: "" }),
       )
     if (path === "/research/r1" && more.unread) return new Response("{}", { status: 500 })
-    if (path === "/research/r1") return new Response(JSON.stringify({ mission: DETAIL }))
+    if (path === "/research/r1")
+      return new Response(JSON.stringify({ mission: more.detail ?? DETAIL }))
     if (path === "/research/r2") return new Response(JSON.stringify({ mission: BRIEF }))
     if (path === "/research/r3") return new Response(JSON.stringify({ mission: READING }))
     if (path === "/research/r4") return new Response(JSON.stringify({ mission: OPINION }))
@@ -244,8 +255,11 @@ test("a kind the host doesn't run says so and starts nothing", async () => {
     await on("/bot/p1/research", async () => {
       await settled()
       const startRadio = (name: string) =>
-        [...document.querySelectorAll('[role="radiogroup"][aria-label="What to start"] [role="radio"]')]
-          .find((b) => b.textContent?.trim() === name) ?? null
+        [
+          ...document.querySelectorAll(
+            '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
+          ),
+        ].find((b) => b.textContent?.trim() === name) ?? null
       await click(startRadio("Compare"))
       const box = find('textarea[aria-label="Start research: Compare"]')
       if (!(box instanceof HTMLTextAreaElement)) assert.fail("the box is on screen")
@@ -301,13 +315,18 @@ test("a mission's page leads with its answer, each sentence carrying its claim",
   })
 })
 
-test("a host that reads for more offers Missed something?", async () => {
+test("a host that reads for more offers Research further directly, not in the Learn menu", async () => {
   await withHost("more", ["research", "research_followup"], async (wrote) => {
     await on("/bot/p1/research/r1", async () => {
       await settled()
+      assert.ok(button("Research further"))
       await click(labelled("Mission options"))
       await settle()
-      await click(button("Missed something?"))
+      assert.doesNotMatch(body(), /Missed something\?/)
+    })
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      await click(button("Research further"))
       await settle()
       const ask = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
         /What is a KV cache\?/.test(b.textContent ?? ""),
@@ -407,19 +426,49 @@ test("a finished mission whose own read fails says so, not an empty answer", asy
   )
 })
 
-test("a mission's page uses the standard detail header and keeps one title", async () => {
-  await withHost("header", ["research"], async () => {
-    await on("/bot/p1/research/r1", async () => {
-      await settled()
-      const head = find("main header")
-      assert.ok(head, "the page header draws")
-      assert.equal(head.className, "flex items-center gap-3 px-3 py-2")
-      assert.match(head.textContent ?? "", /How transformers work/)
-      assert.match(head.textContent ?? "", /Learn & understand/)
-      assert.equal(find("main h1"), null, "the title is said once")
-      assert.equal(labelled("Hermes’s profile"), null, "the face is not a profile button")
-    })
-  })
+test("a mission's navigation bar stays compact and its full title lives in the page", async () => {
+  const title =
+    "How transformers work when attention needs to consider a very long sequence of words, including positional encodings and the limits of context windows"
+  await withHost(
+    "header",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await until(() => Boolean(find("main header")), "the page header draws")
+        const head = find("main header")
+        assert.ok(head, body())
+        assert.equal(head.className, "flex items-center gap-3 px-3 py-2")
+        assert.doesNotMatch(
+          head.textContent ?? "",
+          /How transformers work|Learn & understand|Hermes/,
+        )
+        assert.ok(head.querySelector('button[aria-label^="Back"]'))
+        assert.ok(labelled("Mission options"))
+        const heading = find("main h1")
+        assert.equal(heading?.textContent, title)
+        assert.ok(
+          heading?.classList.contains("wrap-anywhere"),
+          "an arbitrarily long word can break",
+        )
+        assert.equal(document.querySelectorAll("main h1").length, 1)
+        const details = find('[aria-label="Mission details"]')
+        assert.ok(details?.parentElement?.classList.contains("p-4"), "phone reading gutter")
+        assert.ok(
+          details?.parentElement?.parentElement?.classList.contains("-mx-4"),
+          "the Hub gutter is not doubled",
+        )
+        assert.match(
+          details?.textContent ?? "",
+          /Learn & understand.*How transformers work.*Understand attention.*Hermes/,
+        )
+        assert.match(heading?.nextElementSibling?.textContent ?? "", /Understand attention/)
+        assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
+        assert.equal(labelled("Hermes’s profile"), null, "the header has no avatar")
+      })
+    },
+    { detail: { ...DETAIL, title } },
+  )
 })
 
 test("Share is hidden while signed out, in the header and the mission menu", async () => {
@@ -457,11 +506,113 @@ test("Share shows once signed in and opens the share sheet", async () => {
         await until(() => Boolean(labelled("Share")), "Share appears once signed in")
         await click(labelled("Share"))
         await until(
-          () => Boolean(find('[role="dialog"]')) && body().includes("Read-only, for anyone with the link"),
+          () =>
+            Boolean(find('[role="dialog"]')) &&
+            body().includes("Read-only, for anyone with the link"),
           "the share sheet opens",
         )
       })
     },
     { identity: true },
+  )
+})
+
+test("delivered Learn uses host data, hides references by default, and opens evidence", async () => {
+  const detail = {
+    ...DETAIL,
+    formats: ["guide", "quiz", "glossary"],
+    outputs: {
+      ...DETAIL.outputs,
+      quiz: {
+        questions: [
+          {
+            question: "What weighs each token?",
+            choices: ["Attention", "A database"],
+            answer: 0,
+            cite: "c1",
+          },
+        ],
+      },
+      glossary: { terms: [{ term: "Attention", definition: "Weighing tokens", cite: "c1" }] },
+    },
+  }
+  await withHost(
+    "workspace",
+    ["research", "research_followup"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /TL;DR/)
+        assert.match(main(), /Attention weighs every token/)
+        assert.equal(labelled("Claim 1"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 1"))
+        await toggleReferences(true)
+        assert.equal(labelled("Claim 1"), null)
+        await click(button("Practice"))
+        await click(button("A database"))
+        assert.match(main(), /Not quite/)
+        assert.match(main(), /0 correct/)
+        await click(button("View evidence"))
+        await settle()
+        assert.match(body(), /The paper/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Guide"))
+        assert.equal(labelled("Claim 1"), null)
+        await toggleReferences(false)
+        await click(button("Sources"))
+        assert.match(main(), /Evidence ledger/)
+        assert.match(main(), /The paper/)
+        await click(button("Guide"))
+        assert.ok(labelled("Claim 1"), "the reference setting survives switching tabs")
+      })
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.ok(labelled("Claim 1"), "the preference survives reopening a mission")
+        await toggleReferences(true)
+        assert.equal(labelled("Claim 1"), null)
+      })
+    },
+    { detail },
+  )
+})
+
+test("Learn can make a missing format without another reading", async () => {
+  await withHost("make-quiz", ["research"], async (wrote) => {
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      await click(button("Practice"))
+      await click(button("Make quiz"))
+      await settled()
+      assert.deepEqual(wrote, [{ url: "/research/r1/formats", body: { format: "quiz" } }])
+    })
+  })
+})
+
+test("a glossary-only Learn delivery can be read before a guide is made", async () => {
+  const detail = {
+    ...DETAIL,
+    format: "glossary",
+    formats: ["glossary"],
+    outputs: {
+      glossary: { terms: [{ term: "Attention", definition: "Weighing tokens", cite: "c1" }] },
+    },
+  }
+  await withHost(
+    "glossary-only",
+    ["research"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Weighing tokens/)
+        assert.equal(labelled("Claim 1"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 1"))
+        assert.ok(button("Make guide"))
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
   )
 })

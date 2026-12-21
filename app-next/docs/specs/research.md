@@ -1,6 +1,6 @@
 # Research, rethought around the answer
 
-Your bot reads widely and writes back with a source on every sentence. The page opens on the answer list, and a start box sits at the bottom with the five kinds of research as choices above it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.
+Your bot reads widely and writes back with a source on every sentence. The page opens on the answer list, and a start box sits at the bottom with the five kinds of research as choices above it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence is tied to its claim, and each claim shows the words on the page it was checked against.
 
 - **Screen:** `ResearchScreen` in `src/components/research-screen.tsx`
 - **Stories:** `Redesign/Screens/Research` in `src/components/redesign-screen-research.stories.tsx`
@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **The brief** · `brief` · Works today · phone
   Title, goal, who it’s for, format and depth, then Confirm brief. Nothing is read until you confirm it. Today has the same brief and gate.
 - **A finished guide** · `guide` · New in the app · phone
-  The answer first, then the sections. Each sentence carries the number of the claim it came from. The parts are today’s; the layout is new.
+  The answer first, then the sections. Each sentence can show the number of the claim it came from using Show references. The parts are today’s; the layout is new.
 - **One claim** · `claim` · Works today · phone
   The claim, the source it came from and the words on that page it was checked against. Today every claim is checked on its page the same way.
 
@@ -78,6 +78,18 @@ unlike its line here fails the tests.
 - **Everyone’s research** · `super` · New in the app · desktop
   Every bot’s missions in one list, each named with its bot. Merging the lists is new in the app.
 
+### Learn & understand proposal
+
+- **Learn proposal — guide** · `learn-proposal` · New in the app · phone
+  The learning goal as an unlabelled subtitle directly under the title, concise cited TL;DR before the full guide, navigable chapters, key terms and a direct way to practice or ask a follow-up. Guide, Practice and Sources share the phone reading width equally, inside the 16 px gutters. Tabs and the Key terms toggle have 44 px hit areas. At 1024 px and above, Guide and Practice stay compact and Sources moves to a sidebar visible beside both. Go deeper appears before the Sources list; Practice is accessible from its tab and chapter navigation, not a promotional sidebar card. On the phone Sources tab, Research further appears above the evidence list. Storybook uses an existing seeded ledger; the app now uses the same workspace over the host's delivered guide, quiz and claims. Inline numbered references are off by default. Show references in the mission’s … menu applies to every private mission, persists on the device and syncs across linked devices. The menu does not repeat the Learn workspace’s follow-up action. It does not hide the source ledger or no-source warnings. Older hosts do not write an abstract; extract up to two checked claims from the opening sections as the TL;DR rather than inventing a summary.
+- **Learn proposal — practice** · `learn-practice` · New in the app · phone
+  Answer each quiz question once, see the result and supporting claim, review its guide section, or try again. A host already supplies questions, the correct answer and the claim id; the score is local to this proposed session.
+- **Learn proposal — evidence** · `learn-evidence` · New in the app · desktop
+  The sidebar lists sources compactly and expands each to its recorded claims, with checked or unchecked status and the supporting passage. Storybook follow-up selection previews a request rather than claiming the mock has read more; the app uses the host's existing follow-up route and keeps the previous saved delivery readable while it works.
+- **Learn proposal — long title** · `learn-long-title` · New in the app · phone
+  A long, multi-line mission title in the page itself, below the compact navigation and actions. Its full text is visible with no line limit.
+
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
@@ -91,11 +103,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One mission, top to bottom
 
-- Header: back to Research, the bot’s face, the title and the kind, Share once signed in, and the … menu. Share is its icon alone below a desktop.
-- One line of facts under the header: the bot, when, how deep, how many sources (a link to them all) and how many claims. Each is said once; the sources card gives no count of its own. Until it’s finished, the question you asked shows under the facts.
+- Header: back to Research, Share once signed in, and the … menu. Share is its icon alone below a desktop. The compact navigation bar has no mission title or bot coin.
+- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
-- Then the sections, each sentence with its claim number. A guide has Guide, Quiz and Glossary tabs.
-- Beside it: sources, Missed something? and the versions.
+- Then the sections. The shared Show references preference reveals claim numbers after the sentences they support; shared links keep their references visible. A Learn guide has Guide and Practice, with Sources as a third tab on a phone.
+- Beside it: sources, Missed something? and the versions. For Learn, use the Sources tab instead on phones.
 
 ### What’s already in the app or plugin
 

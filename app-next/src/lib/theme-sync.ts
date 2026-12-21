@@ -1,20 +1,31 @@
 /**
- * The theme choice's document: this device's record on its clock, merged with the host's
- * `appearance` document, written back when this device is newer and adopted when the host is.
+ * The appearance document: theme and Research references, each on its own change clock.
+ * Merge with the host, writing newer local records and adopting newer remote records.
  */
 import type { DocTransport } from "./doc-transport.ts"
 import { plaintextCodec, syncDocument } from "./sync-engine.ts"
-import { THEME_DOCUMENT, adoptTheme, themeDoc, type ThemeName } from "./theme.ts"
+import { THEME_DOCUMENT, THEME_RECORD, adoptTheme, themeDoc } from "./theme.ts"
+
+import {
+  RESEARCH_REFERENCES_RECORD,
+  adoptResearchReferences,
+  readResearchReferences,
+} from "./research-references.ts"
 
 export async function syncThemeDocument(transport: DocTransport): Promise<void> {
-  await syncDocument<ThemeName>(
+  await syncDocument<unknown>(
     transport,
     plaintextCodec,
     THEME_DOCUMENT,
-    async () => themeDoc(),
+    async () => {
+      const references = readResearchReferences()
+      return { ...themeDoc(), ...(references ? { [RESEARCH_REFERENCES_RECORD]: references } : {}) }
+    },
     async (pull) => {
-      for (const [, entry] of pull) adoptTheme(entry)
+      for (const [id, entry] of pull) {
+        if (id === THEME_RECORD) adoptTheme(entry)
+        if (id === RESEARCH_REFERENCES_RECORD) adoptResearchReferences(entry)
+      }
     },
   )
 }
-

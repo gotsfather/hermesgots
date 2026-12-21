@@ -653,9 +653,11 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     Boolean(x && learn && x.stage === "delivered" && x.followups !== undefined) && has(F.followup)
   const canRewrite = Boolean(x && learn && x.stage === "delivered") && has(F.rewrite)
   const inHand = x?.pending
-    ? x.pending === "followup"
-      ? "Reading for your questions. This version stays until the new one is ready."
-      : "Writing it again. This version stays until the new one is ready."
+    ? x.error
+      ? "The new version stopped. Your previous delivery is still available."
+      : x.pending === "followup"
+        ? "Reading for your questions. This version stays until the new one is ready."
+        : "Writing it again. This version stays until the new one is ready."
     : ""
   const briefDraft = x && brief?.id === x.id ? brief.d : x ? briefDraftOf(x) : undefined
   const scopeDraft = x && scope?.id === x.id ? scope.d : x ? scopeDraftOf(x) : undefined
@@ -687,6 +689,8 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       c={xc}
       coin={bot}
       signedIn={signedIn}
+      // MissionPage supplies its own reading gutter; cancel the enclosing phone Hub's padding.
+      className={phone ? "-mx-4" : undefined}
       view={{
         tab,
         revs: [],
@@ -697,6 +701,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         missed: canMiss,
         form,
         busy: inHand,
+        learnWorkspace: learn,
+        keepDelivery: Boolean(learn && x.pending && x.revisions?.at(-1)?.outputs),
+        makingRequest: busy,
+        revision: x.revisions?.at(-1)?.number ?? 1,
       }}
       act={{
         backTo,

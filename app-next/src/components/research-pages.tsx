@@ -17,6 +17,9 @@ import {
 } from "lucide-react"
 import { type ReactNode, type RefObject } from "react"
 
+import { useResearchReferences, setResearchReferences } from "@/lib/research-references"
+import { syncNow } from "@/lib/sync"
+import { ResearchReferencesRow } from "./research-references-row"
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -26,8 +29,17 @@ import { MoreButton, OptionsMenu } from "./options-menu"
 import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
+import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareMemo } from "./research-compare"
-import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
+import {
+  ClaimChip,
+  MissionFacts,
+  MissionHeading,
+  ResearchSegments,
+  ScoreTable,
+  SideCard,
+  VerdictPill,
+} from "./research-parts"
 import {
   KINDS,
   STAGES,
@@ -112,6 +124,11 @@ export interface MissionView {
   form?: ReactNode
   /** Work in hand on a delivered mission, such as more questions being read, in a few words. */
   busy?: string
+  /** The approved delivered Learn workspace, wired to host data. */
+  learnWorkspace?: boolean
+  keepDelivery?: boolean
+  makingRequest?: boolean
+  revision?: number
 }
 
 /** What a mission's page can do. */
@@ -155,6 +172,7 @@ export function MissionPage({
   act,
   shared,
   signedIn = false,
+  className,
 }: {
   m: Mission
   c: Content
@@ -166,8 +184,10 @@ export function MissionPage({
   shared?: { left: string }
   /** Whether the reader is signed in to an account, so a finished mission can be shared. */
   signedIn?: boolean
+  className?: string
 }) {
   const device = useDevice()
+  const references = useResearchReferences()
   const { tab, revs, made, making, picked } = view
   const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, backTo } = act
   const phone = device === "phone"
@@ -185,25 +205,23 @@ export function MissionPage({
       : "grid-cols-[1fr_320px]"
   const sum = phone ? "text-lg" : "text-[21px]"
   const learn = m.kind === "learn"
+  const showLearn = learn && view.learnWorkspace && !shared && (isDone || view.keepDelivery)
   const d = m.kind === "compare" ? decision(c) : null
 
-  const cite = (cid: string) => (
-    <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
+  // Shared links retain their visible provenance; the private reading preference never changes them.
+  const cite = (cid: string) =>
+    shared || references ? (
+      <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
+    ) : null
+  const run = (segs: Seg[]) => (
+    <ResearchSegments
+      segs={segs}
+      claims={c.cl}
+      references={Boolean(shared) || references}
+      onClaim={onClaim}
+      warnMissing={view.feed !== undefined || Boolean(c.sumSegs)}
+    />
   )
-  /** A run of words with its claims; one the host flagged as resting on none says so. */
-  const run = (segs: Seg[]) =>
-    segs.map(([x, cid, more], i) => (
-      <span key={i}>
-        {x}
-        {cid ? (
-          [cid, ...(more ?? [])].map((id) => <span key={id}>{cite(id)}</span>)
-        ) : view.feed !== undefined || c.sumSegs ? (
-          <span className="mr-1.5 ml-0.5 inline-flex h-5 items-center rounded-full bg-warning/16 px-1.5 align-middle text-[11px] font-semibold text-warning-ink">
-            No source
-          </span>
-        ) : null}
-      </span>
-    ))
 
   const at = stageAt(m)
   const stages = [...STAGES, "Ready"].map((t, i) => {
@@ -237,46 +255,21 @@ export function MissionPage({
         ? "Deep"
         : "Overview"
       : ""
-  const facts: ReactNode[] = [
-    ...(shared
-      ? []
-      : [
-          <span key="bot" className="inline-flex items-center gap-1.5">
-            <CoinFace coin={bot} size={20} />
-            {bot.name}
-          </span>,
-        ]),
-    <span key="at">{m.at}</span>,
-    ...(depth ? [<span key="depth">{depth}</span>] : []),
-    ...(isDone
-      ? [
-          <button
-            key="src"
-            type="button"
-            onClick={() => onSheet("sources")}
-            className="-my-3 inline-flex min-h-11 items-center underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
-          >
-            {c.nsrc} {c.nsrc === 1 ? "source" : "sources"}
-          </button>,
-          <span key="claims">
-            {c.nclaims} {c.nclaims === 1 ? "claim" : "claims"}
-          </span>,
-        ]
-      : []),
-  ]
   const factsLine = (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      {facts.map((f, i) => (
-        <span key={i} className="inline-flex items-center gap-2">
-          {i > 0 && <span aria-hidden>·</span>}
-          {f}
-        </span>
-      ))}
-    </p>
+    <MissionFacts
+      botName={shared ? undefined : bot.name}
+      when={m.at}
+      depth={depth}
+      evidence={
+        isDone
+          ? { sources: c.nsrc, claims: c.nclaims, onSources: () => onSheet("sources") }
+          : undefined
+      }
+    />
   )
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className={cn("flex min-h-full flex-col", className)}>
       {shared ? (
         <div
           className={cn(
@@ -291,17 +284,9 @@ export function MissionPage({
           <span className="text-[13px] text-muted-foreground">Read-only · {shared.left}</span>
         </div>
       ) : (
-        <header
-          className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
-        >
+        <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
-          <CoinFace coin={bot} size={phone ? 32 : 40} label={`${bot.name}’s profile`} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-lg font-semibold">{m.title}</span>
-            <span className="block truncate text-sm text-muted-foreground">
-              {KINDS[m.kind].name}
-            </span>
-          </span>
+          <span className="flex-1" aria-hidden />
           {isDone && signedIn && (
             <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>
               Share
@@ -317,23 +302,14 @@ export function MissionPage({
           phone ? "p-4" : "px-7 py-6",
         )}
       >
-        <div className="flex flex-col gap-2.5">
-          {shared && <KindPill kind={m.kind} big className="self-start" />}
-          {shared && (
-            <h1
-              className={cn(
-                "leading-[1.1] font-semibold tracking-tight",
-                phone ? "text-[26px]" : "text-[34px]",
-              )}
-            >
-              {m.title}
-            </h1>
-          )}
-          {factsLine}
-          {m.q && !isDone && (
-            <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>
-          )}
-        </div>
+        <MissionHeading
+          kind={m.kind}
+          title={m.title}
+          shared={Boolean(shared)}
+          facts={factsLine}
+          learningGoal={showLearn ? m.goal : undefined}
+          question={!isDone ? m.q : undefined}
+        />
 
         {view.form}
 
@@ -417,7 +393,28 @@ export function MissionPage({
           </section>
         )}
 
-        {isDone && (
+        {showLearn && (
+          <LearnWorkspace
+            key={m.id}
+            content={c}
+            missionId={m.id}
+            initialMode={
+              made.includes("Guide") ? "Guide" : made.includes("Quiz") ? "Practice" : "Guide"
+            }
+            made={made}
+            making={making}
+            pending={view.busy}
+            makingRequest={view.makingRequest}
+            revision={view.revision}
+            references={references}
+            onMake={onMake}
+            onClaim={onClaim}
+            onSource={onSource}
+            onMore={view.missed && !view.busy ? () => onSheet("missed") : undefined}
+            onStats={c.stats.length ? () => onSheet("stats") : undefined}
+          />
+        )}
+        {isDone && !showLearn && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
@@ -849,6 +846,7 @@ export function Sheets({
   /** Whether the reader is signed in, so a finished mission offers Share. */
   signedIn?: boolean
 }) {
+  const references = useResearchReferences()
   const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
   const { days, incl, links } = share
   const { picks: miss, text: missText } = missed
@@ -858,7 +856,7 @@ export function Sheets({
   const isDone = m.stage === "done"
 
   if (sheet === "claim") {
-    const cl = c.cl[claimId] ?? Object.values(c.cl)[0]
+    const cl = c.cl[claimId]
     if (!cl) return null
     const src: Source = c.src[cl[1]] ?? {
       t: "A source no longer kept",
@@ -882,7 +880,7 @@ export function Sheets({
       >
         <p className="text-lg leading-normal font-medium">{cl[0]}</p>
         <div className="flex flex-col gap-2 rounded-[18px] bg-muted/60 p-3.5">
-          <SourceRow s={src} />
+          <SourceRow s={src} onOpen={src.url ? () => onSource(src) : undefined} />
           {quote && (
             <blockquote
               className={cn(
@@ -1130,6 +1128,14 @@ export function Sheets({
   if (sheet === "menu")
     return (
       <OptionsMenu label="Mission options" title={m.title} anchor={act.menu} onClose={close}>
+        <ResearchReferencesRow
+          checked={references}
+          onToggle={() => {
+            setResearchReferences(!references)
+            void syncNow()
+            close()
+          }}
+        />
         {isDone && (
           <>
             {signedIn && (
@@ -1141,8 +1147,8 @@ export function Sheets({
               title="Reading stats"
               onClick={() => onSheet("stats")}
             />
-            {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
-            {missed.on && (
+            {/* Learn offers follow-up directly in its workspace; no duplicate menu action. */}
+            {m.kind !== "learn" && missed.on && (
               <SheetRow
                 icon={CircleHelpIcon}
                 title="Missed something?"
