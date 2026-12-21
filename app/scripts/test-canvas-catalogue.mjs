@@ -80,8 +80,8 @@ test("the guide keeps the length it shipped with", () => {
   // legitimate edit updates this pin on purpose, the way a version's tests hold their literal.
   assert.equal(
     rendered.length,
-    2_782,
-    "the canvas's guide is 2,782 characters and stays that way",
+    2_800,
+    "the canvas's guide is 2,800 characters and stays that way",
   )
 })
 
@@ -99,6 +99,10 @@ test("the catalogue, the sources it writes and the guide it renders are one list
     "the block lands once, where the slot was",
   )
   const guideBlock = librariesBlock().replace(/\s+/g, " ")
+  assert.ok(
+    guideBlock.includes('empty `<script data-canvas-lib="NAME"></script>`'),
+    "the guide's compact block carries the closed, empty loading slot",
+  )
   for (const library of CATALOGUE) {
     assert.ok(
       guideBlock.includes(`\`${library.name}\``),

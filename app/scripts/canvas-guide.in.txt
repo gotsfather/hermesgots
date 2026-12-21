@@ -1,6 +1,6 @@
 # Canvas
 
-A canvas is one HTML page the user keeps: `canvas_read` it, then `canvas_write` it whole.
+A canvas is one HTML page the user keeps: `canvas_read` then `canvas_write` it whole.
 
 ## The user's design
 
@@ -9,14 +9,14 @@ rest is a floor, filling what they leave unsaid.
 
 ## The floor
 
-One surface, one job, a real hierarchy: a title, a next step, one deliberate accent, and empty,
+One surface, one job, a real hierarchy: a title, a next step, one accent, and empty,
 loading and error states that say what to do — no explanatory copy. Phone first: 390px then 768px;
 44px targets, 16px typed text, nothing scrolling sideways. Colour, space and type use the app's
 tokens (light/dark).
 
 ## The method
 
-Each request is its own build session and publishes one version at its end.
+Each request is its own build session and publishes one version at the end.
 A question about the page is answered, not built: read it, answer in words, no plan, no write. A
 change works in that order:
 
@@ -33,7 +33,7 @@ change works in that order:
 ## Craft
 
 Load `gots:canvas-craft` before writing: one complete file under 256 KB, no secrets, `libraries.md`,
-tokens, classes, measures, sandbox refusals, `data.md`, host calls, widgets.
+tokens, classes, measures, sandbox refusals, `data.md`, host calls.
 
 ## Points
 
@@ -43,13 +43,14 @@ it, the selector finds it.
 ## Design skills
 
 Load with `skill_view`: `gots:impeccable` for a look, `gots:web-design-guidelines` for a review,
-`gots:transitions-dev` for motion. `plugin/canvas/DESIGN.md` is the design system.
+`gots:transitions-dev` for motion. `plugin/canvas/DESIGN.md` is the spec.
 
 ## The sandbox
 
 - A form's submit is cancelled in place: nothing navigates, so handle the click.
 - An `http(s)` link opens in the app on tap: use one when the reader should leave.
-- Nothing else loads from outside; `gots:canvas-craft` has the refusals.
+- Remote images over https are allowed; nothing else loads from outside; `gots:canvas-craft`
+  has the refusals.
 
 {{libraries}}
 
@@ -57,4 +58,4 @@ Load with `skill_view`: `gots:impeccable` for a look, `gots:web-design-guideline
 
 `canvas.data` has `list`, `get`, `page`, `count`, `partial`, `query`, `put`, `remove`; `query` needs
 the bot (away, `page`), `list` stops at 5000, `get` answers null after a sweep, 64 MB canvas / 256 KB
-doc. `gots:canvas-craft` `data.md` owns the full contract.
+doc. `gots:canvas-craft` `data.md` owns the contract.

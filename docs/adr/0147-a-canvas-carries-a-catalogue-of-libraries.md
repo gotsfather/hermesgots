@@ -34,5 +34,5 @@ can be named there.
 **Amended (2026-12-21):** the full catalogue sentence moved out of the guide into the generated
 `plugin/skills/canvas-craft/libraries.md`, written beside `libraries.json` from the same catalogue;
 the guide keeps only a compact generated line naming the seven slots and pointing at the craft
-skill. The guide now measures 2,782 characters of the 3,980 gate, so naming an eighth library is no
+skill. The guide now measures 2,800 characters of the 3,980 gate, so naming an eighth library is no
 longer blocked on its 4,000-character cap.

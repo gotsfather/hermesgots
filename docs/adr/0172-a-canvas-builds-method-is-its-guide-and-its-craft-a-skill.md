@@ -25,4 +25,4 @@ every build rather than on every canvas.
 catalogue sentence, full `canvas.data` contract and exhaustive sandbox refusals moved to
 `canvas-craft` (`SKILL.md`, `data.md`, generated `libraries.md`). The guide keeps the method, the
 user's design, the floor, the skill names, the two sandbox UX rules and compact tested fallbacks, at
-2,782 characters (1,198 headroom under the 3,980 gate).
+2,800 characters (1,180 headroom under the 3,980 gate).

@@ -58,7 +58,7 @@ tab opened from a message handler can still be popup-blocked on the desktop web.
 link, a fourth skill holding the spec, and renaming the bridge's transport were all considered and left
 out: each is a surface this change does not need.
 
-**Amended (2026-12-21):** the guide now measures 2,782 characters with 1,198 headroom under the
+**Amended (2026-12-21):** the guide now measures 2,800 characters with 1,180 headroom under the
 3,980 gate after its remaining reference detail moved into the bundled `canvas-craft` skill; the
 user-design-first opening, the floor, the method and the two sandbox UX rules above still stay in
 the guide.

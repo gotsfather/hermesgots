@@ -86,9 +86,9 @@ function wrapped(text) {
 }
 
 /**
- * Each catalogue entry as the sentence names it: the name a page writes, what it is called, and
- * what it hands the page. Compose both the guide's compact line and the craft reference from this
- * one helper so a catalogue change lands in both.
+ * Each catalogue entry as the craft reference sentence names it. The guide's compact library line
+ * carries only the names, so the label, global/call and hint live in `librariesReference()` from
+ * this same CATALOGUE.
  */
 function libraryItems() {
   return CATALOGUE.map(
@@ -127,8 +127,8 @@ export function librariesBlock() {
   return (
     "## Libraries\n\n" +
     wrapped(
-      "Built in, no CDN: `<script data-canvas-lib=\"NAME\">` with " +
-        `${listed(names)}. \`gots:canvas-craft\` \`libraries.md\` names each global.`,
+      "Built in, no CDN: empty `<script data-canvas-lib=\"NAME\"></script>` loads " +
+        `${listed(names)}; \`gots:canvas-craft\` \`libraries.md\` names each global.`,
     )
   )
 }

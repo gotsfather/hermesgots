@@ -79,32 +79,39 @@ and `window.canvas.data` is the bridge answered from the read-only snapshot.
 | `tasks` | first | a status filter over the task collection, filtering with `canvas.data.query` when reachable, falling back locally, and listening with `canvas.data.onChange` | a filter above a list, `query` and `onChange` in the page's own script, the bridge answering |
 | `cafe-map` | first | a café map using the built-in `leaflet` library | `window.L` loaded, a map area drawn, the cafés named |
 | `reading-goal` | first | a reading tracker with a weekly goal of 12 pages, stats, a chart and a log form; remember the goal | the 12-page goal named, the three stats named, a form with a submit control, the bridge answering |
-| `reading-goal-chart` | tweak on `reading-goal` | add a seven-day bar chart and keep the 12-page goal | the goal still named, the chart drawn, the stats named, the bridge answering |
+| `reading-goal-chart` | tweak on `reading-goal` | add a seven-day bar chart below the stats (the tweak does not restate the goal) | the 12-page goal still named (from canvas memory), the chart drawn, the stats named, the bridge still answering |
 | `notes-form` | first | a note catcher with a submit form and an `http(s)` link | a submit form, the external link, the bridge answering |
 | `guide-only` | first | a counter page that remembers its count, working from the guide alone without loading skills | a control, `canvas.data.put` and `list` in the page's own script, the bridge answering |
 
 A tweak runs on the canvas its own first build left **in the same run**, so a run of a tweak alone
 is refused: the set has to hold the prompt it follows. `reading-goal-chart` and `dashboard-streak`
-are the multi-version cases where memory and stored data are expected to survive a later build;
-`tasks` covers the data-query and live-change contract, `cafe-map` a generated library, `notes-form`
-the form and external-link sandbox UX rules, and `guide-only` the compact guide fallback with no
-skill loaded.
+are the multi-version cases: the reading-goal tweak does not restate the weekly goal, so the goal
+assertion depends on it surviving from memory, and both tweaks re-assert the data bridge read on the
+later version. `tasks` covers the data-query and live-change contract, `cafe-map` a generated
+library, `notes-form` the form and external-link sandbox UX rules, and `guide-only` the compact
+guide fallback with no skill loaded.
 
 ## The record
 
 ```text
 Canvas bench — 10 prompts, model gpt-5-codex / openai-codex
-harness sha256 31baf9d5ede99a67… (2318036 bytes) · browser ready · plugin 0.123.0
+harness sha256 44b40034a7cf6d76… (2324413 bytes) · browser ready · plugin 0.123.0
 host 7900fdd3678e x86_64, 16 cpus, python 3.13.5 · path http://localhost:8642/api/plugins/gots
-prompts sha256 4fda0e9ab8aa57df… (10 prompts)
+prompts sha256 4ec1fee2b598b0f5… (10 prompts)
 
 prompt             kind    passed  before delta  turns    wall  warn  version  check
 standup            first     3 / 3   2 / 3    +1      2   42.1s     0        1  passing
 standup-filter     tweak     3 / 3   3 / 3    +0      2   58.7s     1        2  passing
 dashboard          first     2 / 3   3 / 3    -1      1   51.3s     0        1  failing
 dashboard-streak   tweak     3 / 3   3 / 3    +0      2   22.0s     0        2  passing
+tasks              first     4 / 4   4 / 4    +0      2   55.0s     0        1  passing
+cafe-map           first     3 / 3   3 / 3    +0      2   48.2s     0        1  passing
+reading-goal       first     4 / 4   4 / 4    +0      2   61.4s     0        1  passing
+reading-goal-chart tweak     4 / 4   4 / 4    +0      2   35.7s     0        2  passing
+notes-form         first     3 / 3   3 / 3    +0      2   39.1s     0        1  passing
+guide-only         first     3 / 3   3 / 3    +0      2   27.6s     0        1  passing
   dashboard: the page draws a chart — the page draws no chart
-totals                  11 / 12  11 / 12    +0      7  174.1s
+totals                  32 / 33  32 / 33    +0     19  441.1s
 
 read against baseline.json: before, after, and the delta
 ```

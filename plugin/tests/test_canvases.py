@@ -737,8 +737,8 @@ class WriteTest(unittest.TestCase):
         skill = (Path(canvases.__file__).parent / "skills" / "canvas-craft" / "SKILL.md").read_text()
         # The guide keeps one compact pointer; the craft skill owns the exhaustive refusal list,
         # including that remote https images are the only outside resource a page may load.
-        self.assertIn("Nothing else loads from outside", prompt)
-        self.assertIn("gots:canvas-craft", prompt)
+        self.assertIn("Remote images over https are allowed", prompt)
+        self.assertIn("nothing else loads from outside", prompt)
         self.assertIn("Remote images over https are allowed", skill)
         self.assertIn("nothing else loads from outside", skill)
 
