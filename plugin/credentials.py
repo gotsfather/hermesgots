@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-# The variable Hermes reads each provider's key from. Only its presence is asked for, never its
-# value: the check answers a boolean and nothing else.
+# The variable Hermes reads each provider's key from, and the one this plugin writes. Only its
+# presence is asked for, never its value: the check answers a boolean and nothing else.
 KEY_ENV = {
     "groq": "GROQ_API_KEY",
     "openai": "OPENAI_API_KEY",
@@ -29,7 +29,27 @@ KEY_ENV = {
     "xai": "XAI_API_KEY",
     "elevenlabs": "ELEVENLABS_API_KEY",
     "deepinfra": "DEEPINFRA_API_KEY",
+    "gemini": "GEMINI_API_KEY",
 }
+
+# Other variables Hermes accepts for one provider's key: its runtime reads ``GEMINI_API_KEY`` or
+# ``GOOGLE_API_KEY`` for Gemini (``speech.transcription.transcriber._has_gemini_key``). A key in any
+# of them counts, and removing the provider's key clears them all.
+KEY_ALIASES = {
+    "gemini": ("GOOGLE_API_KEY",),
+}
+
+
+def key_vars(provider: str) -> tuple[str, ...]:
+    """Every variable ``provider``'s key may live in: the one written first, then its aliases.
+
+    A provider with no key (``local``) answers an empty tuple, so callers tell "takes no key" apart
+    from "holds none" without a second table.
+    """
+    primary = KEY_ENV.get(provider)
+    if primary is None:
+        return ()
+    return (primary, *KEY_ALIASES.get(provider, ()))
 
 
 def env_lookup() -> Callable[[str], Any]:

@@ -1,8 +1,8 @@
 """Tests for dictation (``plugin/dictation.py``).
 
-Hermes's transcription module isn't on a test run's path, so each test stands in for
-``tools.transcription_tools`` and asserts only this module's own rules: when the host counts as
-ready, what reaches faster-whisper, and how its answers come back.
+Hermes's transcription module is scripted at the name current Hermes ships it under and asserts only
+this module's own rules: when the host counts as ready, what reaches faster-whisper, and how its
+answers come back.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from plugin.tests._helpers import BOT, bot_scope, with_model
 
 
 def hermes(**overrides):
-    tt = types.ModuleType("tools.transcription_tools")
+    tt = types.ModuleType("speech.transcription.transcriber")
     tt._HAS_FASTER_WHISPER = True
     tt.calls = []
     tt.audio = []
@@ -48,7 +48,13 @@ def hermes(**overrides):
         setattr(tt, key, value)
     tools = types.ModuleType("tools")
     tools.transcription_tools = tt
-    modules = {"tools": tools, "tools.transcription_tools": tt}
+    modules = {
+        "speech": types.ModuleType("speech"),
+        "speech.transcription": types.ModuleType("speech.transcription"),
+        "speech.transcription.transcriber": tt,
+        "tools": tools,
+        "tools.transcription_tools": tt,
+    }
     return tt, mock.patch.dict("sys.modules", modules)
 
 
@@ -685,14 +691,19 @@ class ProfileScopeTest(TakeCase):
 class WarmTest(unittest.TestCase):
     def test_a_host_with_nobody_to_hear_it_asks_hermes_to_install(self) -> None:
         asked = []
-        lease = types.ModuleType("tools.stt_lease")
+        lease = types.ModuleType("speech.transcription.lease")
         lease.warm_stt_provider = lambda provider=None: asked.append(provider) or {
             "warmed": False,
             "action": "error",
             "error": "faster-whisper not installed",
         }
         _, patch = hermes(_get_provider=lambda cfg: "none")
-        with patch, mock.patch.dict("sys.modules", {"tools.stt_lease": lease}):
+        modules = {
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.lease": lease,
+        }
+        with patch, mock.patch.dict("sys.modules", modules):
             answer = dictation.warm()
         self.assertEqual(asked, ["local"], "the install rides warm, asked for the one it can fill")
         self.assertFalse(answer["warmed"])
@@ -701,10 +712,15 @@ class WarmTest(unittest.TestCase):
 
     def test_a_cloud_host_has_nothing_to_warm(self) -> None:
         asked = []
-        lease = types.ModuleType("tools.stt_lease")
+        lease = types.ModuleType("speech.transcription.lease")
         lease.warm_stt_provider = lambda provider=None: asked.append(provider) or {"warmed": True}
         _, patch = hermes(_get_provider=lambda cfg: "groq")
-        with patch, mock.patch.dict("sys.modules", {"tools.stt_lease": lease}):
+        modules = {
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.lease": lease,
+        }
+        with patch, mock.patch.dict("sys.modules", modules):
             answer = dictation.warm()
         self.assertEqual(asked, [], "a take going to a provider has no model here to load")
         self.assertEqual(answer, {"warmed": False, "action": "noop"})
@@ -719,6 +735,52 @@ class WarmTest(unittest.TestCase):
         _, patch = hermes(_get_or_load_local_model=mock.Mock(side_effect=RuntimeError("no network")))
         with patch:
             self.assertEqual(dictation.warm(), {"warmed": False, "error": "no network"})
+
+
+class HostModuleTest(unittest.TestCase):
+    """Hermes's moved modules, read by the name current Hermes ships them under."""
+
+    def test_the_transcription_module_is_read_by_its_current_name_then_the_old_one(self) -> None:
+        current = types.ModuleType("speech.transcription.transcriber")
+        legacy = types.ModuleType("tools.transcription_tools")
+        modules = {
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.transcriber": current,
+            "tools": types.ModuleType("tools"),
+            "tools.transcription_tools": legacy,
+        }
+        with mock.patch.dict("sys.modules", modules):
+            self.assertIs(dictation._tools(), current, "the name current Hermes ships wins")
+            with mock.patch.dict("sys.modules", {"speech.transcription.transcriber": None}):
+                self.assertIs(dictation._tools(), legacy, "an older host still answers by its name")
+
+    def test_a_cloud_only_model_name_is_normalised_by_the_host(self) -> None:
+        normaliser = types.ModuleType("speech.transcription.local")
+        normaliser._normalize_local_model = (
+            lambda name: "base" if name == "whisper-1" else name
+        )
+        _, patch = hermes(_load_stt_config=lambda: {"local": {"model": "whisper-1"}})
+        modules = {
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.local": normaliser,
+        }
+        with patch, mock.patch.dict("sys.modules", modules):
+            self.assertEqual(dictation.info()["model"], "base")
+
+    def test_a_known_whisper_hallucination_is_heard_as_silence(self) -> None:
+        transcript = types.ModuleType("speech.voice_mode_transcript")
+        transcript.is_whisper_hallucination = lambda text: text.strip().lower() == "fake silence"
+        modules = {
+            "speech": types.ModuleType("speech"),
+            "speech.voice_mode_transcript": transcript,
+        }
+        with mock.patch.dict("sys.modules", modules):
+            self.assertEqual(dictation._landed({"success": True, "transcript": " Fake silence "}), "")
+            self.assertEqual(
+                dictation._landed({"success": True, "transcript": " Hello there. "}), "Hello there."
+            )
 
 
 class HintTest(unittest.TestCase):
