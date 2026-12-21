@@ -467,7 +467,7 @@ class SttHost:
     def _host_modules(self):
         defaults = types.ModuleType("hermes_cli.config_defaults")
         defaults.DEFAULT_CONFIG = {"stt": self.defaults}
-        common = types.ModuleType("tools.transcription_common")
+        common = types.ModuleType("speech.transcription.settings")
         common.STT_MODEL_CATALOG = self.catalogues
         tools = types.ModuleType("tools.transcription_tools")
         tools._get_provider = lambda section: self.resolved
@@ -483,7 +483,9 @@ class SttHost:
             "hermes_cli": types.ModuleType("hermes_cli"),
             "hermes_cli.config_defaults": defaults,
             "tools": types.ModuleType("tools"),
-            "tools.transcription_common": common,
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.settings": common,
             "tools.transcription_tools": tools,
             "agent": types.ModuleType("agent"),
             "agent.credential_pool": pool,
@@ -585,6 +587,17 @@ class SttReadTest(TempStore):
             "key_set", block["choices"][0], "local needs no key, so it carries no verdict about one"
         )
         self.assertEqual(block["models"]["groq"], ["whisper-large-v3-turbo"], "the catalogues too")
+
+    def test_the_speech_read_carries_eleven_labs_model_catalogue(self) -> None:
+        with SttHost({}, keys={"ELEVENLABS_API_KEY": "sk-eleven-key"}):
+            block = speech.stt_settings(self.config)
+        self.assertEqual(
+            block["models"]["elevenlabs"],
+            ["scribe_v2", "scribe_v1"],
+            "ElevenLabs offers the models Hermes ships for it once the host holds its key",
+        )
+        choice = next(row for row in block["choices"] if row["name"] == "elevenlabs")
+        self.assertIs(choice["key_set"], True, "the key makes the provider selectable")
 
     def test_the_one_read_carries_the_page(self) -> None:
         """The tab's read answers its own rows and the page's, from one read of the file."""
