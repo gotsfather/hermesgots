@@ -92,6 +92,20 @@ class ChildrenTest(unittest.TestCase):
         self.assertEqual(found[0]["status"], "done")
         self.assertEqual(found[0]["tool_calls"], 3)
 
+    def test_a_child_whose_first_message_carries_a_context_header_lists_its_task_goal(self) -> None:
+        # Hermes writes a child's first user turn as CONTEXT, then the goal under TASK.
+        self.session("s")
+        self.session(
+            "c1",
+            "s",
+            delegate_from="s",
+            ended=True,
+            reason="agent_close",
+            goal="CONTEXT:\nPR: #414\nRepo: gots\n\nTASK:\nBuild CP1\nnow",
+        )
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual(found[0]["goal"], "Build CP1 now")
+
     def test_follows_the_session_through_compression(self) -> None:
         self.session("s", ended=True, reason="compression")
         self.session("tip", "s")

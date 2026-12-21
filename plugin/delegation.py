@@ -219,6 +219,23 @@ def _delegated_from(model_config: Any) -> Optional[str]:
     return value if isinstance(value, str) and value else None
 
 
+# Hermes writes a child's first user turn as its CONTEXT block and then the task goal under TASK
+# (`agent/subagents/progress.py::child_task_message`), so the goal is what follows this header.
+_CONTEXT_HEADER = "CONTEXT:"
+_TASK_HEADER = "\n\nTASK:\n"
+
+
+def _goal_of(text: Any) -> str:
+    """The child's goal, one line and cut short: its first user message without Hermes's CONTEXT block."""
+    raw = str(text or "")
+    flat = " ".join(raw.split())
+    if flat.startswith(_CONTEXT_HEADER):
+        at = raw.find(_TASK_HEADER)
+        if at >= 0:
+            flat = " ".join(raw[at + len(_TASK_HEADER):].split())
+    return flat[:GOAL_CHARS]
+
+
 def _lineage(conn: sqlite3.Connection, session_id: str) -> List[str]:
     """The session and every compression continuation after it."""
     ids = [session_id]
@@ -275,10 +292,10 @@ def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live:
         status = "stopped"
     else:
         status = "done"
-    goal = " ".join(str(row["goal"] or "").split())
+    goal = _goal_of(row["goal"])
     return {
         "id": row["id"],
-        "goal": goal[:GOAL_CHARS],
+        "goal": goal,
         "model": row["model"],
         "started_at": row["started_at"],
         "ended_at": tip["ended_at"],
@@ -451,7 +468,7 @@ def _delegation(row: sqlite3.Row) -> Optional[Dict[str, Any]]:
         "end_reason": row["end_reason"] or "",
         "tool_calls": row["tool_call_count"] or 0,
         "api_calls": row["api_call_count"] or 0,
-        "goal": " ".join(str(row["goal"] or "").split())[:GOAL_CHARS],
+        "goal": _goal_of(row["goal"]),
     }
 
 
