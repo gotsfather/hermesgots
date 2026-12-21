@@ -375,21 +375,7 @@ export function CompareWorkspace({
             <>
               {showScenario()}
               <section aria-label="Criteria and scores" className="flex min-w-0 flex-col gap-3">
-                <div className="sticky top-0 z-10 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-background py-2">
-                  <h2 className="text-xl font-semibold">Criteria and scores</h2>
-                  <span
-                    aria-live="polite"
-                    className="min-w-0 text-sm font-medium wrap-anywhere text-muted-foreground"
-                  >
-                    {changed ? "What-if: " : "Original: "}
-                    {changed ? scenarioTitle : memo.best >= 0 ? memo.opts[memo.best] : "No pick"}
-                    {changed &&
-                      scenario.leaders.length === 1 &&
-                      scenario.ranking.find((o) => o.index === scenario.leaders[0])?.total !=
-                        null &&
-                      ` · ${scenario.ranking.find((o) => o.index === scenario.leaders[0])!.total}/100`}
-                  </span>
-                </div>
+                <h2 className="text-xl font-semibold">Criteria and scores</h2>
                 {memo.rows.map((row, ri) => (
                   <SideCard key={ri} className="gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">

@@ -788,6 +788,8 @@ test("Compare proposal reweights existing scores, keeps original verdict, opens 
       assert.match(document.body.textContent ?? "", /Research recommendation.*Postgres/)
       assert.equal(document.querySelector('[aria-label="Claim 3"]'), null)
       await click(button("Adjust priorities"))
+      const criteria = document.querySelector('[aria-label="Criteria and scores"]')
+      assert.equal(criteria?.firstElementChild?.textContent, "Criteria and scores")
       const byLabel = (label: string) => document.querySelector(`button[aria-label="${label}"]`)
       await click(byLabel("Increase Works offline importance"))
       await click(byLabel("Decrease Effort to run importance"))
@@ -797,6 +799,7 @@ test("Compare proposal reweights existing scores, keeps original verdict, opens 
         document.body.textContent ?? "",
         /What-if ranking · original research unchangedSQLite \+ sync/,
       )
+      assert.equal(criteria?.firstElementChild?.textContent, "Criteria and scores")
       await click(byLabel("SQLite + sync, Works offline: 9 of 10"))
       assert.match(document.body.textContent ?? "", /The phone holds the main copy/)
       await click(button("Keeping the main copy on the device lets an app work fully offline."))
