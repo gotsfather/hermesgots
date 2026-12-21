@@ -8,7 +8,8 @@ somewhere else without opening each place.
 
 The app now shows those indicators from the same unread rule a thread row already uses: a run's end
 later than the thread's read point, on a non-archived thread, is news. A place with unread finished
-runs (Threads, Code, Rooms) wears the blue unread dot and its line says `N unread`; the phone's
+runs (Threads, Code, Rooms) wears the blue unread dot on every tile and its line says `N unread`
+where the row has room for words; the phone's
 menu button counts this bot's waits and unread finished runs together; an open thread's Back
 button counts unread or waiting updates in the bot's other threads and sessions; and a Code row or
 card wears the blue Unread dot. Opening the thread moves its read point and clears the mark, on
@@ -17,8 +18,9 @@ this device and through the host's read status.
 Other bots are read from the same `/runs/live` answer every screen already polls, now watched for
 every enabled bot by the hub shell. Each bot's presence comes from its runs — waiting outranks work
 in flight, then busy, then ready, with an offline host staying offline — and its unread finished
-runs count as news. The face badge counts other bots that wait on you, failed, or hold news, and
-Roster and the bot card say `N unread` for a bot with news.
+runs count as news. A room's unread run counts for every bot its roster seats, not the bot that
+carried the record here. The face badge counts other bots that wait on you, failed, or hold news,
+and Roster and the bot card say `N unread` for a bot with news.
 
 ## Considered options
 

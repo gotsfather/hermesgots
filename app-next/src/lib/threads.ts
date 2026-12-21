@@ -6,6 +6,7 @@
 import type { Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
+import { unreadOf } from "@/lib/attention"
 import { daysBefore } from "@/lib/days"
 import { reasonText, type LiveRuns } from "@/lib/live-runs"
 import { isArchived, isThread, kindOf } from "@/lib/thread-facts"
@@ -82,8 +83,6 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
       : runs.running.has(session) || helpers > 0 || waking > 0
         ? "working"
         : undefined
-  const ended = runs.ended[session] ?? 0
-  const readAt = (chat.readAt as number | undefined) ?? 0
   const line =
     state === "working"
       ? helpers > 0
@@ -104,7 +103,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     reason: wait ? reasonText(wait) : undefined,
     project: wait?.project,
     members: kind === "room" ? membersOf(chat) : undefined,
-    unread: ended > readAt && ended > chat.createdAt,
+    unread: unreadOf(chat, runs),
     pinned: Boolean(chat.pinned),
     muted: Boolean(chat.muted),
     archived,

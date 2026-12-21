@@ -70,7 +70,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Keyboard and screen readers
 
-- The face is one button, read as “Hermes. 1 other bot has news. Tap for its profile. Hold, or press the menu key, to switch bots.”
+- The face is one button, read as “Hermes. 1 other bot needs you or has news. Tap for its profile. Hold, or press the menu key, to switch bots.”
 - Enter or Space: profile. Down arrow, Shift+F10 or the menu key: Roster, with focus on the first row.
 - In Roster: arrows move, Enter switches, Escape closes and puts focus back on the face. Typing goes straight to search.
 - VoiceOver and TalkBack get “Switch bots” as a custom action, so nobody has to time a hold.

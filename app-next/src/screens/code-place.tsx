@@ -383,6 +383,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   step={card.steps?.now ?? "Working"}
                   steps={card.steps}
                   helpers={card.helpers}
+                  unread={card.unread}
                   onOpen={() => onThread(card.id)}
                 />
               ))}

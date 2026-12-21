@@ -7,6 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -162,17 +163,112 @@ test("another bot with an unread finished run counts on the face and reads unrea
     await db.conversations.put(chat("scout", "p2"))
     await openHub("/bot/p1/chat", async () => {
       await until(
-        () => /other bot has news/.test(find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? ""),
+        () => /other bot needs you or has news/.test(find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? ""),
         "the face counts the bot with news",
       )
       const face = find('button[aria-label^="Hermes,"]')
-      assert.match(face?.getAttribute("aria-label") ?? "", /1 other bot has news/)
+      assert.match(face?.getAttribute("aria-label") ?? "", /1 other bot needs you or has news/)
       assert.equal(face?.querySelector("span.h-5")?.textContent, "1", "the face wears the count")
       await openRoster(face)
       const roster = find('[role="dialog"][aria-label="Switch bots"]')
       assert.match(roster?.textContent ?? "", /1 unread/, "Roster row says what is unread")
     })
   } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
+
+test("a room's unread run counts for the bot it seats, not the one that carried the record", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = hosts({ shared: { ended: { "s-room": T - 60_000 } } })
+  try {
+    await db.profiles.clear()
+    await db.conversations.clear()
+    await db.profiles.bulkPut([
+      { ...profile("p1", "Hermes", 1), hermesProfile: "hermes", baseUrl: "https://shared.invalid/v1" },
+      { ...profile("p2", "Scout", 2), hermesProfile: "scout", baseUrl: "https://shared.invalid/v1" },
+    ])
+    await db.conversations.put(
+      chat("room", "p1", {
+        hermesSessionId: "s-room",
+        room: { members: [{ profile: "scout" }] },
+      }),
+    )
+    await openHub("/bot/p1/chat", async () => {
+      await until(
+        () => /1 other bot needs you or has news/.test(find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? ""),
+        "the seated bot has the room's news",
+      )
+      assert.ok(find('button[aria-label="Menu"]'), "the bot that is not seated counts nothing")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
+
+test("the desktop and tablet rows wear the dot for a place with unread runs", async () => {
+  const realFetch = globalThis.fetch
+  const rect = Element.prototype.getBoundingClientRect
+  const old = await db.settings.get("device")
+  globalThis.fetch = hosts({ p1: { ended: { "s-side": T - 60_000, "s-work": T - 60_000 } } })
+  try {
+    await db.profiles.clear()
+    await db.conversations.clear()
+    await db.settings.delete("device")
+    await db.profiles.put(profile("p1", "Hermes", 1))
+    await db.conversations.bulkPut([
+      chat("side", "p1"),
+      chat("work", "p1", { projectId: "gots" }),
+    ])
+    await saveSettings({
+      placeOrder: [
+        "threads",
+        "code",
+        "chat",
+        "canvas",
+        "research",
+        "meetings",
+        "shelf",
+        "projects",
+        "routines",
+        "rooms",
+      ],
+    })
+    for (const width of [1400, 1100]) {
+      Element.prototype.getBoundingClientRect = function () {
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 900,
+          width,
+          height: 900,
+          toJSON: () => ({}),
+        } as DOMRect
+      }
+      await openHub("/bot/p1/chat", async () => {
+        await until(
+          () =>
+            [...document.querySelectorAll('nav[aria-label="Places"] button')].some(
+              (button) =>
+                button.textContent?.includes("Threads") &&
+                (width < 1280 || button.textContent?.includes("1 unread")) &&
+                Boolean(button.querySelector("span.bg-info")),
+            ),
+          `the ${width} px row shows the Threads unread dot`,
+        )
+      })
+    }
+  } finally {
+    Element.prototype.getBoundingClientRect = rect
+    if (old) await db.settings.put(old)
+    else await db.settings.delete("device")
     globalThis.fetch = realFetch
     await db.profiles.clear()
     await db.conversations.clear()

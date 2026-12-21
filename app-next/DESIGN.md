@@ -833,7 +833,7 @@ The copy was rewritten across the redesign with impeccable's clarify skill. Keep
 - **Honest.** Where the app can't do something yet, the screen says what it does today rather than
   pretending.
 - **Accessible names.** Every icon button has an `aria-label`. The face reads as one button with its
-  state, for example "Hermes. 1 other bot has news. Tap for its profile. Hold, or press the menu
+  state, for example "Hermes. 1 other bot needs you or has news. Tap for its profile. Hold, or press the menu
   key, to switch bots."
 
 ## Components

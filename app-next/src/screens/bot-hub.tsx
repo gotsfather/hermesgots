@@ -711,9 +711,9 @@ function BotHubFor({
     routines: routinesLine(threads.jobs),
     // Known once Shelf has been open: it reads the host only while it shows.
     ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
-    ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info" } }),
-    ...(unreadRooms > 0 && { rooms: { line: `${unreadRooms} unread`, tone: "info" } }),
-    ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info" } }),
+    ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info", dot: true } }),
+    ...(unreadRooms > 0 && { rooms: { line: `${unreadRooms} unread`, tone: "info", dot: true } }),
+    ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
   const workshop: WorkshopProps = {

@@ -1,8 +1,8 @@
-/** The pure rules behind the app's in-app activity indicators: unread runs, waits and live presence. */
+/** The pure rules behind the app's in-app activity indicators: unread runs by kind and live presence. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { activityOf, livePresence, unreadOf } from "../src/lib/attention.ts"
+import { livePresence, newsOf, unreadOf } from "../src/lib/attention.ts"
 
 const NOW = new Date(2026, 11, 21, 12, 0).getTime()
 const HOUR = 3_600_000
@@ -43,7 +43,7 @@ test("unread is a run's end past the read point, never a record's clock", () => 
   )
 })
 
-test("activity counts unread side chats and code sessions apart, and ignores what is put away", () => {
+test("news counts unread side chats and code sessions apart, and ignores what is put away", () => {
   const chats = [
     chat("side", { readAt: NOW - HOUR, ended: NOW - 10_000 }),
     chat("code", { projectId: "gots", readAt: NOW - HOUR }),
@@ -68,30 +68,10 @@ test("activity counts unread side chats and code sessions apart, and ignores wha
       "s-minted": NOW - 12_000,
     },
   })
-  const count = activityOf(chats, live)
+  const count = newsOf(chats, live)
   assert.equal(count.threads, 2, "side chat and room")
   assert.equal(count.code, 1, "only the project session")
   assert.equal(count.unread, 3)
-  assert.deepEqual([...count.threadIds].sort(), ["room", "side"])
-  assert.deepEqual(count.codeIds, ["code"])
-  assert.deepEqual([...count.unreadIds].sort(), ["code", "room", "side"])
-})
-
-test("a wait and an unread end on one row are one thing needing attention", () => {
-  const chats = [
-    chat("ask", { readAt: NOW - HOUR }),
-    chat("ok", { readAt: NOW - HOUR }),
-  ]
-  const live = runs({
-    ended: { "s-ask": NOW - 5_000, "s-ok": NOW - 5_000 },
-    waiting: { "s-ask": { kind: "question", count: 2 } },
-    approval: new Set(["s-ok"]),
-  })
-  const count = activityOf(chats, live)
-  assert.equal(count.waits, 2)
-  assert.equal(count.unread, 2)
-  assert.equal(count.attention, 2, "two rows, not four claims")
-  assert.deepEqual([...count.waitingIds].sort(), ["ask", "ok"])
 })
 
 test("live presence reads the host's runs, and an offline host stays offline", () => {

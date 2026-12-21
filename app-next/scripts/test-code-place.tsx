@@ -911,12 +911,13 @@ test("/bot/p1/code/new uses the Threads composer with only its project target", 
 
 test("a Code session whose run ended unread wears a dot, and opening it clears the dot", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(FEATURES, PROJECTS, [], [], { "s-note": T - 30_000 })
+  globalThis.fetch = host(FEATURES, PROJECTS, [], [], { "s-note": T - 30_000, "s-run": T - 40_000 })
   try {
     await db.conversations.clear()
     await db.profiles.clear()
     await db.profiles.put(profile("unread-code"))
     await db.conversations.put(session("note", "Finished work"))
+    await db.conversations.put(session("run", "Busy work"))
     await onCode(async () => {
       await until(
         () => Boolean(find('section[aria-label="Idle"] [aria-label="Unread"]')),
@@ -924,6 +925,8 @@ test("a Code session whose run ended unread wears a dot, and opening it clears t
       )
       const busy = find('section[aria-label="Idle"] [aria-label="Unread"]')
       assert.ok(busy?.closest("button")?.textContent?.includes("Finished work"), "on the session's row")
+      const working = find('section[aria-label="Working"] [aria-label="Unread"]')
+      assert.ok(working?.closest("button")?.textContent?.includes("Busy work"), "and the working card wears one too")
       await click(busy?.closest("button") ?? null)
       await settle()
       assert.ok(find('button[aria-label="Back to Code"]'), "opening the session opens its thread")
