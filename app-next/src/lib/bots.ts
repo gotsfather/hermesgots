@@ -17,14 +17,7 @@ import { syncNow } from "@/lib/sync"
 const HEALTH_TIMEOUT_MS = 6000
 const NO_HOSTS: Record<string, boolean> = {}
 
-/** The host a bot runs on, as people know it: its address's host name. */
-export function hostLabel(baseUrl: string) {
-  try {
-    return new URL(hostOriginUrl(baseUrl)).hostname
-  } catch {
-    return baseUrl
-  }
-}
+export { hostLabel } from "@/lib/host-url"
 
 /**
  * Whether each bot's host answers: undefined while it's being asked, then true or false. Each host
