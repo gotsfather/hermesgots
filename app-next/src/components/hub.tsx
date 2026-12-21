@@ -3,8 +3,7 @@
  * (`responsive.tsx`).
  *
  * - On a phone: the floating header on top, the screen's own content scrolling under it, and at the
- *   bottom whatever docks there (the composer, a docked card, a selection bar) over the Places dock
- *   places. Whatever the face opens, Roster, hangs from the face.
+ *   bottom whatever docks there (the composer, a docked card, a selection bar) above the Places dock. Whatever the face opens, Roster, hangs from the face.
  * - On a tablet: the 80 px rail on the left, as the menu board's tablet frames draw it, and the
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.

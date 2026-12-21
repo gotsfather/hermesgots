@@ -44,54 +44,55 @@ export function usePlacesChrome({
   const moreButton = useRef<HTMLButtonElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
-    if (restoreFocus && device === "phone")
-      requestAnimationFrame(() => moreButton.current?.focus())
+    if (restoreFocus && device === "phone") requestAnimationFrame(() => moreButton.current?.focus())
   }
   const go = (next: HubPlaceId) => {
     if (device !== "desktop") close()
     onGo?.(next)
   }
-  const toggle = () => mode ? close() : show("more")
+  const toggle = () => (mode ? close() : show("more"))
   const reset = () => save([...DEFAULT_PLACE_ORDER])
   const canReset = !isDefaultPlaceOrder(order)
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
-  const panelContent = mode && (phoneOpen || device === "tablet") ? (
-    <PlacesOverlay
-      order={order}
-      current={current}
-      lines={lines}
-      anchor={device === "tablet" ? anchor : undefined}
-      editing={mode === "edit"}
-      onOrder={save}
-      onReset={reset}
-      canReset={canReset}
-      onEdit={() => show("edit")}
-      onDoneEdit={() => close(true)}
-      onClose={() => close(true)}
-      onGo={go}
-    />
-  ) : null
-  const overflow = device === "desktop" ? (
-    <DesktopMoreSection
-      order={order}
-      current={current}
-      lines={lines}
-      open={mode === "more"}
-      editing={edit}
-      onToggle={toggle}
-      onGo={go}
-      onOrder={save}
-    />
-  ) : device === "tablet" && more.length > 0 ? (
-    <WideMoreButton
-      order={order}
-      current={current}
-      lines={lines}
-      open={mode !== undefined}
-      onOpen={toggle}
-      anchor={anchor}
-    />
-  ) : undefined
+  const panelContent =
+    mode && (phoneOpen || device === "tablet") ? (
+      <PlacesOverlay
+        order={order}
+        current={current}
+        lines={lines}
+        anchor={device === "tablet" ? anchor : undefined}
+        editing={mode === "edit"}
+        onOrder={save}
+        onReset={reset}
+        canReset={canReset}
+        onEdit={() => show("edit")}
+        onDoneEdit={() => close(true)}
+        onClose={() => close(true)}
+        onGo={go}
+      />
+    ) : null
+  const overflow =
+    device === "desktop" ? (
+      <DesktopMoreSection
+        order={order}
+        current={current}
+        lines={lines}
+        open={mode === "more"}
+        editing={edit}
+        onToggle={toggle}
+        onGo={go}
+        onOrder={save}
+      />
+    ) : device === "tablet" && more.length > 0 ? (
+      <WideMoreButton
+        order={order}
+        current={current}
+        lines={lines}
+        open={mode !== undefined}
+        onOpen={toggle}
+        anchor={anchor}
+      />
+    ) : undefined
   return {
     close,
     phoneOpen,
@@ -116,9 +117,12 @@ export function usePlacesChrome({
       lines,
       overflow,
       onGo: go,
-      onEditPlaces: device === "desktop"
-        ? () => edit ? close() : show("edit")
-        : more.length === 0 ? () => show("edit") : undefined,
+      onEditPlaces:
+        device === "desktop"
+          ? () => (edit ? close() : show("edit"))
+          : more.length === 0
+            ? () => show("edit")
+            : undefined,
       editingPlaces: edit,
       onResetPlaces: reset,
       canResetPlaces: canReset,

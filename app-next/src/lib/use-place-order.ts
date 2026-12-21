@@ -10,7 +10,12 @@ export function usePlaceOrder(botId: string) {
   const snapshot = useLiveQuery(async () => {
     const settings = await getSettings()
     const own = settings.botPlaceOrders
-    return { botId, order: normalizePlaceOrder(own && Object.hasOwn(own, botId) ? own[botId] : settings.placeOrder) }
+    return {
+      botId,
+      order: normalizePlaceOrder(
+        own && Object.hasOwn(own, botId) ? own[botId] : settings.placeOrder,
+      ),
+    }
   }, [botId])
   const stored = snapshot?.botId === botId ? snapshot.order : undefined
   const [optimistic, setOptimistic] = useState<{ botId: string; order: HubPlaceId[] }>()
@@ -20,15 +25,17 @@ export function usePlaceOrder(botId: string) {
     // Dexie has caught up with this optimistic write. A subsequent write may already be queued.
     let active = true
     queueMicrotask(() => {
-      if (active) setOptimistic((current) => current === pending ? undefined : current)
+      if (active) setOptimistic((current) => (current === pending ? undefined : current))
     })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [pending, stored])
   const save = (next: readonly HubPlaceId[]) => {
     const change = { botId, order: normalizePlaceOrder(next) }
     setOptimistic(change)
     void saveBotPlaceOrder(botId, change.order).catch(() => {
-      setOptimistic((current) => current === change ? undefined : current)
+      setOptimistic((current) => (current === change ? undefined : current))
       tell.error("Couldn't save Places on this device.")
     })
   }

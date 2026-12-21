@@ -1,7 +1,15 @@
 /** The default catalog also seeds devices without an existing saved arrangement. */
 export const DEFAULT_PLACE_ORDER = [
-  "chat", "canvas", "research", "meetings", "shelf",
-  "threads", "projects", "code", "routines", "rooms",
+  "chat",
+  "canvas",
+  "research",
+  "meetings",
+  "shelf",
+  "threads",
+  "projects",
+  "code",
+  "routines",
+  "rooms",
 ] as const
 
 export type HubPlaceId = (typeof DEFAULT_PLACE_ORDER)[number]

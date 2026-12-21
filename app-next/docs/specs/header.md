@@ -63,7 +63,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The face is the current bot’s sticker, moving with its mood: ripple when working, wave and a turning arc on the button’s outer ring while it works, a blue ring there when it waits on you, a red ring there when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.
 - The blue number counts the other bots that wait on you, failed, or hold unread finished runs. It disappears at zero, and Roster and the bot card say `N unread` on a bot with news.
-- The status pill under the face shows the bot’s name while it is idle and the call it is on while it works, on every phone place in the page row; a working pill opens the live activity. The wide header draws it over the main chat.
+- The status pill under the face shows the bot’s name while it is idle and the call it is on while it works, on every phone destination home; a working pill opens the live activity. The wide header draws it over the main chat.
 - A bot's presence comes from its own live runs, read for every enabled bot by the hub: a wait outranks work in flight, then busy, then ready, and an offline host stays offline.
 - In Roster those bots get their own group, Needs you, right after Recent.
 - Rows say the state first and the host second at 7 bots or fewer; above that the host is the group.

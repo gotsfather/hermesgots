@@ -608,9 +608,7 @@ function ReorderPlaces({
           <div
             className={cn(
               "grid",
-              sidebar
-                ? "grid-cols-1 gap-1"
-                : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
+              sidebar ? "grid-cols-1 gap-1" : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
             )}
           >
             {more.map((id) => tile(id, false))}
@@ -655,7 +653,7 @@ function WidePlacesPopup({
               aria-label={label}
               initialFocus={true}
               finalFocus={anchor}
-              className="m-menu flex w-[340px] max-h-[var(--available-height)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
+              className="m-menu flex max-h-[var(--available-height)] w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
             >
               {children}
             </Popover.Popup>
@@ -778,11 +776,7 @@ export function PlacesOverlay({
       {content}
     </section>
   ) : anchor ? (
-    <WidePlacesPopup
-      anchor={anchor}
-      label={label}
-      onClose={onClose}
-    >
+    <WidePlacesPopup anchor={anchor} label={label} onClose={onClose}>
       {content}
     </WidePlacesPopup>
   ) : (

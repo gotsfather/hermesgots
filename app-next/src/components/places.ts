@@ -1,7 +1,16 @@
 /** The bot destinations, with one name and icon for every surface. */
 import {
-  AudioLinesIcon, CodeXmlIcon, FolderIcon, FrameIcon, HistoryIcon, LayersIcon,
-  LibraryBigIcon, MessageCircleIcon, TelescopeIcon, UsersIcon, type LucideIcon,
+  AudioLinesIcon,
+  CodeXmlIcon,
+  FolderIcon,
+  FrameIcon,
+  HistoryIcon,
+  LayersIcon,
+  LibraryBigIcon,
+  MessageCircleIcon,
+  TelescopeIcon,
+  UsersIcon,
+  type LucideIcon,
 } from "lucide-react"
 import type { HubPlaceId } from "@/lib/place-order"
 

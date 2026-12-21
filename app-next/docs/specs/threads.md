@@ -53,7 +53,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; when Threads sits in the sidebar row the page's own bar stands at the top, since it is a step off the hub and draws no floating header. When it is moved to the page row, the hub's floating header and places row are above the list and the Back bar is left off.
+- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; the list uses the shared hub header and Places dock on phones. A new or open thread uses its own Back bar and no phone dock.
 - The page's bar is one 44 px Back button, the title *Threads*, and *History & archive* under it, with a 48 px Search button on the right: no New button, since the sidebar's plus is always a tap away.
 - The filter pills slide the list under them sideways, in their order, and switch without motion when motion is reduced.
 - The Search button opens the Search page; the list draws no search box of its own, and the Search page is not built yet.

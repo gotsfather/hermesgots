@@ -89,7 +89,6 @@ export const MicOff: Story = {
     />
   ),
 }
-/** The five places under the box. Threads counts what waits on you. */
 
 /** A coding session's box: the mode badge sits on its + button, with the thinking chip beside it. */
 export const WithMode: Story = {

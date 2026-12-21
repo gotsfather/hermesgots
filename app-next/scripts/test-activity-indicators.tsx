@@ -7,7 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { saveSettings } from "@/lib/device-settings"
+import { getSettings, saveSettings } from "@/lib/device-settings"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -75,9 +75,14 @@ async function openRoster(face: Element | null) {
 
 test("this bot's unread thread and code session count on the menu and mark their More destinations", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = hosts({
+  const { botPlaceOrders } = await getSettings()
+  const threadRuns = hosts({
     p1: { ended: { "s-side": T - 60_000, "s-work": T - 60_000 } },
   })
+  globalThis.fetch = (input, init) =>
+    new URL(String(input)).pathname === "/api/jobs"
+      ? Promise.resolve(json({ jobs: [{ id: "brief", enabled: true, last_status: "error" }] }))
+      : threadRuns(input, init)
   try {
     await db.profiles.clear()
     await db.conversations.clear()
@@ -97,9 +102,27 @@ test("this bot's unread thread and code session count on the menu and mark their
       const panel = find('#places-expanded-dock')!
       assert.ok(panel.querySelector('[aria-label="Threads: 1 unread"]'))
       assert.ok(panel.querySelector('[aria-label="Code: 1 unread"]'))
-
+      await until(
+        () => Boolean(panel.querySelector('[aria-label="Routines: 1 failing"]')),
+        "the live routine failure appears in More",
+      )
+      assert.deepEqual(
+        [...panel.querySelectorAll("[data-more-place]")].map((row) =>
+          row.getAttribute("data-more-place"),
+        ),
+        ["routines", "threads", "code", "shelf", "projects", "rooms"],
+        "failing places come first, then unread, then the quiet places",
+      )
+      await click(find('button[aria-label="Edit places"]'))
+      await click(find('button[aria-label="Pin Code"]'))
+      assert.ok(find('[data-quick-place="code"]'), "pinning updates the live phone dock")
+      assert.ok(
+        (await getSettings()).botPlaceOrders?.p1?.slice(0, 4).includes("code"),
+        "the shortcut is stored for this bot",
+      )
     })
   } finally {
+    await saveSettings({ botPlaceOrders })
     globalThis.fetch = realFetch
     await db.profiles.clear()
     await db.conversations.clear()

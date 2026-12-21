@@ -109,7 +109,7 @@ test("switches bots from Roster on a phone", async () => {
   await db.profiles.clear()
 })
 
-test("the phone status pill shows the bot's name on every page-row place", async () => {
+test("the phone status pill shows the bot's name on every destination home", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   for (const page of ["canvas", "research", "meetings", "shelf"]) {
     await mount(
@@ -239,6 +239,8 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         const menu = find('aside[aria-label="Menu"]')!
         assert.ok(menu)
         assert.equal(menu.querySelector('[aria-label="Workshop"]'), null)
+        assert.equal(menu.querySelector('nav[aria-label="Places"]'), null)
+        assert.equal(menu.querySelector('input[type="search"], [role="searchbox"]'), null)
         await act(async () => {
           menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
         })
@@ -743,6 +745,7 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
       await click(find('button[aria-label^="Chat, Car insurance renewal"]'))
       assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over the list")
+      absent('nav[aria-label="Places"]', "an open thread keeps the phone dock out of its composer")
       await click(find('button[aria-label="Back to Threads"]'))
       await settle()
       await click(find('[data-quick-place="chat"]'))
@@ -756,6 +759,27 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
 })
 
 
+
+test("starting a thread keeps Back and the composer without a phone Places dock", async () => {
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        assert.ok(find('button[aria-label^="Back to "]'))
+        assert.ok(find("textarea"))
+        absent('nav[aria-label="Places"]', "the phone dock stays off the new-thread screen")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
 
 test("the phone gear opens Settings as a screen of its own", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
@@ -1311,11 +1335,11 @@ test("a place home keeps its shared heading when its shortcut moves into More", 
     for (const [page, title] of homes) {
       await saveSettings({ placeOrder: moveNavigationPlace(DEFAULT_PLACE_ORDER, page, 5) })
       await mountAt(page, async () => {
-        await until(() => Boolean(find("main h1")), `${page}: the sidebar-row heading draws`)
+        await until(() => Boolean(find("main h1")), `${page}: the destination heading draws`)
         assert.equal(
           document.querySelectorAll("h1").length,
           1,
-          `${page}: the sidebar row draws one title`,
+          `${page}: the destination draws one title`,
         )
         assert.equal(find("main h1")?.textContent, title)
         assert.equal(find("main h1")?.className, shared)

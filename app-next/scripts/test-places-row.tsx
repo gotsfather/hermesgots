@@ -1,5 +1,5 @@
 /**
- * The row under the phone's box holds five places; a place with unread finished runs wears its blue
+ * The phone dock holds four shortcuts and More; a place with unread finished runs wears its blue
  * dot and line, and the waits and unread counts sit on the Menu button instead. The face carries a
  * slot under it for the live pill a simple chat wears while the bot works.
  */
@@ -75,7 +75,7 @@ test("the menu button counts unread finished runs too, and names them", async ()
   )
 })
 
-test("a page-row place with an unread line wears a blue dot and names the line", async () => {
+test("a pinned shortcut with an unread line wears a blue dot and names the line", async () => {
   const order = moveNavigationPlace(DEFAULT_PLACE_ORDER, "threads", 0)
   await drawn(
     <Hub

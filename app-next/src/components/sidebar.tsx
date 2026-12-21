@@ -2,8 +2,8 @@
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
  * and this bot's threads by what you do next, scrolling under them. Account actions sit at the foot,
- * above Settings, Search and the plus, and never scrolls away. A phone gets the same thing minus the five places
- * in the row under its composer.
+ * above Settings, Search and the plus, and never scroll away. On a phone the Places dock owns
+ * destination navigation, so the drawer omits it.
  */
 import {
   ChevronsUpDownIcon,
@@ -142,7 +142,7 @@ export function PlaceList({
   canResetPlaces,
   overflow,
 }: {
-  /** The place open now; none while a place in the sidebar row draws its own page. */
+  /** The current destination, if the sidebar should mark one as selected. */
   current?: HubPlaceId
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */

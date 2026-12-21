@@ -851,7 +851,7 @@ function BotHubFor({
           newCode ||
           detailed)
       }
-      noRow={detailed || page === "settings" || page === "profile"}
+      noRow={detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? projectsPage.wide

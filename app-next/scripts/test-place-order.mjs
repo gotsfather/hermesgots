@@ -2,7 +2,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, isHubPlace, normalizePlaceOrder } from "../src/lib/place-order.ts"
+import {
+  DEFAULT_PLACE_ORDER,
+  isDefaultPlaceOrder,
+  isHubPlace,
+  normalizePlaceOrder,
+} from "../src/lib/place-order.ts"
 import { moveNavigationPlace } from "../src/lib/places-navigation.ts"
 
 test("a missing, bad or partial record reads as all ten, with its own order first", () => {
