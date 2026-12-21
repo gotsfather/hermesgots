@@ -10,7 +10,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 // Approved responsive combination is the primary proposal. The earlier options remain for comparison.
-export const Selected: Story = {
+export const Phone: Story = {
   name: "Selected · Navigation",
   tags: ["new-in-the-app"],
   render: () => (
@@ -24,7 +24,7 @@ export const SelectedMore: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="more" />
+      <PlacesNavigationScreen start="selected-more" />
     </Screen>
   ),
 }
@@ -33,26 +33,17 @@ export const SelectedEdit: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="edit" />
+      <PlacesNavigationScreen start="selected-edit" />
     </Screen>
   ),
 }
 
-export const Phone: Story = {
-  name: "A · Four shortcuts and More",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <PlacesNavigationScreen start="phone" variant="sheet" />
-    </Screen>
-  ),
-}
 export const More: Story = {
   name: "A · Compact sheet",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="more" variant="sheet" />
+      <PlacesNavigationScreen start="more" />
     </Screen>
   ),
 }
@@ -61,7 +52,7 @@ export const Edit: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="edit" variant="sheet" />
+      <PlacesNavigationScreen start="edit" />
     </Screen>
   ),
 }
@@ -136,7 +127,7 @@ export const Launcher: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="more" variant="launcher" />
+      <PlacesNavigationScreen start="launcher" />
     </Screen>
   ),
 }
@@ -145,7 +136,7 @@ export const LauncherEdit: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="edit" variant="launcher" />
+      <PlacesNavigationScreen start="launcher-edit" />
     </Screen>
   ),
 }
@@ -154,7 +145,7 @@ export const ExpandedDock: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="more" variant="dock" />
+      <PlacesNavigationScreen start="expanded-dock" />
     </Screen>
   ),
 }
@@ -163,7 +154,7 @@ export const ExpandedDockEdit: Story = {
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <PlacesNavigationScreen start="edit" variant="dock" />
+      <PlacesNavigationScreen start="expanded-dock-edit" />
     </Screen>
   ),
 }

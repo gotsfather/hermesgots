@@ -7,15 +7,19 @@ The ten destinations are currently divided between the bottom row and the sideba
 
 ## Selected responsive navigation
 
-Design review decision: **C on phones (including portrait tablets), A on wide tablet rails and desktop sidebars**. More on phone expands from the dock, without dimming the page; on wider displays it opens the two-column anchored overflow. The editor follows the same presentation and saves the same bot-specific order. The primary stories `selected`, `selected-more` and `selected-edit` automatically select the appropriate layout for the viewport. The earlier variants remain as comparison stories only.
+Design review decision: **C on phones (including portrait tablets), A on wide tablet rails and desktop sidebars**. More on phone expands from the dock, without dimming the page; on wider displays it opens the two-column anchored overflow. The editor follows the same presentation and saves the same bot-specific order. The primary stories `phone`, `selected-more` and `selected-edit` automatically select the appropriate layout for the viewport. The earlier variants remain as comparison stories only.
 
 ## Moments
 
-- **Four shortcuts and More** · `phone` · New in the app · phone
+- **Selected · Navigation** · `phone` · New in the app · phone
   The first four places from the bot's order are in the bottom row. More is always at the right when more than five are available; it aggregates attention from hidden places.
-- **More** · `more` · New in the app · phone
+- **Selected · More** · `selected-more` · New in the app · phone
+  The chosen non-modal expanded dock retains the four shortcuts and opens the remaining destinations above them.
+- **Selected · Edit** · `selected-edit` · New in the app · phone
+  The chosen inline edit panel replaces the shortcut row; the user reorders and saves or cancels.
+- **A · Compact sheet** · `more` · New in the app · phone
   A compact bottom sheet titled More, without a bot-name subtitle, with the remaining six one-line destinations, attention dots, and an Edit icon next to Close. The content stays underneath; selecting any destination dismisses the sheet and opens it directly.
-- **Edit places for this bot** · `edit` · New in the app · phone
+- **A · Compact sheet (edit)** · `edit` · New in the app · phone
   The same sheet transforms into a tile editor: shortcuts are revealed at the top and the More destinations below. Drag any tile to reorder or tap two places to swap; arrow keys move the focused tile. Save changes just this bot; Cancel discards.
 - **Coding bot** · `coding` · New in the app · phone
   Chat, Threads, Code, Projects, More. Switch bots using the existing face; the order stays separate.
@@ -32,6 +36,15 @@ Design review decision: **C on phones (including portrait tablets), A on wide ta
   The overflow opens beside the sidebar rather than filling it.
 - **Tablet More pop-up** · `rail-more` · New in the app · tablet
   The same compact overflow is anchored next to the tablet rail.
+
+- **B · Icon launcher** · `launcher` · New in the app · phone
+  Three columns of icon tiles, each with a one-line name and attention dot.
+- **B · Icon launcher (edit)** · `launcher-edit` · New in the app · phone
+  Icon tiles with grip handles and the shortcut row at the top.
+- **C · Expanded dock** · `expanded-dock` · New in the app · desktop
+  The alternative not selected for desktops: a narrow single-column anchored pop-up.
+- **C · Expanded dock (edit)** · `expanded-dock-edit` · New in the app · desktop
+  The alternative list-style desktop editor, with shortcut tiles above the remaining rows.
 
 ## Rules
 

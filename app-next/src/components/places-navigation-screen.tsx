@@ -26,6 +26,12 @@ export type PlacesStart =
   | "rail"
   | "sidebar-more"
   | "rail-more"
+  | "selected-more"
+  | "selected-edit"
+  | "launcher"
+  | "launcher-edit"
+  | "expanded-dock"
+  | "expanded-dock-edit"
 const LINES = { ...PLACE_LINES, shelf: { ...PLACE_LINES.shelf, dot: true } }
 const bots = [BOTS[0], botById("coder"), botById("scout"), botById("courier")]
 const sampleOrders: Record<string, HubPlaceId[]> = {
@@ -68,14 +74,23 @@ function DestinationPreview({ place, bot }: { place: HubPlaceId; bot: string }) 
 
 export function PlacesNavigationScreen({
   start = "phone",
-  variant: requestedVariant = "selected",
+  variant: requestedVariant,
 }: {
   start?: PlacesStart
   variant?: PlacesVariant | "selected"
 }) {
   const device = useDevice()
   const phone = device === "phone"
-  const variant = requestedVariant === "selected" ? (phone ? "dock" : "sheet") : requestedVariant
+  const selection =
+    requestedVariant ??
+    (start === "more" || start === "edit"
+      ? "sheet"
+      : start === "launcher" || start === "launcher-edit"
+        ? "launcher"
+        : start === "expanded-dock" || start === "expanded-dock-edit"
+          ? "dock"
+          : "selected")
+  const variant = selection === "selected" ? (phone ? "dock" : "sheet") : selection
   const [botId, setBotId] = useState(
     start === "coding"
       ? "coder"
@@ -90,9 +105,11 @@ export function PlacesNavigationScreen({
     start === "research" ? "research" : start === "work" ? "meetings" : "chat",
   )
   const [overlay, setOverlay] = useState<"more" | "edit" | "menu" | "">(
-    start === "more" || start === "sidebar-more" || start === "rail-more"
+    ["more", "sidebar-more", "rail-more", "selected-more", "launcher", "expanded-dock"].includes(
+      start,
+    )
       ? "more"
-      : start === "edit"
+      : ["edit", "selected-edit", "launcher-edit", "expanded-dock-edit"].includes(start)
         ? "edit"
         : "",
   )
