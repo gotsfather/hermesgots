@@ -1,5 +1,5 @@
 /** The shared first-message composer for Threads, Code and New code session. */
-import { CodeXmlIcon, FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -50,8 +50,10 @@ interface ThreadStartOptions {
   fixedCode?: boolean
   /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
   talkInPlace?: boolean
-  /** Opens the full-screen code start, for the repository button on the Code board's composer. */
-  onFullScreen?: () => void
+  /** Opens the full start when the reader clicks or focuses the box. */
+  onActivate?: (extra?: ThreadsSend) => void
+  /** Puts the cursor in the words field when the box appears. */
+  autoFocus?: boolean
   scope?: string
 }
 
@@ -67,7 +69,8 @@ export function useThreadStart({
   tell,
   fixedCode = false,
   talkInPlace = false,
-  onFullScreen,
+  onActivate,
+  autoFocus,
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
@@ -196,6 +199,15 @@ export function useThreadStart({
       ready={staged.length > 0}
       marks={fieldMarks}
       menu={pickMenu}
+      onActivate={
+        onActivate
+          ? () =>
+              onActivate(
+                staged.length ? { files: staged.map((one) => one.file) } : undefined,
+              )
+          : undefined
+      }
+      autoFocus={autoFocus}
       onSend={() => send(text)}
       fieldRef={fieldRef}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
@@ -229,23 +241,9 @@ export function useThreadStart({
             <PlusIcon className="size-5" />
             {codeOn && <ModeBadge mode={mode} />}
           </button>
-          {codeOn && onFullScreen && (
-            <button
-              type="button"
-              aria-label="Choose repositories"
-              onClick={onFullScreen}
-              className="-ml-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <FolderGit2Icon className="size-5 shrink-0" aria-hidden />
-            </button>
-          )}
           {connection && (
-            // A two-control row pulls the chip in against +, as the chat composer does. On the
-            // board's three-control row the repository button and the chip each carry -ml-2.5, so
-            // each adjacent pair of hit boxes overlaps by 6px.
-            <span
-              className={`mr-1 flex shrink-0 items-center ${codeOn && onFullScreen ? "-ml-2.5" : "-ml-1.5"}`}
-            >
+            // A two-control row pulls the chip in against +, as the chat composer does.
+            <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
               <ThinkingChip server={connection.server} apiKey={connection.key} />
             </span>
           )}
