@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -15,6 +16,13 @@ let saveAnswer: { saved: boolean } = { saved: true }
 ;(globalThis as { Capacitor?: unknown }).Capacitor = {
   Plugins: {},
   PluginHeaders: [
+    {
+      name: "App",
+      methods: [
+        { name: "addListener", rtype: "promise" },
+        { name: "removeListener", rtype: "promise" },
+      ],
+    },
     { name: "SaveFile", methods: [{ name: "save", rtype: "promise" }] },
     { name: "Toast", methods: [{ name: "show", rtype: "promise" }] },
   ],
@@ -47,6 +55,9 @@ const toasts = () =>
     .filter((one) => one.plugin === "Toast" && one.method === "show")
     .map((one) => String(one.options?.text ?? ""))
 
+const saveCalls = () =>
+  saved.filter((one) => one.plugin === "SaveFile" && one.method === "save")
+
 test("a native Download hands the bytes to the Android save plugin", async () => {
   const { Previewer } = await import("@/components/previewer")
   const { DeviceProvider } = await import("@/components/responsive")
@@ -70,11 +81,8 @@ test("a native Download hands the bytes to the Android save plugin", async () =>
       </DeviceProvider>,
       async () => {
         await click(find('[role="dialog"] button[aria-label="Download"]'))
-        await until(
-          () => saved.some((one) => one.plugin === "SaveFile" && one.method === "save"),
-          "the native save asks the Android plugin",
-        )
-        const call = saved.find((one) => one.plugin === "SaveFile")!
+        await until(() => saveCalls().length > 0, "the native save asks the Android plugin")
+        const call = saveCalls()[0]!
         assert.equal(call.options?.name, "harbor-sunset.png", "the file keeps its own name")
         assert.equal(call.options?.type, "image/png", "the file keeps its picture type")
         assert.equal(call.options?.dataBase64, "cG5nIGJ5dGVz", "the bytes cross as base64")
@@ -98,5 +106,134 @@ test("a native Download hands the bytes to the Android save plugin", async () =>
     globalThis.fetch = realFetch
     URL.createObjectURL = make
     anchorProto.click = wasClick
+  }
+})
+
+const CANVAS = {
+  id: "c1",
+  title: "Plant log",
+  session_id: "s1",
+  chat_id: "",
+  version: 3,
+  pinned: true,
+  archived: false,
+  vault: false,
+  mark: "leaf",
+  builds: true,
+  foreign: false,
+  at: Date.now() - 5 * 60_000,
+  docs_at: 0,
+  has_widget: true,
+  widget: { sizes: ["2x2", "4x2"], default_size: "4x2", refresh_minutes: 0 },
+}
+
+const PACKAGE = JSON.stringify({ object: "gots.canvas", canvas: { id: "c1", html: "<p>Plants</p>" } })
+
+function canvasHost() {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["canvas", "canvas_transfer"] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [CANVAS] }))
+    if (path.startsWith("/canvases/c1?"))
+      return new Response(
+        JSON.stringify({ canvas: { ...CANVAS, html: "<p>Plants</p>", tools: [], grants: [] } }),
+      )
+    if (path === "/canvases/c1/builds") return new Response(JSON.stringify({ builds: [] }))
+    if (path.startsWith("/canvases/c1/export"))
+      return new Response(PACKAGE, { headers: { "Content-Type": "application/json" } })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+test("a native Canvas export hands the file to the Android save plugin", async () => {
+  const { BotHubScreen } = await import("@/screens/bot-hub")
+  const { db } = await import("@/lib/db")
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const anchorProto = Object.getPrototypeOf(document.createElement("a")) as HTMLAnchorElement
+  const wasClick = anchorProto.click
+  let clicked = 0
+  URL.createObjectURL = (() => "blob:none") as typeof URL.createObjectURL
+  anchorProto.click = function () {
+    clicked += 1
+  }
+  globalThis.fetch = canvasHost()
+  const exportButton = () =>
+    [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === "Export") ??
+    null
+  try {
+    saved.length = 0
+    await db.profiles.bulkPut([
+      {
+        id: "p1",
+        name: "Hermes",
+        baseUrl: "https://canvas.invalid/v1",
+        apiKey: "key-p1",
+        model: "",
+        botId: "p1",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    saveAnswer = { saved: false }
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Canvas options"]')),
+          "the canvas header draws",
+        )
+        await click(find('button[aria-label="Canvas options"]'))
+        await until(
+          () => [...document.querySelectorAll("button")].some((one) => one.textContent?.trim() === "Settings"),
+          "the options menu offers Settings",
+        )
+        await click(
+          [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === "Settings") ??
+            null,
+        )
+        await until(() => Boolean(exportButton()), "the settings sheet offers Export")
+        await click(exportButton())
+        await until(() => saveCalls().length > 0, "the native export asks the Android plugin")
+        const call = saveCalls()[0]!
+        assert.equal(
+          call.options?.name,
+          "plant-log.gots-canvas.json",
+          "the canvas file keeps its own name",
+        )
+        assert.equal(call.options?.type, "application/json", "the package keeps its type")
+        assert.equal(
+          call.options?.dataBase64,
+          Buffer.from(PACKAGE).toString("base64"),
+          "the package bytes cross as base64",
+        )
+        assert.equal(clicked, 0, "the browser anchor is not clicked on Android")
+        await settle()
+        assert.equal(
+          toasts().some((text) => text.includes("Exported")),
+          false,
+          "a cancelled export shows no Exported toast",
+        )
+
+        saveAnswer = { saved: true }
+        await click(exportButton())
+        await until(
+          () => toasts().some((text) => text.includes("Exported with its data")),
+          "a written export shows its Exported toast",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    URL.createObjectURL = make
+    anchorProto.click = wasClick
+    await db.profiles.clear()
+    localStorage.clear()
   }
 })
