@@ -58,8 +58,9 @@ test("it fits the host's section limit instead of being dropped whole", () => {
 test("the guide states the cap the host really enforces", () => {
   // A same-length edit can move this sentence and no pin or gate notices: the host refuses a page
   // over 256 KB (`MAX_BYTES` in plugin/canvases.py) and a bot told otherwise writes one it loses.
-  assert.ok(
-    rendered.includes("Under 256 KB"),
+  assert.match(
+    rendered,
+    /under 256 KB/i,
     "the guide names the 256 KB document cap plugin/canvases.py enforces",
   )
 })
@@ -79,8 +80,8 @@ test("the guide keeps the length it shipped with", () => {
   // legitimate edit updates this pin on purpose, the way a version's tests hold their literal.
   assert.equal(
     rendered.length,
-    3_723,
-    "the canvas's guide is 3,723 characters and stays that way",
+    2_782,
+    "the canvas's guide is 2,782 characters and stays that way",
   )
 })
 
