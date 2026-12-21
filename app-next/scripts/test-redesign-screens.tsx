@@ -34,6 +34,7 @@ import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { LearnWorkspace } from "@/components/research-learn-workspace"
+import { ResearchSegments } from "@/components/research-parts"
 import { CONTENT } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { PreviewerScreen } from "@/components/previewer-screen"
@@ -617,6 +618,8 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       const items = [...tabs.querySelectorAll('[role="tab"]')]
       assert.equal(items.length, device === "phone" ? 3 : 2)
       assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
+      assert.ok(items.every((tab) => tab.classList.contains("h-11")))
+      assert.ok(button("Key terms")?.classList.contains("min-h-11"))
       const details = document.querySelector('[aria-label="Mission details"]')
       assert.equal(details?.querySelector("h1")?.textContent, "How transformers work")
       assert.doesNotMatch(
@@ -652,10 +655,48 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
         await click(button("Sources"))
         const ledger = document.querySelector('[aria-label="Evidence ledger"]')
         assert.ok(ledger)
+        assert.doesNotMatch(ledger.textContent ?? "", /Open a claim to see the passage behind it/)
         assert.ok(ledger.textContent?.includes("Research further"))
         assert.ok(ledger.querySelector("button")?.textContent?.includes("Research further"))
       }
     })
+  }
+})
+
+test("shared research segments preserve punctuation and warn when nothing is sourced", async () => {
+  for (const references of [false, true]) {
+    const opened: string[] = []
+    await mount(
+      <p data-segments>
+        <ResearchSegments
+          segs={[
+            ["Hello", "c1"],
+            [", world.", "missing", ["c2", "c2"]],
+            ["Uncited.", "missing"],
+          ]}
+          claims={{ c1: ["Hello", "s1"], c2: ["World", "s2"] }}
+          references={references}
+          onClaim={(id) => opened.push(id)}
+        />
+      </p>,
+      async () => {
+        const paragraph = document.querySelector("[data-segments]")!
+        assert.equal(
+          paragraph.textContent,
+          references ? "Hello1, world.2 Uncited.No source" : "Hello, world. Uncited.No source",
+        )
+        assert.ok(
+          paragraph.querySelector(".rounded-full.bg-warning\\/16"),
+          "both layouts use the warning pill",
+        )
+        const chips = paragraph.querySelectorAll("button")
+        assert.equal(chips.length, references ? 2 : 0)
+        if (references) {
+          await click(chips[1])
+          assert.deepEqual(opened, ["c2"])
+        }
+      },
+    )
   }
 })
 

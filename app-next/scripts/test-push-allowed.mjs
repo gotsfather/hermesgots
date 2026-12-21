@@ -330,3 +330,14 @@ test("the new app clears the old app's notification character and sends its coin
   assert.match(routes, /siteUrl/, "and names the app's site for native installs")
   assert.match(routes, /\bface\b/, "and carries the bot's coin face")
 })
+
+test("the ntfy switch says a bot needs a topic, not a token", () => {
+  const enable = body("enableNtfy")
+  assert.ok(enable, "enableNtfy is in push.ts")
+  assert.match(enable, /add its topic on its ntfy page/, "the refusal names the topic")
+  assert.doesNotMatch(
+    enable,
+    /server, topic and token/,
+    "a token is optional, so the refusal asks for none",
+  )
+})

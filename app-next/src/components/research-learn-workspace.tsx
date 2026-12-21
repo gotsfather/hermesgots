@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import type { Content, Seg, Source } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
-import { ClaimChip, SideCard } from "./research-parts"
+import { ClaimChip, ResearchSegments, SideCard } from "./research-parts"
 import { useDevice } from "./responsive"
 
 const modes = ["Guide", "Practice", "Sources"] as const
@@ -26,7 +26,6 @@ function MakeFormat({
       <h2 className="font-semibold">
         {making ? `Making ${name.toLowerCase()}…` : `Make a ${name.toLowerCase()}`}
       </h2>
-      <p className="text-sm text-muted-foreground">Use the sources already collected.</p>
       <PillButton dark size={44} disabled={busy} onClick={onMake}>
         Make {name.toLowerCase()}
       </PillButton>
@@ -95,20 +94,9 @@ export function LearnWorkspace({
   const answered = Object.keys(answers).length
   const score = questions.filter((q, i) => answers[i] === q[2]).length
   const cite = (id: string) => <ClaimChip n={id.replace(/^c/, "")} onClick={() => onClaim(id)} />
-  const words = (segs: Seg[]) =>
-    segs.map(([text, id, more], i) => (
-      <span key={i}>
-        {text}{" "}
-        {id && [id, ...(more ?? [])].some((c) => sample.cl[c]) ? (
-          references &&
-          [id, ...(more ?? [])]
-            .filter((c) => sample.cl[c])
-            .map((c) => <span key={c}>{cite(c)} </span>)
-        ) : (
-          <span className="text-sm text-warning-ink">No source</span>
-        )}
-      </span>
-    ))
+  const words = (segs: Seg[]) => (
+    <ResearchSegments segs={segs} claims={sample.cl} references={references} onClaim={onClaim} />
+  )
   const current = sample.secs[chapter]
   const openGuide = (i: number) => {
     setChapter(i)
@@ -131,7 +119,7 @@ export function LearnWorkspace({
               aria-selected={mode === item}
               onClick={() => setMode(item)}
               className={cn(
-                "h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+                "h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
                 phone && "min-w-0 flex-1",
                 mode === item
                   ? "bg-foreground text-background"
@@ -254,7 +242,7 @@ export function LearnWorkspace({
                 type="button"
                 onClick={() => setGlossary((v) => !v)}
                 aria-expanded={glossary}
-                className="flex items-center gap-2 self-start text-sm font-semibold underline underline-offset-4"
+                className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold underline underline-offset-4"
               >
                 <BookOpenIcon className="size-4" aria-hidden />{" "}
                 {glossary ? "Hide glossary" : "Key terms"}
@@ -525,10 +513,7 @@ function EvidenceLedger({
     )
   return (
     <section aria-label="Evidence ledger" className="flex max-w-[672px] flex-col gap-4">
-      <div>
-        <h2 className="text-xl font-semibold">Evidence ledger</h2>
-        <p className="text-sm text-muted-foreground">Open a claim to see the passage behind it.</p>
-      </div>
+      <h2 className="text-xl font-semibold">Evidence ledger</h2>
       {onMore && (
         <PillButton size={44} className="self-start" onClick={onMore} disabled={busy}>
           <CircleHelpIcon className="size-4" aria-hidden /> Research further

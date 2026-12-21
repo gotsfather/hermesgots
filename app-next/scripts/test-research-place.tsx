@@ -453,6 +453,11 @@ test("a mission's navigation bar stays compact and its full title lives in the p
         )
         assert.equal(document.querySelectorAll("main h1").length, 1)
         const details = find('[aria-label="Mission details"]')
+        assert.ok(details?.parentElement?.classList.contains("p-4"), "phone reading gutter")
+        assert.ok(
+          details?.parentElement?.parentElement?.classList.contains("-mx-4"),
+          "the Hub gutter is not doubled",
+        )
         assert.match(
           details?.textContent ?? "",
           /Learn & understand.*How transformers work.*Understand attention.*Hermes/,

@@ -2,8 +2,12 @@
  * What a history pop animates: Android's back button, the browser's Back and Forward controls, and
  * any other history traversal all change the address with `popstate` before React Router renders the
  * new page. The listener starts the page or face transition with the pattern the header Back button
- * would use, then waits for the next location commit before the browser takes the new snapshot.
+ * would use, holds the pop from the router until the transition has taken the old snapshot, then
+ * replays the pop inside the transition so the new snapshot holds the page React drew for the new
+ * address.
  */
+import { flushSync } from "react-dom"
+
 import { isSettingsSection } from "@/lib/settings-sections"
 import { subpageAt } from "@/lib/profile-subpages"
 import { runHistoryPop, type PageMotion } from "@/lib/motion"
@@ -98,6 +102,7 @@ let currentIndex: number | undefined
 let commitVersion = 0
 const commitWaiters: (() => void)[] = []
 let silentPops = 0
+let replaying = false
 
 /**
  * Marks the location now drawn as committed. A history pop's view transition waits on this so its
@@ -121,7 +126,8 @@ function waitForNextLocation(version: number) {
   return new Promise<void>((resolve) => commitWaiters.push(resolve))
 }
 
-function onPopState() {
+function onPopState(event: Event) {
+  if (replaying) return
   const destination = pathNow()
   const source = current
   const silent = silentPops > 0
@@ -135,7 +141,25 @@ function onPopState() {
   const motion = popMotionFor(source, destination, direction)
   if (!motion) return
   const version = commitVersion
-  runHistoryPop(motion, () => waitForNextLocation(version))
+  const started = runHistoryPop(motion, () => {
+    // The browser has taken the old snapshot before it runs this callback. Release the pop to the
+    // router now so the new snapshot holds the page React draws for the new address.
+    replaying = true
+    try {
+      const pop =
+        typeof PopStateEvent === "function"
+          ? new PopStateEvent("popstate", { state: window.history.state })
+          : new Event("popstate")
+      // Flush the router's render inside this callback so the new snapshot is captured next frame.
+      flushSync(() => {
+        window.dispatchEvent(pop)
+      })
+    } finally {
+      replaying = false
+    }
+    return waitForNextLocation(version)
+  })
+  if (started) event.stopImmediatePropagation()
 }
 
 function listen() {

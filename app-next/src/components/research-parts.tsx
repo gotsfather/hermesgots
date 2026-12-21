@@ -10,7 +10,15 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
-import { KINDS, VERDICT_TONE, type Kind, type NeedKind, type Verdict } from "./research-data"
+import {
+  KINDS,
+  VERDICT_TONE,
+  type Content,
+  type Kind,
+  type NeedKind,
+  type Seg,
+  type Verdict,
+} from "./research-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
 
 export type ResearchAct = Act
@@ -411,6 +419,48 @@ export function ClaimChip({
       {n}
     </button>
   )
+}
+
+/** A paragraph and its inline evidence, with original punctuation and missing-source warnings. */
+export function ResearchSegments({
+  segs,
+  claims,
+  references,
+  onClaim,
+  warnMissing = true,
+}: {
+  segs: Seg[]
+  claims: Content["cl"]
+  references: boolean
+  onClaim: (id: string) => void
+  warnMissing?: boolean
+}) {
+  return segs.map(([text, cid, more], i) => {
+    const ids = [...new Set([cid, ...(more ?? [])])].filter((id) => id && claims[id])
+    return (
+      <span key={i}>
+        {text}
+        {ids.length ? (
+          references &&
+          ids.map((id) => (
+            <ClaimChip
+              key={id}
+              n={id.replace(/^c/, "")}
+              onClick={() => onClaim(id)}
+              className="mr-1.5 ml-0.5"
+            />
+          ))
+        ) : warnMissing ? (
+          <span className="mr-1.5 ml-0.5 inline-flex h-5 items-center rounded-full bg-warning/16 px-1.5 align-middle text-[11px] font-semibold text-warning-ink">
+            No source
+          </span>
+        ) : null}
+        {i + 1 < segs.length && !/\s$/.test(text) && !/^[\s.,;:!?)]/.test(segs[i + 1]![0])
+          ? " "
+          : null}
+      </span>
+    )
+  })
 }
 
 /** A comparison's options scored against what matters: five dots each, the pick in purple. */

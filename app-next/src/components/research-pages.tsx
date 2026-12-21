@@ -15,13 +15,9 @@ import {
   Share2Icon,
   Trash2Icon,
 } from "lucide-react"
-import { useSyncExternalStore, type ReactNode, type RefObject } from "react"
+import { type ReactNode, type RefObject } from "react"
 
-import {
-  showResearchReferences,
-  subscribeResearchReferences,
-  setResearchReferences,
-} from "@/lib/research-references"
+import { useResearchReferences, setResearchReferences } from "@/lib/research-references"
 import { syncNow } from "@/lib/sync"
 import { ResearchReferencesRow } from "./research-references-row"
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
@@ -39,6 +35,7 @@ import {
   ClaimChip,
   MissionFacts,
   MissionHeading,
+  ResearchSegments,
   ScoreTable,
   SideCard,
   VerdictPill,
@@ -175,6 +172,7 @@ export function MissionPage({
   act,
   shared,
   signedIn = false,
+  className,
 }: {
   m: Mission
   c: Content
@@ -186,13 +184,10 @@ export function MissionPage({
   shared?: { left: string }
   /** Whether the reader is signed in to an account, so a finished mission can be shared. */
   signedIn?: boolean
+  className?: string
 }) {
   const device = useDevice()
-  const references = useSyncExternalStore(
-    subscribeResearchReferences,
-    showResearchReferences,
-    showResearchReferences,
-  )
+  const references = useResearchReferences()
   const { tab, revs, made, making, picked } = view
   const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, backTo } = act
   const phone = device === "phone"
@@ -218,23 +213,15 @@ export function MissionPage({
     shared || references ? (
       <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
     ) : null
-  /** A run of words with its claims; one the host flagged as resting on none says so. */
-  const run = (segs: Seg[]) =>
-    segs.map(([x, cid, more], i) => (
-      <span key={i}>
-        {x}
-        {cid ? (
-          [cid, ...(more ?? [])].map((id) => <span key={id}>{cite(id)}</span>)
-        ) : view.feed !== undefined || c.sumSegs ? (
-          <span className="mr-1.5 ml-0.5 inline-flex h-5 items-center rounded-full bg-warning/16 px-1.5 align-middle text-[11px] font-semibold text-warning-ink">
-            No source
-          </span>
-        ) : null}
-        {i + 1 < segs.length && !/\s$/.test(x) && !/^[\s.,;:!?)]/.test(segs[i + 1]![0])
-          ? " "
-          : null}
-      </span>
-    ))
+  const run = (segs: Seg[]) => (
+    <ResearchSegments
+      segs={segs}
+      claims={c.cl}
+      references={Boolean(shared) || references}
+      onClaim={onClaim}
+      warnMissing={view.feed !== undefined || Boolean(c.sumSegs)}
+    />
+  )
 
   const at = stageAt(m)
   const stages = [...STAGES, "Ready"].map((t, i) => {
@@ -282,7 +269,7 @@ export function MissionPage({
   )
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className={cn("flex min-h-full flex-col", className)}>
       {shared ? (
         <div
           className={cn(
@@ -312,7 +299,7 @@ export function MissionPage({
       <div
         className={cn(
           "mx-auto flex w-full max-w-[1120px] flex-col gap-[18px]",
-          phone ? (showLearn ? "px-0 py-4" : "p-4") : "px-7 py-6",
+          phone ? "p-4" : "px-7 py-6",
         )}
       >
         <MissionHeading
@@ -859,11 +846,7 @@ export function Sheets({
   /** Whether the reader is signed in, so a finished mission offers Share. */
   signedIn?: boolean
 }) {
-  const references = useSyncExternalStore(
-    subscribeResearchReferences,
-    showResearchReferences,
-    showResearchReferences,
-  )
+  const references = useResearchReferences()
   const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
   const { days, incl, links } = share
   const { picks: miss, text: missText } = missed

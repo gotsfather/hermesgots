@@ -689,6 +689,8 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       c={xc}
       coin={bot}
       signedIn={signedIn}
+      // MissionPage supplies its own reading gutter; cancel the enclosing phone Hub's padding.
+      className={phone ? "-mx-4" : undefined}
       view={{
         tab,
         revs: [],

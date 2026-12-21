@@ -78,7 +78,8 @@ import {
   type CanvasGrant,
 } from "@/lib/canvas-bridge"
 import type { CanvasMode } from "@/lib/canvas-document"
-import { IMPORT_MAX_BYTES, canvasFileName, saveBlob } from "@/lib/canvas-file"
+import { IMPORT_MAX_BYTES, canvasFileName } from "@/lib/canvas-file"
+import { saveToDevice } from "@/lib/device-save"
 import {
   CANVAS_FEATURES as F,
   approveBuild,
@@ -418,10 +419,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
 
   const exportIt = (c: HostCanvas) =>
     host &&
-    void write(
-      async () => saveBlob(await exportCanvas(host, c.id, withData), canvasFileName(c.title)),
-      withData ? "Exported with its data" : "Exported without its data",
-    )
+    void write(async () => {
+      const blob = await exportCanvas(host, c.id, withData)
+      const saved = await saveToDevice(blob, canvasFileName(c.title))
+      if (saved) tell(withData ? "Exported with its data" : "Exported without its data")
+    })
 
   const importFile = (file: File) => {
     if (!host) return

@@ -126,12 +126,12 @@ def held(path: Path) -> Dict[str, Any]:
 
 
 def complete(value: Dict[str, Any]) -> bool:
-    return all(isinstance(value.get(k), str) and value[k] for k in ("server", "topic", "token"))
+    return all(isinstance(value.get(k), str) and value[k] for k in ("server", "topic"))
 
 
 def target(path: Path) -> Optional[Dict[str, Any]]:
-    """Where this profile publishes, or None while it has no topic or Hermes holds no token: a
-    target with no token publishes nothing, which is what makes the token required."""
+    """Where this profile publishes, or None while it has no topic. A target without a token
+    publishes unauthenticated, which an open server takes and one that asks for auth refuses."""
     if not stored(path).get("topic"):
         return None
     value = held(path)
@@ -204,7 +204,7 @@ def set_target(path: Path, body: Dict[str, Any]) -> Dict[str, Any]:
         if token:
             whole["token"] = token
         if not complete(whole):
-            raise _error("Set this bot's ntfy topic and Hermes's ntfy token first.")
+            raise _error("Set this bot's ntfy topic first.")
         devices = [d for d in value.get("devices") or [] if d != device] + [device]
         value["devices"] = devices[-MAX_DEVICES:]
     categories = clean_categories(body.get("categories"))
@@ -394,7 +394,7 @@ def publish(
     request = urllib.request.Request(
         held["server"] + "/",
         data=json.dumps(body, separators=(",", ":")).encode(),
-        headers={**auth_header(held["token"]), "Content-Type": "application/json", **(extra or {})},
+        headers={**auth_header(held.get("token", "")), "Content-Type": "application/json", **(extra or {})},
         method="POST",
     )
     try:
@@ -413,7 +413,7 @@ def publish_clear(held: Dict[str, Any], sequence: str) -> Optional[int]:
     where it is: a clear is best effort, like every publish here."""
     request = urllib.request.Request(
         f"{held['server']}/{held['topic']}/{sequence}/clear",
-        headers=auth_header(held["token"]),
+        headers=auth_header(held.get("token", "")),
         method="PUT",
     )
     try:

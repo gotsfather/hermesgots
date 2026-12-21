@@ -1,4 +1,5 @@
 /** A reading preference, shared by every private research mission and synced with appearance. */
+import { useSyncExternalStore } from "react"
 import { readLocal, writeLocal } from "./local.ts"
 import type { Entry } from "./merge.ts"
 
@@ -26,6 +27,15 @@ export function subscribeResearchReferences(listener: () => void) {
   return () => {
     listeners.delete(listener)
   }
+}
+
+/** Subscribe to the same preference wherever research content or controls are drawn. */
+export function useResearchReferences(): boolean {
+  return useSyncExternalStore(
+    subscribeResearchReferences,
+    showResearchReferences,
+    showResearchReferences,
+  )
 }
 
 export function adoptResearchReferences(entry: Entry<unknown>) {

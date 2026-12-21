@@ -68,6 +68,7 @@ DEFAULTS = {
         "diarize": False,
     },
     "deepinfra": {"model": ""},
+    "gemini": {"model": "gemini-transcribe-1", "language": "", "mode": "verbatim"},
 }
 
 # Hermes's ``STT_MODEL_CATALOG``: DeepInfra has none, which is what keeps its page unlisted.
@@ -78,6 +79,7 @@ CATALOGUES = {
     "mistral": ["voxtral-mini-latest"],
     "xai": ["grok-voice-transcribe-2.0"],
     "elevenlabs": ["scribe_v2", "scribe_v1"],
+    "gemini": ["gemini-transcribe-1"],
 }
 
 
@@ -467,10 +469,10 @@ class SttHost:
     def _host_modules(self):
         defaults = types.ModuleType("hermes_cli.config_defaults")
         defaults.DEFAULT_CONFIG = {"stt": self.defaults}
-        common = types.ModuleType("tools.transcription_common")
+        common = types.ModuleType("speech.transcription.settings")
         common.STT_MODEL_CATALOG = self.catalogues
-        tools = types.ModuleType("tools.transcription_tools")
-        tools._get_provider = lambda section: self.resolved
+        transcriber = types.ModuleType("speech.transcription.transcriber")
+        transcriber._get_provider = lambda section: self.resolved
         pool = types.ModuleType("agent.credential_pool")
         pool.get_env_prefer_dotenv = lambda name: self.keys.get(name, "")
         # Hermes's own mask, which a provider's row carries now that a bot's profile draws it: the
@@ -483,8 +485,11 @@ class SttHost:
             "hermes_cli": types.ModuleType("hermes_cli"),
             "hermes_cli.config_defaults": defaults,
             "tools": types.ModuleType("tools"),
-            "tools.transcription_common": common,
-            "tools.transcription_tools": tools,
+            "speech": types.ModuleType("speech"),
+            "speech.transcription": types.ModuleType("speech.transcription"),
+            "speech.transcription.settings": common,
+            "speech.transcription.transcriber": transcriber,
+            "tools.transcription_tools": transcriber,
             "agent": types.ModuleType("agent"),
             "agent.credential_pool": pool,
             "agent.redact": redact,
@@ -573,18 +578,29 @@ class SttReadTest(TempStore):
         self.assertEqual(block["provider"], {"name": "local", "reason": None, "explicit": None})
         self.assertEqual(
             [row["name"] for row in block["providers"]],
-            ["groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra"],
+            ["groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "gemini"],
             "the pages this screen draws: every provider but local, in the host's own order",
         )
         self.assertEqual(
             [row["name"] for row in block["choices"]],
-            ["local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra"],
+            ["local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "gemini"],
             "the Provider pick: local first, then the same providers",
         )
         self.assertNotIn(
             "key_set", block["choices"][0], "local needs no key, so it carries no verdict about one"
         )
         self.assertEqual(block["models"]["groq"], ["whisper-large-v3-turbo"], "the catalogues too")
+
+    def test_the_speech_read_carries_eleven_labs_model_catalogue(self) -> None:
+        with SttHost({}, keys={"ELEVENLABS_API_KEY": "sk-eleven-key"}):
+            block = speech.stt_settings(self.config)
+        self.assertEqual(
+            block["models"]["elevenlabs"],
+            ["scribe_v2", "scribe_v1"],
+            "ElevenLabs offers the models Hermes ships for it once the host holds its key",
+        )
+        choice = next(row for row in block["choices"] if row["name"] == "elevenlabs")
+        self.assertIs(choice["key_set"], True, "the key makes the provider selectable")
 
     def test_the_one_read_carries_the_page(self) -> None:
         """The tab's read answers its own rows and the page's, from one read of the file."""
@@ -641,7 +657,7 @@ class SttReadTest(TempStore):
             block = speech.stt_settings(self.config)
         self.assertEqual(
             [row["name"] for row in block["choices"]],
-            ["local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "local_command"],
+            ["local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "gemini", "local_command"],
             "a bot pinned to a route this page draws no row for can still see, and change, that pick",
         )
         self.assertNotIn(
@@ -672,6 +688,23 @@ class SttReadTest(TempStore):
         rows = {row["name"]: row for row in block["providers"]}
         self.assertIs(rows["groq"]["key_set"], True, "and the answer is still the host's own")
 
+    def test_every_provider_the_host_declares_has_a_key_variable(self) -> None:
+        providers = [name for name, block in DEFAULTS.items() if isinstance(block, dict) and name != "local"]
+        missing = [name for name in providers if name not in speech.credentials.KEY_ENV]
+        self.assertEqual(
+            missing,
+            [],
+            "a provider Hermes adds without a key variable reads as keyful and can never be checked",
+        )
+
+    def test_gemini_is_keyed_by_either_of_its_variables(self) -> None:
+        with SttHost({}, keys={"GOOGLE_API_KEY": "google-key-value"}):
+            block = speech.stt_settings(self.config)
+        rows = {row["name"]: row for row in block["providers"]}
+        self.assertIs(rows["gemini"]["key_set"], True, "Hermes reads GOOGLE_API_KEY too")
+        self.assertEqual(rows["gemini"]["masked"], "goog...alue", "the mask of the variable holding it")
+        self.assertEqual(rows["gemini"]["env"], "GEMINI_API_KEY", "the variable a write goes to")
+
     def test_a_host_that_declares_no_defaults_has_no_page(self) -> None:
         with SttHost({}, defaults={}):
             self.assertFalse(speech.stt_available(), "the feature is absent, not broken")
@@ -680,7 +713,10 @@ class SttReadTest(TempStore):
 
     def test_no_resolver_asked_means_no_provider_named(self) -> None:
         with SttHost({}):
-            with mock.patch.dict(sys.modules, {"tools.transcription_tools": None}):
+            with mock.patch.dict(
+                sys.modules,
+                {"speech.transcription.transcriber": None, "tools.transcription_tools": None},
+            ):
                 block = speech.stt_settings(self.config)
         self.assertEqual(block["provider"], {"name": "", "reason": None, "explicit": None})
 
@@ -806,6 +842,21 @@ class SttKeyTest(TempStore):
         self.assertEqual(removed, ["GROQ_API_KEY"])
         rows = {row["name"]: row for row in block["providers"]}
         self.assertIs(rows["groq"]["key_set"], False)
+
+    def test_gemini_writes_its_primary_variable_and_removal_clears_both(self) -> None:
+        with SttHost({}) as host:
+            saved, removed = self._lifecycle(host)
+            speech.write_key(self.config, "gemini", "gem-key")
+            host.keys["GOOGLE_API_KEY"] = "google-key"
+            block = speech.remove_key(self.config, "gemini")
+        self.assertEqual(saved, [("GEMINI_API_KEY", "gem-key")], "the primary variable is the one written")
+        self.assertEqual(
+            removed,
+            ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+            "no variable Hermes reads the key from is left behind",
+        )
+        rows = {row["name"]: row for row in block["providers"]}
+        self.assertIs(rows["gemini"]["key_set"], False)
 
     def test_a_mask_an_empty_key_and_an_unknown_provider_write_nothing(self) -> None:
         with SttHost({}) as host:

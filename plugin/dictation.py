@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .hermes_modules import attr, module
 from .profile_scope import thread_scope
 
 logger = logging.getLogger(__name__)
@@ -141,9 +142,10 @@ _sweeper: Optional[threading.Thread] = None
 
 
 def _tools() -> Any:
-    from tools import transcription_tools
-
-    return transcription_tools
+    found = module("speech.transcription.transcriber", "tools.transcription_tools")
+    if found is None:
+        raise ImportError("this Hermes ships no transcription module")
+    return found
 
 
 def _installed(tt: Any) -> bool:
@@ -214,12 +216,12 @@ def _local_config(tt: Any) -> Dict[str, Any]:
 
 def _model_name(tt: Any, cfg: Dict[str, Any]) -> str:
     local = cfg.get("local") or {}
-    try:
-        from tools.transcription_local import _normalize_local_model
-
-        return _normalize_local_model(local.get("model"))
-    except ImportError:
-        return local.get("model") or getattr(tt, "DEFAULT_LOCAL_MODEL", "base")
+    normalize = attr(
+        "_normalize_local_model", "speech.transcription.local", "tools.transcription_local"
+    )
+    if callable(normalize):
+        return normalize(local.get("model"))
+    return local.get("model") or getattr(tt, "DEFAULT_LOCAL_MODEL", "base")
 
 
 def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
@@ -304,10 +306,7 @@ def warm() -> Dict[str, Any]:
         route = state.get("provider") or {}
         if state.get("ready") and route.get("cloud"):
             return {"warmed": False, "action": "noop"}
-        try:
-            from tools.stt_lease import warm_stt_provider
-        except ImportError:
-            warm_stt_provider = None
+        warm_stt_provider = attr("warm_stt_provider", "speech.transcription.lease", "tools.stt_lease")
         if warm_stt_provider is not None:
             result = warm_stt_provider(provider=_provider_to_warm(state))
             answer = {
@@ -384,12 +383,13 @@ def suffix_for(content_type: Optional[str]) -> str:
 
 
 def _hallucination(text: str) -> bool:
-    try:
-        from tools.voice_mode_transcript import is_whisper_hallucination
-    except ImportError:
+    recognises = attr(
+        "is_whisper_hallucination", "speech.voice_mode_transcript", "tools.voice_mode_transcript"
+    )
+    if not callable(recognises):
         return False
     try:
-        return bool(is_whisper_hallucination(text))
+        return bool(recognises(text))
     except Exception:
         return False
 

@@ -3101,6 +3101,71 @@ test("browser Back and Forward animate their page transitions", async () => {
   }
 })
 
+test("a browser Back keeps the old page until its transition takes the old snapshot", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = () => new Promise(() => undefined)
+  window.history.replaceState(null, "", "/bot/p1/chat")
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  const root = document.documentElement
+  delete root.dataset.page
+  delete root.dataset.morph
+  delete root.dataset.morphDir
+  delete root.dataset.swap
+  root.style.removeProperty("--page-dir")
+  const vt = installViewTransitions()
+  const doc = document as unknown as {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  const synced = doc.startViewTransition
+  let held: (() => void) | undefined
+  const ends: (() => void)[] = []
+  try {
+    await mount(
+      <BrowserRouter useTransitions={false}>
+        <HistoryControls />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        await settle()
+        await until(() => Boolean(find("textarea")), "chat loads")
+        await openSettingsAppearance()
+        await vt.endAll()
+
+        doc.startViewTransition = (update) => {
+          held = () => void update()
+          return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+        }
+        await click(find("[data-history-back]"))
+        await until(() => Boolean(held), "browser Back starts a transition")
+        assert.equal(window.location.pathname, "/bot/p1/settings", "the address has gone back")
+        assert.equal(
+          find("h1")?.textContent,
+          "Appearance",
+          "the old page stays until the transition snapshots it",
+        )
+        await act(async () => {
+          held?.()
+          await settle()
+        })
+        await until(() => find("h1")?.textContent === "Settings", "the new page draws after the old snapshot")
+        for (const end of ends.splice(0)) end()
+      },
+    )
+  } finally {
+    doc.startViewTransition = synced
+    vt.restore()
+    delete root.dataset.page
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+    root.style.removeProperty("--page-dir")
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    window.history.replaceState(null, "", "/")
+  }
+})
+
 test("Android back morphs the profile like the header Back button", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = () => new Promise(() => undefined)

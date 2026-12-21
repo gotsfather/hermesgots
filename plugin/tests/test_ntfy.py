@@ -76,14 +76,20 @@ class Target(Env):
         self.assertEqual(self.env["NTFY_SERVER_URL"], "", "an empty server is the default one")
         self.assertEqual(self.env["NTFY_TOKEN"], "tk_abc", "the token is Hermes's: a server change keeps it")
 
-    def test_no_token_means_nothing_publishes_so_the_token_is_required(self):
+    def test_the_topic_completes_a_target_with_no_token(self):
         ntfy.set_target(self.path, {"topic": "gots-Zk3"})
-        self.assertIsNone(ntfy.target(self.path))
-        self.assertFalse(ntfy.public(ntfy.held(self.path))["configured"])
-        with self.assertRaisesRegex(push.PushError, "token first"):
-            ntfy.set_target(self.path, {"device": "phone-1"})
-        self.env["NTFY_TOKEN"] = "tk_abc"
         self.assertIsNotNone(ntfy.target(self.path))
+        answer = ntfy.public(ntfy.held(self.path))
+        self.assertTrue(answer["configured"], "a topic is a target an open server takes")
+        self.assertFalse(answer["token_set"])
+        self.assertEqual(answer["server"], "https://ntfy.sh")
+
+    def test_a_phone_joins_a_topic_with_no_token(self):
+        ntfy.set_target(self.path, {"topic": "gots-Zk3", "device": "phone-1"})
+        answer = ntfy.public(ntfy.held(self.path), "phone-1")
+        self.assertTrue(answer["configured"])
+        self.assertTrue(answer["joined"])
+        self.assertEqual(answer["devices"], 1)
 
     def test_the_topic_hermes_listens_on_is_refused(self):
         self.env.update(NTFY_TOPIC="hermes-in", NTFY_TOKEN="tk_abc")
@@ -342,6 +348,41 @@ class Deliver(Env):
         with mock.patch.object(ntfy.urllib.request, "urlopen", urlopen):
             self.assertEqual(ntfy.publish({"server": "https://ntfy.sh", "token": "tk_abc"}, {"topic": "t"}), 200)
         self.assertEqual(seen, {"url": "https://ntfy.sh/", "auth": "Bearer tk_abc", "method": "POST"})
+
+    def test_a_target_with_no_token_publishes_and_clears_with_no_authorization_header(self):
+        self.publishing.stop()
+        self.publish_on = False
+        self.env.pop("NTFY_TOKEN", None)
+        ntfy.set_target(self.path, {"topic": "gots-Zk3"})
+        seen = []
+
+        class Answer:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def urlopen(request, timeout):
+            seen.append(
+                {"url": request.full_url, "auth": request.get_header("Authorization"), "method": request.get_method()}
+            )
+            return Answer()
+
+        with mock.patch.object(ntfy.urllib.request, "urlopen", urlopen):
+            held = ntfy.target(self.path)
+            self.assertIsNotNone(held)
+            self.assertEqual(ntfy.publish(held, {"topic": "gots-Zk3"}), 200)
+            self.assertEqual(ntfy.publish_clear(held, "abc"), 200)
+        self.assertEqual(
+            seen,
+            [
+                {"url": "https://ntfy.sh/", "auth": None, "method": "POST"},
+                {"url": "https://ntfy.sh/gots-Zk3/abc/clear", "auth": None, "method": "PUT"},
+            ],
+        )
 
 
 class BothTransports(Env):
