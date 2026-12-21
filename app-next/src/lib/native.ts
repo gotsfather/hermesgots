@@ -139,13 +139,27 @@ function closeTopDialogByEscape(): boolean {
   return true
 }
 
-/** What one back press came to: an overlay closed, history stepped, the exit armed, or the app left. */
-export type BackPress = "popup" | "history" | "armed" | "leave"
+/** What one back press came to: an overlay closed, a screen handled it, history stepped, the exit armed, or the app left. */
+export type BackPress = "popup" | "screen" | "history" | "armed" | "leave"
+
+let backGuard: (() => boolean) | undefined
+
+/**
+ * A screen's say over the back button: return true when it handled the press itself. Returns the
+ * cleanup, which leaves a guard the next screen already set alone.
+ */
+export function setBackGuard(guard: () => boolean) {
+  backGuard = guard
+  return () => {
+    if (backGuard === guard) backGuard = undefined
+  }
+}
 
 /** Closes one overlay if any is open; otherwise steps the history back or leaves the press to the exit. */
 export function pressBack(): Exclude<BackPress, "armed" | "leave"> | "app" {
   if (closeTopOverlay()) return "popup"
   if (closeTopDialogByEscape()) return "popup"
+  if (backGuard?.()) return "screen"
   if (historyDepth() > 0) {
     window.history.back()
     return "history"
@@ -194,11 +208,24 @@ export function answerBackPress(): BackPress {
   const before = armed
   const taken = pressBack()
   if (taken !== "app") {
+    // A press a screen takes cancels a promise an earlier press made — unless this very press armed
+    // the exit, as a screen that stands on its own does.
     if (armed === before) armed = undefined
     return taken
   }
   armExit()
   return "armed"
+}
+
+/**
+ * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
+ * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
+ * is never opened, and there is no screen behind it to return to: the screen is the app while it is
+ * open. Registered as the screen's back guard, so it answers `true` whichever press it was.
+ */
+export function exitOnSecondBack(): boolean {
+  if (!leavingOnSecondBack()) armExit()
+  return true
 }
 
 /** Wires the page to Android's back button, so the app's own order answers every press. */
