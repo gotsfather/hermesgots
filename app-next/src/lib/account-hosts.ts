@@ -238,4 +238,3 @@ export async function signOutSignedInDevice(
     disconnected: body?.disconnected === true,
   }
 }
-
