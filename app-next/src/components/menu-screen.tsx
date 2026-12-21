@@ -231,12 +231,12 @@ function PhoneSignIn() {
             <p className="m-0 text-sm leading-relaxed text-muted-foreground">
               Optional. Signing in connects this host and turns on two extras.
             </p>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              <li className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-foreground">
+            <ul className="m-0 flex list-none flex-col gap-0 p-0">
+              <li className="flex min-h-6 items-center gap-2.5 text-sm font-medium text-foreground">
                 <BellIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1">Native Push Notifications</span>
               </li>
-              <li className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-foreground">
+              <li className="flex min-h-6 items-center gap-2.5 text-sm font-medium text-foreground">
                 <TrophyIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1">Community Leaderboard</span>
                 <a
@@ -244,7 +244,7 @@ function PhoneSignIn() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Open the community leaderboard"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="inline-flex size-11 -my-2.5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   <LinkIcon className="size-4" aria-hidden />
                 </a>
