@@ -45,16 +45,21 @@ import {
   prLine,
   sessionPr,
   sessionProgress,
+  subagentState,
+  subagentWords,
   type ModeControl,
   type SessionClose,
   type SessionMode,
+  type WorkListHelper,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
+import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
+import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
 import { usePreviewer } from "@/screens/use-previewer"
 
 export interface CodeSessionOptions {
@@ -77,6 +82,8 @@ export interface CodeSessionPlace {
   mode?: ModeControl
   slot: ReactNode
   over: ReactNode
+  /** Opens a sub-agent's chat in the work panel; false when this screen has no panel to show it in. */
+  openAgent?: (session: string) => boolean
 }
 
 export function useCodeSession(
@@ -137,6 +144,8 @@ export function useCodeSession(
   }, [host, workspaceSession, chatRow, idle, turns])
   const [sheet, setSheet] = useState<"" | "work" | "finish">("")
   const [file, setFile] = useState("")
+  /** The sub-agent whose transcript sheet is open, by the child session's id. */
+  const [helperId, setHelperId] = useState<string>()
   const [busy, setBusy] = useState(false)
   /** While a mode change is on its way to the host, so the + menu can spin and refuse taps. */
   const [savingMode, setSavingMode] = useState(false)
@@ -154,16 +163,56 @@ export function useCodeSession(
         : "todo") as "done" | "doing" | "todo",
   }))
   const changes = changesOf(snap?.turns ?? [])
-  const helpers = (snap?.thread.agents ?? [])
-    .filter((agent) => agent.status === "running")
-    .map((agent) => agent.goal)
+  /** Every sub-agent of the session, working or finished, as the work list and its pane read one. */
+  const helpers: WorkListHelper[] = (snap?.thread.agents ?? []).map((agent) => ({
+    id: agent.id,
+    goal: oneLine(agent.goal, 80) ?? agent.goal,
+    state: subagentState(agent.status),
+    model: agent.model ?? undefined,
+  }))
+  const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
+  const connection =
+    profile?.baseUrl !== undefined && profile.apiKey !== undefined
+      ? { server: profile.baseUrl, key: profile.apiKey }
+      : undefined
+  const showHelper = (session: string) => {
+    setHelperId(session)
+    setFile("")
+    preview.close()
+    if (phone) setSheet("work")
+  }
+  /** Swaps the work panel for a sub-agent's chat; false when the panel cannot show one. */
+  const openAgent = (session: string): boolean => {
+    if (!helpers.some((one) => one.id === session)) return false
+    if (!on && phone) return false
+    showHelper(session)
+    return true
+  }
+  const helperPane =
+    openedHelper && connection ? (
+      <SubAgentPane
+        bot={bot}
+        connection={connection}
+        session={openedHelper.id}
+        title={openedHelper.goal}
+        state={openedHelper.state}
+        model={openedHelper.model}
+        onBack={() => setHelperId(undefined)}
+      />
+    ) : undefined
   /** A changed file opens over the work list it was picked from, so the sheet below stays. */
   const openEdits = (path: string) => {
     setFile(path)
   }
   /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
   const threadWork = (
-    <WorkList steps={steps} changes={changes} helpers={helpers} onOpenChange={openEdits} />
+    <WorkList
+      steps={steps}
+      changes={changes}
+      helpers={helpers}
+      onOpenChange={openEdits}
+      onOpenHelper={(helper) => showHelper(helper.id)}
+    />
   )
   const editing =
     file !== "" ? (
@@ -185,12 +234,13 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          {editing ?? threadWork}
+          {editing ?? (helperPane ?? threadWork)}
         </WorkAside>
       ),
       mode: undefined,
       slot: null,
       over: null,
+      openAgent,
     }
 
   if (!on || !row)
@@ -310,6 +360,7 @@ export function useCodeSession(
       helpers={helpers}
       made={made.map((file) => ({ name: file.name, path: file.path }))}
       onOpenChange={openEdits}
+      onOpenHelper={(helper) => setHelperId(helper.id)}
       onOpenMade={(file) => {
         if (file.path) openMade(file.path)
       }}
@@ -326,7 +377,9 @@ export function useCodeSession(
     Boolean(prLook) ||
     made.length > 0
   const aside = !phone && work && (
-    <WorkAside device={device}>{editing ?? (preview.showing ? preview.node : panel)}</WorkAside>
+    <WorkAside device={device}>
+      {editing ?? (preview.showing ? preview.node : (helperPane ?? panel))}
+    </WorkAside>
   )
 
   // The mode sits on the + button as its badge and moves in the + menu.
@@ -422,13 +475,33 @@ export function useCodeSession(
         {sheet === "work" && (
           <PageSheet
             key="work"
-            title="The work"
-            sub={where || title}
-            subMono
-            onClose={() => setSheet("")}
+            title={openedHelper ? openedHelper.goal : "The work"}
+            sub={
+              openedHelper
+                ? subagentWords(openedHelper.state, openedHelper.model)
+                : where || title
+            }
+            subMono={!openedHelper}
+            onClose={() => {
+              setSheet("")
+              setHelperId(undefined)
+            }}
             flush
           >
-            <div className="overflow-y-auto">{panel}</div>
+            {openedHelper && connection ? (
+              <div className="px-4">
+                <SubAgentChat
+                  bot={bot}
+                  connection={connection}
+                  session={openedHelper.id}
+                  working={
+                    openedHelper.state === "running" || openedHelper.state === "starting"
+                  }
+                />
+              </div>
+            ) : (
+              <div className="overflow-y-auto">{panel}</div>
+            )}
           </PageSheet>
         )}
       </Presence>
@@ -469,7 +542,7 @@ export function useCodeSession(
     </>
   )
 
-  return { on: true, header, progress, aside, mode: modeForBox, slot, over }
+  return { on: true, header, progress, aside, mode: modeForBox, slot, over, openAgent }
 }
 
 // oxlint-disable-next-line react/only-export-components

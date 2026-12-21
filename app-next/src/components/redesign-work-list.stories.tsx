@@ -112,7 +112,10 @@ const PANELS: { label: string; list: ReactNode }[] = [
     list: (
       <WorkList
         changes={CHANGES}
-        helpers={["Check the Android build", "Look for other drawers"]}
+        helpers={[
+          { id: "h1", goal: "Check the Android build", state: "running" },
+          { id: "h2", goal: "Look for other drawers", state: "done" },
+        ]}
         made={[{ name: "plan.md" }, { name: "drawer-before.png" }]}
       />
     ),
@@ -158,7 +161,10 @@ function Session({ width }: { width: number }) {
         prs={[OPEN, RUNNING, FAILED, DRAFT, CLOSED, MERGED]}
         steps={STEPS}
         changes={CHANGES}
-        helpers={["Check the Android build", "Look for other drawers"]}
+        helpers={[
+          { id: "h1", goal: "Check the Android build", state: "running" },
+          { id: "h2", goal: "Look for other drawers", state: "done" },
+        ]}
         made={[{ name: "plan.md" }, { name: "drawer-before.png" }]}
       />
     </div>

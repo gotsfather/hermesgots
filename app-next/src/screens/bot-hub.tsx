@@ -298,9 +298,12 @@ function BotHubFor({
   const [researchFill, setResearchFill] = useState<{ words: string; at: number }>()
 
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
+  /** A coding session draws a sub-agent in its work panel instead of the chat's sheet. */
+  const openAgentRef = useRef<(session: string) => boolean>(() => false)
   const chat = useChatPlace(bot, {
     opens,
     onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
+    onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,
@@ -385,6 +388,9 @@ function BotHubFor({
     chatId: opens ?? undefined,
     onScreen: opens !== undefined,
     onBack: leaveThread,
+  })
+  useEffect(() => {
+    openAgentRef.current = (session) => codeSession.openAgent?.(session) ?? false
   })
   // A coding session opens at threads/<id>; its place is Code, not Threads.
   const place: HubPlaceId | null = pagePlace === "threads" && codeSession.on ? "code" : pagePlace

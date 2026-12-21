@@ -827,7 +827,10 @@ function HeatWork({ device }: { device: Device }) {
           { t: "Ask three for a quote", kind: "doing" },
           { t: "Put the quotes side by side", kind: "todo" },
         ]}
-        helpers={["Ask Warmte Direct for a quote", "Ask Klimaat Plus for a quote"]}
+        helpers={[
+          { id: "h1", goal: "Ask Warmte Direct for a quote", state: "running" },
+          { id: "h2", goal: "Ask Klimaat Plus for a quote", state: "running" },
+        ]}
       />
     </WorkAside>
   )
