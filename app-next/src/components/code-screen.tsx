@@ -5,6 +5,7 @@
  * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
+  ArrowLeftIcon,
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
@@ -65,7 +66,7 @@ import {
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
-import { SubAgentSheet } from "@/screens/sub-agent-sheet"
+import { SubAgentChat, SubAgentPane } from "@/screens/sub-agent-sheet"
 import { SUBAGENT_WORDS, type WorkListHelper } from "@/lib/session-work"
 import { Toast } from "./hub"
 import {
@@ -127,7 +128,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [extra, setExtra] = useState<Record<string, Said[]>>({})
   const [chip, setChip] = useState("all")
   const [sheet, setSheet] = useState<"" | "work" | "file" | "finish">(
-    start === "work" || start === "file" || start === "finish" ? start : "",
+    start === "agent"
+      ? "work"
+      : start === "work" || start === "file" || start === "finish"
+        ? start
+        : "",
   )
   const [file, setFile] = useState(start === "file" ? ".storybook/preview.ts" : "")
   const [helper, setHelper] = useState<WorkListHelper | undefined>(
@@ -342,6 +347,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onGithub={github}
       onSay={say}
       onHelper={setHelper}
+      helper={helper}
+      onBackHelper={() => setHelper(undefined)}
       file={file}
       onCloseFile={() => setFile("")}
     />
@@ -540,33 +547,46 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {!s && starter.over}
-          {helper && s && (
-            <SubAgentSheet
-              bot={BOTS[0]}
-              connection={{ server: "host.invalid", key: "story" }}
-              session={helper.id}
-              title={helper.goal}
-              sub={SUBAGENT_WORDS[helper.state]}
-              working={helper.state === "running" || helper.state === "starting"}
-              start="reading"
-              onClose={() => setHelper(undefined)}
-            />
-          )}
           {s && sheet === "work" && (
             <PageSheet
-              title="The work"
-              sub={`${s.project} · ${s.branch}`}
-              subMono
-              onClose={() => setSheet("")}
+              title={helper ? helper.goal : "The work"}
+              sub={helper ? SUBAGENT_WORDS[helper.state] : `${s.project} · ${s.branch}`}
+              subMono={!helper}
+              onClose={() => {
+                setSheet("")
+                setHelper(undefined)
+              }}
               flush
             >
-              <WorkPanel
-                session={s}
-                onGithub={github}
-                onSay={say}
-                onFile={openFile}
-                onHelper={setHelper}
-              />
+              {helper ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Back to the work"
+                    onClick={() => setHelper(undefined)}
+                    className="mx-4 flex min-h-11 items-center gap-1.5 self-start rounded-full px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <ArrowLeftIcon aria-hidden className="size-4" /> Back to the work
+                  </button>
+                  <div className="px-4">
+                    <SubAgentChat
+                      bot={BOTS[0]}
+                      connection={{ server: "host.invalid", key: "story" }}
+                      session={helper.id}
+                      working={helper.state === "running" || helper.state === "starting"}
+                      start="reading"
+                    />
+                  </div>
+                </>
+              ) : (
+                <WorkPanel
+                  session={s}
+                  onGithub={github}
+                  onSay={say}
+                  onFile={openFile}
+                  onHelper={setHelper}
+                />
+              )}
             </PageSheet>
           )}
           {s && sheet === "file" && phone && (
@@ -746,6 +766,8 @@ function SessionPage({
   onGithub,
   onSay,
   onHelper,
+  helper,
+  onBackHelper,
   file,
   onCloseFile,
 }: {
@@ -759,6 +781,8 @@ function SessionPage({
   onGithub: (n: number) => void
   onSay: (t: string) => void
   onHelper: (helper: WorkListHelper) => void
+  helper: WorkListHelper | undefined
+  onBackHelper: () => void
   file: string
   onCloseFile: () => void
 }) {
@@ -768,6 +792,17 @@ function SessionPage({
   const viewing = file !== "" && editedOf(s).some((change) => change.path === file)
   const edited = viewing ? (
     <ChangeSheet key="file" changes={editedOf(s)} path={file} onClose={onCloseFile} embedded />
+  ) : null
+  const helperPane = helper ? (
+    <SubAgentPane
+      bot={bot}
+      connection={{ server: "host.invalid", key: "story" }}
+      session={helper.id}
+      title={helper.goal}
+      state={helper.state}
+      start="reading"
+      onBack={onBackHelper}
+    />
   ) : null
   const items = s.todos.map(([content, kind]) => ({
     content,
@@ -880,7 +915,7 @@ function SessionPage({
         </div>
         {!phone && (hasWork(s) || viewing) && (
           <WorkAside device={device}>
-            {edited ?? (
+            {edited ?? (helperPane ?? (
               <WorkPanel
                 session={s}
                 onGithub={onGithub}
@@ -888,7 +923,7 @@ function SessionPage({
                 onFile={onFile}
                 onHelper={onHelper}
               />
-            )}
+            ))}
           </WorkAside>
         )}
       </div>

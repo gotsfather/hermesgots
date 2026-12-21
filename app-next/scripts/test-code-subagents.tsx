@@ -83,14 +83,38 @@ const PARENT_ROWS = [
   { id: 4, role: "assistant", content: "Delegated.", finish_reason: "stop", timestamp: 4 },
 ]
 
-const CHILDREN: Record<string, { id: number; role: string; content: string; finish_reason?: string; timestamp: number }[]> = {
+const CHILDREN: Record<string, { id: number; role: string; content: string; finish_reason?: string; timestamp: number; tool_calls?: unknown[]; tool_call_id?: string; tool_name?: string }[]> = {
   "child-run": [
     { id: 10, role: "user", content: RUNNING_GOAL, timestamp: 5 },
     { id: 11, role: "assistant", content: "Found two issues.", finish_reason: "stop", timestamp: 6 },
   ],
   "child-done": [
-    { id: 20, role: "user", content: DONE_GOAL, timestamp: 5 },
-    { id: 21, role: "assistant", content: "All gates passed.", finish_reason: "stop", timestamp: 6 },
+    { id: 20, role: "user", content: DONE_GOAL, timestamp: 20 },
+    {
+      id: 21,
+      role: "assistant",
+      content: "",
+      finish_reason: "tool_calls",
+      tool_calls: [
+        {
+          id: "cc1",
+          function: {
+            name: "terminal",
+            arguments: JSON.stringify({ command: "gh pr checks 414" }),
+          },
+        },
+      ],
+      timestamp: 21,
+    },
+    {
+      id: 22,
+      role: "tool",
+      tool_call_id: "cc1",
+      tool_name: "terminal",
+      content: "All checks passed",
+      timestamp: 22,
+    },
+    { id: 23, role: "assistant", content: "All gates passed.", finish_reason: "stop", timestamp: 23 },
   ],
   "child-stopped": [
     { id: 30, role: "user", content: STOPPED_GOAL, timestamp: 5 },
@@ -189,7 +213,7 @@ const TWO = [
   agent("child-run", RUNNING_GOAL, "running", 11),
 ]
 
-test("a chat sub-agent card opens its child's transcript", async () => {
+test("a chat sub-agent card opens its child's chat in the work panel", async () => {
   await withHost(TWO, async () =>
     onDesktop(async () => {
       await mountAt("/bot/p1/threads/c1", async () => {
@@ -216,17 +240,35 @@ test("a chat sub-agent card opens its child's transcript", async () => {
           "cards matched to a child are tappable",
         )
         await click(cards[1] ?? null)
-        await until(() => Boolean(dialogWith("All gates passed.")), "the child's transcript opens")
+        await until(() => Boolean(dialogWith("All gates passed.")), "the child's chat opens")
         const dialog = dialogWith("All gates passed.")
-        assert.ok(dialog?.textContent?.includes(DONE_GOAL), "the sheet is titled with the goal")
+        assert.ok(dialog?.textContent?.includes(DONE_GOAL), "the pane is titled with the goal")
         assert.ok(dialog?.textContent?.includes("Sub-agent finished"), "and says where it stands")
-        await click(dialog?.querySelector('button[aria-label="Close"]') ?? null)
+        assert.equal(
+          dialog?.closest('aside[aria-label="The work"]') !== null,
+          true,
+          "the child's chat opens in the work panel, not a sheet over the chat",
+        )
+        const work = [...(dialog?.querySelectorAll("button") ?? [])].find((b) =>
+          /\bstep\b/.test(b.textContent ?? ""),
+        )
+        assert.ok(work, "the transcript draws the child's work block like a chat")
+        await click(work ?? null)
+        await until(
+          () => Boolean(dialogWith("gh pr checks 414")),
+          "opening the work block shows the command the child ran",
+        )
+        await click(find('button[aria-label="Back to the work"]'))
+        await until(
+          () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
+          "Back to the work brings the list back",
+        )
       })
     }),
   )
 })
 
-test("a finished sub-agent row opens the sub-agent sheet", async () => {
+test("a finished sub-agent row opens the sub-agent chat in the work pane", async () => {
   await withHost(TWO, async () =>
     onDesktop(async () => {
       await mountAt("/bot/p1/threads/c1", async () => {
@@ -246,14 +288,26 @@ test("a finished sub-agent row opens the sub-agent sheet", async () => {
         const buttons = [...section.querySelectorAll("button")]
         assert.equal(buttons.length, 2, "each sub-agent row is a button")
         await click(buttons[1] ?? null)
-        await until(() => Boolean(dialogWith("All gates passed.")), "the finished row opens its sheet")
+        await until(() => Boolean(dialogWith("All gates passed.")), "the finished row opens its chat")
         const dialog = dialogWith("All gates passed.")
         assert.ok(dialog?.textContent?.includes(DONE_GOAL))
         assert.ok(dialog?.textContent?.includes("Sub-agent finished"))
-        await click(dialog?.querySelector('button[aria-label="Close"]') ?? null)
-        await until(() => !dialogWith("All gates passed."), "the sheet closes")
-        await click(buttons[0] ?? null)
-        await until(() => Boolean(dialogWith("Found two issues.")), "the working row opens its sheet")
+        assert.ok(
+          dialog?.closest('aside[aria-label="The work"]') !== null,
+          "the chat swaps into the work pane",
+        )
+        absent(
+          'aside[aria-label="The work"] section[aria-label="Sub-agents"]',
+          "the list is replaced while the chat is open",
+        )
+        await click(find('button[aria-label="Back to the work"]'))
+        await until(
+          () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
+          "Back to the work returns to the list",
+        )
+        const rowsAgain = [...(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')?.querySelectorAll("button") ?? [])]
+        await click(rowsAgain[0] ?? null)
+        await until(() => Boolean(dialogWith("Found two issues.")), "the working row opens its chat")
         assert.ok(dialogWith("Found two issues.")?.textContent?.includes("Sub-agent at work"))
       })
     }),
@@ -283,14 +337,14 @@ test("a session whose sub-agents finished keeps them in the work panel", async (
         assert.deepEqual(rows, [`${STOPPED_GOAL}stopped`, `${DONE_GOAL}finished`])
         const buttons = [...section.querySelectorAll("button")]
         await click(buttons[0] ?? null)
-        await until(() => Boolean(dialogWith("Stopped partway.")), "a stopped row opens its sheet")
+        await until(() => Boolean(dialogWith("Stopped partway.")), "a stopped row opens its chat")
         assert.ok(dialogWith("Stopped partway.")?.textContent?.includes("Sub-agent stopped"))
       })
     }),
   )
 })
 
-test("a phone's work sheet opens a sub-agent row", async () => {
+test("a phone's work sheet swaps to a sub-agent's chat", async () => {
   await withHost(TWO, async () => {
     await mountAt("/bot/p1/threads/c1", async () => {
       await settle()
@@ -306,12 +360,23 @@ test("a phone's work sheet opens a sub-agent row", async () => {
       const buttons = [...(section?.querySelectorAll("button") ?? [])]
       assert.equal(buttons.length, 2)
       await click(buttons[1] ?? null)
-      await until(() => Boolean(dialogWith("All gates passed.")), "the row opens the sub-agent sheet")
-      const dialog = dialogWith("All gates passed.")
-      assert.ok(dialog?.textContent?.includes("Sub-agent finished"))
-      await click(dialog?.querySelector('button[aria-label="Close"]') ?? null)
-      await until(() => !dialogWith("All gates passed."), "the sub-agent sheet closes")
-      assert.ok(find('[role="dialog"][aria-label="The work"]'), "the work sheet is still behind it")
+      await until(() => Boolean(dialogWith("All gates passed.")), "the row opens the sub-agent chat")
+      const childChat = dialogWith("All gates passed.")
+      assert.ok(childChat?.textContent?.includes(DONE_GOAL), "the work sheet names the child")
+      assert.ok(childChat?.textContent?.includes("Sub-agent finished"), "and says where it stands")
+      assert.equal(
+        document.querySelectorAll('[role="dialog"]').length,
+        1,
+        "the work sheet swaps its list for the chat, with no second sheet",
+      )
+      await click(find('button[aria-label="Back to the work"]'))
+      await until(
+        () => Boolean(
+          find('[role="dialog"][aria-label="The work"]')?.textContent?.includes("Sub-agents"),
+        ),
+        "Back to the work returns to the list inside the work sheet",
+      )
+      assert.ok(!dialogWith("All gates passed."), "the child's chat is gone from the sheet")
     })
   })
 })

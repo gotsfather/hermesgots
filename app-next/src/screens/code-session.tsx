@@ -8,6 +8,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
+  ArrowLeftIcon,
   CheckIcon,
   MapIcon,
   Trash2Icon,
@@ -59,7 +60,7 @@ import { cn } from "@/lib/utils"
 import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
-import { SubAgentSheet } from "./sub-agent-sheet"
+import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
 import { usePreviewer } from "@/screens/use-previewer"
 
 export interface CodeSessionOptions {
@@ -82,6 +83,8 @@ export interface CodeSessionPlace {
   mode?: ModeControl
   slot: ReactNode
   over: ReactNode
+  /** Opens a sub-agent's chat in the work panel; false when this screen has no panel to show it in. */
+  openAgent?: (session: string) => boolean
 }
 
 export function useCodeSession(
@@ -161,30 +164,41 @@ export function useCodeSession(
         : "todo") as "done" | "doing" | "todo",
   }))
   const changes = changesOf(snap?.turns ?? [])
-  /** Every sub-agent of the session, working or finished, as the work list and its sheet read one. */
+  /** Every sub-agent of the session, working or finished, as the work list and its pane read one. */
   const helpers: WorkListHelper[] = (snap?.thread.agents ?? []).map((agent) => ({
     id: agent.id,
     goal: oneLine(agent.goal, 80) ?? agent.goal,
     state: subagentState(agent.status),
   }))
-  const openHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
+  const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
   const connection =
     profile?.baseUrl !== undefined && profile.apiKey !== undefined
       ? { server: profile.baseUrl, key: profile.apiKey }
       : undefined
-  const helperSheet = openHelper && connection && (
-    <Presence>
-      <SubAgentSheet
+  const showHelper = (session: string) => {
+    setHelperId(session)
+    setFile("")
+    preview.close()
+    if (phone) setSheet("work")
+  }
+  /** Swaps the work panel for a sub-agent's chat; false when the panel cannot show one. */
+  const openAgent = (session: string): boolean => {
+    if (!helpers.some((one) => one.id === session)) return false
+    if (!on && phone) return false
+    showHelper(session)
+    return true
+  }
+  const helperPane =
+    openedHelper && connection ? (
+      <SubAgentPane
         bot={bot}
         connection={connection}
-        session={openHelper.id}
-        title={openHelper.goal}
-        sub={SUBAGENT_WORDS[openHelper.state]}
-        working={openHelper.state === "running" || openHelper.state === "starting"}
-        onClose={() => setHelperId(undefined)}
+        session={openedHelper.id}
+        title={openedHelper.goal}
+        state={openedHelper.state}
+        onBack={() => setHelperId(undefined)}
       />
-    </Presence>
-  )
+    ) : undefined
   /** A changed file opens over the work list it was picked from, so the sheet below stays. */
   const openEdits = (path: string) => {
     setFile(path)
@@ -196,7 +210,7 @@ export function useCodeSession(
       changes={changes}
       helpers={helpers}
       onOpenChange={openEdits}
-      onOpenHelper={(helper) => setHelperId(helper.id)}
+      onOpenHelper={(helper) => showHelper(helper.id)}
     />
   )
   const editing =
@@ -219,12 +233,13 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          {editing ?? threadWork}
+          {editing ?? (helperPane ?? threadWork)}
         </WorkAside>
       ),
       mode: undefined,
       slot: null,
-      over: helperSheet,
+      over: null,
+      openAgent,
     }
 
   if (!on || !row)
@@ -361,7 +376,9 @@ export function useCodeSession(
     Boolean(prLook) ||
     made.length > 0
   const aside = !phone && work && (
-    <WorkAside device={device}>{editing ?? (preview.showing ? preview.node : panel)}</WorkAside>
+    <WorkAside device={device}>
+      {editing ?? (preview.showing ? preview.node : (helperPane ?? panel))}
+    </WorkAside>
   )
 
   // The mode sits on the + button as its badge and moves in the + menu.
@@ -457,13 +474,39 @@ export function useCodeSession(
         {sheet === "work" && (
           <PageSheet
             key="work"
-            title="The work"
-            sub={where || title}
-            subMono
-            onClose={() => setSheet("")}
+            title={openedHelper ? openedHelper.goal : "The work"}
+            sub={openedHelper ? SUBAGENT_WORDS[openedHelper.state] : where || title}
+            subMono={!openedHelper}
+            onClose={() => {
+              setSheet("")
+              setHelperId(undefined)
+            }}
             flush
           >
-            <div className="overflow-y-auto">{panel}</div>
+            {openedHelper && connection ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Back to the work"
+                  onClick={() => setHelperId(undefined)}
+                  className="mx-4 flex min-h-11 items-center gap-1.5 self-start rounded-full px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeftIcon aria-hidden className="size-4" /> Back to the work
+                </button>
+                <div className="px-4">
+                  <SubAgentChat
+                    bot={bot}
+                    connection={connection}
+                    session={openedHelper.id}
+                    working={
+                      openedHelper.state === "running" || openedHelper.state === "starting"
+                    }
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="overflow-y-auto">{panel}</div>
+            )}
           </PageSheet>
         )}
       </Presence>
@@ -499,13 +542,12 @@ export function useCodeSession(
       </Presence>
       {/* A file the work pane opens is drawn after the sheets, so it rises over the one that opened
           it rather than swapping places with it. */}
-      {helperSheet}
       {phone && preview.node}
       {phone && <Presence>{editing}</Presence>}
     </>
   )
 
-  return { on: true, header, progress, aside, mode: modeForBox, slot, over }
+  return { on: true, header, progress, aside, mode: modeForBox, slot, over, openAgent }
 }
 
 // oxlint-disable-next-line react/only-export-components
