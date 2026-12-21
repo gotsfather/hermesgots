@@ -68,13 +68,14 @@ function DestinationPreview({ place, bot }: { place: HubPlaceId; bot: string }) 
 
 export function PlacesNavigationScreen({
   start = "phone",
-  variant = "sheet",
+  variant: requestedVariant = "selected",
 }: {
   start?: PlacesStart
-  variant?: PlacesVariant
+  variant?: PlacesVariant | "selected"
 }) {
   const device = useDevice()
   const phone = device === "phone"
+  const variant = requestedVariant === "selected" ? (phone ? "dock" : "sheet") : requestedVariant
   const [botId, setBotId] = useState(
     start === "coding"
       ? "coder"

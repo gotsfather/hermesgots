@@ -972,13 +972,13 @@ test("Unified places keeps the wide sidebar compact, and opens an anchored overf
 })
 
 test("Alternative navigation proposals reach all places and save only the edited bot order", async () => {
-  for (const variant of ["launcher", "dock"] as const) {
+  for (const variant of ["launcher", "dock", "selected"] as const) {
     for (const device of ["phone", "tablet", "desktop"] as const) {
       await mount(
         at(device, <PlacesNavigationScreen start="more" variant={variant} />),
         async () => {
           const panel = document.querySelector('[aria-label="More"]:not(button)')
-          const inline = device === "phone" && variant === "dock"
+          const inline = device === "phone" && variant !== "launcher"
           assert.ok(panel)
           assert.equal(panel.querySelector("p")?.textContent, "More")
           assert.equal(panel.id === "places-expanded-dock", inline)
@@ -987,7 +987,11 @@ test("Alternative navigation proposals reach all places and save only the edited
           const grid = panel.querySelector('[aria-label="More destinations"]')
           assert.ok(
             grid?.classList.contains(
-              variant === "launcher" ? "grid-cols-3" : inline ? "grid-cols-2" : "grid-cols-1",
+              variant === "launcher"
+                ? "grid-cols-3"
+                : variant === "dock" && !inline
+                  ? "grid-cols-1"
+                  : "grid-cols-2",
             ),
           )
           if (inline) {

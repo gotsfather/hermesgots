@@ -9,8 +9,9 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Phone: Story = {
-  name: "Four shortcuts and More",
+// Approved responsive combination is the primary proposal. The earlier options remain for comparison.
+export const Selected: Story = {
+  name: "Selected · Navigation",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -18,8 +19,8 @@ export const Phone: Story = {
     </Screen>
   ),
 }
-export const More: Story = {
-  name: "More",
+export const SelectedMore: Story = {
+  name: "Selected · More",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -27,12 +28,40 @@ export const More: Story = {
     </Screen>
   ),
 }
-export const Edit: Story = {
-  name: "Edit places for this bot",
+export const SelectedEdit: Story = {
+  name: "Selected · Edit",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <PlacesNavigationScreen start="edit" />
+    </Screen>
+  ),
+}
+
+export const Phone: Story = {
+  name: "A · Four shortcuts and More",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="phone" variant="sheet" />
+    </Screen>
+  ),
+}
+export const More: Story = {
+  name: "A · Compact sheet",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="more" variant="sheet" />
+    </Screen>
+  ),
+}
+export const Edit: Story = {
+  name: "A · Compact sheet (edit)",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="edit" variant="sheet" />
     </Screen>
   ),
 }

@@ -5,6 +5,10 @@ The ten destinations are currently divided between the bottom row and the sideba
 - **Screen:** `PlacesNavigationScreen` in `src/components/places-navigation-screen.tsx`
 - **Stories:** `Redesign/Screens/Places navigation` in `src/components/redesign-screen-places-navigation.stories.tsx`
 
+## Selected responsive navigation
+
+Design review decision: **C on phones (including portrait tablets), A on wide tablet rails and desktop sidebars**. More on phone expands from the dock, without dimming the page; on wider displays it opens the two-column anchored overflow. The editor follows the same presentation and saves the same bot-specific order. The primary stories `selected`, `selected-more` and `selected-edit` automatically select the appropriate layout for the viewport. The earlier variants remain as comparison stories only.
+
 ## Moments
 
 - **Four shortcuts and More** · `phone` · New in the app · phone
