@@ -1,6 +1,6 @@
 /** Interactive comparison using only delivered memo scores; the host verdict is immutable. */
 import { ChevronRightIcon, MinusIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { compareScenario, type ScenarioOption } from "@/lib/compare-scenario"
 import type { Content, Memo, Seg } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
@@ -145,11 +145,6 @@ export function CompareWorkspace({
 }) {
   const phone = useDevice() === "phone"
   const [selected, setSelected] = useState<CompareMode>(initialMode)
-  const tabsRef = useRef<HTMLDivElement>(null)
-  const openScorecard = () => {
-    setSelected("Scorecard")
-    tabsRef.current?.scrollIntoView?.({ block: "start" })
-  }
   const mode = !phone && selected === "Sources" ? "Decision" : selected
   const original = memo.rows.map((r) => r.weight)
   const [weights, setWeights] = useState(initialWeights ?? original)
@@ -232,7 +227,6 @@ export function CompareWorkspace({
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div
-        ref={tabsRef}
         role="tablist"
         aria-label="Comparison workspace"
         className={cn("flex gap-1 rounded-full bg-muted p-1", phone ? "w-full" : "self-start")}
@@ -298,9 +292,6 @@ export function CompareWorkspace({
                   </span>
                 )}
                 {paras(memo.verdict)}
-                <PillButton dark size={44} className="self-start" onClick={openScorecard}>
-                  Adjust priorities
-                </PillButton>
               </SideCard>
               {changed ? (
                 showScenario()
