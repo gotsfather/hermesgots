@@ -59,11 +59,8 @@ meta, styles in `<style>`, script in `<script>`. Under 256 KB, no secrets.
 
 ## Libraries
 
-Chart.js, Day.js, lucide, d3, Alpine.js, Three.js and Leaflet are built in, no CDN: an empty
-`<script data-canvas-lib="NAME"></script>` becomes the library where it stands — `chart` (Chart.js,
-`Chart`), `date` (Day.js, `dayjs`), `icons` (lucide, `lucide.createIcons()`), `d3` (d3, `d3`),
-`alpine` (Alpine.js, `Alpine`; components via `Alpine.data`), `three` (Three.js, `THREE`), `leaflet`
-(Leaflet, `L`).
+Built in, no CDN: `<script data-canvas-lib="NAME">` with `chart`, `date`, `icons`, `d3`, `alpine`,
+`three` and `leaflet`. `gots:canvas-craft` `libraries.md` names each global.
 
 ## Its data
 
