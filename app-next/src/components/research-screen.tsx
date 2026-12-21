@@ -59,6 +59,7 @@ import {
   type ShareLink,
 } from "./research-data"
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
+import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -102,6 +103,7 @@ const hostOf = (m: Mission): HostMission =>
 
 export type ResearchStart =
   | LearnProposalStart
+  | CompareProposalStart
   | "home"
   | "brief"
   | "scope"
@@ -177,6 +179,14 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "learn-long-title")
   )
     return <LearnProposal start={start} onBack={() => setBack(true)} />
+  if (
+    !back &&
+    (start === "compare-proposal" ||
+      start === "compare-scorecard" ||
+      start === "compare-what-if" ||
+      start === "compare-sources")
+  )
+    return <CompareProposal start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />
 }
 
