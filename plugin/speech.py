@@ -473,17 +473,27 @@ def _provider_base_url(provider: str, section: Optional[Dict[str, Any]]) -> str:
 
 
 def _catalogues() -> Dict[str, List[str]]:
-    """Each provider's model catalogue, where Hermes ships one; DeepInfra's is read live by the host."""
-    try:
-        from tools.transcription_common import STT_MODEL_CATALOG
-    except Exception:
-        logger.debug("gots: no speech model catalogues on this host", exc_info=True)
-        return {}
-    if not isinstance(STT_MODEL_CATALOG, dict):
+    """Each provider's model catalogue, where Hermes ships one; DeepInfra's is read live by the host.
+
+    Hermes ships the catalogue in ``speech.transcription.settings``; older hosts keep it in
+    ``tools.transcription_common``, so the current name is tried first and the old one beside it.
+    """
+    import importlib
+
+    catalog: Any = None
+    for module in ("speech.transcription.settings", "tools.transcription_common"):
+        try:
+            catalog = getattr(importlib.import_module(module), "STT_MODEL_CATALOG", None)
+        except Exception:
+            logger.debug("gots: %s carries no speech model catalogues", module, exc_info=True)
+            catalog = None
+        if isinstance(catalog, dict):
+            break
+    if not isinstance(catalog, dict):
         return {}
     return {
         str(name): [str(model) for model in models]
-        for name, models in STT_MODEL_CATALOG.items()
+        for name, models in catalog.items()
         if isinstance(models, (list, tuple)) and models
     }
 
