@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .hermes_modules import attr, module
 from .profile_scope import thread_scope
 
 logger = logging.getLogger(__name__)
@@ -141,8 +142,6 @@ _sweeper: Optional[threading.Thread] = None
 
 
 def _tools() -> Any:
-    from .hermes_modules import module
-
     found = module("speech.transcription.transcriber", "tools.transcription_tools")
     if found is None:
         raise ImportError("this Hermes ships no transcription module")
@@ -217,8 +216,6 @@ def _local_config(tt: Any) -> Dict[str, Any]:
 
 def _model_name(tt: Any, cfg: Dict[str, Any]) -> str:
     local = cfg.get("local") or {}
-    from .hermes_modules import attr
-
     normalize = attr(
         "_normalize_local_model", "speech.transcription.local", "tools.transcription_local"
     )
@@ -309,8 +306,6 @@ def warm() -> Dict[str, Any]:
         route = state.get("provider") or {}
         if state.get("ready") and route.get("cloud"):
             return {"warmed": False, "action": "noop"}
-        from .hermes_modules import attr
-
         warm_stt_provider = attr("warm_stt_provider", "speech.transcription.lease", "tools.stt_lease")
         if warm_stt_provider is not None:
             result = warm_stt_provider(provider=_provider_to_warm(state))
@@ -388,8 +383,6 @@ def suffix_for(content_type: Optional[str]) -> str:
 
 
 def _hallucination(text: str) -> bool:
-    from .hermes_modules import attr
-
     recognises = attr(
         "is_whisper_hallucination", "speech.voice_mode_transcript", "tools.voice_mode_transcript"
     )

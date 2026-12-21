@@ -42,7 +42,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from . import config_keys, credentials, dictation, dictation_cleanup, speech_probe
+from . import config_keys, credentials, dictation, dictation_cleanup, hermes_modules, speech_probe
 from .store import get_setting, put_setting
 
 logger = logging.getLogger(__name__)
@@ -482,10 +482,8 @@ def _catalogues() -> Dict[str, List[str]]:
     Hermes ships the catalogue in ``speech.transcription.settings``; older hosts keep it in
     ``tools.transcription_common``, and ``hermes_modules.attr`` reads the current name first.
     """
-    from .hermes_modules import attr
-
     try:
-        catalog = attr(
+        catalog = hermes_modules.attr(
             "STT_MODEL_CATALOG", "speech.transcription.settings", "tools.transcription_common"
         )
     except Exception:
