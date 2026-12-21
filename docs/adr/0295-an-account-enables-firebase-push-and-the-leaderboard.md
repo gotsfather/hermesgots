@@ -19,7 +19,7 @@ disconnected from Netlify only when the last signed-in device signs out.
   signed-out Settings follows **This device** with a **Sign in** card: what signing in enables
   (**Native Push Notifications** and the **Community Leaderboard**, the second carrying a link icon
   to the board), one button per provider Netlify Identity enables and no signup form, then a
-  **Good to know** card answering why to sign in, whether data is synced and what happens when
+  **Frequently Asked Questions** card answering why to sign in, whether data is synced and what happens when
   signing out. There is no separate Account page signed out; its address opens the Settings list.
   A signed-in account shows its picture, name and email on the Account page with **Sign out** and
   the orphaned-documents prompt; the Community page's header carries a link icon to the board.

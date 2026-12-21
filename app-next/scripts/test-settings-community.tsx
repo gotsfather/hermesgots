@@ -299,7 +299,7 @@ test("This device comes first and Account with Community second", async () => {
     const { groups, titles, buttons } = groupTitles()
     assert.deepEqual(titles, ["This device", "Account"])
     const signedInText = document.body.textContent ?? ""
-    assert.doesNotMatch(signedInText, /Native Push Notifications|Community Leaderboard|Good to know/)
+    assert.doesNotMatch(signedInText, /Native Push Notifications|Community Leaderboard|Frequently Asked Questions/)
     const account = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.equal(account.length, 2, "Account and Community are the account group")
     assert.match(account[0], /^Account/)
@@ -321,7 +321,7 @@ test("signed out Settings shows the Sign in card, never a separate Account row",
   await mount(<SettingsList onOpen={() => undefined} />, async () => {
     await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "Settings offers sign-in inline")
     const { groups, titles, buttons } = groupTitles()
-    assert.deepEqual(titles, ["This device", "Sign in", "Good to know"])
+    assert.deepEqual(titles, ["This device", "Sign in", "Frequently Asked Questions"])
     const signIn = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.deepEqual(signIn, ["Sign in with GitHub"], "one button per enabled provider")
     const card = groups[1].textContent ?? ""

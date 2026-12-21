@@ -268,7 +268,7 @@ function PhoneSignIn() {
             </div>
           </div>
         </SettingsSection>
-        <SettingsSection title="Good to know">
+        <SettingsSection title="Frequently Asked Questions">
           {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map((question) => (
             <div key={question} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
               <span className="text-[15px] font-medium">{question}</span>

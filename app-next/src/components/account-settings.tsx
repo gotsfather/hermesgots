@@ -123,7 +123,7 @@ export function SignInSettings() {
           )}
         </div>
       </SettingsSection>
-      <SettingsSection title="Good to know">
+      <SettingsSection title="Frequently Asked Questions">
         {QUESTIONS.map(({ q, a }) => (
           <details key={q} className="group">
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-[15px] font-medium select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
