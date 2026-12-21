@@ -111,6 +111,18 @@ class ChildrenTest(unittest.TestCase):
         found = delegation.children(self.home, "s", set())
         self.assertEqual(found[0]["goal"], "Build CP1 now")
 
+    def test_a_lean_store_without_turn_columns_still_lists_its_children(self) -> None:
+        # A store whose messages table lacks finish_reason/tool_calls must not empty the list.
+        self.conn.execute("DROP TABLE messages")
+        self.conn.execute(
+            "CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)"
+        )
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close")
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual([c["id"] for c in found], ["c1"])
+        self.assertEqual(found[0]["status"], "done")
+
     def test_a_child_that_ended_in_an_error_reads_failed(self) -> None:
         # A provider error leaves the child closed cleanly, with an error finish on its last reply.
         self.session("s")

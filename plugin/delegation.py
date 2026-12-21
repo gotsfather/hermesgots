@@ -286,6 +286,30 @@ def _tip(conn: sqlite3.Connection, row: sqlite3.Row) -> Dict[str, Any]:
     return {**current, "tool_calls": calls}
 
 
+def _last_message(conn: sqlite3.Connection, session_id: str) -> Optional[Dict[str, Any]]:
+    """The child's last message, or None; a lean store without the turn columns still reads."""
+    try:
+        row = conn.execute(
+            """SELECT role, content, tool_calls, finish_reason FROM messages
+               WHERE session_id = ? ORDER BY id DESC LIMIT 1""",
+            (session_id,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = conn.execute(
+            "SELECT role, content FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    keys = row.keys()
+    return {
+        "role": row["role"],
+        "content": row["content"],
+        "tool_calls": row["tool_calls"] if "tool_calls" in keys else None,
+        "finish_reason": row["finish_reason"] if "finish_reason" in keys else None,
+    }
+
+
 def _child(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
@@ -299,11 +323,7 @@ def _child(
     elif "interrupt" in reason or reason in ("cancelled", "stopped"):
         status = "stopped"
     else:
-        last = conn.execute(
-            """SELECT role, content, tool_calls, finish_reason FROM messages
-               WHERE session_id = ? ORDER BY id DESC LIMIT 1""",
-            (tip["id"],),
-        ).fetchone()
+        last = _last_message(conn, tip["id"])
         ending = _status(reason, last)
         status = "failed" if ending == "error" else "stopped" if ending == "interrupted" else "done"
     goal = _goal_of(row["goal"])
