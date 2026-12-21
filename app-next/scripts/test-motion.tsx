@@ -353,7 +353,7 @@ test("a bot swap fades its sidebar list and page through, out then in", () => {
   }
 })
 
-test("a forward or back page change clears the old page before the new one fades in", () => {
+test("a forward or back page change slides an opaque new page over the old one", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const rule = (selector: string) => {
     const at = css.indexOf(selector)
@@ -362,14 +362,18 @@ test("a forward or back page change clears the old page before the new one fades
   }
   assert.match(
     rule("::view-transition-old(hub-page)"),
-    /animation:\s*m-page-out var\(--dur-short3\) var\(--ease-emphasized-accelerate\)/,
-    "the old page slides out and fades before the new page starts",
+    /animation:\s*m-page-out var\(--dur-short4\) var\(--ease-emphasized-accelerate\)/,
+    "the old page slides out and fades on the accelerate curve",
   )
+  const incoming = rule("::view-transition-new(hub-page)")
+  assert.match(incoming, /background:\s*var\(--background\)/, "the new page is opaque as it slides in")
   assert.match(
-    rule("::view-transition-new(hub-page)"),
-    /animation:\s*m-page-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
-    "the new page slides and fades in after the old page clears",
+    incoming,
+    /animation:\s*m-page-in var\(--dur-medium2\) var\(--ease-emphasized-decelerate\)/,
+    "the new page slides in on the decelerate curve without its own fade",
   )
+  const keyframes = /@keyframes m-page-in\s*\{[\s\S]*?\n\}/.exec(css)?.[0] ?? ""
+  assert.doesNotMatch(keyframes, /opacity/, "the incoming page does not fade in on its own")
 })
 
 test("reduced motion fades a closing scrim or Roster on the same element", () => {
