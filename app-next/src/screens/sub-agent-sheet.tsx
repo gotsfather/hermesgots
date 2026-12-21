@@ -6,7 +6,7 @@
  * opens.
  */
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeftIcon, LayersIcon, PauseIcon } from "lucide-react"
+import { ArrowLeftIcon, LayersIcon, PauseIcon, XIcon } from "lucide-react"
 
 import { readPage, type Connection } from "@/chat-next/api"
 import { PAGE } from "@/chat-next/pages"
@@ -27,7 +27,7 @@ import { AskedCard } from "@/components/asked-card"
 import { PageSheet } from "@/components/page-frame"
 import { PanelFrame } from "@/components/previewer"
 import { WorkSpinner } from "@/components/work-marks"
-import { SUBAGENT_WORDS, type SubagentState } from "@/lib/session-work"
+import { subagentWords, type SubagentState } from "@/lib/session-work"
 
 /** The most pages read: a sub-agent's work is short, and a sheet isn't the place for a long one. */
 const MAX_PAGES = 6
@@ -224,6 +224,7 @@ export function SubAgentPane({
   session,
   title,
   state,
+  model,
   start,
   onBack,
 }: {
@@ -233,6 +234,8 @@ export function SubAgentPane({
   session: string
   title: string
   state: SubagentState
+  /** The child's model route, shown as provider/model in the subtitle. */
+  model?: string
   /** Storybook's loading frame: the transcript stays pending. */
   start?: "reading"
   onBack: () => void
@@ -255,8 +258,10 @@ export function SubAgentPane({
         >
           {working ? (
             <WorkSpinner tone="info" className="size-[18px]" />
-          ) : state === "stopped" ? (
+          ) : state === "idle" ? (
             <PauseIcon className="size-[18px] text-muted-foreground" />
+          ) : state === "failed" ? (
+            <XIcon className="size-[18px] text-danger" />
           ) : (
             <LayersIcon className="size-[18px] text-muted-foreground" />
           )}
@@ -265,7 +270,9 @@ export function SubAgentPane({
           <p className="truncate font-semibold" title={title}>
             {title}
           </p>
-          <p className="text-sm text-muted-foreground">{SUBAGENT_WORDS[state]}</p>
+          <p className="truncate text-sm text-muted-foreground" title={subagentWords(state, model)}>
+            {subagentWords(state, model)}
+          </p>
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">

@@ -40,13 +40,13 @@ import {
 } from "@/lib/session-host"
 import {
   MODE_WORDS,
-  SUBAGENT_WORDS,
   changesOf,
   planApprovalMessage,
   prLine,
   sessionPr,
   sessionProgress,
   subagentState,
+  subagentWords,
   type ModeControl,
   type SessionClose,
   type SessionMode,
@@ -168,6 +168,7 @@ export function useCodeSession(
     id: agent.id,
     goal: oneLine(agent.goal, 80) ?? agent.goal,
     state: subagentState(agent.status),
+    model: agent.model ?? undefined,
   }))
   const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
   const connection =
@@ -195,6 +196,7 @@ export function useCodeSession(
         session={openedHelper.id}
         title={openedHelper.goal}
         state={openedHelper.state}
+        model={openedHelper.model}
         onBack={() => setHelperId(undefined)}
       />
     ) : undefined
@@ -474,7 +476,11 @@ export function useCodeSession(
           <PageSheet
             key="work"
             title={openedHelper ? openedHelper.goal : "The work"}
-            sub={openedHelper ? SUBAGENT_WORDS[openedHelper.state] : where || title}
+            sub={
+              openedHelper
+                ? subagentWords(openedHelper.state, openedHelper.model)
+                : where || title
+            }
             subMono={!openedHelper}
             onClose={() => {
               setSheet("")

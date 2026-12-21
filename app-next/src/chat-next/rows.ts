@@ -19,7 +19,7 @@ import { cardsByPart, type Card } from "./agents.ts"
 import { drawsRequest, type SentFile, type ToolCall, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
-import { SUBAGENT_WORDS } from "../lib/session-work.ts"
+import { subagentState, subagentWords } from "../lib/session-work.ts"
 
 export type { DiffLine, Step, StepKind } from "./steps.ts"
 
@@ -470,7 +470,7 @@ function helperRow(id: string, card: Card): ChatRow {
     k: "helper",
     id,
     t: oneLine(card.goal, 80) ?? card.goal,
-    sub: SUBAGENT_WORDS[card.status],
+    sub: subagentWords(subagentState(card.status), card.agent?.model),
     ...(card.agent ? { agent: card.agent.id } : {}),
     ...(card.status === "running" || card.status === "starting" ? { working: true } : {}),
   }

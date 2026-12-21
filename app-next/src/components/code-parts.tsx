@@ -37,7 +37,7 @@ import { openLink } from "@/lib/open-link"
 import type { PullRequest } from "@/lib/project-board"
 import { reasonText } from "@/lib/wait-text"
 import {
-  SUBAGENT_WORDS,
+  SUBAGENT_STATUS,
   changesByFile,
   fileKindOf,
   prHeading,
@@ -854,14 +854,16 @@ export function WorkList({
             >
               {isWorking(helper) ? (
                 <WorkSpinner tone="info" className="size-4 shrink-0" />
-              ) : helper.state === "stopped" ? (
+              ) : helper.state === "idle" ? (
                 <PauseIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              ) : helper.state === "failed" ? (
+                <XIcon aria-hidden className="size-4 shrink-0 text-danger" />
               ) : (
                 <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               )}
               <span className="min-w-0 flex-1 truncate">{helper.goal}</span>
               <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                {SUBAGENT_WORDS[helper.state].replace(/^Sub-agent /, "")}
+                {SUBAGENT_STATUS[helper.state]}
               </span>
             </WorkListRow>
           ))}

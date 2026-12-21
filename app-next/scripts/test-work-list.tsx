@@ -186,7 +186,7 @@ test("the work list folds done steps, finished pull requests and lists changed f
       const helpers = [...(find('section[aria-label="Sub-agents"]')?.querySelectorAll("li") ?? [])]
       assert.deepEqual(
         helpers.map((li) => li.textContent?.trim()),
-        ["Check the Android buildat work", "Look for other drawersfinished"],
+        ["Check the Android buildRunning", "Look for other drawersDone"],
         "working rows come first and finished rows stay listed",
       )
       assert.equal(
@@ -266,7 +266,8 @@ test("the work list keeps finished and stopped sub-agents and opens a row", asyn
       helpers={[
         { id: "f", goal: "Finished one", state: "done" },
         { id: "r", goal: "Running one", state: "running" },
-        { id: "s", goal: "Stopped one", state: "stopped" },
+        { id: "i", goal: "Idle one", state: "idle" },
+        { id: "x", goal: "Failed one", state: "failed" },
       ]}
       onOpenHelper={(one) => opened.push(one.id)}
     />,
@@ -274,11 +275,16 @@ test("the work list keeps finished and stopped sub-agents and opens a row", asyn
       const section = find('section[aria-label="Sub-agents"]')!
       assert.equal(section.querySelector("h3")?.textContent, "Sub-agents1 working")
       const rows = [...section.querySelectorAll("li")].map((li) => li.textContent?.trim() ?? "")
-      assert.deepEqual(rows, ["Running oneat work", "Finished onefinished", "Stopped onestopped"])
+      assert.deepEqual(rows, [
+        "Running oneRunning",
+        "Finished oneDone",
+        "Idle oneIdle",
+        "Failed oneFailed",
+      ])
       assert.ok(section.querySelector('svg[class*="lucide-check"]'), "a finished row wears a check")
-      assert.ok(section.querySelector('svg[class*="lucide-pause"]'), "a stopped row wears a pause")
+      assert.ok(section.querySelector('svg[class*="lucide-pause"]'), "an idle row wears a pause")
       const buttons = [...section.querySelectorAll("button")]
-      assert.equal(buttons.length, 3, "each sub-agent row is a button")
+      assert.equal(buttons.length, 4, "each sub-agent row is a button")
       await click(buttons[1] ?? null)
       assert.deepEqual(opened, ["f"], "the row opens its sub-agent")
     },

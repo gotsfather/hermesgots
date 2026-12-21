@@ -612,26 +612,34 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
   return { frac: null, spin: false, line: "All 0 done", tone: "muted", dot: null }
 }
 
-/** A sub-agent's state, as its chat card and its work-list row say it. */
-export type SubagentState = "starting" | "running" | "done" | "stopped"
+/** A sub-agent's state, as its chat card, work-list row and header read it. */
+export type SubagentState = "starting" | "running" | "idle" | "done" | "failed"
 
-/** The words a sub-agent's state reads as, shared by the chat card and the work panel. */
-export const SUBAGENT_WORDS: Record<SubagentState, string> = {
-  starting: "Sub-agent starting",
-  running: "Sub-agent at work",
-  done: "Sub-agent finished",
-  stopped: "Sub-agent stopped",
+/** The status word a sub-agent's state reads as: the four words every subtitle ends on. */
+export const SUBAGENT_STATUS: Record<SubagentState, string> = {
+  starting: "Running",
+  running: "Running",
+  idle: "Idle",
+  done: "Done",
+  failed: "Failed",
 }
 
-/** A sub-agent's state from the host's status: anything but running, stopped or starting is done. */
+/** A sub-agent's state from the host's status: anything but running, stopped or failed is done. */
 export function subagentState(status: unknown): SubagentState {
-  return status === "running"
-    ? "running"
-    : status === "stopped"
-      ? "stopped"
-      : status === "starting"
-        ? "starting"
+  return status === "running" || status === "starting"
+    ? status
+    : status === "stopped" || status === "idle"
+      ? "idle"
+      : status === "failed"
+        ? "failed"
         : "done"
+}
+
+/** A sub-agent's subtitle: its provider/model route and status, or the status alone without one. */
+export function subagentWords(state: SubagentState, model?: string | null): string {
+  const route = (model ?? "").trim()
+  const status = SUBAGENT_STATUS[state]
+  return route ? `${route} - ${status}` : status
 }
 
 /** One sub-agent in the work list: what it was asked, where it stands, and the child it opens. */
@@ -639,4 +647,6 @@ export interface WorkListHelper {
   id: string
   goal: string
   state: SubagentState
+  /** The child's model route, shown as provider/model in its subtitle. */
+  model?: string
 }

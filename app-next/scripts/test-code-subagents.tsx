@@ -38,13 +38,15 @@ const session: Conversation = {
 const RUNNING_GOAL = "Review the diff origin/main..HEAD as a code reviewer"
 const DONE_GOAL = "Run the lgtm skill on PR #414"
 const STOPPED_GOAL = "Read the notes"
+const FAILED_GOAL = "Ask the reviewer for a verdict"
+const MODEL = "opencode-go/deepseek-v4.1-flash"
 
 type Status = "running" | "done" | "stopped"
 
 const agent = (id: string, goal: string, status: Status, started_at: number) => ({
   id,
   goal,
-  model: "m",
+  model: MODEL,
   started_at,
   ended_at: status === "running" ? null : started_at + 5,
   end_reason: status === "running" ? null : "agent_close",
@@ -119,6 +121,10 @@ const CHILDREN: Record<string, { id: number; role: string; content: string; fini
   "child-stopped": [
     { id: 30, role: "user", content: STOPPED_GOAL, timestamp: 5 },
     { id: 31, role: "assistant", content: "Stopped partway.", finish_reason: "stop", timestamp: 6 },
+  ],
+  "child-failed": [
+    { id: 40, role: "user", content: FAILED_GOAL, timestamp: 5 },
+    { id: 41, role: "assistant", content: "Provider timed out.", finish_reason: "error", timestamp: 6 },
   ],
 }
 
@@ -227,12 +233,13 @@ test("a chat sub-agent card opens its child's chat in the work panel", async () 
             ),
           "the sub-agent cards draw in the chat",
         )
-        const cards = [...(find('[role="log"]')?.querySelectorAll("button") ?? [])].filter((b) =>
-          (b.textContent ?? "").includes("Sub-agent"),
-        )
+        const cards = [...(find('[role="log"]')?.querySelectorAll("button") ?? [])].filter((b) => {
+          const words = b.textContent ?? ""
+          return words.includes(RUNNING_GOAL) || words.includes(DONE_GOAL)
+        })
         assert.deepEqual(
           cards.map((b) => b.textContent),
-          [`${RUNNING_GOAL}Sub-agent at work`, `${DONE_GOAL}Sub-agent finished`],
+          [`${RUNNING_GOAL}${MODEL} - Running`, `${DONE_GOAL}${MODEL} - Done`],
           "each card names its goal and state",
         )
         assert.ok(
@@ -243,7 +250,7 @@ test("a chat sub-agent card opens its child's chat in the work panel", async () 
         await until(() => Boolean(dialogWith("All gates passed.")), "the child's chat opens")
         const dialog = dialogWith("All gates passed.")
         assert.ok(dialog?.textContent?.includes(DONE_GOAL), "the pane is titled with the goal")
-        assert.ok(dialog?.textContent?.includes("Sub-agent finished"), "and says where it stands")
+        assert.ok(dialog?.textContent?.includes(`${MODEL} - Done`), "and says where it stands")
         assert.equal(
           dialog?.closest('aside[aria-label="The work"]') !== null,
           true,
@@ -282,7 +289,7 @@ test("a finished sub-agent row opens the sub-agent chat in the work pane", async
         const rows = [...section.querySelectorAll("li")].map((li) => li.textContent?.trim() ?? "")
         assert.deepEqual(
           rows,
-          [`${RUNNING_GOAL}at work`, `${DONE_GOAL}finished`],
+          [`${RUNNING_GOAL}Running`, `${DONE_GOAL}Done`],
           "working rows come first and finished rows stay listed",
         )
         const buttons = [...section.querySelectorAll("button")]
@@ -291,7 +298,7 @@ test("a finished sub-agent row opens the sub-agent chat in the work pane", async
         await until(() => Boolean(dialogWith("All gates passed.")), "the finished row opens its chat")
         const dialog = dialogWith("All gates passed.")
         assert.ok(dialog?.textContent?.includes(DONE_GOAL))
-        assert.ok(dialog?.textContent?.includes("Sub-agent finished"))
+        assert.ok(dialog?.textContent?.includes(`${MODEL} - Done`))
         assert.ok(
           dialog?.closest('aside[aria-label="The work"]') !== null,
           "the chat swaps into the work pane",
@@ -308,7 +315,7 @@ test("a finished sub-agent row opens the sub-agent chat in the work pane", async
         const rowsAgain = [...(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')?.querySelectorAll("button") ?? [])]
         await click(rowsAgain[0] ?? null)
         await until(() => Boolean(dialogWith("Found two issues.")), "the working row opens its chat")
-        assert.ok(dialogWith("Found two issues.")?.textContent?.includes("Sub-agent at work"))
+        assert.ok(dialogWith("Found two issues.")?.textContent?.includes(`${MODEL} - Running`))
       })
     }),
   )
@@ -316,6 +323,7 @@ test("a finished sub-agent row opens the sub-agent chat in the work pane", async
 
 test("a session whose sub-agents finished keeps them in the work panel", async () => {
   const finished = [
+    agent("child-failed", FAILED_GOAL, "failed", 8),
     agent("child-stopped", STOPPED_GOAL, "stopped", 9),
     agent("child-done", DONE_GOAL, "done", 10),
   ]
@@ -334,11 +342,23 @@ test("a session whose sub-agents finished keeps them in the work panel", async (
           "a section with no working sub-agent says no working count",
         )
         const rows = [...section.querySelectorAll("li")].map((li) => li.textContent?.trim() ?? "")
-        assert.deepEqual(rows, [`${STOPPED_GOAL}stopped`, `${DONE_GOAL}finished`])
+        assert.deepEqual(rows, [`${FAILED_GOAL}Failed`, `${STOPPED_GOAL}Idle`, `${DONE_GOAL}Done`])
         const buttons = [...section.querySelectorAll("button")]
         await click(buttons[0] ?? null)
-        await until(() => Boolean(dialogWith("Stopped partway.")), "a stopped row opens its chat")
-        assert.ok(dialogWith("Stopped partway.")?.textContent?.includes("Sub-agent stopped"))
+        await until(() => Boolean(dialogWith("Provider timed out.")), "a failed row opens its chat")
+        assert.ok(dialogWith("Provider timed out.")?.textContent?.includes(`${MODEL} - Failed`))
+        await click(find('button[aria-label="Back to the work"]'))
+        await until(
+          () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
+          "Back to the work returns to the list",
+        )
+        const again = [
+          ...(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')?.querySelectorAll("button") ??
+            []),
+        ]
+        await click(again[1] ?? null)
+        await until(() => Boolean(dialogWith("Stopped partway.")), "an idle row opens its chat")
+        assert.ok(dialogWith("Stopped partway.")?.textContent?.includes(`${MODEL} - Idle`))
       })
     }),
   )
@@ -363,7 +383,7 @@ test("a phone's work sheet swaps to a sub-agent's chat", async () => {
       await until(() => Boolean(dialogWith("All gates passed.")), "the row opens the sub-agent chat")
       const childChat = dialogWith("All gates passed.")
       assert.ok(childChat?.textContent?.includes(DONE_GOAL), "the work sheet names the child")
-      assert.ok(childChat?.textContent?.includes("Sub-agent finished"), "and says where it stands")
+      assert.ok(childChat?.textContent?.includes(`${MODEL} - Done`), "and says where it stands")
       assert.equal(
         document.querySelectorAll('[role="dialog"]').length,
         1,

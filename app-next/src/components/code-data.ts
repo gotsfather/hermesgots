@@ -151,8 +151,18 @@ export const SESSIONS: Session[] = [
       [".storybook/preview.ts", 3, 2],
     ],
     helpers: [
-      { id: "h-atoms", goal: "Checking the Atoms against the canvas", state: "running" },
-      { id: "h-molecules", goal: "Drafting the Molecules stories", state: "done" },
+      {
+        id: "h-atoms",
+        goal: "Checking the Atoms against the canvas",
+        state: "running",
+        model: "opencode-go/deepseek-v4.1-flash",
+      },
+      {
+        id: "h-molecules",
+        goal: "Drafting the Molecules stories",
+        state: "done",
+        model: "opencode-go/deepseek-v4.1-flash",
+      },
     ],
     made: [
       ["tokens-check.md", "Today, 08:02"],

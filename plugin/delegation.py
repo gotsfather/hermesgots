@@ -204,7 +204,9 @@ def children(hermes_home: Path, session_id: str, live: Collection[str]) -> List[
                 tip = _tip(conn, row)
                 # The registry names a child by the session it is writing under, which is its tip
                 # once it has compressed; the row's own id covers the moment before that.
-                found.append(_child(row, tip, running, row["id"] in working or tip["id"] in working))
+                found.append(
+                    _child(conn, row, tip, running, row["id"] in working or tip["id"] in working)
+                )
             return found
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's delegations", session_id, exc_info=True)
@@ -284,14 +286,26 @@ def _tip(conn: sqlite3.Connection, row: sqlite3.Row) -> Dict[str, Any]:
     return {**current, "tool_calls": calls}
 
 
-def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live: bool) -> Dict[str, Any]:
+def _child(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    tip: Dict[str, Any],
+    parent_live: bool,
+    child_live: bool,
+) -> Dict[str, Any]:
     reason = tip["end_reason"] or ""
     if tip["ended_at"] is None:
         status = "running" if parent_live or child_live else "stopped"
     elif "interrupt" in reason or reason in ("cancelled", "stopped"):
         status = "stopped"
     else:
-        status = "done"
+        last = conn.execute(
+            """SELECT role, content, tool_calls, finish_reason FROM messages
+               WHERE session_id = ? ORDER BY id DESC LIMIT 1""",
+            (tip["id"],),
+        ).fetchone()
+        ending = _status(reason, last)
+        status = "failed" if ending == "error" else "stopped" if ending == "interrupted" else "done"
     goal = _goal_of(row["goal"])
     return {
         "id": row["id"],

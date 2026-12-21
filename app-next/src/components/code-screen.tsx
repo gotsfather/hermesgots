@@ -66,7 +66,7 @@ import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
 import { SubAgentChat, SubAgentPane } from "@/screens/sub-agent-sheet"
-import { SUBAGENT_WORDS, type WorkListHelper } from "@/lib/session-work"
+import { subagentWords, type WorkListHelper } from "@/lib/session-work"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -549,7 +549,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           {s && sheet === "work" && (
             <PageSheet
               title={helper ? helper.goal : "The work"}
-              sub={helper ? SUBAGENT_WORDS[helper.state] : `${s.project} · ${s.branch}`}
+              sub={
+                helper
+                  ? subagentWords(helper.state, helper.model)
+                  : `${s.project} · ${s.branch}`
+              }
               subMono={!helper}
               onClose={() => {
                 setSheet("")
@@ -789,6 +793,7 @@ function SessionPage({
       session={helper.id}
       title={helper.goal}
       state={helper.state}
+      model={helper.model}
       start="reading"
       onBack={onBackHelper}
     />
