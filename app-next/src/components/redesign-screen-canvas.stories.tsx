@@ -36,6 +36,16 @@ export const Page: Story = {
   ),
 }
 
+export const Standalone: Story = {
+  name: "Standalone",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="standalone" />
+    </Screen>
+  ),
+}
+
 export const Widget: Story = {
   name: "Its widget",
   tags: ["works-today"],

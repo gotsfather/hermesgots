@@ -221,15 +221,16 @@ class PropagateTest(unittest.TestCase):
 
     def test_an_env_that_refuses_the_channel_is_reported_not_called_armed(self) -> None:
         coder = self.profile("coder", enabled=["gots"])
+        # A directory at `.env` refuses the write for every user; a read-only file only refuses it
+        # for someone who is not root, and the dev image verifies as root.
         env = coder / ".env"
-        env.write_text("", encoding="utf-8")
-        os.chmod(env, 0o444)
+        env.mkdir()
         try:
             first = propagate.converge(coder, self.default)
             second = propagate.converge(coder, self.default)
             summary = propagate.propagate([coder], source=self.default)
         finally:
-            os.chmod(env, 0o644)
+            env.rmdir()
         self.assertEqual(first["outcome"], "failed")
         self.assertIn(platform_gots.HOME_ENV_VAR, first["reason"])
         self.assertEqual(second["outcome"], "failed")

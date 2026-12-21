@@ -66,6 +66,7 @@ import {
 export type CanvasStart =
   | "home"
   | "page"
+  | "standalone"
   | "widget"
   | "homescreen"
   | "make"
@@ -89,6 +90,7 @@ type Sheet = CanvasSheet
 /** The canvas each moment opens on. */
 const OPEN: Partial<Record<CanvasStart, string>> = {
   page: "energy",
+  standalone: "energy",
   widget: "energy",
   plan: "trip",
   point: "energy",
@@ -720,6 +722,18 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
               }))}
           />
         )}
+      </div>
+    )
+  }
+
+  // A standalone canvas: opened from its home-screen shortcut, the page is the whole screen.
+  if (start === "standalone" && current) {
+    return (
+      <div className="flex size-full min-h-0 flex-col bg-background">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
+          <DrawnPage title={current.title} hue={current.hue} drawn={current.drawn} />
+        </div>
+        {over}
       </div>
     )
   }

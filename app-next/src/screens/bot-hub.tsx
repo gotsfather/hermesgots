@@ -71,6 +71,7 @@ import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
 import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
+import { standsAlone } from "@/lib/canvas-shortcut"
 import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
@@ -481,10 +482,13 @@ function BotHubFor({
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
+  const canvasStandalone =
+    page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
   const canvasPage = useCanvasPlace(bot, {
     onScreen: page === "canvas",
     homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
+    standalone: canvasStandalone,
     onOpen: boardOpener(canvasPath),
     backTo,
     onBack: () => backPage("top"),
@@ -839,6 +843,15 @@ function BotHubFor({
         </div>
       </FaceBar>
     ) : placeBar
+
+  if (canvasStandalone) {
+    return (
+      <div className="fixed inset-0 flex min-h-0 flex-col bg-background text-foreground">
+        {canvasPage.body}
+        {canvasPage.over}
+      </div>
+    )
+  }
 
   return (
     <Hub
