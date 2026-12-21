@@ -1,5 +1,5 @@
 /**
- * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
+ * Code, as its screen board draws it. The home sorts Hermes's coding sessions into what
  * needs you, what's working, what's ready and what's resting, and the box at its foot starts
  * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
  * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.

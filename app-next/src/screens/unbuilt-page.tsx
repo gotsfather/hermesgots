@@ -1,59 +1,16 @@
-/**
- * A page of the hub this build doesn't have yet: a place, a Workshop screen, or search. The shell is
- * all there, so every button goes somewhere, and where it goes says plainly that it isn't built.
- * On a phone a Workshop screen sits one step off the hub, with the menu and search on top and no
- * row of places, as the Workshop boards draw it.
- */
-import { SearchIcon, type LucideIcon } from "lucide-react"
+/** Real routes still acknowledge destinations this build has not implemented. */
+import { SearchIcon } from "lucide-react"
+import { PageTitle } from "@/components/page-frame"
+import { hubPlace, type HubPlaceId } from "@/components/places"
 
-import { WORKSHOP, type WorkshopId } from "@/components/menu-data"
-import { PageTitle, PageTopBar } from "@/components/page-frame"
-import { PLACES, type Place } from "@/components/places"
-import { useDevice } from "@/components/responsive"
-
-const NAMES: Record<Place | WorkshopId | "search", { name: string; icon: LucideIcon }> = {
-  ...Object.fromEntries(PLACES.map(({ id, name, icon }) => [id, { name, icon }])),
-  ...Object.fromEntries(WORKSHOP.map(({ id, name, icon }) => [id, { name, icon }])),
-  search: { name: "Search", icon: SearchIcon },
-} as Record<Place | WorkshopId | "search", { name: string; icon: LucideIcon }>
-
-export function UnbuiltPage({
-  page,
-  homeRow,
-  onBack,
-  backTo,
-  onSearch,
-}: {
-  page: Place | WorkshopId | "search"
-  /** The page is the page row's own hub page, with no Back bar above it. */
-  homeRow?: boolean
-  onBack?: () => void
-  backTo?: string
-  onSearch?: () => void
-}) {
-  const phone = useDevice() === "phone"
-  const { name, icon: Icon } = NAMES[page]
-  const offHub = WORKSHOP.some((w) => w.id === page)
-  if (offHub) {
-    const title = <PageTitle title={name} sub="Not in this build yet." />
-    return (
-      <div className="flex flex-col gap-6">
-        {phone && !homeRow ? (
-          <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
-            {title}
-          </PageTopBar>
-        ) : (
-          title
-        )}
-      </div>
-    )
-  }
+export function UnbuiltPage({ page }: { page: HubPlaceId | "search" }) {
+  if (page !== "search") return <PageTitle title={hubPlace(page).name} sub="Not in this build yet." />
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-3 py-12 text-center">
       <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-(--hub-soft) text-(--hub-fg)">
-        <Icon aria-hidden className="size-6" />
+        <SearchIcon aria-hidden className="size-6" />
       </span>
-      <h1 className="text-xl font-semibold">{name}</h1>
+      <h1 className="text-xl font-semibold">Search</h1>
       <p className="text-[15px] text-muted-foreground">Not in this build yet.</p>
     </div>
   )

@@ -77,12 +77,12 @@ export const Full: Story = {
   ),
 }
 
-export const Workshop: Story = {
-  name: "Threads, Projects, Code, Routines and Rooms on the rail",
+export const MoreOnRail: Story = {
+  name: "More on the rail",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <MenuScreen start="workshop" />
+      <MenuScreen start="more" />
     </Screen>
   ),
 }
@@ -123,16 +123,6 @@ export const Rail: Story = {
   render: () => (
     <Screen>
       <MenuScreen start="rail" />
-    </Screen>
-  ),
-}
-
-export const Peek: Story = {
-  name: "Hover a place",
-  tags: ["works-today"],
-  render: () => (
-    <Screen>
-      <MenuScreen start="peek" />
     </Screen>
   ),
 }

@@ -1,16 +1,5 @@
-/**
- * What the sidebar and the phone's menu list for Hermes: each place's live line, Today's threads by
- * what you do next, and Workshop. Every line is one the app can already fill from the host.
- */
-import {
-  CodeXmlIcon,
-  FolderIcon,
-  HistoryIcon,
-  LayersIcon,
-  UsersIcon,
-  type LucideIcon,
-} from "lucide-react"
-
+/** Sample sidebar statuses and thread groups; the app supplies its real host values. */
+import { CodeXmlIcon, HistoryIcon, LayersIcon, type LucideIcon } from "lucide-react"
 import type { HubPlaceId } from "@/lib/place-order"
 
 export type LineTone = "muted" | "info" | "hub" | "danger" | "green"
@@ -23,39 +12,17 @@ export interface PlaceLine {
   ring?: boolean
 }
 
-/** The five screens Workshop opens. */
-export type WorkshopId = "threads" | "projects" | "code" | "routines" | "rooms"
-
-/**
- * Workshop, once for every view of it: the panel pinned at the foot of the sidebar and the phone's
- * menu, and the tablet rail's menu. A screen passes its own tile's live line over the one here. A
- * tile's tone colours its dot: blue needs you, green is running, red is failing, none says nothing.
- */
-export const WORKSHOP: {
-  id: WorkshopId
-  name: string
-  line: string
-  icon: LucideIcon
-  tone?: LineTone
-}[] = [
-  { id: "threads", name: "Threads", line: "", icon: LayersIcon },
-  { id: "projects", name: "Projects", line: "2 need you", icon: FolderIcon, tone: "info" },
-  { id: "code", name: "Code", line: "3 need you", icon: CodeXmlIcon, tone: "info" },
-  { id: "routines", name: "Routines", line: "1 failing", icon: HistoryIcon, tone: "danger" },
-  { id: "rooms", name: "Rooms", line: "1", icon: UsersIcon },
-]
-
-const WORKSHOP_LINES: Record<WorkshopId, PlaceLine> = Object.fromEntries(
-  WORKSHOP.map(({ id, line, tone }) => [id, { line, ...(tone ? { tone } : {}) }]),
-) as Record<WorkshopId, PlaceLine>
-
 export const PLACE_LINES: Record<HubPlaceId, PlaceLine> = {
   chat: { line: "" },
   canvas: { line: "4" },
   research: { line: "Reading", ring: true },
   meetings: { line: "Record" },
-  shelf: { line: "4 unread" },
-  ...WORKSHOP_LINES,
+  shelf: { line: "4 unread", tone: "info", dot: true },
+  threads: { line: "" },
+  projects: { line: "2 need you", tone: "info" },
+  code: { line: "3 need you", tone: "info" },
+  routines: { line: "1 failing", tone: "danger" },
+  rooms: { line: "1" },
 }
 
 /** No live lines yet: every place is quiet. */

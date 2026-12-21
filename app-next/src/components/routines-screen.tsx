@@ -1,5 +1,5 @@
 /**
- * Routines, as the Workshop board draws it. The home leads with what keeps failing, then
+ * Routines, as its screen board draws it. The home leads with what keeps failing, then
  * what runs next, large, then the rest by when it runs; the box at its foot sets up a new routine in
  * plain words, with the form one tap away. A routine's page shows what it said last time, its runs,
  * when it runs next and what it does.

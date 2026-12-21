@@ -21,9 +21,6 @@ import {
 } from "react"
 import { CheckCheckIcon } from "lucide-react"
 import { Navigate, useLocation, useParams } from "react-router"
-import { splitPlaces } from "@/lib/places-navigation"
-import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder } from "@/lib/place-order"
-import { DesktopMoreSection, PlacesDock, PlacesOverlay, WideMoreButton } from "@/components/places-navigation"
 import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -32,13 +29,12 @@ import { Hub } from "@/components/hub"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
-import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
+import { NO_LINES, type PlaceLine } from "@/components/menu-data"
 import {
   ALL_THREADS,
-  PLACES,
+  HUB_PLACES,
   isHubPlace,
   type HubPlaceId,
-  type Place,
 } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
@@ -50,7 +46,6 @@ import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
-import { type WorkshopId } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
@@ -83,13 +78,12 @@ import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /**
- * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
- * Settings and the bot's profile. Threads is Workshop's first tile.
+ * Every page of a bot's hub: places, search,
+ * Settings and the bot's profile.
  */
-type Page = Place | typeof ALL_THREADS | WorkshopId | "search" | "settings" | "profile"
+type Page = HubPlaceId | "search" | "settings" | "profile"
 const PAGES: Page[] = [
-  ...PLACES.map((p) => p.id),
-  ...WORKSHOP.map((w) => w.id),
+  ...HUB_PLACES.map((p) => p.id),
   "search",
   "settings",
   "profile",
@@ -234,7 +228,7 @@ function BotHubFor({
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
     : page === "profile" ? "Profile"
-    : PLACES.find((p) => p.id === page)?.name ?? WORKSHOP.find((p) => p.id === page)?.name
+    : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
   const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(botPath(bot.id), pageLabel)
   // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
@@ -242,21 +236,6 @@ function BotHubFor({
   useBubbleTakeaways()
   const device = useDevice()
   const [order, saveOrder] = usePlaceOrder(bot.id)
-  const { quick, more } = splitPlaces(order)
-  const placeAnchor = useRef<HTMLButtonElement>(null)
-  const moreButton = useRef<HTMLButtonElement>(null)
-  const scope = device === "desktop" ? `${bot.id}:desktop` : `${bot.id}:${device}:${location.key}`
-  const [placesPanel, setPlacesPanel] = useState<{ scope: string; mode: "more" | "edit" }>()
-  const placesMode = placesPanel?.scope === scope ? placesPanel.mode : undefined
-  const desktopEdit = device === "desktop" && placesMode === "edit"
-  const showPlaces = (mode: "more" | "edit") => setPlacesPanel({ scope, mode })
-  const closePlaces = (restoreFocus = false) => {
-    setPlacesPanel(undefined)
-    if (restoreFocus && device === "phone")
-      requestAnimationFrame(() => moreButton.current?.focus())
-  }
-  const togglePlaces = () => placesMode ? closePlaces() : showPlaces("more")
-  const resetPlaces = () => saveOrder(DEFAULT_PLACE_ORDER)
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
   const [rosterEpoch, setRosterEpoch] = useState(0)
@@ -733,29 +712,6 @@ function BotHubFor({
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
-  const phoneRow = !detailed && page !== "settings" && page !== "profile"
-  const phonePlacesOpen = device === "phone" && phoneRow && placesMode !== undefined
-  const goPlace = (next: HubPlaceId) => {
-    if (device !== "desktop") closePlaces()
-    goRoot(next)
-  }
-  const placesOverlay = placesMode && device !== "desktop" && (device === "tablet" || phoneRow) ? (
-    <PlacesOverlay
-      order={order}
-      current={place}
-      lines={placeLines}
-      variant={device === "phone" ? "dock" : "sheet"}
-      anchor={device === "tablet" && more.length > 0 ? placeAnchor : undefined}
-      editing={placesMode === "edit"}
-      onOrder={saveOrder}
-      onReset={resetPlaces}
-      canReset={!isDefaultPlaceOrder(order)}
-      onEdit={() => showPlaces("edit")}
-      onDoneEdit={() => closePlaces(true)}
-      onClose={() => closePlaces(true)}
-      onGo={goPlace}
-    />
-  ) : null
   /**
    * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
    * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
@@ -870,56 +826,11 @@ function BotHubFor({
       head={head}
       others={others}
       place={place}
-      places={desktopEdit ? [] : device === "phone" ? order : quick}
-      placesDock={
-        <div className="relative">
-          {phonePlacesOpen && placesOverlay}
-          <PlacesDock
-            label="Places"
-            order={order}
-            current={place}
-            lines={placeLines}
-            onGo={goPlace}
-            onMore={togglePlaces}
-            moreOpen={phonePlacesOpen}
-            inline
-            moreRef={moreButton}
-          />
-        </div>
-      }
-      placesOverflow={
-        device === "desktop" ? (
-          <DesktopMoreSection
-            order={order}
-            current={place}
-            lines={placeLines}
-            open={placesMode === "more"}
-            editing={desktopEdit}
-            onToggle={togglePlaces}
-            onGo={goPlace}
-            onOrder={saveOrder}
-          />
-        ) : device === "tablet" && more.length > 0 ? (
-          <WideMoreButton
-            order={order}
-            current={place}
-            lines={placeLines}
-            open={placesMode !== undefined}
-            onOpen={togglePlaces}
-            anchor={placeAnchor}
-            rail
-          />
-        ) : undefined
-      }
-      onEditPlaces={device === "desktop" ? () => {
-        if (desktopEdit) closePlaces()
-        else showPlaces("edit")
-      } : more.length === 0 ? () => showPlaces("edit") : undefined}
-      editingPlaces={desktopEdit}
-      onResetPlaces={resetPlaces}
-      canResetPlaces={!isDefaultPlaceOrder(order)}
+      order={order}
+      onOrder={saveOrder}
+      placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
       lines={placeLines}
-      onGo={goPlace}
+      onGo={goRoot}
       onSearch={() => goRoot("search")}
       waiting={threads.waiting}
       unread={unreadShare}
@@ -940,8 +851,7 @@ function BotHubFor({
           newCode ||
           detailed)
       }
-      noRow={!phoneRow}
-      dockInert={phonePlacesOpen}
+      noRow={detailed || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? projectsPage.wide
@@ -968,7 +878,6 @@ function BotHubFor({
               ? routinesPage.aside
               : undefined
       }
-      workshop={false}
       onNewThread={() => sidebarThread("new")}
       onNewCode={startCode}
       onSettings={() => goRoot("settings")}
@@ -1011,10 +920,7 @@ function BotHubFor({
       onCard={cardHold}
       onFaceTap={faceTap}
       onFaceHold={faceHold}
-      onMenu={() => {
-        closePlaces()
-        setDrawer(true)
-      }}
+      onMenu={() => setDrawer(true)}
       roster={
         <Presence key={rosterEpoch}>
           {rosterOpen && (
@@ -1036,7 +942,6 @@ function BotHubFor({
       }
       over={
         <>
-          {device === "tablet" && placesOverlay}
           {rosterOpen && held && (
             <RosterHint>
               {slidBot ? `Let go to open ${slidBot.name}` : "Slide onto a bot, or let go to look"}
@@ -1135,13 +1040,7 @@ function BotHubFor({
       ) : page === "shelf" ? (
         shelfPage.body
       ) : (
-        <UnbuiltPage
-          page={page}
-          homeRow={page === "rooms"}
-          onBack={() => backPage("top")}
-          backTo={backTo}
-          onSearch={() => go("search")}
-        />
+        <UnbuiltPage page={page} />
       )}
     </Hub>
   )
@@ -1181,8 +1080,7 @@ function Drawer({
         {threads}
       </div>
       <SidebarFoot
-        workshop={false}
-        onNewThread={onNewThread}
+          onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
       />
@@ -1208,7 +1106,7 @@ function TopOnNewPage({ page }: { page: string }) {
   return <span ref={mark} hidden />
 }
 
-/** Routines' tile in Workshop: how many fail, read off the jobs the Threads list already asks for. */
+/** Routines in Places: how many fail, read off the jobs the Threads list already asks for. */
 function routinesLine(jobs: unknown[] | undefined): PlaceLine {
   if (!jobs) return { line: "" }
   const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length

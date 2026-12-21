@@ -8,8 +8,10 @@ import test from "node:test"
 
 import { BOTS } from "@/components/bots"
 import { Hub } from "@/components/hub"
+import { NO_LINES } from "@/components/menu-data"
 import { DeviceProvider } from "@/components/responsive"
-import { DEFAULT_PLACE_ORDER, movePlace } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER } from "@/lib/place-order"
+import { moveNavigationPlace } from "@/lib/places-navigation"
 import { find, mount } from "./component-kit"
 
 const hermes = BOTS[0]
@@ -17,14 +19,14 @@ const hermes = BOTS[0]
 const drawn = async (element: React.ReactNode, body: () => Promise<void>) =>
   mount(<DeviceProvider device="phone">{element}</DeviceProvider>, body)
 
-test("the row holds Chat, Canvas, Research, Meetings and Shelf, and counts nothing", async () => {
+test("the dock holds four shortcuts and More, and counts nothing", async () => {
   await drawn(
-    <Hub bot={hermes} place="chat" waiting={2} onGo={() => undefined} />,
+    <Hub bot={hermes} place="chat" waiting={2} lines={NO_LINES} onGo={() => undefined} />,
     async () => {
       const row = find('nav[aria-label="Places"]')
       assert.ok(row, "the row of places is there")
       const names = [...row.querySelectorAll("button")].map((one) => one.textContent)
-      assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "Shelf"])
+      assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "More"])
       assert.equal(
         row.querySelector('[aria-label*="need"]'),
         null,
@@ -37,7 +39,7 @@ test("the row holds Chat, Canvas, Research, Meetings and Shelf, and counts nothi
 
 test("the menu button carries this bot's wait count, and says it", async () => {
   await drawn(
-    <Hub bot={hermes} place="chat" waiting={2} onGo={() => undefined} />,
+    <Hub bot={hermes} place="chat" waiting={2} lines={NO_LINES} onGo={() => undefined} />,
     async () => {
       const menu = find('button[aria-label="Menu, 2 threads need you"]')
       assert.ok(menu, "the menu button names the waits")
@@ -74,7 +76,7 @@ test("the menu button counts unread finished runs too, and names them", async ()
 })
 
 test("a page-row place with an unread line wears a blue dot and names the line", async () => {
-  const order = movePlace(DEFAULT_PLACE_ORDER, "threads", 0)
+  const order = moveNavigationPlace(DEFAULT_PLACE_ORDER, "threads", 0)
   await drawn(
     <Hub
       bot={hermes}

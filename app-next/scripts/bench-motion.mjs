@@ -312,7 +312,7 @@ const placeExpr = (name) =>
   `([...document.querySelectorAll('nav[aria-label="Places"] button')].find((one) => (one.getAttribute('aria-label') || one.textContent || '').includes(${JSON.stringify(name)})))`
 
 const topLevelActions = [
-  { label: "Threads", click: placeExpr("Threads"), path: "/bot/p1/threads" },
+  { label: "Threads", click: `document.querySelector('[data-more-place="threads"]')`, path: "/bot/p1/threads" },
   { label: "Canvas", click: placeExpr("Canvas"), path: "/bot/p1/canvas" },
   {
     label: "Settings",
@@ -321,12 +321,20 @@ const topLevelActions = [
   },
   {
     label: "Chat",
-    click: `document.querySelector('main [aria-label^="Back"]')`,
+    click: placeExpr("Chat"),
     path: "/bot/p1/chat",
   },
 ]
 
 async function measureTopLevel(cdp, action) {
+  if (action.label === "Threads") {
+    await cdp.evaluate(`(() => {
+      if (!document.querySelector('[data-more-place="threads"]'))
+        document.querySelector('nav[aria-label="Places"] button[aria-label^="More"]')?.click()
+    })()`)
+    await until(cdp, `Boolean(${action.click})`, "Threads is visible in More")
+    await sleep(220)
+  }
   await startFrames(cdp, "first")
   await cdp.evaluate(
     `(() => { const target = ${action.click}; if (!target) throw new Error("no ${action.label} destination"); target.click(); return true })()`,

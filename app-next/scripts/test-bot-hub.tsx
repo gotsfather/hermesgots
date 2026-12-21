@@ -1,7 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
  * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
- * Threads and the whole shell are there: the row of places, search and Workshop each open a
+ * Threads and the whole shell are there: Places, More and Search each open a
  * page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
@@ -20,7 +20,8 @@ import {
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
-import { DEFAULT_PLACE_ORDER, movePlace, type HubPlaceId } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
+import { moveNavigationPlace } from "@/lib/places-navigation"
 import { answerBackPress } from "@/lib/native"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
@@ -1308,7 +1309,7 @@ test("a place home keeps its shared heading when its shortcut moves into More", 
     }
     assert.ok(shared, "Threads draws a title class to compare")
     for (const [page, title] of homes) {
-      await saveSettings({ placeOrder: movePlace(DEFAULT_PLACE_ORDER, page, 5) })
+      await saveSettings({ placeOrder: moveNavigationPlace(DEFAULT_PLACE_ORDER, page, 5) })
       await mountAt(page, async () => {
         await until(() => Boolean(find("main h1")), `${page}: the sidebar-row heading draws`)
         assert.equal(

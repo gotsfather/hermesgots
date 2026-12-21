@@ -16,8 +16,13 @@ export function usePlaceOrder(botId: string) {
   const [optimistic, setOptimistic] = useState<{ botId: string; order: HubPlaceId[] }>()
   const pending = optimistic?.botId === botId ? optimistic : undefined
   useEffect(() => {
-    if (pending && stored && stored.every((id, i) => id === pending.order[i]))
-      setOptimistic((current) => current === pending ? undefined : current)
+    if (!pending || !stored || !stored.every((id, i) => id === pending.order[i])) return
+    // Dexie has caught up with this optimistic write. A subsequent write may already be queued.
+    let active = true
+    queueMicrotask(() => {
+      if (active) setOptimistic((current) => current === pending ? undefined : current)
+    })
+    return () => { active = false }
   }, [pending, stored])
   const save = (next: readonly HubPlaceId[]) => {
     const change = { botId, order: normalizePlaceOrder(next) }

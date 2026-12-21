@@ -1,6 +1,6 @@
 # Threads, in full
 
-Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens as Workshop's first tile, with its own top bar of Back, its title and a Search button when it sits in the sidebar row, the filter pills, the Pinned band and the dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens from Places, with a shared hub header on the list and Back on an open thread. The list includes filters, the Pinned band and dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ThreadsScreen` in `src/components/threads-screen.tsx`
 - **Stories:** `Redesign/Screens/Threads` in `src/components/redesign-screen-threads.stories.tsx`
@@ -107,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
-- New in the app: the page as Workshop's first tile with its Back bar and Search button, the pin band, selection in this list, and the box at the bottom.
+- New in the app: the page as a destination in Places, the pin band, selection in this list, and the box at the bottom.
 - Needs plugin work: naming the running tool on a list row. A hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
 - Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
 - No new plugin route is needed for anything tagged Works today or New in the app.
