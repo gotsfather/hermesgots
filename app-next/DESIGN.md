@@ -663,6 +663,10 @@ and scrim that do not scroll and contain overscroll. Every scroll box inside the
 its overscroll too, so the page behind never moves. Roster and the wide Previewer panel stay
 non-modal, but their own lists still contain their scroll.
 
+A hub's frame clips overflow. Each page in it is the one scroll box (`main`) under a header, dock
+and row of places that float over it; Android's Chrome and WebView would otherwise promote that
+page to the root scroller and scroll it to its end when the reader types in the composer.
+
 ## Shapes
 
 One base radius, `0.625rem`, and the steps the redesign uses:

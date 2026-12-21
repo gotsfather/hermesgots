@@ -160,7 +160,10 @@ function PhoneHub({
   return (
     <HubScope
       bot={bot}
-      className={cn("relative flex size-full flex-col bg-background text-foreground", className)}
+      className={cn(
+        "relative flex size-full flex-col overflow-hidden bg-background text-foreground",
+        className,
+      )}
     >
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
@@ -286,7 +289,7 @@ function WideHub({
     <HubScope
       bot={bot}
       className={cn(
-        "relative flex size-full bg-background pt-[var(--safe-top)] pb-[var(--safe-bottom)] text-foreground",
+        "relative flex size-full overflow-hidden bg-background pt-[var(--safe-top)] pb-[var(--safe-bottom)] text-foreground",
         className,
       )}
     >
