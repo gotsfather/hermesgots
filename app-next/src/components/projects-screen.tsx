@@ -1,5 +1,5 @@
 /**
- * Projects, as the Workshop board draws it. The home is a gallery that says which projects
+ * Projects, as its screen board draws it. The home is a gallery that says which projects
  * need you; opening one shows a single board, from what needs you to what's done, with work from
  * meetings and GitHub waiting in To do. The box at the foot starts a session in the project.
  *

@@ -274,11 +274,6 @@ components:
     backgroundColor: "{colors.sidebar}"
     textColor: "{colors.sidebar-foreground}"
     width: "{spacing.rail}"
-  workshop-tile:
-    backgroundColor: "{colors.sidebar-accent}"
-    textColor: "{colors.sidebar-accent-foreground}"
-    typography: "{typography.label-sm}"
-    rounded: "{rounded.tile}"
   bubble-mine:
     backgroundColor: "{colors.muted}"
     textColor: "{colors.foreground}"
@@ -598,18 +593,12 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
   of the screen, sliding over a dimmed chat.
 - **Tablet:** the sidebar is an 80px rail. It peeks open after 350ms of hover or focus.
 - **Desktop:** the sidebar is docked open at 320px. Neither folds or unfolds.
-- **The header floats on the page row; a sidebar-row place draws a top bar.** A place in the page
-  row (the first five of the arrangement) draws the current bot's face and the side buttons floating
-  8px below the safe area and 12px from the sides, with the status pill under the face, over a
-  116px fade of the page colour, so content never runs under them; its navigation button is the
-  hamburger menu. A place in the sidebar row (the last five) draws its title and one-line subtitle
-  in a top bar with Back on the left and Search on the right, with no row of places under the box.
-  Every place home uses the Workshop pages' compact title (`PageTitle`, a 22px title with a muted
-  12px subtitle line): in the top bar on a phone when the place is in the sidebar row, and in the
-  body otherwise. The page draws that bar itself, so one title is on screen. A page starts 118px
-  down.
+- **The header floats on destination homes.** On phones it shows the bot coin and status, Menu
+  and Search, 8px below the safe area with 12px side gutters over a 116px fade. Home headings sit
+  in the body and do not move when their shortcuts move into More. Nested phone screens keep
+  their Back bar and omit the Places dock.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
-  a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
+  a sheet and the Places dock keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
 - **The reading column is 672px**, with 16px gutters outside it, and centres in a wider pane.
 - **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
@@ -624,25 +613,15 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-2. The page row's five places, each with one live line: Chat, Canvas, Research, Meetings and Shelf
-   by default (`PLACES` in `src/components/places.ts`). On a phone they stay in the row under the
-   composer, and on a tablet in the rail. Holding the phone row opens the places editor: the ten
-   rounded boxes jiggle and slide up, the sidebar row entering a little dimmer from the bottom
-   below a centered separator 75% of the width to show it is hidden, and a tap outside saves the
-   arrangement. The first five are the page row and
-   the last five the sidebar row (`src/lib/place-order.ts`).
-3. Pinned, then Today grouped by what you do next.
-4. The sidebar row's five places, Threads, Projects, Code, Routines and Rooms by default, pinned at
-   the bottom as five tiles with no heading over them, each with a dot (blue needs you, green
-   running, red failing). Any place moved into the sidebar row appears here.
-5. The foot: Settings, a Search field, and a plus for New thread or New code session. On the rail
-   they stack under Workshop's square: the plus, a Search icon, then Settings.
+2. Four Places shortcuts and More, or all destinations when five or fewer fit. Tablet More opens
+   beside the rail; desktop More expands in place. More puts items that need attention first.
+3. The current bot's thread list, with pinned and Today groups.
+4. Account actions, Settings, Search and New thread or New code session.
 
-The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
-tablet rail, the five are one square at the foot showing their loudest dot, and it opens them as a
-menu. The code calls the five Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it. The first five places of the arrangement are the page row
-and the last five the sidebar row; a place takes its row’s header button and chrome wherever it is
-moved: the hamburger menu for the page row, Back for the sidebar row.
+The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
+under the composer and expands More above it. The phone drawer shows threads and account actions,
+not another Places list. Use More's edit control to reorder Places for this bot on this device.
+The four shortcuts stay visible while editing, and Reset restores the default catalog order.
 
 ## Elevation & Depth
 
@@ -683,7 +662,7 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 ## Navigation history
 
 Back controls and browser Back retrace the pages the reader visited. Opening anything from the
-sidebar — a place, thread, All threads, Workshop item, Search, Settings or a new thread — starts a
+sidebar — a place, thread, More destination, Search, Settings or a new thread — starts a
 fresh branch above Main chat, so drilling in comes back the same way and ends on Main chat. Tabs
 and bot switches change in place instead of adding a step.
 
@@ -714,7 +693,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 ### The six M3 patterns
 
-- **Top level:** a destination from the sidebar, rail, drawer, places row, Workshop, search, Settings
+- **Top level:** a destination from the sidebar, rail, drawer, Places dock, More, search, Settings
   or Profile fades through; it never slides, because a place is a sibling destination, not a child.
   The old page fades out on an accelerate curve, then the new page fades in after it. The bot switch
   fades its sidebar list and page through the same way, since bots are peers with no horizontal
@@ -753,7 +732,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 | Flow | M3 pattern | Verdict | Evidence |
 |---|---|---|---|
-| Sidebar, rail, drawer, places row, Workshop tile, search, Settings and Profile to a place | Top level | Have | `goRoot()` and `go()` in `src/screens/bot-hub.tsx` call `changePage(..., "top")`; `goRoot()` resets the in-app branch to Main chat before opening a sidebar destination (`lib/hub-navigation.ts`), and the phone drawer path changes without motion. `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
+| Sidebar, rail, drawer, Places dock, More, search, Settings and Profile to a place | Top level | Have | `goRoot()` and `go()` in `src/screens/bot-hub.tsx` call `changePage(..., "top")`; `goRoot()` resets the in-app branch to Main chat before opening a sidebar destination (`lib/hub-navigation.ts`), and the phone drawer path changes without motion. `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
 | Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and an opaque `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`; the incoming page slides over the outgoing page without a fade of its own. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |

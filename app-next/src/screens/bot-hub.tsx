@@ -7,7 +7,7 @@
  * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
  * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
  * Projects (`projects-place.tsx`). The whole shell is
- * there: the row of places, the sidebar's places, search and Workshop's tiles all open their page,
+ * there: Places, More, and search all open their page,
  * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
 import {
@@ -29,18 +29,13 @@ import { Hub } from "@/components/hub"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
-import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
+import { NO_LINES, type PlaceLine } from "@/components/menu-data"
 import {
   ALL_THREADS,
-  PLACES,
-  hubPlaceName,
+  HUB_PLACES,
   isHubPlace,
-  placeRow,
-  placeRowOf,
   type HubPlaceId,
-  type Place,
 } from "@/components/places"
-import { PlacePhoneBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice } from "@/components/responsive"
@@ -51,7 +46,6 @@ import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
-import { type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
@@ -84,13 +78,12 @@ import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /**
- * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
- * Settings and the bot's profile. Threads is Workshop's first tile.
+ * Every page of a bot's hub: places, search,
+ * Settings and the bot's profile.
  */
-type Page = Place | typeof ALL_THREADS | WorkshopId | "search" | "settings" | "profile"
+type Page = HubPlaceId | "search" | "settings" | "profile"
 const PAGES: Page[] = [
-  ...PLACES.map((p) => p.id),
-  ...WORKSHOP.map((w) => w.id),
+  ...HUB_PLACES.map((p) => p.id),
   "search",
   "settings",
   "profile",
@@ -235,14 +228,14 @@ function BotHubFor({
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
     : page === "profile" ? "Profile"
-    : PLACES.find((p) => p.id === page)?.name ?? WORKSHOP.find((p) => p.id === page)?.name
+    : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
   const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(botPath(bot.id), pageLabel)
   // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
   useBubbleMirror()
   useBubbleTakeaways()
   const device = useDevice()
-  const [order, saveOrder] = usePlaceOrder()
+  const [order, saveOrder] = usePlaceOrder(bot.id)
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
   const [rosterEpoch, setRosterEpoch] = useState(0)
@@ -287,9 +280,7 @@ function BotHubFor({
   const newCode = page === "code" && thread === "new"
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   const pagePlace: HubPlaceId | null = isHubPlace(page) ? page : null
-  const pageRowKind = pagePlace ? placeRowOf(order, pagePlace) : null
-  const pageHome = pageRowKind === "home"
-  const sideRow = placeRow(order, 1)
+  const pageHome = pagePlace !== null
   const threadsHome = page === ALL_THREADS && opens === undefined && pageHome
   const projectsHome = page === "projects" && pageHome && !thread
   const codeHome = page === "code" && pageHome && !newCode && !thread
@@ -365,11 +356,9 @@ function BotHubFor({
     )
   }
   const threads = useThreadsPlace(bot, bots, {
-    // The list and its lines are read only where they show: the Threads page, the profile, Chat
-    // (whose menu button wears the wait count), the desktop's sidebar, or the phone's open drawer.
-    // The profile counts today's threads and lists the host's jobs, so it reads them too.
+    // Places can surface unread and failing activity from any of its destination homes.
     onScreen:
-      page === ALL_THREADS || page === "profile" || page === "chat" || device !== "phone" || drawer,
+      pageHome || page === "profile" || device !== "phone" || drawer,
     homeRow: threadsHome,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
@@ -395,9 +384,6 @@ function BotHubFor({
   })
   // A coding session opens at threads/<id>; its place is Code, not Threads.
   const place: HubPlaceId | null = pagePlace === "threads" && codeSession.on ? "code" : pagePlace
-  const placeRowKind = place ? placeRowOf(order, place) : null
-  const placeHome = placeRowKind === "home"
-  const placeSidebar = placeRowKind === "sidebar"
   const boardOpener = (path: string) => (id?: string) => {
     if (id) turnPage(() => navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     else backPage()
@@ -720,18 +706,12 @@ function BotHubFor({
     ...NO_LINES,
     routines: routinesLine(threads.jobs),
     // Known once Shelf has been open: it reads the host only while it shows.
-    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
+    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread`, tone: "info", dot: true } }),
     ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info", dot: true } }),
     ...(unreadRooms > 0 && { rooms: { line: `${unreadRooms} unread`, tone: "info", dot: true } }),
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
-  const workshop: WorkshopProps = {
-    current: place ?? undefined,
-    lines: placeLines,
-    onOpen: goRoot,
-    places: sideRow,
-  }
   /**
    * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
    * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
@@ -776,19 +756,6 @@ function BotHubFor({
 
   /** A new thread opened with nothing said yet draws its start, and no thread header until its first send. */
   const blankNew = opens === null && starting?.send === undefined && !chat.said
-
-  const placeBar =
-    device === "phone" &&
-    placeSidebar &&
-    place === "chat" &&
-    !detailed ? (
-      <PlacePhoneBar
-        title={hubPlaceName(place)}
-        backTo={backTo}
-        onBack={() => backPage("top")}
-        onSearch={() => goRoot("search")}
-      />
-    ) : undefined
 
   const head =
     newCode || blankNew ? (
@@ -842,7 +809,7 @@ function BotHubFor({
           <PillAway away={rosterOpen && rosterAnchor === "face"}>{livePill}</PillAway>
         </div>
       </FaceBar>
-    ) : placeBar
+    ) : undefined
 
   if (canvasStandalone) {
     return (
@@ -861,6 +828,7 @@ function BotHubFor({
       place={place}
       order={order}
       onOrder={saveOrder}
+      placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
       lines={placeLines}
       onGo={goRoot}
       onSearch={() => goRoot("search")}
@@ -874,17 +842,16 @@ function BotHubFor({
         onOpen: sidebarRow,
         onLater: sidebarLater,
       }}
-      // A page in the sidebar row draws its own chrome; a detail one step off the hub draws its Back.
+      // Destination homes use the hub; nested screens keep their own Back.
       bare={
         device === "phone" &&
-        (placeSidebar ||
-          page === "settings" ||
+        (page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
           newCode ||
           detailed)
       }
-      noRow={placeSidebar || page === "settings" || page === "profile" || detailed}
+      noRow={detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? projectsPage.wide
@@ -911,7 +878,6 @@ function BotHubFor({
               ? routinesPage.aside
               : undefined
       }
-      workshop={workshop}
       onNewThread={() => sidebarThread("new")}
       onNewCode={startCode}
       onSettings={() => goRoot("settings")}
@@ -995,7 +961,6 @@ function BotHubFor({
                     onLater={sidebarLater}
                   />
                 }
-                workshop={workshop}
                 onNewThread={() => {
                   setDrawer(false)
                   sidebarThread("new")
@@ -1075,13 +1040,7 @@ function BotHubFor({
       ) : page === "shelf" ? (
         shelfPage.body
       ) : (
-        <UnbuiltPage
-          page={page}
-          homeRow={page === "rooms" && placeHome}
-          onBack={() => backPage("top")}
-          backTo={backTo}
-          onSearch={() => go("search")}
-        />
+        <UnbuiltPage page={page} />
       )}
     </Hub>
   )
@@ -1090,7 +1049,7 @@ function BotHubFor({
 
 /**
  * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
- * and Today, and the foot's Workshop, New chat and Settings. No
+ * and Today, and the foot's New chat and Settings. No
  * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
  * left over a dimmed screen, and out again.
  */
@@ -1098,7 +1057,6 @@ function Drawer({
   bot,
   others,
   threads,
-  workshop,
   onNewThread,
   onNewCode,
   onSettings,
@@ -1109,7 +1067,6 @@ function Drawer({
   others: number
   /** Pinned and Today with this bot's threads. */
   threads: ReactNode
-  workshop: WorkshopProps
   onNewThread: () => void
   onNewCode: () => void
   onSettings: () => void
@@ -1123,8 +1080,7 @@ function Drawer({
         {threads}
       </div>
       <SidebarFoot
-        workshop={workshop}
-        onNewThread={onNewThread}
+          onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
       />
@@ -1150,7 +1106,7 @@ function TopOnNewPage({ page }: { page: string }) {
   return <span ref={mark} hidden />
 }
 
-/** Routines' tile in Workshop: how many fail, read off the jobs the Threads list already asks for. */
+/** Routines in Places: how many fail, read off the jobs the Threads list already asks for. */
 function routinesLine(jobs: unknown[] | undefined): PlaceLine {
   if (!jobs) return { line: "" }
   const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length

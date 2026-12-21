@@ -1,10 +1,4 @@
-/**
- * The menu and sidebar, as Detail 5 draws them. A phone keeps today's drawer button and gets the
- * sidebar minus the five places in the row under its composer; Shelf sits under search. A desktop docks the full
- * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
- * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
- * width it is given (`responsive.tsx`), as `DRAWN` below says.
- */
+/** Menu and sidebar moments, using the same Places controls as the live hub. */
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -33,6 +27,7 @@ import type { HubPlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
+import { usePlacesChrome } from "./use-places-chrome"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import {
@@ -50,12 +45,11 @@ export type MenuStart =
   | "settings"
   | "signin"
   | "full"
-  | "workshop"
+  | "more"
   | "offline"
   | "others"
   | "roster"
   | "rail"
-  | "peek"
   | "desktop-super"
   | "phone-super"
 
@@ -75,8 +69,7 @@ function ChatColumn({ bot }: { bot: Bot }) {
  * on one device is shown on another as that device's nearest moment: a tablet is always on the rail,
  * with whatever of the moment the rail can show; the phone's open drawer is the desktop's docked
  * sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a desktop's sidebar
- * moments open the phone's drawer. Workshop's menu on the rail shows on a phone as
- * the open drawer, where Workshop is pinned at the foot.
+ * moments open the phone's thread drawer.
  */
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
@@ -86,8 +79,7 @@ const DRAWN: Record<MenuStart, Device> = {
   signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
-  peek: "tablet",
-  workshop: "tablet",
+  more: "tablet",
   full: "desktop",
   offline: "desktop",
   others: "desktop",
@@ -98,8 +90,7 @@ const DRAWN: Record<MenuStart, Device> = {
 /** A wide moment as the phone's drawer shows it. */
 const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
   rail: "closed",
-  peek: "closed",
-  workshop: "open",
+  more: "closed",
   "desktop-super": "phone-super",
 }
 
@@ -134,7 +125,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
     <Hub
       bot={hermes}
       others={1}
-      placesEditing={start === "edit"}
+      initialPlaces={start === "edit" ? "edit" : undefined}
       onMenu={() => setOpen(true)}
       dock={<Composer botName={hermes.name} value="" />}
       over={
@@ -346,14 +337,17 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
+  const chrome = usePlacesChrome({
+    current: "chat",
+    lines: offline ? AWAY_LINES : PLACE_LINES,
+    scope: bot.id,
+    initial: start === "more" ? "more" : undefined,
+  })
   return (
     <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
       <Rail
         bot={bot}
-        current="chat"
-        lines={offline ? AWAY_LINES : PLACE_LINES}
-        peek={start === "peek" ? "shelf" : undefined}
-        workshopOpen={start === "workshop"}
+        {...chrome.list}
         face={
           superAgent ? (
             <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
@@ -361,6 +355,7 @@ function TabletRail({ start }: { start: MenuStart }) {
         }
       />
       <ChatColumn bot={bot} />
+      {chrome.tabletOverlay}
     </HubScope>
   )
 }

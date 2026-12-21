@@ -33,8 +33,6 @@ import { LocalVoiceBar } from "./local-voice-bar"
 import { ModeBadge } from "./mode-badge"
 import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
-import { PlacesRow } from "./places-row"
-import type { HubPlaceId } from "./places"
 import { ProviderMark } from "./provider-marks"
 import { Responsive } from "./responsive"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
@@ -91,10 +89,7 @@ export const MicOff: Story = {
     />
   ),
 }
-/** The five places under the box. Threads counts what waits on you. */
-export const Places: Story = {
-  render: () => <PlacesDemo />,
-}
+
 /** A coding session's box: the mode badge sits on its + button, with the thinking chip beside it. */
 export const WithMode: Story = {
   render: () => <ToolDemo start="" />,
@@ -286,11 +281,6 @@ function BusyDemo() {
       edge={text.trim() ? <SendChoice botName="Hermes" now={now} onChange={setNow} /> : undefined}
     />
   )
-}
-
-function PlacesDemo() {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
-  return <PlacesRow current={place} onGo={setPlace} />
 }
 
 function ToolDemo({ start }: { start: string }) {

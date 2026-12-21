@@ -1,7 +1,7 @@
 /**
  * The offline contract covers the app (ADR 0291): every place the shell draws, every module that
  * asks a host, and every asset group the build names has a row in `src/lib/offline-contract.ts`, and
- * the page beside it lists each row and its contract. A place is read off the `Place` union, a host
+ * the page beside it lists each row and its contract. A place is read off the default Places catalog, a host
  * read off the call a module makes, and an asset group off `vite.config.ts` and the mermaid chunk
  * rule, so a screen or a read added without a contract fails here rather than on a plane.
  */
@@ -12,6 +12,7 @@ import test from "node:test"
 
 import { MERMAID } from "../src/lib/mermaid-chunks.ts"
 import { OFFLINE_CONTRACT } from "../src/lib/offline-contract.ts"
+import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
 
 const root = path.join(import.meta.dirname, "..")
 const read = (file) => readFileSync(path.join(root, file), "utf8")
@@ -57,12 +58,6 @@ const hostReads = sources("src")
   .filter((file) => file !== THE_SEAM && !NOT_A_HOST_READ.has(file) && asksAHost(file))
   .sort()
 
-/** The places the shell draws, off the union `components/places.ts` declares. */
-const places = () => {
-  const union = /export type Place\s*=([^\n]+)/.exec(read("src/components/places.ts"))[1]
-  return [...union.matchAll(/"([a-z-]+)"/g)].map((one) => one[1])
-}
-
 /** The precache's glob, as the worker is configured with it. */
 const precache = /globPatterns:\s*\[([^\]]+)\]/.exec(read("vite.config.ts"))[1]
 const precacheGlob = /"([^"]+)"/.exec(precache)[1]
@@ -73,9 +68,7 @@ const canvasCss = /const CANVAS_CSS = "([^"]+)"/.exec(read("vite.config.ts"))[1]
 const described = () => read("docs/offline-contract.md")
 
 test("every place the shell draws has a contract", () => {
-  const drawn = places()
-  assert.ok(drawn.length >= 5, "the place union was read")
-  for (const place of drawn) {
+  for (const place of DEFAULT_PLACE_ORDER) {
     const row = OFFLINE_CONTRACT.find((one) => one.item === place)
     assert.ok(row, `the place ${place} has no row in the offline contract`)
     assert.equal(row.kind, "place", `${place} is filed as a ${row.kind}`)
@@ -100,7 +93,7 @@ test("every asset group the build names has a contract", () => {
 })
 
 test("no row names something the app does not have", () => {
-  const drawn = new Set(places())
+  const drawn = new Set(DEFAULT_PLACE_ORDER)
   for (const row of OFFLINE_CONTRACT) {
     if (row.kind === "place") assert.ok(drawn.has(row.item), `${row.item} is not a place`)
     if (row.kind === "host-read")

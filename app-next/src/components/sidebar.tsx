@@ -1,9 +1,9 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
- * and this bot's threads by what you do next, scrolling under them. Workshop is pinned at the foot,
- * above Settings, Search and the plus, and never scrolls away. A phone gets the same thing minus the five places
- * in the row under its composer.
+ * and this bot's threads by what you do next, scrolling under them. Account actions sit at the foot,
+ * above Settings, Search and the plus, and never scroll away. On a phone the Places dock owns
+ * destination navigation, so the drawer omits it.
  */
 import {
   ChevronsUpDownIcon,
@@ -38,13 +38,9 @@ import {
   type PlaceLine,
   type SideGroup,
 } from "./menu-data"
-import {
-  DEFAULT_HOME_ROW,
-  PLACES,
-  hubPlace,
-  type HubPlaceId,
-  type Place,
-} from "./places"
+import { DEFAULT_PLACE_ORDER, hubPlace, type HubPlaceId } from "./places"
+import { splitPlaces } from "@/lib/places-navigation"
+import { usePlacesChrome } from "./use-places-chrome"
 import { CountBadge } from "./status-marks"
 import {
   DONE_SHOWN,
@@ -53,7 +49,7 @@ import {
   type LaterRow,
   type Thread,
 } from "./threads-data"
-import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
+const DEFAULT_SHORTCUTS = splitPlaces(DEFAULT_PLACE_ORDER).quick
 
 interface BotCardProps {
   bot: Bot
@@ -138,7 +134,7 @@ export function SearchAnywhere({
 export function PlaceList({
   current,
   lines = NO_LINES,
-  places = DEFAULT_HOME_ROW,
+  places = DEFAULT_SHORTCUTS,
   onGo,
   onEditPlaces,
   editingPlaces,
@@ -146,10 +142,10 @@ export function PlaceList({
   canResetPlaces,
   overflow,
 }: {
-  /** The place open now; none while a place in the sidebar row draws its own page. */
+  /** The current destination, if the sidebar should mark one as selected. */
   current?: HubPlaceId
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
-  /** The page row's places, in their arranged order; the table's first five when left out. */
+  /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
@@ -547,21 +543,16 @@ export function SidebarThreads({
 }
 
 /**
- * The desktop's 320 px sidebar. Whatever a screen lists in it scrolls, top to bottom; Workshop stays
- * pinned under it, then New chat and Settings. The menu, every place and every Workshop screen draw
- * it the same way, and a Workshop screen marks its own tile.
+ * The desktop's 320 px sidebar scrolls above its fixed account actions.
  */
 export function SidebarFrame({
   children,
-  workshop,
   onNewThread,
   onNewCode,
   onSettings,
   onSearch,
 }: {
   children: ReactNode
-  /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
-  workshop?: WorkshopProps | false
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
@@ -576,7 +567,6 @@ export function SidebarFrame({
         {children}
       </div>
       <SidebarFoot
-        workshop={workshop}
         onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
@@ -616,29 +606,26 @@ export function DockedSidebar({
 }) {
   // A bot that's away has only its last day to show.
   const away = bot.presence === "offline"
+  const chrome = usePlacesChrome({ current: place ?? null, lines, onGo, scope: bot.id })
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
       {roster}
-      <PlaceList current={place} lines={lines} onGo={onGo} />
+      <PlaceList {...chrome.list} />
       <ThreadGroups groups={away ? AWAY : TODAY} superAgent={superAgent} />
     </SidebarFrame>
   )
 }
 
 /**
- * The foot the sidebar and the phone's menu share: this bot's Workshop tiles above a hairline, then
- * one row — Settings on the left, Search in the middle, and a plus that opens the two starts on the
- * right.
+ * The foot the sidebar and the phone's menu share: Settings, Search, and the two New actions.
  */
 export function SidebarFoot({
-  workshop,
   onNewThread,
   onNewCode,
   onSettings,
   onSearch,
 }: {
-  workshop?: WorkshopProps | false
   /** Starts a new side thread with this bot. */
   onNewThread?: () => void
   /** Opens the picker that starts a code session. */
@@ -648,7 +635,6 @@ export function SidebarFoot({
 }) {
   return (
     <div className="relative shrink-0">
-      {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
       <div className="relative border-t border-border px-3 py-2">
         <div className="flex items-center gap-2">
           <button
@@ -788,23 +774,19 @@ export function NewChatButton({
 }
 
 /**
- * The tablet's 80 px rail: the face, then the row's five places named under their icons. At its foot, Workshop's
- * square, which opens the five as a menu, and the button that opens the full sidebar.
+ * The tablet's 80 px rail: bot face, pinned shortcuts and More, then account actions.
  */
 export function Rail({
   bot,
   current,
   lines = NO_LINES,
-  places = DEFAULT_HOME_ROW,
+  places = DEFAULT_SHORTCUTS,
   onGo,
   onEditPlaces,
   overflow,
-  peek,
   face,
   onFace,
   faceOpen,
-  workshop,
-  workshopOpen,
   onNewThread,
   onNewCode,
   onSettings,
@@ -813,28 +795,22 @@ export function Rail({
   bot: Bot
   current?: HubPlaceId
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
-  /** The page row's places, in their arranged order; the table's first five when left out. */
+  /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
   overflow?: ReactNode
-  peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
   /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
   onFace?: () => void
   faceOpen?: boolean
-  /** The Workshop screen this is, if any, and its live lines; `false` while none is built. */
-  workshop?: WorkshopProps | false
-  /** Draws Workshop's menu open. */
-  workshopOpen?: boolean
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
   onSearch?: () => void
 }) {
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
-  const unified = Boolean(onEditPlaces || overflow)
   const tiles = places.map((id) => {
     const { name, icon: Icon } = hubPlace(id)
     const on = id === current
@@ -845,7 +821,7 @@ export function Rail({
         type="button"
         aria-current={on ? "page" : undefined}
         onClick={() => onGo?.(id)}
-        aria-label={unified && L.line ? `${name}: ${L.line}` : undefined}
+        aria-label={L.line ? `${name}: ${L.line}` : undefined}
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
           onEditPlaces && !overflow ? "h-11" : "h-14",
@@ -854,29 +830,24 @@ export function Rail({
             : "font-medium text-muted-foreground hover:bg-accent",
         )}
       >
-        {unified ? (
-          <span className="relative">
-            <Icon className="size-[18px]" aria-hidden />
-            {L.ring && (
-              <span
-                aria-hidden
-                className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
-              />
-            )}
-          </span>
-        ) : (
-          <Icon className="size-5" aria-hidden />
-        )}
+        <span className="relative">
+          <Icon className="size-[18px]" aria-hidden />
+          {L.ring && (
+            <span
+              aria-hidden
+              className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
+            />
+          )}
+        </span>
         {name}
-        {(L.dot ||
-          (unified && (L.tone === "danger" || L.tone === "info" || L.tone === "green"))) && (
+        {(L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
           <span
             aria-hidden
             className={cn(
               "absolute top-2 right-3 size-2 rounded-full",
-              L.tone === "danger" && unified
+              L.tone === "danger"
                 ? "bg-destructive"
-                : L.tone === "green" && unified
+                : L.tone === "green"
                   ? "bg-success"
                   : "bg-info",
             )}
@@ -904,20 +875,15 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
-      {unified ? (
-        <div
-          role="group"
-          aria-label="Sidebar places"
-          className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
-        >
-          {tiles}
-          {overflow}
-        </div>
-      ) : (
-        tiles
-      )}
-      {/* The foot, stacked: Workshop's square, then the plus, Search under it, Settings at the
-          bottom. */}
+      <div
+        role="group"
+        aria-label="Sidebar places"
+        className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
+      >
+        {tiles}
+        {overflow}
+      </div>
+      {/* New, Search, and Settings stay below the scrollable shortcuts. */}
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1">
         {onEditPlaces && (
           <button
@@ -929,7 +895,6 @@ export function Rail({
             <SlidersHorizontalIcon className="size-5" aria-hidden />
           </button>
         )}
-        {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
         <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
         <button
           type="button"
@@ -948,51 +913,6 @@ export function Rail({
           <SettingsIcon aria-hidden className="size-5" />
         </button>
       </div>
-      {peek && PEEK_ROWS[peek] && (
-        <Peek
-          place={peek}
-          line={lines[peek] ?? NO_LINES[peek]}
-          top={78 + places.findIndex((p) => p === peek) * 64 - 4}
-        />
-      )}
     </nav>
-  )
-}
-
-const PEEK_ROWS: Record<Place, string[]> = {
-  chat: ["Thursday plumber", "Morning check-in"],
-  canvas: ["Family calendar", "Energy use", "Holiday packing"],
-  research: ["Best e-bike for city trips, reading 14 sources"],
-  meetings: ["Weekly team sync, 3 to-dos for you", "Tap Record to start"],
-  shelf: ["Local-first software, 42 min read", "Designing tools an agent can use"],
-}
-
-function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number }) {
-  const name = PLACES.find((p) => p.id === place)?.name
-  return (
-    <div
-      role="tooltip"
-      className="absolute left-[88px] z-10 w-64 rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-border"
-      style={{ top }}
-    >
-      <p className="flex justify-between text-sm font-semibold">
-        {name}
-        {line.line && (
-          <span
-            className={cn(
-              "text-xs font-medium whitespace-nowrap",
-              TONE_CLASS[line.tone ?? "muted"],
-            )}
-          >
-            {line.line}
-          </span>
-        )}
-      </p>
-      <ul className="mt-2 flex flex-col gap-1.5 text-sm text-muted-foreground">
-        {PEEK_ROWS[place].map((t) => (
-          <li key={t}>{t}</li>
-        ))}
-      </ul>
-    </div>
   )
 }

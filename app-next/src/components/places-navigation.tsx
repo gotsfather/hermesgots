@@ -1,4 +1,4 @@
-/** Unified navigation proposal. Four pinned shortcuts, priority-surfaced More, instant pin editing. */
+/** Places: four pinned shortcuts, attention-sorted More, and instant pin editing. */
 import {
   ChevronDownIcon,
   GripVerticalIcon,
@@ -26,11 +26,8 @@ import {
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { SheetFrame } from "./sheets"
-import { useOverlayOpen } from "./overlay"
+import { useOverlayLayer, useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
-
-export type PlacesVariant = "sheet" | "launcher" | "dock"
-type MoreLayout = "rows" | "tiles" | "list"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
@@ -93,24 +90,22 @@ export function PlacesDock({
   onGo,
   onMore,
   moreOpen,
-  inline = false,
   moreRef,
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   onGo: (id: HubPlaceId) => void
   onMore: () => void
   moreOpen: boolean
-  inline?: boolean
   moreRef?: RefObject<HTMLButtonElement | null>
 }) {
   const { quick, more } = splitPlaces(order)
-  const moreActive = more.includes(current)
+  const moreActive = current !== null && more.includes(current)
   const { urgent, dot: moreDot } = urgentSummary(more, lines)
   return (
     <nav
-      aria-label="Quick places"
+      aria-label="Places"
       className="mx-auto mb-1.5 grid h-[56px] w-full max-w-[390px] gap-0.5 px-4"
       style={{
         gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
@@ -149,13 +144,12 @@ export function PlacesDock({
         <button
           type="button"
           ref={moreRef}
-          aria-haspopup={inline ? undefined : "dialog"}
-          aria-controls={inline && moreOpen ? "places-expanded-dock" : undefined}
+          aria-controls={moreOpen ? "places-expanded-dock" : undefined}
           aria-expanded={moreOpen}
           data-more-active={moreActive || undefined}
           aria-label={[
             "More",
-            moreActive ? `${hubPlace(current).name} is open` : "",
+            moreActive && current ? `${hubPlace(current).name} is open` : "",
             urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)
@@ -198,28 +192,18 @@ function MoreGrid({
   current,
   lines,
   onGo,
-  layout = "rows",
 }: {
   ids: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   onGo: (id: HubPlaceId) => void
-  layout?: MoreLayout
 }) {
   const ordered = sortByAttention(ids, lines)
-  const adaptive = layout === "rows"
   return (
     <div
       role="group"
       aria-label="More destinations"
-      className={cn(
-        "grid min-h-0 gap-1 overflow-y-auto overscroll-contain px-3 pb-3",
-        layout === "tiles"
-          ? "grid-cols-3 gap-2"
-          : layout === "list"
-            ? "grid-cols-1"
-            : "grid-cols-2 @[540px]:grid-cols-6 @[540px]:gap-1.5",
-      )}
+      className="grid min-h-0 grid-cols-2 gap-1 overflow-y-auto overscroll-contain px-3 pb-3 @[540px]:grid-cols-6 @[540px]:gap-1.5"
     >
       {ordered.map((id) => {
         const active = id === current
@@ -236,46 +220,19 @@ function MoreGrid({
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex min-w-0 items-center rounded-xl font-medium",
-              layout === "tiles"
-                ? "min-h-[84px] flex-col justify-center gap-1.5 bg-muted/55 px-1.5 py-2 text-xs"
-                : cn(
-                    "min-h-12 gap-3 px-3 py-2 text-left text-sm",
-                    adaptive &&
-                      "@[540px]:min-h-[82px] @[540px]:flex-col @[540px]:justify-center @[540px]:gap-1.5 @[540px]:px-1.5 @[540px]:py-2 @[540px]:text-center @[540px]:text-xs",
-                  ),
+              "min-h-12 gap-3 px-3 py-2 text-left text-sm @[540px]:min-h-[82px] @[540px]:flex-col @[540px]:justify-center @[540px]:gap-1.5 @[540px]:px-1.5 @[540px]:text-center @[540px]:text-xs",
               active ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "hover:bg-accent",
             )}
           >
-            <PlaceIcon id={id} line={line} size={layout === "tiles" ? 24 : 20} />
-            {layout === "list" ? (
-              <>
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                {line?.line && (
-                  <span className={cn("text-xs font-medium whitespace-nowrap", statusTone)}>
-                    {line.line}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span
-                className={cn(
-                  "flex min-w-0 flex-col",
-                  layout === "tiles"
-                    ? "max-w-full items-center"
-                    : cn(
-                        "flex-1",
-                        adaptive && "@[540px]:max-w-full @[540px]:flex-none @[540px]:items-center",
-                      ),
-                )}
-              >
-                <span className="max-w-full truncate leading-tight">{name}</span>
-                {line?.line && (
-                  <span className={cn("max-w-full truncate text-[11px] font-medium", statusTone)}>
-                    {line.line}
-                  </span>
-                )}
-              </span>
-            )}
+            <PlaceIcon id={id} line={line} />
+            <span className="flex min-w-0 flex-1 flex-col @[540px]:max-w-full @[540px]:flex-none @[540px]:items-center">
+              <span className="max-w-full truncate leading-tight">{name}</span>
+              {line?.line && (
+                <span className={cn("max-w-full truncate text-[11px] font-medium", statusTone)}>
+                  {line.line}
+                </span>
+              )}
+            </span>
           </button>
         )
       })}
@@ -295,7 +252,7 @@ export function DesktopMoreSection({
   onOrder,
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   open: boolean
   editing: boolean
@@ -305,10 +262,10 @@ export function DesktopMoreSection({
 }) {
   const { more } = splitPlaces(order)
   if (editing) {
-    return <ReorderPlaces order={order} onOrder={onOrder} layout="sidebar" />
+    return <ReorderPlaces order={order} onOrder={onOrder} sidebar />
   }
   if (!more.length) return null
-  const moreActive = more.includes(current)
+  const moreActive = current !== null && more.includes(current)
   const expanded = open
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
   const orderedMore = sortByAttention(more, lines)
@@ -320,7 +277,7 @@ export function DesktopMoreSection({
         data-more-active={moreActive || undefined}
         aria-label={[
           "More",
-          moreActive ? `${hubPlace(current).name} is open` : "",
+          moreActive && current ? `${hubPlace(current).name} is open` : "",
           urgent.length ? `${urgent.length} places need attention` : "",
         ]
           .filter(Boolean)
@@ -399,7 +356,7 @@ export function DesktopMoreSection({
   )
 }
 
-/** Overflow button for the narrow tablet rail (and comparison wide stories). */
+/** Overflow button for the narrow tablet rail. */
 export function WideMoreButton({
   order,
   current,
@@ -407,18 +364,16 @@ export function WideMoreButton({
   open,
   onOpen,
   anchor,
-  rail,
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   open: boolean
   onOpen: () => void
   anchor: RefObject<HTMLButtonElement | null>
-  rail?: boolean
 }) {
   const { more } = splitPlaces(order)
-  const active = more.includes(current)
+  const active = current !== null && more.includes(current)
   const { urgent, dot } = urgentSummary(more, lines)
   if (!more.length) return null
   return (
@@ -430,24 +385,21 @@ export function WideMoreButton({
       data-more-active={active || undefined}
       aria-label={[
         "More",
-        active ? `${hubPlace(current).name} is open` : "",
+        active && current ? `${hubPlace(current).name} is open` : "",
         urgent.length ? `${urgent.length} places need attention` : "",
       ]
         .filter(Boolean)
         .join(", ")}
       onClick={onOpen}
       className={cn(
-        "relative flex shrink-0 items-center rounded-xl text-sm font-medium whitespace-nowrap",
-        rail
-          ? "h-14 w-16 flex-col justify-center gap-1 text-[11px]"
-          : "h-11 w-full gap-3 px-3 text-left",
+        "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium whitespace-nowrap",
         open
           ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
           : "text-muted-foreground hover:bg-accent",
       )}
     >
       <span className="relative shrink-0">
-        <LayoutGridIcon className={rail ? "size-5" : "size-[18px]"} aria-hidden />
+        <LayoutGridIcon className="size-5" aria-hidden />
         {dot && (
           <span
             aria-hidden
@@ -467,13 +419,12 @@ export function WideMoreButton({
 function ReorderPlaces({
   order,
   onOrder,
-  layout = "rows",
+  sidebar = false,
 }: {
   order: readonly HubPlaceId[]
   onOrder: (next: HubPlaceId[]) => void
-  layout?: MoreLayout | "sidebar"
+  sidebar?: boolean
 }) {
-  const sidebar = layout === "sidebar"
   const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
   const [said, setSaid] = useState("")
   const root = useRef<HTMLDivElement>(null)
@@ -547,8 +498,8 @@ function ReorderPlaces({
   }
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
-    const vertical = !sidebar && (shortcut || layout === "tiles")
-    const adaptive = !sidebar && !shortcut && layout === "rows"
+    const vertical = !sidebar && shortcut
+    const adaptive = !sidebar && !shortcut
     return (
       <button
         key={id}
@@ -578,10 +529,7 @@ function ReorderPlaces({
           sidebar
             ? "h-11 w-full px-3 text-left"
             : vertical
-              ? cn(
-                  "flex-col justify-center gap-2 p-2 px-1 text-[11px]",
-                  shortcut ? "min-h-16" : "min-h-[82px]",
-                )
+              ? "min-h-16 flex-col justify-center gap-2 p-2 px-1 text-[11px]"
               : cn(
                   "min-h-12 p-2 px-3 text-left",
                   adaptive &&
@@ -614,7 +562,6 @@ function ReorderPlaces({
             aria-hidden
             className={cn(
               "size-3.5 shrink-0 text-muted-foreground/65",
-              vertical && "absolute top-1.5 right-1.5",
               adaptive && "@[540px]:absolute @[540px]:top-1.5 @[540px]:right-1.5",
             )}
           />
@@ -661,13 +608,7 @@ function ReorderPlaces({
           <div
             className={cn(
               "grid",
-              sidebar
-                ? "grid-cols-1 gap-1"
-                : layout === "tiles"
-                  ? "grid-cols-3 gap-1.5"
-                  : layout === "list"
-                    ? "grid-cols-1 gap-1.5"
-                    : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
+              sidebar ? "grid-cols-1 gap-1" : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
             )}
           >
             {more.map((id) => tile(id, false))}
@@ -681,19 +622,17 @@ function ReorderPlaces({
   )
 }
 
-/** Anchored overflow panel for the narrow tablet rail (and comparison wide stories). */
+/** Anchored overflow panel for the narrow tablet rail. */
 function WidePlacesPopup({
   anchor,
   label,
   onClose,
   children,
-  compact = false,
 }: {
   anchor: RefObject<HTMLButtonElement | null>
   label: string
   onClose: () => void
   children: ReactNode
-  compact?: boolean
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const { open, closing, onOpenChange } = useOverlayOpen(onClose)
@@ -714,10 +653,7 @@ function WidePlacesPopup({
               aria-label={label}
               initialFocus={true}
               finalFocus={anchor}
-              className={cn(
-                "m-menu flex max-h-[var(--available-height)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none",
-                compact ? "w-[264px]" : "w-[340px]",
-              )}
+              className="m-menu flex max-h-[var(--available-height)] w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
             >
               {children}
             </Popover.Popup>
@@ -741,10 +677,9 @@ export function PlacesOverlay({
   onClose,
   onGo,
   anchor,
-  variant = "sheet",
 }: {
   order: readonly HubPlaceId[]
-  current: HubPlaceId
+  current: HubPlaceId | null
   lines: Lines
   editing: boolean
   onOrder: (next: HubPlaceId[]) => void
@@ -755,23 +690,17 @@ export function PlacesOverlay({
   onClose: () => void
   onGo: (id: HubPlaceId) => void
   anchor?: RefObject<HTMLButtonElement | null>
-  variant?: PlacesVariant
 }) {
-  const phone = useDevice() === "phone"
+  const inline = useDevice() === "phone"
   const { more } = splitPlaces(order)
-  const inline = phone && variant === "dock"
+  useOverlayLayer(inline, onClose)
   const inlinePanel = useRef<HTMLElement>(null)
   useEffect(() => {
     if (inline) inlinePanel.current?.focus()
   }, [inline, editing])
-  const layout: MoreLayout =
-    variant === "launcher" ? "tiles" : variant === "dock" && !phone ? "list" : "rows"
   const label = editing ? "Edit places" : "More"
   const content = (
     <>
-      {phone && !inline && (
-        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
-      )}
       <div className="flex shrink-0 items-center gap-1 px-4 pt-2 pb-2">
         <p className="min-w-0 flex-1 truncate font-semibold">{label}</p>
         {editing ? (
@@ -818,11 +747,11 @@ export function PlacesOverlay({
       </div>
       {editing ? (
         <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
-          <ReorderPlaces order={order} onOrder={onOrder} layout={layout} />
+          <ReorderPlaces order={order} onOrder={onOrder} />
         </div>
       ) : (
         <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
-          <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} layout={layout} />
+          <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} />
         </div>
       )}
     </>
@@ -846,13 +775,8 @@ export function PlacesOverlay({
     >
       {content}
     </section>
-  ) : !phone && anchor ? (
-    <WidePlacesPopup
-      anchor={anchor}
-      label={label}
-      onClose={onClose}
-      compact={variant === "dock" && !editing}
-    >
+  ) : anchor ? (
+    <WidePlacesPopup anchor={anchor} label={label} onClose={onClose}>
       {content}
     </WidePlacesPopup>
   ) : (

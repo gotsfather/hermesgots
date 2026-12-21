@@ -6,7 +6,7 @@ The new Gots app, built from scratch beside `app/` until it replaces it. The rep
 ## Read these before you design or build a screen
 
 1. [`DESIGN.md`](DESIGN.md): the new app's design system. Tokens, type, layout, motion, voice, bot
-   coins, Workshop, floating buttons, the four fact tags and the owner's rules for the redesign.
+   coins, Places, floating buttons, the four fact tags and the owner's rules for the redesign.
 2. [`docs/specs/`](docs/specs/README.md): one file per screen, with every moment the design shows,
    its fact tag and its note, then that screen's own measures and rules.
 

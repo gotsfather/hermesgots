@@ -9,7 +9,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-rou
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
-import { DEFAULT_PLACE_ORDER, movePlace } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER } from "@/lib/place-order"
+import { moveNavigationPlace } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { absent, click, find, mount, settle, until } from "./component-kit"
@@ -165,11 +166,8 @@ test("Code in the sidebar leaves New code session for the Code board", async () 
         </MemoryRouter>,
         async () => {
           await until(() => Boolean(find('textarea[aria-label="Start a code session"]')), "the blank start draws")
-          const code = [...document.querySelectorAll('nav button, aside button, button')].find(
-            (one) => one.getAttribute("aria-label") === "Code" || one.textContent?.trim() === "Code",
-          )
-          assert.ok(code, "the sidebar names Code")
-          await click(code ?? null)
+          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+          await click(find('[data-more-place="code"]'))
           await until(() => find('[data-address]')?.textContent === "/bot/p1/code", "Code lands on its board")
           assert.doesNotMatch(find('[data-thread-head]')?.textContent ?? "", /New code session/)
           assert.ok(find("main h1"), "the board is drawn, not the blank start")
@@ -413,7 +411,7 @@ test("a pinned Code board draws the code composer above the places row and no Ne
   try {
     await db.conversations.clear()
     await db.profiles.put(profile("code-pinned"))
-    await saveSettings({ placeOrder: movePlace(DEFAULT_PLACE_ORDER, "code", 2) })
+    await saveSettings({ placeOrder: moveNavigationPlace(DEFAULT_PLACE_ORDER, "code", 2) })
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/code"]}>
         <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
@@ -2358,10 +2356,10 @@ test("a new code session keeps each project's repository choice while switching 
   }
 })
 
-test("a code session lights Code in the places row and a side chat lights Threads", async () => {
+test("nested chats hide the phone dock and keep the correct desktop place selected", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
-  const order = movePlace(movePlace(DEFAULT_PLACE_ORDER, "threads", 0), "code", 1)
+  const order = moveNavigationPlace(moveNavigationPlace(DEFAULT_PLACE_ORDER, "threads", 0), "code", 1)
   try {
     await db.conversations.clear()
     await db.profiles.clear()
@@ -2376,17 +2374,18 @@ test("a code session lights Code in the places row and a side chat lights Thread
       ["/bot/p1/threads/chat1", "Threads"],
     ] as const) {
       await onCode(async () => {
-        await until(
-          () => Boolean(find('nav[aria-label="Places"] button[aria-label="Threads"]')),
-          "the places row draws",
-        )
-        await settle()
-        const current = [
-          ...(find('nav[aria-label="Places"]')?.querySelectorAll('button[aria-current="page"]') ??
-            []),
-        ].map((one) => one.getAttribute("aria-label"))
-        assert.deepEqual(current, [place], `${path} lights ${place} in the places row`)
+        await until(() => Boolean(find("[data-thread-head]")), "the nested chat opens")
+        absent('nav[aria-label="Places"]', "a nested chat keeps its phone composer clear")
       }, path)
+      await onDesktop(() =>
+        onCode(async () => {
+          const selected = () => [
+            ...document.querySelectorAll('nav[aria-label="Places"] button[aria-current="page"]'),
+          ].map((item) => item.textContent?.trim())
+          await until(() => selected().includes(place), `${path} marks ${place} in the sidebar`)
+          assert.deepEqual(selected(), [place], "only the current place is marked")
+        }, path),
+      )
     }
   } finally {
     globalThis.fetch = realFetch

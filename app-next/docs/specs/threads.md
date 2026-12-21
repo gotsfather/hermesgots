@@ -1,6 +1,6 @@
 # Threads, in full
 
-Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens as Workshop's first tile, with its own top bar of Back, its title and a Search button when it sits in the sidebar row, the filter pills, the Pinned band and the dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens from Places, with a shared hub header on the list and Back on an open thread. The list includes filters, the Pinned band and dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ThreadsScreen` in `src/components/threads-screen.tsx`
 - **Stories:** `Redesign/Screens/Threads` in `src/components/redesign-screen-threads.stories.tsx`
@@ -53,7 +53,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; when Threads sits in the sidebar row the page's own bar stands at the top, since it is a step off the hub and draws no floating header. When it is moved to the page row, the hub's floating header and places row are above the list and the Back bar is left off.
+- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; the list uses the shared hub header and Places dock on phones. A new or open thread uses its own Back bar and no phone dock.
 - The page's bar is one 44 px Back button, the title *Threads*, and *History & archive* under it, with a 48 px Search button on the right: no New button, since the sidebar's plus is always a tap away.
 - The filter pills slide the list under them sideways, in their order, and switch without motion when motion is reduced.
 - The Search button opens the Search page; the list draws no search box of its own, and the Search page is not built yet.
@@ -107,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
-- New in the app: the page as Workshop's first tile with its Back bar and Search button, the pin band, selection in this list, and the box at the bottom.
+- New in the app: the page as a destination in Places, the pin band, selection in this list, and the box at the bottom.
 - Needs plugin work: naming the running tool on a list row. A hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
 - Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
 - No new plugin route is needed for anything tagged Works today or New in the app.

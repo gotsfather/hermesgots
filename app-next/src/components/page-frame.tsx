@@ -1,11 +1,4 @@
-/**
- * The frame every Workshop screen is drawn in: Projects, Code and Routines. A desktop keeps the 320 px
- * sidebar with Workshop pinned at its foot and the screen's own tile marked; a tablet keeps the 80 px
- * rail with Workshop's square marked at its foot; a phone has the menu and search buttons on top and
- * no row of places, since these screens sit one step off the bot's hub. Each screen asks for more in a
- * box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
- * places, use the same frame with their place marked instead.
- */
+/** Shared screen frame: a wide rail/sidebar and a scrolling column with its own dock. */
 import {
   ArrowLeftIcon,
   ArrowUpIcon,
@@ -24,26 +17,24 @@ import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
-import type { Place } from "./places"
+import type { HubPlaceId } from "./places"
+import { usePlacesChrome } from "./use-places-chrome"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { toneText, type Tone } from "./work-marks"
-import type { WorkshopId, WorkshopLines } from "./workshop"
-
-export type { WorkshopId, WorkshopLines }
 
 interface FrameProps {
-  /** The Workshop screen this is, or none on a place. */
-  current?: WorkshopId
+  /** The destination whose shortcut or More item is current. */
+  current?: HubPlaceId
   /** The place this is, for Meetings and Research. */
-  place?: Place
+  place?: HubPlaceId
   /** A place's own live line over the sidebar's usual ones. */
-  placeLines?: Partial<Record<Place, PlaceLine>>
+  placeLines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The bot whose screen this is. A super agent draws every bot's work in one. */
   bot?: Bot
   superAgent?: boolean
-  /** This screen's own live Workshop lines, over the registry's. */
-  lines?: WorkshopLines
+  /** This screen's own live status lines. */
+  lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
   /** Sheets, menus and toasts, drawn over the whole frame. */
@@ -63,8 +54,11 @@ export function PageFrame({
   children,
 }: FrameProps) {
   const device = useDevice()
-  const places = { ...PLACE_LINES, ...placeLines }
-  const workshop = { current, lines }
+  const chrome = usePlacesChrome({
+    current: current ?? place ?? null,
+    lines: { ...PLACE_LINES, ...placeLines, ...lines },
+    scope: bot.id,
+  })
   const column = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
@@ -74,18 +68,16 @@ export function PageFrame({
   return (
     <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
       {device === "desktop" && (
-        <SidebarFrame workshop={workshop}>
+        <SidebarFrame>
           <BotCard bot={bot} superAgent={superAgent} />
           <SearchAnywhere bot={bot} />
-          <PlaceList current={place} lines={places} />
+          <PlaceList {...chrome.list} />
         </SidebarFrame>
       )}
       {device === "tablet" && (
         <Rail
           bot={bot}
-          current={place}
-          lines={places}
-          workshop={workshop}
+          {...chrome.list}
           face={
             superAgent ? (
               <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
@@ -94,6 +86,7 @@ export function PageFrame({
         />
       )}
       {column}
+      {chrome.tabletOverlay}
       {over}
     </HubScope>
   )
@@ -121,7 +114,7 @@ export function PhoneTop({
 }
 
 /**
- * A phone Workshop page's top bar: Back on the leading edge, the page's title beside it and Search
+ * A phone detail page's top bar: Back on the leading edge, the page's title beside it and Search
  * on the trailing edge.
  */
 export function PageTopBar({
@@ -144,40 +137,6 @@ export function PageTopBar({
       <FloatButton aria-label="Search" onClick={onSearch}>
         <SearchIcon />
       </FloatButton>
-    </div>
-  )
-}
-
-/**
- * A place page a phone opened from the sidebar row: Back at the top beside the place's name, the
- * same row a page row place wears with its hamburger beside its face, under the status bar.
- */
-export function PlacePhoneBar({
-  title,
-  backTo,
-  onBack,
-  onSearch,
-}: {
-  title: string
-  backTo?: string
-  onBack?: () => void
-  onSearch?: () => void
-}) {
-  return (
-    <div className="pointer-events-auto relative pb-2">
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
-      />
-      <div className="relative flex min-h-14 items-center gap-2 px-3 pt-[calc(var(--safe-top)+8px)]">
-        <FloatButton aria-label={`Back to ${backTo ?? "Main chat"}`} onClick={onBack}>
-          <ArrowLeftIcon />
-        </FloatButton>
-        <PageTitle title={title} className="min-w-0 flex-1" />
-        <FloatButton aria-label="Search" onClick={onSearch}>
-          <SearchIcon />
-        </FloatButton>
-      </div>
     </div>
   )
 }
@@ -308,7 +267,7 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 }
 
 /**
- * The foot of a Workshop screen, under its scrolling content: the box, or the card that
+ * The foot of a screen, under its scrolling content: the box, or the card that
  * waits in its place. Both keep the box's 720 px measure, so a card lines up with the box it stands
  * in for.
  */
