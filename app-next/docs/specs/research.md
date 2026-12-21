@@ -100,6 +100,17 @@ unlike its line here fails the tests.
 - **Compare proposal — sources** · `compare-sources` · New in the app · phone
   Open a source to inspect its recorded claims. The seeded ledger does not invent checked passages or working source URLs. The original Compare story remains unchanged for review.
 
+### Verify a claim proposal
+
+- **Verify proposal — verdict** · `verify-proposal` · New in the app · phone
+  TL;DR is the stored verdict and its reason, plus independent source counts and unchecked leads. The confirmed restatement is the subtitle. Each checked part has its own stored stance, direction and for/against independent-source counts; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
+- **Verify proposal — evidence** · `verify-evidence` · New in the app · desktop
+  Filter by all parts or a single part. Supports and Refutes are the host-counted evidence, not the lane a researcher used; other findings are explicitly not counted. Every finding opens the recorded claim and its passage, with the unchecked warning preserved.
+- **Verify proposal — sources** · `verify-sources` · New in the app · phone
+  Sources are in a full-width tab on a phone and the sidebar on larger devices. Open a source to inspect its findings. Inline reference chips are off by default and toggle in Mission options.
+- **Verify proposal — unchecked evidence** · `verify-unchecked` · New in the app · phone
+  A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The old Verify story and actual app route remain unchanged for review.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
