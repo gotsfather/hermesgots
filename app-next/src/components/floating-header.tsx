@@ -19,10 +19,12 @@ import { CountBadge } from "./status-marks"
 
 interface FloatingHeaderProps {
   bot: Bot
-  /** How many other bots wait on the reader or failed, on the face's corner. */
+  /** How many other bots wait on the reader, failed, or hold news, on the face's corner. */
   others: number
   /** This bot's threads and sessions waiting on the reader, on the menu button's corner. */
   waiting?: number
+  /** Unread runs that ended elsewhere in this bot, counted with the waits on the menu button. */
+  unread?: number
   open?: boolean
   holding?: boolean
   onMenu?: () => void
@@ -43,6 +45,7 @@ export function FloatingHeader({
   bot,
   others,
   waiting = 0,
+  unread = 0,
   open,
   holding,
   onMenu,
@@ -68,15 +71,19 @@ export function FloatingHeader({
         <span className="relative mt-1">
           <FloatButton
             aria-label={
-              waiting > 0
-                ? `Menu, ${waiting} ${waiting === 1 ? "thread needs" : "threads need"} you`
-                : "Menu"
+              waiting + unread === 0
+                ? "Menu"
+                : waiting === 0
+                  ? `Menu, ${unread} unread`
+                  : unread === 0
+                    ? `Menu, ${waiting} ${waiting === 1 ? "thread needs" : "threads need"} you`
+                    : `Menu, ${waiting + unread} new`
             }
             onClick={onMenu}
           >
             <MenuIcon />
           </FloatButton>
-          <CountBadge count={waiting} className="pointer-events-none absolute -top-1 -right-1" />
+          <CountBadge count={waiting + unread} className="pointer-events-none absolute -top-1 -right-1" />
         </span>
         <div className="flex flex-col items-center">
           <FaceButton

@@ -6,32 +6,16 @@
 import type { Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
+import { unreadOf } from "@/lib/attention"
 import { daysBefore } from "@/lib/days"
 import { reasonText, type LiveRuns } from "@/lib/live-runs"
+import { isArchived, isThread, kindOf } from "@/lib/thread-facts"
+
+export { isArchived, isThread, kindOf }
 
 /** The most threads the app pins, across every bot, as today's app has it. */
 export const PIN_LIMIT = 5
 export const PIN_FULL = "Five pins is the most the app holds. Unpin one to make room."
-
-/** Whether a chat is put away: archived here, or discarded by an older device, as today's app reads it. */
-export function isArchived(chat: Conversation) {
-  return Boolean(chat.archived || chat.discardedAt)
-}
-
-/**
- * Whether a chat is a thread row, as today's app lists it: not the bot's Chat or one the app keeps for
- * itself, and something has been said or drafted in it. The empty record a New chat press mints is no
- * row until it is used; a room and an archived chat always are.
- */
-export function isThread(chat: Conversation) {
-  if (chat.main || chat.hidden || chat.canvasId || chat.routine) return false
-  if (chat.room || isArchived(chat)) return true
-  return chat.updatedAt > chat.createdAt || chat.draftAt !== undefined
-}
-
-export function kindOf(chat: Conversation): Thread["kind"] {
-  return chat.room ? "room" : chat.projectId ? "session" : "chat"
-}
 
 /**
  * The title a row shows: the reader's, else Hermes's, else today's app's placeholder. Hermes's title
@@ -99,8 +83,6 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
       : runs.running.has(session) || helpers > 0 || waking > 0
         ? "working"
         : undefined
-  const ended = runs.ended[session] ?? 0
-  const readAt = (chat.readAt as number | undefined) ?? 0
   const line =
     state === "working"
       ? helpers > 0
@@ -121,7 +103,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     reason: wait ? reasonText(wait) : undefined,
     project: wait?.project,
     members: kind === "room" ? membersOf(chat) : undefined,
-    unread: ended > readAt && ended > chat.createdAt,
+    unread: unreadOf(chat, runs),
     pinned: Boolean(chat.pinned),
     muted: Boolean(chat.muted),
     archived,

@@ -8,7 +8,7 @@ import { PageSheet, PillButton } from "./page-frame"
 import { ResearchSegments, SideCard } from "./research-parts"
 import { useDevice } from "./responsive"
 
-export type CompareMode = "Decision" | "Scorecard" | "Sources"
+type CompareMode = "Decision" | "Scorecard" | "Sources"
 const modes: CompareMode[] = ["Decision", "Scorecard", "Sources"]
 const weightWords = [
   "",

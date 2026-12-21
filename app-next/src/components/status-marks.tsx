@@ -1,7 +1,8 @@
 /**
- * The two status marks: a dot for a bot's own state on its profile host line, and the blue count of
- * other bots that need the reader. The count is the only place other bots show while you are in one
- * bot's hub, so it stays small and disappears at zero.
+ * The status marks: a dot for a bot's own state on its profile host line, the blue dot for news since
+ * the read point, and the blue count of other bots that need the reader or hold news. The count is
+ * the only place other bots show while you are in one bot's hub, so it stays small and disappears at
+ * zero.
  */
 import { cn } from "@/lib/utils"
 import type { Presence } from "./bots"
@@ -37,7 +38,17 @@ export function StatusDot({
   )
 }
 
-/** How many other bots wait on the reader or failed. Nothing at zero. */
+/** A row's unread mark: the blue dot for a run that ended since the read point. */
+export function UnreadDot({ className }: { className?: string }) {
+  return (
+    <span
+      aria-label="Unread"
+      className={cn("inline-block size-2 shrink-0 rounded-full bg-info", className)}
+    />
+  )
+}
+
+/** How many other bots wait on the reader, failed, or hold news. Nothing at zero. */
 export function CountBadge({ count, className }: { count: number; className?: string }) {
   if (count <= 0) return null
   return (

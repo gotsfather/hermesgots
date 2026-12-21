@@ -73,7 +73,7 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
       aria-label={
         superAgent
           ? "Everyone. Switch bots"
-          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bots`
+          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other ${others === 1 ? "bot needs you or has news" : "bots need you or have news"}. ` : ""}Switch bots`
       }
       className={cn(
         "flex h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
@@ -94,7 +94,7 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
         <span className="block truncate text-xs text-muted-foreground">
           {superAgent
             ? "Hermes, Scout and Courier together"
-            : `${bot.host} · ${away ? "offline" : "online"}`}
+            : `${bot.host} · ${bot.news ? `${bot.news} unread` : away ? "offline" : "online"}`}
         </span>
       </span>
       <ChevronsUpDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

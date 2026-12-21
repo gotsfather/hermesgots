@@ -95,6 +95,8 @@ interface FrameProps {
 interface PhoneProps {
   /** This bot's threads and sessions waiting on the reader, on the menu button's corner. */
   waiting?: number
+  /** Unread runs that ended elsewhere in this bot, counted with the waits on the menu button. */
+  unread?: number
   holding?: boolean
   onMenu?: () => void
   /** Hides the phone's floating header, for a screen with a bar of its own. */
@@ -129,6 +131,7 @@ function PhoneHub({
   others = 0,
   place = "chat",
   waiting,
+  unread,
   roster,
   rosterOpen,
   holding,
@@ -144,6 +147,7 @@ function PhoneHub({
   places,
   order = normalizePlaceOrder(undefined),
   onOrder,
+  lines,
   placesEditing,
   onGo,
   onSearch,
@@ -173,6 +177,7 @@ function PhoneHub({
           bot={bot}
           others={others}
           waiting={waiting}
+          unread={unread}
           open={rosterOpen}
           holding={holding}
           onFaceHold={onFaceHold}
@@ -233,6 +238,7 @@ function PhoneHub({
               current={place}
               places={places}
               order={ordered}
+              lines={lines}
               onOrder={onOrder}
               initialEditing={placesEditing}
               onEditingChange={setArranging}

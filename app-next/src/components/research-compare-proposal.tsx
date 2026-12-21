@@ -32,7 +32,11 @@ export function CompareProposal({
       bot={BOTS[0]}
       over={
         picked ? (
-          <PageSheet title={`Claim ${claim.slice(1)}`} onClose={() => setClaim("")}>
+          <PageSheet
+            title={`Claim ${claim.slice(1)}`}
+            sub={picked[3] ? "Not checked" : "Checked on its page"}
+            onClose={() => setClaim("")}
+          >
             <p className="text-lg font-semibold">{picked[0]}</p>
             <SideCard>
               <p className="font-semibold">{source?.t ?? "Source no longer kept"}</p>

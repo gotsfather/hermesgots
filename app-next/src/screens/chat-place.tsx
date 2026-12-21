@@ -38,6 +38,7 @@ import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
+import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
 import { NO_RUNS, expectWorking, expectWorkingUntilSeen, settleWorking, useHostRuns } from "@/lib/live-runs"
@@ -385,8 +386,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const chatRow = useLiveQuery(() => (opens ? db.conversations.get(opens) : undefined), [opens])
   const calm = !chatRow || typeof chatRow.projectId !== "string"
   /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
-  const [activity, setActivity] = useState<ActivityWork>()
-  const [doing, setDoing] = useState<string>()
+  const [activity, setActivity] = useState<ActivityWork | "live">()
+  const [doing, setDoing] = useState<ActivityWork>()
+  const liveWork = activity === "live" ? doing : activity
+  // The live rail follows the turn's work while it runs; once the turn stops it closes.
+  const reportWork = useCallback((work: ActivityWork | undefined) => {
+    setDoing((was) => (equal(was, work) ? was : work))
+    if (!work) setActivity((was) => (was === "live" ? undefined : was))
+  }, [])
   /**
    * Side threads Main started with `/thread`. Each runs on its own driver, off screen, so the
    * conversation stays where the reader is; its card is what a tap opens.
@@ -671,12 +678,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     bot: shown,
     /** The activity's panel, beside the chat on a bigger screen, the way a code session's work sits. */
     aside:
-      !phone && activity ? (
-        <ActivityRail work={activity} onClose={() => setActivity(undefined)} inline />
+      !phone && liveWork ? (
+        <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} inline />
       ) : undefined,
     activitySheet:
-      activity && phone ? (
-        <ActivityRail work={activity} onClose={() => setActivity(undefined)} />
+      liveWork && phone ? (
+        <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} />
       ) : undefined,
     log:
         !driver || !snap
@@ -739,7 +746,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onOpenActivity={setActivity}
                   cards={opens === undefined ? launches : undefined}
                   onOpenThread={onOpenThread}
-                  onWorking={setDoing}
+                  onWorking={reportWork}
                   onRemoveQueued={(id) =>
                     void driver.removeQueued(id).then((took) => {
                       if (!took) tell("Couldn’t remove that message. Try again.")
@@ -751,19 +758,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     snap,
     said,
     /** What the bot is doing now, for the pill under its face. */
-    workingLine: working && calm ? doing : undefined,
+    workingLine: working && calm ? doing?.title : undefined,
     /** Opens the live activity from that pill. */
     openActivity: () => {
-      const last = snap?.turns.at(-1)
-      if (!last) return
-      setActivity({
-        k: "work",
-        id: `live-${last.at ?? 0}`,
-        title: doing ?? "Working",
-        sub: "Live activity",
-        steps: [],
-        done: false,
-      })
+      if (doing) setActivity("live")
     },
     session:
       opens === null && newStarts.includes('"projectId"') ? { name: sessionName } : undefined,

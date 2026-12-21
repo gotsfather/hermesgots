@@ -54,6 +54,8 @@ import { quoteText } from "@/lib/words"
 import { type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
+import { useBotsActivity } from "@/lib/bot-activity"
+import type { Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
@@ -139,7 +141,7 @@ export function BotHubScreen() {
 
 function BotHub() {
   const { botId, "*": rest } = useParams()
-  const { bots, loaded } = useHubBots()
+  const { bots, loaded, profiles } = useHubBots()
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
@@ -197,6 +199,7 @@ function BotHub() {
     <BotHubFor
       bot={bot}
       bots={bots}
+      profiles={profiles}
       recent={recent}
       page={page}
       thread={runId ? undefined : sub || undefined}
@@ -206,8 +209,9 @@ function BotHub() {
 }
 
 function BotHubFor({
-  bot,
-  bots,
+  bot: shown,
+  bots: listedBots,
+  profiles,
   recent,
   page,
   thread,
@@ -215,6 +219,7 @@ function BotHubFor({
 }: {
   bot: Bot
   bots: Bot[]
+  profiles: Profile[]
   recent: string[]
   page: Page
   /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
@@ -223,6 +228,8 @@ function BotHubFor({
   runId?: string
 }) {
   const location = useLocation()
+  const bots = useBotsActivity(listedBots, profiles)
+  const bot = bots.find((b) => b.id === shown.id) ?? shown
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
@@ -677,6 +684,17 @@ function BotHubFor({
 
 
   const others = needYou(bots, bot.id).length
+  const openId = opens ?? undefined
+  const unreadRows = threads.rows.filter((r) => r.unread && !r.archived)
+  const unreadChats = unreadRows.filter((r) => r.kind === "chat").length
+  const unreadRooms = unreadRows.filter((r) => r.kind === "room").length
+  const unreadCode = unreadRows.filter((r) => r.kind === "session").length
+  /** A waiting row already counts on the menu button; an unread end adds the rest. */
+  const unreadShare = unreadRows.filter((r) => r.state !== "waiting").length
+  /** Unread or waiting updates in this bot's other threads and sessions, for an open thread's Back. */
+  const elsewhere = threads.rows.filter(
+    (r) => r.id !== openId && !r.archived && (r.state === "waiting" || r.unread),
+  ).length
   const detailed =
     newCode ||
     (page === "routines" && Boolean(runId)) ||
@@ -693,6 +711,9 @@ function BotHubFor({
     routines: routinesLine(threads.jobs),
     // Known once Shelf has been open: it reads the host only while it shows.
     ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
+    ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info", dot: true } }),
+    ...(unreadRooms > 0 && { rooms: { line: `${unreadRooms} unread`, tone: "info", dot: true } }),
+    ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
   const workshop: WorkshopProps = {
@@ -784,6 +805,7 @@ function BotHubFor({
         lineTone={session ? "mono" : "info"}
         backTo={backTo}
         onBack={leaveThread}
+        elsewhere={elsewhere}
         progress={codeSession.on ? codeSession.progress : null}
         onMenu={
           openChat &&
@@ -824,6 +846,7 @@ function BotHubFor({
       onGo={goRoot}
       onSearch={() => goRoot("search")}
       waiting={threads.waiting}
+      unread={unreadShare}
       activity={livePill}
       threads={{
         rows: sideThreads.rows,

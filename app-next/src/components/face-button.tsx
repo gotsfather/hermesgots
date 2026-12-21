@@ -14,7 +14,7 @@ import { CountBadge } from "./status-marks"
 
 interface FaceButtonProps {
   bot: Bot
-  /** How many other bots wait on the reader or failed. */
+  /** How many other bots wait on the reader, failed, or hold unread finished runs. */
   others: number
   open?: boolean
   /** Draws the ring mid-fill, for a story of the moment before Roster opens. */
@@ -45,7 +45,10 @@ export function FaceButton({
     clearTimeout(timer.current)
     setPressed(false)
   }
-  const need = others === 1 ? "1 other bot needs you" : `${others} other bots need you`
+  const need =
+    others === 1
+      ? "1 other bot needs you or has news"
+      : `${others} other bots need you or have news`
   const how = noProfile
     ? "Tap, hold or press the menu key to switch bots."
     : "Tap for its profile. Hold, or press the menu key, to switch bots."

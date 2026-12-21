@@ -16,8 +16,8 @@ import { afterVisit, openingBot as pickOpening } from "@/lib/opening"
 /** How many bots Roster remembers as recent. */
 const RECENT_MOST = 9
 
-/** The bots this device shows, oldest first, and whether the list has been read yet. */
-export function useHubBots(): { bots: Bot[]; loaded: boolean } {
+/** The bots this device shows, oldest first, their profiles, and whether the list has been read yet. */
+export function useHubBots(): { bots: Bot[]; loaded: boolean; profiles: Profile[] } {
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const shown = useMemo(
     () => (profiles ?? []).filter((p) => !p.disabled).sort((a, b) => a.createdAt - b.createdAt),
@@ -25,7 +25,7 @@ export function useHubBots(): { bots: Bot[]; loaded: boolean } {
   )
   const answers = useHostAnswers(shown)
   const bots = useMemo(() => shown.map((p) => hubBot(p, answers[p.id])), [shown, answers])
-  return { bots, loaded: profiles !== undefined }
+  return { bots, loaded: profiles !== undefined, profiles: shown }
 }
 
 /** One row as the hub draws it. Live runs come with chat; until then a bot is ready or away. */
