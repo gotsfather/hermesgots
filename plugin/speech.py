@@ -37,6 +37,7 @@ does, and this module decides what a failure means.
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 from pathlib import Path
@@ -478,8 +479,6 @@ def _catalogues() -> Dict[str, List[str]]:
     Hermes ships the catalogue in ``speech.transcription.settings``; older hosts keep it in
     ``tools.transcription_common``, so the current name is tried first and the old one beside it.
     """
-    import importlib
-
     catalog: Any = None
     for module in ("speech.transcription.settings", "tools.transcription_common"):
         try:
