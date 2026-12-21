@@ -8,7 +8,7 @@ import { act, useState } from "react"
 
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { DeviceProvider } from "@/components/responsive"
-import { click, find, mount } from "./component-kit"
+import { click, find, mount, until } from "./component-kit"
 
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#335"/></svg>`,
@@ -225,7 +225,7 @@ test("the next picture opens whole", async () => {
       await doubleClick(first.box, 300, 150)
       about(drawn(first.moved).scale, 2.5)
 
-      await click(find('[role="dialog"] button[aria-label="Next file"]'))
+      await click(find('[role="dialog"] ul button[aria-label="map.png"]'))
       const second = boxOf("map.png")
       assert.deepEqual(drawn(second.moved), { x: 0, y: 0, scale: 1 })
     },
@@ -270,7 +270,7 @@ test("a picture shows a simple tile gallery, with no tabs, no heading and a wher
   )
 })
 
-test("the same chat gallery opens on the open picture and follows the arrows", async () => {
+test("the same chat gallery opens on the open picture and follows a tile tap", async () => {
   const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")
   Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
     configurable: true,
@@ -287,8 +287,8 @@ test("the same chat gallery opens on the open picture and follows the arrows", a
       async () => {
         const list = find('[role="dialog"] ul') as HTMLUListElement
         assert.equal(list.scrollLeft, 120, "the gallery starts scrolled to the opened picture")
-        await click(find('[role="dialog"] button[aria-label="Previous file"]'))
-        assert.equal(list.scrollLeft, 0, "stepping to the previous file scrolls the gallery with it")
+        await click(find('[role="dialog"] ul button[aria-label="harbor-sunset.png"]'))
+        assert.equal(list.scrollLeft, 0, "stepping to the other file scrolls the gallery with it")
       },
     )
   } finally {
@@ -385,7 +385,11 @@ test("the quote button is in the header only when the screen can take a quoted f
     </DeviceProvider>,
     async () => {
       assert.equal(find('[role="dialog"] textarea'), null, "no bottom composer")
-      await click(find('[role="dialog"] button[aria-label="Quote in chat"]'))
+      const quote = find('[role="dialog"] button[aria-label="Quote in chat"]')
+      if (!quote) return assert.fail("the quote button is drawn")
+      assert.ok(quote.querySelector("svg.lucide-at-sign"), "the quote button wears the at-sign glyph")
+      assert.equal(quote.querySelector("svg.lucide-quote"), null, "the quote glyph is gone")
+      await click(quote)
       assert.equal(quoted, 1)
     },
   )
@@ -395,6 +399,153 @@ test("the quote button is in the header only when the screen can take a quoted f
     </DeviceProvider>,
     async () => {
       assert.equal(find('button[aria-label="Quote in chat"]'), null)
+    },
+  )
+})
+
+test("the header trades the file arrows for a Download button that saves the picture", async () => {
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const anchorProto = Object.getPrototypeOf(document.createElement("a")) as HTMLAnchorElement
+  const wasClick = anchorProto.click
+  const asked: string[] = []
+  const saved: { name?: string; blob?: Blob } = {}
+  URL.createObjectURL = ((value: Blob) => {
+    saved.blob = value
+    return "blob:saved"
+  }) as typeof URL.createObjectURL
+  anchorProto.click = function (this: HTMLAnchorElement) {
+    saved.name = this.download
+  }
+  globalThis.fetch = (async (url: RequestInfo | URL) => {
+    asked.push(String(url))
+    return new Response("png bytes", { headers: { "Content-Type": "image/png" } })
+  }) as typeof fetch
+  try {
+    await mount(
+      <DeviceProvider device="desktop">
+        <TwoPictures />
+      </DeviceProvider>,
+      async () => {
+        const dialog = find('[role="dialog"]')
+        assert.equal(
+          dialog?.querySelector('button[aria-label="Previous file"]'),
+          null,
+          "the previous arrow is gone",
+        )
+        assert.equal(
+          dialog?.querySelector('button[aria-label="Next file"]'),
+          null,
+          "the next arrow is gone",
+        )
+        const button = dialog?.querySelector('header button[aria-label="Download"]')
+        if (!button) return assert.fail("the header draws a Download button")
+        await click(button)
+        await until(
+          () => saved.name === "harbor-sunset.png",
+          "the picture saves under its own name",
+        )
+        assert.deepEqual(asked, [PICTURE], "the picture's own address is read")
+        assert.equal(saved.blob?.type, "image/png", "the blob keeps the picture's type")
+      },
+    )
+    const unready: PreviewFile[] = [
+      { ...files[0]!, loading: true },
+      { ...files[0]!, failed: "Couldn’t reach Hermes’s host." },
+    ]
+    for (const one of unready) {
+      await mount(
+        <DeviceProvider device="desktop">
+          <Previewer files={[one]} index={0} onIndex={() => {}} onClose={() => {}} />
+        </DeviceProvider>,
+        async () => {
+          assert.equal(
+            find('button[aria-label="Download"]'),
+            null,
+            "no Download while the file is not ready",
+          )
+        },
+      )
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    URL.createObjectURL = make
+    anchorProto.click = wasClick
+  }
+})
+
+test("a note downloads its read words without asking the host", async () => {
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const anchorProto = Object.getPrototypeOf(document.createElement("a")) as HTMLAnchorElement
+  const wasClick = anchorProto.click
+  let asked = 0
+  const saved: { name?: string; blob?: Blob } = {}
+  URL.createObjectURL = ((value: Blob) => {
+    saved.blob = value
+    return "blob:saved"
+  }) as typeof URL.createObjectURL
+  anchorProto.click = function (this: HTMLAnchorElement) {
+    saved.name = this.download
+  }
+  globalThis.fetch = (async () => {
+    asked += 1
+    throw new Error("no host ask")
+  }) as typeof fetch
+  try {
+    await mount(
+      <DeviceProvider device="desktop">
+        <Previewer files={[note]} index={0} onIndex={() => {}} onClose={() => {}} />
+      </DeviceProvider>,
+      async () => {
+        await click(find('[role="dialog"] button[aria-label="Download"]'))
+        await until(() => saved.name === "launch-plan.md", "the note saves under its own name")
+        assert.equal(asked, 0, "the note's words are already in hand")
+        assert.equal(saved.blob?.type, "text/markdown", "the note keeps its markdown type")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    URL.createObjectURL = make
+    anchorProto.click = wasClick
+  }
+})
+
+test("an undrawable file offers Download once, in its header", async () => {
+  await mount(
+    <DeviceProvider device="desktop">
+      <Previewer
+        files={[
+          {
+            key: "backup",
+            name: "site-backup.zip",
+            type: "application/zip",
+            src: "https://host.test/site-backup.zip",
+          },
+        ]}
+        index={0}
+        onIndex={() => {}}
+        onClose={() => {}}
+      />
+    </DeviceProvider>,
+    async () => {
+      const dialog = find('[role="dialog"]')!
+      assert.match(dialog.textContent ?? "", /The app can’t show this kind of file\./)
+      const buttons = [...dialog.querySelectorAll("button")]
+      assert.equal(
+        buttons.filter((one) => one.getAttribute("aria-label") === "Download").length,
+        1,
+        "one Download button",
+      )
+      assert.ok(
+        dialog.querySelector('header button[aria-label="Download"]'),
+        "it sits in the header",
+      )
+      assert.equal(
+        buttons.filter((one) => one.textContent?.trim() === "Download").length,
+        0,
+        "the body has no second Download",
+      )
     },
   )
 })

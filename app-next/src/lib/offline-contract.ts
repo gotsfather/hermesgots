@@ -217,6 +217,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "This is the request itself: an ask with no host to answer is a failed ask, and it says which failure.",
   },
   {
+    item: "src/lib/preview-download.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Saving a picture, clip or recording reads its signed address's bytes, which needs its host or a copy already on the device; a note, page or diagram saves the words or drawing the panel already holds.",
+  },
+  {
     item: "src/lib/preview-host.ts",
     kind: "host-read",
     contract: "cached",
