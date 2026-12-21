@@ -310,7 +310,7 @@ test("the Account page shows the signed-in profile and the Forget them prompt", 
 test("signing out revokes host credentials and deletes them from linked hosts", async () => {
   await clearDevice()
   await db.profiles.bulkPut([profile("p1", "Hermes", "one.example"), profile("p2", "Scout", "two.example")])
-  await saveSettings({ fcm: { device: "device-1", on: true } })
+  await saveSettings({ fcm: { device: "device-1", on: true }, pushTransport: "firebase" })
   localStorage.setItem("gots-next:community", JSON.stringify({ joined: true }))
   signedInCookie()
   const state = server({})
@@ -353,8 +353,9 @@ test("signing out revokes host credentials and deletes them from linked hosts", 
   )
   assert.equal(localStorage.getItem("gots-next:community"), null, "the Community cache is cleared")
   assert.equal(document.cookie.includes("nf_jwt="), false, "Identity is logged out")
-  const { fcm } = await getSettings()
-  assert.equal(fcm?.on, false, "Firebase notifications are turned off for this device")
+  const rest = await getSettings()
+  assert.equal(rest.fcm?.on, false, "Firebase notifications are turned off for this device")
+  assert.equal(rest.pushTransport, "ntfy", "the delivery choice resets to ntfy on sign-out")
 })
 
 test("a refused sign-out leaves the account signed in", async () => {

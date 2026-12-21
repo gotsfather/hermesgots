@@ -9,6 +9,7 @@ import { PUSH_CATEGORIES, linkedPush } from "../src/lib/push-kinds.ts"
 import {
   PUSH_TRANSPORTS,
   activeTransport,
+  canChooseDelivery,
   mintTopic,
   ntfyTokenOk,
   ntfyPriorities,
@@ -16,7 +17,7 @@ import {
   ntfyTopicOk,
   transportsFor,
 } from "../src/lib/push-transport.ts"
-import { read } from "./push-source.mjs"
+import { body, read } from "./push-source.mjs"
 
 const apk = { native: true, firebase: true, web: false, signedIn: true }
 const bare = { native: true, firebase: false, web: false, signedIn: true }
@@ -49,6 +50,14 @@ test("a signed-in APK with Firebase offers Firebase first", () => {
   assert.equal(activeTransport(apk, "ntfy"), "ntfy")
 })
 
+test("the Delivery selector shows only for a signed-in APK with Firebase and ntfy", () => {
+  assert.equal(canChooseDelivery(apk), true, "a signed-in Firebase APK can pick either")
+  assert.equal(canChooseDelivery({ ...apk, signedIn: false }), false, "signed out has no selector")
+  assert.equal(canChooseDelivery(bare), false, "a build without Firebase offers ntfy alone")
+  assert.equal(canChooseDelivery(page), false, "a browser has no Firebase/ntfy choice")
+  assert.equal(canChooseDelivery({ ...page, signedIn: true }), false)
+})
+
 test("a browser has Web Push or nothing", () => {
   assert.deepEqual(transportsFor(page), ["webpush"])
   assert.equal(activeTransport(page, "ntfy"), "webpush")
@@ -66,10 +75,34 @@ test("Settings reads the signed-in state for the delivery choice", () => {
     "the transport hook follows signing in and out",
   )
   assert.match(
-    settings,
-    /offered\.length > 1 && <DeliveryRow transport=\{info\} offered=\{offered\} \/>/,
-    "one offered transport hides the delivery choice",
+    push,
+    /canChoose: canChooseDelivery\(env\)/,
+    "the hook asks the delivery rule whether the selector shows",
   )
+  assert.match(
+    settings,
+    /\{canChoose && <DeliveryRow transport=\{info\} offered=\{offered\} \/>\}/,
+    "only a signed-in APK with both transports shows the delivery selector",
+  )
+})
+
+test("signing out resets Firebase to ntfy and revokes its tokens", () => {
+  const stop = body("stopFirebaseOnSignOut")
+  assert.ok(stop, "stopFirebaseOnSignOut is in push.ts")
+  const reset = stop.indexOf('pushTransport !== "ntfy"')
+  const saved = stop.indexOf('saveSettings({ pushTransport: "ntfy" })')
+  const disable = stop.indexOf("await disableNative(removeRecord)")
+  assert.ok(reset >= 0, "sign-out checks the stored delivery choice")
+  assert.ok(saved > reset, "and saves ntfy as the delivery choice")
+  assert.ok(disable > saved, "then disables and revokes Firebase")
+  const disableBody = body("disableNative")
+  assert.ok(disableBody, "disableNative is in push.ts")
+  assert.match(disableBody, /saveSettings\(\{ fcm: \{ \.\.\.fcm, on: false \} \}\)/)
+  assert.match(disableBody, /unregisterNoticeKey/, "bots forget this phone's notice key")
+  assert.match(disableBody, /push\.unregister\(\)/, "the local Firebase registration is removed")
+  const session = read("account-session.ts")
+  assert.match(session, /signOutSignedInDevice\(fcm\?\.device\)/, "the server removes the push record")
+  assert.match(session, /stopFirebaseOnSignOut\(false\)/, "sign-out runs the local Firebase reset")
 })
 
 test("a cold launch reruns the native pass when sign-in lands", () => {

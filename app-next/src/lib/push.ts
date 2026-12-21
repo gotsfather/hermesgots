@@ -6,7 +6,7 @@ import { liveQuery } from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
-import { deleteDeviceRecord, giveLinkedHostCredentials } from "@/lib/account-hosts"
+import { giveLinkedHostCredentials } from "@/lib/account-hosts"
 import { isSignedIn, subscribeAccount } from "@/lib/account-state"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
@@ -49,6 +49,7 @@ import {
 import {
   PUSH_TRANSPORTS,
   activeTransport,
+  canChooseDelivery,
   ntfyPriorities,
   ntfyServer,
   ntfyTokenOk,
@@ -691,28 +692,32 @@ async function disableNative(removeRecord = true) {
     )
     keyGiven.clear()
   }
-  try {
-    if (removeRecord)
+  if (isNative()) {
+    try {
+      await (await plugin()).push.unregister()
+    } catch {
+      // The phone's registration is dropped when Firebase reports it gone.
+    }
+  }
+  if (removeRecord) {
+    try {
       await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
-    if (isNative()) await (await plugin()).push.unregister()
-  } catch {
-    // Offline: the token is dropped when Firebase reports it gone.
+    } catch {
+      // Offline: the record is removed by the site or the next sign-out; no bot can push to it.
+    }
   }
 }
 
 /**
- * Stops Firebase notifications on this device when the account signs out: turns the switch off,
- * frees its token and (unless the sign-out call already removed it) removes the device's push
- * record. When Firebase was already off but the device record remains, only the record goes.
+ * Stops Firebase notifications when the account signs out: resets the delivery choice to ntfy,
+ * turns the switch off, unregisters this phone's notice keys and local Firebase registration, and
+ * (unless the sign-out call already removed it) removes the device's push record.
  */
 export async function stopFirebaseOnSignOut(removeRecord = true): Promise<void> {
-  const { fcm } = await getSettings()
+  const { fcm, pushTransport } = await getSettings()
+  if (pushTransport !== "ntfy") await saveSettings({ pushTransport: "ntfy" })
   if (!fcm) return
-  if (fcm.on) {
-    await disableNative(removeRecord)
-    return
-  }
-  if (removeRecord) await deleteDeviceRecord()
+  await disableNative(removeRecord)
 }
 
 /** The re-registration waiting on the pass, one per app: the newest pass's read replaces it. */
@@ -1219,11 +1224,13 @@ export function usePushTransport() {
   const settings = useLiveQuery(async () => (await getSettings()).pushTransport, [], null)
   const signedIn = useSyncExternalStore(subscribeAccount, isSignedIn, isSignedIn)
   const env = pushEnv(signedIn)
+  const offered = transportsFor(env)
   const id = activeTransport(env, settings ?? undefined)
   return {
     id,
     info: id ? PUSH_TRANSPORTS[id] : undefined,
-    offered: transportsFor(env).map((offered) => PUSH_TRANSPORTS[offered]),
+    offered: offered.map((one) => PUSH_TRANSPORTS[one]),
+    canChoose: canChooseDelivery(env),
     /** False until this device's settings have been read: the screen draws nothing it would undo. */
     ready: settings !== null,
   }

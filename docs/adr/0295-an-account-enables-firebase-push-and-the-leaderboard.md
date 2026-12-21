@@ -49,15 +49,16 @@ disconnected from Netlify only when the last signed-in device signs out.
   `POST registry?route=signed-in-device/signout` with its device id and Android push device id. The
   registry removes that device and its push record, answers the remaining device count, and only
   when the last device is gone revokes every account host credential. A refused sign-out leaves the
-  account signed in and shows the site's refusal. Once the site answers, the app turns Firebase off
-  locally, clears the Community cache, deletes the local device session, logs out of Identity when
+  account signed in and shows the site's refusal. Once the site answers, the app resets the
+  delivery choice to ntfy, turns Firebase off locally, unregisters this phone's notice keys and
+  local Firebase registration, clears the Community cache, deletes the local device session, logs out of Identity when
   the session came from Identity, and clears or keeps linked host credentials according to the
   remaining count (clear on the last device, keep while another remains). Leaderboard membership is
   left unchanged. The device keeps a local opt-out so reopening it does not immediately re-inherit
   a still-connected host until it signs in again; a successful Identity sign-in clears the opt-out.
 - **Firebase is offered only to a signed-in account.** A signed-out Android build offers ntfy
-  alone; a signed-in Firebase APK offers Firebase first and ntfy second, and the Notifications
-  delivery choice is hidden while one transport is offered. Enabling Firebase gives each linked
+  alone, hides the Delivery selector and has ntfy in use; a signed-in Firebase APK can choose
+  Firebase or ntfy, and the selector is hidden while one transport is offered. Enabling Firebase gives each linked
   host its credential first (an inherited device skips that, since the host already holds one),
   checks the host can relay, and registers this device with the account. On sign-out the last
   device's revocation stops the relay. Browser Web Push and ntfy keep working signed out.

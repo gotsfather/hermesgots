@@ -18,7 +18,6 @@ import {
 } from "@/lib/account-device"
 import { currentAccount } from "@/lib/account-state"
 import { db, type Profile } from "@/lib/db"
-import { getSettings } from "@/lib/device-settings"
 import { siteUrl } from "@/lib/native"
 import { PluginRefused, forgetPluginInfo, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
@@ -240,18 +239,3 @@ export async function signOutSignedInDevice(
   }
 }
 
-/** Deletes this device's registered Android push record, where it has one. */
-export async function deleteDeviceRecord(): Promise<void> {
-  const { fcm } = await getSettings()
-  if (!fcm?.device) return
-  try {
-    await callFunction(
-      "DELETE",
-      functionUrl("registry", { route: "devices", id: fcm.device }),
-    )
-  } catch {
-    // The account's hosts are cleared when the last signed-in device signs out; a device record the
-    // site can't be told about is harmless and its token is dropped by the next push Firebase
-    // refuses.
-  }
-}

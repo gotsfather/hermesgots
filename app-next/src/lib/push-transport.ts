@@ -82,6 +82,15 @@ export function activeTransport(env: PushEnv, picked?: string): PushTransportId 
   return offered.find((id) => id === picked) ?? offered[0]
 }
 
+/**
+ * Whether Notifications shows the Delivery selector: only a signed-in Android APK that offers both
+ * Firebase and ntfy. Signed out, ntfy is in use with no selector to pick Firebase from.
+ */
+export function canChooseDelivery(env: PushEnv): boolean {
+  const offered = transportsFor(env)
+  return env.signedIn && offered.includes("firebase") && offered.includes("ntfy")
+}
+
 export const NTFY_DEFAULT_SERVER = "https://ntfy.sh"
 
 /** What a bot's host holds about where it publishes: everything but the token, which is a boolean. */

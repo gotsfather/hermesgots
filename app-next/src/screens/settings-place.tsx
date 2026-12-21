@@ -451,13 +451,13 @@ function said(error: unknown, fallback: string) {
  */
 function NotificationsSettings() {
   const { on } = usePush()
-  const { id, info, offered, ready } = usePushTransport()
+  const { id, info, offered, ready, canChoose } = usePushTransport()
   if (!pushAvailable() || !ready || !info) return null
   return (
     <>
       <SettingsSection title="This device">
         <NotificationsSwitch transport={info} />
-        {offered.length > 1 && <DeliveryRow transport={info} offered={offered} />}
+        {canChoose && <DeliveryRow transport={info} offered={offered} />}
         {info.categories === "system" && <SystemSettingsRow />}
         {id === "firebase" && <TestRow on={on} />}
       </SettingsSection>
