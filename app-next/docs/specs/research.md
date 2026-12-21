@@ -81,11 +81,11 @@ unlike its line here fails the tests.
 ### Learn & understand proposal
 
 - **Learn proposal — guide** · `learn-proposal` · New in the app · phone
-  A learning goal, concise cited TL;DR before the full guide, navigable chapters, key terms and a direct way to practice or ask a follow-up. The three tabs share the phone width equally and stay compact on wider devices. The prototype uses an existing seeded ledger; it makes no host calls.
+  A learning goal, concise cited TL;DR before the full guide, navigable chapters, key terms and a direct way to practice or ask a follow-up. The three tabs share the phone width equally and stay compact on wider devices. Storybook uses an existing seeded ledger; the app now uses the same workspace over the host's delivered guide, quiz and claims. Inline numbered references are off by default and the reader can show or hide them without changing the guide. Older hosts do not write an abstract; extract up to two checked claims from the opening sections as the TL;DR rather than inventing a summary.
 - **Learn proposal — practice** · `learn-practice` · New in the app · phone
   Answer each quiz question once, see the result and supporting claim, review its guide section, or try again. A host already supplies questions, the correct answer and the claim id; the score is local to this proposed session.
 - **Learn proposal — evidence** · `learn-evidence` · New in the app · desktop
-  Every source opens its recorded claims, with checked or unchecked status and the supporting passage. Follow-up selection previews a request rather than claiming the mock has read more.
+  Every source opens its recorded claims, with checked or unchecked status and the supporting passage. Storybook follow-up selection previews a request rather than claiming the mock has read more; the app uses the host's existing follow-up route and keeps the previous saved delivery readable while it works.
 
 ## Rules
 

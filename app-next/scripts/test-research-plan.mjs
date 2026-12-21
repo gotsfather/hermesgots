@@ -198,8 +198,18 @@ test("a comparison keeps every score's reason, the weights, the totals and each 
       outputs: {
         memo: {
           options: [
-            { id: "o1", name: "Cosmos DB", case: ["Managed.", "Billed."], rebuttal: ["Costs add up."] },
-            { id: "o2", name: "Postgres", case: [[{ text: "Free.", cites: ["c1"] }]], rebuttal: [] },
+            {
+              id: "o1",
+              name: "Cosmos DB",
+              case: ["Managed.", "Billed."],
+              rebuttal: ["Costs add up."],
+            },
+            {
+              id: "o2",
+              name: "Postgres",
+              case: [[{ text: "Free.", cites: ["c1"] }]],
+              rebuttal: [],
+            },
           ],
           scores: {
             o1: {
@@ -230,7 +240,11 @@ test("a comparison keeps every score's reason, the weights, the totals and each 
     ],
   )
   assert.deepEqual(memo.rows[0].cells[0], { score: 9, why: [["Free.", "c1", ["c2"]]], thin: false })
-  assert.deepEqual(memo.rows[0].cells[1], { score: 3, why: [["Bills monthly.", "c2"]], thin: false })
+  assert.deepEqual(memo.rows[0].cells[1], {
+    score: 3,
+    why: [["Bills monthly.", "c2"]],
+    thin: false,
+  })
   assert.deepEqual(memo.rows[1].cells[0], { score: null, why: [], thin: true })
   assert.deepEqual(memo.rows[1].cells[1], { score: 6, why: [], thin: true })
   assert.deepEqual(memo.out, [{ option: 1, row: 1, claim: "c2" }])
@@ -449,4 +463,42 @@ test("the outline gate checks the plan and sends each kind's own body", () => {
     day_trips: false,
     source_kinds: ["guides"],
   })
+})
+
+test("Learn keeps original paragraphs, cited practice questions, and a checked summary", () => {
+  const guide = {
+    sections: [
+      {
+        title: "The basics",
+        paragraphs: [
+          [{ text: "Attention weighs every token.", cites: ["c1"] }],
+          [{ text: "There is more.", cites: ["c2"] }],
+        ],
+      },
+    ],
+  }
+  const quiz = {
+    questions: [
+      { question: "What weighs tokens?", choices: ["Attention", "Nothing"], answer: 0, cite: "c1" },
+    ],
+  }
+  const c = contentOf(missionOf(row({ ledger: LEDGER, outputs: { guide, quiz } })), NOW)
+  assert.equal(c.guide[0][1].length, 2)
+  assert.equal(c.quiz[0][3], "c1")
+  assert.equal(c.learnSummary[0][1], "c1")
+  assert.ok(c.learnSummary.every(([, id]) => !c.cl[id][3]))
+  const pending = contentOf(
+    missionOf(
+      row({
+        ledger: LEDGER,
+        pending: { reason: "rewrite" },
+        stage: "drafting",
+        outputs: { guide: { sections: [] }, quiz: { questions: [] } },
+        revisions: [{ number: 1, reason: "first", at: NOW, outputs: { guide, quiz } }],
+      }),
+    ),
+    NOW,
+  )
+  assert.deepEqual(pending.guide, c.guide)
+  assert.deepEqual(pending.quiz, c.quiz)
 })

@@ -26,6 +26,7 @@ import { MoreButton, OptionsMenu } from "./options-menu"
 import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
+import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareMemo } from "./research-compare"
 import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
 import {
@@ -112,6 +113,11 @@ export interface MissionView {
   form?: ReactNode
   /** Work in hand on a delivered mission, such as more questions being read, in a few words. */
   busy?: string
+  /** The approved delivered Learn workspace, wired to host data. */
+  learnWorkspace?: boolean
+  keepDelivery?: boolean
+  makingRequest?: boolean
+  revision?: number
 }
 
 /** What a mission's page can do. */
@@ -185,6 +191,7 @@ export function MissionPage({
       : "grid-cols-[1fr_320px]"
   const sum = phone ? "text-lg" : "text-[21px]"
   const learn = m.kind === "learn"
+  const showLearn = learn && view.learnWorkspace && !shared && (isDone || view.keepDelivery)
   const d = m.kind === "compare" ? decision(c) : null
 
   const cite = (cid: string) => (
@@ -291,13 +298,18 @@ export function MissionPage({
           <span className="text-[13px] text-muted-foreground">Read-only · {shared.left}</span>
         </div>
       ) : (
-        <header
-          className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
-        >
+        <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
           <CoinFace coin={bot} size={phone ? 32 : 40} label={`${bot.name}’s profile`} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-lg font-semibold">{m.title}</span>
+            <span
+              className={cn(
+                "block text-lg font-semibold",
+                phone && showLearn ? "leading-tight wrap-break-word" : "truncate",
+              )}
+            >
+              {m.title}
+            </span>
             <span className="block truncate text-sm text-muted-foreground">
               {KINDS[m.kind].name}
             </span>
@@ -314,7 +326,7 @@ export function MissionPage({
       <div
         className={cn(
           "mx-auto flex w-full max-w-[1120px] flex-col gap-[18px]",
-          phone ? "p-4" : "px-7 py-6",
+          phone ? (showLearn ? "px-0 py-4" : "p-4") : "px-7 py-6",
         )}
       >
         <div className="flex flex-col gap-2.5">
@@ -328,6 +340,12 @@ export function MissionPage({
             >
               {m.title}
             </h1>
+          )}
+          {showLearn && m.goal && (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">Your learning goal</p>
+              <p className="text-lg leading-snug font-semibold">{m.goal}</p>
+            </div>
           )}
           {factsLine}
           {m.q && !isDone && (
@@ -417,7 +435,26 @@ export function MissionPage({
           </section>
         )}
 
-        {isDone && (
+        {showLearn && (
+          <LearnWorkspace
+            key={m.id}
+            content={c}
+            missionId={m.id}
+            initialMode={
+              made.includes("Guide") ? "Guide" : made.includes("Quiz") ? "Practice" : "Guide"
+            }
+            made={made}
+            making={making}
+            pending={view.busy}
+            makingRequest={view.makingRequest}
+            revision={view.revision}
+            onMake={onMake}
+            onClaim={onClaim}
+            onMore={view.missed && !view.busy ? () => onSheet("missed") : undefined}
+            onStats={c.stats.length ? () => onSheet("stats") : undefined}
+          />
+        )}
+        {isDone && !showLearn && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
@@ -858,7 +895,7 @@ export function Sheets({
   const isDone = m.stage === "done"
 
   if (sheet === "claim") {
-    const cl = c.cl[claimId] ?? Object.values(c.cl)[0]
+    const cl = c.cl[claimId]
     if (!cl) return null
     const src: Source = c.src[cl[1]] ?? {
       t: "A source no longer kept",
@@ -882,7 +919,7 @@ export function Sheets({
       >
         <p className="text-lg leading-normal font-medium">{cl[0]}</p>
         <div className="flex flex-col gap-2 rounded-[18px] bg-muted/60 p-3.5">
-          <SourceRow s={src} />
+          <SourceRow s={src} onOpen={src.url ? () => onSource(src) : undefined} />
           {quote && (
             <blockquote
               className={cn(

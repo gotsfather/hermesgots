@@ -33,6 +33,8 @@ import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
+import { LearnWorkspace } from "@/components/research-learn-workspace"
+import { CONTENT } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
@@ -43,7 +45,7 @@ import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
 import { FaceButton } from "@/components/face-button"
 import { HOLD_MS } from "@/lib/press-hold"
-import { act, isValidElement } from "react"
+import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
@@ -591,7 +593,7 @@ test("Learn proposal: an answer leads back to its evidence and guide section", a
     await click(byText("Skip the rest of the sentence"))
     assert.match(document.body.textContent ?? "", /1 of 3 answered · 0 correct/)
     assert.match(document.body.textContent ?? "", /Not quite/)
-    await click(document.querySelector('button[aria-label="Claim 4"]'))
+    await click(byText("View evidence"))
     assert.match(document.body.textContent ?? "", /The Illustrated Transformer/)
     await click(byText("Read Attention"))
     assert.match(
@@ -618,4 +620,33 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       assert.doesNotMatch(document.body.textContent ?? "", /Start here/)
     })
   }
+})
+
+test("Learn practice retains answers while a version is pending, then clears them on delivery", async () => {
+  function HostDelivery() {
+    const [stage, setStage] = useState(0)
+    return (
+      <>
+        <button onClick={() => setStage((old) => old + 1)}>Advance test host</button>
+        <LearnWorkspace
+          content={CONTENT.r1!}
+          missionId="test"
+          initialMode="Practice"
+          made={["Guide", "Quiz"]}
+          pending={stage === 1 ? "Reading for your questions." : undefined}
+          revision={stage < 2 ? 1 : 2}
+          onMake={() => {}}
+          onClaim={() => {}}
+        />
+      </>
+    )
+  }
+  await mount(at("phone", <HostDelivery />), async () => {
+    await click(button("Skip the rest of the sentence"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered/)
+    await click(button("Advance test host"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered/)
+    await click(button("Advance test host"))
+    assert.match(document.body.textContent ?? "", /0 of 3 answered/)
+  })
 })
