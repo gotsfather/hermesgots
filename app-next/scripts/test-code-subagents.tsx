@@ -369,12 +369,21 @@ test("a phone's work sheet swaps to a sub-agent's chat", async () => {
         1,
         "the work sheet swaps its list for the chat, with no second sheet",
       )
-      await click(find('button[aria-label="Back to the work"]'))
+      absent(
+        '[role="dialog"] button[aria-label="Back to the work"]',
+        "no Back to the work link sits under the sheet's header",
+      )
+      await click(find('[role="dialog"] button[aria-label="Close"]'))
+      await until(
+        () => !find('[role="dialog"][aria-label="Run the lgtm skill on PR #414"]'),
+        "closing the work sheet returns to the chat",
+      )
+      await click(find('[data-thread-head] button[aria-label*="Open the work"]'))
       await until(
         () => Boolean(
           find('[role="dialog"][aria-label="The work"]')?.textContent?.includes("Sub-agents"),
         ),
-        "Back to the work returns to the list inside the work sheet",
+        "reopening the work sheet shows the list again",
       )
       assert.ok(!dialogWith("All gates passed."), "the child's chat is gone from the sheet")
     })

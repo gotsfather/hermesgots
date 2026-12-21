@@ -8,7 +8,6 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
-  ArrowLeftIcon,
   CheckIcon,
   MapIcon,
   Trash2Icon,
@@ -484,26 +483,16 @@ export function useCodeSession(
             flush
           >
             {openedHelper && connection ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Back to the work"
-                  onClick={() => setHelperId(undefined)}
-                  className="mx-4 flex min-h-11 items-center gap-1.5 self-start rounded-full px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
-                >
-                  <ArrowLeftIcon aria-hidden className="size-4" /> Back to the work
-                </button>
-                <div className="px-4">
-                  <SubAgentChat
-                    bot={bot}
-                    connection={connection}
-                    session={openedHelper.id}
-                    working={
-                      openedHelper.state === "running" || openedHelper.state === "starting"
-                    }
-                  />
-                </div>
-              </>
+              <div className="px-4">
+                <SubAgentChat
+                  bot={bot}
+                  connection={connection}
+                  session={openedHelper.id}
+                  working={
+                    openedHelper.state === "running" || openedHelper.state === "starting"
+                  }
+                />
+              </div>
             ) : (
               <div className="overflow-y-auto">{panel}</div>
             )}

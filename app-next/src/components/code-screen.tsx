@@ -5,7 +5,6 @@
  * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
-  ArrowLeftIcon,
   CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
@@ -559,25 +558,15 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               flush
             >
               {helper ? (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Back to the work"
-                    onClick={() => setHelper(undefined)}
-                    className="mx-4 flex min-h-11 items-center gap-1.5 self-start rounded-full px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    <ArrowLeftIcon aria-hidden className="size-4" /> Back to the work
-                  </button>
-                  <div className="px-4">
-                    <SubAgentChat
-                      bot={BOTS[0]}
-                      connection={{ server: "host.invalid", key: "story" }}
-                      session={helper.id}
-                      working={helper.state === "running" || helper.state === "starting"}
-                      start="reading"
-                    />
-                  </div>
-                </>
+                <div className="px-4">
+                  <SubAgentChat
+                    bot={BOTS[0]}
+                    connection={{ server: "host.invalid", key: "story" }}
+                    session={helper.id}
+                    working={helper.state === "running" || helper.state === "starting"}
+                    start="reading"
+                  />
+                </div>
               ) : (
                 <WorkPanel
                   session={s}
