@@ -471,8 +471,8 @@ class SttHost:
         defaults.DEFAULT_CONFIG = {"stt": self.defaults}
         common = types.ModuleType("speech.transcription.settings")
         common.STT_MODEL_CATALOG = self.catalogues
-        tools = types.ModuleType("tools.transcription_tools")
-        tools._get_provider = lambda section: self.resolved
+        transcriber = types.ModuleType("speech.transcription.transcriber")
+        transcriber._get_provider = lambda section: self.resolved
         pool = types.ModuleType("agent.credential_pool")
         pool.get_env_prefer_dotenv = lambda name: self.keys.get(name, "")
         # Hermes's own mask, which a provider's row carries now that a bot's profile draws it: the
@@ -488,7 +488,8 @@ class SttHost:
             "speech": types.ModuleType("speech"),
             "speech.transcription": types.ModuleType("speech.transcription"),
             "speech.transcription.settings": common,
-            "tools.transcription_tools": tools,
+            "speech.transcription.transcriber": transcriber,
+            "tools.transcription_tools": transcriber,
             "agent": types.ModuleType("agent"),
             "agent.credential_pool": pool,
             "agent.redact": redact,
@@ -712,7 +713,10 @@ class SttReadTest(TempStore):
 
     def test_no_resolver_asked_means_no_provider_named(self) -> None:
         with SttHost({}):
-            with mock.patch.dict(sys.modules, {"tools.transcription_tools": None}):
+            with mock.patch.dict(
+                sys.modules,
+                {"speech.transcription.transcriber": None, "tools.transcription_tools": None},
+            ):
                 block = speech.stt_settings(self.config)
         self.assertEqual(block["provider"], {"name": "", "reason": None, "explicit": None})
 

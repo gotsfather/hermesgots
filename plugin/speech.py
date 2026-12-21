@@ -37,7 +37,6 @@ does, and this module decides what a failure means.
 
 from __future__ import annotations
 
-import importlib
 import logging
 import os
 from pathlib import Path
@@ -481,17 +480,17 @@ def _catalogues() -> Dict[str, List[str]]:
     """Each provider's model catalogue, where Hermes ships one; DeepInfra's is read live by the host.
 
     Hermes ships the catalogue in ``speech.transcription.settings``; older hosts keep it in
-    ``tools.transcription_common``, so the current name is tried first and the old one beside it.
+    ``tools.transcription_common``, and ``hermes_modules.attr`` reads the current name first.
     """
-    catalog: Any = None
-    for module in ("speech.transcription.settings", "tools.transcription_common"):
-        try:
-            catalog = getattr(importlib.import_module(module), "STT_MODEL_CATALOG", None)
-        except Exception:
-            logger.debug("gots: %s carries no speech model catalogues", module, exc_info=True)
-            catalog = None
-        if isinstance(catalog, dict):
-            break
+    from .hermes_modules import attr
+
+    try:
+        catalog = attr(
+            "STT_MODEL_CATALOG", "speech.transcription.settings", "tools.transcription_common"
+        )
+    except Exception:
+        logger.debug("gots: no speech model catalogues on this host", exc_info=True)
+        return {}
     if not isinstance(catalog, dict):
         return {}
     return {
