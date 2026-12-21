@@ -52,6 +52,15 @@ export function hostOriginUrl(baseUrl: string): string {
   return root.slice(0, -`/p/${profile}`.length).replace(/\/+$/, "")
 }
 
+/** The host a bot runs on, as people know it: its address's host name. */
+export function hostLabel(baseUrl: string) {
+  try {
+    return new URL(hostOriginUrl(baseUrl)).hostname
+  } catch {
+    return baseUrl
+  }
+}
+
 /**
  * The Hermes profile a bot is: the one its record names, else the one its address carries. One rule
  * for every reader — a discovery matching rows, a screen naming one, a take's row choosing its log —

@@ -604,7 +604,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
   116px fade of the page colour, so content never runs under them; its navigation button is the
   hamburger menu. A place in the sidebar row (the last five) draws its title and one-line subtitle
   in a top bar with Back on the left and Search on the right, with no row of places under the box.
-  A page starts 118px down.
+  Every place home uses the Workshop pages' compact title (`PageTitle`, a 22px title with a muted
+  12px subtitle line): in the top bar on a phone when the place is in the sidebar row, and in the
+  body otherwise. The page draws that bar itself, so one title is on screen. A page starts 118px
+  down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).
@@ -654,6 +657,11 @@ them:
 - **Floating buttons:** the header's buttons and any button that stands over content. Each is the
   page colour at 85 to 86%, a 12px backdrop blur, a hairline ring in `{colors.border}` and a small
   shadow (`FloatButton` in `src/components/float-button.tsx`).
+
+An open sheet, card, alert, Previewer sheet or drawer stops a scroll gesture at a full-screen layer
+and scrim that do not scroll and contain overscroll. Every scroll box inside the overlay contains
+its overscroll too, so the page behind never moves. Roster and the wide Previewer panel stay
+non-modal, but their own lists still contain their scroll.
 
 ## Shapes
 
@@ -718,7 +726,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   64px out linearly while fading out on `--dur-short3`, then the new body slides in from the
   opposite 64px linearly while fading in after a `--dur-short2` delay. The linear travel makes it
   read as a slide, the tab box clips it horizontally, and the fast-clearing old fade keeps the two
-  from ghosting. The Threads filter pills, Profile tabs, Previewer note tabs and arrows use it.
+  from ghosting. The Threads filter pills, Profile tabs and Previewer note tabs use it.
 - **Container transform:** a shallow card opens into its detail for Canvas, Shelf, Projects,
   Research, Meetings and Routines. The card grows into the detail header on `--dur-long2` with
   `--ease-emphasized-decelerate`, and leaves it on `--dur-medium1` with
@@ -748,7 +756,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
 | Threads filter pills inside All | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross` over `PILLS`, setting `data-swap="tabs"` and `--swap-dir`; the named body fades/slides 64px. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
-| Previewer note tabs and prev/next arrows | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross` and `goTo` calls `swapTabs`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
+| Previewer note tabs | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
 | New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |

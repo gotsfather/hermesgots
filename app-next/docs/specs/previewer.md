@@ -4,8 +4,9 @@ Tap a file and it opens beside what you were doing: a panel on the right from a 
 that leaves the top of the screen showing on a phone. A coding session's work pane swaps to the
 Previewer at its own width, and closing it brings the work list back. A picture draws the chat's or
 the folder's other files as a simple horizontal gallery of fixed tiles under it, with where, shape
-and size under its name. The quote button in the header puts the file in the chat's box as an
-attachment, and closes the sheet on a phone. Notes open on Read, and Write edits the markdown where
+and size under its name. The quote button in the header, marked with an @, puts the file in the
+chat's box as an attachment, and closes the sheet on a phone; its download button saves the open
+file to the device under its own name. Notes open on Read, and Write edits the markdown where
 the host can save it. A command from a reply's work opens in the same frame, whole (see
 [chat.md](chat.md)).
 
@@ -53,7 +54,7 @@ named, tagged or started unlike its line here fails the tests.
 - **A page** · `page` · Works today · phone
   A page the bot made runs locked down in the panel, as it does today.
 - **Any other file** · `file` · Works today · phone
-  A file the app can’t draw says so and offers Download.
+  A file the app can’t draw says so, and the header offers Download.
 - **Couldn’t open it** · `failed` · Works today · phone
   The host's own sentence, and Try again.
 - **While it opens** · `loading` · Works today · phone
@@ -71,11 +72,11 @@ The board's own measures and rules for this screen.
   same width.
 - Phone sheet: leaves 4.5rem of the screen showing at the top, with a handle and 28 px corners. Its
   header leaves out the Close cross, since the scrim, Escape and back dismiss it, making room for
-  Quote in chat and the arrows. Pulling down on the header or handle dismisses it; a drag in the
+  Quote in chat and Download. Pulling down on the header or handle dismisses it; a drag in the
   body scrolls or pans the file and never moves the sheet.
 - Header: the file's icon, its name and one line under it: where, shape and size joined with “ - ”
   each where it is known (or “Edited · not saved”), then Quote in chat where the screen can take the
-  file, Previous file, Next file and, on a panel, Close, each 44 px.
+  file, Download where the file can be saved, and, on a panel, Close, each 44 px.
 - Buttons: 44 px, one line each.
 - Picture: fills the room above its gallery, at least half the screen's height, drawn whole. The
   gallery lists the files in the chat or folder as 112 px tiles in one horizontally snap-scrolling
@@ -84,7 +85,7 @@ The board's own measures and rules for this screen.
 
 ### Motion
 
-- A note's Read and Write tabs slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. The Previous file and Next file arrows and the gallery tiles switch the file at once, so a picture never fades through the panel behind it. Under reduced motion the slide is dropped and the fade stays brief.
+- A note's Read and Write tabs slide the old body 64px out in their direction while fading it out, then slide the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. The gallery tiles switch the file at once, so a picture never fades through the panel behind it. Under reduced motion the slide is dropped and the fade stays brief.
 - A file while the host read is pending draws skeleton rows, then fades the file in. Under reduced motion the rows do not pulse and the file appears without a fade.
 
 ### Where it opens
@@ -102,7 +103,7 @@ The board's own measures and rules for this screen.
 ### What this needs, honestly
 
 - Works today: signed links to any file the host keeps (ten minutes each), notes and pages read
-  from them, pages run locked down, Download, and saving Soul, User and Memory.
+  from them, pages run locked down, Download saving the open file, and saving Soul, User and Memory.
 - Works today: Quote in chat puts the file in the chat's box by its path on the host, as the old
   app's attachments do, and closes the sheet on a phone.
 - New in the app: the panel and sheet, the fixed-tile gallery, Read and Write

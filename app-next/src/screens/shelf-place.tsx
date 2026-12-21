@@ -14,7 +14,7 @@ import { BookmarkIcon, LibraryBigIcon, MessageCircleIcon, Trash2Icon, UploadIcon
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
-import { HeadAction, HomeTitle, INPUT, PageSheet, PillButton } from "@/components/page-frame"
+import { HeadAction, INPUT, PageSheet, PageTitle, PageTopBar, PillButton } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
 import {
   fits,
@@ -38,7 +38,7 @@ import {
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
-import { EmptyState, LeadLine } from "@/components/work-marks"
+import { EmptyState } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
@@ -91,6 +91,10 @@ export interface ShelfPlaceOptions {
   onThread: (sessionId: string, botId?: string) => void
   /** Opens Research with its box filled in. */
   onResearch: (words: string) => void
+  onBack: () => void
+  onSearch: () => void
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 const DAY_MS = 24 * 3_600_000
@@ -101,7 +105,7 @@ const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
 export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
-  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo } = options
+  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo, onBack, onSearch, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -358,6 +362,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const startLabel =
     choice === "ask" ? "Ask your shelf" : choice === "upload" ? "Upload to Shelf" : "Save to Shelf"
 
+  const homeTitle = <PageTitle title="Shelf" />
+  const heading =
+    phone && !homeRow ? (
+      <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+        {homeTitle}
+      </PageTopBar>
+    ) : (
+      homeTitle
+    )
   const home = missing ? (
     <div
       className={cn(
@@ -365,30 +378,25 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <HomeTitle title="Shelf" />
+      {heading}
       {missing}
     </div>
   ) : (
     <ShelfHome
       inHub
+      homeRow={homeRow}
+      onBack={onBack}
+      backTo={backTo}
+      onSearch={onSearch}
       title="Shelf"
       loading={loading}
       botName={bot.name}
       empty={!items.length}
-      lead={
-        <div className="flex flex-wrap items-center gap-3">
-          <LeadLine
-            className="flex-1"
-            parts={[
-              { t: `${ready.length} saved · ` },
-              { t: `${unread} unread`, tone: unread ? "info" : undefined },
-            ]}
-          />
-          {read.unavailable && (
-            <p className="w-full text-sm text-warning-ink">{read.unavailable}</p>
-          )}
-        </div>
-      }
+      note={read.unavailable || undefined}
+      lead={[
+        { t: `${ready.length} saved · ` },
+        { t: `${unread} unread`, tone: unread ? "info" : undefined },
+      ]}
       pick={
         <PickCard
           time={time}

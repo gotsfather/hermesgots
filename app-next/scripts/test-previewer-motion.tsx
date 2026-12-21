@@ -36,7 +36,7 @@ test("stepping to the next picture draws it at once, with no tab swap", async ()
   try {
     await mount(<TwoPictures />, async () => {
       await settle()
-      await click(find('button[aria-label="Next file"]'))
+      await click(find('button[aria-label="map.png"]'))
       assert.equal(vt.started, 0, "the step starts no view transition")
       assert.equal(document.querySelector(".m-tab"), null, "no body takes the swap name")
       assert.ok(find('[role="dialog"] img[alt="map.png"]'), "the next picture is drawn")

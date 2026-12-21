@@ -57,7 +57,7 @@ import {
   WidgetFace,
   WidgetTile,
 } from "@/components/canvas-parts"
-import { HomeTitle, PageSheet, PillButton } from "@/components/page-frame"
+import { PageSheet, PageTitle, PageTopBar, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
@@ -167,12 +167,16 @@ export interface CanvasPlaceOptions {
   onOther: (bot: string, id: string) => void
   /** Every bot, for the faces on other bots' widgets. */
   bots: Bot[]
+  onBack: () => void
+  onSearch: () => void
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 type Sheet = CanvasSheet
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, onOther, bots, backTo } = options
+  const { onScreen, open, onOpen, onOther, bots, backTo, onBack, onSearch, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -605,6 +609,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     ) : undefined
   const loading = missing === undefined && !read.list
 
+  const homeTitle = <PageTitle title="Canvas" />
+  const heading =
+    phone && !homeRow ? (
+      <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+        {homeTitle}
+      </PageTopBar>
+    ) : (
+      homeTitle
+    )
   const home = missing ? (
     <div
       className={cn(
@@ -612,12 +625,16 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <HomeTitle title="Canvas" />
+      {heading}
       {missing}
     </div>
   ) : (
     <CanvasHome
       inHub
+      homeRow={homeRow}
+      onBack={onBack}
+      backTo={backTo}
+      onSearch={onSearch}
       title="Canvas"
       loading={loading}
       botName={bot.name}
