@@ -961,14 +961,63 @@ test("Unified places keeps the wide sidebar compact, and opens an anchored overf
       await click(document.querySelector('[data-more-place="rooms"]'))
       assert.match(document.querySelector("main")?.textContent ?? "", /Rooms/)
       assert.equal(
-        document
-          .querySelector('button[aria-label^="More"]')
-          ?.getAttribute("data-more-active"),
+        document.querySelector('button[aria-label^="More"]')?.getAttribute("data-more-active"),
         "true",
       )
       await click(document.querySelector('button[aria-label^="More"]'))
       await click(document.querySelector('button[aria-label="Edit places"]'))
       assert.match(document.body.textContent ?? "", /For this bot only/)
     })
+  }
+})
+
+test("Alternative navigation proposals reach all places and save only the edited bot order", async () => {
+  for (const variant of ["launcher", "dock"] as const) {
+    for (const device of ["phone", "tablet", "desktop"] as const) {
+      await mount(
+        at(device, <PlacesNavigationScreen start="more" variant={variant} />),
+        async () => {
+          const panel = document.querySelector('[aria-label="More"]:not(button)')
+          const inline = device === "phone" && variant === "dock"
+          assert.ok(panel)
+          assert.equal(panel.querySelector("p")?.textContent, "More")
+          assert.equal(panel.id === "places-expanded-dock", inline)
+          assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
+          assert.equal(panel.querySelector('[data-more-place="code"]')?.textContent?.trim(), "Code")
+          const grid = panel.querySelector('[aria-label="More destinations"]')
+          assert.ok(
+            grid?.classList.contains(
+              variant === "launcher" ? "grid-cols-3" : inline ? "grid-cols-2" : "grid-cols-1",
+            ),
+          )
+          if (inline) {
+            assert.equal(document.querySelectorAll("[data-quick-place]").length, 4)
+            const toggle = document.querySelector('button[aria-label^="More"]')
+            await click(toggle)
+            assert.equal(document.querySelector("#places-expanded-dock"), null)
+            await click(toggle)
+            assert.ok(document.querySelector("#places-expanded-dock"))
+          }
+          await click(document.querySelector('[aria-label="Edit places"]'))
+          assert.equal(
+            document
+              .querySelector('[aria-label="Shortcuts"]')
+              ?.querySelectorAll("[data-edit-place]").length,
+            4,
+          )
+          if (inline) assert.equal(document.querySelectorAll("[data-quick-place]").length, 0)
+          await click(document.querySelector('[data-edit-place="code"]'))
+          await click(document.querySelector('[data-edit-place="meetings"]'))
+          await click(button("Save"))
+          const more = document.querySelector('button[aria-label^="More"]')
+          await click(more)
+          assert.equal(document.querySelector('[data-more-place="code"]'), null)
+          assert.ok(document.querySelector('[data-more-place="meetings"]'))
+          await click(document.querySelector('[data-more-place="rooms"]'))
+          assert.match(document.querySelector("main")?.textContent ?? "", /Rooms/)
+          assert.equal(more?.getAttribute("data-more-active"), "true")
+        },
+      )
+    }
   }
 })

@@ -9,7 +9,7 @@ import { PLACE_LINES, TODAY } from "./menu-data"
 import { PageTitle } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { DEFAULT_PLACE_ORDER, hubPlace, normalizePlaceOrder, type HubPlaceId } from "./places"
-import { PlacesDock, PlacesOverlay, WideMoreButton } from "./places-navigation"
+import { PlacesDock, PlacesOverlay, WideMoreButton, type PlacesVariant } from "./places-navigation"
 import { splitPlaces } from "@/lib/places-navigation"
 import { useDevice } from "./responsive"
 import { Roster } from "./roster"
@@ -66,7 +66,13 @@ function DestinationPreview({ place, bot }: { place: HubPlaceId; bot: string }) 
   )
 }
 
-export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStart }) {
+export function PlacesNavigationScreen({
+  start = "phone",
+  variant = "sheet",
+}: {
+  start?: PlacesStart
+  variant?: PlacesVariant
+}) {
   const device = useDevice()
   const phone = device === "phone"
   const [botId, setBotId] = useState(
@@ -94,8 +100,14 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
   const bot = botById(botId)
   const order = orders[botId] ?? [...DEFAULT_PLACE_ORDER]
   const anchor = useRef<HTMLButtonElement | null>(null)
+  const inlineMoreRef = useRef<HTMLButtonElement | null>(null)
   const { quick, more } = splitPlaces(order)
-  const close = () => setOverlay("")
+  const expanded = overlay === "more" || overlay === "edit"
+  const inline = phone && variant === "dock"
+  const close = () => {
+    setOverlay("")
+    if (inline && expanded) requestAnimationFrame(() => inlineMoreRef.current?.focus())
+  }
   const edit = () => {
     setDraft([...order])
     setOverlay("edit")
@@ -111,6 +123,25 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
     setRoster(false)
     close()
   }
+  const navigationOverlay = expanded ? (
+    <PlacesOverlay
+      variant={variant}
+      order={order}
+      current={place}
+      lines={LINES}
+      anchor={!phone && more.length > 0 ? anchor : undefined}
+      editing={overlay === "edit"}
+      draft={draft}
+      onDraft={setDraft}
+      onEdit={edit}
+      onGo={go}
+      onClose={close}
+      onSave={() => {
+        setOrders((old) => ({ ...old, [botId]: [...draft] }))
+        close()
+      }}
+    />
+  ) : null
   return (
     <Hub
       bot={bot}
@@ -158,16 +189,27 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
           />
         ) : null
       }
-      dock={place === "chat" ? <Composer botName={bot.name} value="" /> : undefined}
+      dock={
+        place === "chat" && !(inline && expanded) ? (
+          <Composer botName={bot.name} value="" />
+        ) : undefined
+      }
       placesDock={
-        <PlacesDock
-          order={order}
-          current={place}
-          lines={LINES}
-          onGo={go}
-          onMore={() => setOverlay("more")}
-          moreOpen={overlay === "more"}
-        />
+        <>
+          {inline && navigationOverlay}
+          {!(inline && overlay === "edit") && (
+            <PlacesDock
+              order={order}
+              current={place}
+              lines={LINES}
+              onGo={go}
+              onMore={() => setOverlay(inline && overlay === "more" ? "" : "more")}
+              moreOpen={overlay === "more"}
+              inline={inline}
+              moreRef={inlineMoreRef}
+            />
+          )}
+        </>
       }
       over={
         overlay === "menu" && phone ? (
@@ -191,23 +233,8 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
             </button>
             <SidebarFoot workshop={false} />
           </PhoneMenuDrawer>
-        ) : overlay === "more" || overlay === "edit" ? (
-          <PlacesOverlay
-            order={order}
-            current={place}
-            lines={LINES}
-            anchor={!phone && more.length > 0 ? anchor : undefined}
-            editing={overlay === "edit"}
-            draft={draft}
-            onDraft={setDraft}
-            onEdit={edit}
-            onGo={go}
-            onClose={close}
-            onSave={() => {
-              setOrders((old) => ({ ...old, [botId]: [...draft] }))
-              close()
-            }}
-          />
+        ) : !inline ? (
+          navigationOverlay
         ) : null
       }
     >

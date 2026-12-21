@@ -100,3 +100,41 @@ export const RailMore: Story = {
     </Screen>
   ),
 }
+
+// Two review-only alternatives. The baseline stories remain unchanged.
+export const Launcher: Story = {
+  name: "B · Icon launcher",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="more" variant="launcher" />
+    </Screen>
+  ),
+}
+export const LauncherEdit: Story = {
+  name: "B · Icon launcher (edit)",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="edit" variant="launcher" />
+    </Screen>
+  ),
+}
+export const ExpandedDock: Story = {
+  name: "C · Expanded dock",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="more" variant="dock" />
+    </Screen>
+  ),
+}
+export const ExpandedDockEdit: Story = {
+  name: "C · Expanded dock (edit)",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="edit" variant="dock" />
+    </Screen>
+  ),
+}

@@ -1,7 +1,14 @@
 /** Unified navigation proposal. Four shortcuts, one stable More control, no hidden gesture. */
 import { GripVerticalIcon, LayoutGridIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Popover } from "@base-ui/react/popover"
-import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { cn } from "@/lib/utils"
 import { moveNavigationPlace, splitPlaces } from "@/lib/places-navigation"
 import { hubPlace, type HubPlaceId } from "./places"
@@ -9,6 +16,9 @@ import type { PlaceLine } from "./menu-data"
 import { SheetFrame } from "./sheets"
 import { useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
+
+export type PlacesVariant = "sheet" | "launcher" | "dock"
+type MoreLayout = "rows" | "tiles" | "list"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
@@ -52,6 +62,8 @@ export function PlacesDock({
   onGo,
   onMore,
   moreOpen,
+  inline = false,
+  moreRef,
 }: {
   order: readonly HubPlaceId[]
   current: HubPlaceId
@@ -59,6 +71,8 @@ export function PlacesDock({
   onGo: (id: HubPlaceId) => void
   onMore: () => void
   moreOpen: boolean
+  inline?: boolean
+  moreRef?: RefObject<HTMLButtonElement | null>
 }) {
   const { quick, more } = splitPlaces(order)
   const moreActive = more.includes(current)
@@ -105,7 +119,9 @@ export function PlacesDock({
       {!!more.length && (
         <button
           type="button"
-          aria-haspopup="dialog"
+          ref={moreRef}
+          aria-haspopup={inline ? undefined : "dialog"}
+          aria-controls={inline && moreOpen ? "places-expanded-dock" : undefined}
           aria-expanded={moreOpen}
           data-more-active={moreActive || undefined}
           aria-label={[
@@ -148,16 +164,25 @@ function MoreGrid({
   current,
   lines,
   onGo,
+  layout = "rows",
 }: {
   ids: readonly HubPlaceId[]
   current: HubPlaceId
   lines: Lines
   onGo: (id: HubPlaceId) => void
+  layout?: MoreLayout
 }) {
   return (
     <div
       aria-label="More destinations"
-      className="grid min-h-0 grid-cols-2 gap-1 overflow-y-auto overscroll-contain px-3 pb-3"
+      className={cn(
+        "grid min-h-0 gap-1 overflow-y-auto overscroll-contain px-3 pb-3",
+        layout === "tiles"
+          ? "grid-cols-3 gap-2"
+          : layout === "list"
+            ? "grid-cols-1"
+            : "grid-cols-2",
+      )}
     >
       {ids.map((id) => {
         const active = id === current
@@ -172,12 +197,17 @@ function MoreGrid({
             aria-label={line?.line ? `${name}: ${line.line}` : name}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium",
+              "flex min-w-0 items-center rounded-xl font-medium",
+              layout === "tiles"
+                ? "min-h-[82px] flex-col justify-center gap-2 bg-muted/55 px-1 py-2 text-xs"
+                : "min-h-12 gap-3 px-3 py-2 text-left text-sm",
               active ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "hover:bg-accent",
             )}
           >
-            <PlaceIcon id={id} line={line} />
-            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <PlaceIcon id={id} line={line} size={layout === "tiles" ? 25 : 20} />
+            <span className={cn("max-w-full min-w-0 truncate", layout !== "tiles" && "flex-1")}>
+              {name}
+            </span>
           </button>
         )
       })}
@@ -261,9 +291,11 @@ export function WideMoreButton({
 function ReorderPlaces({
   draft,
   onDraft,
+  layout = "rows",
 }: {
   draft: readonly HubPlaceId[]
   onDraft: (next: HubPlaceId[]) => void
+  layout?: MoreLayout
 }) {
   const [picked, setPicked] = useState<HubPlaceId | null>(null)
   const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
@@ -346,6 +378,7 @@ function ReorderPlaces({
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
     const focused = picked === id
+    const vertical = shortcut || layout === "tiles"
     return (
       <button
         key={id}
@@ -371,20 +404,20 @@ function ReorderPlaces({
         }}
         className={cn(
           "relative flex min-w-0 cursor-grab touch-none items-center gap-2 rounded-xl bg-muted/60 p-2 text-sm font-medium select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
-          shortcut
-            ? "min-h-16 flex-col justify-center px-1 text-[11px]"
+          vertical
+            ? cn("flex-col justify-center px-1 text-[11px]", shortcut ? "min-h-16" : "min-h-[82px]")
             : "min-h-12 px-3 text-left",
           focused && "bg-(--hub-soft) text-(--hub-fg) ring-2 ring-(--hub)",
           carrying === id && "opacity-55 ring-2 ring-(--hub)",
         )}
       >
         <PlaceIcon id={id} />
-        <span className={cn("min-w-0 truncate", !shortcut && "flex-1")}>{name}</span>
+        <span className={cn("min-w-0 truncate", !vertical && "flex-1")}>{name}</span>
         <GripVerticalIcon
           aria-hidden
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground/65",
-            shortcut && "absolute top-1 right-1",
+            vertical && "absolute top-1 right-1",
           )}
         />
       </button>
@@ -414,7 +447,18 @@ function ReorderPlaces({
       {!!more.length && (
         <section aria-label="Remaining places" className="mt-4 flex flex-col gap-2">
           <h2 className="px-1 text-xs font-semibold text-muted-foreground">More</h2>
-          <div className="grid grid-cols-2 gap-1.5">{more.map((id) => tile(id, false))}</div>
+          <div
+            className={cn(
+              "grid gap-1.5",
+              layout === "tiles"
+                ? "grid-cols-3"
+                : layout === "list"
+                  ? "grid-cols-1"
+                  : "grid-cols-2",
+            )}
+          >
+            {more.map((id) => tile(id, false))}
+          </div>
         </section>
       )}
       <span className="sr-only" aria-live="polite">
@@ -430,11 +474,13 @@ function WidePlacesPopup({
   label,
   onClose,
   children,
+  compact = false,
 }: {
   anchor: RefObject<HTMLButtonElement | null>
   label: string
   onClose: () => void
   children: ReactNode
+  compact?: boolean
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const { open, closing, onOpenChange } = useOverlayOpen(onClose)
@@ -455,7 +501,10 @@ function WidePlacesPopup({
               aria-label={label}
               initialFocus={true}
               finalFocus={anchor}
-              className="m-menu flex max-h-[var(--available-height)] w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
+              className={cn(
+                "m-menu flex max-h-[var(--available-height)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none",
+                compact ? "w-[264px]" : "w-[340px]",
+              )}
             >
               {children}
             </Popover.Popup>
@@ -478,6 +527,7 @@ export function PlacesOverlay({
   onClose,
   onGo,
   anchor,
+  variant = "sheet",
 }: {
   order: readonly HubPlaceId[]
   current: HubPlaceId
@@ -490,13 +540,21 @@ export function PlacesOverlay({
   onClose: () => void
   onGo: (id: HubPlaceId) => void
   anchor?: RefObject<HTMLButtonElement | null>
+  variant?: PlacesVariant
 }) {
   const phone = useDevice() === "phone"
   const { more } = splitPlaces(order)
+  const inline = phone && variant === "dock"
+  const inlinePanel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (inline) inlinePanel.current?.focus()
+  }, [inline, editing])
+  const layout: MoreLayout =
+    variant === "launcher" ? "tiles" : variant === "dock" && !phone ? "list" : "rows"
   const label = editing ? "Edit places" : "More"
   const content = (
     <>
-      {phone && (
+      {phone && !inline && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
       <div className="flex shrink-0 items-center gap-0.5 px-4 pt-2 pb-2">
@@ -525,8 +583,13 @@ export function PlacesOverlay({
       </div>
       {editing ? (
         <>
-          <ReorderPlaces draft={draft} onDraft={onDraft} />
-          <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 pt-3 pb-[max(1rem,var(--safe-bottom))]">
+          <ReorderPlaces draft={draft} onDraft={onDraft} layout={layout} />
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-t border-border px-3 pt-3",
+              inline ? "pb-3" : "pb-[max(1rem,var(--safe-bottom))]",
+            )}
+          >
             <button
               type="button"
               onClick={onClose}
@@ -544,14 +607,38 @@ export function PlacesOverlay({
           </div>
         </>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto pb-[var(--safe-bottom)]">
-          <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} />
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
+          <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} layout={layout} />
         </div>
       )}
     </>
   )
-  return !phone && anchor ? (
-    <WidePlacesPopup anchor={anchor} label={label} onClose={onClose}>
+  return inline ? (
+    <section
+      ref={inlinePanel}
+      tabIndex={-1}
+      id="places-expanded-dock"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation()
+          onClose()
+        }
+      }}
+      className={cn(
+        "mx-2 mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-popover shadow-md ring-1 ring-border outline-none",
+        editing ? "max-h-[min(60dvh,480px)]" : "max-h-[min(44dvh,320px)]",
+      )}
+    >
+      {content}
+    </section>
+  ) : !phone && anchor ? (
+    <WidePlacesPopup
+      anchor={anchor}
+      label={label}
+      onClose={onClose}
+      compact={variant === "dock" && !editing}
+    >
       {content}
     </WidePlacesPopup>
   ) : (
