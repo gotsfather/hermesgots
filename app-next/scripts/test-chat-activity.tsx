@@ -5,7 +5,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
+import { MemoryRouter, Route, Routes } from "react-router"
 
+import { db, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
 import {
   ActivityRail,
   ActivityReveal,
@@ -15,7 +19,7 @@ import {
 import { withWork } from "@/chat-next/rows"
 import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
-import { click, find, mount } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const work: ActivityWork = {
   k: "work",
@@ -200,4 +204,101 @@ test("a reply with no steps is just its words", async () => {
       assert.equal(find("button"), null, "and no button to reach it")
     },
   )
+})
+
+test("a running turn's activity lists its steps as they arrive", async () => {
+  const realFetch = globalThis.fetch
+  const profile: Profile = {
+    id: "p1",
+    name: "Hermes",
+    baseUrl: "https://h.invalid/v1",
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  let push: ((line: string) => void) | undefined
+  let end: (() => void) | undefined
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ dictation: { ready: true } })
+    if (url.includes("/api/model/options")) return json({ model: "m", providers: [] })
+    if (url.endsWith("/skills")) return json({ data: [] })
+    if (url.includes("/messages?")) return json({ data: [] })
+    if (url.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
+    if (url.endsWith("/v1/runs/r1/events")) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const bytes = new TextEncoder()
+          push = (line) => controller.enqueue(bytes.encode(`data: ${line}\n\n`))
+          end = () => controller.close()
+        },
+      })
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const event = async (body: Record<string, unknown>) => {
+    await act(async () => push?.(JSON.stringify({ run_id: "r1", ...body })))
+    await settle()
+  }
+  await db.profiles.put(profile)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const input = find("form textarea") as HTMLTextAreaElement
+        await act(async () => {
+          const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+          set?.call(input, "Is the backup done?")
+          input.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        await act(async () => {
+          const form = find("form") as HTMLFormElement
+          form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        })
+        await settle()
+        await event({
+          event: "tool.started",
+          seq: 0,
+          tool: "terminal",
+          preview: "pnpm test",
+          tool_call_id: "c1",
+        })
+        await until(() => find('[data-live-pill="working"]') !== null, "the working pill")
+        await click(find('[data-live-pill="working"]'))
+        const panel = () => find('[aria-label="Activity"]')?.textContent ?? ""
+        assert.match(panel(), /1 step/, "the panel counts the step at work")
+        assert.match(panel(), /pnpm test/, "the panel lists the step at work")
+        await event({
+          event: "tool.started",
+          seq: 1,
+          tool: "read_file",
+          preview: "app.log",
+          tool_call_id: "c2",
+        })
+        assert.match(panel(), /2 steps/, "the panel counts the new step")
+        assert.match(panel(), /app\.log/, "a step arriving while the panel is open shows in it")
+        await event({ event: "run.completed", seq: 2 })
+        await act(async () => end?.())
+        await settle()
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
