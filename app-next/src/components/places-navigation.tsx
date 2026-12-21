@@ -207,6 +207,7 @@ function MoreGrid({
   layout?: MoreLayout
 }) {
   const ordered = sortByAttention(ids, lines)
+  const adaptive = layout === "rows"
   return (
     <div
       aria-label="More destinations"
@@ -216,7 +217,7 @@ function MoreGrid({
           ? "grid-cols-3 gap-2"
           : layout === "list"
             ? "grid-cols-1"
-            : "grid-cols-2",
+            : "grid-cols-2 @[540px]:grid-cols-6 @[540px]:gap-1.5",
       )}
     >
       {ordered.map((id) => {
@@ -236,7 +237,11 @@ function MoreGrid({
               "flex min-w-0 items-center rounded-xl font-medium",
               layout === "tiles"
                 ? "min-h-[84px] flex-col justify-center gap-1.5 bg-muted/55 px-1.5 py-2 text-xs"
-                : "min-h-12 gap-3 px-3 py-2 text-left text-sm",
+                : cn(
+                    "min-h-12 gap-3 px-3 py-2 text-left text-sm",
+                    adaptive &&
+                      "@[540px]:min-h-[82px] @[540px]:flex-col @[540px]:justify-center @[540px]:gap-1.5 @[540px]:px-1.5 @[540px]:py-2 @[540px]:text-center @[540px]:text-xs",
+                  ),
               active ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "hover:bg-accent",
             )}
           >
@@ -254,7 +259,12 @@ function MoreGrid({
               <span
                 className={cn(
                   "flex min-w-0 flex-col",
-                  layout === "tiles" ? "max-w-full items-center" : "flex-1",
+                  layout === "tiles"
+                    ? "max-w-full items-center"
+                    : cn(
+                        "flex-1",
+                        adaptive && "@[540px]:max-w-full @[540px]:flex-none @[540px]:items-center",
+                      ),
                 )}
               >
                 <span className="max-w-full truncate leading-tight">{name}</span>
@@ -532,6 +542,7 @@ function ReorderPlaces({
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
     const vertical = !sidebar && (shortcut || layout === "tiles")
+    const adaptive = !sidebar && !shortcut && layout === "rows"
     return (
       <button
         key={id}
@@ -565,13 +576,25 @@ function ReorderPlaces({
                   "flex-col justify-center gap-2 p-2 px-1 text-[11px]",
                   shortcut ? "min-h-16" : "min-h-[82px]",
                 )
-              : "min-h-12 p-2 px-3 text-left",
+              : cn(
+                  "min-h-12 p-2 px-3 text-left",
+                  adaptive &&
+                    "@[540px]:min-h-[76px] @[540px]:flex-col @[540px]:justify-center @[540px]:gap-1.5 @[540px]:px-1 @[540px]:text-center @[540px]:text-[11px]",
+                ),
           shortcut ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60 hover:bg-accent",
           carrying === id && "opacity-55 ring-2 ring-(--hub)",
         )}
       >
         <PlaceIcon id={id} size={sidebar ? 18 : 20} />
-        <span className={cn("min-w-0 truncate", !vertical && "flex-1")}>{name}</span>
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            !vertical && "flex-1",
+            adaptive && "@[540px]:max-w-full @[540px]:flex-none",
+          )}
+        >
+          {name}
+        </span>
         {shortcut ? (
           <PinIcon
             aria-hidden
@@ -586,6 +609,7 @@ function ReorderPlaces({
             className={cn(
               "size-3.5 shrink-0 text-muted-foreground/65",
               vertical && "absolute top-1.5 right-1.5",
+              adaptive && "@[540px]:absolute @[540px]:top-1.5 @[540px]:right-1.5",
             )}
           />
         )}
@@ -637,7 +661,7 @@ function ReorderPlaces({
                   ? "grid-cols-3 gap-1.5"
                   : layout === "list"
                     ? "grid-cols-1 gap-1.5"
-                    : "grid-cols-2 gap-1.5",
+                    : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
             )}
           >
             {more.map((id) => tile(id, false))}
@@ -810,7 +834,7 @@ export function PlacesOverlay({
         }
       }}
       className={cn(
-        "absolute inset-x-4 bottom-full z-20 mb-2 flex min-h-0 flex-col overflow-hidden rounded-[26px] bg-popover shadow-md ring-1 ring-border outline-none",
+        "@container absolute inset-x-4 bottom-full z-20 mb-2 flex min-h-0 flex-col overflow-hidden rounded-[26px] bg-popover shadow-md ring-1 ring-border outline-none",
         editing ? "max-h-[min(56dvh,420px)]" : "max-h-[min(44dvh,320px)]",
       )}
     >
