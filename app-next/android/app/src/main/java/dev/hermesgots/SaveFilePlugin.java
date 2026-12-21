@@ -13,12 +13,16 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
- * Saves a file where the reader chooses: the page hands over the bytes, the file's name and its
- * type, and Android's own save picker (Storage Access Framework) asks where they go. The plugin
- * writes the bytes to the chosen document and answers whether the reader saved or cancelled.
+ * Saves a file where the reader chooses: Android's own save picker (Storage Access Framework) asks
+ * where the bytes go. The page hands over either a web address the plugin streams into the chosen
+ * file or the bytes themselves in base64. The plugin answers whether the reader saved or cancelled.
  */
 @CapacitorPlugin(name = "SaveFile")
 public class SaveFilePlugin extends Plugin {
@@ -26,8 +30,15 @@ public class SaveFilePlugin extends Plugin {
     @PluginMethod
     public void save(PluginCall call) {
         String data = call.getString("dataBase64");
-        if (data == null || data.isEmpty()) {
+        String address = call.getString("url");
+        boolean hasData = data != null && !data.isEmpty();
+        boolean hasUrl = address != null && !address.isEmpty();
+        if (!hasData && !hasUrl) {
             call.reject("No file");
+            return;
+        }
+        if (hasUrl && !isWebAddress(address)) {
+            call.reject("Only a web address can be streamed");
             return;
         }
         String name = call.getString("name");
@@ -56,14 +67,20 @@ public class SaveFilePlugin extends Plugin {
         Intent data = result.getData();
         Uri uri = data == null ? null : data.getData();
         String bytes = call.getString("dataBase64");
-        if (uri == null || bytes == null || bytes.isEmpty()) {
+        String address = call.getString("url");
+        boolean hasUrl = address != null && !address.isEmpty();
+        if (uri == null || (!hasUrl && (bytes == null || bytes.isEmpty()))) {
             call.reject("No place chosen");
             return;
         }
         new Thread(() -> {
             try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
                 if (out == null) throw new IllegalStateException("No stream for the chosen file");
-                out.write(Base64.decode(bytes, Base64.DEFAULT));
+                if (hasUrl) {
+                    copyFrom(address, out);
+                } else {
+                    out.write(Base64.decode(bytes, Base64.DEFAULT));
+                }
                 out.flush();
                 JSObject answer = new JSObject();
                 answer.put("saved", true);
@@ -73,5 +90,29 @@ public class SaveFilePlugin extends Plugin {
                 call.reject("Couldn't save the file");
             }
         }).start();
+    }
+
+    /** Copies a web address's bytes straight into the chosen file, a buffer at a time. */
+    private static void copyFrom(String address, OutputStream out) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(60_000);
+        connection.setInstanceFollowRedirects(true);
+        try {
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("The host refused the file.");
+            try (InputStream in = connection.getInputStream()) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) >= 0) out.write(buffer, 0, read);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static boolean isWebAddress(String address) {
+        String scheme = Uri.parse(address).getScheme();
+        return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
     }
 }

@@ -47,6 +47,20 @@ test("an Android plugin launches ACTION_CREATE_DOCUMENT and MainActivity registe
   }
 })
 
+test("the Android save plugin streams a web address into the chosen file", () => {
+  const savers = readdirSync(PLUGINS).filter((name) => {
+    if (!/\.(kt|java)$/.test(name)) return false
+    return readFileSync(new URL(name, PLUGINS), "utf8").includes("ACTION_CREATE_DOCUMENT")
+  })
+  assert.ok(
+    savers.some((name) => {
+      const src = readFileSync(new URL(name, PLUGINS), "utf8")
+      return src.includes("getInputStream") && src.includes("isWebAddress")
+    }),
+    "the save plugin copies a web address's bytes into the chosen file",
+  )
+})
+
 test("Android's predictive back callback is opted in and sends progress, cancel and commit", () => {
   const manifest = readFileSync(
     new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url),

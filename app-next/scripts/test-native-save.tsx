@@ -109,6 +109,74 @@ test("a native Download hands the bytes to the Android save plugin", async () =>
   }
 })
 
+const HOST_FILE = [
+  {
+    key: "host",
+    name: "harbor-sunset.png",
+    type: "image/png",
+    width: 300,
+    height: 200,
+    size: 1_887_437,
+    where: "site/assets",
+    src: "https://host.test/harbor-sunset.png",
+  },
+]
+
+test("a native Download streams a host file through the Android save plugin", async () => {
+  const { Previewer } = await import("@/components/previewer")
+  const { DeviceProvider } = await import("@/components/responsive")
+  const realFetch = globalThis.fetch
+  const make = URL.createObjectURL
+  const anchorProto = Object.getPrototypeOf(document.createElement("a")) as HTMLAnchorElement
+  const wasClick = anchorProto.click
+  let clicked = 0
+  let asked = 0
+  URL.createObjectURL = (() => "blob:none") as typeof URL.createObjectURL
+  anchorProto.click = function () {
+    clicked += 1
+  }
+  globalThis.fetch = (async () => {
+    asked += 1
+    return new Response("png bytes", { headers: { "Content-Type": "image/png" } })
+  }) as typeof fetch
+  try {
+    saved.length = 0
+    saveAnswer = { saved: true }
+    await mount(
+      <DeviceProvider device="phone">
+        <Previewer files={HOST_FILE} index={0} onIndex={() => {}} onClose={() => {}} />
+      </DeviceProvider>,
+      async () => {
+        await click(find('[role="dialog"] button[aria-label="Download"]'))
+        await until(() => saveCalls().length > 0, "the native save asks the Android plugin")
+        const call = saveCalls()[0]!
+        assert.equal(
+          call.options?.url,
+          "https://host.test/harbor-sunset.png",
+          "the plugin streams the signed address",
+        )
+        assert.equal(call.options?.name, "harbor-sunset.png", "the file keeps its own name")
+        assert.equal(call.options?.type, "image/png", "the file keeps its picture type")
+        assert.equal(
+          call.options?.dataBase64,
+          undefined,
+          "no bytes cross the bridge from the page",
+        )
+        assert.equal(asked, 0, "the page does not fetch the host file")
+        assert.equal(clicked, 0, "the browser anchor is not clicked on Android")
+        await until(
+          () => toasts().some((text) => text.includes("Saved harbor-sunset.png")),
+          "a written file shows its Saved toast",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    URL.createObjectURL = make
+    anchorProto.click = wasClick
+  }
+})
+
 const CANVAS = {
   id: "c1",
   title: "Plant log",

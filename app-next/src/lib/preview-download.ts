@@ -4,7 +4,7 @@
  * page or diagram saves the words or drawing the panel already holds.
  */
 import { READ_TIMEOUT_MS } from "./freshness.ts"
-import { saveToDevice } from "./device-save.ts"
+import { hasSavePicker, saveToDevice, saveUrlToDevice } from "./device-save.ts"
 import type { PreviewFile } from "./preview-file.ts"
 import { tell } from "./tell.ts"
 
@@ -16,16 +16,27 @@ export function canDownload(file: PreviewFile): boolean {
 /** Saves the open file to this device under its own name, from its URL, words or drawing. */
 export async function saveFile(file: PreviewFile): Promise<void> {
   try {
-    const blob =
-      file.src && file.text === undefined && file.svg === undefined
-        ? await readHostFile(file.src)
-        : file.svg !== undefined
-          ? new Blob([file.svg], { type: "image/svg+xml" })
-          : new Blob([file.text ?? ""], { type: file.type || "text/plain;charset=utf-8" })
-    if (await saveToDevice(blob, file.name)) tell(`Saved ${file.name}`)
+    if (await savePreview(file)) tell(`Saved ${file.name}`)
   } catch {
     tell.error(`Couldn’t download ${file.name}.`)
   }
+}
+
+/**
+ * Hands the file to the device: a host file streams straight from its signed address to the Android
+ * picker where the build has one, and otherwise the page reads the bytes and sends them itself.
+ */
+async function savePreview(file: PreviewFile): Promise<boolean> {
+  if (file.src && file.text === undefined && file.svg === undefined) {
+    if (hasSavePicker() && /^https?:\/\//i.test(file.src))
+      return saveUrlToDevice(file.src, file.name, file.type ?? "application/octet-stream")
+    return saveToDevice(await readHostFile(file.src), file.name)
+  }
+  const blob =
+    file.svg !== undefined
+      ? new Blob([file.svg], { type: "image/svg+xml" })
+      : new Blob([file.text ?? ""], { type: file.type || "text/plain;charset=utf-8" })
+  return saveToDevice(blob, file.name)
 }
 
 /** A host file's bytes from its signed address, bounded so a stalled host fails the save. */

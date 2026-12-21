@@ -10,14 +10,19 @@ import { saveBlob } from "./canvas-file.ts"
 import { isNative } from "./platform.ts"
 
 interface SaveFileBridge {
-  save(options: { name: string; type: string; dataBase64: string }): Promise<{ saved?: boolean }>
+  save(options: {
+    name: string
+    type: string
+    dataBase64?: string
+    url?: string
+  }): Promise<{ saved?: boolean }>
 }
 
 const SAVE_FILE_PLUGIN = "SaveFile"
 const SaveFile = registerPlugin<SaveFileBridge>(SAVE_FILE_PLUGIN)
 
 /** Whether the Android app's own save picker is in this build. */
-const hasSavePicker = () => isNative() && Capacitor.isPluginAvailable(SAVE_FILE_PLUGIN)
+export const hasSavePicker = () => isNative() && Capacitor.isPluginAvailable(SAVE_FILE_PLUGIN)
 
 /** The bytes behind a blob, as the base64 string the Android bridge carries. */
 async function bytesBase64(blob: Blob): Promise<string> {
@@ -42,6 +47,19 @@ export async function saveToDevice(blob: Blob, name: string): Promise<boolean> {
     name,
     type: blob.type || "application/octet-stream",
     dataBase64: await bytesBase64(blob),
+  })
+  return Boolean(answer?.saved)
+}
+
+/**
+ * Saves a host file the Android app streams itself: the plugin copies the address's bytes into the
+ * file the reader picks, so no bytes cross the bridge. Answers whether the file was written.
+ */
+export async function saveUrlToDevice(url: string, name: string, type: string): Promise<boolean> {
+  const answer = await SaveFile.save({
+    name,
+    type: type || "application/octet-stream",
+    url,
   })
   return Boolean(answer?.saved)
 }
