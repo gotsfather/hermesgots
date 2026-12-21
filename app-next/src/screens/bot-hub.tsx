@@ -465,7 +465,6 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
-    onProfile: () => go("profile"),
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
