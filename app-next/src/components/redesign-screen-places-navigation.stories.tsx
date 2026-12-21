@@ -1,0 +1,83 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { PlacesNavigationScreen } from "./places-navigation-screen"
+import { SCREEN_PARAMETERS, Screen } from "./screen-story"
+
+const meta = {
+  title: "Redesign/Screens/Places navigation",
+  parameters: SCREEN_PARAMETERS,
+} satisfies Meta
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Phone: Story = {
+  name: "Four shortcuts and More",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="phone" />
+    </Screen>
+  ),
+}
+export const More: Story = {
+  name: "More places",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="more" />
+    </Screen>
+  ),
+}
+export const Edit: Story = {
+  name: "Edit places for this bot",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="edit" />
+    </Screen>
+  ),
+}
+export const Coding: Story = {
+  name: "Coding bot",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="coding" />
+    </Screen>
+  ),
+}
+export const Research: Story = {
+  name: "Research bot",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="research" />
+    </Screen>
+  ),
+}
+export const Work: Story = {
+  name: "Work bot",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="work" />
+    </Screen>
+  ),
+}
+export const Sidebar: Story = {
+  name: "All places in the sidebar",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="sidebar" />
+    </Screen>
+  ),
+}
+export const Rail: Story = {
+  name: "All places on the rail",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="rail" />
+    </Screen>
+  ),
+}

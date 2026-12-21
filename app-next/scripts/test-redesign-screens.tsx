@@ -29,6 +29,7 @@ import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
+import { PlacesNavigationScreen } from "@/components/places-navigation-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
@@ -56,6 +57,7 @@ import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
+import * as placesNavigationStories from "@/components/redesign-screen-places-navigation.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
@@ -96,6 +98,11 @@ const BOARDS: Board[] = [
   board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
+  board(
+    "places-navigation",
+    (start) => <PlacesNavigationScreen start={start} />,
+    placesNavigationStories,
+  ),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
   board("routines", (start) => <RoutinesScreen start={start} />, routinesStories),
@@ -862,4 +869,72 @@ test("Compare workspace shows exclusions, missing scores and all-out states with
       assert.match(document.body.textContent ?? "", /Every option is ruled out/)
     },
   )
+})
+
+test("Unified places opens every other destination under More, and keeps bot-specific shortcuts", async () => {
+  await mount(at("phone", <PlacesNavigationScreen start="phone" />), async () => {
+    const quick = () =>
+      [...document.querySelectorAll("[data-quick-place]")].map((b) =>
+        b.getAttribute("data-quick-place"),
+      )
+    const more = () => document.querySelector('button[aria-label^="More places"]')
+    assert.deepEqual(quick(), ["chat", "canvas", "research", "meetings"])
+    await click(more())
+    assert.deepEqual(
+      [...document.querySelectorAll("[data-more-place]")].map((b) =>
+        b.getAttribute("data-more-place"),
+      ),
+      ["shelf", "threads", "projects", "code", "routines", "rooms"],
+    )
+    await click(document.querySelector('[data-more-place="code"]'))
+    assert.match(document.querySelector("main")?.textContent ?? "", /Code/)
+    assert.equal(more()?.getAttribute("data-more-active"), "true")
+    await click(more())
+    assert.equal(
+      document.querySelector('[data-more-place="code"]')?.getAttribute("aria-current"),
+      "page",
+    )
+    await click(button("Edit places"))
+    assert.match(document.body.textContent ?? "", /For Hermes only/)
+    await click(document.querySelector('[aria-label="Make Code a shortcut"]'))
+    await click(document.querySelector('[aria-label="Move Code up"]'))
+    await click(button("Done"))
+    assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
+    const switchFace = () =>
+      [...document.querySelectorAll("button")].find((b) =>
+        /switch bots/i.test(b.getAttribute("aria-label") ?? ""),
+      ) ?? null
+    await click(switchFace())
+    const coder =
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Coder")) ?? null
+    await click(coder)
+    assert.deepEqual(quick(), ["chat", "threads", "code", "projects"])
+    await click(switchFace())
+    const hermes =
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Hermes")) ??
+      null
+    await click(hermes)
+    assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
+    await click(more())
+    await click(button("Edit places"))
+    await click(document.querySelector('[aria-label="Move Code up"]'))
+    await click(button("Cancel"))
+    assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
+  })
+})
+
+test("Unified places lists all ten destinations on tablet and desktop without Workshop duplication", async () => {
+  for (const device of ["tablet", "desktop"] as const) {
+    await mount(at(device, <PlacesNavigationScreen start="coding" />), async () => {
+      assert.equal(document.querySelector('[aria-label="Quick places"]'), null)
+      const list = document.querySelector('[aria-label="Places"]')
+      const names = [...list!.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "")
+      assert.ok(names.some((x) => x.startsWith("Chat")))
+      assert.ok(names.some((x) => x.startsWith("Rooms")))
+      assert.ok(names.some((x) => x.startsWith("Routines")))
+      assert.equal(document.querySelector('[aria-label^="Pinned: Threads"]'), null)
+      await click(document.querySelector('button[aria-label="Edit places"]'))
+      assert.match(document.body.textContent ?? "", /For Coder only/)
+    })
+  }
 })

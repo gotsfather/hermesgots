@@ -1,0 +1,187 @@
+/** Storybook-only unified navigation, with a different editable order for each sample bot. */
+import { useState } from "react"
+import { BOTS, botById } from "./bots"
+import { ChatLog } from "./chat-screen"
+import { chatSeed } from "./chat-seed"
+import { Composer } from "./composer"
+import { Hub } from "./hub"
+import { PLACE_LINES, TODAY } from "./menu-data"
+import { PageTitle } from "./page-frame"
+import { PhoneMenuDrawer } from "./phone-drawer"
+import { DEFAULT_PLACE_ORDER, hubPlace, normalizePlaceOrder, type HubPlaceId } from "./places"
+import { PlacesDock, PlacesOverlay } from "./places-navigation"
+import { useDevice } from "./responsive"
+import { Roster } from "./roster"
+import { BotCard, SidebarFoot, ThreadGroups } from "./sidebar"
+
+export type PlacesStart =
+  "phone" | "more" | "edit" | "coding" | "research" | "work" | "sidebar" | "rail"
+const bots = [BOTS[0], botById("coder"), botById("scout"), botById("courier")]
+const sampleOrders: Record<string, HubPlaceId[]> = {
+  hermes: [...DEFAULT_PLACE_ORDER],
+  coder: normalizePlaceOrder(["chat", "threads", "code", "projects"]),
+  scout: normalizePlaceOrder(["research", "chat", "shelf", "threads"]),
+  courier: normalizePlaceOrder(["chat", "code", "meetings", "threads"]),
+}
+
+const previews: Record<Exclude<HubPlaceId, "chat" | "threads">, string[]> = {
+  canvas: ["Weekly planner", "Habit tracker", "Shopping list", "Agent pulse"],
+  research: ["Compare and decide", "Learn and understand", "Verify a claim"],
+  meetings: ["Product planning", "Weekly team sync"],
+  shelf: ["Saved articles", "Reading list"],
+  projects: ["Gots app", "Home server"],
+  code: ["Gots app", "Fix the router's DNS", "Review changes"],
+  routines: ["Watch Lisbon fares", "Daily briefing"],
+  rooms: ["Project room"],
+}
+
+function DestinationPreview({ place, bot }: { place: HubPlaceId; bot: string }) {
+  if (place === "chat") return <ChatLog items={chatSeed("talk", bot).items} botName={bot} />
+  const { name, icon: Icon } = hubPlace(place)
+  return (
+    <div className="mx-auto flex w-full max-w-[672px] flex-col gap-4 pt-3">
+      <PageTitle title={name} sub={PLACE_LINES[place].line || `${bot}’s ${name.toLowerCase()}`} />
+      {place === "threads" ? (
+        <ThreadGroups groups={TODAY} />
+      ) : (
+        previews[place].map((item) => (
+          <div key={item} className="flex min-h-16 items-center gap-3 rounded-2xl bg-muted/50 p-4">
+            <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="font-medium">{item}</span>
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStart }) {
+  const device = useDevice()
+  const phone = device === "phone"
+  const [botId, setBotId] = useState(
+    start === "coding"
+      ? "coder"
+      : start === "research"
+        ? "scout"
+        : start === "work"
+          ? "courier"
+          : "hermes",
+  )
+  const [orders, setOrders] = useState(sampleOrders)
+  const [place, setPlace] = useState<HubPlaceId>(
+    start === "research" ? "research" : start === "work" ? "meetings" : "chat",
+  )
+  const [overlay, setOverlay] = useState<"more" | "edit" | "menu" | "">(
+    start === "more" ? "more" : start === "edit" ? "edit" : "",
+  )
+  const [draft, setDraft] = useState<HubPlaceId[]>(sampleOrders[botId])
+  const [roster, setRoster] = useState(false)
+  const bot = botById(botId)
+  const order = orders[botId] ?? [...DEFAULT_PLACE_ORDER]
+  const close = () => setOverlay("")
+  const edit = () => {
+    setDraft([...order])
+    setOverlay("edit")
+  }
+  const go = (id: HubPlaceId) => {
+    setPlace(id)
+    close()
+    setRoster(false)
+  }
+  const switchBot = (id: string) => {
+    setBotId(id)
+    setPlace(orders[id]?.[0] ?? "chat")
+    setRoster(false)
+    close()
+  }
+  return (
+    <Hub
+      bot={bot}
+      place={place}
+      order={order}
+      places={order}
+      lines={PLACE_LINES}
+      workshop={false}
+      onGo={go}
+      onEditPlaces={edit}
+      onMenu={() => setOverlay("menu")}
+      activity={
+        <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold ring-1 ring-border">
+          {bot.name}
+        </span>
+      }
+      noProfile
+      rosterOpen={roster}
+      onFaceTap={() => setRoster((v) => !v)}
+      onFaceHold={() => setRoster((v) => !v)}
+      onCard={() => setRoster((v) => !v)}
+      roster={
+        roster ? (
+          <Roster
+            bots={bots}
+            current={bot}
+            recent={bots.map((b) => b.id)}
+            noArrow={!phone}
+            noManage
+            onPick={(b) => switchBot(b.id)}
+            onClose={() => setRoster(false)}
+          />
+        ) : null
+      }
+      dock={place === "chat" ? <Composer botName={bot.name} value="" /> : undefined}
+      placesDock={
+        <PlacesDock
+          order={order}
+          current={place}
+          lines={PLACE_LINES}
+          onGo={go}
+          onMore={() => setOverlay("more")}
+          moreOpen={overlay === "more"}
+        />
+      }
+      over={
+        overlay === "menu" && phone ? (
+          <PhoneMenuDrawer onClose={close}>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+              <BotCard
+                bot={bot}
+                onClick={() => {
+                  close()
+                  setRoster(true)
+                }}
+              />
+              <ThreadGroups groups={TODAY} />
+            </div>
+            <button
+              type="button"
+              onClick={edit}
+              className="mx-3 mb-2 min-h-11 rounded-full bg-muted text-sm font-semibold"
+            >
+              Edit places
+            </button>
+            <SidebarFoot workshop={false} />
+          </PhoneMenuDrawer>
+        ) : overlay === "more" || overlay === "edit" ? (
+          <PlacesOverlay
+            botName={bot.name}
+            order={order}
+            current={place}
+            lines={PLACE_LINES}
+            editing={overlay === "edit"}
+            draft={draft}
+            onDraft={setDraft}
+            onEdit={edit}
+            onGo={go}
+            onClose={close}
+            onSave={() => {
+              setOrders((old) => ({ ...old, [botId]: [...draft] }))
+              close()
+            }}
+          />
+        ) : null
+      }
+    >
+      <DestinationPreview place={place} bot={bot.name} />
+    </Hub>
+  )
+}

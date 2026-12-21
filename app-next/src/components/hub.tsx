@@ -25,14 +25,7 @@ import { normalizePlaceOrder, placeRow, type HubPlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SidebarFrame,
-  SidebarThreads,
-  ThreadGroups,
-} from "./sidebar"
+import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
 interface FrameProps {
@@ -65,6 +58,9 @@ interface FrameProps {
   order?: readonly HubPlaceId[]
   /** Writes a new ten-place order from the phone's editor. */
   onOrder?: (next: HubPlaceId[]) => void
+  /** Optional navigation for the unified Places proposal. The existing row is the default. */
+  placesDock?: ReactNode
+  onEditPlaces?: () => void
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (place: HubPlaceId) => void
   onSearch?: () => void
@@ -149,6 +145,7 @@ function PhoneHub({
   onOrder,
   lines,
   placesEditing,
+  placesDock,
   onGo,
   onSearch,
   noSearch,
@@ -205,7 +202,7 @@ function PhoneHub({
       )}
       <main
         className={cn(
-          "m-page min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable]",
+          "m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-4",
           head
             ? ""
             : bare
@@ -236,19 +233,20 @@ function PhoneHub({
         )}
         <div className="pointer-events-auto relative">
           {dock && <div className="pb-2">{dock}</div>}
-          {row && (
-            <PlacesRow
-              current={place}
-              places={places}
-              order={ordered}
-              lines={lines}
-              onOrder={onOrder}
-              initialEditing={placesEditing}
-              onEditingChange={setArranging}
-              onGo={onGo}
-              className={cn(!dock && "mt-3")}
-            />
-          )}
+          {row &&
+            (placesDock ?? (
+              <PlacesRow
+                current={place}
+                places={places}
+                order={ordered}
+                lines={lines}
+                onOrder={onOrder}
+                initialEditing={placesEditing}
+                onEditingChange={setArranging}
+                onGo={onGo}
+                className={cn(!dock && "mt-3")}
+              />
+            ))}
         </div>
       </div>
       {over}
@@ -270,6 +268,7 @@ function WideHub({
   head,
   over,
   places,
+  onEditPlaces,
   order = normalizePlaceOrder(undefined),
   lines = PLACE_LINES,
   onGo,
@@ -305,6 +304,7 @@ function WideHub({
           current={place ?? undefined}
           lines={lines}
           places={shown}
+          onEditPlaces={onEditPlaces}
           onGo={onGo}
           onFace={card}
           faceOpen={rosterOpen}
@@ -323,7 +323,13 @@ function WideHub({
           onSearch={noSearch ? undefined : onSearch}
         >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <PlaceList current={place ?? undefined} lines={lines} places={shown} onGo={onGo} />
+          <PlaceList
+            current={place ?? undefined}
+            lines={lines}
+            places={shown}
+            onGo={onGo}
+            onEditPlaces={onEditPlaces}
+          />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />
@@ -425,7 +431,10 @@ export function WideColumn({
           {children}
         </main>
       ) : (
-        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4 [scrollbar-gutter:stable]" style={under}>
+        <main
+          className="m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-6 pt-6 pb-4"
+          style={under}
+        >
           <div className={COLUMN}>{children}</div>
         </main>
       )}
