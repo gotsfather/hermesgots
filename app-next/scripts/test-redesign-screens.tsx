@@ -258,7 +258,11 @@ test("a board's ages are distances back from the moment it is drawn, never a fix
   // while the moment it names says five minutes.
   const items = chatSeed("copy", "Hermes").items
   const ages = items.flatMap((item) => ("ago" in item && item.ago !== undefined ? [item.ago] : []))
-  assert.deepEqual(ages, [6 * 60_000, 5 * 60_000], "the moment's two messages stay six and five minutes old")
+  assert.deepEqual(
+    ages,
+    [6 * 60_000, 5 * 60_000],
+    "the moment's two messages stay six and five minutes old",
+  )
   assert.deepEqual(
     items.filter((item) => "at" in item),
     [],
@@ -578,4 +582,25 @@ test("answering a prototype question draws a receipt card, not the old answer li
       },
     )
   }
+})
+
+test("Learn proposal: an answer leads back to its evidence and guide section", async () => {
+  await mount(at("phone", <ResearchScreen start="learn-practice" />), async () => {
+    const byText = (words: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+    await click(byText("Skip the rest of the sentence"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered · 0 correct/)
+    assert.match(document.body.textContent ?? "", /Not quite/)
+    await click(document.querySelector('button[aria-label="Claim 4"]'))
+    assert.match(document.body.textContent ?? "", /The Illustrated Transformer/)
+    await click(byText("Read Attention"))
+    assert.match(
+      document.querySelector('[aria-label="Current chapter"]')?.textContent ?? "",
+      /Attention/,
+    )
+    await click(byText("Practice"))
+    assert.match(document.body.textContent ?? "", /1 of 3 answered · 0 correct/)
+    await click(byText("Try again"))
+    assert.match(document.body.textContent ?? "", /0 of 3 answered · 0 correct/)
+  })
 })

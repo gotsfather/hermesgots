@@ -78,6 +78,15 @@ unlike its line here fails the tests.
 - **Everyone’s research** · `super` · New in the app · desktop
   Every bot’s missions in one list, each named with its bot. Merging the lists is new in the app.
 
+### Learn & understand proposal
+
+- **Learn proposal — guide** · `learn-proposal` · New in the app · phone
+  A learning goal, a cited opening, navigable chapters, key terms and a direct way to practice or ask a follow-up. The prototype uses an existing seeded ledger; it makes no host calls.
+- **Learn proposal — practice** · `learn-practice` · New in the app · phone
+  Answer each quiz question once, see the result and supporting claim, review its guide section, or try again. A host already supplies questions, the correct answer and the claim id; the score is local to this proposed session.
+- **Learn proposal — evidence** · `learn-evidence` · New in the app · desktop
+  Every source opens its recorded claims, with checked or unchecked status and the supporting passage. Follow-up selection previews a request rather than claiming the mock has read more.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.

@@ -185,3 +185,33 @@ export const Super: Story = {
     </Screen>
   ),
 }
+
+export const LearnProposal: Story = {
+  name: "Learn proposal — guide",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="learn-proposal" />
+    </Screen>
+  ),
+}
+
+export const LearnPractice: Story = {
+  name: "Learn proposal — practice",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="learn-practice" />
+    </Screen>
+  ),
+}
+
+export const LearnEvidence: Story = {
+  name: "Learn proposal — evidence",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="learn-evidence" />
+    </Screen>
+  ),
+}

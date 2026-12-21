@@ -58,6 +58,7 @@ import {
   type Mission,
   type ShareLink,
 } from "./research-data"
+import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -100,6 +101,7 @@ const hostOf = (m: Mission): HostMission =>
   })!
 
 export type ResearchStart =
+  | LearnProposalStart
   | "home"
   | "brief"
   | "scope"
@@ -166,6 +168,16 @@ function step(m: Mission): { next: Mission; wait?: number; say?: string } {
 }
 
 export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
+  const [back, setBack] = useState(false)
+  if (
+    !back &&
+    (start === "learn-proposal" || start === "learn-practice" || start === "learn-evidence")
+  )
+    return <LearnProposal start={start} onBack={() => setBack(true)} />
+  return <ResearchBoard start={back ? "home" : start} />
+}
+
+function ResearchBoard({ start }: { start: ResearchStart }) {
   const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
