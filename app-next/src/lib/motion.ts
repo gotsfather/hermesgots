@@ -60,15 +60,16 @@ let paging = 0
 /**
  * Runs a history pop inside a view transition, setting the flag its CSS pattern reads before the old
  * snapshot. The update callback waits for the route's next commit. An explicit page, face or swap
- * transition already running owns the snapshot, so a pop under it starts none.
+ * transition already running owns the snapshot, so a pop under it starts none. Returns whether the
+ * pop started a transition.
  */
-export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<void>) {
+export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<void>): boolean {
   const doc = document as Document & {
     startViewTransition?: (update: () => void | Promise<void>) => Transition
   }
   const root = document.documentElement
-  if (!doc.startViewTransition) return
-  if (root.dataset.page || root.dataset.morph || root.dataset.swap) return
+  if (!doc.startViewTransition) return false
+  if (root.dataset.page || root.dataset.morph || root.dataset.swap) return false
   if (motion.kind === "face") {
     const mine = ++morphing
     root.dataset.morph = "face"
@@ -79,7 +80,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
       delete root.dataset.morph
       delete root.dataset.morphDir
     })
-    return
+    return true
   }
   const mine = ++paging
   root.dataset.page = motion.pattern
@@ -88,6 +89,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
   })
+  return true
 }
 
 /**
