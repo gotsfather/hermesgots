@@ -670,6 +670,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         micOff={voiceTake.micOff}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        autoFocus={opens === null && onScreen}
         files={files}
         edge={edgeWith(steps)}
         tools={tools ?? <ThinkingChip server={server} apiKey={key} />}

@@ -86,6 +86,8 @@ export interface ThreadsListProps {
   onNew: (text: string, extra?: ThreadsSend) => void
   /** The box's mic: a new thread opens with the mic on. */
   onStartWith?: (how: "talk", text: string) => void
+  /** Opens the blank new thread page when the reader clicks or focuses the box. */
+  onNewScreen?: (extra?: ThreadsSend) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
@@ -108,6 +110,7 @@ export function useThreadsList({
   homeRow,
   onNew,
   onStartWith,
+  onNewScreen,
   say,
   onRemoved,
   start = "all",
@@ -136,7 +139,7 @@ export function useThreadsList({
     else setToast(said)
   }
   const starter = useThreadStart({
-    botName, botId, connection, onNew, onStartWith, start, tell,
+    botName, botId, connection, onNew, onStartWith, onActivate: onNewScreen, start, tell,
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))

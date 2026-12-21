@@ -565,12 +565,12 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
   })
 })
 
-test("the Code board's prototype draws its composer", async () => {
+test("the Code board's prototype draws its composer and opens the new screen on click", async () => {
   await mount(<CodeScreen start="home" />, async () => {
-    assert.ok(
-      document.querySelector('textarea[aria-label="Start a code session"]'),
-      "the board draws the composer",
-    )
+    const box = document.querySelector('textarea[aria-label="Start a code session"]')
+    assert.ok(box, "the board draws the composer")
+    await click(box)
+    assert.ok(says("Opens the new code session screen"), "clicking the composer opens the new screen")
   })
 })
 
