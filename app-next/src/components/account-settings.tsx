@@ -88,14 +88,14 @@ export function SignInSettings() {
                 className="flex min-h-6 items-center gap-2.5 text-sm font-medium text-foreground"
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1">{title}</span>
+                <span className="min-w-0">{title}</span>
                 {href && (
                   <a
                     href={href}
                     target="_blank"
                     rel="noreferrer"
                     aria-label="Open the community leaderboard"
-                    className="inline-flex size-11 -my-2.5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="inline-flex size-11 -my-2.5 -ml-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <LinkIcon className="size-4" aria-hidden />
                   </a>
