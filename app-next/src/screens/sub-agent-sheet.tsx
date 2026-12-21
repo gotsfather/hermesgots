@@ -6,7 +6,7 @@
  * opens.
  */
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeftIcon, LayersIcon, PauseIcon, XIcon } from "lucide-react"
+import { XIcon } from "lucide-react"
 
 import { readPage, type Connection } from "@/chat-next/api"
 import { PAGE } from "@/chat-next/pages"
@@ -25,8 +25,7 @@ import {
 } from "@/components/chat-parts"
 import { AskedCard } from "@/components/asked-card"
 import { PageSheet } from "@/components/page-frame"
-import { PanelFrame } from "@/components/previewer"
-import { WorkSpinner } from "@/components/work-marks"
+import { PanelFrame, RoundButton } from "@/components/previewer"
 import { subagentWords, type SubagentState } from "@/lib/session-work"
 
 /** The most pages read: a sub-agent's work is short, and a sheet isn't the place for a long one. */
@@ -215,8 +214,9 @@ export function SubAgentSheet({
 }
 
 /**
- * A sub-agent's chat in the work panel's pane, read only: the panel swaps its list for this and its
- * header leads back to the list, as a changed file's viewer does.
+ * A sub-agent's chat in the work panel's pane, read only: the panel swaps its list for this and a
+ * close cross at the header's right brings the list back, as a changed file's viewer does. The
+ * header has no icon tile since the subtitle already names the model and status.
  */
 export function SubAgentPane({
   bot,
@@ -241,39 +241,19 @@ export function SubAgentPane({
   onBack: () => void
 }) {
   const working = state === "running" || state === "starting"
+  const sub = subagentWords(state, model)
   return (
     <PanelFrame label={`Sub-agent: ${title}`} embedded onClose={onBack}>
-      <header className="flex shrink-0 items-center gap-2 px-2 pt-3 pb-3">
-        <button
-          type="button"
-          aria-label="Back to the work"
-          onClick={onBack}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-        >
-          <ArrowLeftIcon aria-hidden className="size-5" />
-        </button>
-        <span
-          aria-hidden
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
-        >
-          {working ? (
-            <WorkSpinner tone="info" className="size-[18px]" />
-          ) : state === "idle" ? (
-            <PauseIcon className="size-[18px] text-muted-foreground" />
-          ) : state === "failed" ? (
-            <XIcon className="size-[18px] text-danger" />
-          ) : (
-            <LayersIcon className="size-[18px] text-muted-foreground" />
-          )}
-        </span>
+      <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-3">
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold" title={title}>
             {title}
           </p>
-          <p className="truncate text-sm text-muted-foreground" title={subagentWords(state, model)}>
-            {subagentWords(state, model)}
+          <p className="truncate text-xs text-muted-foreground" title={sub}>
+            {sub}
           </p>
         </div>
+        <RoundButton label="Close" onClick={onBack} icon={XIcon} />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <SubAgentChat

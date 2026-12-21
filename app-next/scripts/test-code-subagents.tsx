@@ -251,6 +251,15 @@ test("a chat sub-agent card opens its child's chat in the work panel", async () 
         const dialog = dialogWith("All gates passed.")
         assert.ok(dialog?.textContent?.includes(DONE_GOAL), "the pane is titled with the goal")
         assert.ok(dialog?.textContent?.includes(`${MODEL} - Done`), "and says where it stands")
+        assert.ok(
+          dialog?.querySelector('header button[aria-label="Close"]'),
+          "the pane header closes with a cross on the right",
+        )
+        absent('button[aria-label="Back to the work"]', "the pane header has no back arrow")
+        assert.ok(
+          !dialog?.querySelector("header > span[aria-hidden]"),
+          "the header carries no icon tile before the cross",
+        )
         assert.equal(
           dialog?.closest('aside[aria-label="The work"]') !== null,
           true,
@@ -265,10 +274,10 @@ test("a chat sub-agent card opens its child's chat in the work panel", async () 
           () => Boolean(dialogWith("gh pr checks 414")),
           "opening the work block shows the command the child ran",
         )
-        await click(find('button[aria-label="Back to the work"]'))
+        await click(find('[role="dialog"] button[aria-label="Close"]'))
         await until(
           () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
-          "Back to the work brings the list back",
+          "the close cross brings the list back",
         )
       })
     }),
@@ -307,10 +316,10 @@ test("a finished sub-agent row opens the sub-agent chat in the work pane", async
           'aside[aria-label="The work"] section[aria-label="Sub-agents"]',
           "the list is replaced while the chat is open",
         )
-        await click(find('button[aria-label="Back to the work"]'))
+        await click(find('[role="dialog"] button[aria-label="Close"]'))
         await until(
           () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
-          "Back to the work returns to the list",
+          "the close cross returns to the list",
         )
         const rowsAgain = [...(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')?.querySelectorAll("button") ?? [])]
         await click(rowsAgain[0] ?? null)
@@ -347,10 +356,10 @@ test("a session whose sub-agents finished keeps them in the work panel", async (
         await click(buttons[0] ?? null)
         await until(() => Boolean(dialogWith("Provider timed out.")), "a failed row opens its chat")
         assert.ok(dialogWith("Provider timed out.")?.textContent?.includes(`${MODEL} - Failed`))
-        await click(find('button[aria-label="Back to the work"]'))
+        await click(find('[role="dialog"] button[aria-label="Close"]'))
         await until(
           () => Boolean(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')),
-          "Back to the work returns to the list",
+          "the close cross returns to the list",
         )
         const again = [
           ...(find('aside[aria-label="The work"] section[aria-label="Sub-agents"]')?.querySelectorAll("button") ??
