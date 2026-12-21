@@ -4,11 +4,13 @@
  * the shapes the host already supplies. Quiz progress is local to this prototype.
  */
 import { CheckIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
 import { BackButton, PageFrame, PageSheet, PillButton } from "./page-frame"
+import { MoreButton, OptionsMenu } from "./options-menu"
+import { ResearchReferencesRow } from "./research-references-row"
 import { SideCard } from "./research-parts"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CONTENT, MISSED, type Content } from "./research-data"
@@ -52,6 +54,9 @@ export function LearnProposal({
   start: LearnProposalStart
   onBack: () => void
 }) {
+  const [references, setReferences] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useRef<HTMLElement | null>(null)
   const [chapter, setChapter] = useState(0)
   const [guideKey, setGuideKey] = useState(0)
   const [claim, setClaim] = useState("")
@@ -167,6 +172,21 @@ export function LearnProposal({
               />
             </label>
           </PageSheet>
+        ) : menuOpen ? (
+          <OptionsMenu
+            label="Mission options"
+            title="How transformers work"
+            anchor={menu}
+            onClose={() => setMenuOpen(false)}
+          >
+            <ResearchReferencesRow
+              checked={references}
+              onToggle={() => {
+                setReferences((v) => !v)
+                setMenuOpen(false)
+              }}
+            />
+          </OptionsMenu>
         ) : null
       }
     >
@@ -178,6 +198,13 @@ export function LearnProposal({
             <p className="text-sm text-muted-foreground">Learn &amp; understand</p>
             <h1 className="text-xl font-semibold tracking-tight">How transformers work</h1>
           </div>
+          <MoreButton
+            label="Mission options"
+            onOpen={(button) => {
+              menu.current = button
+              setMenuOpen(true)
+            }}
+          />
         </header>
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">Your learning goal</p>
@@ -205,6 +232,10 @@ export function LearnProposal({
           made={["Guide", "Quiz", "Glossary"]}
           onMake={() => {}}
           onClaim={setClaim}
+          references={references}
+          onSource={(source) => {
+            if (source.url) window.open(source.url, "_blank", "noopener,noreferrer")
+          }}
           onMore={() => setFollowup(true)}
           requestPreview={
             request.length > 0 && (

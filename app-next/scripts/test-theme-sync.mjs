@@ -102,3 +102,29 @@ test("a value this build does not know leaves the device's theme alone", async (
   assert.deepEqual(readThemeRecord(), { value: "catppuccin", at: 1000 })
   assert.equal(globalThis.document.documentElement.dataset.theme, "catppuccin")
 })
+
+test("Research reference preference syncs independently of theme and defaults off on new devices", async () => {
+  setUp()
+  const { showResearchReferences, setResearchReferences, RESEARCH_REFERENCES_RECORD } =
+    await import("../src/lib/research-references.ts")
+  assert.equal(showResearchReferences(), false)
+  const host = fakeTransport({
+    data: { theme: { at: 2000, value: "catppuccin" }, future: { at: 50, value: "keep me" } },
+    etag: "e0",
+  })
+  setResearchReferences(true, 1000)
+  await syncThemeDocument(host.transport)
+  assert.deepEqual(host.remote().data[RESEARCH_REFERENCES_RECORD], { at: 1000, value: true })
+  assert.equal(readThemeRecord().value, "catppuccin")
+  setUp() // A different device, with no local choice.
+  await syncThemeDocument(host.transport)
+  assert.equal(showResearchReferences(), true)
+  setResearchReferences(false, 3000)
+  await syncThemeDocument(host.transport)
+  assert.deepEqual(host.remote().data[RESEARCH_REFERENCES_RECORD], { at: 3000, value: false })
+  assert.equal(host.remote().data.future.value, "keep me")
+  setUp()
+  await syncThemeDocument(host.transport)
+  assert.equal(showResearchReferences(), false)
+  assert.equal(readThemeRecord().value, "catppuccin")
+})

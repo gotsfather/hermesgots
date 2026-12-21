@@ -10,6 +10,7 @@ import { siteUrl } from "@/lib/native"
 import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-bots"
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
+import { forgetResearchReferences } from "@/lib/research-references"
 import { syncThemeDocument } from "@/lib/theme-sync"
 
 /**
@@ -137,6 +138,7 @@ export function resetSyncLocal() {
 export async function forgetDevice() {
   await clearDeviceData()
   resetSyncLocal()
+  forgetResearchReferences()
   setState({ error: undefined })
 }
 

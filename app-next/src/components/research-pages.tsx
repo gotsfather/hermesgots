@@ -15,8 +15,15 @@ import {
   Share2Icon,
   Trash2Icon,
 } from "lucide-react"
-import { type ReactNode, type RefObject } from "react"
+import { useSyncExternalStore, type ReactNode, type RefObject } from "react"
 
+import {
+  showResearchReferences,
+  subscribeResearchReferences,
+  setResearchReferences,
+} from "@/lib/research-references"
+import { syncNow } from "@/lib/sync"
+import { ResearchReferencesRow } from "./research-references-row"
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -174,6 +181,11 @@ export function MissionPage({
   signedIn?: boolean
 }) {
   const device = useDevice()
+  const references = useSyncExternalStore(
+    subscribeResearchReferences,
+    showResearchReferences,
+    showResearchReferences,
+  )
   const { tab, revs, made, making, picked } = view
   const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, backTo } = act
   const phone = device === "phone"
@@ -194,9 +206,11 @@ export function MissionPage({
   const showLearn = learn && view.learnWorkspace && !shared && (isDone || view.keepDelivery)
   const d = m.kind === "compare" ? decision(c) : null
 
-  const cite = (cid: string) => (
-    <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
-  )
+  // Shared links retain their visible provenance; the private reading preference never changes them.
+  const cite = (cid: string) =>
+    shared || references ? (
+      <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
+    ) : null
   /** A run of words with its claims; one the host flagged as resting on none says so. */
   const run = (segs: Seg[]) =>
     segs.map(([x, cid, more], i) => (
@@ -209,6 +223,9 @@ export function MissionPage({
             No source
           </span>
         ) : null}
+        {i + 1 < segs.length && !/\s$/.test(x) && !/^[\s.,;:!?)]/.test(segs[i + 1]![0])
+          ? " "
+          : null}
       </span>
     ))
 
@@ -448,8 +465,10 @@ export function MissionPage({
             pending={view.busy}
             makingRequest={view.makingRequest}
             revision={view.revision}
+            references={references}
             onMake={onMake}
             onClaim={onClaim}
+            onSource={onSource}
             onMore={view.missed && !view.busy ? () => onSheet("missed") : undefined}
             onStats={c.stats.length ? () => onSheet("stats") : undefined}
           />
@@ -886,6 +905,11 @@ export function Sheets({
   /** Whether the reader is signed in, so a finished mission offers Share. */
   signedIn?: boolean
 }) {
+  const references = useSyncExternalStore(
+    subscribeResearchReferences,
+    showResearchReferences,
+    showResearchReferences,
+  )
   const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
   const { days, incl, links } = share
   const { picks: miss, text: missText } = missed
@@ -1167,6 +1191,14 @@ export function Sheets({
   if (sheet === "menu")
     return (
       <OptionsMenu label="Mission options" title={m.title} anchor={act.menu} onClose={close}>
+        <ResearchReferencesRow
+          checked={references}
+          onToggle={() => {
+            setResearchReferences(!references)
+            void syncNow()
+            close()
+          }}
+        />
         {isDone && (
           <>
             {signedIn && (

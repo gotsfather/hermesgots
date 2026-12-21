@@ -61,7 +61,9 @@ export function MoreButton({
 /** Up and down (and Home and End) move between a menu's rows, as a menu's keys do. */
 function moveFocus(e: KeyboardEvent<HTMLElement>) {
   const items = [
-    ...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+    ...e.currentTarget.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled])',
+    ),
   ]
   if (!items.length) return
   const at = items.indexOf(document.activeElement as HTMLElement)

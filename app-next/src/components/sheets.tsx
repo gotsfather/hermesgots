@@ -153,6 +153,7 @@ export function SheetRow({
   sub,
   end,
   danger,
+  checked,
   role,
   onClick,
 }: {
@@ -161,6 +162,8 @@ export function SheetRow({
   sub?: string
   end?: ReactNode
   danger?: boolean
+  /** When supplied, the row is a menu checkbox with a switch indicator. */
+  checked?: boolean
   /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
   onClick?: () => void
@@ -181,9 +184,32 @@ export function SheetRow({
         <span className="block text-sm font-medium">{title}</span>
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
       </span>
-      {end}
+      {checked !== undefined ? (
+        <span
+          aria-hidden
+          className={cn(
+            "flex h-5 w-9 shrink-0 items-center rounded-full p-0.5",
+            checked ? "justify-end bg-foreground" : "justify-start bg-border",
+          )}
+        >
+          <span className="size-4 rounded-full bg-background" />
+        </span>
+      ) : (
+        end
+      )}
     </>
   )
+  if (inBaseMenu && checked !== undefined)
+    return (
+      <Menu.CheckboxItem
+        checked={checked}
+        onCheckedChange={onClick}
+        closeOnClick
+        className={className}
+      >
+        {content}
+      </Menu.CheckboxItem>
+    )
   if (inBaseMenu)
     return (
       <Menu.Item onClick={onClick} className={className}>
@@ -193,7 +219,10 @@ export function SheetRow({
   return (
     <button
       type="button"
-      role={role ?? (inMenu ? "menuitem" : undefined)}
+      role={
+        checked !== undefined ? "menuitemcheckbox" : (role ?? (inMenu ? "menuitem" : undefined))
+      }
+      aria-checked={checked}
       onClick={onClick}
       className={className}
     >

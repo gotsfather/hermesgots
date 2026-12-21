@@ -44,6 +44,7 @@ import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
 import { FaceButton } from "@/components/face-button"
+import { setResearchReferences, forgetResearchReferences } from "@/lib/research-references"
 import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement, useState } from "react"
 
@@ -614,11 +615,59 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       assert.ok(tabs)
       assert.equal(tabs.classList.contains("w-full"), device === "phone")
       const items = [...tabs.querySelectorAll('[role="tab"]')]
-      assert.equal(items.length, 3)
+      assert.equal(items.length, device === "phone" ? 3 : 2)
       assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
       assert.match(document.body.textContent ?? "", /TL;DR/)
       assert.doesNotMatch(document.body.textContent ?? "", /Start here/)
+      assert.equal(
+        Boolean(document.querySelector('[aria-label="Sources sidebar"]')),
+        device !== "phone",
+      )
+      await click(button("Practice"))
+      assert.equal(
+        Boolean(document.querySelector('[aria-label="Sources sidebar"]')),
+        device !== "phone",
+      )
+      if (device === "phone") {
+        await click(button("Sources"))
+        assert.ok(document.querySelector('[aria-label="Evidence ledger"]'))
+      }
     })
+  }
+})
+
+test("Learn proposal: the mission menu toggles inline references independently of the sources sidebar", async () => {
+  for (const device of ["phone", "desktop"] as const) {
+    await mount(at(device, <ResearchScreen start="learn-proposal" />), async () => {
+      assert.equal(document.querySelector('[aria-label="Claim 5"]'), null)
+      await click(button("Mission options"))
+      const toggle = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(toggle?.getAttribute("aria-checked"), "false")
+      await click(toggle)
+      assert.ok(document.querySelector('[aria-label="Claim 5"]'))
+      await click(button("Mission options"))
+      const again = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(again?.getAttribute("aria-checked"), "true")
+      await click(again)
+      assert.equal(document.querySelector('[aria-label="Claim 5"]'), null)
+    })
+  }
+})
+
+test("the saved Research preference also controls Compare and Verify mission references", async () => {
+  forgetResearchReferences()
+  try {
+    for (const kind of ["compare", "verify"] as const) {
+      await mount(at("phone", <ResearchScreen start={kind} />), async () => {
+        assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
+        await act(async () => setResearchReferences(true))
+        assert.ok(document.querySelector('button[aria-label^="Claim "]'))
+        await act(async () => setResearchReferences(false))
+        assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
+      })
+    }
+  } finally {
+    forgetResearchReferences()
   }
 })
 

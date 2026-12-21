@@ -109,6 +109,14 @@ const body = () => document.body.textContent ?? ""
 const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
+async function toggleReferences(expected: boolean) {
+  await click(labelled("Mission options"))
+  const toggle = document.querySelector('[role="menuitemcheckbox"]')
+  assert.match(toggle?.textContent ?? "", /Show references/)
+  assert.equal(toggle?.getAttribute("aria-checked"), String(expected))
+  await click(toggle)
+  await settle()
+}
 
 type Odd = {
   broken?: boolean
@@ -502,9 +510,9 @@ test("delivered Learn uses host data, hides references by default, and opens evi
         assert.match(main(), /TL;DR/)
         assert.match(main(), /Attention weighs every token/)
         assert.equal(labelled("Claim 1"), null)
-        await click(button("Show references"))
+        await toggleReferences(false)
         assert.ok(labelled("Claim 1"))
-        await click(button("Hide references"))
+        await toggleReferences(true)
         assert.equal(labelled("Claim 1"), null)
         await click(button("Practice"))
         await click(button("A database"))
@@ -517,12 +525,18 @@ test("delivered Learn uses host data, hides references by default, and opens evi
         await settle()
         await click(button("Guide"))
         assert.equal(labelled("Claim 1"), null)
-        await click(button("Show references"))
+        await toggleReferences(false)
         await click(button("Sources"))
         assert.match(main(), /Evidence ledger/)
         assert.match(main(), /The paper/)
         await click(button("Guide"))
         assert.ok(labelled("Claim 1"), "the reference setting survives switching tabs")
+      })
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.ok(labelled("Claim 1"), "the preference survives reopening a mission")
+        await toggleReferences(true)
+        assert.equal(labelled("Claim 1"), null)
       })
     },
     { detail },
@@ -558,7 +572,7 @@ test("a glossary-only Learn delivery can be read before a guide is made", async 
         await settled()
         assert.match(main(), /Weighing tokens/)
         assert.equal(labelled("Claim 1"), null)
-        await click(button("Show references"))
+        await toggleReferences(false)
         assert.ok(labelled("Claim 1"))
         assert.ok(button("Make guide"))
         assert.equal(wrote.length, 0)
