@@ -111,7 +111,7 @@ export function PlacesDock({
   return (
     <nav
       aria-label="Quick places"
-      className="mx-2 mb-1.5 grid h-[56px] gap-0.5"
+      className="mx-4 mb-1.5 grid h-[56px] gap-0.5"
       style={{
         gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
       }}
@@ -810,7 +810,7 @@ export function PlacesOverlay({
         }
       }}
       className={cn(
-        "mx-2 mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-popover shadow-md ring-1 ring-border outline-none",
+        "absolute inset-x-4 bottom-full z-20 mb-2 flex min-h-0 flex-col overflow-hidden rounded-[26px] bg-popover shadow-md ring-1 ring-border outline-none",
         editing ? "max-h-[min(56dvh,420px)]" : "max-h-[min(44dvh,320px)]",
       )}
     >

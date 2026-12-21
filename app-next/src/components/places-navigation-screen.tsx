@@ -241,12 +241,14 @@ export function PlacesNavigationScreen({
         ) : null
       }
       dock={
-        place === "chat" && !(inline && expanded) ? (
-          <Composer botName={bot.name} value="" />
+        place === "chat" ? (
+          <div aria-hidden={inline && expanded ? true : undefined}>
+            <Composer botName={bot.name} value="" />
+          </div>
         ) : undefined
       }
       placesDock={
-        <>
+        <div className="relative">
           {inline && navigationOverlay}
           <PlacesDock
             order={order}
@@ -258,7 +260,7 @@ export function PlacesNavigationScreen({
             inline={inline}
             moreRef={inlineMoreRef}
           />
-        </>
+        </div>
       }
       over={
         overlay === "menu" && phone ? (
