@@ -29,8 +29,10 @@ import { useDevice } from "@/components/responsive"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readTodos, type Connection } from "@/chat-next/api"
 import { progressOf } from "@/chat-next/todos"
+import { unreadOf } from "@/lib/attention"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
+import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
@@ -131,6 +133,11 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     [profile, onScreen, newSession],
   )
   const runs = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  const notice = useNoticeNews()
+  const ended = useMemo(
+    () => (Object.keys(notice).length ? { ...runs, ended: endedWith(runs.ended, notice) } : runs),
+    [runs, notice],
+  )
   const now = useMinute()
   const prRead = useSessionPrs(host, !newSession && has(F.prs), sessions, now)
   const working = sessions.map((c) => c.hermesSessionId).filter((id) => runs.running.has(id))
@@ -165,6 +172,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: runs.waiting[id],
       running: runs.running.has(id) || helpers > 0,
+      unread: unreadOf(c, ended),
       helpers,
       prs: prRead.held[id] ?? prsIn(c.prs),
       steps: progress?.total
@@ -357,6 +365,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                     where={card.where}
                     box={card.wait?.kind === "approval" ? card.wait.command : undefined}
                     mono
+                    unread={card.unread}
                     acts={needActs(card)}
                     onOpen={() => onThread(card.id)}
                   />
@@ -387,6 +396,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   ready
                   title={card.title}
                   sub={`${card.sub} · ${card.project}`}
+                  unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   acts={github(card)}
                 />
@@ -400,6 +410,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   key={card.id}
                   title={card.title}
                   sub={`${card.sub} · ${card.project}`}
+                  unread={card.unread}
                   onOpen={() => onThread(card.id)}
                 />
               ))}
@@ -412,6 +423,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   key={card.id}
                   title={card.title}
                   sub={`${card.sub} · ${card.project}`}
+                  unread={card.unread}
                   onOpen={() => onThread(card.id)}
                 />
               ))}

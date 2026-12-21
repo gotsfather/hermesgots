@@ -76,6 +76,7 @@ function host(
   projects: unknown[],
   wrote: { url: string; body: unknown }[],
   rows: unknown[] | ((offset: number) => unknown[]) = [],
+  ended: Record<string, number> = {},
 ) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -98,6 +99,7 @@ function host(
         JSON.stringify({
           sessions: { "s-run": "running", "s-ask": "waiting_for_approval" },
           waiting: { "s-ask": { kind: "approval", command: "npm install" } },
+          ended,
         }),
       )
     if (path.startsWith("/prs?"))
@@ -904,6 +906,42 @@ test("/bot/p1/code/new uses the Threads composer with only its project target", 
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()
+  }
+})
+
+test("a Code session whose run ended unread wears a dot, and opening it clears the dot", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], [], { "s-note": T - 30_000 })
+  try {
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.profiles.put(profile("unread-code"))
+    await db.conversations.put(session("note", "Finished work"))
+    await onCode(async () => {
+      await until(
+        () => Boolean(find('section[aria-label="Idle"] [aria-label="Unread"]')),
+        "the idle session wears its unread dot",
+      )
+      const busy = find('section[aria-label="Idle"] [aria-label="Unread"]')
+      assert.ok(busy?.closest("button")?.textContent?.includes("Finished work"), "on the session's row")
+      await click(busy?.closest("button") ?? null)
+      await settle()
+      assert.ok(find('button[aria-label="Back to Code"]'), "opening the session opens its thread")
+      await click(find('button[aria-label="Back to Code"]'))
+      await until(
+        () => !find('section[aria-label="Idle"] [aria-label="Unread"]'),
+        "the dot is gone once the session is read",
+      )
+      assert.ok(
+        ((await db.conversations.get("note"))?.readAt ?? 0) > T - 30_000,
+        "opening the session moved its read point past the run's end",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    globalThis.localStorage.clear()
   }
 })
 

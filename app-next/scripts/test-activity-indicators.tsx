@@ -72,6 +72,74 @@ async function openRoster(face: Element | null) {
   await settle()
 }
 
+test("this bot's unread thread and code session count on the menu and mark their Workshop tiles", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = hosts({
+    p1: { ended: { "s-side": T - 60_000, "s-work": T - 60_000 } },
+  })
+  try {
+    await db.profiles.clear()
+    await db.conversations.clear()
+    await db.profiles.put(profile("p1", "Hermes", 1))
+    await db.conversations.bulkPut([
+      chat("side", "p1"),
+      chat("work", "p1", { projectId: "gots" }),
+    ])
+    await openHub("/bot/p1/chat", async () => {
+      await until(
+        () => Boolean(find('button[aria-label="Menu, 2 unread"]')),
+        "the menu button counts the unread runs",
+      )
+      const menu = find('button[aria-label="Menu, 2 unread"]')
+      assert.equal(menu?.parentElement?.textContent, "2", "and wears the count")
+      await click(menu)
+      await settle()
+      const drawer = find('aside[aria-label="Menu"]')
+      assert.ok(drawer, "the menu opens")
+      assert.ok(
+        drawer.querySelector('button[aria-label="Threads: 1 unread"]'),
+        "Threads carries its unread line",
+      )
+      assert.ok(
+        drawer.querySelector('button[aria-label="Code: 1 unread"]'),
+        "Code carries its unread line",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
+
+test("an open thread counts unread work elsewhere on its Back button", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = hosts({
+    p1: { ended: { "s-open": T - 60_000, "s-work": T - 60_000 } },
+  })
+  try {
+    await db.profiles.clear()
+    await db.conversations.clear()
+    await db.profiles.put(profile("p1", "Hermes", 1))
+    await db.conversations.bulkPut([
+      chat("open", "p1"),
+      chat("work", "p1", { projectId: "gots" }),
+    ])
+    await openHub("/bot/p1/threads/open", async () => {
+      await until(
+        () => Boolean(find('button[aria-label="Back to Main chat, 1 new elsewhere"]')),
+        "the thread bar counts unread work in the other session",
+      )
+      const back = find('button[aria-label="Back to Main chat, 1 new elsewhere"]')
+      assert.equal(back?.parentElement?.textContent, "1", "and wears the count on Back")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
+
 test("another bot with an unread finished run counts on the face and reads unread in Roster", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = hosts({

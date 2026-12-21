@@ -13,6 +13,7 @@ import { useCoinFlying } from "@/lib/motion"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
+import { CountBadge } from "./status-marks"
 
 /** A code session's header ring, line and dot, and the press that opens its work sheet. */
 export interface ThreadProgress {
@@ -103,6 +104,7 @@ export function ThreadBar({
   progress,
   backTo,
   onBack,
+  elsewhere = 0,
   onMenu,
   phone,
   children,
@@ -118,6 +120,8 @@ export function ThreadBar({
   /** Where back goes, as its label names it. */
   backTo: string
   onBack: () => void
+  /** Unread or waiting updates in this bot's other threads and sessions, counted on Back. */
+  elsewhere?: number
   /** Opens the thread's menu from its … button; left out, the button isn't drawn. */
   onMenu?: (button: HTMLElement) => void
   /** A phone's bar stands below the status bar and camera. */
@@ -187,13 +191,23 @@ export function ThreadBar({
           phone ? "pt-[calc(var(--safe-top)+8px)]" : "pt-3",
         )}
       >
-        <FloatButton
-          aria-label={`Back to ${backTo}`}
-          onClick={onBack}
-          className="pointer-events-auto"
-        >
-          <ArrowLeftIcon />
-        </FloatButton>
+        <span className="relative inline-flex">
+          <FloatButton
+            aria-label={
+              elsewhere > 0
+                ? `Back to ${backTo}, ${elsewhere} new elsewhere`
+                : `Back to ${backTo}`
+            }
+            onClick={onBack}
+            className="pointer-events-auto"
+          >
+            <ArrowLeftIcon />
+          </FloatButton>
+          <CountBadge
+            count={elsewhere}
+            className="pointer-events-none absolute -top-1 -right-1"
+          />
+        </span>
         {phone && progress && !flying ? (
           <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
             {inner}

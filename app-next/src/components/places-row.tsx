@@ -38,6 +38,8 @@ interface PlacesRowProps {
   order?: readonly HubPlaceId[]
   /** Writes a new ten-place order from the editor. */
   onOrder?: (next: HubPlaceId[]) => void
+  /** Each place's live line; a tone or dot draws the place's unread mark on its tile. */
+  lines?: Partial<Record<HubPlaceId, { line: string; tone?: string; dot?: boolean }>>
   className?: string
   /** Draws the editor open at rest, for a story's moment; the hub never sets this. */
   initialEditing?: boolean
@@ -53,6 +55,7 @@ export function PlacesRow({
   places,
   order = DEFAULT_PLACE_ORDER,
   onOrder,
+  lines,
   className,
   initialEditing,
   onEditingChange,
@@ -280,6 +283,8 @@ export function PlacesRow({
     const carrying = dragging === id
     const inEditor = place !== "rest"
     const muted = place === "sidebar"
+    const mark = lines?.[id]
+    const unread = Boolean(mark?.dot || mark?.tone)
     return (
       <button
         key={id}
@@ -287,7 +292,7 @@ export function PlacesRow({
         data-place-tile={id}
         data-place-index={index}
         data-dragging={carrying ? "" : undefined}
-        aria-label={name}
+        aria-label={mark?.line ? `${name}: ${mark.line}` : name}
         aria-current={on ? "page" : undefined}
         onPointerDown={(event) => startHold(id, event)}
         onPointerMove={moveHold}
@@ -319,7 +324,15 @@ export function PlacesRow({
               ),
         )}
       >
-        <Icon className="size-5" aria-hidden />
+        <span className="relative">
+          <Icon className="size-5" aria-hidden />
+          {unread && (
+            <span
+              aria-hidden
+              className="absolute -top-0.5 -right-1.5 size-2 rounded-full bg-info"
+            />
+          )}
+        </span>
         {name}
       </button>
     )

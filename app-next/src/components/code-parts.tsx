@@ -66,6 +66,7 @@ import {
   toneText,
   type Tone,
 } from "./work-marks"
+import { UnreadDot } from "./status-marks"
 
 export type { Act }
 
@@ -141,6 +142,7 @@ export function NeedView({
   box,
   mono,
   face,
+  unread,
   acts,
   onOpen,
 }: {
@@ -153,6 +155,7 @@ export function NeedView({
   /** Draw the box in the code face, as a command is. */
   mono?: boolean
   face?: Bot
+  unread?: boolean
   acts: Act[]
   onOpen?: () => void
 }) {
@@ -164,7 +167,10 @@ export function NeedView({
             <Icon aria-hidden className="size-4" />
             {why}
           </span>
-          <span className="mt-1 block font-semibold">{title}</span>
+          <span className="mt-1 flex items-center gap-1.5 font-semibold">
+            <span className="truncate">{title}</span>
+            {unread && <UnreadDot />}
+          </span>
           <span className="block truncate font-mono text-xs text-muted-foreground">{where}</span>
         </span>
         {face && <CoinFace coin={face} size={28} label={face.name} />}
@@ -225,6 +231,7 @@ export function WorkingView({
   rem = 0,
   face,
   fresh,
+  unread,
   onOpen,
 }: {
   title: string
@@ -236,6 +243,7 @@ export function WorkingView({
   rem?: number
   face?: Bot
   fresh?: boolean
+  unread?: boolean
   onOpen?: () => void
 }) {
   return (
@@ -263,6 +271,7 @@ export function WorkingView({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate font-semibold">{title}</span>
+          {unread && <UnreadDot />}
           {face && <CoinFace coin={face} size={22} />}
         </span>
         <span className="block truncate font-mono text-xs text-muted-foreground">{where}</span>
@@ -290,12 +299,14 @@ export function SessionRow({
   title,
   sub,
   ready,
+  unread,
   acts,
   onOpen,
 }: {
   title: string
   sub: string
   ready?: boolean
+  unread?: boolean
   acts?: Act[]
   onOpen?: () => void
 }) {
@@ -317,7 +328,10 @@ export function SessionRow({
           <Icon className="size-[18px]" />
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-semibold">{title}</span>
+          <span className="flex items-center gap-1.5 font-semibold">
+            <span className="truncate">{title}</span>
+            {unread && <UnreadDot className="size-2" />}
+          </span>
           <span className="block truncate text-sm text-muted-foreground">{sub}</span>
         </span>
       </button>

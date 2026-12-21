@@ -239,6 +239,8 @@ export interface CodeSession {
   running: boolean
   helpers: number
   prs: PullRequest[]
+  /** A run that ended since the read point still waits to be opened. */
+  unread?: boolean
   /** The bot's to-do list, where it was read: steps done, all of them and the one in progress. */
   steps?: { done: number; total: number; now?: string }
 }
@@ -252,6 +254,8 @@ export interface CodeCard {
   where: string
   band: Band
   wait?: CodeWait
+  /** A run that ended since the read point still waits to be opened. */
+  unread?: boolean
   /** A Ready or Idle row's one line. */
   sub?: string
   /** When the session was resolved, for the Done band's order and this-week count. */
@@ -299,6 +303,7 @@ export function codeBoardOf(
     where: s.branch ? `${s.project} · ${s.branch}` : s.project,
     helpers: s.helpers,
     steps: s.steps,
+    ...(s.unread ? { unread: true } : {}),
   })
   const done = sessions
     .filter((s): s is CodeSession & { resolvedAt: number } => s.resolvedAt !== undefined)
