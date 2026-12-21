@@ -77,6 +77,7 @@ const TITLES: Record<SettingsSectionId, string> = {
   developer: "Developer",
   dictation: "Dictation",
   hosts: "Hosts",
+  "notification-categories": "Notification Categories",
   notifications: "Notifications",
 }
 
@@ -247,8 +248,10 @@ export function SettingsPage({
       </div>
       {current === "dictation" ? (
         <DictationSection />
+      ) : current === "notification-categories" ? (
+        <NotificationCategories />
       ) : current === "notifications" ? (
-        <NotificationsSettings />
+        <NotificationsSettings onOpen={onOpen} />
       ) : current === "hosts" ? (
         <HostsSettings onSelectHost={onOpenHost} />
       ) : current === "appearance" ? (
@@ -407,11 +410,11 @@ function said(error: unknown, fallback: string) {
 }
 
 /**
- * The switch, how notices are delivered, and their kinds. A transport whose kinds are the phone's
- * channels gets the row that opens the phone's own settings, shown while notifications are off too,
- * since that screen is where they are turned back on; one with no channels gets the app's own list.
+ * The switch, how notices are delivered, and the Notification Categories row. That row is shown on
+ * every transport, even while notifications are off: Firebase opens the phone's own settings (where
+ * notifications can be turned back on); ntfy and the web open the app's grouped categories page.
  */
-function NotificationsSettings() {
+function NotificationsSettings({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) {
   const { on } = usePush()
   const { id, info, offered, ready } = usePushTransport()
   if (!pushAvailable() || !ready || !info) return null
@@ -420,11 +423,13 @@ function NotificationsSettings() {
       <SettingsSection title="This device">
         <NotificationsSwitch transport={info} />
         {offered.length > 1 && <DeliveryRow transport={info} offered={offered} />}
-        {info.categories === "system" && <SystemSettingsRow />}
+        <NotificationCategoriesRow
+          system={info.categories === "system"}
+          onOpen={() => onOpen("notification-categories")}
+        />
         {id === "firebase" && <TestRow on={on} />}
       </SettingsSection>
       {id === "ntfy" && on && <NtfyBots />}
-      {info.categories === "app" && on && <NotificationKinds />}
     </>
   )
 }
@@ -506,9 +511,13 @@ function DeliveryRow({
   )
 }
 
-/** Firebase: the phone's own screen for this app, where each kind of notice is a channel. */
-function SystemSettingsRow() {
+/**
+ * Firebase: the phone's own screen for this app, where each kind of notice is a channel. Every
+ * other transport opens the app's own Notification Categories page, grouped by feature.
+ */
+function NotificationCategoriesRow({ system, onOpen }: { system: boolean; onOpen: () => void }) {
   const open = async () => {
+    if (!system) return onOpen()
     try {
       const words = await openNotificationSettings()
       if (words) tell.error(words)
@@ -519,8 +528,8 @@ function SystemSettingsRow() {
   return (
     <SettingsRow
       icon={SlidersHorizontalIcon}
-      title="Kinds of notification"
-      sub="In your phone's settings"
+      title="Notification Categories"
+      sub={system ? "In your phone's settings" : undefined}
       onClick={() => void open()}
     />
   )
@@ -607,26 +616,33 @@ const CATEGORY_ICONS: Record<PushCategory, LucideIcon> = {
   room_input: UsersIcon,
 }
 
-/** Which notices this device gets, where the transport has no channels: a switch per kind. */
-function NotificationKinds() {
+/**
+ * The app's own version of Android's Notification Categories screen, where the transport has no
+ * channels: every feature group, each with its category rows and their setting toggles.
+ */
+export function NotificationCategories() {
   const features = usePushFeatures()
   const change = (task: Promise<unknown>) =>
     task.catch((error: unknown) => said(error, "Couldn't change that"))
-  return features.map((feature) => (
-    <SettingsSection
-      key={feature.id}
-      title={feature.id === "chats" ? "Threads" : feature.title}
-      aside={`${feature.on} of ${feature.categories.length} on`}
-    >
-      {feature.categories.map((category) => (
-        <SettingsRow
-          key={category.id}
-          icon={CATEGORY_ICONS[category.id]}
-          title={category.title}
-          checked={category.checked}
-          onCheckedChange={(checked) => void change(setPushCategory(category.id, checked))}
-        />
+  return (
+    <div className="m-loaded flex flex-col gap-5">
+      {features.map((feature) => (
+        <SettingsSection
+          key={feature.id}
+          title={feature.id === "chats" ? "Threads" : feature.title}
+          aside={`${feature.on} of ${feature.categories.length} on`}
+        >
+          {feature.categories.map((category) => (
+            <SettingsRow
+              key={category.id}
+              icon={CATEGORY_ICONS[category.id]}
+              title={category.title}
+              checked={category.checked}
+              onCheckedChange={(checked) => void change(setPushCategory(category.id, checked))}
+            />
+          ))}
+        </SettingsSection>
       ))}
-    </SettingsSection>
-  ))
+    </div>
+  )
 }
