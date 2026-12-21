@@ -877,9 +877,13 @@ test("Unified places opens every other destination under More, and keeps bot-spe
       [...document.querySelectorAll("[data-quick-place]")].map((b) =>
         b.getAttribute("data-quick-place"),
       )
-    const more = () => document.querySelector('button[aria-label^="More places"]')
+    const more = () => document.querySelector('button[aria-label^="More"]')
     assert.deepEqual(quick(), ["chat", "canvas", "research", "meetings"])
     await click(more())
+    const sheet = document.querySelector('[aria-label="More"]:not(button)')
+    assert.ok(sheet)
+    assert.equal(sheet.querySelector("p")?.textContent, "More")
+    assert.doesNotMatch(sheet.textContent ?? "", /Hermes|More places/)
     assert.deepEqual(
       [...document.querySelectorAll("[data-more-place]")].map((b) =>
         b.getAttribute("data-more-place"),
@@ -901,7 +905,7 @@ test("Unified places opens every other destination under More, and keeps bot-spe
       "page",
     )
     await click(document.querySelector('[aria-label="Edit places"]'))
-    assert.match(document.body.textContent ?? "", /For Hermes only/)
+    assert.match(document.body.textContent ?? "", /For this bot only/)
     assert.equal(
       document.querySelector('[aria-label="Shortcuts"]')?.querySelectorAll("[data-edit-place]")
         .length,
@@ -947,20 +951,24 @@ test("Unified places keeps the wide sidebar compact, and opens an anchored overf
       assert.ok(!names.some((x) => x.startsWith("Rooms")))
       assert.ok(!names.some((x) => x.startsWith("Routines")))
       assert.equal(document.querySelector('[aria-label^="Pinned: Threads"]'), null)
-      await click(document.querySelector('button[aria-label^="More places"]'))
+      await click(document.querySelector('button[aria-label^="More"]'))
       assert.ok(document.querySelector('[aria-label="More destinations"]'))
+      const popup = document.querySelector('[aria-label="More"]:not(button)')
+      assert.ok(popup)
+      assert.equal(popup.querySelector("p")?.textContent, "More")
+      assert.doesNotMatch(popup.textContent ?? "", /Coder|More places/)
       assert.equal(document.querySelectorAll("[data-more-place]").length, 6)
       await click(document.querySelector('[data-more-place="rooms"]'))
       assert.match(document.querySelector("main")?.textContent ?? "", /Rooms/)
       assert.equal(
         document
-          .querySelector('button[aria-label^="More places"]')
+          .querySelector('button[aria-label^="More"]')
           ?.getAttribute("data-more-active"),
         "true",
       )
-      await click(document.querySelector('button[aria-label^="More places"]'))
+      await click(document.querySelector('button[aria-label^="More"]'))
       await click(document.querySelector('button[aria-label="Edit places"]'))
-      assert.match(document.body.textContent ?? "", /For Coder only/)
+      assert.match(document.body.textContent ?? "", /For this bot only/)
     })
   }
 })

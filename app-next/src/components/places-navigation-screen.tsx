@@ -193,7 +193,6 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
           </PhoneMenuDrawer>
         ) : overlay === "more" || overlay === "edit" ? (
           <PlacesOverlay
-            botName={bot.name}
             order={order}
             current={place}
             lines={LINES}

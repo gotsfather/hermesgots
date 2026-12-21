@@ -9,8 +9,8 @@ The ten destinations are currently divided between the bottom row and the sideba
 
 - **Four shortcuts and More** · `phone` · New in the app · phone
   The first four places from the bot's order are in the bottom row. More is always at the right when more than five are available; it aggregates attention from hidden places.
-- **More places** · `more` · New in the app · phone
-  A compact bottom sheet with the remaining six one-line destinations, attention dots, and an Edit icon next to Close. The content stays underneath; selecting any destination dismisses the sheet and opens it directly.
+- **More** · `more` · New in the app · phone
+  A compact bottom sheet titled More, without a bot-name subtitle, with the remaining six one-line destinations, attention dots, and an Edit icon next to Close. The content stays underneath; selecting any destination dismisses the sheet and opens it directly.
 - **Edit places for this bot** · `edit` · New in the app · phone
   The same sheet transforms into a tile editor: shortcuts are revealed at the top and the More destinations below. Drag any tile to reorder or tap two places to swap; arrow keys move the focused tile. Save changes just this bot; Cancel discards.
 - **Coding bot** · `coding` · New in the app · phone

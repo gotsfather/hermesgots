@@ -109,7 +109,7 @@ export function PlacesDock({
           aria-expanded={moreOpen}
           data-more-active={moreActive || undefined}
           aria-label={[
-            "More places",
+            "More",
             moreActive ? `${hubPlace(current).name} is open` : "",
             urgent.length ? `${urgent.length} places need attention` : "",
           ]
@@ -222,7 +222,7 @@ export function WideMoreButton({
       aria-expanded={open}
       data-more-active={active || undefined}
       aria-label={[
-        "More places",
+        "More",
         active ? `${hubPlace(current).name} is open` : "",
         urgent.length ? `${urgent.length} places need attention` : "",
       ]
@@ -413,7 +413,7 @@ function ReorderPlaces({
       </section>
       {!!more.length && (
         <section aria-label="Remaining places" className="mt-4 flex flex-col gap-2">
-          <h2 className="px-1 text-xs font-semibold text-muted-foreground">More places</h2>
+          <h2 className="px-1 text-xs font-semibold text-muted-foreground">More</h2>
           <div className="grid grid-cols-2 gap-1.5">{more.map((id) => tile(id, false))}</div>
         </section>
       )}
@@ -467,7 +467,6 @@ function WidePlacesPopup({
 }
 
 export function PlacesOverlay({
-  botName,
   order,
   current,
   lines,
@@ -480,7 +479,6 @@ export function PlacesOverlay({
   onGo,
   anchor,
 }: {
-  botName: string
   order: readonly HubPlaceId[]
   current: HubPlaceId
   lines: Lines
@@ -495,7 +493,7 @@ export function PlacesOverlay({
 }) {
   const phone = useDevice() === "phone"
   const { more } = splitPlaces(order)
-  const label = editing ? "Edit places" : "More places"
+  const label = editing ? "Edit places" : "More"
   const content = (
     <>
       {phone && (
@@ -504,9 +502,7 @@ export function PlacesOverlay({
       <div className="flex shrink-0 items-center gap-0.5 px-4 pt-2 pb-2">
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{label}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {editing ? `For ${botName} only` : botName}
-          </p>
+          {editing && <p className="text-xs text-muted-foreground">For this bot only</p>}
         </div>
         {!editing && (
           <button

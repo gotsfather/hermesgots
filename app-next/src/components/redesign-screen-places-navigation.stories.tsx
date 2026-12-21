@@ -19,7 +19,7 @@ export const Phone: Story = {
   ),
 }
 export const More: Story = {
-  name: "More places",
+  name: "More",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
