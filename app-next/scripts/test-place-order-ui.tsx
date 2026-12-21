@@ -91,6 +91,42 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
   }
 })
 
+test("the phone highlights the whole active shortcut and an outside tap only closes More", async () => {
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  try {
+    await withHub(async () => {
+      const current = () => find('nav[aria-label="Places"] button[aria-current="page"]')
+      const more = () => find('nav[aria-label="Places"] button[aria-label^="More"]')
+      const panel = () => find("#places-expanded-dock")
+      await until(() => Boolean(current()), "the dock draws")
+      const chat = current()!
+      assert.equal(chat.textContent, "Chat")
+      assert.ok(chat.querySelector("svg"), "the icon is inside the highlighted button")
+      assert.ok(chat.classList.contains("bg-(--hub-soft)"), "the button also wraps the label")
+
+      await click(more())
+      await click(find('button[aria-label="Edit places"]'))
+      assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
+      const menu = find('button[aria-label^="Menu"]')!
+      await click(menu)
+      assert.equal(panel(), null, "an outside tap closes the editor")
+      assert.equal(find('aside[aria-label="Menu"]'), null, "the tap does not open the drawer")
+      await until(() => document.activeElement === more(), "focus returns to More")
+
+      await click(more())
+      await click(find("main"))
+      assert.equal(panel(), null, "tapping the page itself closes the destination list")
+      await click(more())
+      await click(more())
+      assert.equal(panel(), null, "the More trigger still toggles")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("live Places opens the rail pop-up and desktop inline editor without a second navigation", async () => {
   const rect = HTMLElement.prototype.getBoundingClientRect
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
@@ -108,6 +144,11 @@ test("live Places opens the rail pop-up and desktop inline editor without a seco
         assert.ok(panel)
         assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
+        if (width >= 1280) {
+          await click(find("main"))
+          assert.equal(more.getAttribute("aria-expanded"), "false", "outside closes desktop More")
+          await click(more)
+        }
         await click(find('button[aria-label="Edit places"]'))
         assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
         const projects = find('[data-edit-place="projects"]')!

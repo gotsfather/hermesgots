@@ -10,6 +10,7 @@ import {
 import { Popover } from "@base-ui/react/popover"
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type PointerEvent,
@@ -56,6 +57,41 @@ function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
   const label = failing ? lines[failing]?.line : urgent.length ? `${urgent.length}` : undefined
   const tone = failing ? "danger" : urgent.length ? "info" : "muted"
   return { urgent, dot, label, tone } as const
+}
+
+/**
+ * More is an overlay on phones and an inline disclosure on desktop. A phone's first tap outside
+ * dismisses it without activating the page underneath. Desktop keeps its other controls usable.
+ * The tablet popover uses Base UI's built-in outside dismissal.
+ */
+function useDismissPlacesOutside(
+  enabled: boolean,
+  surface: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  trigger?: RefObject<HTMLButtonElement | null>,
+) {
+  const close = useEffectEvent(onClose)
+  useEffect(() => {
+    if (!enabled) return
+    const dismiss = (event: MouseEvent) => {
+      const area = surface.current
+      const target = event.target
+      if (
+        !area ||
+        !(target instanceof Node) ||
+        area.contains(target) ||
+        trigger?.current?.contains(target)
+      )
+        return
+      if (trigger) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      close()
+    }
+    document.addEventListener("click", dismiss, true)
+    return () => document.removeEventListener("click", dismiss, true)
+  }, [enabled, surface, trigger])
 }
 
 function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; size?: number }) {
@@ -124,16 +160,13 @@ export function PlacesDock({
             aria-current={active ? "page" : undefined}
             onClick={() => onGo(id)}
             className={cn(
-              "group flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
-              active ? "font-semibold text-(--hub-fg)" : "text-muted-foreground",
+              "flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              active
+                ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                : "text-muted-foreground hover:bg-accent",
             )}
           >
-            <span
-              className={cn(
-                "grid h-8 w-14 place-items-center rounded-full transition-colors",
-                active ? "bg-(--hub-soft)" : "group-hover:bg-accent",
-              )}
-            >
+            <span className="grid h-8 w-14 place-items-center">
               <PlaceIcon id={id} line={line} />
             </span>
             <span className="max-w-full truncate px-0.5">{name}</span>
@@ -156,16 +189,13 @@ export function PlacesDock({
             .join(", ")}
           onClick={onMore}
           className={cn(
-            "group flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
-            moreOpen ? "font-semibold text-(--hub-fg)" : "text-muted-foreground",
+            "flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            moreOpen
+              ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+              : "text-muted-foreground hover:bg-accent",
           )}
         >
-          <span
-            className={cn(
-              "grid h-8 w-14 place-items-center rounded-full transition-colors",
-              moreOpen ? "bg-(--hub-soft)" : "group-hover:bg-accent",
-            )}
-          >
+          <span className="grid h-8 w-14 place-items-center">
             <span className="relative">
               <LayoutGridIcon className="size-5" aria-hidden />
               {moreDot && (
@@ -248,6 +278,7 @@ export function DesktopMoreSection({
   open,
   editing,
   onToggle,
+  onClose,
   onGo,
   onOrder,
 }: {
@@ -257,9 +288,13 @@ export function DesktopMoreSection({
   open: boolean
   editing: boolean
   onToggle: () => void
+  onClose: () => void
   onGo: (id: HubPlaceId) => void
   onOrder: (next: HubPlaceId[]) => void
 }) {
+  const surface = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useDismissPlacesOutside(open, surface, onClose)
   const { more } = splitPlaces(order)
   if (editing) {
     return <ReorderPlaces order={order} onOrder={onOrder} sidebar />
@@ -270,9 +305,19 @@ export function DesktopMoreSection({
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
   const orderedMore = sortByAttention(more, lines)
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      ref={surface}
+      className="flex flex-col gap-1"
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return
+        event.stopPropagation()
+        onClose()
+        trigger.current?.focus()
+      }}
+    >
       <button
         type="button"
+        ref={trigger}
         aria-expanded={expanded}
         data-more-active={moreActive || undefined}
         aria-label={[
@@ -677,6 +722,7 @@ export function PlacesOverlay({
   onClose,
   onGo,
   anchor,
+  phoneTrigger,
 }: {
   order: readonly HubPlaceId[]
   current: HubPlaceId | null
@@ -690,11 +736,13 @@ export function PlacesOverlay({
   onClose: () => void
   onGo: (id: HubPlaceId) => void
   anchor?: RefObject<HTMLButtonElement | null>
+  phoneTrigger?: RefObject<HTMLButtonElement | null>
 }) {
   const inline = useDevice() === "phone"
   const { more } = splitPlaces(order)
   useOverlayLayer(inline, onClose)
   const inlinePanel = useRef<HTMLElement>(null)
+  useDismissPlacesOutside(inline, inlinePanel, onClose, phoneTrigger)
   useEffect(() => {
     if (inline) inlinePanel.current?.focus()
   }, [inline, editing])

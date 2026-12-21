@@ -61,6 +61,7 @@ export function usePlacesChrome({
         current={current}
         lines={lines}
         anchor={device === "tablet" ? anchor : undefined}
+        phoneTrigger={device === "phone" ? moreButton : undefined}
         editing={mode === "edit"}
         onOrder={save}
         onReset={reset}
@@ -80,6 +81,7 @@ export function usePlacesChrome({
         open={mode === "more"}
         editing={edit}
         onToggle={toggle}
+        onClose={() => close()}
         onGo={go}
         onOrder={save}
       />
