@@ -24,6 +24,7 @@ import {
   GitPullRequestIcon,
   MapIcon,
   MessageCircleQuestionIcon,
+  PauseIcon,
   PencilIcon,
   ShieldAlertIcon,
   SquareTerminalIcon,
@@ -36,6 +37,7 @@ import { openLink } from "@/lib/open-link"
 import type { PullRequest } from "@/lib/project-board"
 import { reasonText } from "@/lib/wait-text"
 import {
+  SUBAGENT_WORDS,
   changesByFile,
   fileKindOf,
   prHeading,
@@ -43,6 +45,7 @@ import {
   prRows,
   shortPath,
   type FileKind,
+  type WorkListHelper,
 } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
@@ -653,6 +656,9 @@ function WorkListRow({
   )
 }
 
+const isWorking = (helper: WorkListHelper) =>
+  helper.state === "running" || helper.state === "starting"
+
 /**
  * A session's work beside the thread and in the phone's sheet: one list with a small heading per
  * section and no boxes. Pull requests come first, with finished ones folded where live ones stand
@@ -667,16 +673,18 @@ export function WorkList({
   onOpenPr,
   onOpenChange,
   onOpenMade,
+  onOpenHelper,
   className,
 }: {
   prs?: PullRequest[]
   steps?: { t: string; kind: StepKind }[]
   changes?: WorkListChange[]
-  helpers?: string[]
+  helpers?: WorkListHelper[]
   made?: WorkListMade[]
   onOpenPr?: (url: string) => void
   onOpenChange?: (path: string) => void
   onOpenMade?: (file: WorkListMade) => void
+  onOpenHelper?: (helper: WorkListHelper) => void
   className?: string
 }) {
   const [stepsOpen, setStepsOpen] = useState(false)
@@ -690,6 +698,10 @@ export function WorkList({
   const add = changes.reduce((n, c) => n + c.add, 0)
   const rem = changes.reduce((n, c) => n + c.rem, 0)
   const ordered = changesByFile(changes)
+  const working = helpers.filter(isWorking)
+  const orderedHelpers = [...helpers].sort(
+    (a, b) => Number(isWorking(b)) - Number(isWorking(a)),
+  )
 
   return (
     <div className={cn("@container", className)}>
@@ -829,14 +841,29 @@ export function WorkList({
       )}
 
       {helpers.length > 0 && (
-        <WorkGroup name="Sub-agents" note={`${helpers.length} working`} noteTone="info">
-          {helpers.map((helper) => (
-            <li key={helper}>
-              <span className="flex min-h-9 items-center gap-2.5 text-sm">
+        <WorkGroup
+          name="Sub-agents"
+          note={working.length > 0 ? `${working.length} working` : undefined}
+          noteTone={working.length > 0 ? "info" : undefined}
+        >
+          {orderedHelpers.map((helper) => (
+            <WorkListRow
+              key={helper.id}
+              label={`Open sub-agent: ${helper.goal}`}
+              onClick={onOpenHelper ? () => onOpenHelper(helper) : undefined}
+            >
+              {isWorking(helper) ? (
                 <WorkSpinner tone="info" className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{helper}</span>
+              ) : helper.state === "stopped" ? (
+                <PauseIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="min-w-0 flex-1 truncate">{helper.goal}</span>
+              <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                {SUBAGENT_WORDS[helper.state].replace(/^Sub-agent /, "")}
               </span>
-            </li>
+            </WorkListRow>
           ))}
         </WorkGroup>
       )}

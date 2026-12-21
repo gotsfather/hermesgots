@@ -58,10 +58,14 @@ test("the work list folds done steps, finished pull requests and lists changed f
       prs={prs}
       steps={STEPS}
       changes={CHANGES}
-      helpers={["Check the Android build", "Look for other drawers"]}
+      helpers={[
+        { id: "h1", goal: "Check the Android build", state: "running" },
+        { id: "h2", goal: "Look for other drawers", state: "done" },
+      ]}
       made={[{ name: "plan.md" }, { name: "drawer-before.png" }]}
       onOpenChange={() => undefined}
       onOpenMade={() => undefined}
+      onOpenHelper={() => undefined}
     />,
     async () => {
       const sections = [...document.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"))
@@ -178,7 +182,18 @@ test("the work list folds done steps, finished pull requests and lists changed f
       )
       assert.ok(find('button[aria-label="Open the edits to lib/spring.ts"]'))
 
-      assert.match(text('section[aria-label="Sub-agents"]'), /2 working/)
+      assert.match(text('section[aria-label="Sub-agents"]'), /1 working/)
+      const helpers = [...(find('section[aria-label="Sub-agents"]')?.querySelectorAll("li") ?? [])]
+      assert.deepEqual(
+        helpers.map((li) => li.textContent?.trim()),
+        ["Check the Android buildat work", "Look for other drawersfinished"],
+        "working rows come first and finished rows stay listed",
+      )
+      assert.equal(
+        find('section[aria-label="Sub-agents"]')?.querySelectorAll("button").length,
+        2,
+        "each sub-agent row is a button",
+      )
       assert.match(text('section[aria-label="Library"]'), /plan\.md/)
       assert.ok(find('button[aria-label="Open plan.md"]'))
     },
@@ -242,6 +257,40 @@ test("finished pull requests show whole when none is live, and closed ones fold 
     assert.match(list, /#209 Pull 209/)
     assert.match(list, /#205 Pull 205/)
   })
+})
+
+test("the work list keeps finished and stopped sub-agents and opens a row", async () => {
+  const opened: string[] = []
+  await mount(
+    <WorkList
+      helpers={[
+        { id: "f", goal: "Finished one", state: "done" },
+        { id: "r", goal: "Running one", state: "running" },
+        { id: "s", goal: "Stopped one", state: "stopped" },
+      ]}
+      onOpenHelper={(one) => opened.push(one.id)}
+    />,
+    async () => {
+      const section = find('section[aria-label="Sub-agents"]')!
+      assert.equal(section.querySelector("h3")?.textContent, "Sub-agents1 working")
+      const rows = [...section.querySelectorAll("li")].map((li) => li.textContent?.trim() ?? "")
+      assert.deepEqual(rows, ["Running oneat work", "Finished onefinished", "Stopped onestopped"])
+      assert.ok(section.querySelector('svg[class*="lucide-check"]'), "a finished row wears a check")
+      assert.ok(section.querySelector('svg[class*="lucide-pause"]'), "a stopped row wears a pause")
+      const buttons = [...section.querySelectorAll("button")]
+      assert.equal(buttons.length, 3, "each sub-agent row is a button")
+      await click(buttons[1] ?? null)
+      assert.deepEqual(opened, ["f"], "the row opens its sub-agent")
+    },
+  )
+  await mount(
+    <WorkList helpers={[{ id: "f", goal: "Finished one", state: "done" }]} />,
+    async () => {
+      const section = find('section[aria-label="Sub-agents"]')
+      assert.ok(section, "a section with only finished sub-agents stays")
+      assert.equal(section?.querySelector("h3")?.textContent, "Sub-agents", "and counts no working")
+    },
+  )
 })
 
 test("Library files cap at eight rows while the heading counts all of them", async () => {

@@ -66,6 +66,7 @@ import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
 import { SubAgentSheet } from "@/screens/sub-agent-sheet"
+import { SUBAGENT_WORDS, type WorkListHelper } from "@/lib/session-work"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -129,6 +130,9 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     start === "work" || start === "file" || start === "finish" ? start : "",
   )
   const [file, setFile] = useState(start === "file" ? ".storybook/preview.ts" : "")
+  const [helper, setHelper] = useState<WorkListHelper | undefined>(
+    start === "agent" ? { id: "sub-1", goal: "Read the diff", state: "running" } : undefined,
+  )
   const openFile = (path: string) => {
     setFile(path)
     if (phone) setSheet("file")
@@ -337,6 +341,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onFile={openFile}
       onGithub={github}
       onSay={say}
+      onHelper={setHelper}
       file={file}
       onCloseFile={() => setFile("")}
     />
@@ -535,16 +540,16 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {!s && starter.over}
-          {start === "agent" && s && (
+          {helper && s && (
             <SubAgentSheet
               bot={BOTS[0]}
               connection={{ server: "host.invalid", key: "story" }}
-              session="sub-1"
-              title="Read the diff"
-              sub="Sub-agent at work"
-              working
+              session={helper.id}
+              title={helper.goal}
+              sub={SUBAGENT_WORDS[helper.state]}
+              working={helper.state === "running" || helper.state === "starting"}
               start="reading"
-              onClose={() => undefined}
+              onClose={() => setHelper(undefined)}
             />
           )}
           {s && sheet === "work" && (
@@ -555,7 +560,13 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               onClose={() => setSheet("")}
               flush
             >
-              <WorkPanel session={s} onGithub={github} onSay={say} onFile={openFile} />
+              <WorkPanel
+                session={s}
+                onGithub={github}
+                onSay={say}
+                onFile={openFile}
+                onHelper={setHelper}
+              />
             </PageSheet>
           )}
           {s && sheet === "file" && phone && (
@@ -684,12 +695,15 @@ export function WorkPanel({
   onGithub,
   onSay,
   onFile,
+  onHelper,
 }: {
   session: Session
   onGithub?: (n: number) => void
   onSay?: (t: string) => void
   /** Opens a changed file's sheet, for a file whose edits the board holds. */
   onFile?: (path: string) => void
+  /** Opens a sub-agent's transcript sheet. */
+  onHelper?: (helper: WorkListHelper) => void
 }) {
   const prs: PullRequest[] = s.pr
     ? [
@@ -711,6 +725,7 @@ export function WorkPanel({
       helpers={s.helpers}
       made={s.made.map(([name]) => ({ name }))}
       onOpenPr={() => onGithub?.(s.pr?.n ?? 0)}
+      onOpenHelper={onHelper}
       onOpenChange={(path) =>
         EDITS[path] && onFile
           ? onFile(path)
@@ -730,6 +745,7 @@ function SessionPage({
   onFile,
   onGithub,
   onSay,
+  onHelper,
   file,
   onCloseFile,
 }: {
@@ -742,6 +758,7 @@ function SessionPage({
   onFile: (path: string) => void
   onGithub: (n: number) => void
   onSay: (t: string) => void
+  onHelper: (helper: WorkListHelper) => void
   file: string
   onCloseFile: () => void
 }) {
@@ -863,7 +880,15 @@ function SessionPage({
         </div>
         {!phone && (hasWork(s) || viewing) && (
           <WorkAside device={device}>
-            {edited ?? <WorkPanel session={s} onGithub={onGithub} onSay={onSay} onFile={onFile} />}
+            {edited ?? (
+              <WorkPanel
+                session={s}
+                onGithub={onGithub}
+                onSay={onSay}
+                onFile={onFile}
+                onHelper={onHelper}
+              />
+            )}
           </WorkAside>
         )}
       </div>

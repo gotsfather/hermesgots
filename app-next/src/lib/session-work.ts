@@ -611,3 +611,32 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
   }
   return { frac: null, spin: false, line: "All 0 done", tone: "muted", dot: null }
 }
+
+/** A sub-agent's state, as its chat card and its work-list row say it. */
+export type SubagentState = "starting" | "running" | "done" | "stopped"
+
+/** The words a sub-agent's state reads as, shared by the chat card and the work panel. */
+export const SUBAGENT_WORDS: Record<SubagentState, string> = {
+  starting: "Sub-agent starting",
+  running: "Sub-agent at work",
+  done: "Sub-agent finished",
+  stopped: "Sub-agent stopped",
+}
+
+/** A sub-agent's state from the host's status: anything but running, stopped or starting is done. */
+export function subagentState(status: unknown): SubagentState {
+  return status === "running"
+    ? "running"
+    : status === "stopped"
+      ? "stopped"
+      : status === "starting"
+        ? "starting"
+        : "done"
+}
+
+/** One sub-agent in the work list: what it was asked, where it stands, and the child it opens. */
+export interface WorkListHelper {
+  id: string
+  goal: string
+  state: SubagentState
+}
