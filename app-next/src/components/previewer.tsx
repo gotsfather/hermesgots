@@ -520,20 +520,17 @@ export function RoundButton({
   label,
   icon: Icon,
   onClick,
-  disabled,
 }: {
   label: string
   icon: LucideIcon
   onClick: () => void
-  disabled?: boolean
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent disabled:opacity-35 disabled:hover:bg-transparent"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >
       <Icon aria-hidden className="size-5" />
     </button>

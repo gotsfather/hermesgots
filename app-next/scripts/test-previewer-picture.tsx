@@ -417,8 +417,10 @@ test("the header trades the file arrows for a Download button that saves the pic
   anchorProto.click = function (this: HTMLAnchorElement) {
     saved.name = this.download
   }
-  globalThis.fetch = (async (url: RequestInfo | URL) => {
+  let signal: AbortSignal | null | undefined
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
     asked.push(String(url))
+    signal = init?.signal
     return new Response("png bytes", { headers: { "Content-Type": "image/png" } })
   }) as typeof fetch
   try {
@@ -446,6 +448,7 @@ test("the header trades the file arrows for a Download button that saves the pic
           "the picture saves under its own name",
         )
         assert.deepEqual(asked, [PICTURE], "the picture's own address is read")
+        assert.ok(signal, "the read carries a timeout signal")
         assert.equal(saved.blob?.type, "image/png", "the blob keeps the picture's type")
       },
     )

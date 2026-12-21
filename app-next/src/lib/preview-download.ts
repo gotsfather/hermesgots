@@ -4,6 +4,7 @@
  * page or diagram saves the words or drawing the panel already holds.
  */
 import { saveBlob } from "./canvas-file.ts"
+import { READ_TIMEOUT_MS } from "./freshness.ts"
 import type { PreviewFile } from "./preview-file.ts"
 import { tell } from "./tell.ts"
 
@@ -16,7 +17,10 @@ export function canDownload(file: PreviewFile): boolean {
 export async function saveFile(file: PreviewFile): Promise<void> {
   try {
     if (file.src && file.text === undefined && file.svg === undefined) {
-      const answer = await fetch(file.src, { cache: "force-cache" })
+      const answer = await fetch(file.src, {
+        cache: "force-cache",
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
       if (!answer.ok) throw new Error("The host refused the file.")
       saveBlob(await answer.blob(), file.name)
     } else if (file.svg !== undefined) {
