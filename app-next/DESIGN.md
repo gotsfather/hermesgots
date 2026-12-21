@@ -658,6 +658,11 @@ them:
   page colour at 85 to 86%, a 12px backdrop blur, a hairline ring in `{colors.border}` and a small
   shadow (`FloatButton` in `src/components/float-button.tsx`).
 
+An open sheet, card, alert, Previewer sheet or drawer stops a scroll gesture at a full-screen layer
+and scrim that do not scroll and contain overscroll. Every scroll box inside the overlay contains
+its overscroll too, so the page behind never moves. Roster and the wide Previewer panel stay
+non-modal, but their own lists still contain their scroll.
+
 ## Shapes
 
 One base radius, `0.625rem`, and the steps the redesign uses:

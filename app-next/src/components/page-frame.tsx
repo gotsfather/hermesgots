@@ -365,7 +365,7 @@ export function PageSheet({
       </header>
       <div
         className={cn(
-          "flex min-h-0 flex-col gap-4 overflow-y-auto",
+          "flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain",
           !flush && "px-5",
           foot ? "pb-3" : "pb-[max(1.5rem,var(--safe-bottom))]",
         )}
