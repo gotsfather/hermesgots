@@ -272,7 +272,7 @@ function MoreGrid({
   )
 }
 
-/** Inline collapsible More section for the desktop sidebar, keeping live lines and inline pinning. */
+/** Inline collapsible More section for the desktop sidebar, turning the whole Places list into an editor in place. */
 export function DesktopMoreSection({
   order,
   current,
@@ -282,7 +282,6 @@ export function DesktopMoreSection({
   onToggle,
   onGo,
   onOrder,
-  onDoneEdit,
 }: {
   order: readonly HubPlaceId[]
   current: HubPlaceId
@@ -292,14 +291,16 @@ export function DesktopMoreSection({
   onToggle: () => void
   onGo: (id: HubPlaceId) => void
   onOrder: (next: HubPlaceId[]) => void
-  onDoneEdit: () => void
 }) {
-  const { quick, more } = splitPlaces(order)
+  const { more } = splitPlaces(order)
+  if (editing) {
+    return <ReorderPlaces order={order} onOrder={onOrder} layout="sidebar" />
+  }
   if (!more.length) return null
   const moreActive = more.includes(current)
-  const expanded = open || moreActive || editing
+  const expanded = open || moreActive
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
-  const orderedMore = editing ? more : sortByAttention(more, lines)
+  const orderedMore = sortByAttention(more, lines)
   return (
     <div className="flex flex-col gap-1">
       <button
@@ -313,7 +314,7 @@ export function DesktopMoreSection({
         ]
           .filter(Boolean)
           .join(", ")}
-        onClick={editing ? onDoneEdit : onToggle}
+        onClick={onToggle}
         className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
       >
         <span className="relative shrink-0">
@@ -341,101 +342,46 @@ export function DesktopMoreSection({
       </button>
       {expanded && (
         <div aria-label="More destinations" className="flex flex-col gap-1">
-          {editing ? (
-            <div className="flex flex-col gap-1 rounded-2xl bg-muted/45 p-1.5">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-xs font-semibold text-muted-foreground">Pinned</span>
-                <button
-                  type="button"
-                  onClick={onDoneEdit}
-                  className="h-7 rounded-full bg-(--hub-soft) px-3 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
-                >
-                  Done
-                </button>
-              </div>
-              {quick.map((id) => {
-                const { name, icon: Icon } = hubPlace(id)
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-edit-place={id}
-                    onClick={() => onOrder(unpinNavigationPlace(order, id))}
-                    aria-label={`Unpin ${name}`}
-                    className="flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
+          {orderedMore.map((id) => {
+            const { name, icon: Icon } = hubPlace(id)
+            const on = id === current
+            const L = lines[id]
+            return (
+              <button
+                key={id}
+                type="button"
+                data-more-place={id}
+                aria-label={L?.line ? `${name}: ${L.line}` : name}
+                aria-current={on ? "page" : undefined}
+                onClick={() => onGo(id)}
+                className={cn(
+                  "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap",
+                  on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+                )}
+              >
+                {on && (
+                  <span
+                    data-side-active
+                    aria-hidden
+                    className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+                  />
+                )}
+                <Icon className="size-[18px] shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {L?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
+                {L?.line && (
+                  <span
+                    className={cn(
+                      "text-xs font-medium whitespace-nowrap",
+                      TONE_CLASS[L.tone ?? "muted"],
+                    )}
                   >
-                    <Icon className="size-[18px] shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <PinIcon
-                      className="size-3.5 shrink-0 fill-current text-(--hub-fg)"
-                      aria-hidden
-                    />
-                  </button>
-                )
-              })}
-              <span className="px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
-                More
-              </span>
-              {more.map((id) => {
-                const { name, icon: Icon } = hubPlace(id)
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-edit-place={id}
-                    onClick={() => onOrder(pinNavigationPlace(order, id))}
-                    aria-label={`Pin ${name}`}
-                    className="flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-                  >
-                    <Icon className="size-[18px] shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <PinIcon className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            orderedMore.map((id) => {
-              const { name, icon: Icon } = hubPlace(id)
-              const on = id === current
-              const L = lines[id]
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-more-place={id}
-                  aria-label={L?.line ? `${name}: ${L.line}` : name}
-                  aria-current={on ? "page" : undefined}
-                  onClick={() => onGo(id)}
-                  className={cn(
-                    "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap",
-                    on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
-                  )}
-                >
-                  {on && (
-                    <span
-                      data-side-active
-                      aria-hidden
-                      className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
-                    />
-                  )}
-                  <Icon className="size-[18px] shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  {L?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
-                  {L?.line && (
-                    <span
-                      className={cn(
-                        "text-xs font-medium whitespace-nowrap",
-                        TONE_CLASS[L.tone ?? "muted"],
-                      )}
-                    >
-                      {L.line}
-                    </span>
-                  )}
-                </button>
-              )
-            })
-          )}
+                    {L.line}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
@@ -514,8 +460,9 @@ function ReorderPlaces({
 }: {
   order: readonly HubPlaceId[]
   onOrder: (next: HubPlaceId[]) => void
-  layout?: MoreLayout
+  layout?: MoreLayout | "sidebar"
 }) {
+  const sidebar = layout === "sidebar"
   const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
   const [said, setSaid] = useState("")
   const root = useRef<HTMLDivElement>(null)
@@ -584,7 +531,7 @@ function ReorderPlaces({
   }
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
-    const vertical = shortcut || layout === "tiles"
+    const vertical = !sidebar && (shortcut || layout === "tiles")
     return (
       <button
         key={id}
@@ -610,22 +557,27 @@ function ReorderPlaces({
           )
         }}
         className={cn(
-          "relative flex min-w-0 cursor-grab touch-none items-center gap-2 rounded-xl p-2 text-sm font-medium select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
-          vertical
-            ? cn("flex-col justify-center px-1 text-[11px]", shortcut ? "min-h-16" : "min-h-[82px]")
-            : "min-h-12 px-3 text-left",
+          "relative flex min-w-0 cursor-grab touch-none items-center gap-2.5 rounded-xl text-sm font-medium whitespace-nowrap select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+          sidebar
+            ? "h-11 w-full px-3 text-left"
+            : vertical
+              ? cn(
+                  "flex-col justify-center gap-2 p-2 px-1 text-[11px]",
+                  shortcut ? "min-h-16" : "min-h-[82px]",
+                )
+              : "min-h-12 p-2 px-3 text-left",
           shortcut ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60 hover:bg-accent",
           carrying === id && "opacity-55 ring-2 ring-(--hub)",
         )}
       >
-        <PlaceIcon id={id} />
+        <PlaceIcon id={id} size={sidebar ? 18 : 20} />
         <span className={cn("min-w-0 truncate", !vertical && "flex-1")}>{name}</span>
         {shortcut ? (
           <PinIcon
             aria-hidden
             className={cn(
-              "size-3 shrink-0 fill-current text-(--hub-fg)",
-              vertical && "absolute top-1.5 right-1.5",
+              "size-3.5 shrink-0 fill-current text-(--hub-fg)",
+              vertical && "absolute top-1.5 right-1.5 size-3",
             )}
           />
         ) : (
@@ -647,28 +599,45 @@ function ReorderPlaces({
       onPointerMove={onMove}
       onPointerUp={end}
       onPointerCancel={end}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3"
+      className={cn(
+        "min-h-0 flex-1",
+        sidebar ? "flex flex-col gap-1" : "overflow-y-auto overscroll-contain px-3 pb-3",
+      )}
     >
-      <section aria-label="Pinned" className="flex flex-col gap-2">
-        <h2 className="px-1 text-xs font-semibold text-muted-foreground">Pinned</h2>
+      <section aria-label="Pinned" className={cn("flex flex-col", sidebar ? "gap-1" : "gap-2")}>
+        {!sidebar && <h2 className="px-1 text-xs font-semibold text-muted-foreground">Pinned</h2>}
         <div
-          className="grid gap-1.5"
-          style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0,1fr))` }}
+          className={cn("grid", sidebar ? "grid-cols-1 gap-1" : "gap-1.5")}
+          style={
+            sidebar ? undefined : { gridTemplateColumns: `repeat(${quick.length}, minmax(0,1fr))` }
+          }
         >
           {quick.map((id) => tile(id, true))}
         </div>
       </section>
       {!!more.length && (
-        <section aria-label="Remaining places" className="mt-4 flex flex-col gap-2">
-          <h2 className="px-1 text-xs font-semibold text-muted-foreground">More</h2>
+        <section
+          aria-label="Remaining places"
+          className={cn("flex flex-col", sidebar ? "mt-2 gap-1" : "mt-4 gap-2")}
+        >
+          <h2
+            className={cn(
+              "text-xs font-semibold text-muted-foreground",
+              sidebar ? "px-3 pt-1" : "px-1",
+            )}
+          >
+            More
+          </h2>
           <div
             className={cn(
-              "grid gap-1.5",
-              layout === "tiles"
-                ? "grid-cols-3"
-                : layout === "list"
-                  ? "grid-cols-1"
-                  : "grid-cols-2",
+              "grid",
+              sidebar
+                ? "grid-cols-1 gap-1"
+                : layout === "tiles"
+                  ? "grid-cols-3 gap-1.5"
+                  : layout === "list"
+                    ? "grid-cols-1 gap-1.5"
+                    : "grid-cols-2 gap-1.5",
             )}
           >
             {more.map((id) => tile(id, false))}
@@ -737,6 +706,8 @@ export function PlacesOverlay({
   onOrder,
   onEdit,
   onDoneEdit,
+  onReset,
+  canReset,
   onClose,
   onGo,
   anchor,
@@ -749,6 +720,8 @@ export function PlacesOverlay({
   onOrder: (next: HubPlaceId[]) => void
   onEdit: () => void
   onDoneEdit: () => void
+  onReset?: () => void
+  canReset?: boolean
   onClose: () => void
   onGo: (id: HubPlaceId) => void
   anchor?: RefObject<HTMLButtonElement | null>
@@ -772,13 +745,26 @@ export function PlacesOverlay({
       <div className="flex shrink-0 items-center gap-1 px-4 pt-2 pb-2">
         <p className="min-w-0 flex-1 truncate font-semibold">{label}</p>
         {editing ? (
-          <button
-            type="button"
-            onClick={onDoneEdit}
-            className="h-9 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
-          >
-            Done
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onReset && (
+              <button
+                type="button"
+                disabled={!canReset}
+                onClick={onReset}
+                aria-label="Reset places to default"
+                className="h-9 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+              >
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDoneEdit}
+              className="h-9 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
+            >
+              Done
+            </button>
+          </div>
         ) : (
           <>
             <button

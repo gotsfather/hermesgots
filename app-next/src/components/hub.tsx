@@ -63,6 +63,9 @@ interface FrameProps {
   /** Overflow trigger beside the unified wide navigation list. */
   placesOverflow?: ReactNode
   onEditPlaces?: () => void
+  editingPlaces?: boolean
+  onResetPlaces?: () => void
+  canResetPlaces?: boolean
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (place: HubPlaceId) => void
   onSearch?: () => void
@@ -272,6 +275,9 @@ function WideHub({
   places,
   placesOverflow,
   onEditPlaces,
+  editingPlaces,
+  onResetPlaces,
+  canResetPlaces,
   order = normalizePlaceOrder(undefined),
   lines = PLACE_LINES,
   onGo,
@@ -334,6 +340,9 @@ function WideHub({
             overflow={placesOverflow}
             onGo={onGo}
             onEditPlaces={onEditPlaces}
+            editingPlaces={editingPlaces}
+            onResetPlaces={onResetPlaces}
+            canResetPlaces={canResetPlaces}
           />
           {!noThreads &&
             (threads ? (

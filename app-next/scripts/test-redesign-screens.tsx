@@ -957,6 +957,16 @@ test("Unified places expands More inline on desktop and uses an anchored pop-up 
     )
     await click(document.querySelector('button[aria-label="Edit places"]'))
     assert.ok(document.querySelector('[data-edit-place="rooms"]'))
+    // Entire Places section transforms in place: 10 edit rows + Reset + Done, no duplicate pinned rows.
+    assert.equal(list!.querySelectorAll("[data-edit-place]").length, 10)
+    assert.equal(list!.querySelectorAll("button").length, 12)
+    assert.ok(button("Done"))
+    // Coding bot starts customized, so Reset restores the shipped default order.
+    await click(document.querySelector('button[aria-label="Reset places to default"]'))
+    await click(button("Done"))
+    const resetNames = [...list!.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "")
+    assert.ok(resetNames.some((x) => x.startsWith("Canvas")))
+    assert.ok(resetNames.some((x) => x.startsWith("Research")))
   })
 
   await mount(at("tablet", <PlacesNavigationScreen start="coding" />), async () => {

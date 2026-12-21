@@ -148,6 +148,10 @@ export function PlacesNavigationScreen({
     setRoster(false)
     close()
   }
+  const canReset =
+    order.length !== DEFAULT_PLACE_ORDER.length ||
+    order.some((id, index) => id !== DEFAULT_PLACE_ORDER[index])
+  const resetOrder = () => updateOrder([...DEFAULT_PLACE_ORDER])
   const navigationOverlay =
     expanded && !desktopInline ? (
       <PlacesOverlay
@@ -160,16 +164,19 @@ export function PlacesNavigationScreen({
         onOrder={updateOrder}
         onEdit={edit}
         onDoneEdit={doneEdit}
+        onReset={resetOrder}
+        canReset={canReset}
         onGo={go}
         onClose={close}
       />
     ) : null
+  const desktopEditing = desktopInline && overlay === "edit"
   return (
     <Hub
       bot={bot}
       place={place}
       order={order}
-      places={phone ? order : quick}
+      places={desktopEditing ? [] : phone ? order : quick}
       lines={LINES}
       placesOverflow={
         !phone && more.length > 0 ? (
@@ -179,11 +186,10 @@ export function PlacesNavigationScreen({
               current={place}
               lines={LINES}
               open={overlay === "more"}
-              editing={overlay === "edit"}
+              editing={desktopEditing}
               onToggle={() => setOverlay((v) => (v === "more" ? "" : "more"))}
               onGo={go}
               onOrder={updateOrder}
-              onDoneEdit={() => setOverlay("")}
             />
           ) : (
             <WideMoreButton
@@ -207,6 +213,9 @@ export function PlacesNavigationScreen({
             ? edit
             : undefined
       }
+      editingPlaces={desktopEditing}
+      onResetPlaces={desktopInline ? resetOrder : undefined}
+      canResetPlaces={canReset}
       onMenu={() => setOverlay("menu")}
       activity={
         <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold ring-1 ring-border">

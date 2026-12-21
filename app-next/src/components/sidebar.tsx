@@ -122,6 +122,9 @@ export function PlaceList({
   places = DEFAULT_HOME_ROW,
   onGo,
   onEditPlaces,
+  editingPlaces,
+  onResetPlaces,
+  canResetPlaces,
   overflow,
 }: {
   /** The place open now; none while a place in the sidebar row draws its own page. */
@@ -131,6 +134,9 @@ export function PlaceList({
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  editingPlaces?: boolean
+  onResetPlaces?: () => void
+  canResetPlaces?: boolean
   overflow?: ReactNode
 }) {
   return (
@@ -138,16 +144,38 @@ export function PlaceList({
       {(onEditPlaces || overflow) && (
         <div className="flex min-h-11 items-center justify-between gap-2 pl-3">
           <h2 className="text-xs font-semibold text-muted-foreground">Places</h2>
-          {onEditPlaces && (
-            <button
-              type="button"
-              aria-label="Edit places"
-              onClick={onEditPlaces}
-              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <SlidersHorizontalIcon className="size-4" aria-hidden />
-            </button>
-          )}
+          {onEditPlaces &&
+            (editingPlaces ? (
+              <div className="flex items-center gap-1.5">
+                {onResetPlaces && (
+                  <button
+                    type="button"
+                    disabled={!canResetPlaces}
+                    onClick={onResetPlaces}
+                    aria-label="Reset places to default"
+                    className="h-8 rounded-full px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onEditPlaces}
+                  className="h-8 rounded-full bg-(--hub-soft) px-3.5 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-label="Edit places"
+                onClick={onEditPlaces}
+                className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+              >
+                <SlidersHorizontalIcon className="size-4" aria-hidden />
+              </button>
+            ))}
         </div>
       )}
       {places.map((id) => {
