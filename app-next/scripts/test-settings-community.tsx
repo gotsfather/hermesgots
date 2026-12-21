@@ -271,6 +271,57 @@ test("Community stays hidden while signed out", async () => {
   )
 })
 
+const groupTitles = () => {
+  const settings = find('section[aria-label="Settings"]')
+  assert.ok(settings, "the Settings list is drawn")
+  const groups = [...settings.querySelectorAll(":scope > section")]
+  return {
+    groups,
+    titles: groups.map((group) => group.querySelector("h3")?.textContent ?? ""),
+    buttons: (group: Element) => [...group.querySelectorAll("button")],
+  }
+}
+
+test("Account and Community share one Settings group", async () => {
+  await clearDevice()
+  signedInCookie()
+  server({ joined: false })
+  await settleAccount()
+
+  await mount(<SettingsList onOpen={() => undefined} />, async () => {
+    await until(() => Boolean(buttonIncluding("Community")), "Settings lists Community while signed in")
+    const { groups, titles, buttons } = groupTitles()
+    assert.deepEqual(titles, ["Account", "This device"])
+    const account = buttons(groups[0]).map((one) => one.textContent ?? "")
+    assert.equal(account.length, 2, "Account and Community are the account group")
+    assert.match(account[0], /^Account/)
+    assert.match(account[1], /^Community/)
+    const device = buttons(groups[1])
+      .map((one) => one.textContent ?? "")
+      .join(" | ")
+    assert.match(device, /Hosts/)
+    assert.match(device, /Appearance/)
+    assert.doesNotMatch(device, /Community/)
+  })
+})
+
+test("signed out Settings keeps Account alone in its own group", async () => {
+  await clearDevice()
+  server({ joined: false })
+  await settleAccount()
+
+  await mount(<SettingsList onOpen={() => undefined} />, async () => {
+    await until(() => Boolean(buttonIncluding("Account")), "Settings lists Account")
+    const { groups, titles, buttons } = groupTitles()
+    assert.deepEqual(titles, ["Account", "This device"])
+    assert.deepEqual(
+      buttons(groups[0]).map((one) => one.textContent ?? ""),
+      ["AccountSign in"],
+    )
+    assert.equal(buttonIncluding("Community"), null, "signed out has no Community row")
+  })
+})
+
 test("the GitHub name row shows the login GitHub proved", async () => {
   await clearDevice()
   signedInCookie()

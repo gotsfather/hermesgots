@@ -148,16 +148,28 @@ function PhoneMenu({ start }: { start: MenuStart }) {
   )
 }
 
-/** Settings as its own screen on a phone: a bare hub page with a back header and the device's card. */
+/** Settings as its own screen on a phone: a bare hub page with a back header and its groups. */
 function PhoneSettings() {
-  const rows = [
+  const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
+    { icon: TrophyIcon, title: "Community", sub: "Not joined" },
+  ]
+  const device = [
     { icon: ServerIcon, title: "Hosts", sub: "2 hosts · 3 bots" },
     { icon: PaletteIcon, title: "Appearance", sub: "AMOLED" },
     { icon: MicIcon, title: "Dictation" },
     { icon: BellIcon, title: "Notifications", sub: "On" },
-    { icon: TrophyIcon, title: "Community", sub: "Not joined" },
   ]
+  const rows = (list: typeof device) =>
+    list.map((r) => (
+      <SettingsRow
+        key={r.title}
+        icon={r.icon}
+        title={r.title}
+        sub={r.sub}
+        onClick={() => undefined}
+      />
+    ))
   return (
     <Hub bot={hermes} bare noRow>
       <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
@@ -169,17 +181,8 @@ function PhoneSettings() {
             Settings
           </h1>
         </div>
-        <SettingsSection title="This device">
-          {rows.map((r) => (
-            <SettingsRow
-              key={r.title}
-              icon={r.icon}
-              title={r.title}
-              sub={r.sub}
-              onClick={() => undefined}
-            />
-          ))}
-        </SettingsSection>
+        <SettingsSection title="Account">{rows(account)}</SettingsSection>
+        <SettingsSection title="This device">{rows(device)}</SettingsSection>
       </div>
     </Hub>
   )

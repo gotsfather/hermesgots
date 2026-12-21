@@ -120,7 +120,7 @@ export function SettingsList({
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
-  const rows = [
+  const accountRows = [
     ...(account.status === "signed-in" || account.status === "signed-out"
       ? [
           {
@@ -134,6 +134,18 @@ export function SettingsList({
           },
         ]
       : []),
+    ...(account.status === "signed-in"
+      ? [
+          {
+            id: "community" as const,
+            icon: TrophyIcon,
+            title: "Community",
+            sub: undefined,
+          },
+        ]
+      : []),
+  ]
+  const deviceRows = [
     {
       id: "hosts" as const,
       icon: ServerIcon,
@@ -166,31 +178,23 @@ export function SettingsList({
           },
         ]
       : []),
-    ...(account.status === "signed-in"
-      ? [
-          {
-            id: "community" as const,
-            icon: TrophyIcon,
-            title: "Community",
-            sub: undefined,
-          },
-        ]
-      : []),
   ]
+  const row = (r: (typeof deviceRows)[number] | (typeof accountRows)[number]) => (
+    <SettingsRow
+      key={r.id}
+      icon={r.icon}
+      title={r.title}
+      sub={r.sub}
+      onClick={() => onOpen(r.id)}
+    />
+  )
   return (
     <div className="flex flex-col gap-6">
-      <section aria-label="Settings" className="flex flex-col">
-        <SettingsSection title="This device">
-          {rows.map((r) => (
-            <SettingsRow
-              key={r.id}
-              icon={r.icon}
-              title={r.title}
-              sub={r.sub}
-              onClick={() => onOpen(r.id)}
-            />
-          ))}
-        </SettingsSection>
+      <section aria-label="Settings" className="flex flex-col gap-6">
+        {accountRows.length > 0 && (
+          <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
+        )}
+        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
       </section>
       {developer && (
         <SettingsSection title="">
