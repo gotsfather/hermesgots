@@ -604,7 +604,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
   116px fade of the page colour, so content never runs under them; its navigation button is the
   hamburger menu. A place in the sidebar row (the last five) draws its title and one-line subtitle
   in a top bar with Back on the left and Search on the right, with no row of places under the box.
-  A page starts 118px down.
+  Every place home uses the Workshop pages' compact title (`PageTitle`, a 22px title with a muted
+  12px subtitle line): in the top bar on a phone when the place is in the sidebar row, and in the
+  body otherwise. The page draws that bar itself, so one title is on screen. A page starts 118px
+  down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).

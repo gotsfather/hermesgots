@@ -23,7 +23,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { BackButton, HomeTitle, INPUT, PhoneTop, PillButton } from "./page-frame"
+import { BackButton, INPUT, PageTopBar, PageTitle, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import {
   KINDS,
@@ -39,7 +39,7 @@ import {
   type ShelfItem,
   type ShelfKind,
 } from "./shelf-data"
-import { EmptyState, FilterChips, StageList, WorkSpinner } from "./work-marks"
+import { EmptyState, FilterChips, LeadParts, StageList, WorkSpinner, type Tone } from "./work-marks"
 
 /** A kind's chip: its icon and name, in its own colour. */
 export function KindChip({ kind, className }: { kind: ShelfKind; className?: string }) {
@@ -802,6 +802,7 @@ export function AnswerActs({ onChat, onResearch }: { onChat: () => void; onResea
 export function ShelfHome({
   title,
   lead,
+  note,
   pick,
   just,
   filters,
@@ -810,9 +811,15 @@ export function ShelfHome({
   botName,
   inHub,
   loading,
+  homeRow,
+  onBack,
+  backTo,
+  onSearch,
 }: {
   title: string
-  lead: ReactNode
+  lead: { t: string; tone?: Tone }[]
+  /** A line the host's answer adds under the title, such as why it can't read new items. */
+  note?: string
   pick: ReactNode
   just: ReactNode
   filters: ReactNode
@@ -823,9 +830,21 @@ export function ShelfHome({
   inHub?: boolean
   /** The list is still on its way: draw the title and skeleton cards in the home's shape. */
   loading?: boolean
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
+  onBack?: () => void
+  backTo?: string
+  onSearch?: () => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
+  const bar = phone && inHub && !homeRow
+  const heading = (
+    <PageTitle
+      title={title}
+      sub={loading || !empty ? <LeadParts parts={lead} /> : undefined}
+    />
+  )
   return (
     <div
       className={cn(
@@ -834,37 +853,37 @@ export function ShelfHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search your shelf" />}
+      {bar ? (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          {heading}
+        </PageTopBar>
+      ) : (
+        heading
+      )}
+      {note && <p className="text-sm text-warning-ink">{note}</p>}
       {loading ? (
-        <>
-          <HomeTitle title={title}>{lead}</HomeTitle>
-          <ShelfLoading label="Reading your shelf…" />
-        </>
+        <ShelfLoading label="Reading your shelf…" />
+      ) : empty ? (
+        <EmptyWays botName={botName} />
       ) : (
         <>
-          <HomeTitle title={title}>{!empty && lead}</HomeTitle>
-          {empty ? (
-            <EmptyWays botName={botName} />
-          ) : (
-            <>
-              <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
-              {just}
-              <section aria-label="Everything saved" className="flex flex-col gap-3">
-                {filters}
-                {cards.length ? (
-                  <div
-                    className={cn(
-                      "grid gap-3",
-                      device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
-                    )}
-                  >
-                    {cards}
-                  </div>
-                ) : (
-                  <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
+          <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
+          {just}
+          <section aria-label="Everything saved" className="flex flex-col gap-3">
+            {filters}
+            {cards.length ? (
+              <div
+                className={cn(
+                  "grid gap-3",
+                  device === "desktop" ? "grid-cols-3" : device === "tablet" && "grid-cols-2",
                 )}
-              </section>
-            </>
-          )}
+              >
+                {cards}
+              </div>
+            ) : (
+              <p className="py-6 text-center text-muted-foreground">Nothing here yet.</p>
+            )}
+          </section>
         </>
       )}
     </div>

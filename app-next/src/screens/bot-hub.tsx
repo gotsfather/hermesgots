@@ -446,9 +446,12 @@ function BotHubFor({
   const meetingsPath = botPath(bot.id, "meetings")
   const meetingsPage = useMeetingsPlace(bot, {
     onScreen: page === "meetings",
+    homeRow: pageHome,
     open: page === "meetings" ? thread : undefined,
     onOpen: boardOpener(meetingsPath),
     backTo,
+    onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     onStart: (projectId, words) => {
       openThread("new", { quote: words, projectId })
     },
@@ -456,26 +459,35 @@ function BotHubFor({
   const researchPath = botPath(bot.id, "research")
   const researchPage = useResearchPlace(bot, {
     onScreen: page === "research",
+    homeRow: pageHome,
     open: page === "research" ? thread : undefined,
     onOpen: boardOpener(researchPath),
     backTo,
+    onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     onProfile: () => go("profile"),
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
   const canvasPage = useCanvasPlace(bot, {
     onScreen: page === "canvas",
+    homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
     onOpen: boardOpener(canvasPath),
     backTo,
+    onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
     bots,
   })
   const shelfPath = botPath(bot.id, "shelf")
   const shelfPage = useShelfPlace(bot, {
     onScreen: page === "shelf",
+    homeRow: pageHome,
     open: page === "shelf" ? thread : undefined,
     backTo,
+    onBack: () => backPage("top"),
+    onSearch: () => go("search"),
     answerId: page === "shelf" ? new URLSearchParams(location.search).get("ask") ?? undefined : undefined,
     onAnswer: (id) => turnPage(() => navigate(`${shelfPath}?ask=${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(shelfPath),
@@ -738,13 +750,8 @@ function BotHubFor({
   const placeBar =
     device === "phone" &&
     placeSidebar &&
-    place &&
-    !detailed &&
-    place !== "threads" &&
-    place !== "projects" &&
-    place !== "code" &&
-    place !== "routines" &&
-    place !== "rooms" ? (
+    place === "chat" &&
+    !detailed ? (
       <PlacePhoneBar
         title={hubPlaceName(place)}
         backTo={backTo}

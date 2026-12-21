@@ -487,7 +487,10 @@ const heading = () => {
   if (!h) assert.fail("the page draws its heading")
   return { cls: h.className, parent: h.parentElement?.className ?? "" }
 }
-const HOME_HEADING = { cls: "font-semibold tracking-tight text-[32px]", parent: "flex flex-col gap-1.5" }
+const HOME_HEADING = {
+  cls: "truncate px-1 text-[22px] leading-tight font-semibold tracking-tight",
+  parent: "min-w-0",
+}
 
 test("Shelf's heading is the shared home title while loading, loaded and missing", async () => {
   const seen: Record<string, { cls: string; parent: string }> = {}

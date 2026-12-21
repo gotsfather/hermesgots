@@ -64,14 +64,14 @@ import {
   WorkPage,
 } from "@/components/meeting-pages"
 import { KIND_ORDER, lenWords, stamp, topicTint } from "@/components/meetings-data"
-import { AskBox, HomeTitle, PageSheet, PillButton, SectionHead } from "@/components/page-frame"
+import { AskBox, PageSheet, PageTitle, PageTopBar, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
-import { EmptyState, FilterChips, LeadLine, type Tone } from "@/components/work-marks"
+import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -128,6 +128,10 @@ export interface MeetingsPlaceOptions {
   backTo?: string
   /** Opens a new chat in a project with its box filled in, for Start on a to-do. */
   onStart: (projectId: string, words: string) => void
+  onBack: () => void
+  onSearch: () => void
+  /** The home sits in the page row, under the hub's own header on a phone. */
+  homeRow?: boolean
 }
 
 type Sheet =
@@ -176,7 +180,7 @@ interface Sending {
 }
 
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
-  const { onScreen, open, onOpen, onStart, backTo } = options
+  const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -550,6 +554,18 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       </EmptyState>
     ) : undefined
 
+  const homeTitle = (
+    <PageTitle
+      title="Meetings"
+      sub={
+        offered && listed ? (
+          <LeadParts parts={lead} />
+        ) : offered && read.failed ? (
+          `Couldn’t reach ${bot.host}`
+        ) : undefined
+      }
+    />
+  )
   const home = (
     <div
       className={cn(
@@ -557,13 +573,13 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
       )}
     >
-      <HomeTitle title="Meetings">
-        {offered && listed ? (
-          <LeadLine parts={lead} />
-        ) : offered && read.failed ? (
-          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
-        ) : null}
-      </HomeTitle>
+      {phone && !homeRow ? (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          {homeTitle}
+        </PageTopBar>
+      ) : (
+        homeTitle
+      )}
       {missing ?? (
         <>
           {workCards.length > 0 && (
