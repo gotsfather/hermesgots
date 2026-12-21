@@ -65,6 +65,14 @@ interface FrameProps {
   order?: readonly HubPlaceId[]
   /** Writes a new ten-place order from the phone's editor. */
   onOrder?: (next: HubPlaceId[]) => void
+  /** Optional navigation for the unified Places proposal. The existing row is the default. */
+  placesDock?: ReactNode
+  /** Overflow trigger beside the unified wide navigation list. */
+  placesOverflow?: ReactNode
+  onEditPlaces?: () => void
+  editingPlaces?: boolean
+  onResetPlaces?: () => void
+  canResetPlaces?: boolean
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (place: HubPlaceId) => void
   onSearch?: () => void
@@ -149,6 +157,7 @@ function PhoneHub({
   onOrder,
   lines,
   placesEditing,
+  placesDock,
   onGo,
   onSearch,
   noSearch,
@@ -236,19 +245,20 @@ function PhoneHub({
         )}
         <div className="pointer-events-auto relative">
           {dock && <div className="pb-2">{dock}</div>}
-          {row && (
-            <PlacesRow
-              current={place}
-              places={places}
-              order={ordered}
-              lines={lines}
-              onOrder={onOrder}
-              initialEditing={placesEditing}
-              onEditingChange={setArranging}
-              onGo={onGo}
-              className={cn(!dock && "mt-3")}
-            />
-          )}
+          {row &&
+            (placesDock ?? (
+              <PlacesRow
+                current={place}
+                places={places}
+                order={ordered}
+                lines={lines}
+                onOrder={onOrder}
+                initialEditing={placesEditing}
+                onEditingChange={setArranging}
+                onGo={onGo}
+                className={cn(!dock && "mt-3")}
+              />
+            ))}
         </div>
       </div>
       {over}
@@ -270,6 +280,11 @@ function WideHub({
   head,
   over,
   places,
+  placesOverflow,
+  onEditPlaces,
+  editingPlaces,
+  onResetPlaces,
+  canResetPlaces,
   order = normalizePlaceOrder(undefined),
   lines = PLACE_LINES,
   onGo,
@@ -305,6 +320,8 @@ function WideHub({
           current={place ?? undefined}
           lines={lines}
           places={shown}
+          overflow={placesOverflow}
+          onEditPlaces={onEditPlaces}
           onGo={onGo}
           onFace={card}
           faceOpen={rosterOpen}
@@ -323,7 +340,17 @@ function WideHub({
           onSearch={noSearch ? undefined : onSearch}
         >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <PlaceList current={place ?? undefined} lines={lines} places={shown} onGo={onGo} />
+          <PlaceList
+            current={place ?? undefined}
+            lines={lines}
+            places={shown}
+            overflow={placesOverflow}
+            onGo={onGo}
+            onEditPlaces={onEditPlaces}
+            editingPlaces={editingPlaces}
+            onResetPlaces={onResetPlaces}
+            canResetPlaces={canResetPlaces}
+          />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />
