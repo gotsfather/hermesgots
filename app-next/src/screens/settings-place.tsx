@@ -16,6 +16,7 @@ import {
   BookOpenCheckIcon,
   CalendarXIcon,
   FolderXIcon,
+  LinkIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
   MicIcon,
@@ -52,6 +53,7 @@ import { db } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
 import { useAccountSession } from "@/lib/account-session"
+import { LEADERBOARD_URL } from "@/lib/community"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -281,6 +283,17 @@ export function SettingsPage({
         >
           {current ? TITLES[current] : "Settings"}
         </h1>
+        {current === "community" && account.status === "signed-in" && (
+          <a
+            href={LEADERBOARD_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open the leaderboard"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1 ring-border hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <LinkIcon className="size-4.5" aria-hidden />
+          </a>
+        )}
       </div>
       {current === "account" ? (
         <AccountSettings />

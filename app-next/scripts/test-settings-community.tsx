@@ -166,6 +166,10 @@ test("Community joins from Settings and draws the standing rows", async () => {
     <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
     async () => {
       await until(() => Boolean(switchOf()), "the Community page draws its switch")
+      const openBoard = find('a[aria-label="Open the leaderboard"]')
+      assert.ok(openBoard, "the Community header carries a link icon to the leaderboard")
+      assert.equal(openBoard?.getAttribute("href"), "https://hermesgots.dev/community")
+      assert.equal(openBoard?.getAttribute("target"), "_blank")
       assert.equal(switchOf()?.getAttribute("aria-checked"), "false", "joining starts off")
       assert.match(
         document.body.textContent ?? "",
@@ -185,7 +189,9 @@ test("Community joins from Settings and draws the standing rows", async () => {
       assert.match(text, /9\.9K/)
       assert.match(text, /Shown as @ada/)
       assert.doesNotMatch(text, /Never shared:/, "sharing notes give way to the standing")
-      const link = find('a[href="https://hermesgots.dev/community"]')
+      const link = [...document.querySelectorAll('a[href="https://hermesgots.dev/community"]')].find(
+        (one) => one.textContent?.includes("View the leaderboard"),
+      )
       assert.ok(link, "the leaderboard link points at the board")
       assert.match(link?.textContent ?? "", /View the leaderboard/)
       assert.ok(
@@ -292,6 +298,8 @@ test("This device comes first and Account with Community second", async () => {
     await until(() => Boolean(buttonIncluding("Community")), "Settings lists Community while signed in")
     const { groups, titles, buttons } = groupTitles()
     assert.deepEqual(titles, ["This device", "Account"])
+    const signedInText = document.body.textContent ?? ""
+    assert.doesNotMatch(signedInText, /Native Push Notifications|Community Leaderboard|Good to know/)
     const account = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.equal(account.length, 2, "Account and Community are the account group")
     assert.match(account[0], /^Account/)
@@ -317,12 +325,19 @@ test("signed out Settings shows the Sign in card, never a separate Account row",
     const signIn = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.deepEqual(signIn, ["Sign in with GitHub"], "one button per enabled provider")
     const card = groups[1].textContent ?? ""
-    assert.match(card, /Firebase notifications/, "the Sign in card says what Firebase enables")
-    assert.match(card, /Community leaderboard/, "the Sign in card says what the board enables")
+    assert.match(card, /Native Push Notifications/)
+    assert.match(card, /Community Leaderboard/)
+    assert.doesNotMatch(card, /Android push while|Opt in to share/, "the two extras carry no subtitles")
+    const leaderboard = groups[1].querySelector(
+      'a[href="https://hermesgots.dev/community"][aria-label="Open the community leaderboard"]',
+    )
+    assert.ok(leaderboard, "Community Leaderboard carries a link icon to the board")
+    assert.equal(leaderboard?.getAttribute("target"), "_blank")
     const faq = groups[2].textContent ?? ""
     assert.match(faq, /Why should I sign in\?/)
     assert.match(faq, /Is my data synced\?/)
     assert.match(faq, /What happens when I sign out\?/)
+    assert.match(faq, /Native Push Notifications/)
     assert.equal(buttonIncluding("Account"), null, "signed out has no Account row")
     assert.equal(buttonIncluding("Community"), null, "signed out has no Community row")
   })

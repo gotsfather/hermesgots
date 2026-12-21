@@ -9,6 +9,7 @@ import {
   ArrowLeftIcon,
   BellIcon,
   ChevronDownIcon,
+  LinkIcon,
   MicIcon,
   PaletteIcon,
   ServerIcon,
@@ -18,6 +19,7 @@ import {
 import { useState } from "react"
 
 import { GitHubMark, GoogleMark } from "./brand-marks"
+import { LEADERBOARD_URL } from "@/lib/community"
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
@@ -229,24 +231,23 @@ function PhoneSignIn() {
             <p className="m-0 text-sm leading-relaxed text-muted-foreground">
               Optional. Signing in connects this host and turns on two extras.
             </p>
-            <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-              <li className="flex items-start gap-2.5">
-                <BellIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Firebase notifications</span>
-                  <span className="block text-[13px] leading-snug text-muted-foreground">
-                    Android push while the app is closed, sent through your host.
-                  </span>
-                </span>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              <li className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-foreground">
+                <BellIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">Native Push Notifications</span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <TrophyIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Community leaderboard</span>
-                  <span className="block text-[13px] leading-snug text-muted-foreground">
-                    Opt in to share your usage counts on the board.
-                  </span>
-                </span>
+              <li className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-foreground">
+                <TrophyIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">Community Leaderboard</span>
+                <a
+                  href={LEADERBOARD_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open the community leaderboard"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <LinkIcon className="size-4" aria-hidden />
+                </a>
               </li>
             </ul>
             <div className="grid grid-cols-1 gap-2 self-center pt-1">

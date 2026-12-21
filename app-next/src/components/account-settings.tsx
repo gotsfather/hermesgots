@@ -4,7 +4,7 @@
  * separate Account page to open. Signed in, the Account page holds the profile, sign-out and the
  * orphaned-documents prompt. Setup never asks for an account.
  */
-import { BellIcon, ChevronDownIcon, LogOutIcon, TrophyIcon, UserIcon } from "lucide-react"
+import { BellIcon, ChevronDownIcon, LinkIcon, LogOutIcon, TrophyIcon, UserIcon } from "lucide-react"
 import { useState } from "react"
 
 import { GitHubMark, GoogleMark } from "@/components/brand-marks"
@@ -12,6 +12,7 @@ import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce } from "@/components/sheets"
 import type { Provider } from "@/lib/account"
+import { LEADERBOARD_URL } from "@/lib/community"
 import {
   beginSignIn,
   forgetOrphanDocuments,
@@ -27,20 +28,20 @@ const LABELS: Record<Provider, string> = {
 const BENEFITS = [
   {
     icon: BellIcon,
-    title: "Firebase notifications",
-    sub: "Android push while the app is closed, sent through your host.",
+    title: "Native Push Notifications",
+    href: undefined,
   },
   {
     icon: TrophyIcon,
-    title: "Community leaderboard",
-    sub: "Opt in to share your usage counts on the board.",
+    title: "Community Leaderboard",
+    href: LEADERBOARD_URL,
   },
 ] as const
 
 const QUESTIONS = [
   {
     q: "Why should I sign in?",
-    a: "It enables Firebase notifications on Android and the Community leaderboard. Everything else works without an account.",
+    a: "It enables Native Push Notifications on Android and the Community Leaderboard. Everything else works without an account.",
   },
   {
     q: "Is my data synced?",
@@ -48,7 +49,7 @@ const QUESTIONS = [
   },
   {
     q: "What happens when I sign out?",
-    a: "This device turns Firebase off and hides Community. The host stays connected until its last signed-in device signs out.",
+    a: "This device turns Native Push Notifications off and hides Community. The host stays connected until its last signed-in device signs out.",
   },
 ] as const
 
@@ -80,14 +81,25 @@ export function SignInSettings() {
           <p className="m-0 text-sm leading-relaxed text-muted-foreground">
             Optional. Signing in connects this host and turns on two extras.
           </p>
-          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-            {BENEFITS.map(({ icon: Icon, title, sub }) => (
-              <li key={title} className="flex items-start gap-2.5">
-                <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">{title}</span>
-                  <span className="block text-[13px] leading-snug text-muted-foreground">{sub}</span>
-                </span>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {BENEFITS.map(({ icon: Icon, title, href }) => (
+              <li
+                key={title}
+                className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-foreground"
+              >
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">{title}</span>
+                {href && (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Open the community leaderboard"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <LinkIcon className="size-4" aria-hidden />
+                  </a>
+                )}
               </li>
             ))}
           </ul>
