@@ -125,7 +125,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
         <Presence>
           {open && (
             <PhoneMenuDrawer onClose={() => setOpen(false)}>
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
                 <BotCard bot={hermes} others={1} superAgent={superAgent} />
                 <ThreadGroups groups={TODAY} superAgent={superAgent} />
               </div>

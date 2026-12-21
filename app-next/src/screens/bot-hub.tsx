@@ -1077,7 +1077,7 @@ function Drawer({
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 [scrollbar-gutter:stable]">
         <BotCard bot={bot} others={others} onClick={onBot} />
         {threads}
       </div>

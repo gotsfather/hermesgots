@@ -22,9 +22,9 @@ export function PhoneMenuDrawer({
         <Drawer.Portal container={host} keepMounted className="contents">
           <Drawer.Backdrop
             forceRender
-            className="m-scrim absolute inset-0 z-30 bg-black/32"
+            className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <Drawer.Viewport className="absolute inset-0 z-30 flex">
+          <Drawer.Viewport className="absolute inset-0 z-30 flex overflow-hidden overscroll-contain">
             <Drawer.Popup
               render={<aside aria-label="Menu" />}
               aria-modal="true"

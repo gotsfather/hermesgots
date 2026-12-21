@@ -122,7 +122,7 @@ function ChangeLines({ lines }: { lines: DiffLine[] }) {
       role="group"
       aria-label="Changes"
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-y-auto border-y border-border bg-muted py-2 font-mono text-xs leading-5"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-border bg-muted py-2 font-mono text-xs leading-5"
     >
       {lines.map((line, i) => (
         <span key={i} className={cn("flex gap-2.5 border-l-2 px-3.5", LINE[line.k], BAR[line.k])}>

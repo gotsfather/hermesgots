@@ -70,9 +70,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
           >
             <Dialog.Backdrop
               forceRender
-              className="m-scrim absolute inset-0 z-30 bg-black/32"
+              className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
             />
-            <Dialog.Viewport className="absolute inset-0 z-30 flex items-start justify-center overflow-clip pt-[calc(var(--safe-top)+3.5rem)]">
+            <Dialog.Viewport className="absolute inset-0 z-30 flex items-start justify-center overflow-hidden overscroll-contain pt-[calc(var(--safe-top)+3.5rem)]">
               <Dialog.Popup
                 aria-label={label}
                 aria-modal="true"
@@ -100,9 +100,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
           >
             <Drawer.Backdrop
               forceRender
-              className="m-scrim absolute inset-0 z-30 bg-black/32"
+              className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
             />
-            <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
+            <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain">
               <Drawer.Popup
                 aria-label={label}
                 aria-modal="true"
@@ -560,9 +560,9 @@ export function AskOnce({
           <AlertDialog.Backdrop
             forceRender
             data-closing={closing || undefined}
-            className="m-scrim absolute inset-0 z-30 bg-black/32"
+            className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center p-6">
+          <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden overscroll-contain p-6">
             <AlertDialog.Popup
               aria-label={title}
               aria-modal="true"

@@ -467,9 +467,9 @@ export function PanelFrame({
         >
           <Drawer.Backdrop
             forceRender
-            className="m-scrim absolute inset-0 z-30 bg-black/32"
+            className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip">
+          <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain">
             <Drawer.Popup
               ref={panel}
               aria-label={label}
@@ -789,7 +789,7 @@ function Picture({
   }, [index, files.length])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-3">
       {file.src ? (
         <ZoomBox
           // Zoom belongs to the picture it was set on: the next one opens whole.
@@ -918,14 +918,14 @@ function NoteBody({
       )}
       <div ref={body} className="flex min-h-0 flex-1 flex-col gap-3">
         {tab === "read" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-1">{read}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">{read}</div>
         ) : (
           <div className={cn("flex min-h-0 flex-1 gap-4", split && "grid grid-cols-2")}>
             <Source label={file.name} words={words} onWords={onWords} wrap={phone} />
             {split && (
               <div
                 aria-label="Preview"
-                className="min-h-0 overflow-y-auto rounded-2xl px-4 py-3 ring-1 ring-border"
+                className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl px-4 py-3 ring-1 ring-border"
               >
                 {read}
               </div>
@@ -969,7 +969,7 @@ function Source({
     <div
       className={cn(
         "flex min-h-0 min-w-0 flex-1 rounded-2xl bg-muted font-code leading-6",
-        wrap ? "overflow-x-hidden overflow-y-auto" : "overflow-auto",
+        wrap ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-auto overscroll-contain",
       )}
     >
       {!wrap && (
