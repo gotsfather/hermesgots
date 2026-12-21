@@ -209,7 +209,10 @@ export function LearnProposal({
         <div
           role="tablist"
           aria-label="Learning workspace"
-          className="flex gap-1 self-start rounded-full bg-muted p-1"
+          className={cn(
+            "flex gap-1 rounded-full bg-muted p-1",
+            device === "phone" ? "w-full" : "self-start",
+          )}
         >
           {modes.map((item) => (
             <button
@@ -220,6 +223,7 @@ export function LearnProposal({
               onClick={() => setMode(item)}
               className={cn(
                 "h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+                device === "phone" && "min-w-0 flex-1",
                 mode === item
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:bg-accent",
@@ -233,8 +237,16 @@ export function LearnProposal({
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_250px]">
             <article className="flex min-w-0 flex-col gap-5">
               <SideCard>
-                <h2 className="text-base font-semibold">Start here</h2>
-                <p className="text-lg leading-relaxed">{words(sample.secs[1]![1])}</p>
+                <h2 className="text-base font-semibold">TL;DR</h2>
+                <p className="text-lg leading-relaxed">
+                  {words([
+                    ["Transformers use attention instead of processing tokens sequentially.", "c5"],
+                    [
+                      "Attention lets each token pull in information from the tokens that matter to it.",
+                      "c4",
+                    ],
+                  ])}
+                </p>
               </SideCard>
               <div className="flex flex-col gap-2">
                 <button

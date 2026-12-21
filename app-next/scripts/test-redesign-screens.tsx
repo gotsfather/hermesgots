@@ -604,3 +604,18 @@ test("Learn proposal: an answer leads back to its evidence and guide section", a
     assert.match(document.body.textContent ?? "", /0 of 3 answered · 0 correct/)
   })
 })
+
+test("Learn proposal: the phone tabs span the width and guide begins with TL;DR", async () => {
+  for (const device of ["phone", "tablet", "desktop"] as const) {
+    await mount(at(device, <ResearchScreen start="learn-proposal" />), async () => {
+      const tabs = document.querySelector('[aria-label="Learning workspace"]')
+      assert.ok(tabs)
+      assert.equal(tabs.classList.contains("w-full"), device === "phone")
+      const items = [...tabs.querySelectorAll('[role="tab"]')]
+      assert.equal(items.length, 3)
+      assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
+      assert.match(document.body.textContent ?? "", /TL;DR/)
+      assert.doesNotMatch(document.body.textContent ?? "", /Start here/)
+    })
+  }
+})
