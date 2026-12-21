@@ -30,6 +30,23 @@ test("every local Capacitor plugin is registered in MainActivity", () => {
   }
 })
 
+test("an Android plugin launches ACTION_CREATE_DOCUMENT and MainActivity registers it", () => {
+  const registered = readFileSync(MAIN, "utf8")
+  const savers = readdirSync(PLUGINS).filter((name) => {
+    if (!/\.(kt|java)$/.test(name)) return false
+    return readFileSync(new URL(name, PLUGINS), "utf8").includes("ACTION_CREATE_DOCUMENT")
+  })
+  assert.ok(savers.length > 0, "a local plugin opens Android's own save picker")
+  for (const file of savers) {
+    const className = file.replace(/\.(kt|java)$/, "")
+    assert.match(
+      registered,
+      new RegExp(`registerPlugin\\(${className}\\.class\\)`),
+      `${className} must be registered in MainActivity so the page can reach it`,
+    )
+  }
+})
+
 test("Android's predictive back callback is opted in and sends progress, cancel and commit", () => {
   const manifest = readFileSync(
     new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url),
