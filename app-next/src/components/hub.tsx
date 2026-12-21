@@ -60,6 +60,8 @@ interface FrameProps {
   onOrder?: (next: HubPlaceId[]) => void
   /** Optional navigation for the unified Places proposal. The existing row is the default. */
   placesDock?: ReactNode
+  /** Overflow trigger beside the unified wide navigation list. */
+  placesOverflow?: ReactNode
   onEditPlaces?: () => void
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (place: HubPlaceId) => void
@@ -268,6 +270,7 @@ function WideHub({
   head,
   over,
   places,
+  placesOverflow,
   onEditPlaces,
   order = normalizePlaceOrder(undefined),
   lines = PLACE_LINES,
@@ -304,6 +307,7 @@ function WideHub({
           current={place ?? undefined}
           lines={lines}
           places={shown}
+          overflow={placesOverflow}
           onEditPlaces={onEditPlaces}
           onGo={onGo}
           onFace={card}
@@ -327,6 +331,7 @@ function WideHub({
             current={place ?? undefined}
             lines={lines}
             places={shown}
+            overflow={placesOverflow}
             onGo={onGo}
             onEditPlaces={onEditPlaces}
           />

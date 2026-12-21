@@ -64,7 +64,7 @@ export const Work: Story = {
   ),
 }
 export const Sidebar: Story = {
-  name: "All places in the sidebar",
+  name: "Compact sidebar",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -73,11 +73,30 @@ export const Sidebar: Story = {
   ),
 }
 export const Rail: Story = {
-  name: "All places on the rail",
+  name: "Compact tablet rail",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <PlacesNavigationScreen start="rail" />
+    </Screen>
+  ),
+}
+
+export const SidebarMore: Story = {
+  name: "Sidebar More pop-up",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="sidebar-more" />
+    </Screen>
+  ),
+}
+export const RailMore: Story = {
+  name: "Tablet More pop-up",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <PlacesNavigationScreen start="rail-more" />
     </Screen>
   ),
 }

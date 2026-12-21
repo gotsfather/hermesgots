@@ -1,17 +1,13 @@
 /** Unified navigation proposal. Four shortcuts, one stable More control, no hidden gesture. */
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  LayoutGridIcon,
-  PinIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react"
-import type { ReactNode } from "react"
+import { GripVerticalIcon, LayoutGridIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
+import { Popover } from "@base-ui/react/popover"
+import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react"
 import { cn } from "@/lib/utils"
-import { QUICK_PLACES, moveNavigationPlace, splitPlaces } from "@/lib/places-navigation"
+import { moveNavigationPlace, splitPlaces } from "@/lib/places-navigation"
 import { hubPlace, type HubPlaceId } from "./places"
-import { TONE_CLASS, type PlaceLine } from "./menu-data"
-import { SheetFrame, SheetHead } from "./sheets"
+import type { PlaceLine } from "./menu-data"
+import { SheetFrame } from "./sheets"
+import { useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
@@ -146,66 +142,330 @@ export function PlacesDock({
   )
 }
 
-function Footer({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-border px-4 pt-3 pb-[max(1rem,var(--safe-bottom))]">
-      {children}
-    </div>
-  )
-}
-
-function EditRow({
-  id,
-  index,
-  length,
-  shortcut,
-  onMove,
+/** More shows only names and attention dots, not a second line of status text. */
+function MoreGrid({
+  ids,
+  current,
+  lines,
+  onGo,
 }: {
-  id: HubPlaceId
-  index: number
-  length: number
-  shortcut: boolean
-  onMove: (id: HubPlaceId, to: number) => void
+  ids: readonly HubPlaceId[]
+  current: HubPlaceId
+  lines: Lines
+  onGo: (id: HubPlaceId) => void
 }) {
-  const name = hubPlace(id).name
   return (
-    <div className="flex min-h-14 min-w-0 items-center gap-2 border-b border-border/70 px-1">
-      <PlaceIcon id={id} />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
-      {!shortcut && (
-        <button
-          type="button"
-          aria-label={`Make ${name} a shortcut`}
-          onClick={() => onMove(id, QUICK_PLACES - 1)}
-          className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent"
-        >
-          <PinIcon className="size-3.5" aria-hidden />
-          Pin
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label={`Move ${name} up`}
-        disabled={index === 0}
-        onClick={() => onMove(id, index - 1)}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent disabled:opacity-30"
-      >
-        <ArrowUpIcon className="size-4" aria-hidden />
-      </button>
-      <button
-        type="button"
-        aria-label={`Move ${name} down`}
-        disabled={index === length - 1}
-        onClick={() => onMove(id, index + 1)}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent disabled:opacity-30"
-      >
-        <ArrowDownIcon className="size-4" aria-hidden />
-      </button>
+    <div
+      aria-label="More destinations"
+      className="grid min-h-0 grid-cols-2 gap-1 overflow-y-auto overscroll-contain px-3 pb-3"
+    >
+      {ids.map((id) => {
+        const active = id === current
+        const name = hubPlace(id).name
+        const line = lines[id]
+        return (
+          <button
+            key={id}
+            type="button"
+            data-more-place={id}
+            onClick={() => onGo(id)}
+            aria-label={line?.line ? `${name}: ${line.line}` : name}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium",
+              active ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "hover:bg-accent",
+            )}
+          >
+            <PlaceIcon id={id} line={line} />
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-/** A single overlay with two moments. Changing from More to Edit does not stack another drawer. */
+/** Same overflow panel, anchored to the desktop/tablet More button. */
+export function WideMoreButton({
+  order,
+  current,
+  lines,
+  open,
+  onOpen,
+  anchor,
+  rail,
+}: {
+  order: readonly HubPlaceId[]
+  current: HubPlaceId
+  lines: Lines
+  open: boolean
+  onOpen: () => void
+  anchor: RefObject<HTMLButtonElement | null>
+  rail?: boolean
+}) {
+  const { more } = splitPlaces(order)
+  const active = more.includes(current)
+  const urgent = more.filter(
+    (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
+  )
+  const dot = urgent.some((id) => lines[id]?.tone === "danger")
+    ? "bg-destructive"
+    : urgent.length
+      ? "bg-info"
+      : undefined
+  if (!more.length) return null
+  return (
+    <button
+      type="button"
+      ref={anchor}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-more-active={active || undefined}
+      aria-label={[
+        "More places",
+        active ? `${hubPlace(current).name} is open` : "",
+        urgent.length ? `${urgent.length} places need attention` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      onClick={onOpen}
+      className={cn(
+        "relative flex shrink-0 items-center rounded-xl text-sm font-medium whitespace-nowrap",
+        rail
+          ? "h-14 w-16 flex-col justify-center gap-1 text-[11px]"
+          : "h-11 w-full gap-3 px-3 text-left",
+        active || open
+          ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+          : "text-muted-foreground hover:bg-accent",
+      )}
+    >
+      <span className="relative shrink-0">
+        <LayoutGridIcon className={rail ? "size-5" : "size-[18px]"} aria-hidden />
+        {dot && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
+              dot,
+            )}
+          />
+        )}
+      </span>
+      <span>More</span>
+    </button>
+  )
+}
+
+/** Reorder the same tiles, with shortcuts revealed at the top. Drag to move, or tap two
+ * to swap (a one-handed/accessibility alternative); arrow keys work on focused tiles. */
+function ReorderPlaces({
+  draft,
+  onDraft,
+}: {
+  draft: readonly HubPlaceId[]
+  onDraft: (next: HubPlaceId[]) => void
+}) {
+  const [picked, setPicked] = useState<HubPlaceId | null>(null)
+  const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
+  const [said, setSaid] = useState("")
+  const root = useRef<HTMLDivElement>(null)
+  const current = useRef(draft)
+  current.current = draft
+  const touch = useRef<{
+    id: HubPlaceId
+    pointer: number
+    x: number
+    y: number
+    active: boolean
+    last?: HubPlaceId
+  } | null>(null)
+  const ignoreClickUntil = useRef(0)
+  const { quick, more } = splitPlaces(draft)
+  const write = (next: HubPlaceId[], id: HubPlaceId) => {
+    current.current = next
+    onDraft(next)
+    setSaid(`${hubPlace(id).name} moved to position ${next.indexOf(id) + 1}`)
+  }
+  const begin = (id: HubPlaceId, e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    touch.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false }
+  }
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const held = touch.current
+    if (!held || held.pointer !== e.pointerId) return
+    if (!held.active) {
+      if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 8) return
+      held.active = true
+      root.current?.setPointerCapture?.(e.pointerId)
+      setPicked(null)
+      setCarrying(held.id)
+    }
+    const target = Array.from(
+      root.current?.querySelectorAll<HTMLButtonElement>("[data-edit-place]") ?? [],
+    ).find((tile) => {
+      const box = tile.getBoundingClientRect()
+      return (
+        e.clientX >= box.left &&
+        e.clientX <= box.right &&
+        e.clientY >= box.top &&
+        e.clientY <= box.bottom
+      )
+    })?.dataset.editPlace as HubPlaceId | undefined
+    if (!target || target === held.id || target === held.last) return
+    held.last = target
+    write(moveNavigationPlace(current.current, held.id, current.current.indexOf(target)), held.id)
+  }
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (touch.current?.pointer !== e.pointerId) return
+    if (touch.current.active) {
+      ignoreClickUntil.current = performance.now() + 180
+      if (root.current?.hasPointerCapture?.(e.pointerId))
+        root.current.releasePointerCapture(e.pointerId)
+    }
+    touch.current = null
+    setCarrying(null)
+  }
+  const select = (id: HubPlaceId) => {
+    if (performance.now() < ignoreClickUntil.current) return
+    if (!picked) {
+      setPicked(id)
+      setSaid(`${hubPlace(id).name} selected. Tap another place to swap.`)
+      return
+    }
+    if (picked !== id) {
+      const next = [...current.current]
+      const a = next.indexOf(picked),
+        b = next.indexOf(id)
+      if (a >= 0 && b >= 0) {
+        ;[next[a], next[b]] = [next[b]!, next[a]!]
+        write(next, picked)
+      }
+    }
+    setPicked(null)
+  }
+  const tile = (id: HubPlaceId, shortcut: boolean) => {
+    const name = hubPlace(id).name
+    const focused = picked === id
+    return (
+      <button
+        key={id}
+        type="button"
+        data-edit-place={id}
+        aria-pressed={focused}
+        aria-label={`Reorder ${name}, position ${draft.indexOf(id) + 1}`}
+        onPointerDown={(e) => begin(id, e)}
+        onClick={() => select(id)}
+        onKeyDown={(e) => {
+          const delta =
+            e.key === "ArrowLeft" || e.key === "ArrowUp"
+              ? -1
+              : e.key === "ArrowRight" || e.key === "ArrowDown"
+                ? 1
+                : 0
+          if (!delta) return
+          e.preventDefault()
+          write(moveNavigationPlace(current.current, id, current.current.indexOf(id) + delta), id)
+          requestAnimationFrame(() =>
+            root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
+          )
+        }}
+        className={cn(
+          "relative flex min-w-0 cursor-grab touch-none items-center gap-2 rounded-xl bg-muted/60 p-2 text-sm font-medium select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+          shortcut
+            ? "min-h-16 flex-col justify-center px-1 text-[11px]"
+            : "min-h-12 px-3 text-left",
+          focused && "bg-(--hub-soft) text-(--hub-fg) ring-2 ring-(--hub)",
+          carrying === id && "opacity-55 ring-2 ring-(--hub)",
+        )}
+      >
+        <PlaceIcon id={id} />
+        <span className={cn("min-w-0 truncate", !shortcut && "flex-1")}>{name}</span>
+        <GripVerticalIcon
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground/65",
+            shortcut && "absolute top-1 right-1",
+          )}
+        />
+      </button>
+    )
+  }
+  return (
+    <div
+      ref={root}
+      data-base-ui-swipe-ignore=""
+      onPointerMove={onMove}
+      onPointerUp={end}
+      onPointerCancel={end}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3"
+    >
+      <p className="px-1 pb-3 text-xs text-muted-foreground">
+        Drag to reorder, or tap two places to swap.
+      </p>
+      <section aria-label="Shortcuts" className="flex flex-col gap-2">
+        <h2 className="px-1 text-xs font-semibold text-muted-foreground">Shortcuts</h2>
+        <div
+          className="grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0,1fr))` }}
+        >
+          {quick.map((id) => tile(id, true))}
+        </div>
+      </section>
+      {!!more.length && (
+        <section aria-label="Remaining places" className="mt-4 flex flex-col gap-2">
+          <h2 className="px-1 text-xs font-semibold text-muted-foreground">More places</h2>
+          <div className="grid grid-cols-2 gap-1.5">{more.map((id) => tile(id, false))}</div>
+        </section>
+      )}
+      <span className="sr-only" aria-live="polite">
+        {said}
+      </span>
+    </div>
+  )
+}
+
+/** One overlay with two moments. The larger-screen version is anchored next to More, not a second sidebar. */
+function WidePlacesPopup({
+  anchor,
+  label,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLButtonElement | null>
+  label: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
+  return (
+    <div ref={setHost} className="contents" data-closing={closing || undefined}>
+      <Popover.Root open={open} onOpenChange={onOpenChange}>
+        <Popover.Portal container={host} keepMounted className="contents">
+          <Popover.Positioner
+            anchor={anchor}
+            side="right"
+            align="start"
+            sideOffset={8}
+            collisionPadding={8}
+            positionMethod="fixed"
+            className="z-40"
+          >
+            <Popover.Popup
+              aria-label={label}
+              initialFocus={true}
+              finalFocus={anchor}
+              className="m-menu flex max-h-[var(--available-height)] w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
+            >
+              {children}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    </div>
+  )
+}
+
 export function PlacesOverlay({
   botName,
   order,
@@ -218,6 +478,7 @@ export function PlacesOverlay({
   onSave,
   onClose,
   onGo,
+  anchor,
 }: {
   botName: string
   order: readonly HubPlaceId[]
@@ -230,70 +491,46 @@ export function PlacesOverlay({
   onSave: () => void
   onClose: () => void
   onGo: (id: HubPlaceId) => void
+  anchor?: RefObject<HTMLButtonElement | null>
 }) {
   const phone = useDevice() === "phone"
   const { more } = splitPlaces(order)
-  const { quick: draftQuick, more: draftMore } = splitPlaces(draft)
-  const move = (id: HubPlaceId, to: number) => onDraft(moveNavigationPlace(draft, id, to))
-  return (
-    <SheetFrame
-      label={editing ? "Edit places" : "More places"}
-      onClose={onClose}
-      className="min-h-0 overflow-hidden"
-    >
+  const label = editing ? "Edit places" : "More places"
+  const content = (
+    <>
       {phone && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
-      <div className="shrink-0 px-4 pt-2 pb-2">
-        <SheetHead
-          title={editing ? "Edit places" : "More places"}
-          sub={editing ? `For ${botName} only` : botName}
-          onClose={onClose}
-        />
+      <div className="flex shrink-0 items-center gap-0.5 px-4 pt-2 pb-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{label}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {editing ? `For ${botName} only` : botName}
+          </p>
+        </div>
+        {!editing && (
+          <button
+            type="button"
+            aria-label="Edit places"
+            onClick={onEdit}
+            className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <SlidersHorizontalIcon className="size-5" aria-hidden />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent"
+        >
+          <XIcon className="size-5" aria-hidden />
+        </button>
       </div>
       {editing ? (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3">
-            <p className="pb-3 text-sm text-muted-foreground">
-              {draftMore.length
-                ? "The first four stay in the bottom bar. The rest are under More."
-                : "These places fit in the bottom bar."}{" "}
-              On larger screens, the same order appears in the sidebar.
-            </p>
-            <section aria-label="Shortcuts" className="flex flex-col">
-              <h2 className="rounded-lg bg-muted px-2 py-1.5 text-xs font-semibold text-muted-foreground">
-                Shortcuts · {draftQuick.length}
-              </h2>
-              {draftQuick.map((id, index) => (
-                <EditRow
-                  key={id}
-                  id={id}
-                  index={index}
-                  length={draft.length}
-                  shortcut
-                  onMove={move}
-                />
-              ))}
-            </section>
-            {!!draftMore.length && (
-              <section aria-label="Remaining places" className="mt-3 flex flex-col">
-                <h2 className="rounded-lg bg-muted px-2 py-1.5 text-xs font-semibold text-muted-foreground">
-                  Under More · {draftMore.length}
-                </h2>
-                {draftMore.map((id, index) => (
-                  <EditRow
-                    key={id}
-                    id={id}
-                    index={draftQuick.length + index}
-                    length={draft.length}
-                    shortcut={false}
-                    onMove={move}
-                  />
-                ))}
-              </section>
-            )}
-          </div>
-          <Footer>
+          <ReorderPlaces draft={draft} onDraft={onDraft} />
+          <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 pt-3 pb-[max(1rem,var(--safe-bottom))]">
             <button
               type="button"
               onClick={onClose}
@@ -306,64 +543,24 @@ export function PlacesOverlay({
               onClick={onSave}
               className="h-11 flex-1 rounded-full bg-foreground font-semibold whitespace-nowrap text-background"
             >
-              Done
+              Save
             </button>
-          </Footer>
+          </div>
         </>
       ) : (
-        <>
-          <div
-            aria-label="More destinations"
-            className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto overscroll-contain px-4 pb-3"
-          >
-            {more.map((id) => {
-              const active = id === current
-              const name = hubPlace(id).name
-              const line = lines[id]
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-more-place={id}
-                  onClick={() => onGo(id)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-[68px] min-w-0 items-center gap-3 rounded-2xl p-3 text-left",
-                    active
-                      ? "bg-(--hub-soft) text-(--hub-fg) ring-1 ring-(--hub)/30"
-                      : "bg-muted/55 hover:bg-accent",
-                  )}
-                >
-                  <PlaceIcon id={id} line={line} size={22} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-sm font-semibold wrap-anywhere">{name}</span>
-                    {line?.line && (
-                      <span
-                        className={cn(
-                          "text-xs leading-snug wrap-anywhere",
-                          TONE_CLASS[line.tone ?? "muted"],
-                        )}
-                      >
-                        {line.line}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <Footer>
-            <button
-              type="button"
-              onClick={onEdit}
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-muted text-sm font-semibold whitespace-nowrap"
-            >
-              <SlidersHorizontalIcon className="size-4" aria-hidden />
-              Edit places
-            </button>
-          </Footer>
-        </>
+        <div className="min-h-0 flex-1 overflow-y-auto pb-[var(--safe-bottom)]">
+          <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} />
+        </div>
       )}
+    </>
+  )
+  return !phone && anchor ? (
+    <WidePlacesPopup anchor={anchor} label={label} onClose={onClose}>
+      {content}
+    </WidePlacesPopup>
+  ) : (
+    <SheetFrame label={label} onClose={onClose} className="min-h-0 overflow-hidden">
+      {content}
     </SheetFrame>
   )
 }

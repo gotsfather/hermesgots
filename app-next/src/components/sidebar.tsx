@@ -122,6 +122,7 @@ export function PlaceList({
   places = DEFAULT_HOME_ROW,
   onGo,
   onEditPlaces,
+  overflow,
 }: {
   /** The place open now; none while a place in the sidebar row draws its own page. */
   current?: HubPlaceId
@@ -130,20 +131,23 @@ export function PlaceList({
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  overflow?: ReactNode
 }) {
   return (
     <nav aria-label="Places" className="flex flex-col gap-1">
-      {onEditPlaces && (
+      {(onEditPlaces || overflow) && (
         <div className="flex min-h-11 items-center justify-between gap-2 pl-3">
           <h2 className="text-xs font-semibold text-muted-foreground">Places</h2>
-          <button
-            type="button"
-            aria-label="Edit places"
-            onClick={onEditPlaces}
-            className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <SlidersHorizontalIcon className="size-4" aria-hidden />
-          </button>
+          {onEditPlaces && (
+            <button
+              type="button"
+              aria-label="Edit places"
+              onClick={onEditPlaces}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <SlidersHorizontalIcon className="size-4" aria-hidden />
+            </button>
+          )}
         </div>
       )}
       {places.map((id) => {
@@ -192,6 +196,7 @@ export function PlaceList({
           </button>
         )
       })}
+      {overflow}
     </nav>
   )
 }
@@ -746,6 +751,7 @@ export function Rail({
   places = DEFAULT_HOME_ROW,
   onGo,
   onEditPlaces,
+  overflow,
   peek,
   face,
   onFace,
@@ -764,6 +770,7 @@ export function Rail({
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  overflow?: ReactNode
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
@@ -780,6 +787,7 @@ export function Rail({
   onSearch?: () => void
 }) {
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
+  const unified = Boolean(onEditPlaces || overflow)
   const tiles = places.map((id) => {
     const { name, icon: Icon } = hubPlace(id)
     const on = id === current
@@ -790,16 +798,16 @@ export function Rail({
         type="button"
         aria-current={on ? "page" : undefined}
         onClick={() => onGo?.(id)}
-        aria-label={onEditPlaces && L.line ? `${name}: ${L.line}` : undefined}
+        aria-label={unified && L.line ? `${name}: ${L.line}` : undefined}
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-          onEditPlaces ? "h-11" : "h-14",
+          onEditPlaces && !overflow ? "h-11" : "h-14",
           on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
         )}
       >
-        {onEditPlaces ? (
+        {unified ? (
           <span className="relative">
             <Icon className="size-[18px]" aria-hidden />
             {L.ring && (
@@ -814,14 +822,14 @@ export function Rail({
         )}
         {name}
         {(L.dot ||
-          (onEditPlaces && (L.tone === "danger" || L.tone === "info" || L.tone === "green"))) && (
+          (unified && (L.tone === "danger" || L.tone === "info" || L.tone === "green"))) && (
           <span
             aria-hidden
             className={cn(
               "absolute top-2 right-3 size-2 rounded-full",
-              L.tone === "danger" && onEditPlaces
+              L.tone === "danger" && unified
                 ? "bg-destructive"
-                : L.tone === "green" && onEditPlaces
+                : L.tone === "green" && unified
                   ? "bg-success"
                   : "bg-info",
             )}
@@ -849,12 +857,13 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
-      {onEditPlaces ? (
+      {unified ? (
         <div
-          aria-label="All sidebar places"
+          aria-label="Sidebar places"
           className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
         >
           {tiles}
+          {overflow}
         </div>
       ) : (
         tiles

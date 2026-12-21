@@ -1,5 +1,5 @@
 /** Storybook-only unified navigation, with a different editable order for each sample bot. */
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { BOTS, botById } from "./bots"
 import { ChatLog } from "./chat-screen"
 import { chatSeed } from "./chat-seed"
@@ -9,13 +9,24 @@ import { PLACE_LINES, TODAY } from "./menu-data"
 import { PageTitle } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { DEFAULT_PLACE_ORDER, hubPlace, normalizePlaceOrder, type HubPlaceId } from "./places"
-import { PlacesDock, PlacesOverlay } from "./places-navigation"
+import { PlacesDock, PlacesOverlay, WideMoreButton } from "./places-navigation"
+import { splitPlaces } from "@/lib/places-navigation"
 import { useDevice } from "./responsive"
 import { Roster } from "./roster"
 import { BotCard, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type PlacesStart =
-  "phone" | "more" | "edit" | "coding" | "research" | "work" | "sidebar" | "rail"
+  | "phone"
+  | "more"
+  | "edit"
+  | "coding"
+  | "research"
+  | "work"
+  | "sidebar"
+  | "rail"
+  | "sidebar-more"
+  | "rail-more"
+const LINES = { ...PLACE_LINES, shelf: { ...PLACE_LINES.shelf, dot: true } }
 const bots = [BOTS[0], botById("coder"), botById("scout"), botById("courier")]
 const sampleOrders: Record<string, HubPlaceId[]> = {
   hermes: [...DEFAULT_PLACE_ORDER],
@@ -72,12 +83,18 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
     start === "research" ? "research" : start === "work" ? "meetings" : "chat",
   )
   const [overlay, setOverlay] = useState<"more" | "edit" | "menu" | "">(
-    start === "more" ? "more" : start === "edit" ? "edit" : "",
+    start === "more" || start === "sidebar-more" || start === "rail-more"
+      ? "more"
+      : start === "edit"
+        ? "edit"
+        : "",
   )
   const [draft, setDraft] = useState<HubPlaceId[]>(sampleOrders[botId])
   const [roster, setRoster] = useState(false)
   const bot = botById(botId)
   const order = orders[botId] ?? [...DEFAULT_PLACE_ORDER]
+  const anchor = useRef<HTMLButtonElement | null>(null)
+  const { quick, more } = splitPlaces(order)
   const close = () => setOverlay("")
   const edit = () => {
     setDraft([...order])
@@ -99,11 +116,24 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
       bot={bot}
       place={place}
       order={order}
-      places={order}
-      lines={PLACE_LINES}
+      places={phone ? order : quick}
+      lines={LINES}
+      placesOverflow={
+        !phone && more.length > 0 ? (
+          <WideMoreButton
+            order={order}
+            current={place}
+            lines={LINES}
+            open={overlay === "more" || overlay === "edit"}
+            onOpen={() => setOverlay("more")}
+            anchor={anchor}
+            rail={device === "tablet"}
+          />
+        ) : undefined
+      }
       workshop={false}
       onGo={go}
-      onEditPlaces={edit}
+      onEditPlaces={more.length === 0 ? edit : undefined}
       onMenu={() => setOverlay("menu")}
       activity={
         <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold ring-1 ring-border">
@@ -133,7 +163,7 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
         <PlacesDock
           order={order}
           current={place}
-          lines={PLACE_LINES}
+          lines={LINES}
           onGo={go}
           onMore={() => setOverlay("more")}
           moreOpen={overlay === "more"}
@@ -166,7 +196,8 @@ export function PlacesNavigationScreen({ start = "phone" }: { start?: PlacesStar
             botName={bot.name}
             order={order}
             current={place}
-            lines={PLACE_LINES}
+            lines={LINES}
+            anchor={!phone && more.length > 0 ? anchor : undefined}
             editing={overlay === "edit"}
             draft={draft}
             onDraft={setDraft}

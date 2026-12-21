@@ -886,6 +886,12 @@ test("Unified places opens every other destination under More, and keeps bot-spe
       ),
       ["shelf", "threads", "projects", "code", "routines", "rooms"],
     )
+    assert.equal(document.querySelector('[data-more-place="code"]')?.textContent?.trim(), "Code")
+    assert.equal(document.querySelector('[data-more-place="shelf"]')?.textContent?.trim(), "Shelf")
+    assert.match(
+      document.querySelector('[data-more-place="shelf"]')?.getAttribute("aria-label") ?? "",
+      /4 unread/,
+    )
     await click(document.querySelector('[data-more-place="code"]'))
     assert.match(document.querySelector("main")?.textContent ?? "", /Code/)
     assert.equal(more()?.getAttribute("data-more-active"), "true")
@@ -894,11 +900,18 @@ test("Unified places opens every other destination under More, and keeps bot-spe
       document.querySelector('[data-more-place="code"]')?.getAttribute("aria-current"),
       "page",
     )
-    await click(button("Edit places"))
+    await click(document.querySelector('[aria-label="Edit places"]'))
     assert.match(document.body.textContent ?? "", /For Hermes only/)
-    await click(document.querySelector('[aria-label="Make Code a shortcut"]'))
-    await click(document.querySelector('[aria-label="Move Code up"]'))
-    await click(button("Done"))
+    assert.equal(
+      document.querySelector('[aria-label="Shortcuts"]')?.querySelectorAll("[data-edit-place]")
+        .length,
+      4,
+    )
+    await click(document.querySelector('[data-edit-place="code"]'))
+    await click(document.querySelector('[data-edit-place="meetings"]'))
+    await click(document.querySelector('[data-edit-place="code"]'))
+    await click(document.querySelector('[data-edit-place="research"]'))
+    await click(button("Save"))
     assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
     const switchFace = () =>
       [...document.querySelectorAll("button")].find((b) =>
@@ -916,23 +929,36 @@ test("Unified places opens every other destination under More, and keeps bot-spe
     await click(hermes)
     assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
     await click(more())
-    await click(button("Edit places"))
-    await click(document.querySelector('[aria-label="Move Code up"]'))
+    await click(document.querySelector('[aria-label="Edit places"]'))
+    await click(document.querySelector('[data-edit-place="code"]'))
+    await click(document.querySelector('[data-edit-place="chat"]'))
     await click(button("Cancel"))
     assert.deepEqual(quick(), ["chat", "canvas", "code", "research"])
   })
 })
 
-test("Unified places lists all ten destinations on tablet and desktop without Workshop duplication", async () => {
+test("Unified places keeps the wide sidebar compact, and opens an anchored overflow with editing", async () => {
   for (const device of ["tablet", "desktop"] as const) {
     await mount(at(device, <PlacesNavigationScreen start="coding" />), async () => {
       assert.equal(document.querySelector('[aria-label="Quick places"]'), null)
       const list = document.querySelector('[aria-label="Places"]')
       const names = [...list!.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "")
       assert.ok(names.some((x) => x.startsWith("Chat")))
-      assert.ok(names.some((x) => x.startsWith("Rooms")))
-      assert.ok(names.some((x) => x.startsWith("Routines")))
+      assert.ok(!names.some((x) => x.startsWith("Rooms")))
+      assert.ok(!names.some((x) => x.startsWith("Routines")))
       assert.equal(document.querySelector('[aria-label^="Pinned: Threads"]'), null)
+      await click(document.querySelector('button[aria-label^="More places"]'))
+      assert.ok(document.querySelector('[aria-label="More destinations"]'))
+      assert.equal(document.querySelectorAll("[data-more-place]").length, 6)
+      await click(document.querySelector('[data-more-place="rooms"]'))
+      assert.match(document.querySelector("main")?.textContent ?? "", /Rooms/)
+      assert.equal(
+        document
+          .querySelector('button[aria-label^="More places"]')
+          ?.getAttribute("data-more-active"),
+        "true",
+      )
+      await click(document.querySelector('button[aria-label^="More places"]'))
       await click(document.querySelector('button[aria-label="Edit places"]'))
       assert.match(document.body.textContent ?? "", /For Coder only/)
     })
