@@ -5,7 +5,7 @@
  * are with; the current bot's own rows stay the threads list's, which reads the same rule.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 
 import type { Bot } from "@/components/bots"
 import { activityOf, livePresence } from "@/lib/attention"
@@ -19,9 +19,13 @@ export function useBotsActivity(bots: Bot[], profiles: Profile[]): Bot[] {
   const live = useLiveRuns(profiles)
   const chats = useLiveQuery(() => db.conversations.toArray(), [])
   const news = useNoticeNews()
+  // A write to any conversation re-runs the query; a bot whose own fields did not move keeps its
+  // object and the list keeps its identity, so opening a thread does not hand the hub a new bot.
+  const seen = useRef(new Map<string, Bot>())
+  const previous = useRef<Bot[] | undefined>(undefined)
   return useMemo(() => {
     const allChats = chats ?? NO_CHATS
-    return bots.map((bot) => {
+    const next = bots.map((bot) => {
       const runs = live.get(bot.id) ?? NO_RUNS
       const read = Object.keys(news).length
         ? { ...runs, ended: endedWith(runs.ended, news) }
@@ -32,16 +36,31 @@ export function useBotsActivity(bots: Bot[], profiles: Profile[]): Bot[] {
       )
       const presence = livePresence(bot.presence, runs)
       const unread = activity.unread
-      return {
+      const status =
+        unread > 0 && presence !== "offline" && !bot.status ? `${unread} unread` : bot.status
+      const held = seen.current.get(bot.id)
+      if (
+        held &&
+        held.name === bot.name &&
+        held.host === bot.host &&
+        held.face === bot.face &&
+        held.presence === presence &&
+        (held.news ?? 0) === unread &&
+        held.status === status
+      )
+        return held
+      const made: Bot = {
         ...bot,
         presence,
-        ...(unread > 0
-          ? {
-              news: unread,
-              ...(presence !== "offline" && !bot.status ? { status: `${unread} unread` } : {}),
-            }
-          : {}),
+        ...(unread > 0 ? { news: unread } : {}),
+        ...(status !== undefined ? { status } : {}),
       }
+      seen.current.set(bot.id, made)
+      return made
     })
+    const was = previous.current
+    if (was && was.length === next.length && was.every((one, at) => one === next[at])) return was
+    previous.current = next
+    return next
   }, [bots, live, chats, news])
 }
