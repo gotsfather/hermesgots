@@ -282,7 +282,7 @@ const groupTitles = () => {
   }
 }
 
-test("Account and Community share one Settings group", async () => {
+test("This device comes first and Account with Community second", async () => {
   await clearDevice()
   signedInCookie()
   server({ joined: false })
@@ -291,12 +291,12 @@ test("Account and Community share one Settings group", async () => {
   await mount(<SettingsList onOpen={() => undefined} />, async () => {
     await until(() => Boolean(buttonIncluding("Community")), "Settings lists Community while signed in")
     const { groups, titles, buttons } = groupTitles()
-    assert.deepEqual(titles, ["Account", "This device"])
-    const account = buttons(groups[0]).map((one) => one.textContent ?? "")
+    assert.deepEqual(titles, ["This device", "Account"])
+    const account = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.equal(account.length, 2, "Account and Community are the account group")
     assert.match(account[0], /^Account/)
     assert.match(account[1], /^Community/)
-    const device = buttons(groups[1])
+    const device = buttons(groups[0])
       .map((one) => one.textContent ?? "")
       .join(" | ")
     assert.match(device, /Hosts/)
@@ -305,7 +305,7 @@ test("Account and Community share one Settings group", async () => {
   })
 })
 
-test("signed out Settings keeps Account alone in its own group", async () => {
+test("signed out Settings keeps Account second and alone in its own group", async () => {
   await clearDevice()
   server({ joined: false })
   await settleAccount()
@@ -313,9 +313,9 @@ test("signed out Settings keeps Account alone in its own group", async () => {
   await mount(<SettingsList onOpen={() => undefined} />, async () => {
     await until(() => Boolean(buttonIncluding("Account")), "Settings lists Account")
     const { groups, titles, buttons } = groupTitles()
-    assert.deepEqual(titles, ["Account", "This device"])
+    assert.deepEqual(titles, ["This device", "Account"])
     assert.deepEqual(
-      buttons(groups[0]).map((one) => one.textContent ?? ""),
+      buttons(groups[1]).map((one) => one.textContent ?? ""),
       ["AccountSign in"],
     )
     assert.equal(buttonIncluding("Community"), null, "signed out has no Community row")

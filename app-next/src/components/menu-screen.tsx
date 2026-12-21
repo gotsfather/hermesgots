@@ -181,8 +181,8 @@ function PhoneSettings() {
             Settings
           </h1>
         </div>
-        <SettingsSection title="Account">{rows(account)}</SettingsSection>
         <SettingsSection title="This device">{rows(device)}</SettingsSection>
+        <SettingsSection title="Account">{rows(account)}</SettingsSection>
       </div>
     </Hub>
   )

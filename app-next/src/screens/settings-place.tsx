@@ -191,10 +191,10 @@ export function SettingsList({
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Settings" className="flex flex-col gap-6">
+        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
-        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
       </section>
       {developer && (
         <SettingsSection title="">
