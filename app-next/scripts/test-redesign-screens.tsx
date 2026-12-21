@@ -955,6 +955,13 @@ test("Unified places expands More inline on desktop and uses an anchored pop-up 
       document.querySelector('button[aria-label^="More"]')?.getAttribute("data-more-active"),
       "true",
     )
+    // More remains collapsible even when the current destination is inside it.
+    const toggle = document.querySelector('button[aria-label^="More"]')
+    await click(toggle)
+    assert.equal(toggle?.getAttribute("aria-expanded"), "false")
+    assert.equal(document.querySelectorAll("[data-more-place]").length, 0)
+    await click(toggle)
+    assert.equal(toggle?.getAttribute("aria-expanded"), "true")
     await click(document.querySelector('button[aria-label="Edit places"]'))
     assert.ok(document.querySelector('[data-edit-place="rooms"]'))
     // Entire Places section transforms in place: 10 edit rows + Reset + Done, no duplicate pinned rows.

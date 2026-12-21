@@ -135,7 +135,10 @@ export function PlacesNavigationScreen({
     if (inline && expanded) requestAnimationFrame(() => inlineMoreRef.current?.focus())
   }
   const edit = () => setOverlay("edit")
-  const doneEdit = () => setOverlay(desktopInline ? "more" : "")
+  const doneEdit = () => {
+    if (desktopInline) setOverlay("more")
+    else close()
+  }
   const go = (id: HubPlaceId) => {
     setPlace(id)
     if (!desktopInline) close()
@@ -242,7 +245,7 @@ export function PlacesNavigationScreen({
       }
       dock={
         place === "chat" ? (
-          <div aria-hidden={inline && expanded ? true : undefined}>
+          <div inert={inline && expanded ? true : undefined}>
             <Composer botName={bot.name} value="" />
           </div>
         ) : undefined

@@ -308,7 +308,7 @@ export function DesktopMoreSection({
   }
   if (!more.length) return null
   const moreActive = more.includes(current)
-  const expanded = open || moreActive
+  const expanded = open
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
   const orderedMore = sortByAttention(more, lines)
   return (
@@ -538,6 +538,9 @@ function ReorderPlaces({
       ? unpinNavigationPlace(current.current, id)
       : pinNavigationPlace(current.current, id)
     write(next, `${hubPlace(id).name} ${pinned ? "unpinned" : "pinned"}`)
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
+    )
   }
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
@@ -776,7 +779,7 @@ export function PlacesOverlay({
                 disabled={!canReset}
                 onClick={onReset}
                 aria-label="Reset places to default"
-                className="h-9 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
+                className="min-h-11 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
               >
                 Reset
               </button>
@@ -784,7 +787,7 @@ export function PlacesOverlay({
             <button
               type="button"
               onClick={onDoneEdit}
-              className="h-9 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
+              className="min-h-11 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
             >
               Done
             </button>
