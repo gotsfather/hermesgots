@@ -33,7 +33,7 @@ export interface PushCategoryInfo {
   id: PushCategory
   feature: PushFeature
   title: string
-  /** On until the user turns it off; the quieter ones start off. */
+  /** On until the user turns it off. */
   on: boolean
   /**
    * Android's importance for its channel: 4 makes a sound and peeks, 3 makes a sound, 2 is silent.
@@ -59,7 +59,7 @@ export const PUSH_CATEGORIES: PushCategoryInfo[] = [
     importance: 4,
   },
   { id: "chat_run_failed", feature: "chats", title: "Run failed", on: true, importance: 3 },
-  { id: "chat_run_done", feature: "chats", title: "Run finished", on: false, importance: 3 },
+  { id: "chat_run_done", feature: "chats", title: "Run finished", on: true, importance: 3 },
   // A room of bots waits on the user as a whole, so it is switched apart from a chat's questions.
   { id: "room_input", feature: "chats", title: "Room needs you", on: true, importance: 4 },
   {
@@ -70,7 +70,7 @@ export const PUSH_CATEGORIES: PushCategoryInfo[] = [
     importance: 4,
   },
   { id: "code_run_failed", feature: "code", title: "Run failed", on: true, importance: 3 },
-  { id: "code_run_done", feature: "code", title: "Run finished", on: false, importance: 3 },
+  { id: "code_run_done", feature: "code", title: "Run finished", on: true, importance: 3 },
   {
     id: "code_setup_failed",
     feature: "code",
