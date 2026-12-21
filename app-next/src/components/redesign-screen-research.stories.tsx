@@ -225,3 +225,43 @@ export const LearnLongTitle: Story = {
     </Screen>
   ),
 }
+
+export const CompareProposal: Story = {
+  name: "Compare proposal — decision",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="compare-proposal" />
+    </Screen>
+  ),
+}
+
+export const CompareScorecard: Story = {
+  name: "Compare proposal — scorecard",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="compare-scorecard" />
+    </Screen>
+  ),
+}
+
+export const CompareWhatIf: Story = {
+  name: "Compare proposal — what-if ranking",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="compare-what-if" />
+    </Screen>
+  ),
+}
+
+export const CompareSources: Story = {
+  name: "Compare proposal — sources",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="compare-sources" />
+    </Screen>
+  ),
+}

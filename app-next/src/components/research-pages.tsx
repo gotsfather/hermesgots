@@ -30,6 +30,7 @@ import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
+import { CompareWorkspace } from "./research-compare-workspace"
 import { CompareMemo } from "./research-compare"
 import {
   ClaimChip,
@@ -126,6 +127,8 @@ export interface MissionView {
   busy?: string
   /** The approved delivered Learn workspace, wired to host data. */
   learnWorkspace?: boolean
+  /** Interactive Compare for a delivered scored memo; legacy and shared pages keep their format. */
+  compareWorkspace?: boolean
   keepDelivery?: boolean
   makingRequest?: boolean
   revision?: number
@@ -248,6 +251,13 @@ export function MissionPage({
         feedOf(m, c).slice(0, Math.min(4, Math.max(1, Math.round((m.claims ?? 0) / 6)))))
   const sources = Object.values(c.src)
   const memo = m.kind === "compare" ? c.memo : undefined
+  const showCompare =
+    isDone &&
+    !shared &&
+    view.compareWorkspace &&
+    memo &&
+    memo.opts.length >= 2 &&
+    memo.rows.length > 0
 
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
@@ -414,7 +424,20 @@ export function MissionPage({
             onStats={c.stats.length ? () => onSheet("stats") : undefined}
           />
         )}
-        {isDone && !showLearn && (
+        {showCompare && memo && (
+          <CompareWorkspace
+            key={`${m.id}:${view.revision ?? 1}`}
+            memo={memo}
+            content={c}
+            references={references}
+            onClaim={onClaim}
+            onSource={(id) => {
+              const source = c.src[id]
+              if (source) onSource(source)
+            }}
+          />
+        )}
+        {isDone && !showLearn && !showCompare && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (

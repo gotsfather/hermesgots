@@ -616,3 +616,120 @@ test("a glossary-only Learn delivery can be read before a guide is made", async 
     { detail },
   )
 })
+
+test("delivered Compare opens the approved workspace from host scores without writing to the host", async () => {
+  const detail = {
+    ...DETAIL,
+    type: "compare",
+    title: "Postgres or SQLite?",
+    goal: "",
+    format: "memo",
+    formats: ["memo"],
+    options: [
+      { id: "pg", name: "Postgres" },
+      { id: "sq", name: "SQLite" },
+    ],
+    criteria: [
+      { id: "cost", name: "Cost", weight: 5 },
+      { id: "offline", name: "Offline", weight: 1 },
+    ],
+    ledger: {
+      sources: [{ id: "s1", title: "The paper", url: "https://arxiv.org/abs/1706" }],
+      claims: [
+        {
+          id: "c1",
+          text: "Postgres is less costly.",
+          source: "s1",
+          snippet: "cost",
+          confidence: "supported",
+        },
+        {
+          id: "c2",
+          text: "SQLite works offline.",
+          source: "s1",
+          snippet: "offline",
+          confidence: "uncertain",
+        },
+      ],
+    },
+    decision: {
+      ranking: [
+        { option: "pg", total: 83, ruled_out: false, thin: [] },
+        { option: "sq", total: 67, ruled_out: false, thin: [] },
+      ],
+      leader: "pg",
+      close: false,
+    },
+    outputs: {
+      memo: {
+        options: [
+          { id: "pg", name: "Postgres", case: [], rebuttal: [] },
+          { id: "sq", name: "SQLite", case: [], rebuttal: [] },
+        ],
+        scores: {
+          pg: {
+            cost: { score: 9, reason: "Lower cost.", claims: ["c1"], flagged: false },
+            offline: { score: 5, reason: "A server is needed.", claims: ["c1"], flagged: false },
+          },
+          sq: {
+            cost: { score: 6, reason: "Sync costs more.", claims: ["c1"], flagged: false },
+            offline: {
+              score: 10,
+              reason: "Local copy works offline.",
+              claims: ["c2"],
+              flagged: false,
+            },
+          },
+        },
+        ruled_out: [],
+        verdict: [[{ text: "Postgres fits today.", cites: ["c1"] }]],
+        flip: [],
+      },
+    },
+  }
+  await withHost(
+    "compare-workspace",
+    ["research"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Research recommendation.*Postgres/)
+        assert.doesNotMatch(main(), /Adjust priorities/)
+        assert.equal(labelled("Claim 1"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 1"))
+        await click(button("Scorecard"))
+        assert.equal(
+          find('[aria-label="Criteria and scores"]')?.firstElementChild?.textContent,
+          "Criteria and scores",
+        )
+        for (let i = 0; i < 4; i++) await click(labelled("Increase Offline importance"))
+        for (let i = 0; i < 4; i++) await click(labelled("Decrease Cost importance"))
+        assert.match(main(), /What-if ranking · original research unchangedSQLite/)
+        await click(labelled("SQLite, Offline: 10 of 10"))
+        assert.match(body(), /Local copy works offline/)
+        assert.ok(labelled("Claim 2"))
+        await click(button("SQLite works offline."))
+        assert.match(body(), /couldn’t be read again to check it/)
+        assert.match(body(), /The paper/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Sources"))
+        const source = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("The paper"),
+        )
+        assert.ok(source)
+        await click(source)
+        assert.ok(button("Open source"))
+        await click(button("Decision"))
+        assert.match(main(), /Research recommendation.*Postgres/)
+        assert.match(main(), /What-if ranking · original research unchangedSQLite/)
+        await click(button("Reset"))
+        assert.doesNotMatch(main(), /What-if ranking/)
+        await toggleReferences(true)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})

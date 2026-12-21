@@ -33,6 +33,7 @@ import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
+import { CompareWorkspace } from "@/components/research-compare-workspace"
 import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments } from "@/components/research-parts"
 import { CONTENT } from "@/components/research-data"
@@ -777,4 +778,88 @@ test("Learn practice retains answers while a version is pending, then clears the
     await click(button("Advance test host"))
     assert.match(document.body.textContent ?? "", /0 of 3 answered/)
   })
+})
+
+test("Compare proposal reweights existing scores, keeps original verdict, opens evidence and resets", async () => {
+  for (const device of ["phone", "desktop"] as const) {
+    await mount(at(device, <ResearchScreen start="compare-proposal" />), async () => {
+      const tabs = document.querySelector('[aria-label="Comparison workspace"]')
+      assert.equal(tabs?.querySelectorAll('[role="tab"]').length, device === "phone" ? 3 : 2)
+      assert.equal(tabs?.classList.contains("w-full"), device === "phone")
+      assert.match(document.body.textContent ?? "", /Research recommendation.*Postgres/)
+      assert.equal(document.querySelector('[aria-label="Claim 3"]'), null)
+      await click(button("Mission options"))
+      const toggle = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(toggle?.getAttribute("aria-checked"), "false")
+      await click(toggle)
+      assert.ok(document.querySelector('button[aria-label^="Claim "]'))
+      assert.doesNotMatch(document.body.textContent ?? "", /Adjust priorities/)
+      await click(button("Scorecard"))
+      const criteria = document.querySelector('[aria-label="Criteria and scores"]')
+      assert.equal(criteria?.firstElementChild?.textContent, "Criteria and scores")
+      const byLabel = (label: string) => document.querySelector(`button[aria-label="${label}"]`)
+      await click(byLabel("Increase Works offline importance"))
+      await click(byLabel("Decrease Effort to run importance"))
+      await click(byLabel("Decrease Effort to run importance"))
+      await click(byLabel("Decrease Fits your stack importance"))
+      assert.match(
+        document.body.textContent ?? "",
+        /What-if ranking · original research unchangedSQLite \+ sync/,
+      )
+      assert.equal(criteria?.firstElementChild?.textContent, "Criteria and scores")
+      await click(byLabel("SQLite + sync, Works offline: 9 of 10"))
+      assert.match(document.body.textContent ?? "", /The phone holds the main copy/)
+      assert.ok(document.querySelector('[role="dialog"] button[aria-label^="Claim "]'))
+      await click(button("Keeping the main copy on the device lets an app work fully offline."))
+      assert.match(document.body.textContent ?? "", /Local-first software/)
+      await click(byLabel("Close"))
+      await click(button("Decision"))
+      assert.match(document.body.textContent ?? "", /Research recommendation.*Postgres/)
+      assert.match(
+        document.body.textContent ?? "",
+        /What-if ranking · original research unchangedSQLite \+ sync/,
+      )
+      await click(button("Reset"))
+      assert.doesNotMatch(document.body.textContent ?? "", /What-if ranking/)
+      if (device === "phone") await click(button("Sources"))
+      assert.ok(document.querySelector('[aria-label="Comparison sources"]'))
+    })
+  }
+})
+
+test("Compare workspace shows exclusions, missing scores and all-out states without inventing a winner", async () => {
+  const content = CONTENT.r2!
+  const memo = structuredClone(content.memo!)
+  const opened: string[] = []
+  memo.out = [{ option: 2, row: 0, claim: "c2" }]
+  memo.rows[0]!.cells[0]!.score = null
+  await mount(
+    at(
+      "phone",
+      <CompareWorkspace memo={memo} content={content} onClaim={(id) => opened.push(id)} />,
+    ),
+    async () => {
+      assert.match(document.body.textContent ?? "", /Ruled out/)
+      await click(button("View evidence"))
+      assert.deepEqual(opened, ["c2"])
+      await click(button("Scorecard"))
+      await click(document.querySelector('button[aria-label="Decrease Cost importance"]'))
+      assert.match(document.body.textContent ?? "", /Not enough scores to rank/)
+    },
+  )
+  const allOut = {
+    ...memo,
+    best: -1,
+    close: -1,
+    out: memo.opts.map((_, option) => ({ option, row: 0, claim: "c2" })),
+  }
+  await mount(
+    at("desktop", <CompareWorkspace memo={allOut} content={content} onClaim={() => {}} />),
+    async () => {
+      assert.match(document.body.textContent ?? "", /Every option is ruled out/)
+      await click(button("Scorecard"))
+      await click(document.querySelector('button[aria-label="Decrease Cost importance"]'))
+      assert.match(document.body.textContent ?? "", /Every option is ruled out/)
+    },
+  )
 })

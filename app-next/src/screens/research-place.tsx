@@ -702,6 +702,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         form,
         busy: inHand,
         learnWorkspace: learn,
+        compareWorkspace: x.type === "compare",
         keepDelivery: Boolean(learn && x.pending && x.revisions?.at(-1)?.outputs),
         makingRequest: busy,
         revision: x.revisions?.at(-1)?.number ?? 1,

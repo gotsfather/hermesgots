@@ -89,6 +89,16 @@ unlike its line here fails the tests.
 - **Learn proposal — long title** · `learn-long-title` · New in the app · phone
   A long, multi-line mission title in the page itself, below the compact navigation and actions. Its full text is visible with no line limit.
 
+### Compare & decide workspace
+
+- **Compare proposal — decision** · `compare-proposal` · New in the app · phone
+  The original host recommendation and cited verdict lead, followed by a compact ranking, exclusions, what would change the pick and expandable option trade-offs. Decision and Scorecard share the phone reading width with Sources; wider screens put Sources in the sidebar. References are off by default and toggle in Mission options. Source claims and score evidence remain accessible.
+- **Compare proposal — scorecard** · `compare-scorecard` · New in the app · desktop
+  Adjust each delivered criterion's weight between one and five with 44 px controls. A score opens the host's reason and linked claims. Scores and original weights remain unchanged; Reset restores the original priorities. The compact cards wrap up to five options without a horizontal matrix on a phone. The current leader is shown in Your priorities above the criteria.
+- **Compare proposal — what-if ranking** · `compare-what-if` · New in the app · phone
+  Local weighted recalculation uses the delivered scores on a 0–100 scale. The altered scenario is clearly identified, with ties, margin, thin evidence and no ranking when an eligible score is missing; a ruled-out option cannot lead. The story starts with changed weights so SQLite leads while the original research recommendation remains Postgres. No new host judgment, persistence, or follow-up research is promised. Delivered scored missions use this workspace in the app; legacy output and public shared links retain their existing reader.
+- **Compare proposal — sources** · `compare-sources` · New in the app · phone
+  Open a source to inspect its recorded claims. The seeded ledger does not invent checked passages or working source URLs. The original Compare story remains unchanged for review.
 
 ## Rules
 
