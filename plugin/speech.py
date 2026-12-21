@@ -443,22 +443,26 @@ def _provider_mask(provider: str, lookup: Optional[Callable[[str], Any]]) -> Opt
     The mask is ``mask_secret``'s own output — the first four and last four characters, and ``***``
     under its floor — so a key reaches the app as a string it can draw and never as one it could
     send back. A provider with no key variable (``local``) answers ``None``: there is nothing to
-    mask, and no field for the app to draw. A host without the mask raises ImportError, which the
-    route answers with a 501 rather than with a *Not set* the bot doesn't hold — the rule every
-    credential read in this plugin keeps.
+    mask, and no field for the app to draw. A provider Hermes reads from more than one variable
+    (``credentials.key_vars``) is answered by the first that holds a key. A host without the mask
+    raises ImportError, which the route answers with a 501 rather than with a *Not set* the bot
+    doesn't hold — the rule every credential read in this plugin keeps.
 
     ``lookup`` is the host's env read, resolved once by the caller as ``_key_set``'s is: the rows
     ask about the same names, and a read per provider would import the same function for each.
     """
-    variable = credentials.KEY_ENV.get(provider)
-    if variable is None or lookup is None:
+    variables = credentials.key_vars(provider)
+    if not variables or lookup is None:
         return None
-    try:
-        value = lookup(variable)
-    except Exception:
-        logger.debug("gots: couldn't read %s's key", provider, exc_info=True)
-        return None
-    return credentials.mask(str(value)) if value else None
+    for variable in variables:
+        try:
+            value = lookup(variable)
+        except Exception:
+            logger.debug("gots: couldn't read %s's key", provider, exc_info=True)
+            return None
+        if value:
+            return credentials.mask(str(value))
+    return None
 
 
 def _provider_base_url(provider: str, section: Optional[Dict[str, Any]]) -> str:
@@ -502,17 +506,22 @@ def _key_set(provider: str, lookup: Optional[Callable[[str], Any]]) -> Optional[
 
     ``lookup`` is the host's own dotenv-aware env read, resolved once by the caller and handed down:
     the rows and the pick ask about the same names, and a read per provider would import the same
-    function for each of them. A host with no credential pool at all (``lookup`` is ``None``) leaves
-    the entry saying nothing about a key rather than claiming there is none.
+    function for each of them. A provider with no key variable (``local``) answers ``None``, as does
+    a host with no credential pool at all (``lookup`` is ``None``): the entry says nothing about a
+    key rather than claiming there is none. A provider Hermes reads from more than one variable
+    (``credentials.key_vars``) is keyed when any of them holds a value.
     """
-    variable = credentials.KEY_ENV.get(provider)
-    if variable is None or lookup is None:
+    variables = credentials.key_vars(provider)
+    if not variables or lookup is None:
         return None
-    try:
-        return bool(lookup(variable))
-    except Exception:
-        logger.debug("gots: couldn't ask for %s's key", provider, exc_info=True)
-        return None
+    for variable in variables:
+        try:
+            if lookup(variable):
+                return True
+        except Exception:
+            logger.debug("gots: couldn't ask for %s's key", provider, exc_info=True)
+            return None
+    return False
 
 
 def _on(section: Dict[str, Any]) -> bool:
@@ -601,13 +610,13 @@ def set_stt_value(config_path: Path, key: Any, value: Any = None) -> None:
     config_keys.write(config_path, str(key), _checked(key, value))
 
 
-def _key_variable(provider: Any) -> str:
-    """The variable a provider's key lives in, or ValueError naming a provider with none."""
+def _key_variables(provider: Any) -> tuple[str, ...]:
+    """The variables a provider's key may live in, or ValueError naming a provider with none."""
     name = str(provider or "").strip()
-    variable = credentials.KEY_ENV.get(name)
-    if variable is None:
+    variables = credentials.key_vars(name)
+    if not variables:
         raise ValueError(f"{name or 'No provider'} takes no API key from this page.")
-    return variable
+    return variables
 
 
 def write_key(config_path: Path, provider: Any, key: Any) -> Dict[str, Any]:
@@ -621,7 +630,7 @@ def write_key(config_path: Path, provider: Any, key: Any) -> Dict[str, Any]:
     """
     from . import llm_providers
 
-    variable = _key_variable(provider)
+    variable = _key_variables(provider)[0]
     typed = llm_providers._typed_key(key)
     if not typed:
         raise ValueError("A key can't be empty.")
@@ -638,12 +647,15 @@ def write_key(config_path: Path, provider: Any, key: Any) -> Dict[str, Any]:
 def remove_key(config_path: Path, provider: Any) -> Dict[str, Any]:
     """Removes one speech provider's API key and answers the page as it now reads.
 
-    Idempotent, since the lifecycle's removal is: a key already absent is the same answer.
+    Every variable Hermes may read that key from is cleared, so a provider keyed by either of
+    Gemini's names reads *Not set* afterwards. Idempotent, since the lifecycle's removal is: a key
+    already absent is the same answer.
     """
-    variable = _key_variable(provider)
+    variables = _key_variables(provider)
     from hermes_cli.credential_lifecycle import remove_provider_env_credential
 
-    remove_provider_env_credential(variable)
+    for variable in variables:
+        remove_provider_env_credential(variable)
     return stt_settings(config_path)
 
 
