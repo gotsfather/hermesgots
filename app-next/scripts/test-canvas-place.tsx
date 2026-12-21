@@ -1,7 +1,7 @@
 /**
- * Canvas with a real bot: the host's records read into cards, its builds into versions, the line a
- * page gets when it asks for libraries this app doesn't carry, the board kept in step with what the
- * host still has, and the place drawing its home (or saying the host lacks Canvas).
+ * Canvas with a real bot: the host's records read into cards, its builds into versions, the board
+ * kept in step with what the host still has, and the place drawing its home (or saying the host
+ * lacks Canvas).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -15,7 +15,6 @@ import {
   buildView,
   canvasView,
   lastEnding,
-  librariesLine,
   versionsOf,
 } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
@@ -127,18 +126,6 @@ test("versions are the published builds still kept, newest first, once each", ()
     "The last change was stopped. Nothing changed.",
   )
   assert.equal(lastEnding(rows.slice(0, 2)), undefined)
-})
-
-test("a page that asks for libraries gets one plain line", () => {
-  assert.equal(librariesLine([]), "")
-  assert.equal(
-    librariesLine(["chart", "d3", "leaflet"]),
-    "This page uses charts and maps, which this app doesn’t draw yet. Some parts may be missing.",
-  )
-  assert.equal(
-    librariesLine(["three", "date", "alpine"]),
-    "This page uses 3D, dates and interactive parts, which this app doesn’t draw yet. Some parts may be missing.",
-  )
 })
 
 test("ages read the way a card says them", () => {

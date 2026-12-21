@@ -132,15 +132,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: making, changing, the plan and its OK, pointing, versions, widgets and their
-  pictures, tools a page may use, the Gallery, import and export, wiki backup, pin and archive.
+  pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
+  wiki backup, pin and archive.
 - New in the app: the board, its layout and sizes, New widget, the new page chrome and every
   bot’s canvases in one list (drawn, not reachable yet).
 - App-only for now: the board is kept on this device, so another phone or computer has its own.
 - Not in the new app yet: a canvas needs its host, since the new app keeps no copy to use
-  offline. The libraries a page can ask for (charts, maps, 3D and the rest) aren’t in the new app,
-  so a page that uses one says so. Files on a new canvas: the host takes them, but the new app
-  doesn't upload them yet, so New canvas has no Add files. Every bot's canvases in one list is
-  drawn here but has no way in yet, since the new app's Roster doesn't open it.
+  offline. Files on a new canvas: the host takes them, but the new app doesn't upload them yet, so
+  New canvas has no Add files. Every bot's canvases in one list is drawn here but has no way in
+  yet, since the new app's Roster doesn't open it.
 - Needs plugin work: more than one widget per canvas, and widgets you can tap into, like a tick
   or a toggle.
 - Future: alerts when a widget’s value crosses a line.

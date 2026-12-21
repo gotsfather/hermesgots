@@ -5,8 +5,7 @@
  * locked-down frame (`components/canvas-frame.tsx`), and its changes beside it or over it on a
  * phone: the plan waiting for your OK, the build's steps, the versions to go back to and the box.
  *
- * The board is kept on this device. A page's libraries (charts, maps and the rest) aren't in the
- * new app yet, so a page that asks for one says so. The Android app pins a widget to the home screen
+ * The board is kept on this device. The Android app pins a widget to the home screen
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
@@ -106,7 +105,7 @@ import {
   type HostLaneRow,
   type HostPage,
 } from "@/lib/canvas-host"
-import { canvasView, isWorking, lastEnding, pageLibrariesLine, versionsOf } from "@/lib/canvas-view"
+import { canvasView, isWorking, lastEnding, versionsOf } from "@/lib/canvas-view"
 import {
   WIDGET_CREATE_PROMPT,
   WIDGET_DEFAULT_REFRESH_MINUTES,
@@ -690,7 +689,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   )
 
   // --- one canvas ---------------------------------------------------------------------------
-  const libraries = pageLibrariesLine(page?.html)
   const versions = page ? versionsOf(read.lane, page.keptFrom, now, page.version) : []
   const note = record && !record.build ? lastEnding(read.lane) : undefined
 
@@ -738,11 +736,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           />
         )}
         {!standalone && pointing && <PointBand onCancel={() => setPointing(false)} />}
-        {!standalone && libraries && !pointing && (
-          <p className="border-b border-border px-4 py-2 text-[13px] text-muted-foreground">
-            {libraries}
-          </p>
-        )}
         <div className="relative flex min-h-0 flex-1 flex-col">
           {page?.version ? (
             <CanvasFrame
