@@ -8,6 +8,7 @@
 import {
   ArrowLeftIcon,
   BellIcon,
+  ChevronDownIcon,
   MicIcon,
   PaletteIcon,
   ServerIcon,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
+import { GitHubMark, GoogleMark } from "./brand-marks"
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
@@ -44,6 +46,7 @@ export type MenuStart =
   | "open"
   | "edit"
   | "settings"
+  | "signin"
   | "full"
   | "workshop"
   | "offline"
@@ -78,6 +81,7 @@ const DRAWN: Record<MenuStart, Device> = {
   open: "phone",
   edit: "phone",
   settings: "phone",
+  signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
   peek: "tablet",
@@ -103,6 +107,7 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   open: "full",
   edit: "full",
   settings: "full",
+  signin: "full",
   "phone-super": "desktop-super",
 }
 
@@ -111,6 +116,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
+    if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
   // A tablet is always on the rail. A desktop docks the sidebar, or shows the rail's own moments
@@ -183,6 +189,92 @@ function PhoneSettings() {
         </div>
         <SettingsSection title="This device">{rows(device)}</SettingsSection>
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
+      </div>
+    </Hub>
+  )
+}
+
+/** Settings signed out as its own screen on a phone: This device, the Sign in card and the FAQ. */
+function PhoneSignIn() {
+  const device = [
+    { icon: ServerIcon, title: "Hosts", sub: "2 hosts · 3 bots" },
+    { icon: PaletteIcon, title: "Appearance", sub: "AMOLED" },
+    { icon: MicIcon, title: "Dictation" },
+    { icon: BellIcon, title: "Notifications", sub: "Off" },
+  ]
+  return (
+    <Hub bot={hermes} bare noRow>
+      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
+        <div className="flex min-h-14 items-center gap-2">
+          <FloatButton aria-label="Back">
+            <ArrowLeftIcon />
+          </FloatButton>
+          <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+            Settings
+          </h1>
+        </div>
+        <SettingsSection title="This device">
+          {device.map((r) => (
+            <SettingsRow
+              key={r.title}
+              icon={r.icon}
+              title={r.title}
+              sub={r.sub}
+              onClick={() => undefined}
+            />
+          ))}
+        </SettingsSection>
+        <SettingsSection title="Sign in">
+          <div className="flex flex-col gap-4 px-4 py-4">
+            <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+              Optional. Signing in connects this host and turns on two extras.
+            </p>
+            <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+              <li className="flex items-start gap-2.5">
+                <BellIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">Firebase notifications</span>
+                  <span className="block text-[13px] leading-snug text-muted-foreground">
+                    Android push while the app is closed, sent through your host.
+                  </span>
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <TrophyIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">Community leaderboard</span>
+                  <span className="block text-[13px] leading-snug text-muted-foreground">
+                    Opt in to share your usage counts on the board.
+                  </span>
+                </span>
+              </li>
+            </ul>
+            <div className="grid grid-cols-1 gap-2 self-center pt-1">
+              <button
+                type="button"
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset"
+              >
+                <GitHubMark />
+                Sign in with GitHub
+              </button>
+              <button
+                type="button"
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset"
+              >
+                <GoogleMark />
+                Sign in with Google
+              </button>
+            </div>
+          </div>
+        </SettingsSection>
+        <SettingsSection title="Good to know">
+          {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map((question) => (
+            <div key={question} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
+              <span className="text-[15px] font-medium">{question}</span>
+              <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </div>
+          ))}
+        </SettingsSection>
       </div>
     </Hub>
   )

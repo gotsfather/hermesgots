@@ -1,9 +1,10 @@
 /**
- * Settings › Account: the signed-in profile, sign-out and the orphaned-documents prompt, or one
- * sign-in button per provider the deploy has enabled. Sign-in lives here after setup; the setup
- * flow never asks for it.
+ * Settings › Sign in (signed out) and Settings › Account (signed in). Signed out, the Sign in card
+ * explains what an account enables and carries the provider buttons and short FAQ; there is no
+ * separate Account page to open. Signed in, the Account page holds the profile, sign-out and the
+ * orphaned-documents prompt. Setup never asks for an account.
  */
-import { LogOutIcon, UserIcon } from "lucide-react"
+import { BellIcon, ChevronDownIcon, LogOutIcon, TrophyIcon, UserIcon } from "lucide-react"
 import { useState } from "react"
 
 import { GitHubMark, GoogleMark } from "@/components/brand-marks"
@@ -23,9 +24,109 @@ const LABELS: Record<Provider, string> = {
   google: "Sign in with Google",
 }
 
+const BENEFITS = [
+  {
+    icon: BellIcon,
+    title: "Firebase notifications",
+    sub: "Android push while the app is closed, sent through your host.",
+  },
+  {
+    icon: TrophyIcon,
+    title: "Community leaderboard",
+    sub: "Opt in to share your usage counts on the board.",
+  },
+] as const
+
+const QUESTIONS = [
+  {
+    q: "Why should I sign in?",
+    a: "It enables Firebase notifications on Android and the Community leaderboard. Everything else works without an account.",
+  },
+  {
+    q: "Is my data synced?",
+    a: "No. Your chats, projects and documents stay on your hosts — signing in doesn’t upload or sync them to an account.",
+  },
+  {
+    q: "What happens when I sign out?",
+    a: "This device turns Firebase off and hides Community. The host stays connected until its last signed-in device signs out.",
+  },
+] as const
+
 function wordsOf(error: unknown, fallback: string): string {
   const words = error instanceof Error ? error.message.trim() : ""
   return words || fallback
+}
+
+/** The signed-out Settings card: two benefits, provider buttons and three answers, in one place. */
+export function SignInSettings() {
+  const account = useAccountSession()
+  const [refusal, setRefusal] = useState<string>()
+
+  if (account.status !== "signed-out") return null
+
+  const signIn = (provider: Provider) => {
+    setRefusal(undefined)
+    try {
+      beginSignIn(provider)
+    } catch (error) {
+      setRefusal(wordsOf(error, "Couldn’t start sign-in."))
+    }
+  }
+
+  return (
+    <>
+      <SettingsSection title="Sign in">
+        <div className="flex flex-col gap-4 px-4 py-4">
+          <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+            Optional. Signing in connects this host and turns on two extras.
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+            {BENEFITS.map(({ icon: Icon, title, sub }) => (
+              <li key={title} className="flex items-start gap-2.5">
+                <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">{title}</span>
+                  <span className="block text-[13px] leading-snug text-muted-foreground">{sub}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-1 gap-2 self-center pt-1">
+            {account.providers.map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                onClick={() => signIn(provider)}
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {provider === "google" ? <GoogleMark /> : <GitHubMark />}
+                {LABELS[provider]}
+              </button>
+            ))}
+          </div>
+          {refusal && (
+            <p role="alert" className="m-0 text-sm text-destructive-ink">
+              {refusal}
+            </p>
+          )}
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Good to know">
+        {QUESTIONS.map(({ q, a }) => (
+          <details key={q} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-[15px] font-medium select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              {q}
+              <ChevronDownIcon
+                className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                aria-hidden
+              />
+            </summary>
+            <p className="m-0 px-4 pb-4 text-sm leading-relaxed text-muted-foreground">{a}</p>
+          </details>
+        ))}
+      </SettingsSection>
+    </>
+  )
 }
 
 export function AccountSettings() {
@@ -35,7 +136,7 @@ export function AccountSettings() {
   const [forgetting, setForgetting] = useState(false)
   const [forgotten, setForgotten] = useState(false)
 
-  if (account.status === "loading" || account.status === "unavailable") return null
+  if (account.status !== "signed-in") return null
 
   const run = async (action: () => Promise<void>) => {
     if (busy) return
@@ -48,42 +149,6 @@ export function AccountSettings() {
     } finally {
       setBusy(false)
     }
-  }
-
-  const signIn = (provider: Provider) => {
-    setRefusal(undefined)
-    try {
-      beginSignIn(provider)
-    } catch (error) {
-      setRefusal(wordsOf(error, "Couldn’t start sign-in."))
-    }
-  }
-
-  if (account.status === "signed-out") {
-    return (
-      <>
-        <SettingsSection title="">
-          <div className="flex flex-col gap-3 p-4">
-            {account.providers.map((provider) => (
-              <button
-                key={provider}
-                type="button"
-                onClick={() => signIn(provider)}
-                className="flex h-11 w-full items-center gap-2.5 rounded-full bg-(--hub) px-4 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {provider === "google" ? <GoogleMark /> : <GitHubMark />}
-                {LABELS[provider]}
-              </button>
-            ))}
-          </div>
-        </SettingsSection>
-        {refusal && (
-          <p role="alert" className="px-1 text-sm text-destructive-ink">
-            {refusal}
-          </p>
-        )}
-      </>
-    )
   }
 
   const name = account.user.name ?? ""

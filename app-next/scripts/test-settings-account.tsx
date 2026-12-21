@@ -185,37 +185,35 @@ test("Settings signs in and gives each linked host a credential", async () => {
   const opened: string[] = []
   await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
     await until(
-      () => Boolean([...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Account"))),
-      "Settings lists Account",
+      () => Boolean([...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Sign in with GitHub"))),
+      "Settings offers sign-in inline",
     )
-    const row = [...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Account"))
-    assert.match(row?.textContent ?? "", /Sign in/)
-    await click(row ?? null)
-    assert.deepEqual(opened, ["account"])
+    const buttons = [...document.querySelectorAll("button")].map((one) => one.textContent?.trim())
+    assert.ok(buttons.includes("Sign in with Google"), "one button per enabled provider")
+    assert.ok(buttons.includes("Sign in with GitHub"), "the enabled provider has its own button")
+    await click(
+      [...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Sign in with GitHub")) ?? null,
+    )
+    assert.ok(localStorage.getItem("gots-next:account-sign-in"), "sign-in marks the returned session")
+    assert.deepEqual(opened, [], "signing in starts in the Settings card, not a separate Account page")
+
+    signedInCookie()
+    await settleAccount()
+    await until(
+      () =>
+        Boolean(
+          [...document.querySelectorAll("button")].find(
+            (one) => one.textContent?.includes("Account") && one.textContent?.includes("ada@example.com"),
+          ),
+        ),
+      "Settings shows the signed-in Account row",
+    )
+    assert.equal(
+      [...document.querySelectorAll("button")].some((one) => one.textContent?.includes("Sign in with GitHub")),
+      false,
+      "the Sign in card gives way to the Account group",
+    )
   })
-
-  await mount(
-    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
-    async () => {
-      await until(
-        () => Boolean([...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Sign in with GitHub"))),
-        "the Account page offers the enabled provider",
-      )
-      const buttons = [...document.querySelectorAll("button")].map((one) => one.textContent?.trim())
-      assert.ok(buttons.includes("Sign in with Google"), "one button per enabled provider")
-      await click(
-        [...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Sign in with GitHub")) ?? null,
-      )
-      assert.ok(localStorage.getItem("gots-next:account-sign-in"), "sign-in marks the returned session")
-
-      signedInCookie()
-      await settleAccount()
-      await until(
-        () => Boolean([...document.querySelectorAll("button")].find((one) => one.textContent?.includes("Sign out"))),
-        "the Account page is signed in",
-      )
-    },
-  )
 
   const accounts = state.calls.filter(
     (one) => one.url.includes("/api/plugins/gots/account") && !one.url.includes("/account/device"),
@@ -260,6 +258,26 @@ test("a plain signed-in open mints no host credential", async () => {
     state.calls.some((one) => one.url.includes("/api/plugins/gots/account") || one.url.includes("route=host")),
     false,
     "an existing session opening the app leaves hosts as they were",
+  )
+})
+
+test("signed out, the Account route falls back to Settings with the Sign in card", async () => {
+  await clearDevice()
+  const state = server({})
+  install(state)
+  await settleAccount()
+
+  await mount(
+    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () =>
+          document.querySelector("h1")?.textContent === "Settings" &&
+          [...document.querySelectorAll("button")].some((one) => one.textContent?.includes("Sign in with GitHub")),
+        "the signed-out Account route opens Settings with the inline Sign in card",
+      )
+      assert.match(document.body.textContent ?? "", /Why should I sign in\?/)
+    },
   )
 })
 

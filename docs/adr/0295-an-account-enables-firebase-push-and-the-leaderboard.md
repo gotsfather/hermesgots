@@ -16,11 +16,15 @@ disconnected from Netlify only when the last signed-in device signs out.
 ## Decision
 
 - **The new app keeps Identity sign-in in Settings, after setup.** Setup stays without login. A
-  signed-out Settings lists an **Account** row that opens the Account page; the page draws one
-  button per provider Netlify Identity enables and no signup form. A signed-in account shows its
-  picture, name and email with **Sign out** and the orphaned-documents prompt. When Identity has
-  no provider and no linked host inherits an account, Account is hidden. One account session starts
-  at the app entry, reads Identity on load and watches its changes for the whole app.
+  signed-out Settings follows **This device** with a **Sign in** card: what signing in enables
+  (Firebase notifications and the Community leaderboard), one button per provider Netlify
+  Identity enables and no signup form, then a **Good to know** card answering why to sign in,
+  whether data is synced and what happens when signing out. There is no separate Account page
+  signed out; its address opens the Settings list. A signed-in account shows its picture, name
+  and email on the Account page with **Sign out** and the orphaned-documents prompt. When
+  Identity has no provider and no linked host inherits an account, the sign-in area is hidden.
+  One account session starts at the app entry, reads Identity on load and watches its changes
+  for the whole app.
 - **Only approved accounts sign in, through Identity's invite-only registration.** No separate
   email or role allowlist is added on the site; the deploy keeps Identity's registration invite
   only. The existing account resolver and Netlify account functions are reused, with one account

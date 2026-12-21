@@ -7,7 +7,7 @@ import test, { afterEach } from "node:test"
 import { act } from "react"
 
 import { AccountSettings } from "@/components/account-settings"
-import { SettingsList } from "@/screens/settings-place"
+import { SettingsList, SettingsPage } from "@/screens/settings-place"
 import { currentAccount } from "@/lib/account-state"
 import { refreshAccount, startAccountSession } from "@/lib/account-session"
 import { db, type Profile } from "@/lib/db"
@@ -161,11 +161,14 @@ test("signing out one device keeps the host credential while another remains", a
   await inherit()
   assert.equal(currentAccount().status, "signed-in")
 
-  await mount(<AccountSettings />, async () => {
-    await until(() => Boolean(buttonIncluding("Sign out")), "the signed-in profile draws")
-    await click(buttonIncluding("Sign out"))
-    await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "the device signs out locally")
-  })
+  await mount(
+    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(buttonIncluding("Sign out")), "the signed-in profile draws")
+      await click(buttonIncluding("Sign out"))
+      await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "the device signs out locally")
+    },
+  )
 
   const signOut = state.calls.find((one) => one.method === "POST" && one.url.includes("signout"))
   assert.ok(signOut, "the device signs out through the site")
@@ -204,11 +207,14 @@ test("the last device signing out clears the linked host credentials", async () 
     "inherited sign-in leaves the host credential in place",
   )
 
-  await mount(<AccountSettings />, async () => {
-    await until(() => Boolean(buttonIncluding("Sign out")), "the signed-in profile draws")
-    await click(buttonIncluding("Sign out"))
-    await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "the page returns to sign-in")
-  })
+  await mount(
+    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(buttonIncluding("Sign out")), "the signed-in profile draws")
+      await click(buttonIncluding("Sign out"))
+      await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "the page returns to sign-in")
+    },
+  )
 
   assert.ok(
     state.calls.some((one) => one.method === "DELETE" && one.url.includes("/api/plugins/gots/account")),

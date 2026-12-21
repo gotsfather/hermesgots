@@ -34,7 +34,7 @@ import {
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
-import { AccountSettings } from "@/components/account-settings"
+import { AccountSettings, SignInSettings } from "@/components/account-settings"
 import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
@@ -120,22 +120,15 @@ export function SettingsList({
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
-  const accountRows = [
-    ...(account.status === "signed-in" || account.status === "signed-out"
+  const accountRows =
+    account.status === "signed-in"
       ? [
           {
             id: "account" as const,
             icon: UserIcon,
             title: "Account",
-            sub:
-              account.status === "signed-in"
-                ? account.user.email ?? account.user.name ?? "Signed in"
-                : "Sign in",
+            sub: account.user.email ?? account.user.name ?? "Signed in",
           },
-        ]
-      : []),
-    ...(account.status === "signed-in"
-      ? [
           {
             id: "community" as const,
             icon: TrophyIcon,
@@ -143,8 +136,7 @@ export function SettingsList({
             sub: undefined,
           },
         ]
-      : []),
-  ]
+      : []
   const deviceRows = [
     {
       id: "hosts" as const,
@@ -195,6 +187,7 @@ export function SettingsList({
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
+        {account.status === "signed-out" && <SignInSettings />}
       </section>
       {developer && (
         <SettingsSection title="">
@@ -248,6 +241,7 @@ export function SettingsPage({
 }) {
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
+  const account = useAccountSession()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
@@ -258,11 +252,20 @@ export function SettingsPage({
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
   if (section === "developer" && developer === undefined) return null
+  if (section === "account" && account.status === "loading") return null
   if (section === "hosts" && hostUrl) {
     if (!hosts) return null
     if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
   }
-  const current = section === "developer" ? (developer ? section : undefined) : section
+  // Account is a signed-in page; signed out, its address is the Settings list with the Sign in card.
+  const current =
+    section === "developer"
+      ? developer
+        ? section
+        : undefined
+      : section === "account" && account.status !== "signed-in"
+        ? undefined
+        : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
