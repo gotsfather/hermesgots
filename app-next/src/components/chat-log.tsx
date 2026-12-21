@@ -113,8 +113,8 @@ export function ChatLog({
   calm?: boolean
   /** Opens one stretch of work in the activity rail. */
   onOpenActivity?: (work: ActivityWork) => void
-  /** What the bot is doing now, for the pill under its coin; undefined once it stops. */
-  onWorking?: (line: string | undefined) => void
+  /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
+  onWorking?: (work: ActivityWork | undefined) => void
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
@@ -346,11 +346,11 @@ export function ChatLog({
   // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
   // wears it on the pill under its coin, so a reader can see it without the stream filling up.
   const doing = rows.findLast((row) => row.k === "work" && !row.done)
-  const doingLine = doing?.k === "work" ? doing.title : undefined
+  const doingWork = doing?.k === "work" ? doing : undefined
   const tellWorking = useEffectEvent(onWorking ?? (() => undefined))
   useEffect(() => {
-    tellWorking(doingLine)
-  }, [doingLine])
+    tellWorking(doingWork)
+  }, [doingWork])
 
   // The open sub-agent's sheet follows its card, so its status, and whether it still reads, stay true.
   const live = openAgent
