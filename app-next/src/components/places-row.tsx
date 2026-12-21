@@ -1,8 +1,8 @@
 /**
  * The five places of a bot's page row, in a row under the composer on a phone: by default Chat,
  * Canvas, Research, Meetings and Shelf. Any place in the sidebar row lives in the menu. The current
- * one sits on a pill in the bot's colour that slides between them. Nothing counts here: the waits
- * on the reader are on the Menu button above.
+ * one sits on a pill in the bot's colour that slides between them. A place's unread dot and line
+ * ride its tile when its live line has a tone; the waits on the reader sit on the Menu button above.
  *
  * A hold on a place (450 ms, the app's HOLD_MS), a right-click or the keyboard's menu key opens the
  * editor: the page row slides up to reveal the sidebar row under it, and dragging a place or the

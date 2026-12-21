@@ -1,7 +1,7 @@
 /**
- * The row under the phone's box holds five places and counts nothing, and the waits on the reader
- * sit on the Menu button instead. The face carries a slot under it for the live pill a simple chat
- * wears while the bot works.
+ * The row under the phone's box holds five places; a place with unread finished runs wears its blue
+ * dot and line, and the waits and unread counts sit on the Menu button instead. The face carries a
+ * slot under it for the live pill a simple chat wears while the bot works.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
