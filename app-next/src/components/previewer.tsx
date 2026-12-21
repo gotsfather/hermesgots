@@ -4,18 +4,16 @@
  * right edge, with the screen still there to its left. A picture is drawn whole, double tap to zoom,
  * with the files it came with in a strip under it. A note reads as the chat draws a reply, and
  * where the host can save it, Write edits its markdown, beside a live preview on a desktop. Any file
- * can be asked about, in the same chat, with the file.
+ * can be quoted into the chat or saved to this device under its own name.
  */
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
+  AtSignIcon,
   DownloadIcon,
   FileIcon,
   FileTextIcon,
   GlobeIcon,
   ImageIcon,
   MusicIcon,
-  QuoteIcon,
   VideoIcon,
   WorkflowIcon,
   XIcon,
@@ -35,7 +33,7 @@ import {
 import { Dialog } from "@base-ui/react/dialog"
 import { Drawer } from "@base-ui/react/drawer"
 import { swapTabsAcross, useClosing } from "@/lib/motion"
-import { openLink } from "@/lib/open-link"
+import { canDownload, saveFile } from "@/lib/preview-download"
 import {
   changedLines,
   changedWords,
@@ -174,7 +172,7 @@ export function Previewer(props: PreviewerProps) {
   }
 
   // A phone sheet is dismissed by its scrim, Escape or back, so it leaves the cross off its head
-  // and keeps that room for the quote button and arrows. A panel beside the screen keeps Close.
+  // and keeps that room for the quote and download buttons. A panel beside the screen keeps Close.
   const sheet = device === "phone" && !props.embedded
 
   return (
@@ -200,10 +198,10 @@ export function Previewer(props: PreviewerProps) {
         file={file}
         view={view}
         sub={edited ? "Edited · not saved" : previewSub(file, shape)}
-        count={files.length}
-        index={index}
         onQuote={props.onQuote && !file.loading && !file.failed ? props.onQuote : undefined}
-        onStep={step}
+        onDownload={
+          !file.loading && !file.failed && canDownload(file) ? () => void saveFile(file) : undefined
+        }
         onClose={sheet ? undefined : leave}
       />
       <div
@@ -289,16 +287,6 @@ export function Previewer(props: PreviewerProps) {
           <p className="text-center text-[15px] text-muted-foreground">
             The app can’t show this kind of file.
           </p>
-          {file.src && (
-            <button
-              type="button"
-              onClick={() => openLink(file.src!)}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-            >
-              <DownloadIcon aria-hidden className="size-4" />
-              Download
-            </button>
-          )}
         </Middle>
       )}
         </div>
@@ -496,19 +484,15 @@ function PanelHead({
   file,
   view,
   sub,
-  count,
-  index,
   onQuote,
-  onStep,
+  onDownload,
   onClose,
 }: {
   file: PreviewFile
   view: PreviewView
   sub: string
-  count: number
-  index: number
   onQuote?: () => void
-  onStep: (by: -1 | 1) => void
+  onDownload?: () => void
   /** Left out on a phone sheet, which dismisses by scrim, Escape or back. */
   onClose?: () => void
 }) {
@@ -525,23 +509,8 @@ function PanelHead({
         <p className="truncate font-semibold">{file.name}</p>
         {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
       </div>
-      {onQuote && <RoundButton label="Quote in chat" onClick={onQuote} icon={QuoteIcon} />}
-      {count > 1 && (
-        <>
-          <RoundButton
-            label="Previous file"
-            disabled={index === 0}
-            onClick={() => onStep(-1)}
-            icon={ChevronLeftIcon}
-          />
-          <RoundButton
-            label="Next file"
-            disabled={index === count - 1}
-            onClick={() => onStep(1)}
-            icon={ChevronRightIcon}
-          />
-        </>
-      )}
+      {onQuote && <RoundButton label="Quote in chat" onClick={onQuote} icon={AtSignIcon} />}
+      {onDownload && <RoundButton label="Download" onClick={onDownload} icon={DownloadIcon} />}
       {onClose && <RoundButton label="Close" onClick={onClose} icon={XIcon} />}
     </header>
   )
@@ -551,20 +520,17 @@ export function RoundButton({
   label,
   icon: Icon,
   onClick,
-  disabled,
 }: {
   label: string
   icon: LucideIcon
   onClick: () => void
-  disabled?: boolean
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent disabled:opacity-35 disabled:hover:bg-transparent"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >
       <Icon aria-hidden className="size-5" />
     </button>
