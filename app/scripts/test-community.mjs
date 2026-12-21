@@ -33,7 +33,6 @@ async function call(env, caller, method, route, body, github = async () => "octo
     caller,
     github,
     githubHas,
-    hostsRetired: false,
     now: NOW,
   })
   return { status: res.status, body: await res.json() }
@@ -64,8 +63,8 @@ async function hostToken(env) {
   const hash = Buffer.from(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
   ).toString("hex")
-  env.registry.data.set(`tokens/${hash}`, { userId: "u1", hostId: "h1" })
-  env.registry.data.set("users/u1/hosts/h1", { name: "host" })
+  env.registry.data.set(`host_credentials/${hash}`, { userId: "u1", hostId: "h1" })
+  env.registry.data.set("users/u1/hosts/h1", { tokenHash: hash, createdAt: NOW })
   return { kind: "host", token }
 }
 
@@ -91,7 +90,7 @@ test("cleanDays drops old, future and absurd days", () => {
   assert.equal(cleanDays("nope", NOW), null)
 })
 
-test("join derives the username, report needs a join, leave erases everything", async () => {
+test("join derives the username, report needs a joined account, leave deletes everything", async () => {
   const env = setup()
   const host = await hostToken(env)
   assert.equal((await call(env, host, "GET", "community")).body.enabled, false)

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin import community, sessions
+from plugin import community, host_account, link, sessions
 from plugin.store import db_path
 
 
@@ -118,35 +118,55 @@ class CommunityTest(unittest.TestCase):
             calls.append((method, route, kwargs["function"]))
             return {"enabled": joined} if route == "community" else {"ok": True}
 
-        state = {"token": "mh_x", "site": "https://gots.test"}
+        host_account.write(
+            self.home, "https://gots.test", "11111111-1111-1111-1111-111111111111", "mh_x"
+        )
         joined = False
-        community.sync(self.home, state, fake)
+        community.check(self.home, fake)
         self.assertEqual(calls, [("GET", "community", "community")])
-        self.assertNotIn("community", state)
+        self.assertNotIn("community", host_account.load_state(self.home))
 
         joined = True
         calls.clear()
-        community.sync(self.home, state, fake)
+        community.check(self.home, fake)
         self.assertEqual([c[1] for c in calls], ["community", "report"])
         calls.clear()
-        community.sync(self.home, state, fake)
+        community.check(self.home, fake)
         self.assertEqual([c[1] for c in calls], ["community"])
         self.call()
         calls.clear()
-        community.sync(self.home, state, fake)
+        community.check(self.home, fake)
         self.assertEqual([c[1] for c in calls], ["community", "report"])
+        self.assertIn("community", host_account.load_state(self.home))
 
     def test_a_failed_report_is_tried_again(self) -> None:
         self.call()
-        state = {"token": "mh_x", "site": "https://gots.test"}
+        host_account.write(
+            self.home, "https://gots.test", "11111111-1111-1111-1111-111111111111", "mh_x"
+        )
 
         def failing(site, method, route, **kwargs):
             if route == "report":
                 raise RuntimeError("down")
             return {"enabled": True}
 
-        community.sync(self.home, state, failing)
-        self.assertNotIn("community", state)
+        community.check(self.home, failing)
+        self.assertNotIn("community", host_account.load_state(self.home))
+
+    def test_a_revoked_credential_is_cleared_and_stops_reporting(self) -> None:
+        self.call()
+        host_account.write(
+            self.home, "https://gots.test", "11111111-1111-1111-1111-111111111111", "mh_x"
+        )
+        calls = []
+
+        def revoked(site, method, route, **kwargs):
+            calls.append((method, route))
+            raise link.LinkError("Host isn't linked", 401)
+
+        community.check(self.home, revoked)
+        self.assertEqual(calls, [("GET", "community")])
+        self.assertEqual(host_account.load_state(self.home), {})
 
 
 if __name__ == "__main__":

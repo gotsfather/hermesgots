@@ -139,6 +139,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A routine's newest runs are part of what its line says, so they are kept with the line (step 5).",
   },
   {
+    item: "src/lib/account-hosts.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Giving a linked bot its host credential, inheriting a linked host's sign-in and counting signed-in devices are exchanges with the host and the site; offline the handoff is skipped and sign-out stops at the site's sign-out.",
+  },
+  {
     item: "src/lib/bubble.ts",
     kind: "host-read",
     contract: "local",

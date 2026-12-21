@@ -73,8 +73,10 @@ test("the Notification Categories row opens the app's page on ntfy", async () =>
 
 test("the Notification Categories row redirects to Android's settings on Firebase", async () => {
   const { db } = await import("@/lib/db")
+  const { setAccount } = await import("@/lib/account-state")
   const { saveSettings } = await import("@/lib/device-settings")
   const { SettingsPage } = await import("@/screens/settings-place")
+  setAccount({ status: "signed-in", accountId: "acc-1", user: {} as never })
   await db.settings.clear()
   await saveSettings({
     pushTransport: "firebase",
@@ -111,6 +113,7 @@ test("the Notification Categories row redirects to Android's settings on Firebas
       },
     )
   } finally {
+    setAccount({ status: "loading" })
     await db.settings.clear()
   }
 })

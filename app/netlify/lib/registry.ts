@@ -1,8 +1,8 @@
 /**
  * The bot registry: Gots plugins register their Hermes profiles here, and the app reads them back.
- * A plugin joins an account by claiming a link code the app minted, which hands it a host token.
- * Bot records arrive sealed to the account's inbox key (`vault.ts`), so this only sees ids, flags
- * and times; chats never pass through here.
+ * A signed-in account mints a scoped host credential for each bot profile, which authorises only
+ * the relay push and Community routes. Bot records arrive sealed to the account's inbox key
+ * (`vault.ts`), so this only sees ids, flags and times; chats never pass through here.
  */
 
 import {
@@ -42,7 +42,11 @@ export interface Inbox {
   publicKey: string
 }
 
-export type Caller = { kind: "user"; userId: string } | { kind: "host"; token: string } | null
+export type Caller =
+  | { kind: "user"; userId: string; provider?: string; pictureUrl?: string }
+  | { kind: "device"; userId: string; deviceId: string; provider?: string; pictureUrl?: string }
+  | { kind: "host"; token: string }
+  | null
 
 interface Host {
   tokenHash: string
@@ -54,6 +58,29 @@ interface Host {
 interface TokenEntry {
   userId: string
   hostId: string
+}
+
+/** One device signed in to an account, on the Netlify side; its token authorises account features. */
+interface SignedInDevice {
+  tokenHash: string
+  provider?: string
+  pictureUrl?: string
+  hostId?: string
+  createdAt: number
+  updatedAt: number
+}
+
+interface DeviceTokenEntry {
+  userId: string
+  deviceId: string
+}
+
+/** A device caller resolved from a signed-in device token. */
+export interface DeviceAuth {
+  userId: string
+  deviceId: string
+  provider?: string
+  pictureUrl?: string
 }
 
 export interface BotRecord {
@@ -88,8 +115,6 @@ const TEST_GAP_MS = 3000
 const DEVICE_TOKEN = /^\S{20,4096}$/
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
-const KEY_ID = /^[0-9a-f]{16}$/
-const B64 = /^[A-Za-z0-9+/]+={0,2}$/
 
 /** The categories a device asked for, as a list of the ones this site sends; null if it isn't a list. */
 function cleanCategories(value: unknown): PushCategory[] | null {
@@ -174,6 +199,138 @@ async function read<T>(store: RegistryStore, key: string) {
   return entry ? { data: entry.data as T, etag: entry.etag } : null
 }
 
+/** A host caller resolved from its token: a new credential, a retired legacy token, or neither. */
+export type HostAuth =
+  | { kind: "credential"; userId: string; hostId: string }
+  | { kind: "retired" }
+  | { kind: "unknown" }
+
+/** Resolves a host bearer token against the new credential records, with legacy tokens refused. */
+export async function resolveHost(store: RegistryStore, token: string): Promise<HostAuth> {
+  const hash = await sha256(token)
+  const entry = await read<TokenEntry>(store, `host_credentials/${hash}`)
+  if (entry) {
+    // A concurrent rotation can leave an older credential entry behind; the host record is the
+    // authority on which token is current, so an orphan entry never resolves.
+    const host = await read<Host>(
+      store,
+      `users/${entry.data.userId}/hosts/${entry.data.hostId}`,
+    )
+    if (host?.data.tokenHash === hash)
+      return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
+    return { kind: "unknown" }
+  }
+  const legacy = await read<TokenEntry>(store, `tokens/${hash}`)
+  return legacy ? { kind: "retired" } : { kind: "unknown" }
+}
+
+/** A fresh opaque host credential token. */
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return `mh_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`
+}
+
+/** A fresh opaque signed-in device token. */
+function randomDeviceToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return `md_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`
+}
+
+/** A provider a device may carry into the Community routes; anything else names none. */
+function cleanProvider(value: unknown): string | undefined {
+  return value === "github" || value === "google" ? value : undefined
+}
+
+/** An http(s) picture URL a device may carry, bounded like the profile it came from. */
+function cleanPicture(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 512 && /^https?:\/\//.test(value)
+    ? value
+    : undefined
+}
+
+/**
+ * Resolves a signed-in device's bearer token to its account and device. A token whose device
+ * record is gone or whose hash has rotated is no session.
+ */
+export async function resolveDeviceSession(
+  store: RegistryStore,
+  token: string,
+): Promise<DeviceAuth | null> {
+  if (!/^md_\S+$/.test(token)) return null
+  const hash = await sha256(token)
+  const entry = await read<DeviceTokenEntry>(store, `device_sessions/${hash}`)
+  if (!entry) return null
+  const record = await read<SignedInDevice>(
+    store,
+    `users/${entry.data.userId}/signed_in_devices/${entry.data.deviceId}`,
+  )
+  if (!record || record.data.tokenHash !== hash) return null
+  return {
+    userId: entry.data.userId,
+    deviceId: entry.data.deviceId,
+    ...(record.data.provider ? { provider: record.data.provider } : {}),
+    ...(record.data.pictureUrl ? { pictureUrl: record.data.pictureUrl } : {}),
+  }
+}
+
+/**
+ * Registers or refreshes one signed-in device, issuing a fresh device token and rotating whatever
+ * token it held before. A navigation through a new sign-in is one device, not another count.
+ */
+async function enrollSignedInDevice(
+  store: RegistryStore,
+  userId: string,
+  deviceId: string,
+  meta: { provider?: string; pictureUrl?: string; hostId?: string },
+  now: number,
+): Promise<{ token: string; deviceId: string; accountId: string; devices: number }> {
+  const path = `users/${userId}/signed_in_devices/${deviceId}`
+  const existing = await read<SignedInDevice>(store, path)
+  if (existing) await store.delete(`device_sessions/${existing.data.tokenHash}`)
+  const token = randomDeviceToken()
+  const tokenHash = await sha256(token)
+  await store.setJSON(`device_sessions/${tokenHash}`, {
+    userId,
+    deviceId,
+  } satisfies DeviceTokenEntry)
+  await store.setJSON(path, {
+    tokenHash,
+    ...(meta.provider ? { provider: meta.provider } : {}),
+    ...(meta.pictureUrl ? { pictureUrl: meta.pictureUrl } : {}),
+    ...(meta.hostId ? { hostId: meta.hostId } : {}),
+    createdAt: existing?.data.createdAt ?? now,
+    updatedAt: now,
+  } satisfies SignedInDevice)
+  const devices = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs.length
+  return { token, deviceId, accountId: userId, devices }
+}
+
+/**
+ * Removes one device's signed-in session. When it was the account's last signed-in device, every
+ * account host credential is revoked so the host is disconnected from Netlify.
+ */
+async function signOutSignedInDevice(
+  store: RegistryStore,
+  userId: string,
+  deviceId: string,
+): Promise<{ remaining: number; disconnected: boolean; revoked: number }> {
+  const path = `users/${userId}/signed_in_devices/${deviceId}`
+  const record = await read<SignedInDevice>(store, path)
+  if (record) {
+    await store.delete(`device_sessions/${record.data.tokenHash}`)
+    await store.delete(path)
+  }
+  const remaining = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs.length
+  let revoked = 0
+  if (remaining === 0) {
+    for (const { key } of (await store.list({ prefix: `users/${userId}/hosts/` })).blobs) {
+      await deleteHost(store, userId, key.slice(key.lastIndexOf("/") + 1))
+      revoked++
+    }
+  }
+  return { remaining, disconnected: remaining === 0, revoked }
+}
+
 /** What an `update` did: the record as it now stands, and whether this call wrote it. */
 interface Update<T> {
   value: T | null
@@ -205,18 +362,12 @@ async function update<T>(
   throw new Error("Changed too often")
 }
 
-function validSealed(value: unknown): value is BotRecord["sealed"] {
-  if (!value || typeof value !== "object") return false
-  const { v, epk, iv, ct } = value as Record<string, unknown>
-  return (
-    v === 1 &&
-    [epk, iv, ct].every((part) => typeof part === "string" && part.length > 0 && B64.test(part))
-  )
-}
-
 async function deleteHost(store: RegistryStore, userId: string, hostId: string) {
   const host = await read<Host>(store, `users/${userId}/hosts/${hostId}`)
-  if (host) await store.delete(`tokens/${host.data.tokenHash}`)
+  if (host) {
+    await store.delete(`host_credentials/${host.data.tokenHash}`)
+    await store.delete(`tokens/${host.data.tokenHash}`)
+  }
   for (const { key } of (await store.list({ prefix: `users/${userId}/bots/` })).blobs) {
     const bot = await read<BotRecord>(store, key)
     if (bot?.data.hostId !== hostId) continue
@@ -234,8 +385,6 @@ export interface RegistryContext {
   origins: string[]
   /** Sends to Android installs; null when no Firebase service account is configured. */
   fcm?: FcmSender | null
-  /** Whether host tokens are refused wholesale; true after the link retirement, false in old tests. */
-  hostsRetired?: boolean
   now?: number
 }
 
@@ -247,86 +396,28 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
   const id = url.searchParams.get("id") ?? ""
   const op = `${req.method} ${route}`
 
-  // Host links are retired: every token the old code link minted is refused wholesale. The account
-  // routes below remain, so an account can clean up its hosts and devices with Identity.
-  if (caller?.kind === "host" && (ctx.hostsRetired ?? true)) {
-    return error("Host links are retired", 410)
-  }
-
   if (caller?.kind === "host") {
-    const entry = await read<TokenEntry>(store, `tokens/${await sha256(caller.token)}`)
-    if (!entry) return error("This host isn't linked", 401)
-    const { userId, hostId } = entry.data
-    const botKey = `users/${userId}/bots/${id}`
-
-    if (op === "GET inbox") {
-      const inbox = await ctx.inbox(userId)
-      return inbox ? json({ userId, inbox }) : error("No inbox", 404)
-    }
-
-    if (op === "PUT bots") {
-      if (!ID.test(id)) return error("Invalid bot id", 400)
+    const auth = await resolveHost(store, caller.token)
+    if (auth.kind === "retired") return error("Host links are retired", 410)
+    if (auth.kind === "unknown") return error("This host isn't linked", 401)
+    const { userId, hostId } = auth
+    // A host credential is scoped to the relay: push, its dismissal, widget refresh and the
+    // Community routes (the latter read in community.ts through resolveHost), plus enrolling a
+    // linked device for host-wide sign-in. Every old host route — inbox, bot publishing, seen,
+    // self-delete — stays closed.
+    if (op === "POST host-device") {
       const input = await body(req)
-      if (typeof input?.keyId !== "string" || !KEY_ID.test(input.keyId)) {
-        return error("Invalid key id", 400)
-      }
-      if (!validSealed(input.sealed)) return error("Invalid record", 400)
-      const adopts = input.adopts
-      if (adopts !== undefined && !(typeof adopts === "string" && ID.test(adopts) && adopts !== id)) {
-        return error("Invalid adopts", 400)
-      }
-      const { keyId, sealed } = input as { keyId: string; sealed: BotRecord["sealed"] }
-      let foreign = false
-      await update<BotRecord>(store, botKey, (current) => {
-        if (current && current.hostId !== hostId) {
-          foreign = true
-          return null
-        }
-        const keepAdopts = current?.adopts ?? (typeof adopts === "string" ? adopts : undefined)
-        return {
-          hostId,
-          keyId,
-          sealed,
-          enabled: current?.enabled ?? true,
-          ...(keepAdopts ? { adopts: keepAdopts } : {}),
-          createdAt: current?.createdAt ?? now,
-          updatedAt: now,
-        }
-      })
-      if (foreign) return error("Another host registered this bot", 403)
-      return json({ ok: true })
+      const deviceId = input?.deviceId
+      if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
+      const meta: { provider?: string; pictureUrl?: string; hostId?: string } = { hostId }
+      const provider = cleanProvider(input?.provider)
+      if (provider) meta.provider = provider
+      const picture = cleanPicture(input?.pictureUrl)
+      if (picture) meta.pictureUrl = picture
+      return json(await enrollSignedInDevice(store, userId, deviceId, meta, now))
     }
-
-    if (op === "DELETE bots") {
-      if (!ID.test(id)) return error("Invalid bot id", 400)
-      const current = await read<BotRecord>(store, botKey)
-      if (current && current.data.hostId !== hostId) return error("Not this host's bot", 403)
-      await store.delete(botKey)
-      return new Response(null, { status: 204 })
-    }
-
-    if (op === "POST seen") {
-      const input = await body(req)
-      const ids = input?.bots
-      if (
-        !Array.isArray(ids) ||
-        ids.length > 50 ||
-        !ids.every((b) => typeof b === "string" && ID.test(b))
-      ) {
-        return error("Invalid bots", 400)
-      }
-      // An answer, never a record: what the plugin asks is whether each bot it holds is still there
-      // and still on, which is what its own check-in reads to publish one that went or was switched
-      // off. When this device's chat-list pass last heard a host is the app's own business now.
-      const bots: Record<string, { enabled: boolean } | null> = {}
-      for (const botId of ids as string[]) {
-        const record = await read<BotRecord>(store, `users/${userId}/bots/${botId}`)
-        // Gone (or never published): the plugin publishes it again.
-        const held = record && record.data.hostId === hostId ? record.data : null
-        bots[botId] = held ? { enabled: held.enabled } : null
-      }
-      const inbox = await ctx.inbox(userId)
-      return json({ keyId: inbox?.keyId ?? null, bots })
+    if (!["POST push", "POST push/dismiss", "POST push/widget-refresh"].includes(op)) {
+      return error("Not found", 404)
     }
 
     if (op === "POST push") {
@@ -462,16 +553,49 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       return json({ sent, failed })
     }
 
-    if (op === "DELETE host") {
-      await deleteHost(store, userId, hostId)
-      return new Response(null, { status: 204 })
-    }
-
     return error("Not found", 404)
   }
 
-  if (caller?.kind !== "user") return error("Sign in first", 401)
+  if (caller?.kind !== "user" && caller?.kind !== "device") return error("Sign in first", 401)
   const { userId } = caller
+
+  if (op === "POST signed-in-device/signout") {
+    const input = await body(req)
+    if (!input) return error("Invalid JSON", 400)
+    let deviceId: string
+    if (caller.kind === "device") {
+      if (input.deviceId !== undefined && input.deviceId !== caller.deviceId)
+        return error("Invalid device id", 400)
+      deviceId = caller.deviceId
+    } else {
+      deviceId = typeof input.deviceId === "string" ? input.deviceId : ""
+      if (!ID.test(deviceId)) return error("Invalid device id", 400)
+    }
+    const pushDevice =
+      typeof input.pushDevice === "string" && ID.test(input.pushDevice) ? input.pushDevice : ""
+    if (pushDevice) await store.delete(`users/${userId}/devices/${pushDevice}`)
+    return json(await signOutSignedInDevice(store, userId, deviceId))
+  }
+
+  if (op === "POST signed-in-devices") {
+    if (caller.kind !== "user") return error("Not found", 404)
+    const input = await body(req)
+    const deviceId = input?.deviceId
+    if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
+    const meta: { provider?: string; pictureUrl?: string } = {}
+    const provider = cleanProvider(caller.provider)
+    if (provider) meta.provider = provider
+    const picture = cleanPicture(caller.pictureUrl)
+    if (picture) meta.pictureUrl = picture
+    return json(await enrollSignedInDevice(store, userId, deviceId, meta, now))
+  }
+
+  if (
+    caller.kind === "device" &&
+    !["POST devices", "PATCH devices", "DELETE devices", "POST dismiss", "POST push-test"].includes(op)
+  ) {
+    return error("Not found", 404)
+  }
 
   if (op === "GET bots") {
     const bots: Record<string, BotRecord> = {}
@@ -590,6 +714,45 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
     if (!ID.test(id)) return error("Invalid device id", 400)
     await store.delete(`users/${userId}/devices/${id}`)
     return new Response(null, { status: 204 })
+  }
+
+  if (op === "POST host") {
+    const input = await body(req)
+    if (!input) return error("Invalid JSON", 400)
+    const asked = input.hostId
+    let hostId: string
+    let existing: Host | null = null
+    if (asked !== undefined) {
+      if (typeof asked !== "string" || !/^[0-9a-f-]{36}$/.test(asked)) {
+        return error("Invalid host id", 400)
+      }
+      const found = await read<Host>(store, `users/${userId}/hosts/${asked}`)
+      if (!found) return error("Not found", 404)
+      existing = found.data
+      hostId = asked
+      await store.delete(`host_credentials/${existing.tokenHash}`)
+      await store.delete(`tokens/${existing.tokenHash}`)
+    } else {
+      hostId = crypto.randomUUID()
+    }
+    const token = randomToken()
+    const tokenHash = await sha256(token)
+    await store.setJSON(`host_credentials/${tokenHash}`, { userId, hostId } satisfies TokenEntry)
+    await store.setJSON(`users/${userId}/hosts/${hostId}`, {
+      ...(existing ?? {}),
+      tokenHash,
+      createdAt: existing?.createdAt ?? now,
+    } satisfies Host)
+    return json({ hostId, token })
+  }
+
+  if (op === "POST hosts/revoke") {
+    let revoked = 0
+    for (const { key } of (await store.list({ prefix: `users/${userId}/hosts/` })).blobs) {
+      await deleteHost(store, userId, key.slice(key.lastIndexOf("/") + 1))
+      revoked++
+    }
+    return json({ revoked })
   }
 
   if (op === "DELETE hosts") {

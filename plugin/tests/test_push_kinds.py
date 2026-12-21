@@ -761,7 +761,7 @@ class OnScreen(unittest.TestCase):
                 return {}
 
             with push.watching(path, "phone-1"), mock.patch.object(
-                push.link, "load_state", lambda home: state
+                push.host_account, "load_state", lambda home: state
             ), mock.patch.object(push.link, "call", call):
                 push._relay(path, "chat_input", "chat_input", "gots-1", {})
             self.assertEqual(
@@ -797,7 +797,7 @@ class OnScreen(unittest.TestCase):
                 bot="nova",
                 actions=(push.Action("Allow once", "https://bot.example/once"),),
             )
-            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+            with mock.patch.object(push.host_account, "load_state", lambda home: state), mock.patch.object(
                 push.link, "call", call
             ):
                 push._relay(path, "approval", "chat_input", "gots-1", notice)
@@ -825,7 +825,7 @@ class OnScreen(unittest.TestCase):
                 return {}
 
             push.set_web(path, "https://hermesgots.dev")
-            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+            with mock.patch.object(push.host_account, "load_state", lambda home: state), mock.patch.object(
                 push.link, "call", call
             ):
                 push._relay(path, "approval", "chat_input", "gots-1", push.Notice())
@@ -848,7 +848,7 @@ class OnScreen(unittest.TestCase):
             push.set_web(path, "https://hermesgots.dev")
             push.set_bot(path, None)
             push.set_bot(path, "nova")
-            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+            with mock.patch.object(push.host_account, "load_state", lambda home: state), mock.patch.object(
                 push.link, "call", call
             ):
                 push._relay(path, "approval", "chat_input", "gots-1", push.Notice(bot="nova"))
@@ -881,7 +881,7 @@ class OnScreen(unittest.TestCase):
             push.set_bot(path, None)
             push.set_coin(path, face)
             push.set_bot(path, "nova")
-            with mock.patch.object(push.link, "load_state", lambda home: state), mock.patch.object(
+            with mock.patch.object(push.host_account, "load_state", lambda home: state), mock.patch.object(
                 push.link, "call", call
             ):
                 push._relay(path, "approval", "chat_input", "gots-1", push.Notice(bot="nova"))
@@ -928,7 +928,7 @@ class TheCharm(unittest.TestCase):
             return {}
 
         with mock.patch.object(
-            push.link, "load_state", lambda home: state or self.state
+            push.host_account, "load_state", lambda home: state or self.state
         ), mock.patch.object(push.link, "call", call):
             push._relay(self.path, kind, "chat_input", "gots-1", {})
         self.assertEqual(len(bodies), 1, "a linked profile tells the registry once")
@@ -1001,7 +1001,7 @@ class TheCharm(unittest.TestCase):
 
         with mock.patch.object(
             push, "send", lambda row, payload, topic: sent.append(payload) or 201
-        ), mock.patch.object(push.link, "load_state", lambda home: self.state), mock.patch.object(
+        ), mock.patch.object(push.host_account, "load_state", lambda home: self.state), mock.patch.object(
             push.link, "call", call
         ):
             push.dismissed(self.path, "gots-1")

@@ -16,6 +16,7 @@ import {
   BookOpenCheckIcon,
   CalendarXIcon,
   FolderXIcon,
+  LinkIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
   MicIcon,
@@ -26,12 +27,16 @@ import {
   SlidersHorizontalIcon,
   TerminalIcon,
   Trash2Icon,
+  TrophyIcon,
+  UserIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { AccountSettings, SignInSettings } from "@/components/account-settings"
+import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
@@ -48,6 +53,8 @@ import { botHostGroups } from "@/lib/bot-host-groups"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
+import { useAccountSession } from "@/lib/account-session"
+import { LEADERBOARD_URL } from "@/lib/community"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -73,7 +80,9 @@ import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 
 const TITLES: Record<SettingsSectionId, string> = {
+  account: "Account",
   appearance: "Appearance",
+  community: "Community",
   developer: "Developer",
   dictation: "Dictation",
   hosts: "Hosts",
@@ -108,13 +117,31 @@ export function SettingsList({
 }) {
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
+  const account = useAccountSession()
   const { permission, on } = usePush()
   const { info, offered } = usePushTransport()
   const developer = useDeveloperShown() === true
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme)
   const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
   const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
-  const rows = [
+  const accountRows =
+    account.status === "signed-in"
+      ? [
+          {
+            id: "account" as const,
+            icon: UserIcon,
+            title: "Account",
+            sub: account.user.email ?? account.user.name ?? "Signed in",
+          },
+          {
+            id: "community" as const,
+            icon: TrophyIcon,
+            title: "Community",
+            sub: undefined,
+          },
+        ]
+      : []
+  const deviceRows = [
     {
       id: "hosts" as const,
       icon: ServerIcon,
@@ -148,20 +175,23 @@ export function SettingsList({
         ]
       : []),
   ]
+  const row = (r: (typeof deviceRows)[number] | (typeof accountRows)[number]) => (
+    <SettingsRow
+      key={r.id}
+      icon={r.icon}
+      title={r.title}
+      sub={r.sub}
+      onClick={() => onOpen(r.id)}
+    />
+  )
   return (
     <div className="flex flex-col gap-6">
-      <section aria-label="Settings" className="flex flex-col">
-        <SettingsSection title="This device">
-          {rows.map((r) => (
-            <SettingsRow
-              key={r.id}
-              icon={r.icon}
-              title={r.title}
-              sub={r.sub}
-              onClick={() => onOpen(r.id)}
-            />
-          ))}
-        </SettingsSection>
+      <section aria-label="Settings" className="flex flex-col gap-6">
+        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
+        {accountRows.length > 0 && (
+          <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
+        )}
+        {account.status === "signed-out" && <SignInSettings />}
       </section>
       {developer && (
         <SettingsSection title="">
@@ -215,6 +245,7 @@ export function SettingsPage({
 }) {
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
+  const account = useAccountSession()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
@@ -225,11 +256,20 @@ export function SettingsPage({
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
   if (section === "developer" && developer === undefined) return null
+  if (section === "account" && account.status === "loading") return null
   if (section === "hosts" && hostUrl) {
     if (!hosts) return null
     if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
   }
-  const current = section === "developer" ? (developer ? section : undefined) : section
+  // Account is a signed-in page; signed out, its address is the Settings list with the Sign in card.
+  const current =
+    section === "developer"
+      ? developer
+        ? section
+        : undefined
+      : section === "account" && account.status !== "signed-in"
+        ? undefined
+        : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -245,8 +285,23 @@ export function SettingsPage({
         >
           {current ? TITLES[current] : "Settings"}
         </h1>
+        {current === "community" && account.status === "signed-in" && (
+          <a
+            href={LEADERBOARD_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open the leaderboard"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1 ring-border hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <LinkIcon className="size-4.5" aria-hidden />
+          </a>
+        )}
       </div>
-      {current === "dictation" ? (
+      {current === "account" ? (
+        <AccountSettings />
+      ) : current === "community" ? (
+        <CommunitySettings />
+      ) : current === "dictation" ? (
         <DictationSection />
       ) : current === "notification-categories" ? (
         <NotificationCategories />
@@ -416,13 +471,13 @@ function said(error: unknown, fallback: string) {
  */
 function NotificationsSettings({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) {
   const { on } = usePush()
-  const { id, info, offered, ready } = usePushTransport()
+  const { id, info, offered, ready, canChoose } = usePushTransport()
   if (!pushAvailable() || !ready || !info) return null
   return (
     <>
       <SettingsSection title="This device">
         <NotificationsSwitch transport={info} />
-        {offered.length > 1 && <DeliveryRow transport={info} offered={offered} />}
+        {canChoose && <DeliveryRow transport={info} offered={offered} />}
         <NotificationCategoriesRow
           system={info.categories === "system"}
           onOpen={() => onOpen("notification-categories")}

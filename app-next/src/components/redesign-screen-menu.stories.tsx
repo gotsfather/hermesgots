@@ -57,6 +57,16 @@ export const Settings: Story = {
   ),
 }
 
+export const SettingsSignedOut: Story = {
+  name: "Settings signed out",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="signin" />
+    </Screen>
+  ),
+}
+
 export const Full: Story = {
   name: "The sidebar",
   tags: ["new-in-the-app"],

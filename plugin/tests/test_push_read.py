@@ -39,7 +39,7 @@ class TheConversationPart(unittest.TestCase):
         self.home = temp_hermes_home(self)
         self.path = db_path(self.home)
         chats.merge(self.path, {"chat-1": {"at": 1, "value": {"title": "Trip", "hermesSessionId": "gots-1"}}})
-        patcher = mock.patch.object(link, "load_state", lambda home: {})
+        patcher = mock.patch.object(push.host_account, "load_state", lambda home: {})
         patcher.start()
         self.addCleanup(patcher.stop)
 

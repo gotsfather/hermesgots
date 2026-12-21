@@ -67,6 +67,7 @@ from . import (
     firmware,
     general,
     github,
+    host_account,
     host_model,
     library,
     link,
@@ -698,6 +699,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 asyncio.ensure_future(routine_row.run(served))
                 for served in (link.served_homes(adapter) or [home])
             ],
+            # The community leaderboard's counts are reported from each served profile while its
+            # account is joined; see community.py and ADR 0295.
+            *[
+                asyncio.ensure_future(community.run(served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
@@ -839,6 +846,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             await asyncio.to_thread(link.display_name_of, info_home)
             if info_home is not None
             else ""
+        )
+        push_ready = bool(
+            info_home is not None
+            and await asyncio.to_thread(push.registry_ready, db_path(info_home))
         )
         return web.json_response(
             {
@@ -1008,6 +1019,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A phone's key, which a press of a link the relay carried is signed with
                     # (device_keys.py, ADR 0168): an app that sees it hands its key over.
                     "push_keys",
+                    # Android push through the account's host credential (registry.ts, ADR 0295),
+                    # advertised only while this profile holds a credential.
+                    *(["registry_push"] if push_ready else []),
                     "host_model",
                     "fallbacks",
                     "delegation_model",
@@ -3859,6 +3873,119 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ntfy.public(await asyncio.to_thread(ntfy.remove, store_path(), device))
         )
 
+    async def account_read(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        state = await asyncio.to_thread(host_account.load_state, home_of(store_path()))
+        linked = bool(state)
+        payload: Dict[str, Any] = {
+            "object": "gots.account",
+            "linked": linked,
+            "hostId": state.get("hostId") if linked else None,
+            "site": state.get("site") if linked else None,
+        }
+        if linked and state.get("profile"):
+            payload["profile"] = state["profile"]
+        return web.json_response(payload)
+
+    async def account_write(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        site = link.base_address(body.get("site"), exact=True)
+        if not site:
+            return _error(web, "Not a site", 400)
+        host_id = body.get("hostId")
+        if not isinstance(host_id, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}", host_id):
+            return _error(web, "Not a host id", 400)
+        token = body.get("token")
+        if not isinstance(token, str) or not re.fullmatch(r"mh_[A-Za-z0-9_-]{1,256}", token):
+            return _error(web, "Not a token", 400)
+        profile = body.get("profile")
+        if profile is not None and not isinstance(profile, dict):
+            return _error(web, "Not a profile", 400)
+        state = await asyncio.to_thread(
+            host_account.write, home_of(store_path()), site, host_id, token, profile
+        )
+        payload: Dict[str, Any] = {
+            "object": "gots.account",
+            "linked": True,
+            "hostId": host_id,
+            "site": site,
+        }
+        if state.get("profile"):
+            payload["profile"] = state["profile"]
+        return web.json_response(payload)
+
+    async def account_device(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        device_id = body.get("deviceId")
+        if not isinstance(device_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", device_id):
+            return _error(web, "Not a device id", 400)
+        home = home_of(store_path())
+        state = await asyncio.to_thread(host_account.load_state, home)
+        if not state:
+            return web.json_response({"object": "gots.account", "linked": False})
+        profile_path = store_path()
+        raw_profile = state.get("profile")
+        profile: Dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
+        try:
+            answer = await asyncio.to_thread(
+                link.call,
+                state["site"],
+                "POST",
+                "host-device",
+                token=state["token"],
+                body={
+                    "deviceId": device_id,
+                    "provider": profile.get("provider"),
+                    "pictureUrl": profile.get("pictureUrl"),
+                },
+            )
+        except link.LinkError as error:
+            if error.status in (401, 403):
+                await asyncio.to_thread(
+                    host_account.clear_matching, profile_path, state["token"]
+                )
+            return _error(web, str(error), error.status or 502)
+        token = answer.get("token") if isinstance(answer, dict) else None
+        account_id = answer.get("accountId") if isinstance(answer, dict) else None
+        if (
+            not isinstance(token, str)
+            or not re.fullmatch(r"md_[A-Za-z0-9_-]{1,256}", token)
+            or not isinstance(account_id, str)
+            or not account_id
+        ):
+            return _error(web, "The registry's device answer couldn't be read", 502)
+        return web.json_response(
+            {
+                "object": "gots.account",
+                "linked": True,
+                "site": state["site"],
+                "hostId": state["hostId"],
+                "token": token,
+                "deviceId": device_id,
+                "accountId": account_id,
+                "profile": profile,
+            }
+        )
+
+    async def account_remove(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        await asyncio.to_thread(host_account.clear_state, home_of(store_path()))
+        return web.json_response({"object": "gots.account", "linked": False})
+
     async def push_unsubscribe(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -4482,6 +4609,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/push/ntfy", push_ntfy_read)
     app.router.add_post(f"{PREFIX}/push/ntfy", push_ntfy_write)
     app.router.add_post(f"{PREFIX}/push/ntfy/remove", push_ntfy_remove)
+    app.router.add_get(f"{PREFIX}/account", account_read)
+    app.router.add_post(f"{PREFIX}/account", account_write)
+    app.router.add_post(f"{PREFIX}/account/device", account_device)
+    app.router.add_delete(f"{PREFIX}/account", account_remove)
     # A button's own link (answers.py): the one route outside `unauthorized()`, POST alone, so a
     # read of it spends nothing. Every route gains its /p/<profile> twin with the rest.
     app.router.add_post(f"{PREFIX}/push/answer/{{token}}", push_answer)

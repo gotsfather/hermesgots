@@ -572,7 +572,7 @@ class TheAddress(unittest.TestCase):
         device_keys.register(self.path, "phone-1", PHONE_KEY)
         with mock.patch.object(
             push, "_relay", lambda path, kind, category, session_id, notice: relayed.append(notice)
-        ), mock.patch.object(link, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}):
+        ), mock.patch.object(push.host_account, "load_state", lambda home: {"token": "mh_x", "site": "https://app.example"}):
             push._run(
                 self.path, "approval", "gots-1", answer=answers.run_target("run_1", "gots-1")
             )

@@ -12,6 +12,7 @@ them to the account's GitHub username.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -20,11 +21,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from . import host_account, link
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
 
 KEEP_DAYS = 35
+INTERVAL_S = 600
 # A custom endpoint is a person's own address, not a provider, so its name never reaches the board:
 # its calls count under the provider its model id names, if it names one.
 CUSTOM_ENDPOINT = "custom"
@@ -161,22 +164,46 @@ def payload(home: Path) -> Dict[str, Any]:
     return {"days": days, "providers": providers}
 
 
-def sync(home: Path, state: Dict[str, Any], call: Any) -> None:
-    """Part of a check-in: if the account joined the leaderboard, send the counts when they changed.
+def check(home: Path, call: Any = None) -> None:
+    """Checks the joined state and sends this profile's counts when they changed.
 
-    ``call`` is ``link.call``; a failure is only logged, the next check-in tries again."""
+    ``call`` is ``link.call`` unless a test hands its own. The stored hash is written only after
+    the site accepts the report, so a failed report is tried again on the next pass. A revoked
+    credential is cleared here so the profile stops reporting until it is signed in again.
+    """
+    state = host_account.load_state(home)
+    if not state:
+        return
+    token = state["token"]
+    site = state["site"]
+    caller = call or link.call
     try:
-        token = state["token"]
-        site = state["site"]
-        answer = call(site, "GET", "community", token=token, function="community")
+        answer = caller(site, "GET", "community", token=token, function="community")
         if not (answer or {}).get("enabled"):
             return
         body = payload(home)
         digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
         if (state.get("community") or {}).get("hash") == digest:
             return
-        call(site, "POST", "report", token=token, body=body, function="community")
-        state["community"] = {"hash": digest, "at": int(time.time())}
+        caller(site, "POST", "report", token=token, body=body, function="community")
+        fresh = host_account.load_state(home)
+        if fresh.get("token") != token:
+            return
+        fresh["community"] = {"hash": digest, "at": int(time.time())}
+        host_account.save_state(home, fresh)
+    except link.LinkError as error:
+        if error.status in (401, 403):
+            current = host_account.load_state(home)
+            if current.get("token") == token:
+                host_account.clear_state(home)
+        logger.debug("gots: community report failed", exc_info=True)
     except Exception:
         logger.debug("gots: community report failed", exc_info=True)
+
+
+async def run(home: Path) -> None:
+    """Every ten minutes, for this profile's home."""
+    while True:
+        await asyncio.sleep(INTERVAL_S)
+        await asyncio.to_thread(check, home)
 

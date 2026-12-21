@@ -107,6 +107,11 @@ export async function pluginFeatures(host: HostConnection): Promise<string[] | u
   return (await pluginInfo(host))?.features
 }
 
+/** Forgets every kept capability answer, so the next read asks the host again. */
+export function forgetPluginInfo() {
+  answers.clear()
+}
+
 /**
  * The plugin's answer for a page that draws from it: undefined while it's asked, null when the
  * host didn't answer.

@@ -61,7 +61,7 @@ function sender() {
 async function setup() {
   const store = memoryStore()
   const tokenHash = await sha256(TOKEN)
-  store.data.set(`tokens/${tokenHash}`, { userId: USER_ID, hostId: HOST_ID })
+  store.data.set(`host_credentials/${tokenHash}`, { userId: USER_ID, hostId: HOST_ID })
   store.data.set(`users/${USER_ID}/hosts/${HOST_ID}`, { tokenHash, createdAt: NOW })
   store.data.set(`users/${USER_ID}/bots/nova`, {
     hostId: HOST_ID,
@@ -88,7 +88,6 @@ async function relay(store, body) {
       inbox: async () => ({ keyId: KEY_ID, publicKey: "-----BEGIN PUBLIC KEY-----\nnot read here\n" }),
       origins: ["https://hermesgots.dev"],
       fcm,
-      hostsRetired: false,
       now: NOW,
     },
   )

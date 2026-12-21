@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { App } from "@capacitor/app"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 import type { Importance } from "@capacitor/push-notifications"
@@ -6,6 +6,8 @@ import { liveQuery } from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import { giveLinkedHostCredentials } from "@/lib/account-hosts"
+import { isSignedIn, subscribeAccount } from "@/lib/account-state"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
@@ -47,6 +49,7 @@ import {
 import {
   PUSH_TRANSPORTS,
   activeTransport,
+  canChooseDelivery,
   ntfyPriorities,
   ntfyServer,
   ntfyTokenOk,
@@ -129,8 +132,8 @@ function reconnectLive() {}
 export type PushPermission = NotificationPermission | "unsupported"
 
 /** What this build is, as the transports are chosen from it (`push-transport.ts`). */
-function pushEnv(): PushEnv {
-  return { native: isNative(), firebase: nativeConfigured, web: webSupported() }
+function pushEnv(signedIn = isSignedIn()): PushEnv {
+  return { native: isNative(), firebase: nativeConfigured, web: webSupported(), signedIn }
 }
 
 /**
@@ -631,8 +634,10 @@ function provisionChannels(push: Push, held: PhoneChannel[], meetings = false) {
 
 async function enableNative(): Promise<PushPermission> {
   if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
+  if (!isSignedIn()) throw new AppWords("Sign in from Settings to use Firebase notifications")
+  await giveLinkedHostCredentials()
   if (!(await relayAvailable()))
-    throw new AppWords("Android notifications are off while the registry link is retired")
+    throw new AppWords("No linked host can relay Android notifications yet.")
   const { push } = await step("Loading notifications", plugin())
   let status = await step("Checking the permission", push.checkPermissions())
   if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
@@ -672,25 +677,47 @@ async function enableNative(): Promise<PushPermission> {
   return "granted"
 }
 
-async function disableNative() {
+async function disableNative(removeRecord = true) {
   const { fcm } = await getSettings()
   if (!fcm) return
   await saveSettings({ fcm: { ...fcm, on: false } })
   registeredToken = undefined
   sentCategories = undefined
   // A phone notified no more is a phone whose presses no bot should take.
-  await Promise.all(
-    (await listProfiles())
-      .filter((bot) => bot.apiKey && bot.baseUrl.trim())
-      .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
-  )
-  keyGiven.clear()
-  try {
-    await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
-    await (await plugin()).push.unregister()
-  } catch {
-    // Offline: the token is dropped when Firebase reports it gone.
+  if (isNative()) {
+    await Promise.all(
+      (await listProfiles())
+        .filter((bot) => bot.apiKey && bot.baseUrl.trim())
+        .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
+    )
+    keyGiven.clear()
   }
+  if (isNative()) {
+    try {
+      await (await plugin()).push.unregister()
+    } catch {
+      // The phone's registration is dropped when Firebase reports it gone.
+    }
+  }
+  if (removeRecord) {
+    try {
+      await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
+    } catch {
+      // Offline: the record is removed by the site or the next sign-out; no bot can push to it.
+    }
+  }
+}
+
+/**
+ * Stops Firebase notifications when the account signs out: resets the delivery choice to ntfy,
+ * turns the switch off, unregisters this phone's notice keys and local Firebase registration, and
+ * (unless the sign-out call already removed it) removes the device's push record.
+ */
+export async function stopFirebaseOnSignOut(removeRecord = true): Promise<void> {
+  const { fcm, pushTransport } = await getSettings()
+  if (pushTransport !== "ntfy") await saveSettings({ pushTransport: "ntfy" })
+  if (!fcm) return
+  await disableNative(removeRecord)
 }
 
 /** The re-registration waiting on the pass, one per app: the newest pass's read replaces it. */
@@ -890,6 +917,15 @@ function startNative() {
     void syncNoticeKeys().catch(() => {})
   }
   pass()
+  // The native account load runs after startPush on a cold launch: a pass that ran while the
+  // account was still loading saw the signed-out transport. Run again when signing in lands.
+  let signedIn = isSignedIn()
+  subscribeAccount(() => {
+    const next = isSignedIn()
+    if (next === signedIn) return
+    signedIn = next
+    pass()
+  })
   void App.addListener("resume", pass)
   // Both presses a tray can queue with the app closed — a Mark as read, and a swipe — leave the
   // phone's tray already, and the subject is dismissed on every other device too (ADR 0169).
@@ -1186,12 +1222,15 @@ export async function setPushTransport(id: PushTransportId) {
 /** The transports this build offers and the one in use. */
 export function usePushTransport() {
   const settings = useLiveQuery(async () => (await getSettings()).pushTransport, [], null)
-  const env = pushEnv()
+  const signedIn = useSyncExternalStore(subscribeAccount, isSignedIn, isSignedIn)
+  const env = pushEnv(signedIn)
+  const offered = transportsFor(env)
   const id = activeTransport(env, settings ?? undefined)
   return {
     id,
     info: id ? PUSH_TRANSPORTS[id] : undefined,
-    offered: transportsFor(env).map((offered) => PUSH_TRANSPORTS[offered]),
+    offered: offered.map((one) => PUSH_TRANSPORTS[one]),
+    canChoose: canChooseDelivery(env),
     /** False until this device's settings have been read: the screen draws nothing it would undo. */
     ready: settings !== null,
   }
