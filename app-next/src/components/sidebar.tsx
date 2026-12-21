@@ -793,13 +793,25 @@ export function Rail({
         aria-label={onEditPlaces && L.line ? `${name}: ${L.line}` : undefined}
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-          onEditPlaces ? "h-12" : "h-14",
+          onEditPlaces ? "h-11" : "h-14",
           on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
         )}
       >
-        <Icon className="size-5" aria-hidden />
+        {onEditPlaces ? (
+          <span className="relative">
+            <Icon className="size-[18px]" aria-hidden />
+            {L.ring && (
+              <span
+                aria-hidden
+                className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
+              />
+            )}
+          </span>
+        ) : (
+          <Icon className="size-5" aria-hidden />
+        )}
         {name}
         {(L.dot ||
           (onEditPlaces && (L.tone === "danger" || L.tone === "info" || L.tone === "green"))) && (
