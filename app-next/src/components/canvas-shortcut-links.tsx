@@ -9,7 +9,7 @@
  * The same canvas is put back on the app's own address as the app goes, so the chrome that leads out
  * of it is there when the reader comes back.
  */
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent } from "react"
 import { useLocation, useNavigate } from "react-router"
 
 import { canvasShortcutPath, canPinCanvas, standinglessAddress } from "@/lib/canvas-shortcut"
@@ -19,19 +19,14 @@ import { onHidden } from "@/lib/wake"
 export function CanvasShortcutLinks() {
   const navigate = useNavigate()
   // The handler is registered once per mount, and the navigation it makes is the router's current
-  // one: a remount replaces the function the link is handed rather than registering another.
-  const path = useRef<(url: string) => boolean>(() => false)
-  path.current = (url) => {
+  // one: a pending call goes through the effect event rather than a ref read during render.
+  const take = useEffectEvent((url: string) => {
     const to = canvasShortcutPath(url)
     if (!to) return false
     void navigate(to)
     return true
-  }
-  useEffect(
-    () =>
-      onAppLink((url) => path.current(url)),
-    [],
-  )
+  })
+  useEffect(() => onAppLink((url) => take(url)), [])
 
   // A standing is the phone's own — it is only ever a shortcut the phone pinned — so only the
   // phone's app has one to end: the web's address is the reader's, and a flag typed into it is not

@@ -55,7 +55,10 @@ test("a standing that ends keeps the canvas and drops only the flag", () => {
     "/bot/p1/canvas/c1?point=1",
     "another parameter stays, and the ones beside it keep their order",
   )
-  assert.equal(standinglessAddress("/bot/p1/canvas/c1", "?standalone=1&point=1"), "/bot/p1/canvas/c1?point=1")
+  assert.equal(
+    standinglessAddress("/bot/p1/canvas/c1", "?standalone=1&point=1"),
+    "/bot/p1/canvas/c1?point=1",
+  )
   assert.equal(
     standinglessAddress("/bot/p1/canvas/c1", "?point=1"),
     undefined,
@@ -67,7 +70,11 @@ test("a standing that ends keeps the canvas and drops only the flag", () => {
 test("a link that is no canvas's is left to another handler", () => {
   assert.equal(canvasShortcutPath("gots://open?kind=chat&id=c1"), undefined, "the tray's link")
   assert.equal(canvasShortcutPath("gots://canvas"), undefined, "a canvas link with no canvas")
-  assert.equal(canvasShortcutPath("https://example.com/canvas?id=c1&bot=p1"), undefined, "no web address")
+  assert.equal(
+    canvasShortcutPath("https://example.com/canvas?id=c1&bot=p1"),
+    undefined,
+    "no web address",
+  )
   assert.equal(canvasShortcutPath("not a url"), undefined)
   assert.equal(canvasShortcutPath(undefined), undefined)
 })

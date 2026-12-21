@@ -8,7 +8,10 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
-import { mount, settle, until, absent, find } from "./component-kit"
+import { mount, settle, until, absent, find, click } from "./component-kit"
+
+/** Every shortcut the page asked the phone to pin. */
+const pinned: { id: string; bot: string; label: string; icon?: string }[] = []
 
 // Make the app's platform check read this webview as Android before the app's own modules load, with
 // the shortcut plugin registered as the APK's MainActivity registers it.
@@ -28,7 +31,11 @@ import { mount, settle, until, absent, find } from "./component-kit"
     { name: "HomeShortcut", methods: [{ name: "pin", rtype: "promise" }] },
     { name: "Toast", methods: [{ name: "show", rtype: "promise" }] },
   ],
-  nativePromise: async () => ({}),
+  nativePromise: async (plugin: string, method: string, options?: unknown) => {
+    if (plugin === "HomeShortcut" && method === "pin")
+      pinned.push(options as { id: string; bot: string; label: string; icon?: string })
+    return {}
+  },
 }
 
 const PAGE = `<!doctype html>
@@ -59,13 +66,13 @@ function Here() {
   return <span data-here>{`${pathname}${search}`}</span>
 }
 
-async function seed() {
+async function seed(base = "standalone") {
   const { db } = await import("@/lib/db")
   await db.profiles.clear()
   await db.profiles.put({
     id: "p1",
     name: "Hermes",
-    baseUrl: "https://standalone.invalid/v1",
+    baseUrl: `https://${base}.invalid/v1`,
     ["apiKey"]: "test-key",
     model: "",
     botId: "p1",
@@ -74,20 +81,19 @@ async function seed() {
   })
 }
 
-function serveCanvas() {
+function serveCanvas(canvas: Record<string, unknown> = RECORD) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
     if (path === "/info") return new Response(JSON.stringify({ features: ["canvas"] }))
-    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [RECORD] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [canvas] }))
     if (path.startsWith("/canvases/c1?") || path === "/canvases/c1")
       return new Response(
-        JSON.stringify({ canvas: { ...RECORD, html: PAGE, tools: [], grants: [] } }),
+        JSON.stringify({ canvas: { ...canvas, html: PAGE, tools: [], grants: [] } }),
       )
     if (path === "/canvases/c1/builds") return new Response(JSON.stringify({ builds: [] }))
-    if (path === "/canvases/c1/data")
-      return new Response(JSON.stringify({ collections: [] }))
+    if (path === "/canvases/c1/data") return new Response(JSON.stringify({ collections: [] }))
     return new Response(JSON.stringify({}), { status: 404 })
   }) as typeof fetch
 }
@@ -162,9 +168,76 @@ test("a standing ends when the app leaves the screen", async () => {
           () => find("[data-here]")?.textContent === "/bot/p1/canvas/c1",
           "the standing to end on leaving",
         )
+        await act(async () => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          })
+          document.dispatchEvent(new Event("visibilitychange"))
+        })
       },
     )
   } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("the options menu pins the canvas's home-screen shortcut for its bot", async () => {
+  const proto = window.HTMLCanvasElement.prototype
+  const realGetContext = proto.getContext
+  const realToDataUrl = proto.toDataURL
+  proto.getContext = ((type: string) =>
+    type === "2d"
+      ? {
+          createLinearGradient: () => ({ addColorStop() {} }),
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          quadraticCurveTo() {},
+          closePath() {},
+          fill() {},
+          fillText() {},
+          drawImage() {},
+        }
+      : null) as unknown as typeof proto.getContext
+  proto.toDataURL = (() => "data:image/png;base64,QQ==") as typeof proto.toDataURL
+
+  const realFetch = globalThis.fetch
+  serveCanvas({ ...RECORD, mark: "🎉" })
+  await seed("standalone-pin")
+  const { BotHubScreen } = await import("@/screens/bot-hub")
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/canvas/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Canvas options"]')),
+          "the canvas page to load",
+        )
+        await click(find('button[aria-label="Canvas options"]'))
+        await settle()
+        const row = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Add to Home",
+        )
+        await click(row ?? null)
+        await until(() => pinned.length > 0, "the shortcut pin request")
+        assert.deepEqual(pinned.at(-1), {
+          id: "c1",
+          bot: "p1",
+          label: "A tip calculator",
+          icon: "data:image/png;base64,QQ==",
+        })
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    proto.getContext = realGetContext
+    proto.toDataURL = realToDataUrl
+    const { db } = await import("@/lib/db")
     await db.profiles.clear()
   }
 })

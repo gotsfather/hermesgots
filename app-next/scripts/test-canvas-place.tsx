@@ -10,13 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
-import {
-  ageWords,
-  buildView,
-  canvasView,
-  lastEnding,
-  versionsOf,
-} from "@/lib/canvas-view"
+import { ageWords, buildView, canvasView, lastEnding, versionsOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"

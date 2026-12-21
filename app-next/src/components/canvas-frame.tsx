@@ -37,6 +37,9 @@ import { cn } from "@/lib/utils"
 /** A tool's call runs on the host, which gives it 30 seconds; this outlasts that. */
 const TOOL_MS = 45_000
 
+/** The sources of a page that asked for no library: shared, so identity never redraws it. */
+const NO_LIBRARIES: Record<string, CanvasLibrarySource> = {}
+
 /** The app's theme as the page is given it: the mode and its tokens, read off the app's own root. */
 function lookOf(mode: CanvasMode) {
   const styles = getComputedStyle(document.documentElement)
@@ -91,26 +94,24 @@ export function CanvasFrame({
   const compiled = css?.key === key ? css.css : undefined
 
   // The libraries a page asks for, loaded once per version: a page asking for none fetches none.
+  const plan = useMemo(() => (html ? canvasLibraryPlan(html) : []), [html])
+  const libKey = `${key}:${plan.join(",")}`
   const [loaded, setLoaded] = useState<{
     key: string
     sources: Record<string, CanvasLibrarySource>
   }>()
   useEffect(() => {
-    if (!html) return
+    if (!plan.length) return
     let live = true
-    const plan = canvasLibraryPlan(html)
-    if (!plan.length) {
-      setLoaded({ key, sources: {} })
-      return
-    }
     void loadLibraries(plan, librarySource).then((sources) => {
-      if (live) setLoaded({ key, sources })
+      if (live) setLoaded({ key: libKey, sources })
     })
     return () => {
       live = false
     }
-  }, [html, key])
-  const libraries = loaded?.key === key ? loaded.sources : undefined
+  }, [plan, libKey])
+  const libraries =
+    loaded?.key === libKey ? loaded.sources : plan.length === 0 ? NO_LIBRARIES : undefined
 
   // The tokens are read once the app has drawn its new theme, a frame after the switch.
   const { resolvedTheme } = useTheme()

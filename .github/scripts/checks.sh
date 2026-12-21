@@ -211,6 +211,7 @@ app() {
 app_next() {
   cd app-next
   gate pnpm install --frozen-lockfile
+  gate pnpm build:canvas-libraries
   start_gate lint -- pnpm lint
   start_gate typecheck -- pnpm typecheck
   start_gate unit -- pnpm test:unit
@@ -222,6 +223,10 @@ app_next() {
   # route answering that path, and the entry carrying none of it — the same rule today's app is
   # held to, asked of this build. Reads the build above.
   gate node scripts/check-mermaid-chunks.mjs
+
+  # The same tier for the canvas's libraries: each one a chunk of its own, reached only by a
+  # dynamic import from the canvas route's chunk, which carries none of them.
+  gate node scripts/check-canvas-library-chunks.mjs
 }
 
 # The share page's staging build, for Deploy's `share-candidate` job: the same two gates as the app

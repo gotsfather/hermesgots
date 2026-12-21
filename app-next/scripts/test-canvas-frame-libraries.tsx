@@ -62,8 +62,7 @@ test("a page asking for chart draws with Chart.js in its frame", async () => {
         JSON.stringify({ canvas: { ...RECORD, html: PAGE, tools: [], grants: [] } }),
       )
     if (path === "/canvases/c1/builds") return new Response(JSON.stringify({ builds: [] }))
-    if (path === "/canvases/c1/data")
-      return new Response(JSON.stringify({ collections: [] }))
+    if (path === "/canvases/c1/data") return new Response(JSON.stringify({ collections: [] }))
     return new Response(JSON.stringify({}), { status: 404 })
   }) as typeof fetch
 

@@ -51,7 +51,7 @@ assert.deepEqual(
     `unmarked, ${stale.join(", ") || "none"} stale`,
 )
 
-const { chunks, read, carriersOf, importersOf, canvasRoute, size } = buildOf(ASSETS)
+const { read, carriersOf, importersOf, canvasRoute, size } = buildOf(ASSETS)
 
 /** The canvas route's own chunk: the one asset that draws its frame, since the route is lazy. */
 const routeChunk = canvasRoute()
