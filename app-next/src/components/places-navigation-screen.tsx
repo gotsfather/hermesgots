@@ -9,7 +9,13 @@ import { PLACE_LINES, TODAY } from "./menu-data"
 import { PageTitle } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { DEFAULT_PLACE_ORDER, hubPlace, normalizePlaceOrder, type HubPlaceId } from "./places"
-import { PlacesDock, PlacesOverlay, WideMoreButton, type PlacesVariant } from "./places-navigation"
+import {
+  DesktopMoreSection,
+  PlacesDock,
+  PlacesOverlay,
+  WideMoreButton,
+  type PlacesVariant,
+} from "./places-navigation"
 import { splitPlaces } from "@/lib/places-navigation"
 import { useDevice } from "./responsive"
 import { Roster } from "./roster"
@@ -81,6 +87,7 @@ export function PlacesNavigationScreen({
 }) {
   const device = useDevice()
   const phone = device === "phone"
+  const desktop = device === "desktop"
   const selection =
     requestedVariant ??
     (start === "more" || start === "edit"
@@ -91,6 +98,7 @@ export function PlacesNavigationScreen({
           ? "dock"
           : "selected")
   const variant = selection === "selected" ? (phone ? "dock" : "sheet") : selection
+  const desktopInline = desktop && selection === "selected"
   const [botId, setBotId] = useState(
     start === "coding"
       ? "coder"
@@ -113,7 +121,6 @@ export function PlacesNavigationScreen({
         ? "edit"
         : "",
   )
-  const [draft, setDraft] = useState<HubPlaceId[]>(sampleOrders[botId])
   const [roster, setRoster] = useState(false)
   const bot = botById(botId)
   const order = orders[botId] ?? [...DEFAULT_PLACE_ORDER]
@@ -122,17 +129,17 @@ export function PlacesNavigationScreen({
   const { quick, more } = splitPlaces(order)
   const expanded = overlay === "more" || overlay === "edit"
   const inline = phone && variant === "dock"
+  const updateOrder = (next: HubPlaceId[]) => setOrders((old) => ({ ...old, [botId]: next }))
   const close = () => {
     setOverlay("")
     if (inline && expanded) requestAnimationFrame(() => inlineMoreRef.current?.focus())
   }
-  const edit = () => {
-    setDraft([...order])
-    setOverlay("edit")
-  }
+  const edit = () => setOverlay("edit")
+  const doneEdit = () => setOverlay(desktopInline ? "more" : "")
   const go = (id: HubPlaceId) => {
     setPlace(id)
-    close()
+    if (!desktopInline) close()
+    else if (overlay === "edit") setOverlay("more")
     setRoster(false)
   }
   const switchBot = (id: string) => {
@@ -141,25 +148,22 @@ export function PlacesNavigationScreen({
     setRoster(false)
     close()
   }
-  const navigationOverlay = expanded ? (
-    <PlacesOverlay
-      variant={variant}
-      order={order}
-      current={place}
-      lines={LINES}
-      anchor={!phone && more.length > 0 ? anchor : undefined}
-      editing={overlay === "edit"}
-      draft={draft}
-      onDraft={setDraft}
-      onEdit={edit}
-      onGo={go}
-      onClose={close}
-      onSave={() => {
-        setOrders((old) => ({ ...old, [botId]: [...draft] }))
-        close()
-      }}
-    />
-  ) : null
+  const navigationOverlay =
+    expanded && !desktopInline ? (
+      <PlacesOverlay
+        variant={variant}
+        order={order}
+        current={place}
+        lines={LINES}
+        anchor={!phone && more.length > 0 ? anchor : undefined}
+        editing={overlay === "edit"}
+        onOrder={updateOrder}
+        onEdit={edit}
+        onDoneEdit={doneEdit}
+        onGo={go}
+        onClose={close}
+      />
+    ) : null
   return (
     <Hub
       bot={bot}
@@ -169,20 +173,40 @@ export function PlacesNavigationScreen({
       lines={LINES}
       placesOverflow={
         !phone && more.length > 0 ? (
-          <WideMoreButton
-            order={order}
-            current={place}
-            lines={LINES}
-            open={overlay === "more" || overlay === "edit"}
-            onOpen={() => setOverlay("more")}
-            anchor={anchor}
-            rail={device === "tablet"}
-          />
+          desktopInline ? (
+            <DesktopMoreSection
+              order={order}
+              current={place}
+              lines={LINES}
+              open={overlay === "more"}
+              editing={overlay === "edit"}
+              onToggle={() => setOverlay((v) => (v === "more" ? "" : "more"))}
+              onGo={go}
+              onOrder={updateOrder}
+              onDoneEdit={() => setOverlay("")}
+            />
+          ) : (
+            <WideMoreButton
+              order={order}
+              current={place}
+              lines={LINES}
+              open={overlay === "more" || overlay === "edit"}
+              onOpen={() => setOverlay((v) => (v === "more" || v === "edit" ? "" : "more"))}
+              anchor={anchor}
+              rail={device === "tablet"}
+            />
+          )
         ) : undefined
       }
       workshop={false}
       onGo={go}
-      onEditPlaces={more.length === 0 ? edit : undefined}
+      onEditPlaces={
+        desktopInline
+          ? () => setOverlay((v) => (v === "edit" ? "" : "edit"))
+          : more.length === 0
+            ? edit
+            : undefined
+      }
       onMenu={() => setOverlay("menu")}
       activity={
         <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold ring-1 ring-border">
@@ -215,18 +239,16 @@ export function PlacesNavigationScreen({
       placesDock={
         <>
           {inline && navigationOverlay}
-          {!(inline && overlay === "edit") && (
-            <PlacesDock
-              order={order}
-              current={place}
-              lines={LINES}
-              onGo={go}
-              onMore={() => setOverlay(inline && overlay === "more" ? "" : "more")}
-              moreOpen={overlay === "more"}
-              inline={inline}
-              moreRef={inlineMoreRef}
-            />
-          )}
+          <PlacesDock
+            order={order}
+            current={place}
+            lines={LINES}
+            onGo={go}
+            onMore={() => setOverlay(inline && expanded ? "" : "more")}
+            moreOpen={expanded}
+            inline={inline}
+            moreRef={inlineMoreRef}
+          />
         </>
       }
       over={
@@ -242,13 +264,6 @@ export function PlacesNavigationScreen({
               />
               <ThreadGroups groups={TODAY} />
             </div>
-            <button
-              type="button"
-              onClick={edit}
-              className="mx-3 mb-2 min-h-11 rounded-full bg-muted text-sm font-semibold"
-            >
-              Edit places
-            </button>
             <SidebarFoot workshop={false} />
           </PhoneMenuDrawer>
         ) : !inline ? (

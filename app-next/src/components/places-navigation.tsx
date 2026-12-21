@@ -1,5 +1,12 @@
-/** Unified navigation proposal. Four shortcuts, one stable More control, no hidden gesture. */
-import { GripVerticalIcon, LayoutGridIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
+/** Unified navigation proposal. Four pinned shortcuts, priority-surfaced More, instant pin editing. */
+import {
+  ChevronDownIcon,
+  GripVerticalIcon,
+  LayoutGridIcon,
+  PinIcon,
+  SlidersHorizontalIcon,
+  XIcon,
+} from "lucide-react"
 import { Popover } from "@base-ui/react/popover"
 import {
   useEffect,
@@ -10,9 +17,14 @@ import {
   type RefObject,
 } from "react"
 import { cn } from "@/lib/utils"
-import { moveNavigationPlace, splitPlaces } from "@/lib/places-navigation"
+import {
+  moveNavigationPlace,
+  pinNavigationPlace,
+  splitPlaces,
+  unpinNavigationPlace,
+} from "@/lib/places-navigation"
 import { hubPlace, type HubPlaceId } from "./places"
-import type { PlaceLine } from "./menu-data"
+import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { SheetFrame } from "./sheets"
 import { useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
@@ -29,6 +41,25 @@ const dotTone = (line?: PlaceLine) =>
       : line?.dot || line?.tone === "info"
         ? "bg-info"
         : undefined
+
+const attentionRank = (line?: PlaceLine) =>
+  line?.tone === "danger" ? 0 : line?.tone === "info" || line?.dot ? 1 : 2
+
+/** Surface places needing attention at the top when browsing More without mutating saved order. */
+export function sortByAttention(ids: readonly HubPlaceId[], lines: Lines): HubPlaceId[] {
+  return [...ids].sort((a, b) => attentionRank(lines[a]) - attentionRank(lines[b]))
+}
+
+function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
+  const urgent = ids.filter(
+    (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
+  )
+  const failing = urgent.find((id) => lines[id]?.tone === "danger")
+  const dot = failing ? "bg-destructive" : urgent.length ? "bg-info" : undefined
+  const label = failing ? lines[failing]?.line : urgent.length ? `${urgent.length}` : undefined
+  const tone = failing ? "danger" : urgent.length ? "info" : "muted"
+  return { urgent, dot, label, tone } as const
+}
 
 function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; size?: number }) {
   const { icon: Icon } = hubPlace(id)
@@ -76,18 +107,11 @@ export function PlacesDock({
 }) {
   const { quick, more } = splitPlaces(order)
   const moreActive = more.includes(current)
-  const urgent = more.filter(
-    (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
-  )
-  const moreDot = urgent.some((id) => lines[id]?.tone === "danger")
-    ? "bg-destructive"
-    : urgent.length
-      ? "bg-info"
-      : undefined
+  const { urgent, dot: moreDot } = urgentSummary(more, lines)
   return (
     <nav
       aria-label="Quick places"
-      className="mx-2 mb-2 grid h-[60px] gap-0.5"
+      className="mx-2 mb-1.5 grid h-[56px] gap-0.5"
       style={{
         gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
       }}
@@ -105,14 +129,19 @@ export function PlacesDock({
             aria-current={active ? "page" : undefined}
             onClick={() => onGo(id)}
             className={cn(
-              "flex h-full min-w-0 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
-              active
-                ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-                : "text-muted-foreground hover:bg-accent",
+              "group flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
+              active ? "font-semibold text-(--hub-fg)" : "text-muted-foreground",
             )}
           >
-            <PlaceIcon id={id} line={line} />
-            <span className="max-w-full truncate">{name}</span>
+            <span
+              className={cn(
+                "grid h-8 w-14 place-items-center rounded-full transition-colors",
+                active ? "bg-(--hub-soft)" : "group-hover:bg-accent",
+              )}
+            >
+              <PlaceIcon id={id} line={line} />
+            </span>
+            <span className="max-w-full truncate px-0.5">{name}</span>
           </button>
         )
       })}
@@ -133,23 +162,28 @@ export function PlacesDock({
             .join(", ")}
           onClick={onMore}
           className={cn(
-            "flex h-full min-w-0 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
-            moreActive || moreOpen
-              ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-              : "text-muted-foreground hover:bg-accent",
+            "group flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
+            moreOpen ? "font-semibold text-(--hub-fg)" : "text-muted-foreground",
           )}
         >
-          <span className="relative">
-            <LayoutGridIcon className="size-5" aria-hidden />
-            {moreDot && (
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
-                  moreDot,
-                )}
-              />
+          <span
+            className={cn(
+              "grid h-8 w-14 place-items-center rounded-full transition-colors",
+              moreOpen ? "bg-(--hub-soft)" : "group-hover:bg-accent",
             )}
+          >
+            <span className="relative">
+              <LayoutGridIcon className="size-5" aria-hidden />
+              {moreDot && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
+                    moreDot,
+                  )}
+                />
+              )}
+            </span>
           </span>
           <span>More</span>
         </button>
@@ -158,7 +192,7 @@ export function PlacesDock({
   )
 }
 
-/** More shows only names and attention dots, not a second line of status text. */
+/** More surfaces places needing attention first and shows their terse live status. */
 function MoreGrid({
   ids,
   current,
@@ -172,6 +206,7 @@ function MoreGrid({
   onGo: (id: HubPlaceId) => void
   layout?: MoreLayout
 }) {
+  const ordered = sortByAttention(ids, lines)
   return (
     <div
       aria-label="More destinations"
@@ -184,10 +219,11 @@ function MoreGrid({
             : "grid-cols-2",
       )}
     >
-      {ids.map((id) => {
+      {ordered.map((id) => {
         const active = id === current
         const name = hubPlace(id).name
         const line = lines[id]
+        const statusTone = TONE_CLASS[line?.tone ?? "muted"]
         return (
           <button
             key={id}
@@ -199,15 +235,36 @@ function MoreGrid({
             className={cn(
               "flex min-w-0 items-center rounded-xl font-medium",
               layout === "tiles"
-                ? "min-h-[82px] flex-col justify-center gap-2 bg-muted/55 px-1 py-2 text-xs"
+                ? "min-h-[84px] flex-col justify-center gap-1.5 bg-muted/55 px-1.5 py-2 text-xs"
                 : "min-h-12 gap-3 px-3 py-2 text-left text-sm",
               active ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "hover:bg-accent",
             )}
           >
-            <PlaceIcon id={id} line={line} size={layout === "tiles" ? 25 : 20} />
-            <span className={cn("max-w-full min-w-0 truncate", layout !== "tiles" && "flex-1")}>
-              {name}
-            </span>
+            <PlaceIcon id={id} line={line} size={layout === "tiles" ? 24 : 20} />
+            {layout === "list" ? (
+              <>
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {line?.line && (
+                  <span className={cn("text-xs font-medium whitespace-nowrap", statusTone)}>
+                    {line.line}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span
+                className={cn(
+                  "flex min-w-0 flex-col",
+                  layout === "tiles" ? "max-w-full items-center" : "flex-1",
+                )}
+              >
+                <span className="max-w-full truncate leading-tight">{name}</span>
+                {line?.line && (
+                  <span className={cn("max-w-full truncate text-[11px] font-medium", statusTone)}>
+                    {line.line}
+                  </span>
+                )}
+              </span>
+            )}
           </button>
         )
       })}
@@ -215,7 +272,177 @@ function MoreGrid({
   )
 }
 
-/** Same overflow panel, anchored to the desktop/tablet More button. */
+/** Inline collapsible More section for the desktop sidebar, keeping live lines and inline pinning. */
+export function DesktopMoreSection({
+  order,
+  current,
+  lines,
+  open,
+  editing,
+  onToggle,
+  onGo,
+  onOrder,
+  onDoneEdit,
+}: {
+  order: readonly HubPlaceId[]
+  current: HubPlaceId
+  lines: Lines
+  open: boolean
+  editing: boolean
+  onToggle: () => void
+  onGo: (id: HubPlaceId) => void
+  onOrder: (next: HubPlaceId[]) => void
+  onDoneEdit: () => void
+}) {
+  const { quick, more } = splitPlaces(order)
+  if (!more.length) return null
+  const moreActive = more.includes(current)
+  const expanded = open || moreActive || editing
+  const { urgent, dot, label, tone } = urgentSummary(more, lines)
+  const orderedMore = editing ? more : sortByAttention(more, lines)
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        data-more-active={moreActive || undefined}
+        aria-label={[
+          "More",
+          moreActive ? `${hubPlace(current).name} is open` : "",
+          urgent.length ? `${urgent.length} places need attention` : "",
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        onClick={editing ? onDoneEdit : onToggle}
+        className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+      >
+        <span className="relative shrink-0">
+          <LayoutGridIcon className="size-[18px]" aria-hidden />
+          {!expanded && dot && (
+            <span
+              aria-hidden
+              className={cn(
+                "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-sidebar",
+                dot,
+              )}
+            />
+          )}
+        </span>
+        <span className="flex-1 truncate">More</span>
+        {!expanded && label && (
+          <span className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[tone])}>
+            {label}
+          </span>
+        )}
+        <ChevronDownIcon
+          aria-hidden
+          className={cn("size-4 shrink-0 transition-transform", expanded && "rotate-180")}
+        />
+      </button>
+      {expanded && (
+        <div aria-label="More destinations" className="flex flex-col gap-1">
+          {editing ? (
+            <div className="flex flex-col gap-1 rounded-2xl bg-muted/45 p-1.5">
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-xs font-semibold text-muted-foreground">Pinned</span>
+                <button
+                  type="button"
+                  onClick={onDoneEdit}
+                  className="h-7 rounded-full bg-(--hub-soft) px-3 text-xs font-semibold whitespace-nowrap text-(--hub-fg)"
+                >
+                  Done
+                </button>
+              </div>
+              {quick.map((id) => {
+                const { name, icon: Icon } = hubPlace(id)
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-edit-place={id}
+                    onClick={() => onOrder(unpinNavigationPlace(order, id))}
+                    aria-label={`Unpin ${name}`}
+                    className="flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
+                  >
+                    <Icon className="size-[18px] shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <PinIcon
+                      className="size-3.5 shrink-0 fill-current text-(--hub-fg)"
+                      aria-hidden
+                    />
+                  </button>
+                )
+              })}
+              <span className="px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
+                More
+              </span>
+              {more.map((id) => {
+                const { name, icon: Icon } = hubPlace(id)
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-edit-place={id}
+                    onClick={() => onOrder(pinNavigationPlace(order, id))}
+                    aria-label={`Pin ${name}`}
+                    className="flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    <Icon className="size-[18px] shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <PinIcon className="size-3.5 shrink-0 opacity-60" aria-hidden />
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            orderedMore.map((id) => {
+              const { name, icon: Icon } = hubPlace(id)
+              const on = id === current
+              const L = lines[id]
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-more-place={id}
+                  aria-label={L?.line ? `${name}: ${L.line}` : name}
+                  aria-current={on ? "page" : undefined}
+                  onClick={() => onGo(id)}
+                  className={cn(
+                    "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap",
+                    on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+                  )}
+                >
+                  {on && (
+                    <span
+                      data-side-active
+                      aria-hidden
+                      className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+                    />
+                  )}
+                  <Icon className="size-[18px] shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {L?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
+                  {L?.line && (
+                    <span
+                      className={cn(
+                        "text-xs font-medium whitespace-nowrap",
+                        TONE_CLASS[L.tone ?? "muted"],
+                      )}
+                    >
+                      {L.line}
+                    </span>
+                  )}
+                </button>
+              )
+            })
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Overflow button for the narrow tablet rail (and comparison wide stories). */
 export function WideMoreButton({
   order,
   current,
@@ -235,14 +462,7 @@ export function WideMoreButton({
 }) {
   const { more } = splitPlaces(order)
   const active = more.includes(current)
-  const urgent = more.filter(
-    (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
-  )
-  const dot = urgent.some((id) => lines[id]?.tone === "danger")
-    ? "bg-destructive"
-    : urgent.length
-      ? "bg-info"
-      : undefined
+  const { urgent, dot } = urgentSummary(more, lines)
   if (!more.length) return null
   return (
     <button
@@ -264,7 +484,7 @@ export function WideMoreButton({
         rail
           ? "h-14 w-16 flex-col justify-center gap-1 text-[11px]"
           : "h-11 w-full gap-3 px-3 text-left",
-        active || open
+        open
           ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
           : "text-muted-foreground hover:bg-accent",
       )}
@@ -286,23 +506,21 @@ export function WideMoreButton({
   )
 }
 
-/** Reorder the same tiles, with shortcuts revealed at the top. Drag to move, or tap two
- * to swap (a one-handed/accessibility alternative); arrow keys work on focused tiles. */
+/** Instant pin/unpin + drag or arrow-key reorder. Changes apply immediately to this bot. */
 function ReorderPlaces({
-  draft,
-  onDraft,
+  order,
+  onOrder,
   layout = "rows",
 }: {
-  draft: readonly HubPlaceId[]
-  onDraft: (next: HubPlaceId[]) => void
+  order: readonly HubPlaceId[]
+  onOrder: (next: HubPlaceId[]) => void
   layout?: MoreLayout
 }) {
-  const [picked, setPicked] = useState<HubPlaceId | null>(null)
   const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
   const [said, setSaid] = useState("")
   const root = useRef<HTMLDivElement>(null)
-  const current = useRef(draft)
-  current.current = draft
+  const current = useRef(order)
+  current.current = order
   const touch = useRef<{
     id: HubPlaceId
     pointer: number
@@ -312,11 +530,11 @@ function ReorderPlaces({
     last?: HubPlaceId
   } | null>(null)
   const ignoreClickUntil = useRef(0)
-  const { quick, more } = splitPlaces(draft)
-  const write = (next: HubPlaceId[], id: HubPlaceId) => {
+  const { quick, more } = splitPlaces(order)
+  const write = (next: HubPlaceId[], message: string) => {
     current.current = next
-    onDraft(next)
-    setSaid(`${hubPlace(id).name} moved to position ${next.indexOf(id) + 1}`)
+    onOrder(next)
+    setSaid(message)
   }
   const begin = (id: HubPlaceId, e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || !e.isPrimary) return
@@ -329,7 +547,6 @@ function ReorderPlaces({
       if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 8) return
       held.active = true
       root.current?.setPointerCapture?.(e.pointerId)
-      setPicked(null)
       setCarrying(held.id)
     }
     const target = Array.from(
@@ -345,7 +562,8 @@ function ReorderPlaces({
     })?.dataset.editPlace as HubPlaceId | undefined
     if (!target || target === held.id || target === held.last) return
     held.last = target
-    write(moveNavigationPlace(current.current, held.id, current.current.indexOf(target)), held.id)
+    const next = moveNavigationPlace(current.current, held.id, current.current.indexOf(target))
+    write(next, `${hubPlace(held.id).name} moved to position ${next.indexOf(held.id) + 1}`)
   }
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (touch.current?.pointer !== e.pointerId) return
@@ -357,37 +575,25 @@ function ReorderPlaces({
     touch.current = null
     setCarrying(null)
   }
-  const select = (id: HubPlaceId) => {
+  const togglePin = (id: HubPlaceId, pinned: boolean) => {
     if (performance.now() < ignoreClickUntil.current) return
-    if (!picked) {
-      setPicked(id)
-      setSaid(`${hubPlace(id).name} selected. Tap another place to swap.`)
-      return
-    }
-    if (picked !== id) {
-      const next = [...current.current]
-      const a = next.indexOf(picked),
-        b = next.indexOf(id)
-      if (a >= 0 && b >= 0) {
-        ;[next[a], next[b]] = [next[b]!, next[a]!]
-        write(next, picked)
-      }
-    }
-    setPicked(null)
+    const next = pinned
+      ? unpinNavigationPlace(current.current, id)
+      : pinNavigationPlace(current.current, id)
+    write(next, `${hubPlace(id).name} ${pinned ? "unpinned" : "pinned"}`)
   }
   const tile = (id: HubPlaceId, shortcut: boolean) => {
     const name = hubPlace(id).name
-    const focused = picked === id
     const vertical = shortcut || layout === "tiles"
     return (
       <button
         key={id}
         type="button"
         data-edit-place={id}
-        aria-pressed={focused}
-        aria-label={`Reorder ${name}, position ${draft.indexOf(id) + 1}`}
+        aria-pressed={shortcut}
+        aria-label={`${shortcut ? "Unpin" : "Pin"} ${name}`}
         onPointerDown={(e) => begin(id, e)}
-        onClick={() => select(id)}
+        onClick={() => togglePin(id, shortcut)}
         onKeyDown={(e) => {
           const delta =
             e.key === "ArrowLeft" || e.key === "ArrowUp"
@@ -397,29 +603,40 @@ function ReorderPlaces({
                 : 0
           if (!delta) return
           e.preventDefault()
-          write(moveNavigationPlace(current.current, id, current.current.indexOf(id) + delta), id)
+          const next = moveNavigationPlace(current.current, id, current.current.indexOf(id) + delta)
+          write(next, `${name} moved to position ${next.indexOf(id) + 1}`)
           requestAnimationFrame(() =>
             root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
           )
         }}
         className={cn(
-          "relative flex min-w-0 cursor-grab touch-none items-center gap-2 rounded-xl bg-muted/60 p-2 text-sm font-medium select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+          "relative flex min-w-0 cursor-grab touch-none items-center gap-2 rounded-xl p-2 text-sm font-medium select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
           vertical
             ? cn("flex-col justify-center px-1 text-[11px]", shortcut ? "min-h-16" : "min-h-[82px]")
             : "min-h-12 px-3 text-left",
-          focused && "bg-(--hub-soft) text-(--hub-fg) ring-2 ring-(--hub)",
+          shortcut ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60 hover:bg-accent",
           carrying === id && "opacity-55 ring-2 ring-(--hub)",
         )}
       >
         <PlaceIcon id={id} />
         <span className={cn("min-w-0 truncate", !vertical && "flex-1")}>{name}</span>
-        <GripVerticalIcon
-          aria-hidden
-          className={cn(
-            "size-3.5 shrink-0 text-muted-foreground/65",
-            vertical && "absolute top-1 right-1",
-          )}
-        />
+        {shortcut ? (
+          <PinIcon
+            aria-hidden
+            className={cn(
+              "size-3 shrink-0 fill-current text-(--hub-fg)",
+              vertical && "absolute top-1.5 right-1.5",
+            )}
+          />
+        ) : (
+          <GripVerticalIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground/65",
+              vertical && "absolute top-1.5 right-1.5",
+            )}
+          />
+        )}
       </button>
     )
   }
@@ -432,11 +649,8 @@ function ReorderPlaces({
       onPointerCancel={end}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3"
     >
-      <p className="px-1 pb-3 text-xs text-muted-foreground">
-        Drag to reorder, or tap two places to swap.
-      </p>
-      <section aria-label="Shortcuts" className="flex flex-col gap-2">
-        <h2 className="px-1 text-xs font-semibold text-muted-foreground">Shortcuts</h2>
+      <section aria-label="Pinned" className="flex flex-col gap-2">
+        <h2 className="px-1 text-xs font-semibold text-muted-foreground">Pinned</h2>
         <div
           className="grid gap-1.5"
           style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0,1fr))` }}
@@ -468,7 +682,7 @@ function ReorderPlaces({
   )
 }
 
-/** One overlay with two moments. The larger-screen version is anchored next to More, not a second sidebar. */
+/** Anchored overflow panel for the narrow tablet rail (and comparison wide stories). */
 function WidePlacesPopup({
   anchor,
   label,
@@ -520,10 +734,9 @@ export function PlacesOverlay({
   current,
   lines,
   editing,
-  draft,
-  onDraft,
+  onOrder,
   onEdit,
-  onSave,
+  onDoneEdit,
   onClose,
   onGo,
   anchor,
@@ -533,10 +746,9 @@ export function PlacesOverlay({
   current: HubPlaceId
   lines: Lines
   editing: boolean
-  draft: readonly HubPlaceId[]
-  onDraft: (next: HubPlaceId[]) => void
+  onOrder: (next: HubPlaceId[]) => void
   onEdit: () => void
-  onSave: () => void
+  onDoneEdit: () => void
   onClose: () => void
   onGo: (id: HubPlaceId) => void
   anchor?: RefObject<HTMLButtonElement | null>
@@ -557,55 +769,41 @@ export function PlacesOverlay({
       {phone && !inline && (
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
       )}
-      <div className="flex shrink-0 items-center gap-0.5 px-4 pt-2 pb-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{label}</p>
-          {editing && <p className="text-xs text-muted-foreground">For this bot only</p>}
-        </div>
-        {!editing && (
+      <div className="flex shrink-0 items-center gap-1 px-4 pt-2 pb-2">
+        <p className="min-w-0 flex-1 truncate font-semibold">{label}</p>
+        {editing ? (
           <button
             type="button"
-            aria-label="Edit places"
-            onClick={onEdit}
-            className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+            onClick={onDoneEdit}
+            className="h-9 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
           >
-            <SlidersHorizontalIcon className="size-5" aria-hidden />
+            Done
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-label="Edit places"
+              onClick={onEdit}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <SlidersHorizontalIcon className="size-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent"
+            >
+              <XIcon className="size-5" aria-hidden />
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent"
-        >
-          <XIcon className="size-5" aria-hidden />
-        </button>
       </div>
       {editing ? (
-        <>
-          <ReorderPlaces draft={draft} onDraft={onDraft} layout={layout} />
-          <div
-            className={cn(
-              "flex shrink-0 items-center gap-2 border-t border-border px-3 pt-3",
-              inline ? "pb-3" : "pb-[max(1rem,var(--safe-bottom))]",
-            )}
-          >
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full bg-muted font-semibold whitespace-nowrap"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              className="h-11 flex-1 rounded-full bg-foreground font-semibold whitespace-nowrap text-background"
-            >
-              Save
-            </button>
-          </div>
-        </>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
+          <ReorderPlaces order={order} onOrder={onOrder} layout={layout} />
+        </div>
       ) : (
         <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
           <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} layout={layout} />
@@ -627,7 +825,7 @@ export function PlacesOverlay({
       }}
       className={cn(
         "mx-2 mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-popover shadow-md ring-1 ring-border outline-none",
-        editing ? "max-h-[min(60dvh,480px)]" : "max-h-[min(44dvh,320px)]",
+        editing ? "max-h-[min(56dvh,420px)]" : "max-h-[min(44dvh,320px)]",
       )}
     >
       {content}

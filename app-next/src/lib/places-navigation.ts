@@ -19,3 +19,17 @@ export function moveNavigationPlace<T>(order: readonly T[], id: T, at: number): 
   result.splice(Math.max(0, Math.min(at, result.length)), 0, id)
   return result
 }
+
+/** Pin an overflow place into the last shortcut slot, demoting the previous last shortcut into More. */
+export function pinNavigationPlace<T>(order: readonly T[], id: T): T[] {
+  const index = order.indexOf(id)
+  if (index < QUICK_PLACES) return [...order]
+  return moveNavigationPlace(order, id, QUICK_PLACES - 1)
+}
+
+/** Unpin a shortcut into the top of More, promoting the first More place into the shortcuts. */
+export function unpinNavigationPlace<T>(order: readonly T[], id: T): T[] {
+  const index = order.indexOf(id)
+  if (index < 0 || index >= QUICK_PLACES || order.length <= QUICK_PLACES) return [...order]
+  return moveNavigationPlace(order, id, QUICK_PLACES)
+}

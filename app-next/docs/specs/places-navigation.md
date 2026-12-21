@@ -7,20 +7,20 @@ The ten destinations are currently divided between the bottom row and the sideba
 
 ## Selected responsive navigation
 
-Design review decision: **C on phones (including portrait tablets), A on wide tablet rails and desktop sidebars**. More on phone expands from the dock, without dimming the page; on wider displays it opens the two-column anchored overflow. The editor follows the same presentation and saves the same bot-specific order. The primary stories `phone`, `selected-more` and `selected-edit` automatically select the appropriate layout for the viewport. The earlier variants remain as comparison stories only.
+Design direction: **compact expanded dock on phones, inline collapsible More on desktop sidebars, and compact anchored pop-up on the 80 px tablet rail**. On phone, shortcuts use a compact icon pill and `More` acts purely as a launcher (never highlighted as a destination tab). Browsing `More` surfaces places needing attention first with terse live status lines (`1 failing`, `3 need you`, `4 unread`). Editing uses instant one-tap pin/unpin (plus drag and arrow keys) with a single bot-accented `Done` action, no explanatory copy, and the phone dock staying visible so shortcuts update live.
 
 ## Moments
 
 - **Selected · Navigation** · `phone` · New in the app · phone
-  The first four places from the bot's order are in the bottom row. More is always at the right when more than five are available; it aggregates attention from hidden places.
+  The first four places from the bot's order sit in the bottom row with compact icon pills. More is always at the right when more than five are available; it aggregates attention from hidden places and acts strictly as a launcher.
 - **Selected · More** · `selected-more` · New in the app · phone
-  The chosen non-modal expanded dock retains the four shortcuts and opens the remaining destinations above them.
+  The non-modal expanded dock retains the four shortcuts and surfaces remaining destinations above them, ordered by attention with terse live status lines.
 - **Selected · Edit** · `selected-edit` · New in the app · phone
-  The chosen inline edit panel replaces the shortcut row; the user reorders and saves or cancels.
+  Inline pin/reorder panel above the live bottom dock: tap any place to pin or unpin it immediately, or drag/use arrows to reorder, then tap Done.
 - **A · Compact sheet** · `more` · New in the app · phone
-  A compact bottom sheet titled More, without a bot-name subtitle, with the remaining six one-line destinations, attention dots, and an Edit icon next to Close. The content stays underneath; selecting any destination dismisses the sheet and opens it directly.
+  A compact bottom sheet titled More with remaining destinations, attention priority, terse status lines, and an Edit icon next to Close.
 - **A · Compact sheet (edit)** · `edit` · New in the app · phone
-  The same sheet transforms into a tile editor: shortcuts are revealed at the top and the More destinations below. Drag any tile to reorder or tap two places to swap; arrow keys move the focused tile. Save changes just this bot; Cancel discards.
+  The same sheet transforms into an instant pin/reorder editor: pinned shortcuts at the top, remaining places below, and a single Done button.
 - **Coding bot** · `coding` · New in the app · phone
   Chat, Threads, Code, Projects, More. Switch bots using the existing face; the order stays separate.
 - **Research bot** · `research` · New in the app · phone
@@ -28,35 +28,28 @@ Design review decision: **C on phones (including portrait tablets), A on wide ta
 - **Work bot** · `work` · New in the app · phone
   Chat, Code, Meetings, Threads, More, with Meetings selected.
 - **Compact sidebar** · `sidebar` · New in the app · desktop
-  The same four shortcuts and More in the sidebar, with live lines on shortcuts. Threads and account controls remain.
+  The four pinned shortcuts and an inline More toggle in the desktop sidebar, with live lines on shortcuts and a compact attention summary on More.
 - **Compact tablet rail** · `rail` · New in the app · tablet
-  The same shortcuts and a More button on the rail. All destinations can be reached without crowding the rail.
+  The same shortcuts and a More button on the 80 px rail. All destinations can be reached without crowding the rail.
 
 - **Sidebar More pop-up** · `sidebar-more` · New in the app · desktop
-  The overflow opens beside the sidebar rather than filling it.
+  On desktop, More expands inline inside the sidebar rather than opening a floating pop-up, keeping live status lines visible.
 - **Tablet More pop-up** · `rail-more` · New in the app · tablet
-  The same compact overflow is anchored next to the tablet rail.
+  On the narrow tablet rail, More opens as a compact anchored pop-up beside the rail.
 
 - **B · Icon launcher** · `launcher` · New in the app · phone
-  Three columns of icon tiles, each with a one-line name and attention dot.
+  Three columns of icon tiles, each with a name, attention dot and terse status.
 - **B · Icon launcher (edit)** · `launcher-edit` · New in the app · phone
-  Icon tiles with grip handles and the shortcut row at the top.
+  Icon tiles with pin indicators and drag handles, with the pinned row at the top.
 - **C · Expanded dock** · `expanded-dock` · New in the app · desktop
-  The alternative not selected for desktops: a narrow single-column anchored pop-up.
+  Comparison variant: a narrow single-column anchored pop-up on desktop.
 - **C · Expanded dock (edit)** · `expanded-dock-edit` · New in the app · desktop
-  The alternative list-style desktop editor, with shortcut tiles above the remaining rows.
+  Comparison variant: list-style desktop editor in an anchored pop-up.
 
 ## Rules
 
-- Use the existing place IDs, icons, bot color, capabilities and live status lines. Do not hard-code a second list of names. A host may expose fewer places; always filter before splitting. Five or fewer places fit without an overflow button. Additional places extend the scrollable overflow rather than shrinking targets.
-- On a phone, four shortcuts plus one More control preserve a 44 px minimum target. The two-column sheet uses one-line icon/label rows and attention dots, not status subtitles. No duplicate destinations or hidden horizontal swipes. More stays labeled More and uses the active tint if a destination it holds is open; the destination heading says which. The menu remains for pinned/recent threads and account controls.
-- The edit icon is explicit beside Close, in the menu for the no-overflow case, and in the anchored wide popup. Tap two tiles to swap or use arrow keys as alternatives to dragging. Saving never changes a different bot. The first four in the saved full order are shortcuts; wider devices render the same shortcuts and anchored overflow. A production integration would need to seed each bot from the existing device order, preserve unavailable IDs and append newly added ones; this proposal keeps the orders in local Storybook state only.
+- Use the existing place IDs, icons, bot color, capabilities and live status lines. Always filter before splitting. Five or fewer places fit without an overflow button.
+- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with compact icon pills. More is a launcher, not a destination tab: it highlights only while open, and the destination heading says which overflow place is open.
+- Browsing More sorts places needing attention first (failing, then waiting/unread) and shows terse live status lines without mutating the bot's saved order.
+- Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a single bot-accented Done button and no explanatory copy. On phone the bottom dock stays visible and updates live; on desktop editing happens inline inside the sidebar.
 - Navigation remains on every place's home. Nested detail pages continue to use their existing back behavior. No feature routing, host writes, settings migration or persistence is attempted by this prototype.
-
-## Alternatives for design review
-
-- **A · Compact sheet**: existing baseline, two-column icon/label rows. Focused modal on phone, two-column anchored pop-up on wide devices.
-- **B · Icon launcher** · `launcher`, `launcher-edit`: three-column grid of larger icon tiles with one-line labels and attention dots. The edit mode uses the same visual vocabulary, with the four shortcuts at the top and the remaining icon tiles below. On larger displays the launcher opens beside the sidebar or rail.
-- **C · Expanded dock** · `expanded-dock`, `expanded-dock-edit`: More expands a non-modal panel immediately above the phone's shortcut row, keeping the rest of the screen and shortcuts visible without a dimmed backdrop. Tap More again or Close to collapse it. Editing replaces the shortcuts with the shared reorder panel, so only one set of shortcuts is shown. The composer hides while expanded to preserve screen space and returns on close. On wide devices More opens a narrower, single-column pop-up; editing uses a wider panel to accommodate the four shortcuts.
-
-All three share the same per-bot order, edit/save/cancel behavior, one-line labels, unread dots, capability filtering and destination navigation. These are comparison stories, not production variants or a settings feature.

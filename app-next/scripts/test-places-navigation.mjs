@@ -1,6 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { splitPlaces, moveNavigationPlace } from "../src/lib/places-navigation.ts"
+import {
+  splitPlaces,
+  moveNavigationPlace,
+  pinNavigationPlace,
+  unpinNavigationPlace,
+} from "../src/lib/places-navigation.ts"
 import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
 
 test("quick places preserve the full order, with no overflow control for five or fewer", () => {
@@ -27,4 +32,10 @@ test("pinning or reordering moves a place once without deleting another or mutat
     "canvas",
     "research",
   ])
+  const pinned = pinNavigationPlace(DEFAULT_PLACE_ORDER, "code")
+  assert.deepEqual(pinned.slice(0, 4), ["chat", "canvas", "research", "code"])
+  assert.equal(pinned[4], "meetings")
+  const unpinned = unpinNavigationPlace(pinned, "canvas")
+  assert.deepEqual(unpinned.slice(0, 4), ["chat", "research", "code", "meetings"])
+  assert.equal(unpinned[4], "canvas")
 })
