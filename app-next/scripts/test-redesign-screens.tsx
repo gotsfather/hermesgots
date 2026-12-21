@@ -625,8 +625,13 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       )
       assert.match(
         details?.textContent ?? "",
-        /Learn & understand.*How transformers work.*Hermes.*Your learning goal/,
+        /Learn & understand.*How transformers work.*Understand attention.*Hermes/,
       )
+      assert.equal(
+        details?.querySelector("h1")?.nextElementSibling?.textContent,
+        "Understand attention, layers and where transformers struggle.",
+      )
+      assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
       assert.match(document.body.textContent ?? "", /TL;DR/)
       assert.doesNotMatch(document.body.textContent ?? "", /Start here|Put it into practice/)
       assert.match(document.body.textContent ?? "", /Go deeper/)

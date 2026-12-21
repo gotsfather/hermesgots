@@ -455,8 +455,10 @@ test("a mission's navigation bar stays compact and its full title lives in the p
         const details = find('[aria-label="Mission details"]')
         assert.match(
           details?.textContent ?? "",
-          /Learn & understand.*How transformers work.*Hermes.*Your learning goal.*Understand attention/,
+          /Learn & understand.*How transformers work.*Understand attention.*Hermes/,
         )
+        assert.match(heading?.nextElementSibling?.textContent ?? "", /Understand attention/)
+        assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
         assert.equal(labelled("Hermes’s profile"), null, "the header has no avatar")
       })
     },

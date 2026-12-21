@@ -123,14 +123,18 @@ export function MissionHeading({
         >
           {title}
         </h1>
+        {learningGoal && (
+          <p
+            className={cn(
+              "leading-snug wrap-anywhere text-muted-foreground",
+              phone ? "text-base" : "text-lg",
+            )}
+          >
+            {learningGoal}
+          </p>
+        )}
       </div>
       {facts}
-      {learningGoal && (
-        <div className="mt-1 flex min-w-0 flex-col gap-1">
-          <p className="text-sm text-muted-foreground">Your learning goal</p>
-          <p className="text-lg leading-snug font-semibold wrap-anywhere">{learningGoal}</p>
-        </div>
-      )}
       {question && (
         <p className="text-base leading-normal wrap-anywhere text-foreground/70">
           You asked: “{question}”
