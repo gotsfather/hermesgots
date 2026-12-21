@@ -86,6 +86,9 @@ unlike its line here fails the tests.
   Answer each quiz question once, see the result and supporting claim, review its guide section, or try again. A host already supplies questions, the correct answer and the claim id; the score is local to this proposed session.
 - **Learn proposal — evidence** · `learn-evidence` · New in the app · desktop
   The sidebar lists sources compactly and expands each to its recorded claims, with checked or unchecked status and the supporting passage. Storybook follow-up selection previews a request rather than claiming the mock has read more; the app uses the host's existing follow-up route and keeps the previous saved delivery readable while it works.
+- **Learn proposal — long title** · `learn-long-title` · New in the app · phone
+  A long, multi-line mission title in the page itself, below the compact navigation and actions. Its full text is visible with no line limit.
+
 
 ## Rules
 
@@ -100,8 +103,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One mission, top to bottom
 
-- Header: back to Research, the bot’s face, the title and the kind, Share once signed in, and the … menu. Share is its icon alone below a desktop.
-- One line of facts under the header: the bot, when, how deep, how many sources (a link to them all) and how many claims. Each is said once; the sources card gives no count of its own. Until it’s finished, the question you asked shows under the facts.
+- Header: back to Research, Share once signed in, and the … menu. Share is its icon alone below a desktop. The compact navigation bar has no mission title or bot coin.
+- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal follows the facts. Until it’s finished, the question you asked shows below the title and facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections. The shared Show references preference reveals claim numbers after the sentences they support; shared links keep their references visible. A Learn guide has Guide and Practice, with Sources as a third tab on a phone.
 - Beside it: sources, Missed something? and the versions. For Learn, use the Sources tab instead on phones.

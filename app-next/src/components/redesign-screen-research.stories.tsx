@@ -215,3 +215,13 @@ export const LearnEvidence: Story = {
     </Screen>
   ),
 }
+
+export const LearnLongTitle: Story = {
+  name: "Learn proposal — long title",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="learn-long-title" />
+    </Screen>
+  ),
+}

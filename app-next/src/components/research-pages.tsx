@@ -35,7 +35,14 @@ import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareMemo } from "./research-compare"
-import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
+import {
+  ClaimChip,
+  MissionFacts,
+  MissionHeading,
+  ScoreTable,
+  SideCard,
+  VerdictPill,
+} from "./research-parts"
 import {
   KINDS,
   STAGES,
@@ -261,42 +268,17 @@ export function MissionPage({
         ? "Deep"
         : "Overview"
       : ""
-  const facts: ReactNode[] = [
-    ...(shared
-      ? []
-      : [
-          <span key="bot" className="inline-flex items-center gap-1.5">
-            <CoinFace coin={bot} size={20} />
-            {bot.name}
-          </span>,
-        ]),
-    <span key="at">{m.at}</span>,
-    ...(depth ? [<span key="depth">{depth}</span>] : []),
-    ...(isDone
-      ? [
-          <button
-            key="src"
-            type="button"
-            onClick={() => onSheet("sources")}
-            className="-my-3 inline-flex min-h-11 items-center underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
-          >
-            {c.nsrc} {c.nsrc === 1 ? "source" : "sources"}
-          </button>,
-          <span key="claims">
-            {c.nclaims} {c.nclaims === 1 ? "claim" : "claims"}
-          </span>,
-        ]
-      : []),
-  ]
   const factsLine = (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      {facts.map((f, i) => (
-        <span key={i} className="inline-flex items-center gap-2">
-          {i > 0 && <span aria-hidden>·</span>}
-          {f}
-        </span>
-      ))}
-    </p>
+    <MissionFacts
+      botName={shared ? undefined : bot.name}
+      when={m.at}
+      depth={depth}
+      evidence={
+        isDone
+          ? { sources: c.nsrc, claims: c.nclaims, onSources: () => onSheet("sources") }
+          : undefined
+      }
+    />
   )
 
   return (
@@ -317,20 +299,7 @@ export function MissionPage({
       ) : (
         <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
-          <CoinFace coin={bot} size={phone ? 32 : 40} label={`${bot.name}’s profile`} />
-          <span className="min-w-0 flex-1">
-            <span
-              className={cn(
-                "block text-lg font-semibold",
-                phone && showLearn ? "leading-tight wrap-break-word" : "truncate",
-              )}
-            >
-              {m.title}
-            </span>
-            <span className="block truncate text-sm text-muted-foreground">
-              {KINDS[m.kind].name}
-            </span>
-          </span>
+          <span className="flex-1" aria-hidden />
           {isDone && signedIn && (
             <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>
               Share
@@ -346,29 +315,14 @@ export function MissionPage({
           phone ? (showLearn ? "px-0 py-4" : "p-4") : "px-7 py-6",
         )}
       >
-        <div className="flex flex-col gap-2.5">
-          {shared && <KindPill kind={m.kind} big className="self-start" />}
-          {shared && (
-            <h1
-              className={cn(
-                "leading-[1.1] font-semibold tracking-tight",
-                phone ? "text-[26px]" : "text-[34px]",
-              )}
-            >
-              {m.title}
-            </h1>
-          )}
-          {showLearn && m.goal && (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">Your learning goal</p>
-              <p className="text-lg leading-snug font-semibold">{m.goal}</p>
-            </div>
-          )}
-          {factsLine}
-          {m.q && !isDone && (
-            <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>
-          )}
-        </div>
+        <MissionHeading
+          kind={m.kind}
+          title={m.title}
+          shared={Boolean(shared)}
+          facts={factsLine}
+          learningGoal={showLearn ? m.goal : undefined}
+          question={!isDone ? m.q : undefined}
+        />
 
         {view.form}
 

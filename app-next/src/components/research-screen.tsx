@@ -171,7 +171,10 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   const [back, setBack] = useState(false)
   if (
     !back &&
-    (start === "learn-proposal" || start === "learn-practice" || start === "learn-evidence")
+    (start === "learn-proposal" ||
+      start === "learn-practice" ||
+      start === "learn-evidence" ||
+      start === "learn-long-title")
   )
     return <LearnProposal start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />

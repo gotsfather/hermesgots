@@ -617,6 +617,16 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
       const items = [...tabs.querySelectorAll('[role="tab"]')]
       assert.equal(items.length, device === "phone" ? 3 : 2)
       assert.ok(items.every((tab) => tab.classList.contains("flex-1") === (device === "phone")))
+      const details = document.querySelector('[aria-label="Mission details"]')
+      assert.equal(details?.querySelector("h1")?.textContent, "How transformers work")
+      assert.doesNotMatch(
+        document.querySelector("header")?.textContent ?? "",
+        /How transformers work/,
+      )
+      assert.match(
+        details?.textContent ?? "",
+        /Learn & understand.*How transformers work.*Hermes.*Your learning goal/,
+      )
       assert.match(document.body.textContent ?? "", /TL;DR/)
       assert.doesNotMatch(document.body.textContent ?? "", /Start here|Put it into practice/)
       assert.match(document.body.textContent ?? "", /Go deeper/)
@@ -640,6 +650,20 @@ test("Learn proposal: the phone tabs span the width and guide begins with TL;DR"
         assert.ok(ledger.textContent?.includes("Research further"))
         assert.ok(ledger.querySelector("button")?.textContent?.includes("Research further"))
       }
+    })
+  }
+})
+
+test("Learn long title story uses the page heading without truncating the navigation bar", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="learn-long-title" />), async () => {
+      const title = document.querySelector('[aria-label="Mission details"] h1')
+      assert.match(title?.textContent ?? "", /handle the limits of modern language models/)
+      assert.ok(title?.classList.contains("wrap-anywhere"))
+      assert.doesNotMatch(
+        document.querySelector("header")?.textContent ?? "",
+        /How transformers use attention/,
+      )
     })
   }
 })

@@ -426,19 +426,42 @@ test("a finished mission whose own read fails says so, not an empty answer", asy
   )
 })
 
-test("a mission's page uses the standard detail header and keeps one title", async () => {
-  await withHost("header", ["research"], async () => {
-    await on("/bot/p1/research/r1", async () => {
-      await settled()
-      const head = find("main header")
-      assert.ok(head, "the page header draws")
-      assert.equal(head.className, "flex items-center gap-3 px-3 py-2")
-      assert.match(head.textContent ?? "", /How transformers work/)
-      assert.match(head.textContent ?? "", /Learn & understand/)
-      assert.equal(find("main h1"), null, "the title is said once")
-      assert.equal(labelled("Hermes’s profile"), null, "the face is not a profile button")
-    })
-  })
+test("a mission's navigation bar stays compact and its full title lives in the page", async () => {
+  const title =
+    "How transformers work when attention needs to consider a very long sequence of words, including positional encodings and the limits of context windows"
+  await withHost(
+    "header",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await until(() => Boolean(find("main header")), "the page header draws")
+        const head = find("main header")
+        assert.ok(head, body())
+        assert.equal(head.className, "flex items-center gap-3 px-3 py-2")
+        assert.doesNotMatch(
+          head.textContent ?? "",
+          /How transformers work|Learn & understand|Hermes/,
+        )
+        assert.ok(head.querySelector('button[aria-label^="Back"]'))
+        assert.ok(labelled("Mission options"))
+        const heading = find("main h1")
+        assert.equal(heading?.textContent, title)
+        assert.ok(
+          heading?.classList.contains("wrap-anywhere"),
+          "an arbitrarily long word can break",
+        )
+        assert.equal(document.querySelectorAll("main h1").length, 1)
+        const details = find('[aria-label="Mission details"]')
+        assert.match(
+          details?.textContent ?? "",
+          /Learn & understand.*How transformers work.*Hermes.*Your learning goal.*Understand attention/,
+        )
+        assert.equal(labelled("Hermes’s profile"), null, "the header has no avatar")
+      })
+    },
+    { detail: { ...DETAIL, title } },
+  )
 })
 
 test("Share is hidden while signed out, in the header and the mission menu", async () => {

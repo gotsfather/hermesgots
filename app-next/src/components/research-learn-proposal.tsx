@@ -7,15 +7,15 @@ import { CheckIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { BOTS } from "./bots"
-import { CoinFace } from "./coin-face"
 import { BackButton, PageFrame, PageSheet, PillButton } from "./page-frame"
 import { MoreButton, OptionsMenu } from "./options-menu"
 import { ResearchReferencesRow } from "./research-references-row"
-import { SideCard } from "./research-parts"
+import { MissionFacts, MissionHeading, SideCard } from "./research-parts"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CONTENT, MISSED, type Content } from "./research-data"
 
-export type LearnProposalStart = "learn-proposal" | "learn-practice" | "learn-evidence"
+export type LearnProposalStart =
+  "learn-proposal" | "learn-practice" | "learn-evidence" | "learn-long-title"
 
 const seed = CONTENT.r1!
 // Use only a passage that belongs to the claim; a source-level quote is not proof of every claim.
@@ -54,6 +54,10 @@ export function LearnProposal({
   start: LearnProposalStart
   onBack: () => void
 }) {
+  const title =
+    start === "learn-long-title"
+      ? "How transformers use attention to understand long sequences, preserve context, and handle the limits of modern language models"
+      : "How transformers work"
   const [references, setReferences] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menu = useRef<HTMLElement | null>(null)
@@ -175,7 +179,7 @@ export function LearnProposal({
         ) : menuOpen ? (
           <OptionsMenu
             label="Mission options"
-            title="How transformers work"
+            title={title}
             anchor={menu}
             onClose={() => setMenuOpen(false)}
           >
@@ -193,11 +197,7 @@ export function LearnProposal({
       <div className="mx-auto flex w-full max-w-[1050px] flex-col gap-5 px-4 py-4 lg:px-7 lg:py-7">
         <header className="flex items-center gap-3">
           <BackButton to="Research" onClick={onBack} />
-          <CoinFace coin={BOTS[0]} size={36} />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-muted-foreground">Learn &amp; understand</p>
-            <h1 className="text-xl font-semibold tracking-tight">How transformers work</h1>
-          </div>
+          <span className="flex-1" aria-hidden />
           <MoreButton
             label="Mission options"
             onOpen={(button) => {
@@ -206,15 +206,22 @@ export function LearnProposal({
             }}
           />
         </header>
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">Your learning goal</p>
-          <p className="text-lg leading-snug font-semibold">
-            Understand attention, layers and where transformers struggle.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Deep · {Object.keys(sample.src).length} sources · {Object.keys(sample.cl).length} claims
-          </p>
-        </div>
+        <MissionHeading
+          kind="learn"
+          title={title}
+          learningGoal="Understand attention, layers and where transformers struggle."
+          facts={
+            <MissionFacts
+              botName={BOTS[0].name}
+              when="Dec 12"
+              depth="Deep"
+              evidence={{
+                sources: Object.keys(sample.src).length,
+                claims: Object.keys(sample.cl).length,
+              }}
+            />
+          }
+        />
         <LearnWorkspace
           navigation={guideKey ? { chapter, key: guideKey } : undefined}
           content={proposalContent}
