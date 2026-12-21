@@ -44,7 +44,8 @@ import { useDevice } from "@/components/responsive"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { hostLabel } from "@/lib/bots"
 import { bubbleAvailable } from "@/lib/bubble"
-import { db } from "@/lib/db"
+import { botHostGroups } from "@/lib/bot-host-groups"
+import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
 import { useSyncServer } from "@/lib/link-host-runtime"
@@ -551,17 +552,33 @@ function TestRow({ on }: { on: boolean }) {
 
 /**
  * ntfy is each bot's own target, held by its host: whether each one publishes to this phone, by the
- * host's word that this phone joined. Shown while notifications are on.
+ * host's word that this phone joined. Shown while notifications are on, grouped under one card per
+ * host where more than one host serves bots and one "Bots on ntfy" card where one does.
  */
-function NtfyBots() {
+export function NtfyBots() {
   const targets = useNtfyTargets()
   if (!targets.length) return null
+  const states = new Map(targets.map(({ bot, state }) => [bot.id, state]))
+  const groups = botHostGroups(targets.map(({ bot }) => bot))
+  const rows = (bots: Profile[]) =>
+    bots.map((bot) => (
+      <SettingsRow
+        key={bot.id}
+        icon={SendIcon}
+        title={bot.name}
+        sub={ntfyLine(states.get(bot.id))}
+      />
+    ))
+  if (groups.length === 1)
+    return <SettingsSection title="Bots on ntfy">{rows(groups[0].bots)}</SettingsSection>
   return (
-    <SettingsSection title="Bots on ntfy">
-      {targets.map(({ bot, state }) => (
-        <SettingsRow key={bot.id} icon={SendIcon} title={bot.name} sub={ntfyLine(state)} />
+    <>
+      {groups.map((group) => (
+        <SettingsSection key={group.host} title={group.host}>
+          {rows(group.bots)}
+        </SettingsSection>
       ))}
-    </SettingsSection>
+    </>
   )
 }
 
