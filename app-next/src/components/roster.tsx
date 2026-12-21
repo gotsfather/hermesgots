@@ -232,7 +232,7 @@ export function RosterRow({
         <span
           className={cn(
             "block truncate text-xs",
-            bot.presence === "waiting"
+            bot.presence === "waiting" || bot.news
               ? "text-info"
               : bot.presence === "stuck"
                 ? "text-destructive-ink"

@@ -833,7 +833,7 @@ The copy was rewritten across the redesign with impeccable's clarify skill. Keep
 - **Honest.** Where the app can't do something yet, the screen says what it does today rather than
   pretending.
 - **Accessible names.** Every icon button has an `aria-label`. The face reads as one button with its
-  state, for example "Hermes. 1 other bot needs you. Tap for its profile. Hold, or press the menu
+  state, for example "Hermes. 1 other bot needs you or has news. Tap for its profile. Hold, or press the menu
   key, to switch bots."
 
 ## Components
@@ -873,7 +873,8 @@ search (48px) at the sides, 4px down from the face's top edge so they keep their
 grows. Tap the face for the bot's profile. Hold it, or press the menu key, for
 **Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
 who needs you, three recent bots with their Alt keys, then all bots with search. A blue
-number on the face counts the other bots that need you, and goes at zero. See
+number on the face counts the other bots that need you or hold unread finished runs, and goes at
+zero. See
 [`docs/specs/header.md`](docs/specs/header.md).
 
 ### Floating buttons

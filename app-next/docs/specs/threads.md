@@ -68,7 +68,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The sidebar holds the day (on every page except Threads, and on Threads while a thread is open): Pinned first, then Needs you, Working, Idle, Later and Done, each a group with a count. A group with nothing in it is left out.
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”). Working: running threads with today’s spinner. Idle: today’s live threads that are neither. Later: the bot’s routines whose next run falls before midnight, each opening the routine’s own page. Done: threads resolved or archived today, the five most recent with Show more and Show less.
 - On the Threads page itself, with no thread open, the sidebar lists side chats only and drops the Later group: rooms, code sessions and routines have their own pages.
-- The phone’s Menu button carries the count of this bot’s waits in a blue badge, in Threads’ old place in the row.
+- The phone’s Menu button carries this bot’s waits and unread finished runs in a blue badge, in Threads’ old place in the row: waits alone read `N threads need you`, unread runs alone `N unread`, and both `N new`.
+- A place with unread finished runs — Threads, Code or Rooms — wears the blue unread dot on every tile, and its line reads `N unread` on the sidebar and drawer and in a phone tile's name; the rail draws the dot alone. A page-row tile wears the dot.
+- An open thread’s Back button is the way back to those rows, so it carries a blue count for unread or waiting updates in this bot’s other threads and sessions; the open thread is marked read and is not counted.
+- Unread is the row’s own rule: a run’s end past the read point on a non-archived thread, cleared when the thread or session is opened.
 
 ### Starting a code session
 

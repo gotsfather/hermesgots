@@ -1,8 +1,8 @@
 /**
  * The five places of a bot's page row, in a row under the composer on a phone: by default Chat,
  * Canvas, Research, Meetings and Shelf. Any place in the sidebar row lives in the menu. The current
- * one sits on a pill in the bot's colour that slides between them. Nothing counts here: the waits
- * on the reader are on the Menu button above.
+ * one sits on a pill in the bot's colour that slides between them. A place's unread dot and line
+ * ride its tile when its live line has a tone; the waits on the reader sit on the Menu button above.
  *
  * A hold on a place (450 ms, the app's HOLD_MS), a right-click or the keyboard's menu key opens the
  * editor: the page row slides up to reveal the sidebar row under it, and dragging a place or the
@@ -38,6 +38,8 @@ interface PlacesRowProps {
   order?: readonly HubPlaceId[]
   /** Writes a new ten-place order from the editor. */
   onOrder?: (next: HubPlaceId[]) => void
+  /** Each place's live line; a tone or dot draws the place's unread mark on its tile. */
+  lines?: Partial<Record<HubPlaceId, { line: string; tone?: string; dot?: boolean }>>
   className?: string
   /** Draws the editor open at rest, for a story's moment; the hub never sets this. */
   initialEditing?: boolean
@@ -53,6 +55,7 @@ export function PlacesRow({
   places,
   order = DEFAULT_PLACE_ORDER,
   onOrder,
+  lines,
   className,
   initialEditing,
   onEditingChange,
@@ -280,6 +283,8 @@ export function PlacesRow({
     const carrying = dragging === id
     const inEditor = place !== "rest"
     const muted = place === "sidebar"
+    const mark = lines?.[id]
+    const unread = Boolean(mark?.dot || mark?.tone)
     return (
       <button
         key={id}
@@ -287,7 +292,7 @@ export function PlacesRow({
         data-place-tile={id}
         data-place-index={index}
         data-dragging={carrying ? "" : undefined}
-        aria-label={name}
+        aria-label={mark?.line ? `${name}: ${mark.line}` : name}
         aria-current={on ? "page" : undefined}
         onPointerDown={(event) => startHold(id, event)}
         onPointerMove={moveHold}
@@ -319,7 +324,15 @@ export function PlacesRow({
               ),
         )}
       >
-        <Icon className="size-5" aria-hidden />
+        <span className="relative">
+          <Icon className="size-5" aria-hidden />
+          {unread && (
+            <span
+              aria-hidden
+              className="absolute -top-0.5 -right-1.5 size-2 rounded-full bg-info"
+            />
+          )}
+        </span>
         {name}
       </button>
     )

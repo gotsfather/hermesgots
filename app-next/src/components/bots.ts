@@ -7,10 +7,11 @@
  * `presence` is what the host already reports for a bot: a live run (`busy`), a run waiting on the
  * reader (`waiting`), a failed last run (`stuck`), nothing (`idle`), or a host that is away.
  */
+import type { Presence } from "@/lib/attention"
 import { EYES, FINISHES, type Face } from "@/lib/face"
 import type { FaceState } from "./coin"
 
-export type Presence = "idle" | "busy" | "waiting" | "stuck" | "offline"
+export type { Presence }
 
 export interface Bot {
   id: string
@@ -21,6 +22,8 @@ export interface Bot {
   face: Face
   /** Roster's second line where the live app knows it; else the canvas's words for its presence. */
   status?: string
+  /** Unread runs that ended in this bot's threads, code sessions and rooms. */
+  news?: number
   /** A super agent's members: its coin is their colours joined on one disc. */
   members?: Bot[]
 }
@@ -100,9 +103,13 @@ export const FACE_WORDS: Record<Presence, string> = {
   offline: "offline",
 }
 
-/** The other bots that wait on the reader or failed: the blue count on the face. */
+/** The other bots that wait on the reader, failed, or hold an unread finished run: the blue count on the face. */
 export const needYou = (bots: Bot[], current: string) =>
-  bots.filter((b) => b.id !== current && (b.presence === "waiting" || b.presence === "stuck"))
+  bots.filter(
+    (b) =>
+      b.id !== current &&
+      (b.presence === "waiting" || b.presence === "stuck" || (b.news ?? 0) > 0),
+  )
 
 /** The cue a bot's face wears: a failed run wears the red ring, read out in its label. */
 export const faceState = (bot: Bot): FaceState => (bot.presence === "stuck" ? "failed" : bot.presence)

@@ -1,7 +1,7 @@
 /**
- * The row under the phone's box holds five places and counts nothing, and the waits on the reader
- * sit on the Menu button instead. The face carries a slot under it for the live pill a simple chat
- * wears while the bot works.
+ * The row under the phone's box holds five places; a place with unread finished runs wears its blue
+ * dot and line, and the waits and unread counts sit on the Menu button instead. The face carries a
+ * slot under it for the live pill a simple chat wears while the bot works.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -9,6 +9,7 @@ import test from "node:test"
 import { BOTS } from "@/components/bots"
 import { Hub } from "@/components/hub"
 import { DeviceProvider } from "@/components/responsive"
+import { DEFAULT_PLACE_ORDER, movePlace } from "@/lib/place-order"
 import { find, mount } from "./component-kit"
 
 const hermes = BOTS[0]
@@ -54,6 +55,43 @@ test("one wait reads as one thread, and none leaves the count off", async () => 
     assert.ok(menu, "no count, no words about one")
     assert.equal(menu.parentElement?.textContent, "", "and nothing on its corner")
   })
+})
+
+test("the menu button counts unread finished runs too, and names them", async () => {
+  await drawn(<Hub bot={hermes} place="chat" unread={2} onGo={() => undefined} />, async () => {
+    const menu = find('button[aria-label="Menu, 2 unread"]')
+    assert.ok(menu, "unread runs are counted on the menu button")
+    assert.equal(menu.parentElement?.textContent, "2", "and wear the count on its corner")
+  })
+  await drawn(
+    <Hub bot={hermes} place="chat" waiting={1} unread={2} onGo={() => undefined} />,
+    async () => {
+      const menu = find('button[aria-label="Menu, 3 new"]')
+      assert.ok(menu, "waits and unread runs count together")
+      assert.equal(menu.parentElement?.textContent, "3")
+    },
+  )
+})
+
+test("a page-row place with an unread line wears a blue dot and names the line", async () => {
+  const order = movePlace(DEFAULT_PLACE_ORDER, "threads", 0)
+  await drawn(
+    <Hub
+      bot={hermes}
+      place="chat"
+      order={order}
+      lines={{ threads: { line: "2 unread", tone: "info" } }}
+      onGo={() => undefined}
+    />,
+    async () => {
+      const tile = find('nav[aria-label="Places"] button[aria-label="Threads: 2 unread"]')
+      assert.ok(tile, "the tile carries its unread line in its name")
+      assert.ok(
+        tile.querySelector("span.bg-info"),
+        "and the dot that matches every other unread mark",
+      )
+    },
+  )
 })
 
 test("the face carries the live pill under it", async () => {
