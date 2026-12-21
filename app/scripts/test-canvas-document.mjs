@@ -499,6 +499,39 @@ test("the canvas guide and its craft data guide name exactly the bridge methods 
   assert.deepEqual(listed.filter((name) => name !== "onChange").sort(), [...BRIDGE_METHODS].sort())
 })
 
+test("the guide alone keeps the fallback contract when the craft skill is unavailable", () => {
+  // ADR 0044 lets a user switch plugin skills off, and an older host may not register them at all.
+  // The compact guide is then all a build is told, so the method, design floor, sections, data
+  // calls, library names and the two sandbox UX rules must still stand there without the skill.
+  const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
+  for (const heading of [
+    "# Canvas",
+    "## The user's design",
+    "## The floor",
+    "## The method",
+    "## Craft",
+    "## Points",
+    "## Design skills",
+    "## Libraries",
+    "## Its data",
+  ]) {
+    assert.ok(guide.includes(heading), `the guide keeps ${heading}`)
+  }
+  for (const phrase of [
+    "under 256 KB",
+    "canvas.data",
+    "submit is cancelled in place",
+    "`http(s)` link opens in the app",
+    "gots:canvas-craft",
+    "DESIGN.md",
+  ]) {
+    assert.ok(guide.toLowerCase().includes(phrase.toLowerCase()), `the guide keeps ${phrase}`)
+  }
+  for (const method of BRIDGE_METHODS) {
+    assert.ok(guide.includes(`\`${method}\``), `the fallback names ${method}`)
+  }
+})
+
 test("the canvas section names the skills it can load", () => {
   // A canvas's session only hears of these from the guide, and a name it can't load is a dead
   // end: each one has to be a folder the plugin really ships, sharing it with the skill's own name.

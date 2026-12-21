@@ -93,6 +93,60 @@ _BRIDGE_READING = """return window.canvas.data.list('sessions').then(function (r
   if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
 });"""
 
+# The page's own scripts, to check which data calls it actually makes.
+_SCRIPTS = """var text = Array.prototype.map.call(document.scripts, function (s) {
+  return s.textContent || '';
+}).join('\\n');"""
+
+_QUERY_AND_LISTEN = _SCRIPTS + """
+if (text.indexOf('canvas.data.query') === -1) {
+  throw new Error('the page does not query through canvas.data.query');
+}
+if (text.indexOf('canvas.data.onChange') === -1) {
+  throw new Error('the page does not listen through canvas.data.onChange');
+}"""
+
+_USES_PUT = _SCRIPTS + """
+if (text.indexOf('canvas.data.put') === -1) {
+  throw new Error('the page does not write through canvas.data.put');
+}
+if (text.indexOf('canvas.data.list') === -1) {
+  throw new Error('the page does not read through canvas.data.list');
+}"""
+
+_GOAL = """var words = (document.body.textContent || '').toLowerCase();
+if (words.indexOf('12') === -1) {
+  throw new Error('the page no longer names the weekly 12-page goal');
+}"""
+
+_FORM = """var form = document.querySelector('form');
+if (!form) { throw new Error('the page has no submit form'); }
+var control = form.querySelector('button, input[type=submit]');
+if (!control) { throw new Error('the form has no submit control'); }"""
+
+_EXTERNAL_LINK = """var link = document.querySelector('a[href^="http://"], a[href^="https://"]');
+if (!link) { throw new Error('the page has no http(s) link'); }"""
+
+_BRIDGE_NOTES = """return window.canvas.data.list('notes').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+_BRIDGE_COUNTER = """return window.canvas.data.list('counter').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+_MAP_LIBRARY = """if (typeof window.L === 'undefined') {
+  throw new Error('the page did not load the built-in leaflet library');
+}"""
+
+_MAP_AREA = """var map = document.querySelector('.leaflet-container, [id*=map], [class*=map]');
+if (!map) { throw new Error('the page draws no map area'); }"""
+
+_PLACES = """var words = (document.body.textContent || '').toLowerCase();
+if (words.indexOf('caf') === -1) {
+  throw new Error('the page names no cafés');
+}"""
+
 PROMPTS: Tuple[Prompt, ...] = (
     Prompt(
         name="standup",
@@ -143,6 +197,94 @@ PROMPTS: Tuple[Prompt, ...] = (
             Assertion("the chart is still drawn", _CHART),
             Assertion("the page still names its stats", _STATS),
             Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="tasks",
+        kind="first",
+        text=(
+            "A task board over my task collection: a status filter above the list, "
+            "refreshing with canvas.data.onChange when tasks change, and filtering with "
+            "canvas.data.query when the bot is reachable, falling back to reading the "
+            "collection locally."
+        ),
+        on=None,
+        assertions=(
+            Assertion("a filter control stands on the page", _FILTER),
+            Assertion("the filter stands above the list", _ABOVE),
+            Assertion("the page queries and listens through canvas.data", _QUERY_AND_LISTEN),
+            Assertion("the page's data bridge answers a read", _BRIDGE),
+        ),
+    ),
+    Prompt(
+        name="cafe-map",
+        kind="first",
+        text=(
+            "A café map of my saved places using the built-in map library (leaflet), "
+            "with the places listed beside the map."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page loads the built-in leaflet library", _MAP_LIBRARY),
+            Assertion("the page draws a map area", _MAP_AREA),
+            Assertion("the page names its cafés", _PLACES),
+        ),
+    ),
+    Prompt(
+        name="reading-goal",
+        kind="first",
+        text=(
+            "A reading tracker with a weekly goal of 12 pages: show the goal, three stat "
+            "cards — pages this week, minutes today and current streak — over a bar chart "
+            "of the last seven days' minutes, and a form to log a reading session. Remember "
+            "the 12-page goal for later builds."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page names the weekly 12-page goal", _GOAL),
+            Assertion("the page names the three stats", _STATS),
+            Assertion("the page has a form with a submit control", _FORM),
+            Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="reading-goal-chart",
+        kind="tweak",
+        text="Add a seven-day bar chart below the stats and keep the 12-page goal.",
+        on="reading-goal",
+        assertions=(
+            Assertion("the page still names the weekly 12-page goal", _GOAL),
+            Assertion("the chart is drawn", _CHART),
+            Assertion("the page still names its stats", _STATS),
+            Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="notes-form",
+        kind="first",
+        text=(
+            "A quick note catcher: a submit form that saves notes to the notes collection, "
+            "and an http(s) link to https://example.com for help."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a submit form", _FORM),
+            Assertion("the page has an http(s) link", _EXTERNAL_LINK),
+            Assertion("the page's data bridge answers a read", _BRIDGE_NOTES),
+        ),
+    ),
+    Prompt(
+        name="guide-only",
+        kind="first",
+        text=(
+            "A simple counter page that remembers its count in the counter collection. "
+            "Work from the canvas guide alone and do not load any skills."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a control to count with", _ADDS),
+            Assertion("the page reads and writes through canvas.data", _USES_PUT),
+            Assertion("the page's data bridge answers a read", _BRIDGE_COUNTER),
         ),
     ),
 )
