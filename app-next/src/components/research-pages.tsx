@@ -15,7 +15,7 @@ import {
   Share2Icon,
   Trash2Icon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { type ReactNode, type RefObject } from "react"
 
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 import { Switch } from "@/components/ui/switch"
@@ -122,7 +122,6 @@ export interface MissionActions {
   onPick: (key: string, i: number) => void
   onMake: (format: string) => void
   onSource: (s: Source) => void
-  onProfile: () => void
   onBack: () => void
   onSheet: (s: Sheet) => void
   onClaim: (id: string) => void
@@ -146,16 +145,8 @@ export interface SheetActions {
   menu?: RefObject<HTMLElement | null>
 }
 
-/** The nearest box that scrolls, for watching the page's title leave it. */
-function scroller(el: HTMLElement): HTMLElement | null {
-  for (let p = el.parentElement; p; p = p.parentElement)
-    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p
-  return null
-}
-
-/** One mission's page: the header, the kind and title with its facts, then whatever its stage
- *  shows. The title and its facts are said once, on the page; the bar shows the title only once
- *  the page's own has scrolled away. A shared page has no bar: a strip names where it came from. */
+/** One mission's page: the standard detail header, the facts, then whatever its stage shows. A
+ *  shared page has no bar: a strip names where it came from and the page keeps its own title. */
 export function MissionPage({
   m,
   c,
@@ -163,6 +154,7 @@ export function MissionPage({
   view,
   act,
   shared,
+  signedIn = false,
 }: {
   m: Mission
   c: Content
@@ -172,10 +164,12 @@ export function MissionPage({
   act: MissionActions
   /** Drawn as a shared link's read-only page, and how long the link has left. */
   shared?: { left: string }
+  /** Whether the reader is signed in to an account, so a finished mission can be shared. */
+  signedIn?: boolean
 }) {
   const device = useDevice()
   const { tab, revs, made, making, picked } = view
-  const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry, backTo } = act
+  const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, backTo } = act
   const phone = device === "phone"
   const K = KINDS[m.kind]
   const bot = coin ?? botById(m.who)
@@ -237,20 +231,6 @@ export function MissionPage({
   const sources = Object.values(c.src)
   const memo = m.kind === "compare" ? c.memo : undefined
 
-  // The bar shows the title once the page's own has scrolled out from under it.
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const [past, setPast] = useState(false)
-  useEffect(() => {
-    const el = titleRef.current
-    if (!el || shared || typeof IntersectionObserver === "undefined") return
-    const watch = new IntersectionObserver(
-      ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)),
-      { root: scroller(el), rootMargin: "-68px 0px 0px 0px" },
-    )
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [m.id, shared])
-
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
       ? m.depth === "deep"
@@ -284,6 +264,16 @@ export function MissionPage({
         ]
       : []),
   ]
+  const factsLine = (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      {facts.map((f, i) => (
+        <span key={i} className="inline-flex items-center gap-2">
+          {i > 0 && <span aria-hidden>·</span>}
+          {f}
+        </span>
+      ))}
+    </p>
+  )
 
   return (
     <div className="flex min-h-full flex-col">
@@ -302,30 +292,17 @@ export function MissionPage({
         </div>
       ) : (
         <header
-          className={cn(
-            "sticky top-0 z-10 flex h-[68px] shrink-0 items-center gap-2.5 border-b bg-background px-3",
-            past ? "border-border" : "border-transparent",
-          )}
+          className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
         >
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
-          <button
-            type="button"
-            aria-label={`${bot.name}’s profile`}
-            onClick={onProfile}
-            className="inline-flex size-11 shrink-0 items-center justify-center"
-          >
-            <CoinFace coin={bot} size={40} />
-          </button>
-          <span
-            aria-hidden={!past}
-            className={cn(
-              "min-w-0 flex-1 truncate font-semibold transition-opacity duration-200",
-              past ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {m.title}
+          <CoinFace coin={bot} size={phone ? 32 : 40} label={`${bot.name}’s profile`} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-lg font-semibold">{m.title}</span>
+            <span className="block truncate text-sm text-muted-foreground">
+              {KINDS[m.kind].name}
+            </span>
           </span>
-          {isDone && (
+          {isDone && signedIn && (
             <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>
               Share
             </HeadAction>
@@ -341,24 +318,18 @@ export function MissionPage({
         )}
       >
         <div className="flex flex-col gap-2.5">
-          <KindPill kind={m.kind} big className="self-start" />
-          <h1
-            ref={titleRef}
-            className={cn(
-              "leading-[1.1] font-semibold tracking-tight",
-              phone ? "text-[26px]" : "text-[34px]",
-            )}
-          >
-            {m.title}
-          </h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            {facts.map((f, i) => (
-              <span key={i} className="inline-flex items-center gap-2">
-                {i > 0 && <span aria-hidden>·</span>}
-                {f}
-              </span>
-            ))}
-          </p>
+          {shared && <KindPill kind={m.kind} big className="self-start" />}
+          {shared && (
+            <h1
+              className={cn(
+                "leading-[1.1] font-semibold tracking-tight",
+                phone ? "text-[26px]" : "text-[34px]",
+              )}
+            >
+              {m.title}
+            </h1>
+          )}
+          {factsLine}
           {m.q && !isDone && (
             <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>
           )}
@@ -861,6 +832,7 @@ export function Sheets({
   rewrite,
   coin,
   act,
+  signedIn = false,
 }: {
   m: Mission
   c: Content
@@ -874,6 +846,8 @@ export function Sheets({
   rewrite: boolean
   coin?: Bot
   act: SheetActions
+  /** Whether the reader is signed in, so a finished mission offers Share. */
+  signedIn?: boolean
 }) {
   const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
   const { days, incl, links } = share
@@ -1158,7 +1132,9 @@ export function Sheets({
       <OptionsMenu label="Mission options" title={m.title} anchor={act.menu} onClose={close}>
         {isDone && (
           <>
-            <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
+            {signedIn && (
+              <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
+            )}
             <SheetRow icon={CopyIcon} title="Copy as Markdown" onClick={onCopy} />
             <SheetRow
               icon={ChartColumnIcon}

@@ -102,6 +102,7 @@ const CHAT: PreviewFile[] = [
     from: "Hermes",
     at: at(26),
     where: "backups",
+    src: "data:application/zip;base64,UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==",
   },
 ]
 

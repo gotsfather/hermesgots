@@ -54,6 +54,7 @@ import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { dayWords } from "@/lib/meeting-plan"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { useSignedIn } from "@/lib/use-signed-in"
 import { words as said } from "@/lib/profile-words"
 import {
   RESEARCH_FEATURES as F,
@@ -112,8 +113,6 @@ export interface ResearchPlaceOptions {
   open?: string
   /** Opens a mission's page, or the home with none. */
   onOpen: (id: string | undefined) => void
-  /** Opens the bot's profile, from the face on a mission's page. */
-  onProfile: () => void
   /** Words to put in the box, from another place (Shelf's "Research more"). You still start it. */
   fill?: { words: string; at: number }
   /** The page a mission's Back control names. */
@@ -189,7 +188,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, onProfile, fill, backTo, onBack, onSearch, homeRow } = options
+  const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, homeRow } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -261,6 +260,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     [live, listed, details],
   )
   const current = open ? all.find((m) => m.id === open) : undefined
+  const signedIn = useSignedIn(onScreen && current?.stage === "delivered")
   // A page whose mission is gone, deleted here or elsewhere, goes back to the home.
   const gone = Boolean(open && listed && !current)
   const leave = useEffectEvent(() => onOpen(undefined))
@@ -686,6 +686,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       m={xm}
       c={xc}
       coin={bot}
+      signedIn={signedIn}
       view={{
         tab,
         revs: [],
@@ -707,7 +708,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         onPick: (k, i) => setPicked({ ...picked, [k]: i }),
         onMake: (name) => make(x, name),
         onSource: openSource,
-        onProfile,
         onBack: () => {
           setSheet("")
           setTab("")
@@ -819,6 +819,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             change: (change) => setMissed((was) => ({ ...was, ...change })),
           }}
           rewrite={canRewrite && !x.pending}
+          signedIn={signedIn}
           act={{
             menu: menuFrom,
             onSheet: (s) => {

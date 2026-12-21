@@ -11,7 +11,7 @@ import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"
 
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 async function typeInto(input: Element | null, text: string) {
   assert.ok(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
@@ -108,11 +108,28 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
 
-type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean; ready?: boolean; reason?: string }
+type Odd = {
+  broken?: boolean
+  rows?: unknown[]
+  unread?: boolean
+  ready?: boolean
+  reason?: string
+  identity?: boolean
+}
 
 function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (more.identity) {
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
+      if (url.includes("/.netlify/identity/settings"))
+        return json({ external: { github: true } })
+      if (url.includes("/.netlify/identity/user"))
+        return json({ id: "u1", email: "ada@example.com", user_metadata: {}, app_metadata: {} })
+      if (url.includes("/.netlify/functions/account") && url.includes("route=owner"))
+        return json({ owner: "acc-1" })
+    }
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
     if (init?.method === "POST") {
@@ -172,6 +189,7 @@ async function withHost(
     globalThis.fetch = realFetch
     await db.profiles.clear()
     localStorage.clear()
+    document.cookie = "nf_jwt=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"
   }
 }
 
@@ -386,5 +404,64 @@ test("a finished mission whose own read fails says so, not an empty answer", asy
       })
     },
     { unread: true },
+  )
+})
+
+test("a mission's page uses the standard detail header and keeps one title", async () => {
+  await withHost("header", ["research"], async () => {
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      const head = find("main header")
+      assert.ok(head, "the page header draws")
+      assert.equal(head.className, "flex items-center gap-3 px-3 py-2")
+      assert.match(head.textContent ?? "", /How transformers work/)
+      assert.match(head.textContent ?? "", /Learn & understand/)
+      assert.equal(find("main h1"), null, "the title is said once")
+      assert.equal(labelled("Hermes’s profile"), null, "the face is not a profile button")
+    })
+  })
+})
+
+test("Share is hidden while signed out, in the header and the mission menu", async () => {
+  await withHost("share-out", ["research"], async () => {
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      assert.equal(labelled("Share"), null)
+      await click(labelled("Mission options"))
+      await settle()
+      assert.equal(button("Share"), null)
+      assert.ok(button("Copy as Markdown"))
+    })
+  })
+})
+
+test("Share shows once signed in and opens the share sheet", async () => {
+  const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
+  const token = [
+    b64({ alg: "HS256" }),
+    b64({
+      sub: "u1",
+      email: "ada@example.com",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      user_metadata: {},
+      app_metadata: { provider: "github" },
+    }),
+    "sig",
+  ].join(".")
+  document.cookie = `nf_jwt=${encodeURIComponent(token)}; path=/`
+  await withHost(
+    "share-in",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await until(() => Boolean(labelled("Share")), "Share appears once signed in")
+        await click(labelled("Share"))
+        await until(
+          () => Boolean(find('[role="dialog"]')) && body().includes("Read-only, for anyone with the link"),
+          "the share sheet opens",
+        )
+      })
+    },
+    { identity: true },
   )
 })
