@@ -111,7 +111,7 @@ export function PlacesDock({
   return (
     <nav
       aria-label="Quick places"
-      className="mx-4 mb-1.5 grid h-[56px] gap-0.5"
+      className="mx-auto mb-1.5 grid h-[56px] w-full max-w-[390px] gap-0.5 px-4"
       style={{
         gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
       }}
