@@ -353,6 +353,25 @@ test("a bot swap fades its sidebar list and page through, out then in", () => {
   }
 })
 
+test("a forward or back page change clears the old page before the new one fades in", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const rule = (selector: string) => {
+    const at = css.indexOf(selector)
+    assert.notEqual(at, -1, `the page defaults name ${selector}`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  assert.match(
+    rule("::view-transition-old(hub-page)"),
+    /animation:\s*m-page-out var\(--dur-short3\) var\(--ease-emphasized-accelerate\)/,
+    "the old page slides out and fades before the new page starts",
+  )
+  assert.match(
+    rule("::view-transition-new(hub-page)"),
+    /animation:\s*m-page-in var\(--dur-short3\) var\(--ease-emphasized-decelerate\)\s+var\(--dur-short3\)/,
+    "the new page slides and fades in after the old page clears",
+  )
+})
+
 test("reduced motion fades a closing scrim or Roster on the same element", () => {
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
   const blocks: string[] = []

@@ -901,16 +901,17 @@
 }
 
 /* A page coming and going: a top-level destination fades through, the old page out then the new
- * page in after it; a drill-down slides the one leaving 8px back as it fades and the new one in
- * from 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
+ * page in after it; a drill-down slides the old page 8px back as it fades out, then slides the new
+ * one in from 8px ahead once the old page clears. Only the page moves; the header, the row of
+ * places and the menu stay still. */
 .m-page {
   view-transition-name: hub-page;
 }
 ::view-transition-old(hub-page) {
-  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  animation: m-page-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
 ::view-transition-new(hub-page) {
-  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation: m-page-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
 }
 @keyframes m-page-top-out {
   to {
