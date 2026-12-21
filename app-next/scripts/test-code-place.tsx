@@ -2356,7 +2356,7 @@ test("a new code session keeps each project's repository choice while switching 
   }
 })
 
-test("a code session lights Code in the places row and a side chat lights Threads", async () => {
+test("nested chats hide the phone dock and keep the correct desktop place selected", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
   const order = moveNavigationPlace(moveNavigationPlace(DEFAULT_PLACE_ORDER, "threads", 0), "code", 1)
@@ -2374,17 +2374,18 @@ test("a code session lights Code in the places row and a side chat lights Thread
       ["/bot/p1/threads/chat1", "Threads"],
     ] as const) {
       await onCode(async () => {
-        await until(
-          () => Boolean(find('nav[aria-label="Places"] button[aria-label="Threads"]')),
-          "the places row draws",
-        )
-        await settle()
-        const current = [
-          ...(find('nav[aria-label="Places"]')?.querySelectorAll('button[aria-current="page"]') ??
-            []),
-        ].map((one) => one.getAttribute("aria-label"))
-        assert.deepEqual(current, [place], `${path} lights ${place} in the places row`)
+        await until(() => Boolean(find("[data-thread-head]")), "the nested chat opens")
+        absent('nav[aria-label="Places"]', "a nested chat keeps its phone composer clear")
       }, path)
+      await onDesktop(() =>
+        onCode(async () => {
+          const selected = () => [
+            ...document.querySelectorAll('nav[aria-label="Places"] button[aria-current="page"]'),
+          ].map((item) => item.textContent?.trim())
+          await until(() => selected().includes(place), `${path} marks ${place} in the sidebar`)
+          assert.deepEqual(selected(), [place], "only the current place is marked")
+        }, path),
+      )
     }
   } finally {
     globalThis.fetch = realFetch
