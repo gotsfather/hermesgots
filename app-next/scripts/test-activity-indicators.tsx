@@ -127,11 +127,20 @@ test("an open thread counts unread work elsewhere on its Back button", async () 
     ])
     await openHub("/bot/p1/threads/open", async () => {
       await until(
-        () => Boolean(find('button[aria-label="Back to Main chat, 1 new elsewhere"]')),
+        () => Boolean(find('button[aria-label="Back to Main chat"]')?.parentElement?.textContent?.includes("1")),
         "the thread bar counts unread work in the other session",
       )
-      const back = find('button[aria-label="Back to Main chat, 1 new elsewhere"]')
-      assert.equal(back?.parentElement?.textContent, "1", "and wears the count on Back")
+      const back = find('button[aria-label="Back to Main chat"]')
+      assert.equal(
+        back?.parentElement?.querySelector("span.h-5")?.textContent,
+        "1",
+        "and wears the count on Back",
+      )
+      assert.match(
+        back?.parentElement?.querySelector('[role="status"]')?.textContent ?? "",
+        /1 new elsewhere/,
+        "announced for screen readers",
+      )
     })
   } finally {
     globalThis.fetch = realFetch
