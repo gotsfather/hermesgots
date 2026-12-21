@@ -64,7 +64,7 @@ plugin's own reason, and the record says so (ADR 0171: a build never stalls on i
 
 ## The prompts
 
-Ten, chosen by what a canvas build has to get right rather than by count. A prompt's text and its
+Eleven, chosen by what a canvas build has to get right rather than by count. A prompt's text and its
 assertions are the fixture: changing either moves the set's digest, and a run on another set is
 refused as incomparable with the baseline rather than read as a regression. The assertions are
 scripts the runner runs in the page's own context, inside the harness — `document` is the page's,
@@ -82,6 +82,7 @@ and `window.canvas.data` is the bridge answered from the read-only snapshot.
 | `reading-goal-chart` | tweak on `reading-goal` | add a seven-day bar chart below the stats (the tweak does not restate the goal) | the 12-page goal still named (from canvas memory), the chart drawn, the stats named, the bridge still answering |
 | `notes-form` | first | a note catcher with a submit form and an `http(s)` link | a submit form, the external link, the bridge answering |
 | `guide-only` | first | a counter page that remembers its count, working from the guide alone without loading skills | a control, `canvas.data.put` and `list` in the page's own script, the bridge answering |
+| `reading-list` | first | a reading list with title/author fields, an Add button, an empty message, and a `books` collection | two form fields, an Add button, the bridge answering |
 
 A tweak runs on the canvas its own first build left **in the same run**, so a run of a tweak alone
 is refused: the set has to hold the prompt it follows. `reading-goal-chart` and `dashboard-streak`
@@ -92,6 +93,8 @@ library, `notes-form` the form and external-link sandbox UX rules, and `guide-on
 guide fallback with no skill loaded.
 
 ## The record
+
+The sample record below predates the `reading-list` case and was taken on the ten-prompt set.
 
 ```text
 Canvas bench — 10 prompts, model gpt-5-codex / openai-codex

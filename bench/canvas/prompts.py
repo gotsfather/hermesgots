@@ -154,6 +154,19 @@ _BRIDGE_TASKS = """return window.canvas.data.list('tasks').then(function (rows) 
   if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
 });"""
 
+_BOOK_FIELDS = """var fields = document.querySelectorAll('input:not([type="button"]):not([type="submit"]), textarea, select');
+if (fields.length < 2) { throw new Error('the page has fewer than two form fields'); }"""
+
+_BOOK_ADD = """var controls = Array.prototype.slice.call(document.querySelectorAll('button, input[type="submit"], input[type="button"]'));
+var named = controls.filter(function (control) {
+  return /add/i.test(control.textContent || control.value || '');
+});
+if (!named.length) { throw new Error('the page has no Add button'); }"""
+
+_BRIDGE_BOOKS = """return window.canvas.data.list('books').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
 PROMPTS: Tuple[Prompt, ...] = (
     Prompt(
         name="standup",
@@ -292,6 +305,22 @@ PROMPTS: Tuple[Prompt, ...] = (
             Assertion("the page has a control to count with", _ADDS),
             Assertion("the page reads and writes through canvas.data", _USES_PUT),
             Assertion("the page's data bridge answers a read", _BRIDGE_COUNTER),
+        ),
+    ),
+    Prompt(
+        name="reading-list",
+        kind="first",
+        text=(
+            "Make a canvas page for my reading list: a small form at the top with a book title "
+            "and author and an Add button, a list of the books I have added below it, and a "
+            "short message when the list is empty. Save each book with `canvas.data` under the "
+            "`books` collection so the list is still there when I come back."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a title and author field", _BOOK_FIELDS),
+            Assertion("the page has an Add button", _BOOK_ADD),
+            Assertion("the page's data bridge answers a read", _BRIDGE_BOOKS),
         ),
     ),
 )
