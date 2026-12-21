@@ -606,7 +606,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
           }, 1400)
         },
         onSource: (s) => say(`Opens ${s.site} in your browser`),
-        onProfile: () => say(`Opens ${botName(m)}’s profile`),
         onBack: () => {
           setOpen(null)
           setSheet("")
