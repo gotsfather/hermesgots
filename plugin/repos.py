@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import cleanup, events, github, push
+from . import cleanup, events, github, projectstore, push
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
@@ -127,11 +127,10 @@ def cloning(hermes_home: Path, project_id: str) -> bool:
 def _project(hermes_home: Path, project_id: str) -> Any:
     from hermes_cli import projects_db as pdb
 
-    projects_db = hermes_home / "projects.db"
-    if not projects_db.exists():
+    if not projectstore.db_path(hermes_home).exists():
         return None
-    with pdb.connect_closing(db_path=projects_db) as conn:
-        return pdb.get_project(conn, project_id)
+    with projectstore.connect(hermes_home) as conn:
+        return pdb.get_project(conn, project_id, **projectstore.scoped(hermes_home))
 
 
 def _repo_of(folder_path: str) -> Optional[str]:
@@ -152,8 +151,10 @@ def _still_used(hermes_home: Path, path: str) -> bool:
     """Whether any project, archived ones too, still has ``path`` as a folder."""
     from hermes_cli import projects_db as pdb
 
-    with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
-        projects = pdb.list_projects(conn, include_archived=True)
+    with projectstore.connect(hermes_home) as conn:
+        projects = pdb.list_projects(
+            conn, include_archived=True, **projectstore.scoped(hermes_home)
+        )
     real = os.path.realpath(path)
     return any(os.path.realpath(folder.path) == real for p in projects for folder in p.folders)
 
@@ -218,8 +219,10 @@ def remove(hermes_home: Path, project_id: str, repo: Any, db: Any = None) -> boo
     folder = next((f for f in project.folders if _repo_of(f.path) == repo), None)
     if folder is None:
         return False
-    with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
-        pdb.remove_folder(conn, project_id, folder.path)
+    with projectstore.connect(hermes_home) as conn:
+        pdb.remove_folder(
+            conn, project_id, folder.path, **projectstore.scoped(hermes_home)
+        )
     # The folder has left the project, so its drafts are dead: a first send naming it is refused.
     # Best effort — a store this can't reach leaves the rows, which is better than a removal that
     # failed after taking the folder out.
@@ -292,7 +295,7 @@ def _clone(hermes_home: Path, row: Dict[str, Any], cancel: threading.Event) -> N
         shutil.rmtree(path, ignore_errors=True)
         raise github.Cancelled()
     try:
-        with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
+        with projectstore.connect(hermes_home) as conn:
             pdb.add_folder(conn, row["project_id"], path)
     except ValueError:
         # The project went while the clone ran.

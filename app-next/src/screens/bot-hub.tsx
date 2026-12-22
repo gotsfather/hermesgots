@@ -417,8 +417,9 @@ function BotHubFor({
     open: page === "projects" ? thread : undefined,
     onOpen: boardOpener(projectsPath),
     backTo,
-    onThread: (id) => {
-      openThread(id)
+    onThread: (id, other) => {
+      if (other && other !== bot.id) void navigate(threadPath(other, id))
+      else openThread(id)
     },
     onBack: () => backPage("top"),
     onSearch: () => go("search"),

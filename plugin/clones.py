@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import events, github, projects, push
+from . import events, github, projects, projectstore, push
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
@@ -131,10 +131,9 @@ def pending(hermes_home: Path) -> List[Dict[str, Any]]:
 def start(hermes_home: Path, name: Any, description: Any, repos: Any) -> Dict[str, Any]:
     """Records a new project and makes its folder. Clones nothing: ``spawn`` does."""
     repos = projects.validate(name, description, repos)
-    projects_db = hermes_home / "projects.db"
     root = hermes_home / "projects"
     reserved = [clone["slug"] for clone in _all(hermes_home)]
-    slug = projects._folder_slug(projects_db, root, name.strip(), reserved)
+    slug = projects._folder_slug(hermes_home, root, name.strip(), reserved)
     (root / slug).mkdir(parents=True)
     now = int(time.time())
     entries = [
@@ -183,7 +182,7 @@ def _finish(hermes_home: Path, clone: Dict[str, Any], cancel: threading.Event) -
         _update(hermes_home, slug, repos=clone["repos"])
     if cancel.is_set():
         raise github.Cancelled()
-    with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
+    with projectstore.connect(hermes_home) as conn:
         pdb.create_project(
             conn,
             name=clone["name"],
@@ -191,6 +190,7 @@ def _finish(hermes_home: Path, clone: Dict[str, Any], cancel: threading.Event) -
             description=clone["description"],
             primary_path=str(folder),
             folders=cloned,
+            **projectstore.scoped(hermes_home),
         )
     _delete(hermes_home, slug)
 

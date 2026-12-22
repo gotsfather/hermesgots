@@ -32,8 +32,8 @@
 // github/repos stand in for the host's GitHub account (MOCK_NO_GITHUB=1 leaves it signed out).
 // POST /api/plugins/gots/projects answers at once with a project that clones its repos in the
 // background (1.5s each; a repo named like `fail` fails it, as does MOCK_FAIL_CLONE=1), and
-// POST projects/{id}, projects/{id}/retry and projects/{id}/remove edit (name, description,
-// archived, pinned), retry and delete one. POST projects/{id}/repos clones another repo in (4s; a
+// POST projects/{id}, projects/{id}/agents, projects/{id}/retry and projects/{id}/remove edit
+// (name, description, archived, pinned), attach agents, retry and delete one. POST projects/{id}/repos clones another repo in (4s; a
 // name like `fail` fails it) and POST …/repos/remove takes one out (2s); GET …/usage sums made-up
 // usage. GET projects/{id}/tasks answers the project's ready tasks (the frontier AFK works: ready
 // oldest first, claimed, blocked with the blocker) and 409s when the host has no GitHub account.
@@ -614,6 +614,7 @@ function seedProjects() {
       description: null,
       created_at: now - 40 * 86_400,
       last_active: now - 15 * 60,
+      agents: ["default", "scout"],
       // The four repositories screens.mjs seeds a session's worktree with: a project session's
       // worktree comes from this host's answer (workspaceRecord below), so the folders and the
       // seeded repos must name the same ones or the session header loses the extras mid-flow.
@@ -631,6 +632,7 @@ function seedProjects() {
       description: "A tiny maze game for the phone, written over lunch breaks",
       created_at: now - 20 * 86_400,
       last_active: now - 3 * 3_600,
+      agents: ["default"],
       folders: [{ ...folder("/home/hermes/code/maze"), is_primary: true }],
     },
     {
@@ -640,6 +642,7 @@ function seedProjects() {
       description: null,
       created_at: now - 300 * 86_400,
       last_active: now - 120 * 86_400,
+      agents: ["default"],
       folders: [
         { ...folder("/home/hermes/code/ha-config"), is_primary: true },
         folder("/home/hermes/code/zigbee-bridge", true, "bridge"),
@@ -653,6 +656,7 @@ function seedProjects() {
       description: null,
       created_at: now - 80 * 86_400,
       last_active: null,
+      agents: ["default"],
       folders: [{ ...folder("/home/hermes/notes/french", false), is_primary: true }],
     },
   ]
@@ -5244,6 +5248,7 @@ http
           "todos",
           "projects",
           "projects_async",
+          "project_agents",
           "project_repos",
           "project_usage",
           "github",
@@ -6955,6 +6960,7 @@ http
         last_active: null,
         status: "cloning",
         error: null,
+        agents: ["default"],
         folders: repos.map((repo, i) => ({
           path: `${root}/${names.filter((n) => n === names[i]).length > 1 ? repo.replace("/", "-") : names[i]}`,
           label: names[i],
@@ -6969,7 +6975,7 @@ http
       return json(res, 202, { object: "gots.project", ...project })
     }
     const projectRoute =
-      /^\/api\/plugins\/gots\/projects\/([^/]+)(\/remove|\/retry|\/repos|\/repos\/remove|\/usage|\/library|\/tasks|\/afk)?$/.exec(
+      /^\/api\/plugins\/gots\/projects\/([^/]+)(\/remove|\/retry|\/agents|\/repos|\/repos\/remove|\/usage|\/library|\/tasks|\/afk)?$/.exec(
         url.pathname,
       )
     if (PLUGIN && !profile && projectRoute?.[2] === "/library") {
@@ -7208,6 +7214,17 @@ http
         found.error = null
         cloneProject(found, found.folders[0].path.replace(/\/[^/]+$/, ""))
         return json(res, 202, { object: "gots.project", ...found })
+      }
+      if (projectRoute[2] === "/agents") {
+        const { agents } = await readBody(req)
+        if (
+          !Array.isArray(agents) ||
+          !agents.length ||
+          !agents.every((agent) => typeof agent === "string" && agent.trim())
+        )
+          return json(res, 400, { error: { message: "agents must be a list of profile names." } })
+        found.agents = [...new Set(agents.map((agent) => agent.trim()))].sort()
+        return json(res, 200, { object: "gots.project", id: found.id })
       }
       if (projectRoute[2]) {
         clearTimeout(cloning.get(found.id))

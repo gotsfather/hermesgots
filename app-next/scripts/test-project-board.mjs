@@ -63,6 +63,37 @@ test("an answer with no list is a failed read, and records it can't read are lef
   assert.deepEqual(reposOf(projects[0]), [["o/r", "main"]])
 })
 
+test("a host that shares projects reports which agents each one is attached to", () => {
+  const [shared, old, partial] = projectsIn({
+    projects: [
+      { id: "p", name: "Gots", folders: [], agents: ["default", "scout"] },
+      { id: "o", name: "Old", folders: [] },
+      { id: "q", name: "Mixed", folders: [], agents: ["scout", 4, null] },
+    ],
+  })
+  assert.deepEqual(shared.agents, ["default", "scout"])
+  assert.equal(old.agents, undefined, "an older host names no agents")
+  assert.deepEqual(partial.agents, ["scout"], "only profile names are read")
+})
+
+test("a board card carries the bot whose session it is", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "a", bot: "p1", wait: { kind: "question", text: "Which branch?" } }),
+      session({ id: "b", bot: "p2", running: true }),
+    ],
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs.find((c) => c.id === "a")?.who, "p1")
+  assert.equal(board.working.find((c) => c.id === "b")?.who, "p2")
+  assert.ok(
+    board.todo.every((c) => c.who === undefined),
+    "issue cards carry no bot coin",
+  )
+})
+
 test("pinned projects come first, then the most recently worked on", () => {
   const p = (id, over) => ({
     id,
