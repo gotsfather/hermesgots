@@ -874,7 +874,10 @@ export function Rail({
           aria-expanded={!!faceOpen}
           aria-label={`${bot.name}. Switch bots`}
           onClick={onFace}
-          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+          className={cn(
+            "mb-2 grid size-12 place-items-center rounded-full",
+            faceOpen && "ring-2 ring-(--hub)",
+          )}
         >
           {drawn}
         </button>
