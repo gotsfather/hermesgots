@@ -86,7 +86,7 @@ test("the Code board and the sidebar name resting and closed sessions alike", as
   await db.conversations.clear()
   await db.profiles.bulkPut([profile])
   await db.conversations.bulkPut([
-    session("rest", "Dark mode", { updatedAt: T - 3_600_000 }),
+    session("rest", "Dark mode", { updatedAt: T - 60_000 }),
     session("closed", "Fix the sync test", { resolvedAt: T - 60_000 }),
   ])
   try {

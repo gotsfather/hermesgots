@@ -9,6 +9,7 @@
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -73,6 +74,8 @@ interface ComposerProps {
   menu?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
+  /** Puts the cursor in the words field when the box appears. */
+  autoFocus?: boolean
   /** The `/skill` words and `@reference` names to accent in the field. */
   marks?: FieldMark[]
   className?: string
@@ -136,6 +139,8 @@ export function PromptForm({
   onChange,
   onSend,
   onEscape,
+  onFieldFocus,
+  autoFocus,
   label,
   ariaLabel,
   before,
@@ -155,6 +160,10 @@ export function PromptForm({
   onSend?: () => void
   /** Escape in the box, told whether anything is typed. */
   onEscape?: (typed: boolean) => void
+  /** The words field took focus. */
+  onFieldFocus?: () => void
+  /** Puts the cursor in the words field when the form appears. */
+  autoFocus?: boolean
   label: string
   /** The accessible name, where it differs from the placeholder. */
   ariaLabel?: string
@@ -226,6 +235,9 @@ export function PromptForm({
     if (!el) return
     syncWrap(el)
   }, [value, multiline, syncWrap])
+  useEffect(() => {
+    if (autoFocus) box.current?.focus()
+  }, [autoFocus])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
     const el = box.current
@@ -263,6 +275,7 @@ export function PromptForm({
               rows={1}
               value={value}
               onChange={(e) => onChange?.(e.target.value)}
+              onFocus={onFieldFocus}
               onScroll={(e) => {
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
               }}
@@ -327,6 +340,7 @@ export function PromptForm({
       <input
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
+        onFocus={onFieldFocus}
         onKeyDown={(e) => {
           if (e.key === "Escape") onEscape?.(typed)
         }}
@@ -406,6 +420,7 @@ export function Composer({
   menu,
   marks,
   ready,
+  autoFocus,
   className,
   fieldRef,
 }: ComposerProps) {
@@ -453,6 +468,7 @@ export function Composer({
             onSend={onSend}
             ready={ready}
             marks={marks}
+            autoFocus={autoFocus}
             onEscape={() => busy && onStop?.()}
             label={words}
             before={

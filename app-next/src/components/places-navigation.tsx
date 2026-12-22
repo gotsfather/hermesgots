@@ -10,7 +10,6 @@ import {
 import { Popover } from "@base-ui/react/popover"
 import {
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
   type PointerEvent,
@@ -18,6 +17,7 @@ import {
   type RefObject,
 } from "react"
 import { cn } from "@/lib/utils"
+import { useAnchoredClose } from "@/lib/anchor-place"
 import {
   moveNavigationPlace,
   pinNavigationPlace,
@@ -57,41 +57,6 @@ function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
   const label = failing ? lines[failing]?.line : urgent.length ? `${urgent.length}` : undefined
   const tone = failing ? "danger" : urgent.length ? "info" : "muted"
   return { urgent, dot, label, tone } as const
-}
-
-/**
- * More is an overlay on phones and an inline disclosure on desktop. A phone's first tap outside
- * dismisses it without activating the page underneath. Desktop keeps its other controls usable.
- * The tablet popover uses Base UI's built-in outside dismissal.
- */
-function useDismissPlacesOutside(
-  enabled: boolean,
-  surface: RefObject<HTMLElement | null>,
-  onClose: () => void,
-  trigger?: RefObject<HTMLButtonElement | null>,
-) {
-  const close = useEffectEvent(onClose)
-  useEffect(() => {
-    if (!enabled) return
-    const dismiss = (event: MouseEvent) => {
-      const area = surface.current
-      const target = event.target
-      if (
-        !area ||
-        !(target instanceof Node) ||
-        area.contains(target) ||
-        trigger?.current?.contains(target)
-      )
-        return
-      if (trigger) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-      close()
-    }
-    document.addEventListener("click", dismiss, true)
-    return () => document.removeEventListener("click", dismiss, true)
-  }, [enabled, surface, trigger])
 }
 
 function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; size?: number }) {
@@ -294,7 +259,10 @@ export function DesktopMoreSection({
 }) {
   const surface = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  useDismissPlacesOutside(open, surface, onClose)
+  useAnchoredClose(surface, trigger, onClose, {
+    enabled: open,
+    onEscape: () => trigger.current?.focus(),
+  })
   const { more } = splitPlaces(order)
   if (editing) {
     return <ReorderPlaces order={order} onOrder={onOrder} sidebar />
@@ -305,16 +273,7 @@ export function DesktopMoreSection({
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
   const orderedMore = sortByAttention(more, lines)
   return (
-    <div
-      ref={surface}
-      className="flex flex-col gap-1"
-      onKeyDown={(event) => {
-        if (!open || event.key !== "Escape") return
-        event.stopPropagation()
-        onClose()
-        trigger.current?.focus()
-      }}
-    >
+    <div ref={surface} className="flex flex-col gap-1">
       <button
         type="button"
         ref={trigger}
@@ -742,7 +701,10 @@ export function PlacesOverlay({
   const { more } = splitPlaces(order)
   useOverlayLayer(inline, onClose)
   const inlinePanel = useRef<HTMLElement>(null)
-  useDismissPlacesOutside(inline, inlinePanel, onClose, phoneTrigger)
+  useAnchoredClose(inlinePanel, phoneTrigger, onClose, {
+    enabled: inline,
+    consumeOutsidePress: true,
+  })
   useEffect(() => {
     if (inline) inlinePanel.current?.focus()
   }, [inline, editing])
@@ -810,12 +772,6 @@ export function PlacesOverlay({
       tabIndex={-1}
       id="places-expanded-dock"
       aria-label={label}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation()
-          onClose()
-        }
-      }}
       className={cn(
         "@container absolute inset-x-4 bottom-full z-20 mb-2 flex min-h-0 flex-col overflow-hidden rounded-[26px] bg-popover shadow-md ring-1 ring-border outline-none",
         editing ? "max-h-[min(56dvh,420px)]" : "max-h-[min(44dvh,320px)]",

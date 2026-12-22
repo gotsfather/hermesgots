@@ -356,7 +356,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const starter = useThreadStart({
     botName: "Hermes",
     fixedCode: true,
-    onFullScreen: start === "new" ? undefined : () => say("Opens the full screen code start"),
+    onActivate: start === "new" ? undefined : () => say("Opens the new code session screen"),
+    autoFocus: start === "new",
     tell: say,
     onNew: () => undefined, onStartWith: () => say("Starts a voice session"),
     code: {

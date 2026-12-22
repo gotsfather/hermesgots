@@ -181,7 +181,7 @@ test("the shared start box draws the thinking chip and a disabled Send before ty
   }
 })
 
-test("a board code start box puts the repository icon between + and the thinking chip", async () => {
+test("a code start box activates its composer on click or focus", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -196,46 +196,25 @@ test("a board code start box puts the repository icon between + and the thinking
   try {
     await mount(
       <DeviceProvider device="phone">
-        <LinkedStarter onFullScreen={() => (opened += 1)} />
+        <LinkedStarter onActivate={() => (opened += 1)} />
       </DeviceProvider>,
       async () => {
         const chipSel = 'button[aria-label^="How hard it thinks"]'
-        await until(
-          () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
-          "the repository icon and the thinking chip draw",
-        )
-        const plus = find('button[aria-label^="Add a photo"]')
-        const pill = find('button[aria-label="Choose repositories"]')
-        const think = find(chipSel)
-        if (!plus || !pill || !think) throw new Error("the controls draw")
-        assert.equal(pill.textContent?.trim(), "", "the repository button is an icon alone")
-        assert.ok(pill.querySelector("svg"), "the repository button wears an icon")
-        assert.ok(
-          plus.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING,
-          "the repository icon sits after +",
-        )
-        assert.ok(
-          pill.compareDocumentPosition(think) & Node.DOCUMENT_POSITION_FOLLOWING,
-          "the repository icon sits before the thinking chip",
-        )
-        await click(pill)
-        assert.equal(opened, 1, "the repository button calls its opener")
+        await until(() => Boolean(find(chipSel)), "the thinking chip draws")
+        await click(find("textarea"))
+        assert.equal(opened, 1, "clicking the composer calls its opener")
       },
     )
+    opened = 0
     await mount(
       <DeviceProvider device="phone">
-        <LinkedStarter fixedCode={false} onFullScreen={() => (opened += 1)} />
+        <LinkedStarter onActivate={() => (opened += 1)} />
       </DeviceProvider>,
       async () => {
-        await until(
-          () => Boolean(find('button[aria-label^="How hard it thinks"]')),
-          "the thinking chip draws",
-        )
-        assert.equal(
-          find('button[aria-label="Choose repositories"]'),
-          null,
-          "a thread composer draws no repository icon",
-        )
+        await until(() => Boolean(find("textarea")), "the composer draws")
+        const field = find("textarea") as HTMLTextAreaElement | null
+        await act(async () => field?.focus())
+        assert.equal(opened, 1, "focusing the composer calls its opener")
       },
     )
   } finally {
@@ -243,7 +222,7 @@ test("a board code start box puts the repository icon between + and the thinking
   }
 })
 
-test("the board composer overlaps each leading hit box by 6px", async () => {
+test("the shared start box pulls the thinking chip in against + in Code and Threads", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -256,42 +235,25 @@ test("the board composer overlaps each leading hit box by 6px", async () => {
   }) as typeof fetch
   const chipSel = 'button[aria-label^="How hard it thinks"]'
   try {
-    await mount(
-      <DeviceProvider device="phone">
-        <LinkedStarter onFullScreen={() => undefined} />
-      </DeviceProvider>,
-      async () => {
-        await until(
-          () => Boolean(find('button[aria-label="Choose repositories"]')) && Boolean(find(chipSel)),
-          "the repository icon and the thinking chip draw",
-        )
-        const repo = find('button[aria-label="Choose repositories"]')
-        const chip = find(chipSel)
-        if (!repo || !chip) throw new Error("three leading controls draw")
-        const holder = chip.parentElement?.parentElement
-        if (!holder) throw new Error("no chip wrapper")
-        assert.ok(repo.classList.contains("-ml-2.5"), "the repository icon overlaps its neighbour by 6px")
-        assert.ok(holder.classList.contains("-ml-2.5"), "the chip overlaps its neighbour by 6px")
-        assert.ok(!holder.classList.contains("ml-1"), "no loose margin stands in the row")
-      },
-    )
-    await mount(
-      <DeviceProvider device="phone">
-        <LinkedStarter />
-      </DeviceProvider>,
-      async () => {
-        await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")
-        const chip = find(chipSel)
-        if (!chip) throw new Error("no chip")
-        const holder = chip.parentElement?.parentElement
-        if (!holder) throw new Error("no chip wrapper")
-        assert.ok(
-          holder.classList.contains("-ml-1.5"),
-          "a two-control row keeps the chip pulled in against +",
-        )
-        assert.ok(!holder.classList.contains("-ml-2.5"), "and adds no board-row overlap")
-      },
-    )
+    for (const fixedCode of [true, false]) {
+      await mount(
+        <DeviceProvider device="phone">
+          <LinkedStarter fixedCode={fixedCode} onActivate={() => undefined} />
+        </DeviceProvider>,
+        async () => {
+          await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")
+          const chip = find(chipSel)
+          if (!chip) throw new Error("no chip")
+          const holder = chip.parentElement?.parentElement
+          if (!holder) throw new Error("no chip wrapper")
+          assert.ok(
+            holder.classList.contains("-ml-1.5"),
+            "the chip keeps the two-control pull-in against +",
+          )
+          assert.ok(!holder.classList.contains("-ml-2.5"), "and adds no board-row overlap")
+        },
+      )
+    }
   } finally {
     globalThis.fetch = realFetch
   }
@@ -300,17 +262,17 @@ test("the board composer overlaps each leading hit box by 6px", async () => {
 /** The same start box with the connection a linked host hands it. */
 function LinkedStarter({
   fixedCode = true,
-  onFullScreen,
+  onActivate,
 }: {
   fixedCode?: boolean
-  onFullScreen?: () => void
+  onActivate?: () => void
 }) {
   const starter = useThreadStart({
     botName: "Hermes",
     botId: "linked",
     connection: { server: "http://thread-level.test", key: "k" },
     fixedCode,
-    onFullScreen,
+    onActivate,
     onNew: () => undefined,
     onStartWith: () => undefined,
     tell: () => undefined,

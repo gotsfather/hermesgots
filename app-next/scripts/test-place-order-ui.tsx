@@ -109,6 +109,18 @@ test("the phone highlights the whole active shortcut and an outside tap only clo
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
+      let pressed = false
+      menu.addEventListener("pointerdown", () => { pressed = true }, { once: true })
+      await act(async () => {
+        const press = Object.assign(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }), { pointerType: "touch" })
+        menu.dispatchEvent(press)
+        assert.ok(press.defaultPrevented, "the outside press is consumed before a hold starts")
+      })
+      assert.equal(pressed, false, "the covered control receives no pointerdown")
+      const context = new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+      await act(async () => { menu.dispatchEvent(context) })
+      assert.ok(context.defaultPrevented, "a held finger cannot open another menu")
+
       await click(menu)
       assert.equal(panel(), null, "an outside tap closes the editor")
       assert.equal(find('aside[aria-label="Menu"]'), null, "the tap does not open the drawer")
@@ -145,9 +157,34 @@ test("live Places opens the rail pop-up and desktop inline editor without a seco
         assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
         if (width >= 1280) {
-          await click(find("main"))
-          assert.equal(more.getAttribute("aria-expanded"), "false", "outside closes desktop More")
+          const settings = find('aside[aria-label="Sidebar"] button[aria-label="Settings"]')!
+          settings.focus()
+          await act(async () => {
+            settings.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+          })
+          assert.equal(more.getAttribute("aria-expanded"), "false", "Escape works even outside More")
+          assert.equal(document.activeElement, more, "Escape restores focus")
           await click(more)
+          await act(async () => {
+            settings.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }))
+          })
+          assert.equal(more.getAttribute("aria-expanded"), "false", "outside pointerdown closes")
+          await click(settings)
+          await until(() => find("h1")?.textContent === "Settings", "the outside sidebar control still navigates")
+          assert.equal(find('[aria-label="More destinations"]'), null, "outside navigation closes More")
+          await click(find('nav[aria-label="Places"] button[aria-current="page"]') ??
+            [...document.querySelectorAll('nav[aria-label="Places"] button')].find(b => b.textContent === "Chat") ?? null)
+          await until(() => Boolean(find('nav[aria-label="Places"] button[aria-label^="More"]')), "back in chat")
+          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+        } else {
+          await act(async () => {
+            const outside = find("main")!
+            for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+              outside.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true }), { pointerType: "mouse" }))
+            }
+          })
+          await until(() => !find('[aria-label="More destinations"]'), "tablet popover closes outside")
+          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
         }
         await click(find('button[aria-label="Edit places"]'))
         assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)

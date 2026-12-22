@@ -38,6 +38,7 @@ export function useThreadsPlace(
     onOpen,
     onNew,
     onStartWith,
+    onNewScreen,
     onRemoved,
     onBack,
     onSearch,
@@ -56,6 +57,8 @@ export function useThreadsPlace(
     homeRow?: boolean
     onNew: (text: string, extra?: ThreadsSend) => void
     onStartWith?: (how: "talk", text: string) => void
+    /** Opens the blank new thread page from the Threads list's box. */
+    onNewScreen?: (extra?: ThreadsSend) => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
   },
@@ -149,6 +152,7 @@ export function useThreadsPlace(
     onOpen,
     onNew,
     onStartWith,
+    onNewScreen,
     say: (text) => tell(text),
     onRemoved,
   })

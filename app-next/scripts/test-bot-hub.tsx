@@ -143,6 +143,10 @@ function NavigationType() {
   return <output data-nav={useNavigationType()} />
 }
 
+function Path() {
+  return <output data-path>{useLocation().pathname}</output>
+}
+
 /** A phone's system back, as the router receives it. */
 function StepBack() {
   const navigate = useNavigate()
@@ -936,7 +940,7 @@ test("system back from Developer returns to the Settings list", async () => {
 
 
 
-test("the Threads box stages files and picks skills and mentions from + and / @ in place", async () => {
+test("the Threads box opens the blank new thread screen with staged files, skills and mentions", async () => {
   const realFetch = globalThis.fetch
   const wrote: { url: string; body: unknown }[] = []
   const projects = [
@@ -987,15 +991,16 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/threads"]}>
         <Routes>
-          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          <Route path="/bot/:botId/*" element={<><Path /><BotHubScreen /></>} />
         </Routes>
       </MemoryRouter>,
       async () => {
         await settle()
         await settle()
         await settle()
-        const box = () =>
+        const listBox = () =>
           find('textarea[aria-label="Start a new thread with Hermes"]') as HTMLTextAreaElement | null
+        const box = () => find("textarea") as HTMLTextAreaElement | null
         const type = async (next: string) => {
           const field = box()
           await act(async () => {
@@ -1025,7 +1030,25 @@ test("the Threads box stages files and picks skills and mentions from + and / @ 
           "picking a file closes +",
         )
         assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
-        assert.equal(box()?.value, "", "the typed words stay empty for the file alone")
+        assert.equal(listBox()?.value, "", "the typed words stay empty for the file alone")
+        await click(listBox())
+        await until(
+          () => find("[data-path]")?.textContent === "/bot/p1/threads/new",
+          "clicking the Threads composer opens the blank new thread screen",
+        )
+        await until(
+          () => Boolean(find('textarea[aria-label="Message Hermes"]')),
+          "the blank new thread composer draws",
+        )
+        assert.equal(
+          document.activeElement,
+          find('textarea[aria-label="Message Hermes"]'),
+          "the blank new thread composer takes focus",
+        )
+        assert.ok(
+          find('button[aria-label="Take notes.txt out"]'),
+          "the staged file rides onto the blank new thread",
+        )
         await type("/")
         await until(
           () => Boolean(find('[role="listbox"][aria-label="Skills and commands"]')),
@@ -3131,5 +3154,72 @@ test("Android back morphs the profile like the header Back button", async () => 
     globalThis.fetch = realFetch
     await db.profiles.clear()
     window.history.replaceState(null, "", "/")
+  }
+})
+
+/** The address the hub is on, drawn so a test can open it again as a reload would. */
+function Address() {
+  return <output data-address={useLocation().pathname} />
+}
+
+test("a host tapped in Settings › Hosts opens the host's page, and its address reopens it", async () => {
+  const host = "https://routed-host.example.test:8642"
+  const held: Profile = {
+    ...profile("p1", "Hermes", 1),
+    baseUrl: `${host}/v1`,
+    apiKey: "own",
+  }
+  await db.profiles.bulkPut([held])
+  let opened = ""
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/settings"]}>
+        <Address />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const hosts = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Hosts"),
+        )
+        await click(hosts ?? null)
+        await until(() => find("[data-host]") !== null, "the Hosts page lists the host")
+        await click(find(`[data-host="${host}"]`))
+        await settle()
+        await settle()
+        assert.equal(
+          find("[data-address]")?.getAttribute("data-address"),
+          `/bot/p1/settings/hosts/${encodeURIComponent(host)}`,
+          "the address names the host, so Back and reload stay on its page",
+        )
+        assert.match(
+          find("main")?.textContent ?? "",
+          /Bots on this host/,
+          "the host's page opens rather than the bot's chat",
+        )
+        opened = find("[data-address]")?.getAttribute("data-address") ?? ""
+      },
+    )
+    assert.ok(opened, "the host's own address was read")
+    await mount(
+      <MemoryRouter initialEntries={[opened]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        assert.match(
+          find("main")?.textContent ?? "",
+          /Bots on this host/,
+          "opening that address draws the host's page again",
+        )
+      },
+    )
+  } finally {
+    await db.profiles.clear()
   }
 })
