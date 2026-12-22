@@ -219,6 +219,28 @@ def update(
     return True
 
 
+def set_agents(hermes_home: Path, project_id: str, agents: Any) -> bool:
+    """Attach a project to exactly ``agents`` (profile names); False when its agent can't see it."""
+    from hermes_cli import projects_db as pdb
+
+    from . import projectstore
+
+    if not isinstance(agents, list) or not all(isinstance(a, str) and a.strip() for a in agents):
+        raise ValueError("agents must be a list of profile names.")
+    names = list(dict.fromkeys(agent.strip() for agent in agents))
+    if not names:
+        raise ValueError("A project needs at least one agent.")
+    change = getattr(pdb, "set_project_agents", None)
+    if change is None:
+        raise ImportError("This Hermes version can't share projects between agents.")
+    scope = projectstore.scoped(hermes_home)
+    with projectstore.connect(hermes_home) as conn:
+        if pdb.get_project(conn, project_id, **scope) is None:
+            return False
+        change(conn, project_id, names, **scope)
+    return True
+
+
 def _pin(hermes_home: Path, project_id: str, pinned: bool) -> None:
     from .store import connect, db_path
 

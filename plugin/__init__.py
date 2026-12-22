@@ -2951,6 +2951,30 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         events.note("projects", None, store_path(), True)
         return web.json_response({"object": "gots.project", "id": request.match_info["project_id"]})
 
+    async def set_project_agents(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be an object", 400)
+        project_id = request.match_info["project_id"]
+        try:
+            found = await asyncio.to_thread(
+                projects.set_agents, hermes_home(), project_id, body.get("agents")
+            )
+        except ImportError:
+            return _error(web, "This Hermes version can't share projects between agents.", 501)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        if not found:
+            return _error(web, "No such project.", 404)
+        events.note("projects", None, store_path(), True)
+        return web.json_response({"object": "gots.project", "id": project_id})
+
     async def delete_project(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -4206,6 +4230,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/projects", list_projects)
     app.router.add_post(f"{PREFIX}/projects", create_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}", edit_project)
+    app.router.add_post(f"{PREFIX}/projects/{{project_id}}/agents", set_project_agents)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/remove", delete_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/retry", retry_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/repos", add_repo)

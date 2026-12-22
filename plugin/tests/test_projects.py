@@ -18,7 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import plugin
 from plugin.projects import USAGE_COLUMNS, _fit, _scale, usage
@@ -430,8 +430,19 @@ class SharedProjects(ModuleType):
     def shared_projects_root(self, home: Path) -> Tuple[Path, str]:
         return self.root, self.profile
 
-    def set_project_agents(self, conn: Any, project_id: str, agents: Any) -> Any:
-        self.calls.append(("set_project_agents", {"project_id": project_id, "agents": list(agents)}))
+    def set_project_agents(
+        self, conn: Any, project_id: str, agents: Any, *, profile: Optional[str] = None
+    ) -> Any:
+        self.calls.append(
+            (
+                "set_project_agents",
+                {"project_id": project_id, "agents": list(agents), "profile": profile},
+            )
+        )
+        project = next((p for p in self.projects if p.id == project_id), None)
+        if project is not None:
+            project.agents = sorted(set(agents))
+            return project
         return None
 
     def connect_closing(self, db_path: Optional[Path] = None, *, profile: Optional[str] = None, migrate: bool = True):
@@ -645,6 +656,36 @@ class TestProjectStore(unittest.TestCase):
         listed = [kwargs["profile"] for name, kwargs in stub.calls if name == "list_projects"]
         self.assertEqual(listed, ["scout", "default", "scout"])
 
+    def test_setting_project_agents_passes_the_homes_profile_and_chosen_agents(self) -> None:
+        from plugin import projects
+
+        stub = SharedProjects(self.host, profile="scout", projects=[_project(["scout"])])
+        (self.host / "projects.db").write_text("x")
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            self.assertTrue(projects.set_agents(self.home, "p1", ["default", "scout", "default"]))
+            self.assertFalse(projects.set_agents(self.home, "missing", ["default"]))
+            with self.assertRaises(ValueError):
+                projects.set_agents(self.home, "p1", [])
+            with self.assertRaises(ValueError):
+                projects.set_agents(self.home, "p1", "scout")
+            with self.assertRaises(ValueError):
+                projects.set_agents(self.home, "p1", ["", "scout"])
+        changed = [
+            kwargs for name, kwargs in stub.calls if name == "set_project_agents"
+        ]
+        self.assertEqual(changed, [{"project_id": "p1", "agents": ["default", "scout"], "profile": "scout"}])
+        got = next(kwargs for name, kwargs in stub.calls if name == "get_project")
+        self.assertEqual(got["profile"], "scout")
+
+    def test_setting_project_agents_needs_a_host_that_shares_projects(self) -> None:
+        from plugin import projects
+
+        pdb = ModuleType("hermes_cli.projects_db")
+        pdb.get_project = lambda conn, project_id, **kw: SimpleNamespace(id="p1", agents=["scout"])
+        with patch.dict(sys.modules, _old_modules(pdb)):
+            with self.assertRaises(ImportError):
+                projects.set_agents(self.home, "p1", ["scout"])
+
     def test_editing_and_removing_a_project_pass_the_homes_profile(self) -> None:
         from plugin import projects
 
@@ -680,6 +721,29 @@ class ProjectsFeatureTests(unittest.TestCase):
         old = ModuleType("hermes_cli.projects_db")
         old.connect_closing = lambda db_path: _FakeConnection()
         self.assertNotIn("project_agents", self._features(old))
+
+    def test_the_agents_route_sets_the_chosen_agents_on_the_project(self) -> None:
+        temp_hermes_home(self)
+        shared = SharedProjects(Path(self.id().replace(" ", "_")), projects=[_project(["scout"])])
+        module = ModuleType("hermes_cli")
+        profiles = ModuleType("hermes_cli.profiles")
+        profiles.list_profile_names = lambda: ["default", "scout"]
+        module.projects_db = shared
+        module.profiles = profiles
+        with patch.dict(
+            sys.modules,
+            {"hermes_cli": module, "hermes_cli.projects_db": shared, "hermes_cli.profiles": profiles},
+        ):
+            app = wire(self, RouteAdapter())
+            request = FakeWeb.Request()
+            request.match_info = {"project_id": "p1"}
+            request.headers = {}
+            request.json = AsyncMock(return_value={"agents": ["default", "scout"]})
+            answer = asyncio.run(route(app, plugin.PREFIX + "/projects/{project_id}/agents")(request))
+        self.assertEqual(answer["status"], 200)
+        self.assertEqual(answer["payload"], {"object": "gots.project", "id": "p1"})
+        changed = next(kw for name, kw in shared.calls if name == "set_project_agents")
+        self.assertEqual(changed, {"project_id": "p1", "agents": ["default", "scout"], "profile": "scout"})
 
 
 if __name__ == "__main__":
