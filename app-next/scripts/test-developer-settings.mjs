@@ -1,4 +1,4 @@
-/** The developer-settings rules: off until five quick taps unlock them, and Smart Cleanup off until both keys are on. */
+/** The developer-settings rules: off until five quick taps unlock them, and each feature off until both keys are on. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -6,6 +6,8 @@ import {
   DEVELOPER_TAPS,
   DEVELOPER_TAP_WINDOW_MS,
   developerShown,
+  agentKindShown,
+  openaiAnthropicAgentsShown,
   smartCleanupShown,
   tapUnlock,
 } from "../src/lib/developer-settings.ts"
@@ -31,6 +33,48 @@ test("Smart Cleanup is off by default and needs both Developer and its own switc
     assert.equal(smartCleanupShown(settings), false)
   }
   assert.equal(smartCleanupShown({ developer: true, smartCleanup: true }), true)
+})
+
+test("OpenAI and Anthropic agents are off by default and need both Developer and their own switch", () => {
+  for (const settings of [
+    undefined,
+    null,
+    {},
+    { developer: true },
+    { developer: true, openaiAnthropicAgents: false },
+    { developer: false, openaiAnthropicAgents: true },
+    { openaiAnthropicAgents: true },
+  ]) {
+    assert.equal(openaiAnthropicAgentsShown(settings), false)
+  }
+  assert.equal(openaiAnthropicAgentsShown({ developer: true, openaiAnthropicAgents: true }), true)
+})
+
+test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {
+  for (const kind of ["a2a", "mcp"]) {
+    for (const settings of [
+      undefined,
+      null,
+      {},
+      { developer: true },
+      { developer: true, openaiAnthropicAgents: false },
+    ]) {
+      assert.equal(agentKindShown(kind, settings), true, `${kind} stays shown`)
+    }
+  }
+  for (const kind of ["anthropic", "openai"]) {
+    for (const settings of [
+      undefined,
+      null,
+      {},
+      { developer: true },
+      { developer: false, openaiAnthropicAgents: true },
+      { openaiAnthropicAgents: true },
+    ]) {
+      assert.equal(agentKindShown(kind, settings), false, `${kind} stays hidden`)
+    }
+    assert.equal(agentKindShown(kind, { developer: true, openaiAnthropicAgents: true }), true)
+  }
 })
 
 test("five taps inside the window unlock Developer, and slow taps do not", () => {

@@ -327,6 +327,7 @@ function DeveloperPage() {
     <DeveloperPanel
       settings={settings}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
+      onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}
     />
   )
 }
