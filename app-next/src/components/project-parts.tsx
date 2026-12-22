@@ -10,13 +10,14 @@ import {
   FileTextIcon,
   GitBranchIcon,
   PinIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, SectionHead } from "./page-frame"
 import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
@@ -44,12 +45,13 @@ export function ProjectCard({
   onCancel?: () => void
 }) {
   const p = project
+  const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
   return (
     <div className="relative">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${p.name}: ${flowWord(p, !!cloning)}`}
+        aria-label={`${p.name}: ${flowWord(p, !!cloning)}${agents ? `, agents: ${agents.join(", ")}` : ""}`}
         className={cn(
           "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
@@ -95,6 +97,12 @@ export function ProjectCard({
         <span className="truncate text-sm text-muted-foreground">
           {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
         </span>
+        {agents && (
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <UsersIcon aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{agents.join(", ")}</span>
+          </span>
+        )}
       </button>
       {cloning && (
         <button
@@ -134,6 +142,7 @@ export function LaneCard({
   card,
   ticked,
   face,
+  bot,
   fresh,
   onTick,
   onAct,
@@ -142,6 +151,8 @@ export function LaneCard({
   card: LaneCardData
   ticked?: boolean
   face?: string
+  /** The live bot whose session the card is; its face and name draw the coin. */
+  bot?: Bot
   /** Just moved here, so it rises in. */
   fresh?: boolean
   onTick?: () => void
@@ -150,6 +161,7 @@ export function LaneCard({
   onOpen?: () => void
 }) {
   const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
+  const coin = bot ?? (face ? botById(face) : undefined)
   return (
     <div
       className={cn(
@@ -205,7 +217,7 @@ export function LaneCard({
             {card.sub}
           </span>
         </span>
-        {face && <CoinFace coin={botById(face)} size={28} label={botById(face).name} />}
+        {coin && <CoinFace coin={coin} size={28} label={coin.name} />}
       </div>
       {card.acts && !ticked && !card.blocked && (
         <Acts

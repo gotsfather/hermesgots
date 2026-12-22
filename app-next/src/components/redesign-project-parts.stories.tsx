@@ -5,6 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 
+import { BOTS } from "./bots"
 import {
   LaneCard,
   LaneColumn,
@@ -29,6 +30,14 @@ export const Cards: Story = {
   render: () => (
     <div className="grid w-[960px] grid-cols-3 gap-3">
       <ProjectCard project={PROJECTS_ON_HOST.gots} pinned />
+      <ProjectCard
+        project={{
+          ...PROJECTS_ON_HOST.gots,
+          id: "shared-home",
+          name: "Shared home",
+          agents: ["Hermes", "Scout"],
+        }}
+      />
       <ProjectCard project={PROJECTS_ON_HOST.homelab} />
       <ProjectCard project={PROJECTS_ON_HOST.recipes} />
       <ProjectCard
@@ -54,6 +63,7 @@ export const Lane: Story = {
       <LaneCard card={GOTS_BOARD.todo[5]} />
       <LaneCard card={GOTS_BOARD.done[0]} />
       <LaneCard card={GOTS_BOARD.needs[1]} face="scout" />
+      <LaneCard card={GOTS_BOARD.needs[0]} bot={BOTS[1]} />
     </div>
   ),
 }

@@ -72,35 +72,55 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
   }
 }
 
+export interface SessionPrGroup {
+  host: HostConnection
+  sessions: Conversation[]
+}
+
 /**
- * The pull requests of the sessions a board draws, in one read: those still open, and those that
- * changed within Done's week. A session the host couldn't answer for keeps what this device holds.
+ * The pull requests of the sessions a board draws, across each bot's own host connection: those
+ * still open, and those that changed within Done's week. A session the host couldn't answer for
+ * keeps what this device holds.
  */
-export function useSessionPrs(
-  host: HostConnection | undefined,
-  offered: boolean,
-  sessions: Conversation[],
-  now: number,
-) {
-  const ids = sessions
-    .filter((c) => !c.resolvedAt || now - c.updatedAt < DONE_WINDOW_MS)
-    .map((c) => c.hermesSessionId)
-    .sort()
-  const asked = ids.join("\n")
+export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, now: number) {
+  const asked = (sessions: Conversation[]) =>
+    sessions
+      .filter((c) => !c.resolvedAt || now - c.updatedAt < DONE_WINDOW_MS)
+      .map((c) => c.hermesSessionId)
+      .sort()
+  const signature = groups
+    .map((g) => `${g.host.baseUrl}\n${asked(g.sessions).join("\n")}`)
+    .join("\n\n")
   const [held, setHeld] = useState<Record<string, PullRequest[]>>({})
   const [round, setRound] = useState(0)
   // As the project list: the read is answered either way, and only the poll waits for a network.
   const online = useOnline()
   const back = useReconnects()
+  const ask = useEffectEvent((signal: AbortSignal) =>
+    Promise.all(
+      groups.map(async ({ host, sessions }) => {
+        const ids = asked(sessions)
+        if (!ids.length) return {}
+        try {
+          const { value: prs } = await readAnswer(host.baseUrl, "session-prs", ids.join("\n"), () =>
+            readSessionPrs(host, ids, signal),
+          )
+          return prs
+        } catch {
+          return {}
+        }
+      }),
+    ),
+  )
   useEffect(() => {
-    if (!host || !offered || !asked) return
+    if (!offered || !signature) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
     const read = () =>
-      readAnswer(host.baseUrl, "session-prs", asked, () =>
-        readSessionPrs(host, asked.split("\n"), signal),
-      ).then(
-        ({ value: prs }) => !controller.signal.aborted && setHeld((was) => ({ ...was, ...prs })),
+      ask(signal).then(
+        (parts) =>
+          !controller.signal.aborted &&
+          setHeld((was) => ({ ...was, ...Object.assign({}, ...parts) })),
         () => {},
       )
     void read()
@@ -109,8 +129,17 @@ export function useSessionPrs(
       controller.abort()
       if (timer !== undefined) clearInterval(timer)
     }
-  }, [host, offered, asked, round, online, back])
+  }, [offered, signature, round, online, back])
   return { held, reread: () => setRound((n) => n + 1) }
+}
+
+export function useSessionPrs(
+  host: HostConnection | undefined,
+  offered: boolean,
+  sessions: Conversation[],
+  now: number,
+) {
+  return useSessionPrsGroups(host ? [{ host, sessions }] : [], offered, now)
 }
 
 /**

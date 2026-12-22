@@ -38,6 +38,8 @@ export interface HostProject {
   pinnedAt?: number
   /** Primary folder first. */
   folders: ProjectFolder[]
+  /** The agents (profiles) the host attaches it to; unset on a host that predates shared projects. */
+  agents?: string[]
 }
 
 const FOLDER_STATUSES: FolderStatus[] = ["queued", "cloning", "done", "failed", "removing"]
@@ -54,7 +56,7 @@ export function projectIn(raw: unknown): HostProject | null {
   const p = obj(raw)
   if (typeof p.id !== "string" || typeof p.name !== "string") return null
   const folders = Array.isArray(p.folders) ? p.folders : []
-  return {
+  const project: HostProject = {
     id: p.id,
     name: p.name,
     description: str(p.description).trim() ? str(p.description) : null,
@@ -77,6 +79,10 @@ export function projectIn(raw: unknown): HostProject | null {
         error: str(f.error) || undefined,
       })),
   }
+  if (Array.isArray(p.agents)) {
+    project.agents = p.agents.filter((agent): agent is string => typeof agent === "string")
+  }
+  return project
 }
 
 /**
@@ -359,6 +365,8 @@ export interface BoardSession {
   /** The chat's id, which opens it. */
   id: string
   title: string
+  /** The bot (profile id) whose chat this is, when it comes from a shared project's other agent. */
+  bot?: string
   /** Epoch ms of its last change. */
   at: number
   resolvedAt?: number
@@ -405,6 +413,8 @@ export interface BoardCard {
   blocked?: boolean
   /** The session it opens, where it is one. */
   session?: string
+  /** The bot (profile id) whose session this is, whose coin the card wears. */
+  who?: string
   /** The pull request or issue its GitHub buttons open. */
   url?: string
   /** When it moved here, which orders a lane. */
@@ -448,7 +458,12 @@ export function boardOf({
   const live = (s: BoardSession) =>
     s.prs.filter((pr) => pr.state === "open" || pr.state === "draft")
   for (const s of sessions) {
-    const base = { id: s.id, title: s.title, session: s.id }
+    const base = {
+      id: s.id,
+      title: s.title,
+      session: s.id,
+      ...(s.bot ? { who: s.bot } : {}),
+    }
     const failed = s.prs.find(prFailed)
     const ready = s.prs.find(prReady)
     const finished = s.prs
