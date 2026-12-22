@@ -42,6 +42,8 @@ import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
 import { NO_RUNS, expectWorking, expectWorkingUntilSeen, settleWorking, useHostRuns } from "@/lib/live-runs"
+import { endedWith, useNoticeNews } from "@/lib/notice-news"
+import { recordRead } from "@/lib/read-sync"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
@@ -207,6 +209,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     driver?.see(live)
   }, [driver, live])
+  // The ends a list reads: the host's own, and a notice that landed while the app was shut.
+  const news = useNoticeNews()
+  const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   /** Whether the thread has words or a send yet; a blank new thread draws its start, not a header. */
   const said = Boolean(
@@ -390,6 +395,21 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // A coding session is a project's thread: its work stays in the stream. Everything else is a
   // simple chat, and its steps wait behind a tap on the reply they made.
   const chatRow = useLiveQuery(() => (opens ? db.conversations.get(opens) : undefined), [opens])
+  // An open chat is read: its newest run end moves its read point while the reader can see it, so
+  // the dot a list draws clears here and travels to the host. The moment is the host's own end, so
+  // a phone clock that runs behind the host cannot leave the dot standing.
+  const openChat = chatRow?.id ?? driver?.chat_
+  const openSession = chatRow?.hermesSessionId ?? driver?.session_
+  const openEnd = openSession ? ends[openSession] : undefined
+  useEffect(() => {
+    if (!onScreen || !openChat || openEnd === undefined) return
+    const mark = () => {
+      if (document.visibilityState === "visible") void recordRead(openChat, openEnd)
+    }
+    mark()
+    document.addEventListener("visibilitychange", mark)
+    return () => document.removeEventListener("visibilitychange", mark)
+  }, [onScreen, openChat, openEnd])
   const calm = !chatRow || typeof chatRow.projectId !== "string"
   /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
   const [activity, setActivity] = useState<ActivityWork | "live">()
