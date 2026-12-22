@@ -706,7 +706,16 @@ class ProjectsFeatureTests(unittest.TestCase):
         temp_hermes_home(self)
         module = ModuleType("hermes_cli")
         module.projects_db = pdb
-        with patch.dict(sys.modules, {"hermes_cli": module, "hermes_cli.projects_db": pdb}):
+        with patch.dict(
+            sys.modules,
+            {
+                "hermes_cli": module,
+                "hermes_cli.projects_db": pdb,
+                "gateway": None,
+                "gateway.platforms": None,
+                "gateway.platforms.api_server": None,
+            },
+        ):
             app = wire(self, RouteAdapter())
             request = FakeWeb.Request()
             request.match_info, request.headers = {}, {}
@@ -732,7 +741,15 @@ class ProjectsFeatureTests(unittest.TestCase):
         module.profiles = profiles
         with patch.dict(
             sys.modules,
-            {"hermes_cli": module, "hermes_cli.projects_db": shared, "hermes_cli.profiles": profiles},
+            {
+                "hermes_cli": module,
+                "hermes_cli.projects_db": shared,
+                "hermes_cli.profiles": profiles,
+                "agent": None,
+                "gateway": None,
+                "gateway.platforms": None,
+                "gateway.platforms.api_server": None,
+            },
         ):
             app = wire(self, RouteAdapter())
             request = FakeWeb.Request()
