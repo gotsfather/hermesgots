@@ -287,13 +287,7 @@ export async function makeCanvas(
   { builds = true, files = [] }: { builds?: boolean; files?: Staged[] } = {},
 ) {
   const chatId = files.length ? randomId() : undefined
-  const saved = chatId
-    ? await Promise.all(
-        files.map((one) =>
-          saveFile({ server: host.baseUrl, key: host.apiKey }, `gots-${chatId}`, one),
-        ),
-      )
-    : []
+  const saved = chatId ? await saveAll(host, `gots-${chatId}`, files) : []
   const answer = await pluginCall(host, root(), {
     body: {
       prompt,
@@ -314,11 +308,17 @@ export async function makeCanvas(
   return mustBe(canvasOf(object(answer)?.canvas))
 }
 
+/** Saves an ask's images and files beside the session it goes to, the way a chat's are. */
+const saveAll = (host: HostConnection, session: string, files: Staged[]) =>
+  Promise.all(
+    files.map((one) => saveFile({ server: host.baseUrl, key: host.apiKey }, session, one)),
+  )
+
 /**
  * A change asked for: queued on the canvas's own session, which the host hands to its build, or
- * opens one with. The plan comes back for an OK.
+ * opens one with. Its images and files are saved beside that session first. The plan comes back
+ * for an OK.
  */
-/** Asks the canvas's chat for a change, with any images or files saved beside its session first. */
 export async function askChange(
   host: HostConnection,
   canvas: HostCanvas,
@@ -327,9 +327,7 @@ export async function askChange(
 ) {
   const session = canvas.sessionId
   if (!session) throw new PluginRefused("This canvas has no chat to ask in.", 409)
-  const saved = await Promise.all(
-    files.map((one) => saveFile({ server: host.baseUrl, key: host.apiKey }, session, one)),
-  )
+  const saved = await saveAll(host, session, files)
   const text = saved.length ? attachmentsText(words, saved) : words
   await pluginCall(host, `/sessions/${encodeURIComponent(session)}/queue`, {
     body: { text, body: { input: [{ role: "user", content: text }] } },
