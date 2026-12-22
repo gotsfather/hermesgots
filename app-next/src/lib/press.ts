@@ -1,7 +1,8 @@
 /**
  * Every tap answers at once: the control under the finger takes Material 3's pressed state layer,
- * its own content colour at 10% over its surface, and keeps it long enough to be seen. One listener
- * on the document draws it for every button, link, row and tab, so no control has to remember to.
+ * its own content colour at 10% over its surface, sinks a few pixels into the page, and keeps both
+ * long enough to be seen. One listener on the document draws it for every button, link, row and tab,
+ * so no control has to remember to.
  *
  * The layer is drawn on the control itself (`[data-pressed]` in `src/index.css`), never in an overlay
  * beside it: a tap that changes the page is captured in the old page's snapshot with its layer on,
@@ -16,6 +17,14 @@ export const PRESS_DELAY_MS = 100
 export const PRESS_MIN_MS = 225
 /** How long the layer takes to fade once the press ends: Material Web's release transition. */
 export const PRESS_FADE_MS = 375
+
+/** How far a pressed control's edges sink in, so a big row and a small button feel the same depth. */
+export const PRESS_SINK_PX = 3
+/** The most a small control shrinks as it sinks. */
+export const PRESS_MIN_SCALE = 0.94
+/** How long a control takes to sink in, and to come back out once the press ends. */
+export const PRESS_SINK_MS = 100
+export const PRESS_RISE_MS = 200
 
 /** What a press lights: the closest of these to the finger. */
 const TAPPABLE = [
@@ -57,34 +66,87 @@ export function pressTarget(target: EventTarget | null): HTMLElement | undefined
   return el
 }
 
-type Lit = { el: HTMLElement; since: number; fade?: Animation; timer?: number }
+type Lit = {
+  el: HTMLElement
+  since: number
+  fade?: Animation
+  sink?: Animation
+  rise?: Animation
+  depth?: number
+  timer?: number
+}
+
+/** The scale a control sinks to: its edges move in by `PRESS_SINK_PX`, never past the minimum. */
+export function sinkScale(width: number, height: number): number {
+  const size = Math.max(width, height)
+  if (size <= 0) return 1
+  return Math.max(PRESS_MIN_SCALE, 1 - (PRESS_SINK_PX * 2) / size)
+}
+
+/**
+ * Sinks `one` into the page. It animates the `scale` property, which composes with a control's own
+ * `transform`, rather than setting a transition that would replace the control's own. A tap that
+ * already lifted sinks at once: its click may take the page's snapshot on the next frame, and a
+ * snapshot keeps whatever depth the control has then. An inline box (a link inside a sentence)
+ * can't scale, and reduced motion keeps every control still.
+ */
+function sink(one: Lit, instant: boolean) {
+  if (reducedMotion() || !one.el.animate) return
+  if (getComputedStyle(one.el).display === "inline") return
+  const { width, height } = one.el.getBoundingClientRect()
+  const depth = sinkScale(width, height)
+  if (depth === 1) return
+  one.depth = depth
+  one.sink = one.el.animate([{ scale: "1" }, { scale: String(depth) }], {
+    duration: instant ? 0 : PRESS_SINK_MS,
+    easing: "cubic-bezier(0.2, 0, 0, 1)",
+    fill: "forwards",
+  })
+}
+
+/** Brings `one` back out of the page as its layer fades. */
+function rise(one: Lit) {
+  if (!one.sink || one.depth === undefined) return
+  one.rise = one.el.animate([{ scale: String(one.depth) }, { scale: "1" }], {
+    duration: PRESS_RISE_MS,
+    easing: "cubic-bezier(0.05, 0.7, 0.1, 1)",
+    fill: "forwards",
+  })
+}
 
 let lit: Lit | undefined
 
 /** Lights `el` now, taking the layer from whatever was lit before. */
-function light(el: HTMLElement) {
+function light(el: HTMLElement, instant = false) {
   if (lit && lit.el !== el) dropNow(lit)
   if (lit?.el === el) {
     window.clearTimeout(lit.timer)
     lit.fade?.cancel()
-    lit.fade = undefined
-  } else lit = { el, since: performance.now() }
+    lit.rise?.cancel()
+    lit.fade = lit.rise = undefined
+  } else {
+    lit = { el, since: performance.now() }
+    sink(lit, instant)
+  }
   el.setAttribute("data-pressed", "")
 }
 
 function dropNow(one: Lit) {
   window.clearTimeout(one.timer)
   one.fade?.cancel()
+  one.sink?.cancel()
+  one.rise?.cancel()
   one.el.removeAttribute("data-pressed")
   if (lit === one) lit = undefined
 }
 
-/** Ends the press on what is lit: after its minimum, the layer fades out. */
+/** Ends the press on what is lit: after its minimum, the layer fades out as the control rises. */
 function release() {
   const one = lit
   if (!one) return
   const fade = () => {
     if (lit !== one) return
+    rise(one)
     const ms = reducedMotion() ? REDUCED_FADE_MS : PRESS_FADE_MS
     const run = one.el.animate?.([{ "--press-alpha": "10%" }, { "--press-alpha": "0%" }], {
       duration: ms,
@@ -143,7 +205,7 @@ function onUp(event: PointerEvent) {
   const el = down.el
   forget()
   // A quick tap lifts before the delay: it lights as it lifts, before its click runs.
-  if (lit?.el !== el && el.isConnected) light(el)
+  if (lit?.el !== el && el.isConnected) light(el, true)
   release()
 }
 
@@ -159,7 +221,7 @@ function onClick(event: MouseEvent) {
   if (event.detail !== 0 || down) return
   const el = pressTarget(event.target)
   if (!el) return
-  light(el)
+  light(el, true)
   release()
 }
 

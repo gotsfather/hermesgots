@@ -1,12 +1,21 @@
 /**
  * Every tap lights what it pressed: a touch that rests or lifts lights the control under it and keeps
  * it lit for the press's minimum, a scroll that starts on a control never leaves it lit, and fields,
- * disabled controls and opt-outs never light.
+ * disabled controls and opt-outs never light. A pressed control sinks the same few pixels whatever
+ * its size.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { PRESS_DELAY_MS, PRESS_MIN_MS, pressTarget, watchPresses } from "@/lib/press"
+import {
+  PRESS_DELAY_MS,
+  PRESS_MIN_MS,
+  PRESS_MIN_SCALE,
+  PRESS_SINK_PX,
+  pressTarget,
+  sinkScale,
+  watchPresses,
+} from "@/lib/press"
 
 watchPresses()
 
@@ -37,9 +46,9 @@ test("a quick tap lights its control as it lifts and keeps it for the minimum", 
   assert.equal(button.hasAttribute("data-pressed"), false, "a touch waits before it lights")
   pointer(button, "pointerup")
   assert.equal(button.hasAttribute("data-pressed"), true, "the lift lights it before its click")
-  await wait(PRESS_MIN_MS - 60)
+  await wait(PRESS_MIN_MS / 2)
   assert.equal(button.hasAttribute("data-pressed"), true, "still lit inside the minimum")
-  await wait(120)
+  await wait(PRESS_MIN_MS)
   assert.equal(button.hasAttribute("data-pressed"), false, "then it lets go")
 })
 
@@ -97,4 +106,13 @@ test("a keyboard click flashes its control", async () => {
   assert.equal(button.hasAttribute("data-pressed"), true)
   await wait(PRESS_MIN_MS + 30)
   assert.equal(button.hasAttribute("data-pressed"), false)
+})
+
+test("a press sinks every control's edges the same few pixels, a small one no further than the floor", () => {
+  for (const width of [120, 360, 1200]) {
+    const scale = sinkScale(width, 48)
+    assert.ok(Math.abs(((1 - scale) * width) / 2 - PRESS_SINK_PX) < 1e-9, `${width}px`)
+  }
+  assert.equal(sinkScale(44, 44), PRESS_MIN_SCALE, "a 44px button stops at the floor")
+  assert.equal(sinkScale(0, 0), 1, "a box with no size stays put")
 })

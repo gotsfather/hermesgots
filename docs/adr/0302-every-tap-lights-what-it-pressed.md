@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# Every tap lights what it pressed
+# Every tap lights and sinks what it pressed
 
 The new app drew nothing when a finger came down. `-webkit-tap-highlight-color` is transparent,
 Tailwind's `hover:` only applies where the device can hover, and only one control had an `active:`
@@ -20,8 +20,16 @@ the finger with Material 3's pressed state layer: the control's own ink (`curren
 timeout or as it lifts, whichever comes first, so a scroll that begins on a row doesn't flash it,
 and a drift past `HOLD_SLOP_PX` lets go. A press stays lit for at least 225ms and fades over 375ms,
 Material Web's ripple timings. Fields, disabled controls and anything under `[data-press="off"]`
-never light. Because the layer is on the control, the old page's snapshot carries it, so the row
-the reader pressed stays lit for the whole hold instead of a still page.
+never light.
+
+A pressed control also sinks into the page: its `scale` animates so its edges move 3px in, whatever
+its size (a 44px button stops at 0.94), over 100ms, and rises back over 200ms as the layer fades. A
+tap that already lifted sinks at once, because its click takes the snapshot on the next frame. The
+`scale` property composes with a control's own `transform`, and Web Animations leave its own
+`transition` alone. Reduced motion keeps controls still.
+
+Because the layer and the depth are on the control, the old page's snapshot carries them, so the row
+the reader pressed stays lit and sunk for the whole hold instead of a still page.
 
 ## Considered options
 
