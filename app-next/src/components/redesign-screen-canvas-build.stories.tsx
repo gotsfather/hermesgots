@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>
 
 export const Ask: Story = {
   name: "1 Ask for it",
-  tags: ["works-today"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <CanvasBuildBoard start="ask" />

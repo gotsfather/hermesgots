@@ -15,6 +15,7 @@ import {
   HistoryIcon,
   LayoutGridIcon,
   OctagonXIcon,
+  StoreIcon,
   PencilIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
@@ -26,18 +27,26 @@ import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { SEED, type Drawn } from "./canvas-data"
-import { CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
+import { BoardHead, CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
 import { ComposerBox, PromptForm } from "./composer"
 import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
 import { MoreButton } from "./options-menu"
-import { HeadAction, PageFrame, PageSheet, PillButton, SendButton } from "./page-frame"
+import {
+  HeadAction,
+  PageFrame,
+  PageSheet,
+  PageTitle,
+  PhoneTop,
+  PillButton,
+  SendButton,
+} from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend } from "./start-box"
 import { WorkRow } from "./work-row"
-import { EmptyState, GREEN_FILL, StepRing, WorkSpinner } from "./work-marks"
+import { GREEN_FILL, StepRing, WorkSpinner } from "./work-marks"
 
 export type CanvasBuildStart =
   | "ask"
@@ -541,6 +550,56 @@ function GhostPage({ phase }: { phase: Phase }) {
   )
 }
 
+/** One empty section's line, in the place its tiles or cards would take. */
+function EmptySlot({ children, tall }: { children: ReactNode; tall?: boolean }) {
+  return (
+    <p
+      className={cn(
+        "flex items-center justify-center rounded-3xl border border-dashed border-border px-6 text-center text-sm text-muted-foreground",
+        tall ? "h-40" : "h-24",
+      )}
+    >
+      {children}
+    </p>
+  )
+}
+
+/**
+ * Canvas's home with nothing made yet: the same title, board and Canvases sections a full home
+ * draws, each holding one line in place of its tiles or cards.
+ */
+function EmptyHome() {
+  const device = useDevice()
+  const phone = device === "phone"
+  return (
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+      )}
+    >
+      {phone && <PhoneTop search="Search canvases" />}
+      <PageTitle title="Canvas" sub="Nothing made yet" />
+      <section aria-label="Your board" className="flex flex-col gap-3">
+        <BoardHead count={0} editing={false} onEdit={() => undefined} onAdd={() => undefined} />
+        <EmptySlot>No widgets on your board yet.</EmptySlot>
+      </section>
+      <section aria-label="Canvases" className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+          <PillButton size={44}>
+            <StoreIcon aria-hidden className="size-4" />
+            Gallery
+          </PillButton>
+        </div>
+        <EmptySlot tall>
+          No canvases yet. Ask for a page below, or pick one from the Gallery.
+        </EmptySlot>
+      </section>
+    </div>
+  )
+}
+
 /** The canvas's home with the habit tracker building: its card says where it is. */
 function AwayHome() {
   const building = {
@@ -631,9 +690,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
 
   if (start === "ask")
     return frame(
-      <EmptyState icon={<CanvasMark hue={150} size={48} />} className="pt-24">
-        Ask for a page, get one
-      </EmptyState>,
+      <EmptyHome />,
       <StartBox
         choices={[
           { id: "page", label: "Page", icon: FrameIcon },

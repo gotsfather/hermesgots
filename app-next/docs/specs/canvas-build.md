@@ -15,8 +15,8 @@ Each moment is one Screens story, in the order a reader meets them.
 
 ### The first build
 
-- **1 Ask for it** · `ask` · Works today · phone
-  The start box on Canvas, words typed. Send makes the canvas at once.
+- **1 Ask for it** · `ask` · New in the app · phone
+  Canvas with nothing made: the usual title, board and Canvases sections, each with one line in place of its tiles. Send makes the canvas at once.
 - **2 It opens on its run** · `first-run` · New in the app · phone
   No page yet, so the page's place shows the build's run as it works, read only, with the phases on top.
 - **3 The plan waits** · `first-wait` · New in the app · phone
@@ -85,6 +85,12 @@ Each moment is one Screens story, in the order a reader meets them.
 - A run behind a version that isn't live has Go back. Going back makes a new version.
 - A first build has no page, so its run stands where the page will be on a phone, and in the pane
   beside a faint page on a wider screen.
+
+### Nothing made yet
+
+- The home keeps its chrome when it is empty: the title, Your board with its Widget button, and
+  Canvases with the Gallery. Each section holds one line where its tiles or cards would be, rather
+  than the page turning into a separate empty screen.
 
 ### History
 
