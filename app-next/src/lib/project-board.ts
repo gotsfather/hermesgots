@@ -202,13 +202,91 @@ export const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks ==
 export const prReady = (pr: PullRequest) =>
   pr.state === "open" && pr.checks !== "pending" && pr.checks !== "failure"
 
+export type PrGroupKey = "failing" | "ready" | "draft" | "done"
+
+/** A card's PRs in the sheet's order: checks failing, ready, draft, done. */
+export const PR_GROUP_ORDER: readonly PrGroupKey[] = ["failing", "ready", "draft", "done"]
+
+const PR_GROUP_LABELS: Record<PrGroupKey, string> = {
+  failing: "Checks Failing",
+  ready: "Ready",
+  draft: "Draft",
+  done: "Done",
+}
+
+/** Which PR group a pull request belongs to, for the sheet's headings. */
+export function prGroupOf(pr: PullRequest): PrGroupKey {
+  if (pr.state === "merged" || pr.state === "closed") return "done"
+  if (pr.state === "open" && pr.checks === "failure") return "failing"
+  if (pr.state === "draft" || pr.checks === "pending") return "draft"
+  return "ready"
+}
+
+export interface PrGroup {
+  key: PrGroupKey
+  label: string
+  prs: PullRequest[]
+}
+
+/** A card's PRs grouped by status in the sheet's order, leaving empty groups out. */
+export function groupPrs(prs: PullRequest[]): PrGroup[] {
+  return PR_GROUP_ORDER.map((key) => ({
+    key,
+    label: PR_GROUP_LABELS[key],
+    prs: prs.filter((pr) => prGroupOf(pr) === key),
+  })).filter((group) => group.prs.length > 0)
+}
+
 // Issues ready for the bot
+
+/** A task count the host sent, when both numbers are whole and sane. */
+function taskCounts(value: unknown): { done: number; total: number } | undefined {
+  const raw = obj(value)
+  const done = raw.done
+  const total = raw.total
+  if (
+    typeof done !== "number" ||
+    typeof total !== "number" ||
+    !Number.isInteger(done) ||
+    !Number.isInteger(total) ||
+    done < 0 ||
+    total < 0 ||
+    done > total
+  )
+    return undefined
+  return { done, total }
+}
+
+/** A GitHub timestamp (ISO 8601) as epoch ms, or undefined when it isn't one. */
+function updatedAt(value: unknown): number | undefined {
+  if (typeof value !== "string" || !value) return undefined
+  const at = Date.parse(value)
+  return Number.isFinite(at) && at > 0 ? at : undefined
+}
+
+/** A label colour map, keeping only string names and string colours. */
+export function labelColorsOf(value: unknown): Record<string, string> | undefined {
+  const raw = obj(value)
+  const colors: Record<string, string> = {}
+  for (const [name, color] of Object.entries(raw)) {
+    if (typeof color === "string" && color.trim()) colors[name] = color
+  }
+  return Object.keys(colors).length ? colors : undefined
+}
 
 export interface ReadyIssue {
   repo: string
   number: number
   title: string
   url: string | null
+  /** Labels GitHub shows on the issue. */
+  labels?: string[]
+  /** GitHub label colours by label name, as hex without or with the #. */
+  labelColors?: Record<string, string>
+  /** How many checklist tasks are ticked of the total. */
+  tasks?: { done: number; total: number }
+  /** Epoch ms when GitHub last changed the issue. */
+  updatedAt?: number
   /** What's still open ahead of it, when it can't be started yet. */
   blockers: number[]
 }
@@ -230,6 +308,18 @@ export function readyIssuesIn(body: unknown): { ready: ReadyIssue[]; blocked: Re
               number: issue.number,
               title: str(issue.title),
               url: str(issue.url) || null,
+              ...(Array.isArray(issue.labels)
+                ? {
+                    labels: issue.labels.filter(
+                      (label): label is string => typeof label === "string",
+                    ),
+                  }
+                : {}),
+              ...(labelColorsOf(issue.label_colors)
+                ? { labelColors: labelColorsOf(issue.label_colors) }
+                : {}),
+              ...(taskCounts(issue.tasks) ? { tasks: taskCounts(issue.tasks) } : {}),
+              ...(updatedAt(issue.updated_at) ? { updatedAt: updatedAt(issue.updated_at) } : {}),
               blockers: (Array.isArray(issue.blockers) ? issue.blockers : [])
                 .map((b) => obj(b).number)
                 .filter((n): n is number => typeof n === "number"),
@@ -367,6 +457,14 @@ export interface BoardSession {
   title: string
   /** The bot (profile id) whose chat this is, when it comes from a shared project's other agent. */
   bot?: string
+  /** The GitHub issue this session was started from, when AFK started it. */
+  issueNumber?: number
+  /** Labels from the GitHub issue this session was started from. */
+  labels?: string[]
+  /** GitHub label colours by label name, from the issue this session was started from. */
+  labelColors?: Record<string, string>
+  /** The session's to-do list progress, when it has one. */
+  tasks?: { done: number; total: number }
   /** Epoch ms of its last change. */
   at: number
   resolvedAt?: number
@@ -380,6 +478,11 @@ export interface BoardSession {
 export interface Day {
   on: string
   since: string
+}
+
+/** A date in the card's foot format: "Nov 2024". */
+export function monthYearOf(at: number): string {
+  return new Date(at).toLocaleDateString("en-US", { month: "short", year: "numeric" })
 }
 
 /** A moment's day, in the words a card puts it: today, yesterday, a weekday this week, else a date. */
@@ -408,6 +511,20 @@ export interface BoardCard {
   tone?: "info" | "green" | "muted"
   spin?: boolean
   faded?: boolean
+  /** Finished work that sits in Done. */
+  done?: boolean
+  /** When it last moved, in the card's own foot words ("Updated Nov 2024"). */
+  stamp?: string
+  /** The GitHub issue number the card stands for. */
+  issueNumber?: number
+  /** Labels GitHub shows for the card's issue. */
+  labels?: string[]
+  /** GitHub label colours by label name. */
+  labelColors?: Record<string, string>
+  /** Checklist or to-do list progress, when the card has tasks. */
+  tasks?: { done: number; total: number }
+  /** The session's pull requests, for its PR menu. */
+  prs?: PullRequest[]
   acts?: { id: CardAct; t: string }[]
   source?: { kind: "meeting" | "issue"; t: string; from: string }
   blocked?: boolean
@@ -462,7 +579,12 @@ export function boardOf({
       id: s.id,
       title: s.title,
       session: s.id,
+      prs: s.prs,
       ...(s.bot ? { who: s.bot } : {}),
+      ...(s.issueNumber ? { issueNumber: s.issueNumber } : {}),
+      ...(s.labels?.length ? { labels: s.labels } : {}),
+      ...(s.labelColors ? { labelColors: s.labelColors } : {}),
+      ...(s.tasks ? { tasks: s.tasks } : {}),
     }
     const failed = s.prs.find(prFailed)
     const ready = s.prs.find(prReady)
@@ -475,6 +597,7 @@ export function boardOf({
         sub: s.wait.text,
         tone: "info",
         acts: [WAIT_ACT[s.wait.kind]],
+        stamp: `Updated ${monthYearOf(s.at)}`,
         at: s.at,
       })
     } else if (failed && !s.running) {
@@ -484,6 +607,7 @@ export function boardOf({
         tone: "info",
         acts: failed.url ? [{ id: "failed", t: "See what failed" }] : undefined,
         url: failed.url ?? undefined,
+        stamp: `Updated ${monthYearOf(s.at)}`,
         at: s.at,
       })
     } else if (ready && !s.running) {
@@ -493,6 +617,7 @@ export function boardOf({
         tone: "info",
         acts: ready.url ? [{ id: "github" as const, t: "Open on GitHub" }] : [],
         url: ready.url ?? undefined,
+        stamp: `Updated ${monthYearOf(s.at)}`,
         at: s.at,
       })
     } else if (s.running) {
@@ -504,6 +629,7 @@ export function boardOf({
             : "Working",
         tone: "green",
         spin: true,
+        stamp: `Updated ${monthYearOf(s.at)}`,
         at: now,
       })
     } else if (s.resolvedAt || (finished && !live(s).length)) {
@@ -515,6 +641,8 @@ export function boardOf({
           ? `${finished.state === "merged" ? "Merged" : "Closed"} #${finished.number} ${when(at).on}`
           : `Finished ${when(at).on}`,
         faded: true,
+        done: true,
+        stamp: `Updated ${monthYearOf(at)}`,
         at,
       })
     } else {
@@ -522,6 +650,7 @@ export function boardOf({
         ...base,
         sub: `Resting since ${when(s.at).since}`,
         faded: true,
+        stamp: `Updated ${monthYearOf(s.at)}`,
         at: s.at,
       })
     }
@@ -533,6 +662,11 @@ export function boardOf({
       sub: `Ready for ${botName}`,
       source: { kind: "issue", t: `#${issue.number} on GitHub`, from: `#${issue.number}` },
       url: issue.url ?? undefined,
+      issueNumber: issue.number,
+      ...(issue.labels?.length ? { labels: issue.labels } : {}),
+      ...(issue.labelColors ? { labelColors: issue.labelColors } : {}),
+      ...(issue.tasks ? { tasks: issue.tasks } : {}),
+      ...(issue.updatedAt ? { stamp: `Updated ${monthYearOf(issue.updatedAt)}` } : {}),
       at: 0,
     })
   }
@@ -545,6 +679,11 @@ export function boardOf({
         : "Waits on another issue",
       source: { kind: "issue", t: `#${issue.number} on GitHub`, from: `#${issue.number}` },
       url: issue.url ?? undefined,
+      issueNumber: issue.number,
+      ...(issue.labels?.length ? { labels: issue.labels } : {}),
+      ...(issue.labelColors ? { labelColors: issue.labelColors } : {}),
+      ...(issue.tasks ? { tasks: issue.tasks } : {}),
+      ...(issue.updatedAt ? { stamp: `Updated ${monthYearOf(issue.updatedAt)}` } : {}),
       blocked: true,
       at: 0,
     })

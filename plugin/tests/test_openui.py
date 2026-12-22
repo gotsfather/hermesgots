@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest import mock
 
 from plugin import openui
@@ -149,6 +150,107 @@ class SkillRegistrationTest(SectionState):
                 with self.assertLogs("plugin.openui", level="WARNING"):
                     openui.register(ctx)
         self.assertEqual([skill["name"] for skill in ctx.skills], ["impeccable", "transitions-dev"])
+
+
+class BackgroundReviewHookTest(SectionState):
+    """The automatic memory/skill review leaves the plugin's bundled skills alone (ADR 0300)."""
+
+    def host(self, hooks=("pre_background_review",)):
+        """A stand-in `hermes_cli.plugins` module carrying the host's own allow-list."""
+        module = ModuleType("hermes_cli.plugins")
+        module.VALID_HOOKS = set(hooks)
+        return {"hermes_cli": ModuleType("hermes_cli"), "hermes_cli.plugins": module}
+
+    def test_the_hook_answers_skip_skills_whether_memory_is_in_scope(self) -> None:
+        # The payload names no skills and says only whether memory is in scope. `skip_skills`
+        # skips a skill-only review and runs a combined one memory-only, so the one answer is safe
+        # for both (Hermes agent/background_review.py).
+        for review_memory in (False, True):
+            with self.subTest(review_memory=review_memory):
+                self.assertEqual(
+                    openui.skip_skill_review(review_memory=review_memory, session_id="s"),
+                    {"action": "skip_skills"},
+                )
+
+    def test_a_profile_without_a_bundled_skill_is_left_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(openui, "SKILLS_ROOT", Path(folder)):
+                self.assertIsNone(openui.skip_skill_review(review_memory=False))
+
+    def test_the_hook_never_raises(self) -> None:
+        with mock.patch.object(openui, "SKILLS_ROOT", object()):
+            self.assertIsNone(openui.skip_skill_review(review_memory=False))
+
+    def test_hands_the_hook_to_a_host_that_knows_it(self) -> None:
+        taken = []
+        with mock.patch.dict(sys.modules, self.host()):
+            registered = openui.register_review_hook(lambda name, callback: taken.append((name, callback)))
+        self.assertTrue(registered)
+        self.assertEqual(taken, [(openui.REVIEW_HOOK, openui.skip_skill_review)])
+
+    def test_an_older_host_is_not_handed_the_hook(self) -> None:
+        # An old host stores an unknown hook and logs a warning, so the host's own allow-list is
+        # asked before registering.
+        taken = []
+        with mock.patch.dict(sys.modules, self.host(hooks=("pre_tool_call",))):
+            registered = openui.register_review_hook(lambda name, callback: taken.append(name))
+        self.assertFalse(registered)
+        self.assertEqual(taken, [])
+
+    def test_a_host_without_the_allow_list_fails_soft(self) -> None:
+        with mock.patch.dict(sys.modules, {"hermes_cli": None, "hermes_cli.plugins": None}):
+            self.assertFalse(openui.register_review_hook(lambda *args: None))
+
+    def test_a_refusing_host_still_loads_the_plugin(self) -> None:
+        import plugin
+        from plugin.tests import _helpers
+
+        registered = set()
+        ctx = _helpers.Context()
+        recording = ctx.register_hook
+
+        def register_hook(name, callback):
+            if name == openui.REVIEW_HOOK:
+                raise RuntimeError("this Hermes refuses the review hook")
+            recording(name, callback)
+            registered.add((name, id(callback)))
+
+        ctx.register_hook = register_hook
+        with (
+            mock.patch.dict(sys.modules, self.host()),
+            mock.patch.object(plugin.browser_gots, "_start_install", lambda: None),
+            mock.patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None),
+        ):
+            plugin.register(ctx)
+        self.assertIn("api_server", ctx.platforms)
+        self.assertNotIn(openui.REVIEW_HOOK, ctx.hooks)
+        self.assertIn(("post_api_request", id(plugin.context.record)), registered)
+
+    def test_the_plugin_registers_the_hook_with_the_other_hooks(self) -> None:
+        import plugin
+        from plugin.tests import _helpers
+
+        ctx = _helpers.Context()
+        with (
+            mock.patch.dict(sys.modules, self.host()),
+            mock.patch.object(plugin.browser_gots, "_start_install", lambda: None),
+            mock.patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None),
+        ):
+            plugin.register(ctx)
+        self.assertEqual(ctx.hooks.get(openui.REVIEW_HOOK), [openui.skip_skill_review])
+
+    def test_the_plugin_registers_no_hook_an_older_host_does_not_know(self) -> None:
+        import plugin
+        from plugin.tests import _helpers
+
+        ctx = _helpers.Context()
+        with (
+            mock.patch.dict(sys.modules, self.host(hooks=("pre_tool_call",))),
+            mock.patch.object(plugin.browser_gots, "_start_install", lambda: None),
+            mock.patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None),
+        ):
+            plugin.register(ctx)
+        self.assertNotIn(openui.REVIEW_HOOK, ctx.hooks)
 
 
 class AdvertisementTest(SectionState):

@@ -63,7 +63,7 @@ export const Lane: Story = {
       <LaneCard card={GOTS_BOARD.todo[5]} />
       <LaneCard card={GOTS_BOARD.done[0]} />
       <LaneCard card={GOTS_BOARD.needs[1]} face="scout" />
-      <LaneCard card={GOTS_BOARD.needs[0]} bot={BOTS[1]} />
+      <LaneCard card={GOTS_BOARD.needs[0]} bot={BOTS[0]} />
     </div>
   ),
 }
