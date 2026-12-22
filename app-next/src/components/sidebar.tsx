@@ -5,6 +5,7 @@
  * above Settings, Search and the plus, and never scroll away. On a phone the Places dock owns
  * destination navigation, so the drawer omits it.
  */
+import { PlaceMark } from "./place-mark"
 import {
   ChevronsUpDownIcon,
   CodeXmlIcon,
@@ -209,7 +210,7 @@ export function PlaceList({
         </div>
       )}
       {places.map((id) => {
-        const { name, icon: Icon } = hubPlace(id)
+        const { name } = hubPlace(id)
         const on = id === current
         const L = lines[id] ?? NO_LINES[id]
         return (
@@ -231,8 +232,8 @@ export function PlaceList({
               />
             )}
             <span className="relative">
-              <Icon className="size-[18px]" aria-hidden />
-              {L.ring && (
+              <PlaceMark id={id} size={18} />
+              {id !== "chat" && L.ring && (
                 <span
                   aria-hidden
                   className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
@@ -825,7 +826,7 @@ export function Rail({
   const expanded = !!railMorePlaces
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   const tile = (id: HubPlaceId, overflowPlace = false) => {
-    const { name, icon: Icon } = hubPlace(id)
+    const { name } = hubPlace(id)
     const on = id === current
     const L = lines[id] ?? NO_LINES[id]
     return (
@@ -845,8 +846,8 @@ export function Rail({
         )}
       >
         <span className="relative">
-          <Icon className="size-[18px]" aria-hidden />
-          {L.ring && (
+          <PlaceMark id={id} size={18} bot={bot} />
+          {id !== "chat" && L.ring && (
             <span
               aria-hidden
               className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"

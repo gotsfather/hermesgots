@@ -1,7 +1,12 @@
 import { useRef, useState } from "react"
 
 import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
-import { splitPlaces, normalizePinCount, QUICK_PLACES } from "@/lib/places-navigation"
+import {
+  splitPlaces,
+  normalizePinCount,
+  QUICK_PLACES,
+  sortByAttention,
+} from "@/lib/places-navigation"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
 import {
@@ -10,7 +15,6 @@ import {
   PhonePlacesRow,
   RailPlacesEditor,
   RailMoreToggle,
-  sortByAttention,
 } from "./places-navigation"
 import { useDevice } from "./responsive"
 

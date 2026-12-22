@@ -15,8 +15,10 @@ import {
   QUICK_PLACES,
   pinNavigationPlace,
   splitPlaces,
+  sortByAttention,
   unpinNavigationPlace,
 } from "@/lib/places-navigation"
+import { PlaceMark } from "./place-mark"
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
@@ -34,14 +36,6 @@ const dotTone = (line?: PlaceLine) =>
         ? "bg-info"
         : undefined
 
-const attentionRank = (line?: PlaceLine) =>
-  line?.tone === "danger" ? 0 : line?.tone === "info" || line?.dot ? 1 : 2
-
-/** Surface places needing attention at the top when browsing More without mutating saved order. */
-export function sortByAttention(ids: readonly HubPlaceId[], lines: Lines): HubPlaceId[] {
-  return [...ids].sort((a, b) => attentionRank(lines[a]) - attentionRank(lines[b]))
-}
-
 function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
   const urgent = ids.filter(
     (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
@@ -54,12 +48,11 @@ function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
 }
 
 function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; size?: number }) {
-  const { icon: Icon } = hubPlace(id)
   const dot = dotTone(line)
   return (
     <span className="relative shrink-0">
-      <Icon style={{ width: size, height: size }} aria-hidden />
-      {line?.ring && (
+      <PlaceMark id={id} size={size} />
+      {id !== "chat" && line?.ring && (
         <span
           aria-hidden
           className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
@@ -239,7 +232,7 @@ export function SideMoreSection({
             {open && (
               <div className="flex flex-col gap-1">
                 {orderedMore.map((id) => {
-                  const { name, icon: Icon } = hubPlace(id)
+                  const { name } = hubPlace(id)
                   const on = id === current
                   const line = lines[id]
                   return (
@@ -252,7 +245,7 @@ export function SideMoreSection({
                       onClick={() => onGo(id)}
                       className={cn(row, on ? DOCK_ACTIVE : "font-medium hover:bg-accent")}
                     >
-                      <Icon className="size-[18px] shrink-0" aria-hidden />
+                      <PlaceMark id={id} size={18} />
                       <span className="min-w-0 flex-1 truncate">{name}</span>
                       {line?.dot && (
                         <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />

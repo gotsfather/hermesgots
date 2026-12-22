@@ -17,6 +17,18 @@ export function splitPlaces<T>(order: readonly T[], pinCount = QUICK_PLACES) {
   return { quick, more: hasMore ? order.slice(count) : [] }
 }
 
+/** More surfaces places needing attention without changing the saved order. */
+export function sortByAttention<T extends string>(
+  ids: readonly T[],
+  lines: Partial<Record<T, { tone?: string; dot?: boolean }>>,
+): T[] {
+  const rank = (id: T) => {
+    const line = lines[id]
+    return line?.tone === "danger" ? 0 : line?.tone === "info" || line?.dot ? 1 : 2
+  }
+  return [...ids].sort((a, b) => rank(a) - rank(b))
+}
+
 /** Move a place in a single ordered list, including any future place. Unavailable places never
  * enter the displayed navigation; callers retain the full saved catalog independently. */
 export function moveNavigationPlace<T>(order: readonly T[], id: T, at: number): T[] {
