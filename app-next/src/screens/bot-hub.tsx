@@ -49,7 +49,7 @@ import { quoteText } from "@/lib/words"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
-import type { Profile } from "@/lib/db"
+import type { ModelChoice, Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
@@ -109,6 +109,8 @@ interface NewThread {
   mode?: SessionMode
   /** The project's name for the new thread's header. */
   projectName?: string
+  /** The model the new thread runs on, picked in its start box. */
+  modelChoice?: ModelChoice
   /** Files the first message carries, staged from the Threads box. */
   files?: File[]
   /** The threads and bots its words name with @. */
@@ -319,13 +321,21 @@ function BotHubFor({
     sendMentions: starting?.mentions,
     sessionName: starting?.projectName,
     opensWith: starting?.with,
-    starts: starting?.projectId
-      ? {
-          projectId: starting.projectId,
-          ...(starting.mode ? { mode: starting.mode } : {}),
-          ...(starting.startRepos ? { startRepos: starting.startRepos } : {}),
-        }
-      : undefined,
+    starts:
+      starting && (starting.projectId || starting.modelChoice !== undefined)
+        ? {
+            ...(starting.projectId
+              ? {
+                  projectId: starting.projectId,
+                  ...(starting.mode ? { mode: starting.mode } : {}),
+                  ...(starting.startRepos ? { startRepos: starting.startRepos } : {}),
+                }
+              : {}),
+            ...(starting.modelChoice !== undefined
+              ? { modelChoice: starting.modelChoice }
+              : {}),
+          }
+        : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // A side thread Main started: a page over it, whose Back returns to Main rather than the list.
     onOpenThread: (id) => openSideThread(id),
@@ -382,12 +392,27 @@ function BotHubFor({
     backTo,
     onOpen: openRow,
     onNew: (text, extra) =>
-      openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
+      openThread("new", {
+        send: text,
+        files: extra?.files,
+        mentions: extra?.mentions,
+        ...(extra?.modelChoice !== undefined ? { modelChoice: extra.modelChoice } : {}),
+      }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
     onNewScreen:
       page === ALL_THREADS && opens === undefined
         ? (extra) =>
-            openThread("new", extra?.files?.length ? { files: extra.files } : undefined)
+            openThread(
+              "new",
+              extra && (extra.files?.length || extra.modelChoice !== undefined)
+                ? {
+                    ...(extra.files?.length ? { files: extra.files } : {}),
+                    ...(extra.modelChoice !== undefined
+                      ? { modelChoice: extra.modelChoice }
+                      : {}),
+                  }
+                : undefined,
+            )
         : undefined,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {

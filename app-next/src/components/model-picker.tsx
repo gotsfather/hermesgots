@@ -20,18 +20,49 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { ModelMenu, ModelProvider } from "@/chat-next/api"
 import type { ModelChoice } from "@/lib/db"
 import { ProviderMark } from "@/components/provider-marks"
 import { contextWords, factsOf, TOP_TIER, type Catalog } from "@/lib/model-catalog"
+import { modelSuffixes, trimModelName } from "@/lib/model-name"
 import { samePick } from "@/lib/model-pick"
 import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
 import { benchScore, rankedOn } from "@/lib/rankings"
 import { THINKING_WORDS, type Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 import { ThinkingLevels } from "./thinking-chip"
+
+/** Widths of every suffix in the pill's own font, measured in a probe outside the button. */
+function suffixWidths(label: HTMLElement, options: string[]): number[] {
+  const probe = document.createElement("span")
+  probe.setAttribute("data-model-measure", "")
+  probe.setAttribute("aria-hidden", "true")
+  probe.style.position = "absolute"
+  probe.style.left = "-9999px"
+  probe.style.top = "0"
+  probe.style.visibility = "hidden"
+  probe.style.whiteSpace = "nowrap"
+  probe.style.pointerEvents = "none"
+  const font = getComputedStyle(label)
+  probe.style.fontFamily = font.fontFamily
+  probe.style.fontSize = font.fontSize
+  probe.style.fontWeight = font.fontWeight
+  probe.style.fontStyle = font.fontStyle
+  probe.style.letterSpacing = font.letterSpacing
+  const previous = document.body.querySelector("[data-model-measure]")
+  previous?.remove()
+  document.body.appendChild(probe)
+  try {
+    return options.map((text) => {
+      probe.textContent = text
+      return probe.getBoundingClientRect().width
+    })
+  } finally {
+    probe.remove()
+  }
+}
 
 /** The pill: the model this chat runs on, wearing its provider's mark like the thinking chip. */
 export function ModelPill({
@@ -50,6 +81,53 @@ export function ModelPill({
   onClick: () => void
 }) {
   const name = model ?? "Model"
+  const suffixes = useMemo(() => modelSuffixes(name), [name])
+  const label = useRef<HTMLSpanElement>(null)
+  /** The first suffix shown: 0 is the whole name, then each trim drops the leading segment. */
+  const [trim, setTrim] = useState(0)
+  const [tick, setTick] = useState(0)
+  const [seenName, setSeenName] = useState(name)
+  if (seenName !== name) {
+    setSeenName(name)
+    setTrim(0)
+    setTick((n: number) => n + 1)
+  }
+  // The whole name is measured first, so the label's width is the space the row gives the text;
+  // the longest suffix whose own width fits keeps the ellipsis for a single segment only.
+  useLayoutEffect(() => {
+    const field = label.current
+    if (!field || trim !== 0) return
+    if (field.scrollWidth <= field.clientWidth + 0.5) return
+    const at = suffixes.indexOf(
+      trimModelName(name, suffixWidths(field, suffixes), field.clientWidth),
+    )
+    if (at > 0) setTrim(at)
+  }, [name, tick, trim, suffixes])
+  // A wider row may fit more segments again: remeasure from the whole name.
+  useEffect(() => {
+    const field = label.current
+    const row = field?.closest('[data-slot="composer-controls"]')
+    if (!row || typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() => {
+      setTrim(0)
+      setTick((n: number) => n + 1)
+    })
+    watch.observe(row)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts) return
+    let live = true
+    void document.fonts.ready.then(() => {
+      if (!live) return
+      setTrim(0)
+      setTick((n: number) => n + 1)
+    })
+    return () => {
+      live = false
+    }
+  }, [name])
+  const shown = trim > 0 ? (suffixes[trim] ?? name) : name
   return (
     <button
       type="button"
@@ -62,7 +140,9 @@ export function ModelPill({
       )}
     >
       <ProviderMark slug={provider} name={providerName} className="size-5 shrink-0" />
-      <span className="min-w-0 truncate">{name}</span>
+      <span ref={label} data-slot="model-name" className="min-w-0 truncate">
+        {shown}
+      </span>
       <ChevronDownIcon aria-hidden className="size-4 shrink-0 opacity-70" />
     </button>
   )

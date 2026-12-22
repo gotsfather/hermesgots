@@ -57,6 +57,8 @@ function host({
   modelOptions = true,
   hangModelOptions = false,
   thinking = false,
+  features,
+  projects,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
@@ -71,6 +73,10 @@ function host({
   hangModelOptions?: boolean
   /** Whether the host reads a run's options, so the thinking chip is offered. */
   thinking?: boolean
+  /** What `/info` advertises, for screens behind a plugin feature such as Code. */
+  features?: string[]
+  /** What `/api/plugins/gots/projects` lists. */
+  projects?: unknown[]
   rows?: unknown[]
 } = {}) {
   const seen: string[] = []
@@ -88,7 +94,9 @@ function host({
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
-    if (url.endsWith("/info")) return json({ dictation: { ready: true } })
+    if (url.endsWith("/info"))
+      return json({ dictation: { ready: true }, ...(features ? { features } : {}) })
+    if (url.endsWith("/api/plugins/gots/projects")) return json({ projects: projects ?? [] })
     if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
@@ -259,6 +267,62 @@ const screen = (
     </Routes>
   </MemoryRouter>
 )
+
+/** Mounts the hub at one address. */
+const atRoute = (path: string) => (
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** Waits for the chat a first send makes. */
+async function madeChats(): Promise<Conversation[]> {
+  let rows: Conversation[] = []
+  for (let tries = 0; tries < 300; tries++) {
+    rows = await db.conversations.toArray()
+    if (rows.length) break
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+  }
+  return rows
+}
+
+/** The Code board's project, as its host lists it. */
+const CODE_PROJECT = {
+  id: "gots",
+  name: "Gots",
+  created_at: (Date.now() - 86_400_000 * 30) / 1000,
+  status: "ready",
+  folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+}
+
+/** A bot on its own host, so the plugin info cache can hold features another case didn't. */
+const codeProfile: Profile = { ...profile, baseUrl: `${HOST}/code/v1` }
+
+/** Opens the model chooser from the pill and picks one model. */
+async function pickModel(provider: string, model: string) {
+  const pill = () => find('[aria-label^="Model:"]')
+  await until(
+    () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: "),
+    "the composer draws the model pill",
+  )
+  await click(pill())
+  const sheet = () => find('[role="dialog"][aria-label="Model"]')
+  await until(() => sheet() !== null, "the model chooser opens")
+  const row = (text: string) =>
+    [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+      one.textContent?.includes(text),
+    ) ?? null
+  await until(() => row(provider) !== null, "the host's providers are listed")
+  await click(row(provider))
+  await until(() => row(model) !== null, "the provider's models are listed")
+  await click(row(model))
+  await until(
+    () => (pill()?.getAttribute("aria-label") ?? "").startsWith(`Model: ${model}`),
+    "the pill names the pick",
+  )
+}
 
 /** Where a test's tap landed, with the navigation state it carried. */
 function Where() {
@@ -1279,6 +1343,139 @@ test("a new chat's own row keeps the empty marker when its first send makes the 
   )
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the Threads list box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  try {
+    await mount(atRoute("/bot/p1/threads"), async () => {
+      await settle()
+      const pill = () => find('[aria-label^="Model:"]')
+      await until(
+        () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+        "the Threads list box draws the model pill",
+      )
+      const controls = find('[data-slot="composer-controls"]')
+      assert.ok(pill() && controls?.contains(pill()), "the pill stands in the controls row")
+      assert.equal(
+        find('[aria-label^="How hard it thinks"]'),
+        null,
+        "the thinking chip hides while the selector is on",
+      )
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Check the backup")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a start without a pick creates a chat with no modelChoice", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  try {
+    await mount(atRoute("/bot/p1/threads"), async () => {
+      await settle()
+      await until(() => find('[aria-label^="Model:"]') !== null, "the model pill draws")
+      await type("Plain start")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].modelChoice, undefined, "a start that never picked writes no pick")
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the Code board box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(codeProfile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({
+    features: ["projects", "sessions", "todos", "prs_batch"],
+    projects: [CODE_PROJECT],
+  })
+  try {
+    await mount(atRoute("/bot/p1/code"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Fix the login bug")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].projectId, "gots", "the chat is a session in its project")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the New code session box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(codeProfile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({
+    features: ["projects", "sessions", "todos", "prs_batch"],
+    projects: [CODE_PROJECT],
+  })
+  try {
+    await mount(atRoute("/bot/p1/code/new"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Fix the login bug")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].projectId, "gots", "the chat is a session in its project")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("a host with no model options route draws no pill", async () => {
