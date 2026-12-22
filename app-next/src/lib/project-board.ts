@@ -8,6 +8,7 @@
  */
 
 import { daysBefore } from "./days.ts"
+import { dateWords, timeWords } from "./format.ts"
 
 export type ProjectStatus = "ready" | "cloning" | "failed"
 export type FolderStatus = "queued" | "cloning" | "done" | "failed" | "removing"
@@ -482,7 +483,7 @@ export interface Day {
 
 /** A date in the card's foot format: "Nov 2024". */
 export function monthYearOf(at: number): string {
-  return new Date(at).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+  return dateWords(at, "en-US", { month: "short", year: "numeric" })
 }
 
 /** A moment's day, in the words a card puts it: today, yesterday, a weekday this week, else a date. */
@@ -490,14 +491,14 @@ export function dayWords(at: number, now: number): Day {
   const days = daysBefore(at, now)
   const date = new Date(at)
   if (days <= 0) {
-    const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    const time = timeWords(date, undefined, { hour: "2-digit", minute: "2-digit" })
     return { on: "today", since: time }
   }
   if (days === 1) return { on: "yesterday", since: "yesterday" }
   const name =
     days < 7
-      ? date.toLocaleDateString(undefined, { weekday: "long" })
-      : date.toLocaleDateString(undefined, { day: "numeric", month: "long" })
+      ? dateWords(date, undefined, { weekday: "long" })
+      : dateWords(date, undefined, { day: "numeric", month: "long" })
   return { on: `on ${name}`, since: name }
 }
 

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { canRecord, micError, RECORD_TYPES } from "@/chat-next/take"
 import { db, dropRecordings, recordingChunks, type MeetingRecording } from "@/lib/db"
 import { randomId } from "@/lib/utils"
+import { dateWords, timeWords } from "./format.ts"
 
 /** The host's limit on one meeting. */
 export const MAX_RECORDING_MS = 3 * 60 * 60 * 1000
@@ -99,8 +100,8 @@ const stopTracks = (stream: MediaStream) => stream.getTracks().forEach((track) =
 
 /** Writes the clock a recording is titled with, like `Meeting 22 Oct, 09:30`. */
 export function recordingTitle(at = new Date()) {
-  const day = at.toLocaleDateString(undefined, { day: "numeric", month: "short" })
-  const time = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+  const day = dateWords(at, undefined, { day: "numeric", month: "short" })
+  const time = timeWords(at, undefined, { hour: "2-digit", minute: "2-digit" })
   return `Meeting ${day}, ${time}`
 }
 
