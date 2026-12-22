@@ -814,19 +814,75 @@
 [data-back-gesture] {
   transition: none !important;
 }
-/* The work panel beside a chat slides in from the right: Material's shared-axis X enter (30px in
- * from the right on the emphasized decelerate curve) with transitions.dev's panel-reveal fade and
- * 2px cross-blur over its 400ms open duration. */
-@keyframes m-work-panel-in {
+/* The work panel beside a chat comes in from the right edge. On a page already standing (its first
+ * work lands, the reader opens Activity) it grows from the edge on the layer enter token, its content
+ * pinned to its right so it slides in while the chat column makes room. With a page that opens with
+ * it, it is a view-transition group of its own (`hub-aside`): a panel only the new page has slides in
+ * from the edge as the page settles, one only the old page had slides out, and one both pages have
+ * moves as the page does. */
+@keyframes m-aside-grow {
   from {
+    min-width: 0;
+    max-width: 0;
     opacity: 0;
-    transform: translateX(30px);
-    filter: blur(2px);
   }
 }
-.m-work-panel {
-  animation: m-work-panel-in 400ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
-  will-change: transform, opacity, filter;
+.m-aside[data-arrives] {
+  animation: m-aside-grow var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-aside {
+  view-transition-name: hub-aside;
+}
+@keyframes m-aside-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes m-aside-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+::view-transition-group(hub-aside) {
+  overflow: clip;
+}
+::view-transition-old(hub-aside) {
+  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+::view-transition-new(hub-aside) {
+  background: var(--background);
+  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+:root[data-page="fade"]::view-transition-old(hub-aside) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-page="fade"]::view-transition-new(hub-aside) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+::view-transition-new(hub-aside):only-child {
+  animation: m-aside-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+::view-transition-old(hub-aside):only-child {
+  animation: m-aside-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+/* A group that joins a list already drawn unfolds into place: its track opens from nothing while it
+ * fades in, so what sits under it moves down with it rather than in one frame. */
+@keyframes m-arrive {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+.m-arrive {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: m-arrive var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-arrive > * {
+  min-height: 0;
+  /* Clipped for the unfold, with room for the rows' shading, which reaches past the group's sides. */
+  overflow: clip;
+  overflow-clip-margin: 0.5rem;
 }
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
@@ -896,6 +952,11 @@
     opacity var(--dur-medium2) var(--ease-emphasized-decelerate),
     filter var(--dur-medium2) var(--ease-emphasized-decelerate);
 }
+/* A chat brought up to date as it opens: a row its read finds over takes its place without folding. */
+.work-fold[data-still],
+.work-fold[data-still] > .work-fold-inner {
+  transition: none;
+}
 
 /* The status pill under the face folds away while Roster is open, so Roster hangs from the face
  * without the name pill between them. Its box stays in the flow and the pill fades up toward the
@@ -921,7 +982,8 @@
   view-transition-name: hub-page;
 }
 :root[data-page="forward"]::view-transition-group(hub-page),
-:root[data-page="back"]::view-transition-group(hub-page) {
+:root[data-page="back"]::view-transition-group(hub-page),
+:root[data-page="fade"]::view-transition-group(hub-page) {
   overflow: clip;
 }
 ::view-transition-old(hub-page) {
@@ -930,6 +992,15 @@
 ::view-transition-new(hub-page) {
   background: var(--background);
   animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* A page whose width changes across the move (the work panel arriving or leaving beside it) is
+ * drawn at its own size, never stretched to the other's: the group's box changes, the text in it
+ * doesn't scale. */
+::view-transition-old(hub-page),
+::view-transition-new(hub-page),
+::view-transition-old(hub-aside),
+::view-transition-new(hub-aside) {
+  inline-size: auto;
 }
 @keyframes m-page-top-out {
   to {
@@ -946,6 +1017,15 @@
 }
 :root[data-page="top"]::view-transition-new(hub-page) {
   animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
+}
+/* A chat opened from the sidebar beside another: the header, the box and the sidebar stay, so a fade
+ * through would blank the page between them. The new chat, opaque, fades in over the old one as the
+ * old one goes, the two overlapping, so no frame shows neither. */
+:root[data-page="fade"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-page="fade"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-standard-decelerate) both;
 }
 /* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
  * travel the page itself, further than a drill-down, so forward and Back read as direction rather
@@ -1244,7 +1324,8 @@
   .m-menu,
   .m-drawer,
   .m-panel,
-  .m-work-panel,
+  .m-aside[data-arrives],
+  .m-arrive,
   .m-roster {
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }

@@ -5,7 +5,7 @@
  * M3 pattern, and swapping tabs or bots laterally. The motion itself is in `src/index.css`, under
  * "Things that come and go".
  */
-import { createContext, useContext, useSyncExternalStore } from "react"
+import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
@@ -23,6 +23,68 @@ export const ClosingContext = createContext(false)
 export const useClosing = () => useContext(ClosingContext)
 
 type Transition = { finished: Promise<void> }
+
+/**
+ * How long a page change waits for the page it opens to draw what it holds before it moves. Long
+ * enough for a chat's device copy (a few IndexedDB reads), short enough that a tap never feels held.
+ */
+export const HOLD_MS = 300
+
+/** The incoming screens still drawing a stand-in, and the page changes waiting on them. */
+let holds = 0
+const holdWaiters = new Set<() => void>()
+
+/**
+ * Holds a page change until the screen that calls it has drawn: the old page stays on screen, still,
+ * rather than the new one sliding in as a blank or a skeleton and filling in after it lands. The
+ * release is idempotent. A screen that never draws is let go of after `HOLD_MS`.
+ */
+export function holdPage(): () => void {
+  holds++
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    holds--
+    if (holds === 0) for (const go of [...holdWaiters]) go()
+  }
+}
+
+/** Resolves once no screen holds the page, or after `cap` ms, whichever is sooner. */
+export function pageDrawn(cap = HOLD_MS): Promise<void> {
+  if (holds === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const go = () => {
+      window.clearTimeout(timer)
+      holdWaiters.delete(go)
+      resolve()
+    }
+    const timer = window.setTimeout(go, cap)
+    holdWaiters.add(go)
+  })
+}
+
+/**
+ * Holds the page change under way while `pending`: a screen passes whether it is still drawing a
+ * stand-in for what it will show. Registered in a layout effect, so a page change's own commit
+ * (inside `flushSync`) has registered it before the transition asks.
+ */
+export function useHoldPage(pending: boolean) {
+  useLayoutEffect(() => {
+    if (!pending) return
+    return holdPage()
+  }, [pending])
+}
+
+/** Whether a page, morph or swap transition is running: a layer mounting now arrives with it. */
+export const pageMoving = () => {
+  if (typeof document === "undefined") return false
+  const { page, morph, swap } = document.documentElement.dataset
+  return Boolean(page || morph || swap)
+}
+
+/** Waits for what a page change commits and for the screen it opens to draw, before the snapshot. */
+const drawnAfter = (done: void | Promise<void>) => Promise.all([done, pageDrawn()]).then(() => {})
 
 /**
  * Runs `change` inside a view transition and hands back the transition, or runs it plainly and
@@ -43,12 +105,15 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
     flushSync(() => {
       done = change()
     })
-    return done
+    return drawnAfter(done)
   })
 }
 
-/** The M3 pattern a page change runs: top fades through, forward and back slide. */
-export type PagePattern = "top" | "forward" | "back" | "settings"
+/**
+ * The M3 pattern a page change runs: top fades through, forward and back slide, and fade brings a
+ * chat in over the one it replaces (the header and box stay, so a fade through would blink them).
+ */
+export type PagePattern = "top" | "forward" | "back" | "settings" | "fade"
 
 /** The move a history pop runs: a page pattern or the bot face's container transform. */
 export type PageMotion =
@@ -74,7 +139,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
     const mine = ++morphing
     root.dataset.morph = "face"
     root.dataset.morphDir = motion.dir
-    const t = doc.startViewTransition(() => wait())
+    const t = doc.startViewTransition(() => Promise.resolve(wait()).then(() => pageDrawn()))
     void t?.finished.finally(() => {
       if (morphing !== mine) return
       delete root.dataset.morph
@@ -85,7 +150,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
   const mine = ++paging
   root.dataset.page = motion.pattern
   root.style.setProperty("--page-dir", String(motion.dir))
-  const t = doc.startViewTransition(() => wait())
+  const t = doc.startViewTransition(() => Promise.resolve(wait()).then(() => pageDrawn()))
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
   })

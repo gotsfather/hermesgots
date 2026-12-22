@@ -694,12 +694,20 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 
 - **Top level:** a destination from the sidebar, rail, drawer, Places dock, More, search, Settings
   or Profile fades through; it never slides, because a place is a sibling destination, not a child.
+  A chat or code session opened from the sidebar's own list is the exception: the header, the box
+  and the sidebar stay where they are, so a fade through blanked the page between two chats. The
+  new chat fades in over the old one on `--dur-short3` as the old one fades out on the same token,
+  overlapping, so no frame shows neither (`data-page="fade"`).
   The old page fades out on an accelerate curve, then the new page fades in after it. The bot switch
   fades its sidebar list and page through the same way, since bots are peers with no horizontal
   order to slide along. Settings' own list is a top-level destination, but each option under it is
   a child page and uses the Settings slide below.
 - **Forward and backward:** a drill-down slides the new page 8px in from the side it sits on as the
-  old one fades out, and Back slides the other way. Threads, projects, code sessions, canvases,
+  old one fades out, and Back slides the other way. A page waits to move until the screen it opens
+  has drawn what it holds (`holdPage` in `src/lib/motion.ts`, at most `HOLD_MS`, 300ms): a chat or a
+  code session slides in with its rows, its header and its work panel already in place, never as a
+  blank or a skeleton that fills in after it lands; only a chat this device has no copy of, whose
+  host is slow, slides in on its skeleton. Threads, projects, code sessions, canvases,
   research missions, meetings, routines, shelf items and settings pages under the profile use it.
   Chat to a thread and the Code board to a session stay this pattern rather than a container
   transform. Settings' options use the 48px Settings slide below; opening Settings itself is top
@@ -721,6 +729,18 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   fades or expands from its anchor: a wide centred card fades in place, an anchored menu expands
   from its edge with `clip-path`, and Roster expands from the face keeping 200ms with its rows 24ms
   apart.
+- **The work panel comes in from the right edge.** With the page that opens it, it is a
+  view-transition group of its own (`hub-aside`): a panel only the new page has slides in from the
+  right edge on `--dur-medium2` with `--ease-emphasized-decelerate` while the page does its own move,
+  one only the old page had slides out to the right on `--dur-short4`, and one both have moves as the
+  page moves. Neither page is stretched to the other's width as the panel comes or goes. A panel
+  whose first work lands on a page already standing grows from the edge on the same tokens, its
+  content pinned to its right, so it slides in while the chat column makes room rather than the
+  column jumping. A group that joins the panel later (a pull request read, the first edit) unfolds
+  into place (`.m-arrive`) rather than pushing the groups under it down in one frame.
+- **What a chat's opening read finds is not news.** A work row that the host's first read shows
+  over takes its place without folding (`still` on `WorkRow`, a beat after `ChatSnapshot.read`);
+  only a change after the chat has settled folds on screen.
 - **Skeleton loaders:** a list or detail that waits on a host read draws pulsing skeleton rows or
   cards, sweeping top left to bottom right on `--dur-long2` with `--ease-standard`, and fades the
   content in when the read lands. The skeleton waits one frame so a quick answer never flashes it,
@@ -740,7 +760,9 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
 | Previewer note tabs | Lateral | Have | `NoteBody` in `src/components/previewer.tsx` calls `swapTabsAcross`; the named body slides out and in sideways with its fade by direction, clipped to its box. |
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
-| Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. |
+| Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. The change waits for the chat to draw: `useHoldPage` in `chat-place.tsx` (until its device copy or first page is drawn) and `code-session.tsx` (until its row answers), capped by `HOLD_MS`; `useHeight` in `hub.tsx` reads the box's height as the page commits so the log is padded for its own box before the snapshot. |
+| Sidebar thread or session to its chat | Fade (no gap) | Have | `sidebarThread` in `bot-hub.tsx` calls `changePage(..., "fade")`: `:root[data-page="fade"]` fades the old page out and the new, opaque, in on `--dur-short3` at the same time. |
+| Work panel with its page, and on its own | Enter and exit (beyond: slide from the right) | Have | `WorkAside` in `code-parts.tsx` is `.m-aside`, named `hub-aside`: `::view-transition-new(hub-aside):only-child` runs `m-aside-in` (from `translateX(100%)`) on `--dur-medium2` decelerate, the old one `m-aside-out` on `--dur-short4` accelerate; mounted outside a page change it carries `data-arrives` and grows (`m-aside-grow`, min and max width from 0). Its groups that come later wrap in `.m-arrive`. |
 | New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |

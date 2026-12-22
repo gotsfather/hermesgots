@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, morphCoin, morphFace, swapBot } from "@/lib/motion"
+import { changePage, holdPage, HOLD_MS, morphCoin, morphFace, pageDrawn, swapBot } from "@/lib/motion"
 import { popMotionFor } from "@/lib/history-motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
@@ -521,4 +521,57 @@ test("history pops pick the page transition the header Back button runs", () => 
   })
   assert.equal(back("/bot/p1/shelf", "/bot/p1/shelf"), undefined, "an overlay pop stays still")
   assert.equal(back("/share", "/bot/p1/chat"), undefined, "a pop outside the hub has no pattern")
+})
+
+test("a page change waits for the screen it opens to draw, and no longer than the hold", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  let snapshot: Promise<unknown> | undefined
+  doc.startViewTransition = (update: () => Promise<unknown>) => {
+    snapshot = update()
+    return { finished: snapshot.then(() => undefined) }
+  }
+  const root = document.documentElement
+  try {
+    let release: () => void = () => undefined
+    let taken = false
+    changePage(() => {
+      release = holdPage()
+    }, "forward")
+    void snapshot!.then(() => (taken = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(taken, false, "the old page stays while the new one draws")
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(taken, true, "the snapshot is taken as soon as it has drawn")
+
+    const stuck = holdPage()
+    const started = performance.now()
+    await pageDrawn(40)
+    assert.ok(performance.now() - started >= 35, "a screen that never draws is waited for")
+    assert.ok(HOLD_MS <= 300, "the hold stays short enough that a tap never feels held")
+    stuck()
+    stuck()
+    await pageDrawn()
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+  }
+})
+
+test("a chat from the sidebar fades in over the page with no frame showing neither", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const rule = (selector: string) => {
+    const at = css.indexOf(selector)
+    assert.notEqual(at, -1, `the fade names ${selector}`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  const incoming = rule(':root[data-page="fade"]::view-transition-new(hub-page)')
+  assert.match(incoming, /m-page-top-in var\(--dur-short3\)/, "the new chat fades in at once")
+  assert.doesNotMatch(incoming, /decelerate\) var\(--dur/, "with no gap after the old one")
+  const outgoing = rule(':root[data-page="fade"]::view-transition-old(hub-page)')
+  assert.match(outgoing, /m-page-top-out var\(--dur-short3\)/, "the old chat goes as it comes")
+  const panel = rule("::view-transition-new(hub-aside):only-child")
+  assert.match(panel, /m-aside-in var\(--dur-medium2\) var\(--ease-emphasized-decelerate\)/)
+  assert.match(css, /@keyframes m-aside-in\s*\{\s*from\s*\{\s*transform: translateX\(100%\)/)
 })

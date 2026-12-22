@@ -103,6 +103,11 @@ export interface ChatSnapshot {
   away: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
+  /**
+   * The host has answered this page's first read, or it can't: what is drawn from here on is news,
+   * not the device's copy being brought up to date, so it may move.
+   */
+  read?: boolean
   todos?: Pick<SessionTodos, "items" | "progress">
   /** The model this chat picked; none means the bot's own. */
   pick?: ModelChoice
@@ -448,6 +453,7 @@ export class ChatDriver {
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
+      this.set({ read: true })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
     this.chatId = chat.id
@@ -467,7 +473,7 @@ export class ChatDriver {
     if (signal.aborted) return
     if (held?.hasCopy) this.adopt(held.state, true)
     if (!this.canAsk()) {
-      this.set({ away: true })
+      this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
       return
     }
@@ -480,9 +486,10 @@ export class ChatDriver {
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
       this.copy?.confirm()
       this.set({ todos: todosOf(read.rows) ?? undefined })
-      this.set({ away: false, hasCopy: true })
+      this.set({ away: false, hasCopy: true, read: true })
     } catch (error) {
       if (signal.aborted) return
+      this.set({ read: true })
       if (error instanceof HostAway) {
         this.set({ away: true })
         this.apply({ type: "read-failed" })

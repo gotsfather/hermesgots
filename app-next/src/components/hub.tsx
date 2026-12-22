@@ -14,6 +14,7 @@
 import { useLayoutEffect, useState, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
+import { pageMoving } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
@@ -447,5 +448,10 @@ function useHeight() {
     watch.observe(el)
     return () => watch.disconnect()
   }, [el])
+  // A page change takes its snapshot before a watcher reports, so the page it opens would slide in
+  // padded for the old page's box and then jump: while one runs, the size is read as it commits.
+  useLayoutEffect(() => {
+    if (el && pageMoving()) setHeight(el.offsetHeight)
+  })
   return [setEl, el ? height : 0] as const
 }
