@@ -103,7 +103,7 @@ unlike its line here fails the tests.
 ### Verify a claim workspace
 
 - **Verify proposal — verdict** · `verify-proposal` · New in the app · phone
-  TL;DR is the stored verdict and its reason, plus independent source counts and unchecked leads. The confirmed restatement is the subtitle. Each checked part has its own stored stance, direction and for/against independent-source counts; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
+  TL;DR has a compact, toned verdict tag on the right, with its reason, independent source counts and unchecked leads below. The confirmed restatement is the subtitle. Each checked part pairs its stored stance tag with for/against independent-source counts in one row (wrapping only when needed); the counts convey direction without a separate lean label; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
 - **Verify proposal — evidence** · `verify-evidence` · New in the app · desktop
   Filter by all parts or a single part. Supports and Refutes are the host-counted evidence, not the lane a researcher used; other findings are explicitly not counted. Every finding opens the recorded claim and its passage, with the unchecked warning preserved.
 - **Verify proposal — sources** · `verify-sources` · New in the app · phone

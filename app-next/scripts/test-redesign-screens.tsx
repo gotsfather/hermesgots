@@ -892,6 +892,18 @@ test("Verify verdict keeps host counts, opens a part's evidence and preserves un
       assert.match(document.body.textContent ?? "", /Partly supported/)
       assert.match(document.body.textContent ?? "", /2 independent sources counted/)
       assert.match(document.body.textContent ?? "", /1 unchecked lead/)
+      const header = document.querySelector("[data-verify-verdict-header]")
+      assert.equal(header?.firstElementChild?.textContent, "TL;DR · Verdict")
+      assert.equal(header?.lastElementChild?.textContent, "Partly supported")
+      assert.ok(header?.lastElementChild?.classList.contains("text-xs"))
+      const rows = [...document.querySelectorAll("[data-verify-part-meta]")]
+      assert.equal(rows.length, 3)
+      assert.equal(rows[2]?.firstElementChild?.textContent, "Thin evidence")
+      assert.match(
+        rows[2]?.lastElementChild?.textContent ?? "",
+        /0 for 1 against independent sources/,
+      )
+      assert.doesNotMatch(rows[2]?.textContent ?? "", /Leans/)
       assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
       await click(button("Mission options"))
       const toggle = document.querySelector('[role="menuitemcheckbox"]')

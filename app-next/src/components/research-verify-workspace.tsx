@@ -5,7 +5,8 @@ import type { Content, Verdict, Verification, VerifyPart } from "@/lib/research-
 import { cn } from "@/lib/utils"
 import { dateWords } from "@/lib/format"
 import { PillButton } from "./page-frame"
-import { ResearchSegments, SideCard, VerdictPill } from "./research-parts"
+import { ResearchSegments, SideCard } from "./research-parts"
+import { GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 import { useDevice } from "./responsive"
 
 type Mode = "Verdict" | "Evidence" | "Sources"
@@ -29,42 +30,56 @@ const stanceLabel = (part: VerifyPart) =>
       ? stanceNames[part.stance]
       : "No part verdict recorded"
 
-function PartStance({ part }: { part: VerifyPart }) {
+/** Compact, quiet status tags; the explanation, rather than the label, leads the answer. */
+function VerifyTag({ verdict }: { verdict: Verdict }) {
+  const tone =
+    verdict === "Supported"
+      ? cn(GREEN_SOFT, GREEN_TEXT)
+      : verdict === "Refuted"
+        ? "bg-destructive/10 text-destructive-ink"
+        : verdict === "Partly supported" || verdict === "Thin evidence" || verdict === "Disputed"
+          ? "bg-warning/16 text-warning-ink"
+          : "bg-muted text-muted-foreground"
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      {part.stance ? (
-        <VerdictPill verdict={stanceNames[part.stance]} />
-      ) : (
-        <span className="text-xs text-muted-foreground">No part verdict recorded</span>
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center rounded-full px-1.5 text-xs font-semibold whitespace-nowrap",
+        tone,
       )}
-      {part.stance === "thin" && part.direction && (
-        <span className="text-xs font-medium text-warning-ink">
-          {part.direction === "supports" ? "Leans for" : "Leans against"}
-        </span>
-      )}
+    >
+      {verdict}
     </span>
   )
 }
 
-function PartCounts({ part }: { part: VerifyPart }) {
+/** Keep the stance and independent-source counts together; the numbers express direction. */
+function PartMeta({ part }: { part: VerifyPart }) {
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {part.supporting !== undefined && (
-        <span>
-          <span className="font-semibold text-foreground tabular-nums">{part.supporting}</span> for
-        </span>
-      )}
-      {part.refuting !== undefined && (
-        <span>
-          <span className="font-semibold text-foreground tabular-nums">{part.refuting}</span>{" "}
-          against
-        </span>
-      )}
-      {part.supporting !== undefined || part.refuting !== undefined ? (
-        <span>Independent sources</span>
+    <span data-verify-part-meta className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
+      {part.stance ? (
+        <VerifyTag verdict={stanceNames[part.stance]} />
       ) : (
-        <span>Source counts not recorded</span>
+        <span className="text-xs text-muted-foreground">No part verdict recorded</span>
       )}
+      <span className="text-xs text-muted-foreground">
+        {part.supporting !== undefined && (
+          <span className="whitespace-nowrap">
+            <span className="font-semibold text-foreground tabular-nums">{part.supporting}</span>{" "}
+            for{" "}
+          </span>
+        )}
+        {part.refuting !== undefined && (
+          <span className="whitespace-nowrap">
+            <span className="font-semibold text-foreground tabular-nums">{part.refuting}</span>{" "}
+            against{" "}
+          </span>
+        )}
+        {part.supporting !== undefined || part.refuting !== undefined ? (
+          <span className="whitespace-nowrap">independent sources</span>
+        ) : (
+          <span>Source counts not recorded</span>
+        )}
+      </span>
     </span>
   )
 }
@@ -394,8 +409,13 @@ export function VerifyWorkspace({
           {mode === "Verdict" && (
             <>
               <SideCard className="gap-3">
-                <h2 className="text-sm font-semibold text-muted-foreground">TL;DR · Verdict</h2>
-                <VerdictPill verdict={verdict} big />
+                <div
+                  data-verify-verdict-header
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <h2 className="text-sm font-semibold text-muted-foreground">TL;DR · Verdict</h2>
+                  <VerifyTag verdict={verdict} />
+                </div>
                 {keyPart && (
                   <p className="text-lg leading-snug font-semibold wrap-anywhere">
                     {stanceLabel(keyPart)}: {keyPart.text}
@@ -446,19 +466,16 @@ export function VerifyWorkspace({
                       key={part.part}
                       type="button"
                       onClick={() => openEvidence(part.part)}
-                      className="flex min-h-11 min-w-0 items-center gap-3 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-accent"
+                      className="grid min-h-11 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-[22px] bg-muted/50 p-4 text-left hover:bg-accent"
                     >
-                      <span className="flex min-w-0 flex-1 flex-col gap-2">
-                        <span className="leading-snug font-semibold wrap-anywhere">
-                          {part.text}
-                        </span>
-                        <PartStance part={part} />
-                        <PartCounts part={part} />
-                      </span>
+                      <span className="leading-snug font-semibold wrap-anywhere">{part.text}</span>
                       <ChevronRightIcon
                         className="size-5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
+                      <span className="col-span-2 min-w-0">
+                        <PartMeta part={part} />
+                      </span>
                     </button>
                   ))}
                 </section>
@@ -510,8 +527,7 @@ export function VerifyWorkspace({
                 {selectedPart && (
                   <SideCard className="gap-2">
                     <h3 className="font-semibold wrap-anywhere">{selectedPart.text}</h3>
-                    <PartStance part={selectedPart} />
-                    <PartCounts part={selectedPart} />
+                    <PartMeta part={selectedPart} />
                   </SideCard>
                 )}
               </section>
