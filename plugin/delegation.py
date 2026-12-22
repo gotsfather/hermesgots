@@ -106,6 +106,11 @@ _broken_registry_homes: Set[str] = set()
 # else.
 _observed: Dict[str, str] = {}
 _observed_lock = threading.Lock()
+# Stop events a compression tip named when the observed map held only that child's first id; the
+# next liveness read walks the child's compression lineage to match them and drop the entry. Bounded
+# so a stop for a child this plugin never saw start cannot grow the set without end.
+_stopped_children: Set[str] = set()
+OBSERVED_STOPPED_CAP = 500
 # Whether this plugin attached the typed observer to its host. When false, liveness comes from the
 # registry ladder above as it did before the observer existed.
 _observer_attached = False
@@ -211,7 +216,7 @@ def children(hermes_home: Path, session_id: str, live: Collection[str]) -> List[
                 parents,
             ).fetchall()
             running = any(parent in live for parent in parents)
-            working = set(_live_parents())
+            working = set(_live_parents(hermes_home))
             found = []
             for row in rows:
                 if _delegated_from(row["model_config"]) not in parents:
@@ -455,7 +460,12 @@ def observed(event: Any) -> None:
                 _observed[child] = parent if isinstance(parent, str) else ""
         elif phase == "stop":
             with _observed_lock:
-                _observed.pop(child, None)
+                if _observed.pop(child, None) is None:
+                    # A compressed child's stop names its tip, while its start named the first
+                    # segment; the next liveness read reconciles the two against ``state.db``.
+                    if len(_stopped_children) >= OBSERVED_STOPPED_CAP:
+                        _stopped_children.clear()
+                    _stopped_children.add(child)
     except Exception:
         logger.debug("gots: couldn't track a subagent event", exc_info=True)
 
@@ -466,7 +476,46 @@ def _observed_live() -> Dict[str, str]:
         return dict(_observed)
 
 
-def _live_parents() -> Dict[str, str]:
+def _observed_tips(hermes_home: Path, children: Collection[str]) -> Optional[Dict[str, str]]:
+    """Each observed child's compression tip, read from ``state.db``, or None when unreadable."""
+    state = hermes_home / "state.db"
+    if not state.exists():
+        return {child: child for child in children}
+    try:
+        # Read-only, so a lookup can never lock the gateway out of its own store.
+        with closing(sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True, timeout=2)) as conn:
+            conn.row_factory = sqlite3.Row
+            return {child: _lineage(conn, child)[-1] for child in children}
+    except sqlite3.Error:
+        logger.debug("gots: couldn't reconcile observed subagents", exc_info=True)
+        return None
+
+
+def _reconcile_observed(hermes_home: Path) -> None:
+    """Drops an observed child whose stop named a compression tip instead of its first id.
+
+    A child that compresses mid-run rotates its session id, so the observer's stop names the tip
+    while its start named the first segment. Resolve each observed child to its current tip and
+    drop the entry when that tip was reported stopped; the read happens only after such a stop.
+    """
+    with _observed_lock:
+        stopped = set(_stopped_children)
+        observed = dict(_observed)
+    if not stopped:
+        return
+    if observed:
+        tips = _observed_tips(hermes_home, observed)
+        if tips is None:
+            return
+        with _observed_lock:
+            for child in observed:
+                if tips.get(child) in stopped and _observed.get(child) == observed[child]:
+                    _observed.pop(child, None)
+    with _observed_lock:
+        _stopped_children.difference_update(stopped)
+
+
+def _live_parents(hermes_home: Path) -> Dict[str, str]:
     """Each delegated child this process still runs, by child session id mapped to its parent.
 
     When the host offers the typed observer (``register_observer``), its start and stop events
@@ -474,6 +523,7 @@ def _live_parents() -> Dict[str, str]:
     (``_live_subagents``), as it did before the observer existed.
     """
     if _observer_attached:
+        _reconcile_observed(hermes_home)
         return _observed_live()
     return {child: live.parent for child, live in _live_subagents().items()}
 
@@ -516,7 +566,7 @@ def live_sessions(hermes_home: Path) -> Dict[str, int]:
     the chat's root — the id every run of it is reported under (``sessions.chat_session``).
     """
     found: Dict[str, int] = {}
-    for parent in _live_parents().values():
+    for parent in _live_parents(hermes_home).values():
         if not parent:
             continue
         root = sessions.chat_session(hermes_home, parent)

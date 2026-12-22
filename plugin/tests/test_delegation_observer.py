@@ -44,9 +44,13 @@ class State(unittest.TestCase):
         self.was_observed = dict(delegation._observed)
         self.was_reported = delegation._registry_homes_reported
         self.was_broken = set(delegation._broken_registry_homes)
+        stopped = getattr(delegation, "_stopped_children", None)
+        self.was_stopped = set(stopped) if stopped is not None else None
         delegation._observer_attached = False
         with delegation._observed_lock:
             delegation._observed.clear()
+            if stopped is not None:
+                stopped.clear()
         delegation._registry_homes_reported = False
         delegation._broken_registry_homes = set()
         self.addCleanup(self.restore)
@@ -56,6 +60,10 @@ class State(unittest.TestCase):
         with delegation._observed_lock:
             delegation._observed.clear()
             delegation._observed.update(self.was_observed)
+            stopped = getattr(delegation, "_stopped_children", None)
+            if stopped is not None and self.was_stopped is not None:
+                stopped.clear()
+                stopped.update(self.was_stopped)
         delegation._registry_homes_reported = self.was_reported
         delegation._broken_registry_homes = self.was_broken
 
@@ -140,6 +148,36 @@ class ObservedTest(Home):
         context.observers[0](self.event("stop", "c1", "s", status="interrupted", duration_ms=30))
         self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "stopped")
         self.assertEqual(delegation.live_sessions(self.home), {})
+
+    def test_a_compressed_child_stop_tip_clears_the_observed_entry(self) -> None:
+        # Compression rotates a child's session id, so its stop names the tip while its start
+        # named the first segment; the next look follows the lineage and drops the entry.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="compression")
+        self.session("c1b", "c1", delegate_from="s")
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        self.assertEqual(delegation.live_sessions(self.home), {"s": 1})
+        self.close_child("c1b", "agent_close")
+        context.observers[0](self.event("stop", "c1b", "s", status="completed", duration_ms=40))
+        self.assertEqual(delegation.live_sessions(self.home), {})
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual([(child["id"], child["status"]) for child in found], [("c1", "done")])
+
+    def test_a_compressed_child_stop_leaves_a_live_sibling_running(self) -> None:
+        self.session("s")
+        self.session("c1", "s", delegate_from="s", ended=True, reason="compression")
+        self.session("c1b", "c1", delegate_from="s")
+        self.session("c2", "s", delegate_from="s")
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        context.observers[0](self.event("start", "c2", "s"))
+        self.assertEqual(delegation.live_sessions(self.home), {"s": 2})
+        self.close_child("c1b", "agent_close")
+        context.observers[0](self.event("stop", "c1b", "s", status="completed", duration_ms=40))
+        found = {child["id"]: child["status"] for child in delegation.children(self.home, "s", set())}
+        self.assertEqual(found, {"c1": "done", "c2": "running"})
+        self.assertEqual(delegation.live_sessions(self.home), {"s": 1})
 
     def test_observer_answers_with_no_registry_module_at_all(self) -> None:
         # A host whose private registry module is missing or moved: the observer still tells the

@@ -52,5 +52,9 @@ launched through `SubagentLifecycleService.launch`, not for `delegate_task` chil
 - A child started before the observer attached (for example across a plugin reload) is absent from
   the observed map; its card reads stopped after its parent's turn ends. That matches a restart's
   handling of an open row.
+- A child that compresses rotates its session id, so its observer stop names the compression tip
+  rather than the id its start named. The plugin keeps the unmatched stop briefly and reconciles it
+  against the child's compression lineage on the next liveness read, dropping the entry without a
+  database read on the host's stop path.
 - The start hook's stop-id record and the registry's `interrupt_subagent` call remain, so a broken
   registry import still warns once per process at the first explicit stop.
