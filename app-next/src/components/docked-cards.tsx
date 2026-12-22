@@ -68,48 +68,59 @@ export function ApprovalCard({
   const facts = approvalFacts({ runsOn, boundary })
   const whyText = why?.trim()
   const detailLabel = whyText ? "Why this?" : "Details"
+  const hasDetails = Boolean(whyText || facts.length > 0)
+  const hasContext = Boolean(lines.effect || lines.unavailable || hasDetails)
   const title = `${botName} wants to run a command`
   return (
     <section
       aria-label={title}
-      className="mx-3 flex flex-col gap-3 rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
+      className="mx-3 flex flex-col rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
     >
-      <div>
-        <h3 className="font-semibold">{title}</h3>
+      <h3 className="font-semibold">{title}</h3>
+      <div className="mt-3">
         {plain && <p className="text-sm text-muted-foreground">{plain}</p>}
+        <code
+          className={cn(
+            "block max-h-40 overflow-y-auto rounded-xl bg-muted px-3 py-2 font-mono text-xs break-all",
+            plain && "mt-1",
+          )}
+        >
+          {command}
+        </code>
       </div>
-      <code className="max-h-40 overflow-y-auto rounded-xl bg-muted px-3 py-2 font-mono text-xs break-all">
-        {command}
-      </code>
-      {lines.effect && (
-        <p
-          className="text-xs leading-relaxed break-words text-muted-foreground"
-          data-slot="approval-effect"
-        >
-          {lines.effect}
-        </p>
+      {hasContext && (
+        <div className="mt-3 flex flex-col items-start gap-1">
+          {lines.effect && (
+            <p
+              className="text-xs leading-relaxed break-words text-muted-foreground"
+              data-slot="approval-effect"
+            >
+              {lines.effect}
+            </p>
+          )}
+          {lines.unavailable && (
+            <p
+              className="text-xs leading-relaxed font-medium break-words text-destructive-ink"
+              data-slot="approval-unavailable"
+            >
+              {lines.unavailable}
+            </p>
+          )}
+          {hasDetails && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(true)}
+              className="-ml-2 flex items-center gap-1 self-start rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              {detailLabel}
+              <ChevronRightIcon aria-hidden className="size-3.5" />
+            </button>
+          )}
+        </div>
       )}
-      {lines.unavailable && (
-        <p
-          className="text-xs leading-relaxed font-medium break-words text-destructive-ink"
-          data-slot="approval-unavailable"
-        >
-          {lines.unavailable}
-        </p>
-      )}
-      {(whyText || facts.length > 0) && (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen(true)}
-          className="-my-1.5 -ml-2 flex h-11 items-center gap-1 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-        >
-          {detailLabel}
-          <ChevronRightIcon aria-hidden className="size-3.5" />
-        </button>
-      )}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         {has("no") && (
           <button
             type="button"
