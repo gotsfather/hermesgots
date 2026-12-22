@@ -4,6 +4,7 @@
  */
 import { scoreFor, scoreMapOf } from "./model-match.ts"
 import { RANKINGS } from "./rankings-data.ts"
+import { dateWords } from "./format.ts"
 
 const SCORES = scoreMapOf(RANKINGS.items)
 
@@ -19,7 +20,7 @@ export function rankedOn(): string | undefined {
   const at = RANKINGS.dataAsOf
   if (!at || !/^\d{4}-\d{2}-\d{2}/.test(at)) return undefined
   const date = new Date(`${at.slice(0, 10)}T00:00:00Z`)
-  return date.toLocaleDateString("en-GB", {
+  return dateWords(date, "en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",

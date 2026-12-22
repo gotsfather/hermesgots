@@ -20,6 +20,7 @@ import { drawsRequest, type SentFile, type ToolCall, type Turn } from "./fold.ts
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
 import { subagentState, subagentWords } from "../lib/session-work.ts"
+import { dateWords } from "../lib/format.ts"
 
 export type { DiffLine, Step, StepKind } from "./steps.ts"
 
@@ -160,7 +161,7 @@ export function dayLabel(at: number, now: number): string {
   const gap = Math.round((day(now) - day(at)) / DAY)
   if (gap <= 0) return "Today"
   if (gap === 1) return "Yesterday"
-  return new Date(at).toLocaleDateString(undefined, {
+  return dateWords(at, undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",

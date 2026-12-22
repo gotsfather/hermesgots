@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { useRef, useState, type ReactNode } from "react"
+import { act, useRef, useState, type ReactNode } from "react"
 
 import { BOTS } from "@/components/bots"
 import { MenuScreen } from "@/components/menu-screen"
@@ -29,16 +29,21 @@ function scrollBoxes(root: Element): Element[] {
   )
 }
 
-/** The overlay's full-screen layer and every scrim trap scroll, and so does each scroll box inside it. */
-function assertTrapped(overlay: Element | null, label: string): void {
+/**
+ * The overlay's full-screen layer and every scrim trap scroll, and so does each scroll box inside it.
+ * The layer never scrolls itself: a control focused in a sheet still rising from below its edge, or
+ * any other scroll, leaves it at its top, or the sheet jumps past its place and sinks back.
+ */
+async function assertTrapped(overlay: Element | null, label: string): Promise<void> {
   if (!overlay) return assert.fail(`${label} is open`)
   const layer = overlay.parentElement
+  if (!layer) return assert.fail(`${label} stands on a layer`)
   assert.ok(
-    layer?.classList.contains("overflow-hidden"),
+    layer.classList.contains("overflow-hidden"),
     `${label}: the full-screen layer is a scroll container that does not scroll`,
   )
   assert.ok(
-    layer?.classList.contains("overscroll-contain"),
+    layer.classList.contains("overscroll-contain"),
     `${label}: the full-screen layer contains its overscroll`,
   )
   for (const scrim of document.querySelectorAll(".m-scrim")) {
@@ -56,6 +61,19 @@ function assertTrapped(overlay: Element | null, label: string): void {
       box.classList.contains("overscroll-contain"),
       `${label}: every scroll box inside it contains its overscroll`,
     )
+  const control = overlay.querySelector<HTMLElement>("button, input, [tabindex]") ?? overlay
+  await act(async () => {
+    control.blur()
+    layer.scrollTop = 240
+    control.focus()
+    await Promise.resolve()
+  })
+  assert.equal(layer.scrollTop, 0, `${label}: a focus inside it leaves the layer at its top`)
+  await act(async () => {
+    layer.scrollTop = 240
+    layer.dispatchEvent(new Event("scroll"))
+  })
+  assert.equal(layer.scrollTop, 0, `${label}: a scroll leaves the layer at its top`)
 }
 
 const at = (device: Device, screen: ReactNode) => (
@@ -91,7 +109,7 @@ const note: PreviewFile = {
 
 test("a phone bottom sheet traps scroll at its layer, its scrim and its scroll box", async () => {
   await mount(at("phone", <PlusBoard />), async () => {
-    assertTrapped(dialog("Add to your message"), "the + sheet")
+    await assertTrapped(dialog("Add to your message"), "the + sheet")
   })
 })
 
@@ -105,7 +123,7 @@ test("a phone page sheet traps scroll at its layer, its scrim and its scroll box
     ),
     async () => {
       const sheet = dialog("Finish this session")
-      assertTrapped(sheet, "the page sheet")
+      await assertTrapped(sheet, "the page sheet")
       assert.ok(sheet && scrollBoxes(sheet).length > 0, "the page sheet body scrolls")
     },
   )
@@ -119,7 +137,7 @@ test("a phone Previewer sheet traps scroll at its layer, its scrim and its scrol
     ),
     async () => {
       const sheet = dialog("launch-plan.md")
-      assertTrapped(sheet, "the Previewer sheet")
+      await assertTrapped(sheet, "the Previewer sheet")
       assert.ok(sheet && scrollBoxes(sheet).length > 0, "the Previewer body scrolls")
     },
   )
@@ -139,7 +157,7 @@ test("a phone alert traps scroll at its layer and its scrim", async () => {
       />,
     ),
     async () => {
-      assertTrapped(dialog("Forget this device?"), "the alert")
+      await assertTrapped(dialog("Forget this device?"), "the alert")
     },
   )
 })
@@ -147,7 +165,7 @@ test("a phone alert traps scroll at its layer and its scrim", async () => {
 test("the phone sidebar drawer traps scroll at its layer, its scrim and its body", async () => {
   await mount(at("phone", <MenuScreen start="open" />), async () => {
     const drawer = find('aside[aria-label="Menu"]')
-    assertTrapped(drawer, "the sidebar drawer")
+    await assertTrapped(drawer, "the sidebar drawer")
     assert.ok(drawer && scrollBoxes(drawer).length > 0, "the sidebar body scrolls")
   })
 })
@@ -162,7 +180,7 @@ test("a wide screen's card traps scroll at its layer, its scrim and its scroll b
     ),
     async () => {
       const card = dialog("Finish this session")
-      assertTrapped(card, "the card")
+      await assertTrapped(card, "the card")
       assert.ok(card && scrollBoxes(card).length > 0, "the card body scrolls")
     },
   )

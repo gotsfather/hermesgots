@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
+import { Draft, useDraftWords } from "@/lib/draft"
 import { db, updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { storedPick, withRecent } from "@/lib/model-pick"
@@ -124,13 +125,15 @@ export function useThreadStart({
     }
   }
   const codeOn = fixedCode || (choice === "code" && Boolean(code))
-  const [text, setText] = useState(
-    start === "sending" ? "Find a plumber for the dripping tap" : "",
+  const [draft, setDraft] = useState(
+    () => new Draft(start === "sending" ? "Find a plumber for the dripping tap" : ""),
   )
+  const text = useDraftWords(draft)
+  const setText = draft.set
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
     setSeenScope(scope)
-    setText("")
+    setDraft(new Draft(""))
     setStaged([])
     setMentions([])
     setPlus(false)
@@ -179,8 +182,7 @@ export function useThreadStart({
     fieldRef,
     onScreen: shown && talkInPlace,
     scope: scope ?? botId ?? "hermes",
-    text,
-    onText: setText,
+    draft,
     onSend: send,
   })
   const fieldMarks = pickMarks(

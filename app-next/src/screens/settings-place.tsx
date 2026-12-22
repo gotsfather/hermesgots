@@ -78,6 +78,7 @@ import { tell } from "@/lib/tell"
 import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
+import { momentWords } from "@/lib/format"
 
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
@@ -220,7 +221,7 @@ function VersionLabel({ unlocked }: { unlocked: boolean }) {
     >
       Gots v{__APP_VERSION__}
       <br />
-      Built {new Date(__BUILD_TIME__).toLocaleString()}
+      Built {momentWords(new Date(__BUILD_TIME__))}
     </button>
   )
 }

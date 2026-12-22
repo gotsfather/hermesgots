@@ -19,6 +19,7 @@ import {
   signOutAccount,
   useAccountSession,
 } from "@/lib/account-session"
+import { dateWords } from "@/lib/format"
 
 const LABELS: Record<Provider, string> = {
   github: "Sign in with GitHub",
@@ -200,7 +201,7 @@ export function AccountSettings() {
           <p className="text-sm font-semibold">Documents from another sign-in</p>
           <p className="text-sm text-muted-foreground">
             This email is signed in two ways. Documents saved under the other sign-in{" "}
-            {new Date(account.orphanedAt).toLocaleDateString("en", {
+            {dateWords(account.orphanedAt, "en", {
               day: "numeric",
               month: "short",
               year: "numeric",

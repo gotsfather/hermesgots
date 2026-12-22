@@ -3,7 +3,15 @@
  * leaves, so the layer's open state also follows the closing context, and every dismissal request
  * goes through Base UI's `onOpenChange`.
  */
-import { createContext, useCallback, useEffect, useRef, useState } from "react"
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type UIEvent,
+} from "react"
 
 import { registerOverlay } from "@/lib/overlay-back"
 import { useClosing } from "@/lib/motion"
@@ -50,4 +58,23 @@ export function useOverlayOpen(onClose?: () => void) {
     [dismiss],
   )
   return { open, closing: closing || dismissed, onOpenChange }
+}
+
+function stayAtTop(layer: HTMLElement) {
+  layer.scrollTop = 0
+  layer.scrollLeft = 0
+}
+
+/**
+ * Props for an overlay's full-screen layer, which is a scroll container only so a scroll gesture
+ * stops at it. Its sheet rises from below its edge, and the browser scrolls the layer to show a
+ * control focused there while it rises — the sheet opening focuses its first control — so the sheet
+ * jumped up past its place and sank back. The layer is put back before that frame is painted.
+ */
+export const STILL_LAYER = {
+  onFocus: (event: FocusEvent<HTMLElement>) => {
+    const layer = event.currentTarget
+    queueMicrotask(() => stayAtTop(layer))
+  },
+  onScroll: (event: UIEvent<HTMLElement>) => stayAtTop(event.currentTarget),
 }

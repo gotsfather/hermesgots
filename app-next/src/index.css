@@ -6,6 +6,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A press's layer fades by this, so it has to be a type the browser can interpolate. */
+@property --press-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 10%;
+}
+
 /* shadcn "neutral" base + "green" theme (base-maia style), on Catppuccin's palette
    (https://catppuccin.com/palette/): Latte in the light and Mocha in the dark. */
 :root {
@@ -343,6 +350,20 @@
   html {
     @apply font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
+  }
+  /*
+    Material 3's pressed state layer, drawn by `watchPresses` (`src/lib/press.ts`) on whatever the
+    finger is on: the control's own ink at 10% over its surface. It is a background image so it
+    keeps the control's shape and clip, sits under its content, and rides in a page's snapshot. A
+    browser without `color-mix` draws nothing rather than a solid block of ink.
+  */
+  @supports (color: color-mix(in oklch, red 10%, transparent)) {
+    [data-pressed] {
+      background-image: linear-gradient(
+        color-mix(in oklch, currentColor var(--press-alpha), transparent),
+        color-mix(in oklch, currentColor var(--press-alpha), transparent)
+      );
+    }
   }
   body {
     @apply overscroll-none bg-background text-foreground;

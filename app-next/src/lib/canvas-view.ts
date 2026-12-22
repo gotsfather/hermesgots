@@ -5,6 +5,7 @@
  */
 import { hueOf, type BuildView, type CanvasView, type Phase } from "@/components/canvas-data"
 import type { HostBuild, HostCanvas, HostLaneRow } from "@/lib/canvas-host"
+import { dateWords } from "./format.ts"
 
 const WORKING: readonly Phase[] = ["planning", "waiting", "building", "checking", "publishing"]
 
@@ -23,7 +24,7 @@ export function ageWords(at: number, now: number) {
   const days = Math.floor(hours / 24)
   if (days === 1) return "Yesterday"
   if (days < 7) return `${days} days ago`
-  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return dateWords(at, undefined, { month: "short", day: "numeric" })
 }
 
 /** A request that asks for a widget, so the steps say Drawing the widget. */
