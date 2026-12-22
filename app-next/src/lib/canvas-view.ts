@@ -132,3 +132,97 @@ export function lastEnding(rows: HostLaneRow[]): string | undefined {
   if (last.phase === "stopped") return "The last change was stopped. Nothing changed."
   return undefined
 }
+
+/** One row of a canvas's History: a build, the version it made or how it ended, and its run. */
+export interface HistoryRow {
+  id: string
+  kind: "working" | "version" | "failed" | "stopped"
+  /** The version it made, or the one its row brings back. */
+  version?: number
+  /** Its line: what it made, or what was asked. */
+  line: string
+  /** Under the line: when, Live, the phase it is in, or why it made no version. */
+  sub: string
+  /** The build's own session on the host, where its run can be read. */
+  session?: string
+  live?: boolean
+  /** The phase a working build is in. */
+  phase?: Phase
+  /** What was asked, every request the build took. */
+  asks: string[]
+}
+
+/**
+ * A canvas's History, newest first: the build working now, then every build the host still lists —
+ * the version each published, or how it ended without one — and the versions the host keeps with no
+ * build behind them, by their number alone.
+ */
+export function historyOf(
+  rows: HostLaneRow[],
+  build: HostBuild | undefined,
+  keptFrom: number,
+  now: number,
+  current: number,
+): HistoryRow[] {
+  const out: HistoryRow[] = []
+  if (isWorking(build))
+    out.push({
+      id: build.id,
+      kind: "working",
+      line: build.requests.at(-1) || "A change",
+      sub: build.phase === "waiting" ? "Waiting for your OK" : (build.activity ?? "Working"),
+      phase: build.phase,
+      asks: build.requests,
+      ...(build.session ? { session: build.session } : {}),
+    })
+  const seen = new Set<number>()
+  for (const r of [...rows].sort((a, b) => b.at - a.at)) {
+    if (isWorking(r as HostBuild) || (build && r.id === build.id)) continue
+    const session = r.session ? { session: r.session } : {}
+    if (r.phase === "published" && typeof r.version === "number") {
+      if (r.version < keptFrom || seen.has(r.version)) continue
+      seen.add(r.version)
+      const live = r.version === current
+      out.push({
+        id: r.id,
+        kind: "version",
+        version: r.version,
+        line: versionLine(r),
+        sub: [ageWords(r.at, now), live ? "Live" : undefined].filter(Boolean).join(" · "),
+        asks: r.requests,
+        ...(live ? { live: true } : {}),
+        ...session,
+      })
+    } else if (r.phase === "failed" || r.phase === "stopped") {
+      const why = r.phase === "failed" ? r.summary || r.activity : undefined
+      out.push({
+        id: r.id,
+        kind: r.phase,
+        line: r.requests.at(-1) || "A change",
+        sub: [
+          r.phase === "failed" ? (why ? `Not changed · ${why}` : "Not changed") : "Stopped",
+          ageWords(r.at, now),
+        ].join(" · "),
+        asks: r.requests,
+        ...session,
+      })
+    }
+  }
+  // A host that doesn't say which it keeps (no kept_from) gets no guesses.
+  if (keptFrom > 0)
+    for (let v = current; v >= keptFrom; v -= 1)
+      if (!seen.has(v)) {
+        // In among the built ones by its number, so the list still reads newest first.
+        const before = out.findIndex((row) => row.version !== undefined && row.version < v)
+        out.splice(before < 0 ? out.length : before, 0, {
+          id: `kept-${v}`,
+          kind: "version",
+          version: v,
+          line: "A kept version",
+          sub: v === current ? "Live" : "",
+          asks: [],
+          ...(v === current ? { live: true } : {}),
+        })
+      }
+  return out
+}

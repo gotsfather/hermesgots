@@ -9,7 +9,7 @@
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
+import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
@@ -29,9 +29,21 @@ import {
   type ListFilter,
 } from "@/components/canvas-data"
 import { CanvasFrame } from "@/components/canvas-frame"
+import {
+  BuildRun,
+  EditFab,
+  HistoryHead,
+  HistoryList,
+  HistoryPane,
+  PhaseBars,
+  FirstBuild,
+  RunHead,
+  type FabState,
+} from "@/components/canvas-history"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  EmptySlot,
   CanvasStartSheet,
   GallerySheet,
   NewWidgetSheet,
@@ -46,7 +58,7 @@ import {
   CanvasCard,
   CanvasMark,
   ChangeBox,
-  ChangesPanel,
+  PlanCard,
   ForeignBand,
   GalleryBand,
   NoPage,
@@ -105,7 +117,7 @@ import {
   type HostLaneRow,
   type HostPage,
 } from "@/lib/canvas-host"
-import { canvasView, isWorking, lastEnding, versionsOf } from "@/lib/canvas-view"
+import { canvasView, historyOf, isWorking, type HistoryRow } from "@/lib/canvas-view"
 import {
   WIDGET_CREATE_PROMPT,
   WIDGET_DEFAULT_REFRESH_MINUTES,
@@ -121,6 +133,9 @@ import {
 } from "@/lib/canvas-widget-native"
 import { db } from "@/lib/db"
 import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+
+/** How long after a change is sent the list is read at a build's pace, before the host names it. */
+const HURRY_MS = 30_000
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pointText, type CanvasPoint } from "@/lib/point-marker"
 import { canPinCanvas, pinCanvasShortcut } from "@/lib/canvas-shortcut"
@@ -195,7 +210,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.canvas)
   const now = useMinute()
-  const read = useCanvases(host, onScreen && offered, open, {
+  /** Until when the list is read at a build's pace, since a change was just sent. */
+  const [hurryUntil, setHurryUntil] = useState(0)
+  const read = useCanvases(host, onScreen && offered, open, hurryUntil, {
     id: bot.id,
     name: bot.name,
     baseUrl: baseUrl ?? "",
@@ -206,7 +223,19 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const theme: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
 
   const [sheet, setSheet] = useState<Sheet>("")
-  const [changes, setChanges] = useState(false)
+  /** A phone's box, out from under the edit button. */
+  const [composing, setComposing] = useState(false)
+  /** The History pane beside the page, where the reader has opened or closed it; else its default. */
+  const [paneChoice, setPaneChoice] = useState<boolean>()
+  /** History over a phone's page. */
+  const [historySheet, setHistorySheet] = useState(false)
+  /** The build whose run is open, by its id; empty where the reader closed a first build's run. */
+  const [runId, setRunId] = useState<string>()
+  /** The edit button steps aside while the page scrolls down. */
+  const [fabAway, setFabAway] = useState(false)
+  const scrolledTo = useRef(0)
+  /** The failed build whose run the reader has seen, so the edit button stops marking it. */
+  const [seenFailed, setSeenFailed] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [pointing, setPointing] = useState(false)
   const [point, setPoint] = useState<CanvasPoint>()
@@ -260,11 +289,16 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   }, [standalone])
 
   const [shownPlan, setShownPlan] = useState<string>()
-  // A new page starts with its changes closed, nothing pointed at, and its widget at its own size.
+  // A new page starts with its box and History as their defaults, no run open, nothing pointed at,
+  // and its widget at its own size.
   const [was, setWas] = useState(open)
   if (was !== open) {
     setWas(open)
-    setChanges(false)
+    setComposing(false)
+    setPaneChoice(undefined)
+    setHistorySheet(false)
+    setRunId(undefined)
+    setFabAway(false)
     setPointing(false)
     setPoint(undefined)
     setSize(null)
@@ -277,12 +311,31 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     }
   }
 
-  // A plan that waits for your OK opens the changes once, so the OK is right there.
+  // A plan that waits for your OK opens its build's run once, so the OK is right there.
   const plan = record?.build?.phase === "waiting" ? record.build.id : undefined
   if (plan && plan !== shownPlan) {
     setShownPlan(plan)
-    setChanges(true)
+    setRunId(plan)
+    if (paneChoice === false) setPaneChoice(true)
   }
+
+  // A build that ends while its canvas is open says how: the version it made, or why it made none.
+  const watched = useRef<string | undefined>(undefined)
+  const buildId = isWorking(record?.build) ? record.build.id : undefined
+  const lane = read.lane
+  useEffect(() => {
+    if (buildId) {
+      watched.current = buildId
+      return
+    }
+    const ended = watched.current && lane.find((r) => r.id === watched.current)
+    if (!ended || isWorking(ended as HostCanvas["build"])) return
+    watched.current = undefined
+    if (ended.phase === "published" && ended.version) tell(`Version ${ended.version} is live`)
+    else if (ended.phase === "failed")
+      tell.error(ended.summary ? `Not changed: ${ended.summary}` : "Not changed. The build failed.")
+    else if (ended.phase === "stopped") tell("Stopped. Nothing changed.")
+  }, [buildId, lane])
 
   // A Gallery canvas is checked against the store as it opens and every few minutes while open.
   const checkKey =
@@ -346,8 +399,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       setAsk("")
       setSheet("")
       setStartFiles([])
+      setHurryUntil(Date.now() + HURRY_MS)
       onOpen(made.id)
-      setChanges(true)
     })
   }
 
@@ -358,6 +411,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       await askChange(host, record, pointText(words, point ? [point] : []))
       setChange("")
       setPoint(undefined)
+      setComposing(false)
+      setHurryUntil(Date.now() + HURRY_MS)
     })
   }
 
@@ -367,7 +422,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.put(await changeCanvas(host, c.id, changes))
     }, done)
 
-  const approve = (c: HostCanvas) => host && void write(() => approveBuild(host, c.id))
+  const approve = (c: HostCanvas) =>
+    host &&
+    void write(async () => {
+      await approveBuild(host, c.id)
+      setHurryUntil(Date.now() + HURRY_MS)
+    })
   const stop = (c: HostCanvas) => host && void write(() => stopBuild(host, c.id))
   const restore = (c: HostCanvas, v: number) =>
     host &&
@@ -383,6 +443,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       await askChange(host, c, `${WIDGET_CREATE_PROMPT} It shows: ${words}`)
       setWidgetAsk("")
       setSheet("")
+      setHurryUntil(Date.now() + HURRY_MS)
     })
 
   const makeWidget = () => {
@@ -593,9 +654,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           </BoardGrid>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          No widgets on your board. Plus makes one, or turn one on in a canvas’s widget.
-        </p>
+        <EmptySlot>No widgets on your board yet.</EmptySlot>
       )}
     </section>
   )
@@ -643,7 +702,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       loading={loading}
       botName={bot.name}
       lead={lead}
-      board={loading || mine.length || board.length ? boardView : undefined}
+      board={boardView}
       filter={filter}
       onFilter={setFilter}
       counts={{
@@ -673,8 +732,121 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   )
 
   // --- one canvas ---------------------------------------------------------------------------
-  const versions = page ? versionsOf(read.lane, page.keptFrom, now, page.version) : []
-  const note = record && !record.build ? lastEnding(read.lane) : undefined
+  const history = page
+    ? historyOf(read.lane, record?.build, page.keptFrom, now, page.version)
+    : record
+      ? historyOf(read.lane, record.build, 0, now, 0)
+      : []
+  const working = isWorking(record?.build) ? record.build : undefined
+  // A first version's run stands open in the pane while it builds, the way it does over a phone.
+  const run = runId
+    ? history.find((r) => r.id === runId)
+    : runId === undefined && !phone && working && !record?.version
+      ? history.find((r) => r.id === working.id)
+      : undefined
+  const connection = host ? { server: host.baseUrl, key: host.apiKey } : undefined
+  // The newest build that failed, unless its run has been seen or a newer build stands over it.
+  const failedRow = history[0]?.kind === "failed" ? history[0] : undefined
+  const fab: FabState = working
+    ? working.phase === "waiting"
+      ? { kind: "wait" }
+      : { kind: "working", phase: working.phase }
+    : failedRow && failedRow.id !== seenFailed
+      ? { kind: "failed" }
+      : { kind: "rest" }
+  const wide = !phone
+  // The pane stands beside the page on a desktop, and on any wide screen while a canvas has no page
+  // yet or a build works, until the reader closes it.
+  const paneOpen =
+    wide && !standalone && (paneChoice ?? (device === "desktop" || !record?.version || !!working))
+  const openRun = (row: HistoryRow) => {
+    setRunId(row.id)
+    if (row.kind === "failed") setSeenFailed(row.id)
+  }
+  const onFab = () => {
+    if (fab.kind === "rest") return setComposing(true)
+    const row = working ? history.find((r) => r.id === working.id) : failedRow
+    if (row) openRun(row)
+  }
+  const goBack = (row: HistoryRow) =>
+    record && row.version !== undefined && !row.live && !working
+      ? () => {
+          restore(record, row.version!)
+          setRunId(undefined)
+        }
+      : undefined
+
+  const planCard =
+    record && current?.build?.phase === "waiting" ? (
+      <PlanCard
+        build={current.build}
+        onApprove={() => approve(record)}
+        onStop={() => stop(record)}
+      />
+    ) : undefined
+  const runBody = (row: HistoryRow) =>
+    connection && row.session ? (
+      <BuildRun
+        bot={bot}
+        connection={connection}
+        session={row.session}
+        working={row.kind === "working"}
+      >
+        {row.kind === "working" && planCard}
+      </BuildRun>
+    ) : null
+  const runTitle = (row: HistoryRow) =>
+    row.kind === "version"
+      ? `Version ${row.version}`
+      : row.kind === "working"
+        ? row.phase === "waiting"
+          ? "The plan waits"
+          : record?.version
+            ? "A change at work"
+            : "The first version"
+        : row.kind === "failed"
+          ? "Not changed"
+          : "Stopped"
+  const runSub = (row: HistoryRow) => (row.kind === "version" ? row.line : row.asks.at(-1))
+
+  const box = record && (
+    <ChangeBox
+      value={change}
+      onChange={setChange}
+      onSend={sendChange}
+      planning={current?.build?.phase === "waiting"}
+      label={
+        current?.build?.phase === "waiting"
+          ? undefined
+          : working
+            ? record.version
+              ? "Add to this change…"
+              : "Add to the ask…"
+            : undefined
+      }
+      pointAt={point?.label}
+      onPoint={record.version ? () => setPointing(true) : undefined}
+      onUnpoint={() => setPoint(undefined)}
+      onClose={phone && record.version ? () => setComposing(false) : undefined}
+    />
+  )
+
+  // A first build on a phone: its run where the page will be, the phases over it.
+  const firstRun =
+    phone && working && !record?.version && connection && working.session ? (
+      <div className="flex flex-col gap-4 overflow-y-auto p-4">
+        <PhaseBars phase={working.phase} />
+        <BuildRun bot={bot} connection={connection} session={working.session} working>
+          {planCard}
+        </BuildRun>
+      </div>
+    ) : undefined
+  const firstFailed =
+    !record?.version && !working && failedRow && connection && failedRow.session ? (
+      <div className="flex flex-col gap-4 overflow-y-auto p-4">
+        <BuildRun bot={bot} connection={connection} session={failedRow.session} working={false} />
+      </div>
+    ) : undefined
 
   const canvasPage = record && current && host && (
     <div
@@ -687,11 +859,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         {!standalone && (
           <PageHeader
             canvas={current}
-            changesOpen={changes}
+            historyOpen={phone ? historySheet : paneOpen}
             backLabel={backTo}
             onBack={() => onOpen(undefined)}
             onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
-            onChanges={() => setChanges((o) => !o)}
+            onHistory={() => (phone ? setHistorySheet(true) : setPaneChoice(!paneOpen))}
             onMore={(button) => {
               menuFrom.current = button
               setSheet(sheet === "options" ? "" : "options")
@@ -710,10 +882,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             latest={galleryUpdate.latest}
             needs={galleryUpdate.needs}
             busy={busy || Boolean(record.build)}
-            onUpdate={() =>
-              host &&
-              write(() => updateFromGallery(host, record.id))
-            }
+            onUpdate={() => host && write(() => updateFromGallery(host, record.id))}
           />
         )}
         {!standalone && pointing && <PointBand onCancel={() => setPointing(false)} />}
@@ -727,51 +896,57 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               onPoint={(p) => {
                 setPointing(false)
                 setPoint(p)
-                setChanges(true)
+                if (phone) setComposing(true)
+                else setPaneChoice(true)
               }}
               onConsent={askConsent}
+              onScroll={(at) => {
+                const was = scrolledTo.current
+                scrolledTo.current = at
+                if (Math.abs(at - was) > 4) setFabAway(at > was && at > 48)
+              }}
               className="m-loaded flex-1"
             />
           ) : record.version && !page ? (
             <CanvasPageSkeleton label="Reading the canvas…" />
           ) : (
-            <NoPage build={current.build} />
+            (firstRun ??
+            firstFailed ??
+            (working ? <FirstBuild phase={working.phase} /> : <NoPage build={current.build} />))
+          )}
+          {phone && !standalone && record.version > 0 && !composing && !pointing && (
+            <EditFab state={fab} hidden={fabAway && fab.kind === "rest"} onClick={onFab} />
           )}
         </div>
+        {phone && !standalone && (composing || pointing || !record.version) && (
+          <div className="shrink-0 px-3 pt-2 pb-3">{box}</div>
+        )}
       </div>
-      {!standalone && changes && (
-        <ChangesPanel
-          canvas={current}
-          botName={bot.name}
-          versions={versions}
-          note={note}
-          onClose={() => setChanges(false)}
-          onApprove={() => approve(record)}
-          onStop={() => stop(record)}
-          onRestore={(v) => restore(record, v)}
-          box={
-            <ChangeBox
-              value={change}
-              onChange={setChange}
-              onSend={sendChange}
-              planning={current.build?.phase === "waiting"}
-              pointAt={point?.label}
-              onPoint={
-                record.version
-                  ? () => {
-                      setPointing(true)
-                      if (phone) setChanges(false)
-                    }
-                  : undefined
-              }
-              onUnpoint={() => setPoint(undefined)}
-            />
-          }
-        />
+      {paneOpen && (
+        <HistoryPane device={device} box={run && run.kind !== "working" ? undefined : box}>
+          {run ? (
+            <>
+              <RunHead
+                title={runTitle(run)}
+                sub={runSub(run)}
+                onGoBack={goBack(run)}
+                onClose={() => setRunId("")}
+              />
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{runBody(run)}</div>
+            </>
+          ) : (
+            <>
+              <HistoryHead onClose={() => setPaneChoice(false)} />
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pb-4">
+                {planCard && <div className="px-3">{planCard}</div>}
+                <HistoryList rows={history} onOpen={openRun} />
+              </div>
+            </>
+          )}
+        </HistoryPane>
       )}
     </div>
   )
-
   const body = !host ? null : open && !record && !gone ? null : canvasPage || home
 
   // --- sheets -------------------------------------------------------------------------------
@@ -802,8 +977,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       botName: bot.name,
       onMark: has(F.mark) ? (mark: string) => patch(record, { mark }) : undefined,
       vault: has(F.vault) ? record.vault : undefined,
-      onVault: (on: boolean) =>
-        patch(record, { vault: on }),
+      onVault: (on: boolean) => patch(record, { vault: on }),
       tools,
       onTool: (tool: string, allowed: boolean) => allowTool(record, tool, allowed),
       withData,
@@ -849,9 +1023,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               })
             }
             onRemove={() =>
-              void write(() =>
-                askChange(host, record, "Remove the widget from this canvas."),
-              ).then((ok) => ok && setSheet(""))
+              void write(() => askChange(host, record, "Remove the widget from this canvas.")).then(
+                (ok) => ok && setSheet(""),
+              )
             }
             ask={widgetAsk}
             onAsk={setWidgetAsk}
@@ -875,6 +1049,41 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onMake={makeWidget}
             onClose={() => setSheet("")}
           />
+        )}
+        {phone && historySheet && record && (
+          <PageSheet
+            key="history"
+            title="History"
+            sub={record.version ? `${record.title} · v${record.version} live` : record.title}
+            onClose={() => setHistorySheet(false)}
+          >
+            {planCard}
+            <HistoryList
+              rows={history}
+              onOpen={(row) => {
+                setHistorySheet(false)
+                openRun(row)
+              }}
+            />
+          </PageSheet>
+        )}
+        {phone && !historySheet && run && (
+          <PageSheet
+            key={`run-${run.id}`}
+            title={runTitle(run)}
+            sub={runSub(run)}
+            onClose={() => setRunId(undefined)}
+            foot={
+              goBack(run) ? (
+                <PillButton size={44} onClick={goBack(run)}>
+                  <RotateCcwIcon aria-hidden className="size-3.5" />
+                  {`Go back to v${run.version}`}
+                </PillButton>
+              ) : undefined
+            }
+          >
+            {runBody(run)}
+          </PageSheet>
         )}
         {sheet === "options" && record && current && (
           <CanvasMenu
@@ -994,8 +1203,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const startFromBox = () => {
     const words = ask.trim()
     if (!words) return
-    if (startChoice === "widget")
-      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
+    if (startChoice === "widget") makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
     else makeIt(words)
   }
 
@@ -1113,12 +1321,16 @@ function useCanvases(
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
+  /** Until when to read at a build's pace whatever the list says: a change was just sent. */
+  hurryUntil: number,
   owner: WidgetBot,
 ) {
   const { held, set, reread } = useHostList<HostCanvas, Opened>(host, heldByHost, {
     onScreen,
     open,
-    busy: (h) => (h?.items ?? []).some((c) => isWorking(c.build)),
+    // A change just sent is read at a build's pace before the host has opened its build, so the
+    // build shows as soon as it starts rather than at the next minute's read.
+    busy: (h) => Date.now() < hurryUntil || (h?.items ?? []).some((c) => isWorking(c.build)),
     step: async (h, was, stop) => {
       const signal = AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listCanvases(h, signal)

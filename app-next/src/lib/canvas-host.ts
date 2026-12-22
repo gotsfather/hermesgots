@@ -72,6 +72,8 @@ export interface HostBuild {
   /** The plan it filed, waiting for an OK. */
   plan?: string
   requests: string[]
+  /** The build's own session on the host: its run, read as a chat is. */
+  session?: string
 }
 
 /** A canvas's record, as the list carries it: no page. */
@@ -129,6 +131,8 @@ export interface HostLaneRow {
   restoredFrom?: number
   /** A Gallery update: the store version it took. */
   updatedTo?: string
+  /** The build's own session on the host: its run, read as a chat is. */
+  session?: string
 }
 
 /** A canvas in the Gallery. */
@@ -160,6 +164,7 @@ function buildOf(raw: unknown): HostBuild | undefined {
     ...(text(b.activity) ? { activity: text(b.activity) } : {}),
     ...(text(b.plan) ? { plan: text(b.plan) } : {}),
     requests: strings(b.requests),
+    ...(text(b.session) ? { session: text(b.session) } : {}),
   }
 }
 
@@ -230,6 +235,7 @@ function laneRowOf(raw: unknown): HostLaneRow | undefined {
     at: num(r.at),
     ...(typeof r.restored_from === "number" ? { restoredFrom: r.restored_from } : {}),
     ...(text(r.updated_to) ? { updatedTo: text(r.updated_to) } : {}),
+    ...(text(r.session) ? { session: text(r.session) } : {}),
   }
 }
 

@@ -8,9 +8,9 @@ import {
   ArrowLeftIcon,
   CrosshairIcon,
   FrameIcon,
+  HistoryIcon,
   LayoutGridIcon,
   LockIcon,
-  PencilIcon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -398,26 +398,26 @@ export function CanvasCard({
 }
 
 /**
- * A canvas's header over its page: back, its mark and title, the version or No page yet, then
- * Widget, Change it and its … menu. Below a desktop Widget and Change it are their icons alone, and
- * a phone leaves Widget to the menu.
+ * A canvas's header over its page: back, its mark and title, where it is (its version, a change
+ * at work, No page yet), then Widget, History and its … menu. Below a desktop Widget and History
+ * are their icons alone, and a phone leaves Widget to the menu.
  */
 export function PageHeader({
   canvas,
-  changesOpen,
+  historyOpen,
   backLabel,
   onBack,
   onWidget,
-  onChanges,
+  onHistory,
   onMore,
 }: {
   canvas: CanvasView
-  changesOpen: boolean
+  historyOpen: boolean
   backLabel?: string
   onBack: () => void
   /** Left out where the host draws no widgets. */
   onWidget?: () => void
-  onChanges: () => void
+  onHistory: () => void
   onMore: (button: HTMLElement) => void
 }) {
   const phone = useDevice() === "phone"
@@ -439,8 +439,19 @@ export function PageHeader({
       <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 30 : 34} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-semibold">{canvas.title}</span>
-        <span className="block text-xs text-muted-foreground">
-          {canvas.version ? `v${canvas.version}` : "No page yet"}
+        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          {canvas.build && <WorkSpinner className="size-3" />}
+          {canvas.build
+            ? canvas.version
+              ? canvas.build.phase === "waiting"
+                ? `v${canvas.version} · waiting for your OK`
+                : `v${canvas.version} · changing`
+              : canvas.build.phase === "waiting"
+                ? "Waiting for your OK"
+                : "Building the first version"
+            : canvas.version
+              ? `v${canvas.version}`
+              : "No page yet"}
         </span>
       </span>
       {!phone && onWidget && (
@@ -448,8 +459,8 @@ export function PageHeader({
           Widget
         </HeadAction>
       )}
-      <HeadAction icon={PencilIcon} dark={changesOpen} onClick={onChanges}>
-        Change it
+      <HeadAction icon={HistoryIcon} dark={historyOpen} onClick={onHistory}>
+        History
       </HeadAction>
       <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
@@ -667,6 +678,8 @@ export function ChangeBox({
   pointAt,
   onPoint,
   onUnpoint,
+  onClose,
+  label,
 }: {
   value: string
   onChange: (v: string) => void
@@ -677,6 +690,10 @@ export function ChangeBox({
   pointAt?: string
   onPoint?: () => void
   onUnpoint?: () => void
+  /** A phone's box folds back into the edit button. */
+  onClose?: () => void
+  /** The box's words where neither Change it nor Change the plan fits. */
+  label?: string
 }) {
   return (
     <ComposerBox
@@ -702,17 +719,32 @@ export function ChangeBox({
         value={value}
         onChange={onChange}
         onSend={onSend}
-        label={planning ? "Change the plan…" : "Change it…"}
+        label={label ?? (planning ? "Change the plan…" : "Change it…")}
+        autoFocus={Boolean(onClose)}
         before={
-          onPoint ? (
-            <button
-              type="button"
-              aria-label="Point at a part of the page"
-              onClick={onPoint}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <CrosshairIcon aria-hidden className="size-5" />
-            </button>
+          onPoint || onClose ? (
+            <>
+              {onClose && (
+                <button
+                  type="button"
+                  aria-label="Close the box"
+                  onClick={onClose}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <XIcon aria-hidden className="size-5" />
+                </button>
+              )}
+              {onPoint && (
+                <button
+                  type="button"
+                  aria-label="Point at a part of the page"
+                  onClick={onPoint}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <CrosshairIcon aria-hidden className="size-5" />
+                </button>
+              )}
+            </>
           ) : undefined
         }
         after={(typed) => <SendButton typed={typed} />}

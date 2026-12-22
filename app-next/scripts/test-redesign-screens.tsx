@@ -208,7 +208,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "canvas",
     {
-      empty: "Ask for a page, get one",
+      empty: "No canvases yet.",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",

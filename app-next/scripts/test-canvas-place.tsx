@@ -283,7 +283,7 @@ test("a bot with no canvases still shows the board's tiles from other bots", asy
       ["canvas", "canvas_widgets"],
       async () => {
         assert.ok(find('section[aria-label="Your board"]'))
-        assert.match(main(), /Ask for a page, get one/)
+        assert.match(main(), /No canvases yet\./)
         assert.equal(
           [...document.querySelectorAll("button")].some(
             (b) => b.textContent?.trim() === "A habit tracker",
@@ -503,7 +503,7 @@ test("the empty home's start box pastes and picks files before creating the canv
         () => Boolean(find('textarea[aria-label="Make something…"]')),
         "the start box sits on the empty home",
       )
-      assert.match(main(), /Ask for a page, get one/)
+      assert.match(main(), /No canvases yet\./)
       assert.equal(
         [...document.querySelectorAll("button")].some(
           (b) => b.textContent?.trim() === "Make a canvas",

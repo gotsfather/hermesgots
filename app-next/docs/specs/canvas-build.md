@@ -109,8 +109,10 @@ Each moment is one Screens story, in the order a reader meets them.
 
 - Works today on the host: builds, their own sessions, plans and their OK, versions, going back,
   failures and their reason, a request joining an open build.
-- Needs app work: the edit button, History and its pane, a build's run drawn read only, the first
+- Built in the app: the edit button, History and its pane, a build's run drawn read only, the first
   build drawn in the page's place, and reading builds at the fast pace from the moment a change is
   sent.
-- Needs plugin work: a build's row names its session today, but a version made with no build has
-  none; the bot naming a new canvas from its first build.
+- Not yet: the toasts carry words only, with no Undo or See why on them, since the app's toast has
+  no action. Going back is in History, and a failure's run opens from the edit button.
+- Needs plugin work: the bot naming a new canvas from its first build. A version made with no build
+  (a Gallery update, a restore) has no run, by design.

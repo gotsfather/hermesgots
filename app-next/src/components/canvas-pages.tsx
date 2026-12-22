@@ -43,11 +43,11 @@ import { OptionsMenu } from "./options-menu"
 import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { EmptyState, FilterChips, LeadParts, type Tone } from "./work-marks"
+import { FilterChips, LeadParts, type Tone } from "./work-marks"
 
 /**
  * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
- * the Gallery. With nothing made yet, one sentence on what a canvas is and the starters.
+ * the Gallery. With nothing made yet the same sections stand, each with one line in its place.
  */
 export function CanvasHome({
   title,
@@ -69,8 +69,7 @@ export function CanvasHome({
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
-  /** The board, or nothing where it's empty and the list is too. A board with tiles shows even
-   * when this bot has no canvases, since its tiles can be any bot's. */
+  /** The board, its tiles from every bot, or its one line where it has none. */
   board?: ReactNode
   filter: ListFilter
   onFilter: (f: ListFilter) => void
@@ -116,27 +115,24 @@ export function CanvasHome({
         <CanvasLoading board={board} />
       ) : (
         <>
-          {empty && board}
-          {empty ? (
-            <EmptyState icon={<FrameIcon />} className="pt-10">
-              <span className="block text-lg font-semibold text-foreground">
-                Ask for a page, get one
-              </span>
-              A tracker, a dashboard, a tool. {botName} keeps it current.
-            </EmptyState>
-          ) : (
-            <>
-              {board}
-              <section aria-label="Canvases" className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-                  {onGallery && (
-                    <PillButton size={44} onClick={onGallery}>
-                      <StoreIcon aria-hidden className="size-4" />
-                      Gallery
-                    </PillButton>
-                  )}
-                </div>
+          {board}
+          <section aria-label="Canvases" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+              {onGallery && (
+                <PillButton size={44} onClick={onGallery}>
+                  <StoreIcon aria-hidden className="size-4" />
+                  Gallery
+                </PillButton>
+              )}
+            </div>
+            {empty ? (
+              <EmptySlot tall>
+                No canvases yet. Ask {botName} for a page below
+                {onGallery ? ", or pick one from the Gallery." : "."}
+              </EmptySlot>
+            ) : (
+              <>
                 <FilterChips
                   label="Which canvases"
                   value={filter}
@@ -163,12 +159,26 @@ export function CanvasHome({
                 ) : (
                   <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}
-              </section>
-            </>
-          )}
+              </>
+            )}
+          </section>
         </>
       )}
     </div>
+  )
+}
+
+/** An empty section's one line, in the place its tiles or cards would take. */
+export function EmptySlot({ children, tall }: { children: ReactNode; tall?: boolean }) {
+  return (
+    <p
+      className={cn(
+        "flex items-center justify-center rounded-3xl border border-dashed border-border px-6 text-center text-sm text-muted-foreground",
+        tall ? "h-40" : "h-24",
+      )}
+    >
+      {children}
+    </p>
   )
 }
 
