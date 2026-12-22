@@ -273,7 +273,7 @@ test("the desktop and tablet rows wear the dot for a place with unread runs", as
           () =>
             [...document.querySelectorAll('nav[aria-label="Places"] button')].some(
               (button) =>
-                button.textContent?.includes("Threads") &&
+                (button.getAttribute("aria-label")?.startsWith("Threads") || button.textContent?.includes("Threads")) &&
                 (width < 1280 || button.textContent?.includes("1 unread")) &&
                 Boolean(button.querySelector("span.bg-info")),
             ),

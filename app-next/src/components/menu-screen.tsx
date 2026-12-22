@@ -94,7 +94,7 @@ const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
 /** A phone moment as the docked sidebar shows it. */
 const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   closed: "full",
-  push: "full",
+  push: "push",
   rail: "full",
   more: "full",
   open: "full",
@@ -295,6 +295,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         place={place}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
+        initialPlaces={start === "push" ? "more" : undefined}
       />
       <ChatColumn bot={bot} />
     </HubScope>
@@ -360,6 +361,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           }
         />
         <ChatColumn bot={bot} />
+        {chrome.wideEditor}
       </HubScope>
     </PlacesPushFrame>
   )

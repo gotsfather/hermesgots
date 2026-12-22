@@ -88,6 +88,7 @@ export function PageFrame({
           />
         )}
         {column}
+        {chrome.wideEditor}
         {over}
       </HubScope>
     </PlacesPushFrame>

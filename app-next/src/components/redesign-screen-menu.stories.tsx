@@ -38,7 +38,7 @@ export const Open: Story = {
 }
 
 export const PushUpMore: Story = {
-  name: "More from below",
+  name: "More and Less",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

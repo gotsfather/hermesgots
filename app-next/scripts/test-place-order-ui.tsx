@@ -54,14 +54,14 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
   await saveSettings({ placeOrder: legacy })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
   const row = () => namesIn('nav[aria-label="Places"]')
-  const more = () => find('nav[aria-label="Places"] button[aria-label^="More"]')
+  const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')
   try {
     await withHub(async () => {
       await until(() => row()[1] === "Threads", "legacy custom order seeds each bot")
       await click(more())
       await click(find('button[aria-label="Edit places"]'))
       await click(find('[data-edit-place="code"]'))
-      assert.deepEqual(row(), ["Chat", "Threads", "Canvas", "Code", "More"])
+      assert.deepEqual(row(), ["Chat", "Threads", "Canvas", "Code", "Less"])
       const code = find('[data-edit-place="code"]')
       await act(async () => {
         code?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
@@ -91,22 +91,27 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
   }
 })
 
-test("the phone highlights the whole active shortcut and an outside tap only closes More", async () => {
+test("the phone highlights the icon-only pinned shortcut and an outside tap only closes More", async () => {
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
   await db.profiles.put(profile("p1", "Hermes", 1))
   try {
     await withHub(async () => {
       const current = () => find('nav[aria-label="Places"] button[aria-current="page"]')
-      const more = () => find('nav[aria-label="Places"] button[aria-label^="More"]')
+      const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')
       const panel = () => find("#places-expanded-dock")
       await until(() => Boolean(current()), "the dock draws")
       const chat = current()!
-      assert.equal(chat.textContent, "Chat")
+      assert.equal(chat.textContent, "", "pinned shortcut is icon-only")
+      assert.equal(chat.getAttribute("aria-label"), "Chat", "the accessible name stays")
       assert.ok(chat.querySelector("svg"), "the icon is inside the highlighted button")
-      assert.ok(chat.classList.contains("bg-(--hub-soft)"), "the button also wraps the label")
+      assert.ok(chat.classList.contains("bg-(--hub-soft)"), "the full button still highlights")
 
       await click(more())
       assert.ok(panel()?.closest('[data-places-tray="open"]'), "More is beneath the whole phone page")
+      assert.equal(panel()?.getAttribute("role"), "group", "the overflow row is not a dialog")
+      assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 6)
+      assert.equal(panel()?.querySelector("h1,h2,h3"), null, "no separate panel header")
+      assert.equal(more()?.textContent, "Less")
       assert.ok(find('[data-places-page]')?.contains(more()), "the dock moves with the page")
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
@@ -141,7 +146,7 @@ test("the phone highlights the whole active shortcut and an outside tap only clo
   }
 })
 
-test("live Places opens the tablet push-up tray and desktop inline editor without a second navigation", async () => {
+test("live Places expands above Less on rail and desktop without moving the page", async () => {
   const rect = HTMLElement.prototype.getBoundingClientRect
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
   await db.profiles.put(profile("p1", "Hermes", 1))
@@ -151,15 +156,20 @@ test("live Places opens the tablet push-up tray and desktop inline editor withou
         width, height: 900, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 900,
       }) as DOMRect
       await withHub(async () => {
-        await until(() => Boolean(find('nav[aria-label="Places"] button[aria-label^="More"]')), "wide Places draws")
-        const more = find('nav[aria-label="Places"] button[aria-label^="More"]')!
+        await until(() => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')), "wide Places draws")
+        const more = find('nav[aria-label="Places"] button[data-more-toggle]')!
         await click(more)
+        if (width === 1024) {
+          const chat = find('nav[aria-label="Places"] button[aria-label="Chat"]')!
+          assert.equal(chat.textContent, "", "pinned rail shortcut is icon-only")
+        }
         const panel = find('[aria-label="More destinations"]')!
         assert.ok(panel)
         assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
-        assert.equal(!!panel.closest('[data-places-tray="open"]'), width === 1024)
-        assert.equal(!!find("[data-places-page]"), width === 1024)
+        assert.equal(find("[data-places-page]"), null, "wide layout stays in place")
+        assert.equal(more.textContent, "Less")
+        assert.ok(panel.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING, "the overflow items appear above Less")
         if (width >= 1280) {
           const settings = find('aside[aria-label="Sidebar"] button[aria-label="Settings"]')!
           settings.focus()
@@ -178,8 +188,8 @@ test("live Places opens the tablet push-up tray and desktop inline editor withou
           assert.equal(find('[aria-label="More destinations"]'), null, "outside navigation closes More")
           await click(find('nav[aria-label="Places"] button[aria-current="page"]') ??
             [...document.querySelectorAll('nav[aria-label="Places"] button')].find(b => b.textContent === "Chat") ?? null)
-          await until(() => Boolean(find('nav[aria-label="Places"] button[aria-label^="More"]')), "back in chat")
-          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+          await until(() => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')), "back in chat")
+          await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         } else {
           await act(async () => {
             const outside = find("main")!
@@ -187,8 +197,8 @@ test("live Places opens the tablet push-up tray and desktop inline editor withou
               outside.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true }), { pointerType: "mouse" }))
             }
           })
-          await until(() => !find('[aria-label="More destinations"]'), "tablet push-up tray closes outside")
-          await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+          await until(() => !find('[aria-label="More destinations"]'), "tablet inline section closes outside")
+          await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         }
         await click(find('button[aria-label="Edit places"]'))
         assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)

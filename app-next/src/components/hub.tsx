@@ -314,7 +314,7 @@ function WideHub({
         </SidebarFrame>
       )}
       <WideColumn
-        dock={rail && dock ? <div inert={chrome.pushOpen}>{dock}</div> : dock}
+        dock={dock}
         head={head}
         wide={wide}
         beside={Boolean(aside)}
@@ -335,6 +335,7 @@ function WideHub({
           {roster}
         </div>
       )}
+      {chrome.wideEditor}
       {over}
     </HubScope>
   )

@@ -2,12 +2,15 @@ import { useRef, useState } from "react"
 
 import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
 import { splitPlaces } from "@/lib/places-navigation"
+import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
 import {
-  DesktopMoreSection,
+  SideMoreSection,
   PlacesDock,
-  PlacesPushPanel,
-  WideMoreButton,
+  PhonePlacesRow,
+  RailPlacesEditor,
+  RailMoreToggle,
+  sortByAttention,
 } from "./places-navigation"
 import { useDevice } from "./responsive"
 
@@ -45,45 +48,43 @@ export function usePlacesChrome({
   const mode = panel?.key === key ? panel.mode : undefined
   const edit = device === "desktop" && mode === "edit"
   const show = (next: Mode) => setPanel({ key, mode: next })
-  const anchor = useRef<HTMLButtonElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
+  const railSurface = useRef<HTMLDivElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
     if (restoreFocus && device !== "desktop") {
-      requestAnimationFrame(() =>
-        (device === "phone" ? moreButton : anchor).current?.focus({ preventScroll: true }),
-      )
+      requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }))
     }
   }
+  useAnchoredClose(railSurface, moreButton, () => close(), {
+    enabled: device === "tablet" && mode === "more",
+    onEscape: () => moreButton.current?.focus({ preventScroll: true }),
+  })
   const go = (next: HubPlaceId) => {
-    if (device !== "desktop") close()
+    if (device === "phone") close()
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
   const reset = () => save([...DEFAULT_PLACE_ORDER])
   const canReset = !isDefaultPlaceOrder(order)
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
-  const pushOpen = phoneOpen || (device === "tablet" && mode !== undefined)
-  const panelContent =
-    mode && pushOpen ? (
-      <PlacesPushPanel
-        order={order}
-        current={current}
-        lines={lines}
-        trigger={device === "tablet" ? anchor : moreButton}
-        editing={mode === "edit"}
-        onOrder={save}
-        onReset={reset}
-        canReset={canReset}
-        onEdit={() => show("edit")}
-        onDoneEdit={() => close(true)}
-        onClose={() => close(true)}
-        onGo={go}
-      />
-    ) : null
+  const editor = { order, onOrder: save, onReset: reset, canReset, onClose: () => close(true) }
+  const panelContent = phoneOpen ? (
+    <PhonePlacesRow
+      {...editor}
+      current={current}
+      lines={lines}
+      trigger={moreButton}
+      editing={mode === "edit"}
+      onEdit={() => show("edit")}
+      onGo={go}
+    />
+  ) : null
+  const wideEditor =
+    device === "tablet" && mode === "edit" ? <RailPlacesEditor {...editor} /> : null
   const overflow =
     device === "desktop" ? (
-      <DesktopMoreSection
+      <SideMoreSection
         order={order}
         current={current}
         lines={lines}
@@ -94,14 +95,14 @@ export function usePlacesChrome({
         onGo={go}
         onOrder={save}
       />
-    ) : device === "tablet" && more.length > 0 ? (
-      <WideMoreButton
+    ) : device === "tablet" ? (
+      <RailMoreToggle
         order={order}
         current={current}
         lines={lines}
-        open={mode !== undefined}
-        onOpen={toggle}
-        anchor={anchor}
+        open={mode === "more"}
+        onToggle={toggle}
+        trigger={moreButton}
       />
     ) : undefined
   return {
@@ -121,17 +122,20 @@ export function usePlacesChrome({
       </div>
     ) : null,
     pushPanel: panelContent,
-    pushOpen,
+    wideEditor,
     list: {
       current: current ?? undefined,
       places: edit ? [] : quick,
+      railMorePlaces:
+        device === "tablet" && mode === "more" ? sortByAttention(more, lines) : undefined,
+      railSurface,
       lines,
       overflow,
       onGo: go,
       onEditPlaces:
         device === "desktop"
           ? () => (edit ? close() : show("edit"))
-          : more.length === 0
+          : device === "tablet" || more.length === 0
             ? () => show("edit")
             : undefined,
       editingPlaces: edit,

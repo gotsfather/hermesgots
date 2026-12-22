@@ -16,7 +16,7 @@ export function PlacesPushFrame({
   children: ReactNode
 }) {
   const device = useDevice()
-  if (device === "desktop") return children
+  if (device !== "phone") return children
   return (
     <HubScope
       bot={bot}
@@ -30,16 +30,12 @@ export function PlacesPushFrame({
       <div
         data-places-tray={tray ? "open" : "closed"}
         className={cn(
-          "grid min-h-0 bg-popover transition-[grid-template-rows] duration-200 ease-[var(--ease-emphasized-decelerate)] motion-reduce:transition-none",
+          "grid min-h-0 bg-background transition-[grid-template-rows] duration-200 ease-[var(--ease-emphasized-decelerate)] motion-reduce:transition-none",
           tray ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <Presence>
-            {tray && (
-              <div className="border-t border-border pt-1 pb-[var(--safe-bottom)]">{tray}</div>
-            )}
-          </Presence>
+          <Presence>{tray && <div className="pb-[var(--safe-bottom)]">{tray}</div>}</Presence>
         </div>
       </div>
     </HubScope>

@@ -613,13 +613,13 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-2. Four Places shortcuts and More, or all destinations when five or fewer fit. On tablets More lifts the page to reveal the tray below; desktop More expands in place. More puts items that need attention first.
+2. Four Places shortcuts and More, or all destinations when five or fewer fit. On rail and desktop, More reveals the remaining places above itself and becomes Less. More puts items that need attention first.
 3. The current bot's thread list, with pinned and Today groups.
 4. Account actions, Settings, Search and New thread or New code session.
 
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
-under the composer and raises the entire page to reveal More below it. The phone drawer shows threads and account actions,
-not another Places list. Use More's edit control to reorder Places for this bot on this device.
+under the composer and raises the entire page by one dock row to reveal the remaining places below it. The phone drawer shows threads and account actions,
+not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder Places for this bot on this device.
 The four shortcuts stay visible while editing, and Reset restores the default catalog order.
 
 ## Elevation & Depth

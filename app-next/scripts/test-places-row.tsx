@@ -25,8 +25,9 @@ test("the dock holds four shortcuts and More, and counts nothing", async () => {
     async () => {
       const row = find('nav[aria-label="Places"]')
       assert.ok(row, "the row of places is there")
-      const names = [...row.querySelectorAll("button")].map((one) => one.textContent)
+      const names = [...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label"))
       assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "More"])
+      assert.deepEqual([...row.querySelectorAll("button")].map(b => b.textContent), ["", "", "", "", "More"])
       assert.equal(
         row.querySelector('[aria-label*="need"]'),
         null,

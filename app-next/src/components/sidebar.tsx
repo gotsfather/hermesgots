@@ -591,6 +591,7 @@ export function DockedSidebar({
   place,
   lines,
   onGo,
+  initialPlaces,
 }: {
   bot: Bot
   others?: number
@@ -603,10 +604,17 @@ export function DockedSidebar({
   place?: HubPlaceId
   lines: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (p: HubPlaceId) => void
+  initialPlaces?: "more" | "edit"
 }) {
   // A bot that's away has only its last day to show.
   const away = bot.presence === "offline"
-  const chrome = usePlacesChrome({ current: place ?? null, lines, onGo, scope: bot.id })
+  const chrome = usePlacesChrome({
+    current: place ?? null,
+    lines,
+    onGo,
+    scope: bot.id,
+    initial: initialPlaces,
+  })
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
@@ -781,6 +789,8 @@ export function Rail({
   current,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
+  railMorePlaces,
+  railSurface,
   onGo,
   onEditPlaces,
   overflow,
@@ -797,6 +807,8 @@ export function Rail({
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
+  railMorePlaces?: readonly HubPlaceId[]
+  railSurface?: React.RefObject<HTMLDivElement | null>
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
   overflow?: ReactNode
@@ -810,21 +822,23 @@ export function Rail({
   onSettings?: () => void
   onSearch?: () => void
 }) {
+  const expanded = !!railMorePlaces
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
-  const tiles = places.map((id) => {
+  const tile = (id: HubPlaceId, overflowPlace = false) => {
     const { name, icon: Icon } = hubPlace(id)
     const on = id === current
     const L = lines[id] ?? NO_LINES[id]
     return (
       <button
         key={id}
+        data-more-place={overflowPlace ? id : undefined}
         type="button"
         aria-current={on ? "page" : undefined}
         onClick={() => onGo?.(id)}
-        aria-label={L.line ? `${name}: ${L.line}` : undefined}
+        aria-label={L.line ? `${name}: ${L.line}` : name}
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-          onEditPlaces && !overflow ? "h-11" : "h-14",
+          expanded || (onEditPlaces && !overflow) ? "h-11" : "h-14",
           on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
@@ -839,7 +853,7 @@ export function Rail({
             />
           )}
         </span>
-        {name}
+        {overflowPlace && name}
         {(L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
           <span
             aria-hidden
@@ -855,7 +869,7 @@ export function Rail({
         )}
       </button>
     )
-  })
+  }
   return (
     <nav
       aria-label="Places"
@@ -868,19 +882,41 @@ export function Rail({
           aria-expanded={!!faceOpen}
           aria-label={`${bot.name}. Switch bots`}
           onClick={onFace}
-          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+          className={cn(expanded ? "mb-1" : "mb-2", "rounded-full", faceOpen && "ring-2 ring-(--hub)")}
         >
           {drawn}
         </button>
       ) : (
-        <span className="mb-2">{drawn}</span>
+        <span className={expanded ? "mb-1" : "mb-2"}>{drawn}</span>
       )}
       <div
+        ref={railSurface}
         role="group"
         aria-label="Sidebar places"
-        className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
+        className={cn("flex min-h-0 w-full flex-1 flex-col items-center", expanded ? "gap-0" : "gap-0.5")}
       >
-        {tiles}
+        <div className="flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain">
+          {places.map((id) => tile(id))}
+          <div
+            role={railMorePlaces ? "group" : undefined}
+            aria-label={railMorePlaces ? "More destinations" : undefined}
+            inert={!railMorePlaces}
+            className={cn(
+              "grid w-full shrink-0 transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
+              railMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+            )}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <Presence>
+                {railMorePlaces && (
+                  <div className="flex flex-col items-center gap-0">
+                    {railMorePlaces.map((id) => tile(id, true))}
+                  </div>
+                )}
+              </Presence>
+            </div>
+          </div>
+        </div>
         {overflow}
       </div>
       {/* New, Search, and Settings stay below the scrollable shortcuts. */}
