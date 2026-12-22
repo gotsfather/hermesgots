@@ -342,13 +342,6 @@ function StartBoxBase({
       className={cn("relative flex flex-col gap-2 px-4", className)}
       onClick={onActivate ? activateClick : undefined}
     >
-      <Presence>
-        {menu && (
-          <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
-            <div className="m-card origin-bottom">{menu}</div>
-          </Layer>
-        )}
-      </Presence>
       {shown && (
         <div className="relative -mx-1">
           <div
@@ -440,6 +433,7 @@ function StartBoxBase({
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
       {edge}
       <ComposerBox
+        className="relative"
         files={
           files && files.length > 0 ? (
             <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
@@ -464,6 +458,13 @@ function StartBoxBase({
           ) : undefined
         }
       >
+        <Presence>
+          {menu && (
+            <Layer className="absolute inset-x-0 bottom-full z-20 mb-2" data-slot="composer-menu">
+              <div className="m-card origin-bottom">{menu}</div>
+            </Layer>
+          )}
+        </Presence>
         {children ??
           voice ?? (
             <PromptForm
