@@ -260,10 +260,10 @@ export function LaneCard({
 /** A lane card's small bordered pill: a source label or the card's status sentence. */
 function CardPill({ dot, icon, children }: { dot?: string; icon?: ReactNode; children: ReactNode }) {
   return (
-    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground/80 ring-1 ring-border">
+    <span className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs leading-tight font-medium text-foreground/80 ring-1 ring-border">
       {dot && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
       {icon}
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 whitespace-normal">{children}</span>
     </span>
   )
 }

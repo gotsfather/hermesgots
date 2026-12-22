@@ -120,6 +120,22 @@ test("a ticked to-do keeps its tick control in the title row and hides its actio
   )
 })
 
+test("a long status sentence wraps inside its pill rather than truncating", async () => {
+  const card: LaneCardData = {
+    id: "drawer",
+    title: "Smoother drawer",
+    sub: "Hermes wrote a plan and waits for your go",
+    tone: "info",
+    stamp: "Updated today",
+  }
+  await mount(<LaneCard card={card} bot={hermes} />, async () => {
+    const pill = document.querySelector("[data-card-pills] > span")!
+    assert.ok(pill, "the status pill is drawn")
+    assert.equal(pill.querySelector(".truncate"), null, "the pill keeps its whole sentence")
+    assert.ok(pill.querySelector(".whitespace-normal"), "the sentence wraps when the pill is narrow")
+  })
+})
+
 test("a card with no timestamp draws no foot line rather than inventing one", async () => {
   const card: LaneCardData = {
     id: "i231",
