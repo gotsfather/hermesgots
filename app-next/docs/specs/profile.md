@@ -64,7 +64,7 @@ unlike its line here fails the tests.
 - **Open tabs** · `tabs` · New in the app
   For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
 - **A tab it is stuck in** · `tab` · New in the app
-  The tab over the whole app: one bar with Close, the page’s name, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on the name turns the bar into the address with back, forward and reload; from 1024px both stand in the one bar. I’m done, in …, sends the bot on when you did it at your computer.
+  The tab over the whole app: one bar with Close, In-app browser, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on In-app browser turns the bar into the address with back, forward and reload; from 1024px the address stands in the bar in its place. I’m done, in …, sends the bot on when you did it at your computer.
 - **A tab you took over** · `taken` · New in the app
   The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
 - **No browser on this host** · `nobrowser` · Works today

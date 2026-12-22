@@ -1,8 +1,8 @@
 /**
  * One of the bot's tabs in your own Chrome, over the whole app: one bar, then the page to every edge.
- * The bar says which page it is and who is driving; a press on the page's name turns it into the
- * address bar, which a wide screen has room for all the time. While you hold the tab its page takes
- * the size of the room it has here, so a phone gets a site's phone layout.
+ * The bar says who is driving; a press on its middle, In-app browser, turns it into the address bar,
+ * which a wide screen has room for all the time. While you hold the tab its page takes the size of the
+ * room it has here, so a phone gets a site's phone layout.
  */
 import {
   ArrowLeftIcon,
@@ -62,7 +62,7 @@ type Point = { x: number; y: number }
 const ROUND =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent disabled:opacity-50"
 
-/** The bar's middle: the page's name, or its address. */
+/** The bar's middle: In-app browser, or the page's address. */
 const PILL = "flex h-12 min-w-0 flex-1 items-center rounded-full bg-muted"
 
 /** How long a box is left to settle before the page is asked to follow it. */
@@ -178,16 +178,11 @@ export function BrowseScreen({
             ) : open ? (
               <button
                 type="button"
-                aria-label={`${tabName(open)}, ${siteOf(open.url)}. Show the address`}
+                aria-label="In-app browser, show the address"
                 onClick={() => setAddressing(true)}
-                className={cn(PILL, "flex-col justify-center px-4 hover:bg-accent")}
+                className={cn(PILL, "justify-center px-2 hover:bg-accent")}
               >
-                <span className="max-w-full truncate text-sm leading-[18px] font-semibold">
-                  {tabName(open)}
-                </span>
-                <span className="max-w-full truncate text-xs leading-4 text-muted-foreground">
-                  {siteOf(open.url)}
-                </span>
+                <span className="truncate text-sm">In-app browser</span>
               </button>
             ) : (
               <span className="flex-1" />
@@ -195,7 +190,7 @@ export function BrowseScreen({
             {open && (
               <>
                 <Button
-                  className="h-11 shrink-0 bg-(--hub) px-4 text-[15px] font-semibold hover:bg-(--hub)/85"
+                  className="h-11 shrink-0 bg-(--hub) px-3.5 text-[15px] font-semibold hover:bg-(--hub)/85"
                   disabled={busy}
                   onClick={() => onHold(!held)}
                 >
