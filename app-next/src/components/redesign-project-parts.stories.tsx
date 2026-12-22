@@ -29,6 +29,14 @@ export const Cards: Story = {
   render: () => (
     <div className="grid w-[960px] grid-cols-3 gap-3">
       <ProjectCard project={PROJECTS_ON_HOST.gots} pinned />
+      <ProjectCard
+        project={{
+          ...PROJECTS_ON_HOST.gots,
+          id: "shared-home",
+          name: "Shared home",
+          agents: ["Hermes", "Scout"],
+        }}
+      />
       <ProjectCard project={PROJECTS_ON_HOST.homelab} />
       <ProjectCard project={PROJECTS_ON_HOST.recipes} />
       <ProjectCard

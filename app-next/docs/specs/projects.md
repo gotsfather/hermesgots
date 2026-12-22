@@ -80,7 +80,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The board, top to bottom
 
-- The project: name, goal and repositories. Tap it to edit.
+- The project: name, goal, the agents sharing it when more than one is attached, and repositories. Tap it to edit.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.
 - Working: what’s running and with how many sub-agents. Resting sessions fade.
@@ -88,7 +88,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What’s already in the app or plugin
 
-- Projects on a host, shared by the bots on that server. Pin, Archive, Delete and the All and Archived filters.
+- Projects on a host, shared with the agents attached to them: a project shared by more than one agent names them on its card and its board. Pin, Archive, Delete and the All and Archived filters.
 - Cloning status with Cancel and Try again. Sessions sorted by Waiting for input, Running and Idle.
 - Pull requests with checks running, failing, draft, merged and closed. A session closes by itself when its pull request merges.
 - Library, Usage, and meeting action items with owner, time and Start a session.
