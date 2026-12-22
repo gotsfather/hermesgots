@@ -122,25 +122,20 @@ export function BubbleSettings({
     if (available) void refresh()
   }, [available, refresh])
 
-  const start = useCallback(
-    async (finishedStep: boolean) => {
-      setBusy(true)
-      const ended = await bridge.enable()
-      if (ended.started) {
-        tell(finishedStep ? "Bubble is on. Open any app and start typing." : "Bubble is on")
-      } else {
-        const why = REFUSED[ended.reason as BubbleGrant]
-        tell.error(why ?? "The Bubble couldn’t start.")
-      }
-      await refresh()
-      setBusy(false)
-    },
-    [bridge, refresh],
-  )
+  const start = useCallback(async () => {
+    setBusy(true)
+    const ended = await bridge.enable()
+    if (!ended.started) {
+      const why = REFUSED[ended.reason as BubbleGrant]
+      tell.error(why ?? "The Bubble couldn’t start.")
+    }
+    await refresh()
+    setBusy(false)
+  }, [bridge, refresh])
 
   /** After one grant is given: ask the next missing one, or start the Bubble when none is left. */
   const advance = useCallback(
-    async (now: BubbleState, finishedStep: boolean) => {
+    async (now: BubbleState) => {
       const missing = firstMissing(now)
       if (missing) {
         setAsking(missing)
@@ -148,7 +143,7 @@ export function BubbleSettings({
         return
       }
       setAsking(null)
-      await start(finishedStep)
+      await start()
     },
     [start],
   )
@@ -166,7 +161,7 @@ export function BubbleSettings({
         setBusy(false)
         return
       }
-      if (now[asked]) await advance(now, true)
+      if (now[asked]) await advance(now)
       else {
         setBusy(false)
         tell.error(REFUSED[asked])
@@ -194,14 +189,13 @@ export function BubbleSettings({
       await bridge.disable()
       await refresh()
       setBusy(false)
-      tell("Bubble turned off")
       return
     }
     const now = (await refresh()) ?? state
     if (!now) return
     const missing = firstMissing(now)
     if (missing) setAsking(missing)
-    else await start(false)
+    else await start()
   }
 
   const grant = async (asked: BubbleGrant) => {
@@ -215,7 +209,7 @@ export function BubbleSettings({
         tell.error(REFUSED.microphone)
         return
       }
-      await advance(now, true)
+      await advance(now)
       return
     }
     setWaiting(asked)
@@ -267,7 +261,6 @@ export function BubbleSettings({
         onGrant={(one) => void grant(one)}
         onNotNow={() => {
           setAsking(null)
-          tell("Bubble stays off")
         }}
         onPickBot={() => setPicking(true)}
       />

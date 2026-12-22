@@ -275,7 +275,7 @@ test("archiving a chat the host has not seen yet merges it and lands the flag", 
     [chat],
     async (bot) => {
       const said = await archiveThreads(bot, [chat.id], true)
-      assert.equal(said, "Archived")
+      assert.equal(said, undefined, "archiving says nothing on success")
       const row = await db.conversations.get(chat.id)
       assert.equal(row?.archived, true, "the row stays archived on this device")
       assert.equal(server.flag(chat.hermesSessionId), true, "and the host has Hermes's flag")

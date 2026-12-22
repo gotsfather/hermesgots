@@ -128,7 +128,6 @@ export async function archiveThreads(bot: Profile, ids: string[], archived: bool
     return archived
       ? "Couldn’t archive it on the host. Try again."
       : "Couldn’t bring it back on the host. Try again."
-  if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
   return undefined
 }
 
@@ -166,7 +165,6 @@ export async function resolveThreads(ids: string[]) {
   const at = Date.now()
   const bots = await writeMarks(ids, () => ({ resolvedAt: at }))
   if (bots.length) void syncChats(bots)
-  return ids.length === 1 ? "Resolved" : `Resolved ${ids.length}`
 }
 
 export async function reopenThread(id: string) {

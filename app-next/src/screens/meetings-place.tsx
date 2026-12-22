@@ -64,7 +64,15 @@ import {
   WorkPage,
 } from "@/components/meeting-pages"
 import { KIND_ORDER, lenWords, stamp, topicTint } from "@/components/meetings-data"
-import { AskBox, PageSheet, PageTitle, PageTopBar, PillButton, SectionHead } from "@/components/page-frame"
+import {
+  AskBox,
+  PageSheet,
+  PageTitle,
+  PageTopBar,
+  PillButton,
+  SectionHead,
+  SendButton,
+} from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
@@ -322,7 +330,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         lines,
       })
       read.put(made)
-      tell(`Sent “${file.name}” to ${bot.name}`)
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
     }
@@ -350,12 +357,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }
   const tryAgain = (m: HostMeeting) =>
     host &&
-    void write(
-      () => retryMeeting(host, m.id),
-      m.stage === "transcribing" && m.partsDone
-        ? `Trying again. The ${m.partsDone} parts already transcribed are kept.`
-        : "Trying again",
-    )
+    void write(() => retryMeeting(host, m.id))
   // The page stays until the host has deleted it; dropping it then takes the page home.
   const deleteIt = (m: HostMeeting) => {
     if (!host) return
@@ -363,14 +365,14 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     void write(async () => {
       await removeMeeting(host, m.id)
       read.drop(m.id)
-    }, `Deleted “${m.title}”`)
+    })
   }
   // A ticked to-do shows done at once and comes back if the host doesn't take the mark.
-  const tick = (m: HostMeeting, item: number, t: string) => {
+  const tick = (m: HostMeeting, item: number) => {
     if (!host) return
     const key = `${m.id}:${item}`
     setTicked((all) => new Set(all).add(key))
-    void write(() => markDone(host, m.id, item, true), `Done: ${t}`).then(() =>
+    void write(() => markDone(host, m.id, item, true)).then(() =>
       setTicked((all) => {
         const left = new Set(all)
         left.delete(key)
@@ -381,8 +383,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const ask = (m: HostMeeting, text: string) => {
     const t = text.trim()
     if (!host) return
-    if (!t) return tell("Ask something about this meeting")
-    if (isAsking(m)) return tell(`${bot.name} is still answering`)
+    if (!t || isAsking(m)) return
     setAskText("")
     setSheet("ask")
     void write(() => askMeeting(host, m.id, t)).then((ok) => {
@@ -391,10 +392,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }
   const startAsk = (m: HostMeeting | undefined, text: string) => {
     const t = text.trim()
-    if (!host) return
-    if (!t) return tell("Ask something about this meeting")
-    if (!m) return tell("Choose a meeting to ask about")
-    if (isAsking(m)) return tell(`${bot.name} is still answering`)
+    if (!host || !t || !m || isAsking(m)) return
     setStartText("")
     if (open !== m.id) onOpen(m.id)
     setSheet("ask")
@@ -403,10 +401,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     })
   }
   const copy = (m: HostMeeting) =>
-    void navigator.clipboard.writeText(notesMarkdown(m)).then(
-      () => tell("Notes copied as Markdown"),
-      () => tell.error("Couldn’t copy the notes"),
-    )
+    void navigator.clipboard
+      .writeText(notesMarkdown(m))
+      .catch(() => tell.error("Couldn’t copy the notes"))
   const startFrom = (m: HostMeeting, mo: PlanMoment) =>
     onStart(m.projectId, `${mo.t}\n\nFrom the meeting “${m.title}”.`)
 
@@ -608,7 +605,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                     todo={mo}
                     from={m.title}
                     canStart={!!m.projectId}
-                    onTick={has(F.done) ? () => tick(m, mo.item ?? 0, mo.t) : undefined}
+                    onTick={has(F.done) ? () => tick(m, mo.item ?? 0) : undefined}
                     onOpen={() => goStamp(m, mo.at)}
                     onStart={() => startFrom(m, mo)}
                   />
@@ -788,7 +785,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                             {has(F.done) && (
                               <PillButton
                                 label={`Mark done: ${mo.t}`}
-                                onClick={() => tick(x, mo.item ?? 0, mo.t)}
+                                onClick={() => tick(x, mo.item ?? 0)}
                               >
                                 Done
                               </PillButton>
@@ -878,6 +875,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         text={startText}
         onText={setStartText}
         onSend={startChoice === "ask" ? () => startAsk(askTarget, startText) : undefined}
+        note={
+          startChoice !== "ask"
+            ? undefined
+            : !askTarget
+              ? "Choose a meeting to ask about"
+              : isAsking(askTarget)
+                ? `${bot.name} is still answering`
+                : undefined
+        }
         placeholder={
           startChoice === "record"
             ? `${bot.name} writes it up`
@@ -930,7 +936,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               </StartButton>
             )
           return (
-            <StartButton type="submit" disabled={!typed}>
+            <StartButton
+              type="submit"
+              disabled={!typed || !askTarget || isAsking(askTarget)}
+            >
               Ask
             </StartButton>
           )
@@ -997,6 +1006,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           value={askText}
           onChange={setAskText}
           onSend={() => ask(x, askText)}
+          send={isAsking(x) ? <SendButton typed={false} /> : undefined}
           after={
             chat.length > 0 && sheet !== "ask" ? (
               <PillButton size={38} onClick={() => setSheet("ask")}>
@@ -1133,6 +1143,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               value={askText}
               onChange={setAskText}
               onSend={() => ask(x, askText)}
+              send={isAsking(x) ? <SendButton typed={false} /> : undefined}
             />
           </PageSheet>
         )}
@@ -1292,7 +1303,6 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             void forgetRecording(discard)
             setDiscard(undefined)
             setSheet("")
-            tell("Discarded the unfinished recording")
           }}
           onNo={() => {
             setDiscard(undefined)

@@ -7,7 +7,6 @@ import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
-import { tell } from "@/lib/tell"
 
 export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
   const [url, setUrl] = useState("")
@@ -21,7 +20,6 @@ export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
     setError(undefined)
     try {
       await linkHostFromEntry(url, key)
-      tell("Host linked")
       setUrl("")
       setKey("")
       onLinked?.()

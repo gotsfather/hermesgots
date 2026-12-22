@@ -289,11 +289,14 @@ test("a native Canvas export hands the file to the Android save plugin", async (
           "a cancelled export shows no Exported toast",
         )
 
+        const saves = saveCalls().length
         saveAnswer = { saved: true }
         await click(exportButton())
-        await until(
-          () => toasts().some((text) => text.includes("Exported with its data")),
-          "a written export shows its Exported toast",
+        await until(() => saveCalls().length > saves, "a written export asks the plugin to save")
+        assert.equal(
+          toasts().some((text) => text.includes("Exported")),
+          false,
+          "a written export says nothing in passing",
         )
       },
     )

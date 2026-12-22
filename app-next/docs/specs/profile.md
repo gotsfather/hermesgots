@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **Its picture** · `picture` · New in the app
   Today the pencil picks from a fixed set of pictures. New: make its face, a colour, eyes, a finish, a shape and a tone, or shuffle.
 - **Rename** · `rename` · Works today
-  Inline, with Cancel and Save and a “Renamed” toast, as today. The pencil shows only where the host offers renaming.
+  Inline, with Cancel and Save. The pencil shows only where the host offers renaming.
 - **When something’s off** · `outdated` · Works today
   Today’s own banners under the top bar: an old plugin, and a bot that is polling instead of streaming.
 
@@ -118,7 +118,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A linked host says it unlinks with the bots it linked. A local bot says its chats go, its sessions stay.
 - Hiding a bot asks nothing, since it is one tap back. The toast says its host keeps running it.
 - Leaving an unsaved file asks “Discard changes?” with Discard and Keep editing.
-- Renaming with the same name changes nothing and says so.
+- Renaming with the same name changes nothing.
 
 ### What this needs, honestly
 

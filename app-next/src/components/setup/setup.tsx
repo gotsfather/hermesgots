@@ -301,7 +301,6 @@ export function LinkStep() {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(command)
-              tell("Copied the command")
             } catch {
               tell.error("Couldn’t copy it.")
             }

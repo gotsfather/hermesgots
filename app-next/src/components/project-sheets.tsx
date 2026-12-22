@@ -43,7 +43,6 @@ import {
   readProjectUsage,
   type GitHubAccount,
 } from "@/lib/projects-host"
-import { tell } from "@/lib/tell"
 import { whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 
@@ -339,6 +338,11 @@ export function EditProjectSheet({
       </SheetField>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Folders and repositories</span>
+        {remove.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Removed repositories leave when you save; their branches on GitHub stay.
+          </p>
+        )}
         {rows.length === 0 && (
           <p className="text-sm text-muted-foreground">
             A folder on {bot.host} until you add a repository
@@ -358,10 +362,7 @@ export function EditProjectSheet({
                 onClick={() => {
                   const repo = row.repo!
                   if (add.includes(repo)) setAdd(add.filter((x) => x !== repo))
-                  else {
-                    setRemove([...remove, repo])
-                    tell(`Removes ${repo} when you save. Its branches on GitHub stay.`)
-                  }
+                  else setRemove([...remove, repo])
                 }}
                 className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
               >
