@@ -12,6 +12,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, normalize, relative } from "node:path"
 
 import { MERMAID, mermaidChunks } from "../src/lib/mermaid-chunks.ts"
+import { precachedBy, routesFor } from "./chunks.mjs"
 
 // mermaid's bundle names its API and nothing the app builds does; the chunk carrying it is the door
 // the shared rule walks from.
@@ -124,48 +125,7 @@ check(
 
 const sw = readFileSync("dist/sw.js", "utf8")
 
-/**
- * A call's argument list, found by its own brackets: from the `(` that opens it to the `)` that
- * closes it, with the strings and the comments between stepped over, since a bracket inside one is
- * no bracket of the code. Reading the worker this way — rather than from one call's start to the
- * next one's — is what keeps a change of formatting from quietly changing what is asserted about it:
- * a route chained with commas and one ended with a semicolon read the same.
- */
-function argumentsOf(source, open) {
-  let depth = 0
-  for (let i = open; i < source.length; i++) {
-    const char = source[i]
-    if (char === '"' || char === "'" || char === "`") {
-      for (i += 1; i < source.length && source[i] !== char; i += 1) if (source[i] === "\\") i += 1
-      continue
-    }
-    if (char === "/" && source[i + 1] === "/") {
-      i = source.indexOf("\n", i)
-      if (i < 0) return ""
-      continue
-    }
-    if (char === "/" && source[i + 1] === "*") {
-      i = source.indexOf("*/", i)
-      if (i < 0) return ""
-      i += 1
-      continue
-    }
-    if (char === "(") depth += 1
-    else if (char === ")" && --depth === 0) return source.slice(open + 1, i)
-  }
-  return ""
-}
-
-/** Every call of one name in the worker, as the text between its own parentheses. */
-function callsOf(worker, name) {
-  return [...worker.matchAll(new RegExp(`\\b${name}\\(`, "g"))].map((match) =>
-    argumentsOf(worker, match.index + match[0].length - 1),
-  )
-}
-
-const precached = callsOf(sw, "precacheAndRoute").flatMap((manifest) =>
-  [...manifest.matchAll(/url:\s*["']([^"']+)["']/g)].map(([, url]) => `/${url}`),
-)
+const precached = precachedBy(sw)
 check(precached.length > 0, "the built service worker precaches the install")
 const installed = [...mermaid].filter((file) => precached.includes(`/${pathOf(file)}`))
 check(
@@ -175,17 +135,7 @@ check(
     .join(", ")}${installed.length > 6 ? ", …" : ""}`,
 )
 
-// The path arrives as a regular expression's source, its slashes escaped (`\/assets\/mermaid\/`), so
-// each of its slashes may wear a backslash in the worker.
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-const PATH = new RegExp(
-  MERMAID.split("/")
-    .filter(Boolean)
-    .map(escape)
-    .join("\\\\?/"),
-)
-const routes = callsOf(sw, "registerRoute")
-const holding = routes.filter((route) => PATH.test(route))
+const holding = routesFor(sw, MERMAID)
 check(holding.length === 1, `exactly one route answers ${MERMAID}, found ${holding.length}`)
 if (holding.length === 1) {
   const [route] = holding

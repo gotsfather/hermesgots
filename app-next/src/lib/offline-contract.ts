@@ -406,4 +406,10 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     contract: "cached",
     note: "The canvas Tailwind compiler, about 320 kB, moves into the precache so a visited canvas is styled offline even if it never compiled before (ADR 0293, step 7).",
   },
+  {
+    item: "assets/canvas-libraries/",
+    kind: "asset",
+    contract: "cached",
+    note: "The libraries a canvas page can ask for and the icon set its home-screen shortcut draws from, about 2.4 MB, fetched the first time a canvas asks and kept with no age limit; a visited canvas draws offline, and a phone that never opens one never downloads them.",
+  },
 ]

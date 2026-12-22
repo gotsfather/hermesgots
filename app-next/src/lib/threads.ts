@@ -10,6 +10,7 @@ import { unreadOf } from "@/lib/attention"
 import { daysBefore } from "@/lib/days"
 import { reasonText, type LiveRuns } from "@/lib/live-runs"
 import { isArchived, isThread, kindOf } from "@/lib/thread-facts"
+import { dateWords, timeWords } from "./format.ts"
 
 export { isArchived, isThread, kindOf }
 
@@ -31,10 +32,10 @@ export function titleOf(chat: Conversation) {
 export function whenOf(at: number, now: number) {
   const day = daysBefore(at, now)
   const date = new Date(at)
-  if (day === 0) return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+  if (day === 0) return timeWords(date, undefined, { hour: "numeric", minute: "2-digit" })
   if (day === 1) return "Yesterday"
-  if (day < 7) return date.toLocaleDateString(undefined, { weekday: "short" })
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+  if (day < 7) return dateWords(date, undefined, { weekday: "short" })
+  return dateWords(date, undefined, { day: "numeric", month: "short" })
 }
 
 /** The date group a row sits in: Today, Yesterday, This week, This month, then the month's name. */
@@ -47,7 +48,7 @@ export function groupOf(at: number, now: number) {
   const today = new Date(now)
   if (date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear())
     return "This month"
-  return date.toLocaleDateString(undefined, {
+  return dateWords(date, undefined, {
     month: "long",
     ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
   })

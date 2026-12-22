@@ -25,7 +25,7 @@ import { BotCoin } from "@/components/bot-coin"
 import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
-import { Composer, EdgeNote, SendChoice } from "@/components/composer"
+import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
@@ -68,6 +68,7 @@ import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { morphCoin, useHoldPage } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
+import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 
@@ -251,7 +252,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const online = useOnline()
   const modelPicker = useComposerModelPickerShown() === true
   const thinking = useThinking(server, key)
-  const [text, setText] = useState(start ?? "")
+  // The words being typed live outside this hook's state: the hub draws every place, so a key held
+  // here re-ran all of them (`lib/draft.ts`). What draws from the words subscribes to just that.
+  const [draft, setDraft] = useState(() => new Draft(start ?? ""))
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
   // The chat on screen answers the notices about it, so they leave this tray and every other one.
@@ -313,7 +316,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     [bot.id],
   )
-  const token = pickToken(text)
+  const tokenKey = useDraftWith(draft, (words) => {
+    const found = pickToken(words)
+    return found ? `${found.sign}${found.start}:${found.query}` : null
+  })
+  const token = useMemo(() => (tokenKey ? pickToken(draft.get()) : null), [tokenKey, draft])
   const { picks, skillNames } = usePicks(
     bot.id,
     server !== undefined && key !== undefined ? { server, key } : undefined,
@@ -322,18 +329,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   )
   const device = useDevice()
   const phone = device === "phone"
-  const marks = pickMarks(
-    text,
-    skillNames,
-    mentions.map((one) => one.name),
-  )
+  const marksFor = (words: string) =>
+    pickMarks(
+      words,
+      skillNames,
+      mentions.map((one) => one.name),
+    )
   // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
   // moving between Chat and a thread or from one thread to another, starts clean. A new thread
   // taking its address is the same chat, so it keeps them.
   const [forBot, setForBot] = useState(`${bot.id}:${driverFor}`)
   if (forBot !== `${bot.id}:${driverFor}`) {
     setForBot(`${bot.id}:${driverFor}`)
-    setText(start ?? "")
+    setDraft(new Draft(start ?? ""))
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
@@ -345,6 +353,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
+  // Whether words wait to go while the bot works, which is when the box offers Next or Right now.
+  const typedWhileBusy = useDraftWith(draft, (words) => busy && words.trim().length > 0)
   const working = Boolean(snap?.working)
   // A send counts its session working in the lists at once, before the host's poll names the run.
   // The driver holds the mark while it works, and its answer when the turn ends releases it.
@@ -512,13 +522,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     // `/thread` is a way to start a side thread from Main, not words to send.
     if (opens === undefined && /^\/thread\b/i.test(words.trim())) {
       const prompt = words.trim().replace(/^\/thread\s*/i, "")
-      setText("")
+      draft.set("")
       if (!prompt) return void tell("Say what the side thread is about after /thread.")
       launchThread(prompt)
       return
     }
     if (own && waiting) {
-      setText("")
+      draft.set("")
       void driver
         .answer(waiting, words.trim(), {
           text: "You answered in your own words",
@@ -530,7 +540,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         })
       return
     }
-    setText("")
+    draft.set("")
     const named = mentions.filter((one) => words.includes(`@${one.name}`))
     setMentions([])
     if (!busy) {
@@ -547,7 +557,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       return
     }
     if (staged.length || quoted.length) {
-      setText(words)
+      draft.set(words)
       return void tell(`Files go with your next message, once ${bot.name} finishes.`)
     }
     const now = steer
@@ -555,7 +565,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
       if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
-        setText((typed) => typed || words)
+        draft.set((typed) => typed || words)
         tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
       }
     })
@@ -612,7 +622,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         items={picks.items}
         note={picks.note}
         onPick={(item) => {
-          setText(withPick(text, token, item.name))
+          draft.set(withPick(draft.get(), token, item.name))
           const mention = item.mention
           if (mention) setMentions([...mentions.filter((one) => one.id !== mention.id), mention])
         }}
@@ -640,8 +650,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     fieldRef,
     onScreen,
     scope: `${bot.id}:${driverFor}`,
-    text,
-    onText: setText,
+    draft,
     onSend: send,
   })
   // The Threads box's mic carries on here, once per new thread: it starts once the host can be
@@ -663,7 +672,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
-  ) : busy && text.trim() && !own ? (
+  ) : typedWhileBusy && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
@@ -724,12 +733,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
     ) : (
-      <Composer
+      <DraftComposer
         botName={bot.name}
-        value={text}
+        draft={draft}
         fieldRef={fieldRef}
-        onChange={setText}
-        onSend={() => send(text)}
+        onSend={() => send(draft.get())}
         onPasteFiles={addFiles}
         onStop={() => void stop()}
         busy={busy && !own}
@@ -759,7 +767,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         }
         mode={mode?.value}
         menu={menu}
-        marks={marks}
+        marksFor={marksFor}
         ready={staged.length > 0 || quoted.length > 0}
       />
     )
@@ -921,7 +929,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             onFiles={addFiles}
             onKey={(sign) => {
               setPlus(false)
-              setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+              draft.set((text) =>
+                text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`,
+              )
             }}
             mode={mode}
           />

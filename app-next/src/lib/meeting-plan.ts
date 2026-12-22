@@ -6,6 +6,7 @@
  */
 import { DAY_MS, daysBefore, startOfDay } from "./days.ts"
 import { stampSeconds } from "./meeting-text.ts"
+import { dateWords, timeWords } from "./format.ts"
 
 export type HostStage = "uploading" | "transcribing" | "writing" | "ready"
 
@@ -279,8 +280,7 @@ export function groupOf(at: number, now: number): Group {
 }
 
 /** A clock in the device's own style: 16:05, or 4:05 PM. */
-const clockOf = (at: number) =>
-  new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+const clockOf = (at: number) => timeWords(at, undefined, { hour: "numeric", minute: "2-digit" })
 
 /** "Today at 16:00", "Yesterday at 9:15", "Friday at 11:00", "Dec 2 at 14:00". */
 export function dayWords(at: number, now: number) {
@@ -291,8 +291,8 @@ export function dayWords(at: number, now: number) {
       : days === 1
         ? "Yesterday"
         : days < 7
-          ? new Date(at).toLocaleDateString(undefined, { weekday: "long" })
-          : new Date(at).toLocaleDateString(undefined, {
+          ? dateWords(at, undefined, { weekday: "long" })
+          : dateWords(at, undefined, {
               month: "short",
               day: "numeric",
               ...(new Date(at).getFullYear() === new Date(now).getFullYear()
