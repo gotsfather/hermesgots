@@ -54,8 +54,6 @@ export const Next: Story = {
                 clock="09:00"
                 soon="in 12 minutes"
                 sched={r.words}
-                saidWhen="What it said today at 03:00"
-                said={r.said}
                 runs={runs.map((run) => (run.ok ? "ok" : "fail"))}
                 acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
               />

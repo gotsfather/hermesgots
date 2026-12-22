@@ -208,10 +208,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   // What a routine said last: its newest good run's session, read off the host.
   const lastGood = (r: HostRoutine) => runs[r.id]?.findLast((x) => x.status === "ok")
-  const saidOf = useSaid(connection, [
-    plan.hero && lastGood(plan.hero.routine)?.session,
-    current && lastGood(current)?.session,
-  ])
+  const saidOf = useSaid(connection, [current && lastGood(current)?.session])
 
   const skills = useSkills(connection, sheetFor === "new" || sheetFor === "edit")
 
@@ -318,11 +315,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     return to === "keep" ? { to: "other", name: r.deliver } : { to }
   }
   const words = (r: HostRoutine) => wordsOf(r)
-  // `undefined` while it's still being read; empty when the run said nothing or couldn't be read.
-  const preview = (session?: string) => {
-    const words = session ? saidOf[session] : ""
-    return words === undefined ? undefined : plainOf(words)
-  }
 
   const empty = routines !== undefined && routines.length === 0 && asking.length === 0
   const noPlugin = Boolean(info) && !has(F.runs)
@@ -426,10 +418,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         (() => {
           const { routine: r, next } = plan.hero
           const done = finished(r)
-          const last = done.at(-1)
-          const good = lastGood(r)
-          const at = good?.at ?? (r.lastStatus === "ok" ? r.lastRunAt : undefined)
-          const words = preview(good?.session)
           return (
             <NextHero
               name={r.name}
@@ -437,20 +425,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               clock={clockOf(next!)}
               soon={inWords(next!, now)}
               sched={wordsOf(r)}
-              saidWhen={
-                at
-                  ? `What it said ${dayLow(at, now)} at ${clockOf(at)}`
-                  : last || r.lastRunAt
-                    ? "It hasn’t worked yet"
-                    : "It hasn’t run yet"
-              }
-              said={
-                at
-                  ? words === undefined
-                    ? "…"
-                    : words || `Its answer is in ${bot.name}’s chats.`
-                  : `Its first run is ${dayLow(next!, now)} at ${clockOf(next!)}.`
-              }
               runs={done.map((run) => (run.status === "ok" ? "ok" : "fail"))}
               onPick={
                 done.length

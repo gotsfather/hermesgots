@@ -1,6 +1,6 @@
 # Routines, rethought as a day planner
 
-Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the host’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. Ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the host’s own error, with a way to ask the bot to fix it. The next one is shown big, with when it runs and its last runs. Everything else follows by when it runs. Ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Screen:** `RoutinesScreen` in `src/components/routines-screen.tsx`
 - **Stories:** `Redesign/Screens/Routines` in `src/components/redesign-screen-routines.stories.tsx`
@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Routines** · `home` · New in the app · phone
-  Needs you first, then the next routine, big, with what it said last time. Then Running now, Later today, Coming up and Paused.
+  Needs you first, then the next routine, big, with when it runs and its last runs. Then Running now, Later today, Coming up and Paused.
 - **A failing routine** · `failing` · New in the app · phone
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone
@@ -75,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Rows: a 76 px time column, then the title, schedule and the last 8 runs.
 - Run strip: the runs that fill the width it stands in, green for done and red for failed, labelled
   Last X runs for the X the strip draws. Tap one to open it.
-- What it said last time is capped at four lines on the next-up card and six on the routine’s page.
+- What it said last time shows on the routine’s page only, capped at six lines; the next-up card leaves it out.
 - Errors, skills and cron expressions use JetBrains Mono.
 
 ### One routine, top to bottom
@@ -99,7 +99,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What changes
 
 - Health groups and filters become a day plan: needs you, next up, later today, coming up, paused.
-- The next routine is shown big, with what it said last time, read from its last run.
+- The next routine is shown big, with when it runs and its last runs.
 - Filters by health become chips by how often it runs, like the bot profile’s groups.
 - Ask Hermes to fix it hands the error to a chat, so you don’t copy it yourself.
 - A box on the home asks Hermes for a new routine in plain words. The form stays one tap away.

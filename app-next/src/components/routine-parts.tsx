@@ -54,15 +54,13 @@ export function FailCard({
   )
 }
 
-/** What runs next: the day and time large, how soon, what it said last time and its last runs. */
+/** What runs next: the day and time large, how soon and its last runs. */
 export function NextHero({
   name,
   day,
   clock,
   soon,
   sched,
-  saidWhen,
-  said,
   runs,
   onPick,
   acts,
@@ -73,8 +71,6 @@ export function NextHero({
   clock: string
   soon: string
   sched: string
-  saidWhen: string
-  said: string
   /** Its finished runs oldest first, as bars that fill the strip's width. */
   runs: Run[]
   onPick?: (i: number) => void
@@ -109,8 +105,6 @@ export function NextHero({
         <span className="text-sm text-muted-foreground">{sched}</span>
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <span className="text-xs font-medium text-muted-foreground">{saidWhen}</span>
-        <p className="line-clamp-4 text-[17px] leading-relaxed">{said}</p>
         <span className="mt-auto flex flex-col gap-2">
           <RunHistory runs={runs} height={22} onPick={onPick} />
         </span>
