@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import {
   MIN_QUICK_PLACES,
   QUICK_PLACES,
@@ -64,7 +64,10 @@ export function usePlacesEditor(
   }, [order, count, onOrder])
   // Claim entrances on mounted SVGs, once per place per edit session. A place can
   // remount in the other list when its pin changes; its grip must stay still.
-  const enteredGrips = useMemo(() => new Set<HubPlaceId>(), [enabled])
+  const enteredGrips = useRef(new Set<HubPlaceId>())
+  useEffect(() => {
+    if (!enabled) enteredGrips.current.clear()
+  }, [enabled])
   const held = useRef<Held | null>(null)
   const ignoreUntil = useRef(0)
   const [dragging, setDragging] = useState<HubPlaceId | null>(null)
@@ -205,8 +208,8 @@ export function usePlacesEditor(
     pinned: (id) => order.indexOf(id) < count,
     canAddPin: count < QUICK_PLACES,
     markGrip(id, element) {
-      if (enteredGrips.has(id)) return
-      enteredGrips.add(id)
+      if (enteredGrips.current.has(id)) return
+      enteredGrips.current.add(id)
       element.setAttribute("data-grip-enter", "")
     },
     dragging,
