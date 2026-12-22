@@ -1,5 +1,9 @@
 # A call's result says which of three things happened
 
+**Amended by [ADR 0300](0300-an-approval-card-shows-the-host-s-own-context.md):** a tool result whose
+approval gate says `approved: false` or `user_consent: false` is a call the reader turned down too,
+even where `status` is not `blocked`. Everything else here stands.
+
 A reply's tool rows read a call's outcome out of its result, and two faults met in that read. A result
 carrying `error: null` — the shape a successful call has — counted as an error because the key was
 there rather than because it had a word in it, and the reason drawn under the row came from

@@ -52,6 +52,14 @@ class NoticeTest(unittest.TestCase):
         events.on_approval_request(surface="smart", command="rm -rf ./build")
         self.assertEqual((self.noted, self.sent), ([], []))
 
+    def test_a_coalesced_follower_sends_no_second_notice(self) -> None:
+        events.on_approval_request(surface="gateway", coalesced=True, **self.request)
+        self.assertEqual(
+            (self.noted, self.sent),
+            ([], []),
+            "the leader's notice already names the prompt this follower joined",
+        )
+
     def test_the_wait_itself_tells_the_device(self) -> None:
         events.on_approval_request(surface="gateway", **self.request)
         self.assertEqual(self.noted, [("runs", ("sess_1",))])

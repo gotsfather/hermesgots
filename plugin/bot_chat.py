@@ -25,6 +25,7 @@ answer through ``approvals.resolve``.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import threading
 import time
@@ -385,16 +386,30 @@ def _generation(prompt: Dict[str, Any]) -> int:
 
 
 def _approval_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict[str, Any]:
-    """One approval, as the app's card reads it: the command, what it is, and the choices."""
+    """One approval, as the app's card reads it: the command, what it is, the host's context and
+    the choices.
+
+    The context fields are optional and forwarded only where the host put them on its prompt:
+    ``why`` (the policy layer's sentence), ``runs_on`` and ``boundary`` (where the command runs and
+    what it can reach) and ``effect`` (what a connector call will do). ``allow_permanent`` and
+    ``allow_session`` keep Hermes's legacy field names beside ``choices``, derived from the choices
+    the prompt offers.
+    """
     fields: Dict[str, Any] = {}
-    for name in ("command", "description"):
+    for name in ("command", "description", "why", "runs_on"):
         value = prompt.get(name)
         if isinstance(value, str) and value:
             fields[name] = value
+    for name in ("boundary", "effect"):
+        value = prompt.get(name)
+        if isinstance(value, dict) and value:
+            fields[name] = copy.deepcopy(value)
     choices = [choice for choice in (prompt.get("choices") or []) if isinstance(choice, str)]
+    emitted = choices or ["once", "deny"]
     return _event(run_id, "approval.request", kind="approval", prompt_id=prompt_id,
                   execution_generation=_generation(prompt), request_id=prompt_id,
-                  choices=choices or ["once", "deny"], **fields)
+                  choices=emitted, allow_permanent="always" in emitted,
+                  allow_session="session" in emitted, **fields)
 
 
 def _clarify_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict[str, Any]:
@@ -619,7 +634,10 @@ async def answer_approval(run_id: str, choice: Any) -> bool:
         return False
     if choice not in CHOICES:
         return False
-    prompt_id = open_now[0][0]
+    prompt_id, prompt = open_now[0]
+    offered = prompt.get("choices")
+    if isinstance(offered, list) and offered and choice not in offered:
+        return False
     return await _respond(projection, prompt_id, choice, "approval")
 
 

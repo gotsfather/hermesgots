@@ -20,7 +20,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Drawn in the composer's place. The sentence is the approval's own description. */
+/** Drawn in the composer's place. The command always shows; the sentence is its plain description. */
 export const Approval: Story = {
   render: () => (
     <ApprovalCard
@@ -30,13 +30,54 @@ export const Approval: Story = {
     />
   ),
 }
-export const ApprovalWithCommand: Story = {
+/** What Hermes says about an approval: why it asked, where it runs, what it can reach and its
+ *  effect. The command stays on the card; why and reach open in the Why this? sheet. An older host
+ *  draws nothing behind that row. */
+export const ApprovalWithContext: Story = {
   render: () => (
     <ApprovalCard
       botName="Hermes"
-      plain="Delete the old node_modules folder"
-      command="rm -rf node_modules"
-      defaultShowCommand
+      plain="Delete the app’s packages and download them again"
+      command="rm -rf node_modules && pnpm install"
+      why="Asked because approvals are set to Manual and no saved approval for this chat or profile covers this."
+      runsOn="device"
+      boundary={{
+        host: "device",
+        availability: "verified",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      }}
+      effect={{
+        action: "delete",
+        recipients: ["node_modules"],
+        reversible: false,
+      }}
+    />
+  ),
+}
+export const ApprovalUnavailable: Story = {
+  render: () => (
+    <ApprovalCard
+      botName="Hermes"
+      plain="Delete the old logs"
+      command="rm -rf /var/log/app"
+      runsOn="device"
+      boundary={{
+        host: "device",
+        availability: "unavailable",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      }}
+    />
+  ),
+}
+export const ApprovalOnceOrDeny: Story = {
+  render: () => (
+    <ApprovalCard
+      botName="Hermes"
+      plain="Delete the old logs"
+      command="rm -rf /var/log/app"
+      offered={["no", "once"]}
     />
   ),
 }
