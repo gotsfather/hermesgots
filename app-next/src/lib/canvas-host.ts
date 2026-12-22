@@ -318,10 +318,21 @@ export async function makeCanvas(
  * A change asked for: queued on the canvas's own session, which the host hands to its build, or
  * opens one with. The plan comes back for an OK.
  */
-export async function askChange(host: HostConnection, canvas: HostCanvas, words: string) {
-  if (!canvas.sessionId) throw new PluginRefused("This canvas has no chat to ask in.", 409)
-  await pluginCall(host, `/sessions/${encodeURIComponent(canvas.sessionId)}/queue`, {
-    body: { text: words, body: { input: [{ role: "user", content: words }] } },
+/** Asks the canvas's chat for a change, with any images or files saved beside its session first. */
+export async function askChange(
+  host: HostConnection,
+  canvas: HostCanvas,
+  words: string,
+  files: Staged[] = [],
+) {
+  const session = canvas.sessionId
+  if (!session) throw new PluginRefused("This canvas has no chat to ask in.", 409)
+  const saved = await Promise.all(
+    files.map((one) => saveFile({ server: host.baseUrl, key: host.apiKey }, session, one)),
+  )
+  const text = saved.length ? attachmentsText(words, saved) : words
+  await pluginCall(host, `/sessions/${encodeURIComponent(session)}/queue`, {
+    body: { text, body: { input: [{ role: "user", content: text }] } },
     signal: write(),
   })
 }

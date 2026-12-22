@@ -31,7 +31,7 @@ import {
 import { CanvasFrame } from "@/components/canvas-frame"
 import {
   BuildRun,
-  EditFab,
+  EditMorph,
   HistoryHead,
   HistoryList,
   HistoryPane,
@@ -250,6 +250,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   ]
   const [startChoice, setStartChoice] = useStartChoice(bot.id, "canvas", startChoices)
   const [change, setChange] = useState("")
+  const [changeFiles, setChangeFiles] = useState<Staged[]>([])
+  const changeFileInput = useRef<HTMLInputElement>(null)
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
   const [size, setSize] = useState<WidgetSize | null>(null)
@@ -303,6 +305,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setPoint(undefined)
     setSize(null)
     setChange("")
+    setChangeFiles([])
     setShownPlan(undefined)
     // Asks from the page that closed are answered no: their frame is gone.
     if (asks.length) {
@@ -331,8 +334,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     const ended = watched.current && lane.find((r) => r.id === watched.current)
     if (!ended || isWorking(ended as HostCanvas["build"])) return
     watched.current = undefined
-    if (ended.phase === "published" && ended.version) tell(`Version ${ended.version} is live`)
-    else if (ended.phase === "failed")
+    // A new version shows itself on the page, so only an ending that changed nothing is said.
+    if (ended.phase === "failed")
       tell.error(ended.summary ? `Not changed: ${ended.summary}` : "Not changed. The build failed.")
     else if (ended.phase === "stopped") tell("Stopped. Nothing changed.")
   }, [buildId, lane])
@@ -387,6 +390,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     for (const refusal of next.refusals) tell(refusal)
   }
 
+  const addChangeFiles = (picked: File[]) => {
+    const next = stage(changeFiles, picked)
+    setChangeFiles(next.staged)
+    for (const refusal of next.refusals) tell(refusal)
+  }
+
   const makeIt = (words: string) => {
     const prompt = words.trim()
     if (!host || !prompt) return
@@ -408,8 +417,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     const words = change.trim()
     if (!host || !record || !words) return
     void write(async () => {
-      await askChange(host, record, pointText(words, point ? [point] : []))
+      await askChange(host, record, pointText(words, point ? [point] : []), changeFiles)
       setChange("")
+      setChangeFiles([])
       setPoint(undefined)
       setComposing(false)
       setHurryUntil(Date.now() + HURRY_MS)
@@ -827,7 +837,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       pointAt={point?.label}
       onPoint={record.version ? () => setPointing(true) : undefined}
       onUnpoint={() => setPoint(undefined)}
-      onClose={phone && record.version ? () => setComposing(false) : undefined}
+      onAdd={() => changeFileInput.current?.click()}
+      onPasteFiles={addChangeFiles}
+      files={changeFiles.map(({ id, file }) => ({
+        name: file.name,
+        onRemove: () => setChangeFiles((all) => all.filter((one) => one.id !== id)),
+      }))}
     />
   )
 
@@ -914,11 +929,22 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             firstFailed ??
             (working ? <FirstBuild phase={working.phase} /> : <NoPage build={current.build} />))
           )}
-          {phone && !standalone && record.version > 0 && !composing && !pointing && (
-            <EditFab state={fab} hidden={fabAway && fab.kind === "rest"} onClick={onFab} />
+          {phone && !standalone && record.version > 0 && (
+            <EditMorph
+              state={fab}
+              open={composing || pointing}
+              hidden={fabAway && fab.kind === "rest"}
+              onFab={onFab}
+              onOutside={() => {
+                if (!pointing && !change.trim() && !changeFiles.length && !point)
+                  setComposing(false)
+              }}
+            >
+              {box}
+            </EditMorph>
           )}
         </div>
-        {phone && !standalone && (composing || pointing || !record.version) && (
+        {phone && !standalone && !record.version && (
           <div className="shrink-0 px-3 pt-2 pb-3">{box}</div>
         )}
       </div>
@@ -1184,6 +1210,17 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           const picked = [...(e.target.files ?? [])]
           e.target.value = ""
           if (picked.length) addStartFiles(picked)
+        }}
+      />
+      <input
+        ref={changeFileInput}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          const picked = [...(e.target.files ?? [])]
+          e.target.value = ""
+          if (picked.length) addChangeFiles(picked)
         }}
       />
       <input

@@ -15,6 +15,7 @@ import {
   HistoryIcon,
   LayoutGridIcon,
   OctagonXIcon,
+  PlusIcon,
   StoreIcon,
   PencilIcon,
   RotateCcwIcon,
@@ -279,14 +280,11 @@ function ChangeField({
   start = "",
   pointAt,
   noPoint,
-  closes,
 }: {
   label: string
   start?: string
   pointAt?: string
   noPoint?: boolean
-  /** A phone's box folds back into the edit button. */
-  closes?: boolean
 }) {
   const [text, setText] = useState(start)
   return (
@@ -315,15 +313,13 @@ function ChangeField({
         label={label}
         before={
           <>
-            {closes && (
-              <button
-                type="button"
-                aria-label="Close the box"
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-              >
-                <XIcon aria-hidden className="size-5" />
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="Add images or files"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <PlusIcon aria-hidden className="size-5" />
+            </button>
             {!noPoint && (
               <button
                 type="button"
@@ -715,8 +711,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
           body={<DrawnPage title="Morning habits" hue={150} drawn={HABITS} />}
           fab={wide ? undefined : <EditFab state="rest" />}
         />,
-        undefined,
-        <Said words="Version 1 is live" action="See its run" />,
       )
     const phase: Phase =
       start === "first-wait" ? "wait" : start === "desktop-first" ? "build" : "plan"
@@ -786,7 +780,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
       label={working ? "Add to this change…" : "Change it…"}
       start={pointed ? "Add this month’s total under these" : ""}
       pointAt={pointed ? "The week’s bars" : undefined}
-      closes={!wide}
     />
   )
   const v3Run = (
@@ -891,8 +884,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
       >
         {v3Run}
       </PageSheet>
-    ) : start === "change-live" ? (
-      <Said words="Version 5 is live" action="Undo" />
     ) : start === "change-failed" ? (
       <Said words="Not changed, still v4" action="See why" />
     ) : undefined

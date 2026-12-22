@@ -5,7 +5,7 @@
  * read only, drawn as a code session's chat.
  */
 import { HistoryIcon, OctagonXIcon, PencilIcon, RotateCcwIcon, XIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react"
 
 import type { Connection } from "@/chat-next/api"
 import type { HistoryRow } from "@/lib/canvas-view"
@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import type { Phase } from "./canvas-data"
 import { WorkAside } from "./code-parts"
-import { FloatButton } from "./float-button"
 import { PillButton } from "./page-frame"
 import type { Device } from "./responsive"
 import { GREEN_FILL, StepRing, WorkSpinner } from "./work-marks"
@@ -94,16 +93,26 @@ export type FabState =
 /**
  * The edit button over a phone's page, icon only as every floating button is: a pencil at rest, the
  * build's progress as a ring while it works, a blue mark while its plan waits and a red one after a
- * change that failed. It steps out of the way while the page scrolls down.
+ * change that failed. At rest it opens into the box, growing from its corner to the box's width, and
+ * folds back the same way. It steps out of the way while the page scrolls down.
+ *
+ * A tap anywhere outside the open box, the page's own frame included, says `onOutside`; whether that
+ * folds the box is the caller's, since a box with words in it stays.
  */
-export function EditFab({
+export function EditMorph({
   state,
+  open,
   hidden,
-  onClick,
+  onFab,
+  onOutside,
+  children,
 }: {
   state: FabState
+  open: boolean
   hidden?: boolean
-  onClick: () => void
+  onFab: () => void
+  onOutside: () => void
+  children: ReactNode
 }) {
   const label =
     state.kind === "rest"
@@ -113,29 +122,77 @@ export function EditFab({
         : state.kind === "wait"
           ? "The plan waits for your OK"
           : "Why the change didn’t go through"
+  const shell = useRef<HTMLDivElement>(null)
+  const outside = useEffectEvent(onOutside)
+  useEffect(() => {
+    if (!open) return
+    shell.current?.querySelector("textarea")?.focus()
+    const down = (e: PointerEvent) => {
+      if (!shell.current?.contains(e.target as Node)) outside()
+    }
+    // A tap on the page lands in its frame, which the document never hears: the window blurs and
+    // the frame takes focus. A file picker blurs it too, but leaves focus where it was.
+    const blur = () =>
+      setTimeout(() => {
+        if (document.activeElement?.tagName === "IFRAME") outside()
+      })
+    document.addEventListener("pointerdown", down, true)
+    window.addEventListener("blur", blur)
+    return () => {
+      document.removeEventListener("pointerdown", down, true)
+      window.removeEventListener("blur", blur)
+    }
+  }, [open])
+  const gone = hidden && !open
   return (
-    <FloatButton
-      size={56}
-      aria-label={label}
-      onClick={onClick}
-      tabIndex={hidden ? -1 : undefined}
+    <div
+      ref={shell}
       className={cn(
-        "absolute right-4 bottom-4 z-10 transition-[translate,opacity] duration-200 motion-reduce:transition-none",
-        hidden && "pointer-events-none translate-y-24 opacity-0",
-        state.kind === "wait" && "ring-2 ring-info",
-        state.kind === "failed" && "ring-2 ring-destructive",
+        "absolute right-3 bottom-3 z-10 flex justify-end overflow-hidden shadow-sm ring-1 ring-border",
+        "transition-[width,height,border-radius,background-color,translate,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+        open ? "rounded-[26px] bg-muted" : "rounded-[28px] bg-background/85 backdrop-blur-md",
+        gone && "pointer-events-none translate-y-24 opacity-0",
+        state.kind === "wait" && !open && "ring-2 ring-info",
+        state.kind === "failed" && !open && "ring-2 ring-destructive",
       )}
+      style={{
+        width: open ? "calc(100% - 1.5rem)" : 56,
+        height: open ? "auto" : 56,
+        interpolateSize: "allow-keywords",
+      }}
     >
-      {state.kind === "rest" ? (
-        <PencilIcon aria-hidden />
-      ) : state.kind === "working" ? (
-        <StepRing done={phaseAt(state.phase) + 0.5} total={3} size={40} bare />
-      ) : state.kind === "wait" ? (
-        <span aria-hidden className="size-3 rounded-full bg-info" />
-      ) : (
-        <OctagonXIcon aria-hidden className="text-destructive-ink" />
-      )}
-    </FloatButton>
+      <div
+        inert={!open}
+        className={cn(
+          "w-[calc(100vw-1.5rem)] shrink-0 self-end transition-opacity motion-reduce:transition-none",
+          open ? "opacity-100 delay-100 duration-200" : "opacity-0 duration-100",
+        )}
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onFab}
+        tabIndex={open || gone ? -1 : undefined}
+        className={cn(
+          "absolute right-0 bottom-0 inline-flex size-14 items-center justify-center text-foreground transition-opacity motion-reduce:transition-none [&_svg]:size-5",
+          open
+            ? "pointer-events-none opacity-0 duration-100"
+            : "opacity-100 delay-100 duration-200",
+        )}
+      >
+        {state.kind === "rest" ? (
+          <PencilIcon aria-hidden />
+        ) : state.kind === "working" ? (
+          <StepRing done={phaseAt(state.phase) + 0.5} total={3} size={40} bare />
+        ) : state.kind === "wait" ? (
+          <span aria-hidden className="size-3 rounded-full bg-info" />
+        ) : (
+          <OctagonXIcon aria-hidden className="text-destructive-ink" />
+        )}
+      </button>
+    </div>
   )
 }
 

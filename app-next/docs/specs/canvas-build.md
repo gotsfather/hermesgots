@@ -33,7 +33,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **7 A canvas** · `page` · New in the app · phone
   The page whole, with the edit button over its corner and nothing else.
 - **8 The box comes out** · `compose` · New in the app · phone
-  The edit button opens the box under the page; its cross folds it back.
+  The edit button grows into the box from its corner; a tap outside an empty box folds it back.
 - **9 Say what to change** · `typing` · Works today · phone
   Type, or point at a part first; the part is outlined and named in the box.
 - **10 The change runs** · `changing` · New in the app · phone
@@ -43,7 +43,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **12 Its plan waits** · `change-wait` · New in the app · phone
   A plan that waits marks the button and opens its run at the plan, with Approve and Stop.
 - **13 Version 5** · `change-live` · New in the app · phone
-  The page swaps in place. A toast says so, with Undo.
+  The page swaps in place, with no toast: the page itself says so.
 - **14 It didn't go through** · `change-failed` · New in the app · phone
   Still version 4. The button is marked and the toast opens the run that says why.
 - **15 History** · `history` · New in the app · phone
@@ -67,7 +67,9 @@ Each moment is one Screens story, in the order a reader meets them.
 ### The page stays whole
 
 - On a phone nothing sits under the page. The edit button floats over its corner and opens the
-  box; the box's cross folds it back, and sending folds it back too.
+  box, growing from its corner to the box's width. A tap outside folds an empty box back into the
+  button, while a box with words or files in it stays; sending folds it back too.
+- The box's + adds images or files to go with the ask, such as a sample to copy.
 - From a tablet up the box lives at the foot of the History pane. Closing the pane takes the box with
   it; the header's History opens both.
 - The edit button is icon only, as every floating button is: a pencil at rest, a progress ring while
@@ -102,7 +104,7 @@ Each moment is one Screens story, in the order a reader meets them.
 
 ### Endings
 
-- A new version swaps in under the reader with a toast: Version 5 is live, Undo.
+- A new version swaps in under the reader with no toast.
 - A build that ends without one leaves the page as it was, with a toast: Not changed, See why.
 
 ### What this needs, honestly
@@ -112,7 +114,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - Built in the app: the edit button, History and its pane, a build's run drawn read only, the first
   build drawn in the page's place, and reading builds at the fast pace from the moment a change is
   sent.
-- Not yet: the toasts carry words only, with no Undo or See why on them, since the app's toast has
-  no action. Going back is in History, and a failure's run opens from the edit button.
+- Not yet: the failure toast carries words only, with no See why, since the app's toast has no
+  action. A failure's run opens from the edit button, and going back is in History.
 - Needs plugin work: the bot naming a new canvas from its first build. A version made with no build
   (a Gallery update, a restore) has no run, by design.

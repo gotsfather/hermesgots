@@ -7,6 +7,7 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
+  FileIcon,
   FrameIcon,
   HistoryIcon,
   LayoutGridIcon,
@@ -678,7 +679,10 @@ export function ChangeBox({
   pointAt,
   onPoint,
   onUnpoint,
-  onClose,
+  onAdd,
+  onPasteFiles,
+  files,
+  autoFocus,
   label,
 }: {
   value: string
@@ -690,48 +694,70 @@ export function ChangeBox({
   pointAt?: string
   onPoint?: () => void
   onUnpoint?: () => void
-  /** A phone's box folds back into the edit button. */
-  onClose?: () => void
+  /** Adds images or files to go with the ask, a sample to copy or data to show. */
+  onAdd?: () => void
+  onPasteFiles?: (files: File[]) => void
+  files?: { name: string; onRemove: () => void }[]
+  autoFocus?: boolean
   /** The box's words where neither Change it nor Change the plan fits. */
   label?: string
 }) {
+  const chips = (
+    <>
+      {pointAt && (
+        <span className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-xs font-medium text-info-ink">
+          <CrosshairIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{pointAt}</span>
+          <button
+            type="button"
+            aria-label="Stop pointing"
+            onClick={onUnpoint}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-info/20"
+          >
+            <XIcon aria-hidden className="size-3.5" />
+          </button>
+        </span>
+      )}
+      {files?.map((f, i) => (
+        <span
+          key={`${f.name}-${i}`}
+          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
+        >
+          <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{f.name}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${f.name}`}
+            onClick={f.onRemove}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <XIcon aria-hidden className="size-3.5" />
+          </button>
+        </span>
+      ))}
+    </>
+  )
   return (
-    <ComposerBox
-      files={
-        pointAt ? (
-          <span className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-xs font-medium text-info-ink">
-            <CrosshairIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{pointAt}</span>
-            <button
-              type="button"
-              aria-label="Stop pointing"
-              onClick={onUnpoint}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-info/20"
-            >
-              <XIcon aria-hidden className="size-3.5" />
-            </button>
-          </span>
-        ) : undefined
-      }
-    >
+    <ComposerBox files={pointAt || files?.length ? chips : undefined}>
       <PromptForm
         multiline
         value={value}
         onChange={onChange}
         onSend={onSend}
+        onPasteFiles={onPasteFiles}
         label={label ?? (planning ? "Change the plan…" : "Change it…")}
-        autoFocus={Boolean(onClose)}
+        autoFocus={autoFocus}
         before={
-          onPoint || onClose ? (
+          onPoint || onAdd ? (
             <>
-              {onClose && (
+              {onAdd && (
                 <button
                   type="button"
-                  aria-label="Close the box"
-                  onClick={onClose}
+                  aria-label="Add images or files"
+                  onClick={onAdd}
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
                 >
-                  <XIcon aria-hidden className="size-5" />
+                  <PlusIcon aria-hidden className="size-5" />
                 </button>
               )}
               {onPoint && (
