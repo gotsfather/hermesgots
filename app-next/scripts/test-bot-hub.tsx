@@ -236,7 +236,7 @@ test("the phone keeps every destination in Places, not the thread drawer", async
       async () => {
         await settle()
         const bar = find('nav[aria-label="Places"]')!
-        assert.deepEqual([...bar.querySelectorAll("button")].map(b => b.textContent), [
+        assert.deepEqual([...bar.querySelectorAll("button")].map(b => b.getAttribute("aria-label")), [
           "Chat", "Canvas", "Research", "Meetings", "More",
         ])
         await click(find('button[aria-label^="Menu"]'))

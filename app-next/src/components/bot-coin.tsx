@@ -417,3 +417,36 @@ export function BotCoin({
     </svg>
   )
 }
+
+/** A navigation mark, not a presence indicator: the bot's own silhouette and eyes in pure monochrome. */
+export function StaticBotMark({ face, size = 20 }: { face: Face; size?: number }) {
+  const shape = coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0)
+  const eyes =
+    face.eyes === "visor"
+      ? [eye(face, "ready", 24, 22.4)]
+      : [eye(face, "ready", 18.8, 22.4), eye(face, "ready", 29.2, 22.4)]
+  return (
+    <svg
+      data-static-bot-mark
+      aria-hidden="true"
+      viewBox="5 5 38 38"
+      width={size}
+      height={size}
+      className="shrink-0"
+    >
+      <path d={shape} className="fill-black dark:fill-white" />
+      {eyes.map((e, i) => (
+        <rect
+          key={i}
+          x={e.x}
+          y={e.y}
+          width={e.w}
+          height={e.h}
+          rx={e.r}
+          transform={e.t}
+          className="fill-white dark:fill-black"
+        />
+      ))}
+    </svg>
+  )
+}

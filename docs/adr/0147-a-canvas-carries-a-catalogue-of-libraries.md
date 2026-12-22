@@ -30,3 +30,9 @@ breaks); a host route serving sources (needs `connect-src` by design).
 The guide is the binding constraint: seven names and every rule it already taught measure 3,956 of
 the host's 4,000 characters, so an eighth library needs a section moved out of the guide before it
 can be named there.
+
+**Amended (2026-12-21):** the full catalogue sentence moved out of the guide into the generated
+`plugin/skills/canvas-craft/libraries.md`, written beside `libraries.json` from the same catalogue;
+the guide keeps only a compact generated line naming the seven slots and pointing at the craft
+skill. The guide now measures 2,800 characters of the 3,980 gate, so naming an eighth library is no
+longer blocked on its 4,000-character cap.

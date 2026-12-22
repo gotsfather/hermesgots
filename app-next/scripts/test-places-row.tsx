@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { BOTS } from "@/components/bots"
+import { coinPath } from "@/components/coin"
 import { Hub } from "@/components/hub"
 import { NO_LINES } from "@/components/menu-data"
 import { DeviceProvider } from "@/components/responsive"
@@ -25,8 +26,9 @@ test("the dock holds four shortcuts and More, and counts nothing", async () => {
     async () => {
       const row = find('nav[aria-label="Places"]')
       assert.ok(row, "the row of places is there")
-      const names = [...row.querySelectorAll("button")].map((one) => one.textContent)
+      const names = [...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label"))
       assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "More"])
+      assert.deepEqual([...row.querySelectorAll("button")].map(b => b.textContent), ["", "", "", "", ""])
       assert.equal(
         row.querySelector('[aria-label*="need"]'),
         null,
@@ -35,6 +37,20 @@ test("the dock holds four shortcuts and More, and counts nothing", async () => {
       assert.doesNotMatch(row.textContent ?? "", /\d/, "no digit is drawn in the row")
     },
   )
+})
+
+test("Chat uses each bot's own static monochrome coin geometry", async () => {
+  for (const bot of BOTS.slice(0, 2)) {
+    await drawn(<Hub bot={bot} place="chat" lines={NO_LINES} onGo={() => undefined} />, async () => {
+      const mark = find('[data-quick-place="chat"] svg[data-static-bot-mark]')!
+      assert.ok(mark, "Chat uses a monochrome bot mark")
+      assert.equal(mark.querySelector("path")?.getAttribute("d"), coinPath(bot.face.lobes, bot.face.turn, bot.face.lobes ? 0.075 : 0))
+      assert.equal(mark.querySelectorAll("rect").length, bot.face.eyes === "visor" ? 1 : 2)
+      assert.ok(mark.querySelector("path")?.classList.contains("fill-black"))
+      assert.ok(mark.querySelector("path")?.classList.contains("dark:fill-white"))
+      assert.equal(mark.querySelector("[class*=animate], .bc-body, .bc-ring"), null, "no presence motion")
+    })
+  }
 })
 
 test("the menu button carries this bot's wait count, and says it", async () => {

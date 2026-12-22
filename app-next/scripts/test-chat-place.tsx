@@ -1276,7 +1276,7 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
   mic()
   const place = (name: string) =>
     [...document.querySelectorAll('nav[aria-label="Places"] button')].find((b) =>
-      b.textContent?.includes(name),
+      b.getAttribute("aria-label") === name || b.textContent?.includes(name),
     ) ?? null
   await mount(screen, async () => {
     await settle()

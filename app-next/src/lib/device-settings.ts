@@ -5,6 +5,7 @@
  */
 import { db, type Profile } from "@/lib/db"
 import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
+import { normalizePinCount } from "@/lib/places-navigation"
 import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
@@ -33,13 +34,16 @@ export interface DeviceSettings {
    */
   thinking?: Thinking
   /**
-   * This device's ten-place arrangement: the first five are the home page row and the last five
-   * the sidebar row. Local: the rows of places are this device's layout, not a fact about the
-   * account.
+   * Former device-wide place order, retained only to seed bots without their own arrangement.
+   * Navigation layout is this device's choice, not a fact about the account.
    */
   placeOrder?: HubPlaceId[]
   /** Per-bot navigation overrides on this device. The old arrangement seeds new overrides. */
   botPlaceOrders?: Record<string, HubPlaceId[]>
+  /** Per-bot number of pinned places on this device. Existing arrangements default to four. */
+  botPlacePinCounts?: Record<string, number>
+  /** Whether More is expanded on this device’s tablet rail or desktop sidebar. */
+  widePlacesMoreOpen?: boolean
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */
@@ -83,15 +87,29 @@ export async function saveSettings(patch: Partial<DeviceSettings>) {
 }
 
 /** A pin on one bot never overwrites another bot's order, even across tabs. */
-export async function saveBotPlaceOrder(botId: string, order: readonly HubPlaceId[]) {
+export async function saveBotPlaceOrder(
+  botId: string,
+  order: readonly HubPlaceId[],
+  pinCount: number,
+) {
   await db.transaction("rw", db.settings, async () => {
     const stored = await getSettings()
     const previous = stored.botPlaceOrders ?? {}
     const next = normalizePlaceOrder(order)
-    if (JSON.stringify(previous[botId]) === JSON.stringify(next)) return
+    const counts = stored.botPlacePinCounts ?? {}
+    const count = normalizePinCount(pinCount)
+    if (
+      JSON.stringify(previous[botId]) === JSON.stringify(next) &&
+      normalizePinCount(counts[botId]) === count
+    )
+      return
     await db.settings.put({
       key: KEY,
-      value: { ...stored, botPlaceOrders: { ...previous, [botId]: next } },
+      value: {
+        ...stored,
+        botPlaceOrders: { ...previous, [botId]: next },
+        botPlacePinCounts: { ...counts, [botId]: count },
+      },
     })
   })
 }

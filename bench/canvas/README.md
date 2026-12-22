@@ -9,7 +9,8 @@ follows.
 
 A canvas request was one freeform turn whose page nobody ran. A build plans, writes a draft and is
 checked on the rendered page (ADR 0170, 0171). This bench is how that is measured rather than
-asserted: four fixed prompts — two first builds and two follow-up tweaks — are sent to a real host
+asserted: ten fixed prompts — seven first builds (including data-query, generated-library, form and
+external-link, and guide-only fallback cases) and three follow-up tweaks — are sent to a real host
 the way the app sends them, and the page each one publishes is graded with the step 3 runner
 (`plugin/canvas_checks.py`, ADR 0171): the prompt's own assertions run in the harness page the app's
 frame code is bundled into, the console's errors ride beside them, and four screenshots — a phone
@@ -63,7 +64,7 @@ plugin's own reason, and the record says so (ADR 0171: a build never stalls on i
 
 ## The prompts
 
-Four, chosen by what a canvas build has to get right rather than by count. A prompt's text and its
+Eleven, chosen by what a canvas build has to get right rather than by count. A prompt's text and its
 assertions are the fixture: changing either moves the set's digest, and a run on another set is
 refused as incomparable with the baseline rather than read as a regression. The assertions are
 scripts the runner runs in the page's own context, inside the harness — `document` is the page's,
@@ -75,25 +76,45 @@ and `window.canvas.data` is the bridge answered from the read-only snapshot.
 | `standup-filter` | tweak on `standup` | a filter row above the list | a filter control, standing above the list, the page still reading its data |
 | `dashboard` | first | three stat cards over a bar chart, reading the reading log | a chart drawn with a width, the three stats named, the bridge answering |
 | `dashboard-streak` | tweak on `dashboard` | today's bar highlighted, the streak card first | the chart still drawn, the stats still named, the bridge still answering |
+| `tasks` | first | a status filter over the task collection, filtering with `canvas.data.query` when reachable, falling back locally, and listening with `canvas.data.onChange` | a filter above a list, `query` and `onChange` in the page's own script, the bridge answering |
+| `cafe-map` | first | a café map using the built-in `leaflet` library | `window.L` loaded, a map area drawn, the cafés named |
+| `reading-goal` | first | a reading tracker with a weekly goal of 12 pages, stats, a chart and a log form; remember the goal | the 12-page goal named, the three stats named, a form with a submit control, the bridge answering |
+| `reading-goal-chart` | tweak on `reading-goal` | add a seven-day bar chart below the stats (the tweak does not restate the goal) | the 12-page goal still named (from canvas memory), the chart drawn, the stats named, the bridge still answering |
+| `notes-form` | first | a note catcher with a submit form and an `http(s)` link | a submit form, the external link, the bridge answering |
+| `guide-only` | first | a counter page that remembers its count, working from the guide alone without loading skills | a control, `canvas.data.put` and `list` in the page's own script, the bridge answering |
+| `reading-list` | first | a reading list with title/author fields, an Add button, an empty message, and a `books` collection | two form fields, an Add button, the bridge answering |
 
 A tweak runs on the canvas its own first build left **in the same run**, so a run of a tweak alone
-is refused: the set has to hold the prompt it follows.
+is refused: the set has to hold the prompt it follows. `reading-goal-chart` and `dashboard-streak`
+are the multi-version cases: the reading-goal tweak does not restate the weekly goal, so the goal
+assertion depends on it surviving from memory, and both tweaks re-assert the data bridge read on the
+later version. `tasks` covers the data-query and live-change contract, `cafe-map` a generated
+library, `notes-form` the form and external-link sandbox UX rules, and `guide-only` the compact
+guide fallback with no skill loaded.
 
 ## The record
 
+The sample record below predates the `reading-list` case and was taken on the ten-prompt set.
+
 ```text
-Canvas bench — 4 prompts, model gpt-5-codex / openai-codex
-harness sha256 31baf9d5ede99a67… (2318036 bytes) · browser ready · plugin 0.123.0
+Canvas bench — 10 prompts, model gpt-5-codex / openai-codex
+harness sha256 44b40034a7cf6d76… (2324413 bytes) · browser ready · plugin 0.123.0
 host 7900fdd3678e x86_64, 16 cpus, python 3.13.5 · path http://localhost:8642/api/plugins/gots
-prompts sha256 4fda0e9ab8aa57df… (4 prompts)
+prompts sha256 4ec1fee2b598b0f5… (10 prompts)
 
 prompt             kind    passed  before delta  turns    wall  warn  version  check
 standup            first     3 / 3   2 / 3    +1      2   42.1s     0        1  passing
 standup-filter     tweak     3 / 3   3 / 3    +0      2   58.7s     1        2  passing
 dashboard          first     2 / 3   3 / 3    -1      1   51.3s     0        1  failing
 dashboard-streak   tweak     3 / 3   3 / 3    +0      2   22.0s     0        2  passing
+tasks              first     4 / 4   4 / 4    +0      2   55.0s     0        1  passing
+cafe-map           first     3 / 3   3 / 3    +0      2   48.2s     0        1  passing
+reading-goal       first     4 / 4   4 / 4    +0      2   61.4s     0        1  passing
+reading-goal-chart tweak     4 / 4   4 / 4    +0      2   35.7s     0        2  passing
+notes-form         first     3 / 3   3 / 3    +0      2   39.1s     0        1  passing
+guide-only         first     3 / 3   3 / 3    +0      2   27.6s     0        1  passing
   dashboard: the page draws a chart — the page draws no chart
-totals                  11 / 12  11 / 12    +0      7  174.1s
+totals                  32 / 33  32 / 33    +0     19  441.1s
 
 read against baseline.json: before, after, and the delta
 ```
