@@ -7014,6 +7014,9 @@ def register(ctx) -> None:
         # see delegation.py. Its end is also the moment there is a wake to post, so the watcher looks
         # again rather than waiting out its tick.
         register_hook("subagent_start", delegation.started)
+        # Hermes v1.0.8 reports subagent start/stop through a typed observer; a host without it
+        # keeps reading core's live-subagent registry (delegation.py).
+        delegation.register_observer(ctx)
         register_hook("on_session_end", lambda **_kwargs: delegation.wake())
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).

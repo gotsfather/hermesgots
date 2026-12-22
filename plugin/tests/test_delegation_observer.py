@@ -220,5 +220,86 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class RegisterTest(State):
+    """``plugin.register`` hands the observer to a host that offers it and keeps the old path."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        aiohttp = ModuleType("aiohttp")
+        aiohttp.web = FakeWeb()
+        wiring = mock.patch.dict(sys.modules, {"aiohttp": aiohttp, "aiohttp.web": aiohttp.web})
+        wiring.start()
+        self.addCleanup(wiring.stop)
+        install = mock.patch.object(plugin.browser_gots, "_start_install", lambda: None)
+        install.start()
+        self.addCleanup(install.stop)
+        drawing = mock.patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None)
+        drawing.start()
+        self.addCleanup(drawing.stop)
+
+    def test_register_attaches_the_observer_and_keeps_the_stop_id_hook(self) -> None:
+        context = ObserverContext()
+        plugin.register(context)
+        self.assertEqual(context.observers, [delegation.observed])
+        self.assertIn(delegation.started, context.hooks.get("subagent_start", []))
+        self.assertTrue(delegation._observer_attached)
+
+    def test_register_keeps_the_start_hook_on_a_host_without_the_observer(self) -> None:
+        context = Context()
+        plugin.register(context)
+        self.assertEqual(context.hooks.get("subagent_start"), [delegation.started])
+        self.assertFalse(delegation._observer_attached)
+
+
+class StopTest(Home):
+    """A card's Stop still ends the child when the observer supplies the liveness."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.stopped: List[str] = []
+        self.records: Dict[str, Any] = {}
+
+        def interrupt_subagent(agent_id: str) -> bool:
+            if agent_id not in self.records:
+                return False
+            self.stopped.append(agent_id)
+            self.records.pop(agent_id)
+            return True
+
+        registry = ModuleType("agent.subagents.registry")
+        registry.interrupt_subagent = interrupt_subagent
+        registry._active_subagents = self.records
+        patching = plant_subagent_registry(registry, at="agent.subagents.registry")
+        patching.start()
+        self.addCleanup(patching.stop)
+
+    def test_stop_still_ends_a_child_under_the_observer(self) -> None:
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.records["sa-c1"] = {"agent": SimpleNamespace(session_id="c1"), "owner_agent_session_id": "s"}
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        delegation.started(parent_session_id="s", child_session_id="c1", child_subagent_id="sa-c1")
+
+        answer = delegation.stop(self.home, "s", "c1")
+        self.assertTrue(answer["stopped"])
+        self.assertEqual(self.stopped, ["sa-c1"])
+
+        context.observers[0](self.event("stop", "c1", "s", status="interrupted", duration_ms=20))
+        self.close_child("c1", "cancelled")
+        found = delegation.children(self.home, "s", set())
+        self.assertEqual([(child["id"], child["status"]) for child in found], [("c1", "stopped")])
+        self.assertEqual(delegation.live_sessions(self.home), {})
+
+    def test_stop_finds_a_child_the_start_hook_never_saw(self) -> None:
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.records["sa-9"] = {"agent": SimpleNamespace(session_id="c1"), "owner_agent_session_id": "s"}
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        self.assertTrue(delegation.stop(self.home, "s", "c1")["stopped"])
+        self.assertEqual(self.stopped, ["sa-9"])
+
+
 if __name__ == "__main__":
     unittest.main()
