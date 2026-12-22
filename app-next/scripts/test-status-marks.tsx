@@ -9,7 +9,7 @@ import { BOTS, faceState } from "@/components/bots"
 import { FaceButton } from "@/components/face-button"
 import { ProfileTop } from "@/components/profile-parts"
 import { RosterRow } from "@/components/roster"
-import { BotCard } from "@/components/sidebar"
+import { BotCard, Rail } from "@/components/sidebar"
 import { mount } from "./component-kit"
 
 const hermes = BOTS[0]
@@ -65,7 +65,11 @@ test("a failed last run wears a red ring like waiting wears a blue one", async (
   await mount(<FaceButton bot={{ ...hermes, presence: "stuck" }} others={0} />, async () => {
     const coin = document.querySelector("svg.bc")
     assert.ok(coin?.classList.contains("bc-failed"), "the coin wears the failed state")
-    assert.equal(coin?.querySelector("circle.bc-ring"), null, "the ring is no longer inside the coin")
+    assert.equal(
+      coin?.querySelector("circle.bc-ring"),
+      null,
+      "the ring is no longer inside the coin",
+    )
     const cue = document.querySelector('[data-face-cue="failed"]')
     assert.ok(cue, "a ring sits on the outer ring")
     const ring = cue?.querySelector("circle")
@@ -79,5 +83,37 @@ test("a failed last run wears a red ring like waiting wears a blue one", async (
     const ring = document.querySelector('[data-face-cue="waiting"] circle')
     assert.ok(ring, "waiting keeps its ring on the outer ring")
     assert.equal(ring.getAttribute("stroke"), "var(--info)")
+  })
+})
+
+// ADR 0305: the header's face carries the hub's own bot's state, so the sidebar doesn't repeat it.
+test("the sidebar card and the rail's face move with the bot but wear no ring or arc", async () => {
+  for (const presence of ["busy", "waiting", "stuck"] as const) {
+    const bot = { ...hermes, presence }
+    for (const sidebar of [<BotCard key="card" bot={bot} />, <Rail key="rail" bot={bot} />]) {
+      await mount(sidebar, async () => {
+        const coin = document.querySelector("svg.bc")
+        assert.ok(
+          coin?.classList.contains(
+            `bc-${presence === "stuck" ? "failed" : presence === "busy" ? "working" : "needs"}`,
+          ),
+          `the coin still wears ${presence}`,
+        )
+        assert.equal(
+          coin?.querySelector(".bc-arc, .bc-ring"),
+          null,
+          `no ring or arc while ${presence}`,
+        )
+      })
+    }
+  }
+})
+
+test("Roster still rings another bot's face", async () => {
+  await mount(<RosterRow bot={{ ...hermes, presence: "busy" }} withHost />, async () => {
+    assert.ok(document.querySelector("svg.bc .bc-arc"), "a working bot turns its arc in Roster")
+  })
+  await mount(<RosterRow bot={{ ...hermes, presence: "waiting" }} withHost />, async () => {
+    assert.ok(document.querySelector("svg.bc .bc-ring"), "a waiting bot wears its ring in Roster")
   })
 })

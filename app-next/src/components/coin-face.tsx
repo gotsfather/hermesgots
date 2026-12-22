@@ -6,7 +6,8 @@
  *
  * A super agent (Future: no host speaks for several bots yet) is one Coin cut into its members'
  * colours, with a sign of three joined dots. Pass `cue={false}` where the surface draws the cue on
- * a ring of its own, as the header's face button does.
+ * a ring of its own, as the header's face button does, or where another face on screen already
+ * carries it, as the sidebar card and the rail do (ADR 0305).
  */
 import { useId } from "react"
 import { useTheme } from "next-themes"
@@ -36,7 +37,10 @@ interface GlyphCoinProps {
   label?: string
   /** A super agent's members, whose colours share the disc. */
   members?: CoinSpec[]
-  /** Draws the state's ring or arc round the disc; off when the surface draws that cue on its own ring. */
+  /**
+   * Draws the state's ring or arc round the disc; off when the surface draws that cue on its own
+   * ring, or another face on screen carries it.
+   */
   cue?: boolean
   className?: string
 }
@@ -58,7 +62,10 @@ interface CoinFaceProps {
   label?: string
   /** A super agent's members, whose colours share the disc. */
   members?: { face: Face }[]
-  /** Draws the state's ring or arc round the face; off when the surface draws that cue on its own ring. */
+  /**
+   * Draws the state's ring or arc round the face; off when the surface draws that cue on its own
+   * ring, or another face on screen carries it.
+   */
   cue?: boolean
   className?: string
 }
