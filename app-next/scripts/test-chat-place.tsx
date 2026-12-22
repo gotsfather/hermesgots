@@ -12,7 +12,7 @@ import { db, type Conversation, type Profile } from "@/lib/db"
 import { refreshRuns } from "@/lib/live-runs"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, leave, mount, settle } from "./component-kit"
+import { click, find, leave, mount, paste, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -819,6 +819,40 @@ test("a file picked from + is saved on the host and named in the message", async
     })
     await settle()
     assert.match(find('[aria-label="Files in your message"]')?.textContent ?? "", /notes\.txt/)
+    await type("Summarise this")
+    await submit()
+    assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
+    const sentInput = ((sent?.input as { content: string }[] | undefined) ?? [])[0]?.content ?? ""
+    assert.match(String(sentInput), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sentInput), /path="\/uploads\/notes\.txt"/)
+    assert.match(log(), /notes\.txt/, "your bubble names the file")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a pasted file stages in the chat composer and rides the next send", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    const field = find("form textarea") as HTMLTextAreaElement
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+    const event = await paste(field, [file])
+    assert.equal(event.defaultPrevented, true, "the composer takes the pasted file")
+    assert.match(find('[aria-label="Files in your message"]')?.textContent ?? "", /notes\.txt/)
+    assert.equal(
+      fake.seen.some((line) => line.includes("/v1/runs")),
+      false,
+      "a paste sends nothing",
+    )
     await type("Summarise this")
     await submit()
     assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))

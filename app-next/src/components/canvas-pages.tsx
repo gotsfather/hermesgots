@@ -18,9 +18,10 @@ import {
   StoreIcon,
   Trash2Icon,
 } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import type { ClipboardEvent, ReactNode, RefObject } from "react"
 
 import { cn } from "@/lib/utils"
+import { pastedFiles } from "@/lib/attachment-caps"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
@@ -288,14 +289,24 @@ function AskField({
   value,
   onChange,
   ideas,
+  onPasteFiles,
   rows = 3,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   ideas: string[]
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   rows?: number
 }) {
+  const pasted = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onPasteFiles) return
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    onPasteFiles(files)
+  }
   return (
     <div className="flex flex-col gap-2">
       <textarea
@@ -304,6 +315,7 @@ function AskField({
         value={value}
         rows={rows}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={pasted}
         className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
       />
       <div className="flex flex-col gap-1.5">
@@ -360,6 +372,7 @@ export function MakeSheet({
   starters,
   files,
   onFiles,
+  onPasteFiles,
   onMake,
   onClose,
   busy,
@@ -371,6 +384,8 @@ export function MakeSheet({
   /** The names of the files added. */
   files: string[]
   onFiles?: () => void
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   onMake: () => void
   onClose: () => void
   busy?: boolean
@@ -378,7 +393,13 @@ export function MakeSheet({
 }) {
   return (
     <PageSheet title="New canvas" sub={`${botName} makes it, you OK the plan`} onClose={onClose}>
-      <AskField label="What should it be?" value={value} onChange={onChange} ideas={starters} />
+      <AskField
+        label="What should it be?"
+        value={value}
+        onChange={onChange}
+        ideas={starters}
+        onPasteFiles={onPasteFiles}
+      />
       {files.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {files.length === 1 ? files[0] : `${files.length} files`} added

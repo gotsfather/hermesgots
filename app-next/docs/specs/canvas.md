@@ -121,6 +121,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Each ask is one build: plan, build, check, publish.
 - The plan is the bot’s own words, a sentence or two, and it can wait for your OK.
 - Checked on phone and tablet sizes, light and dark.
+- The start box and New canvas sheet take files: a picked or pasted file uploads under the canvas's own chat before the canvas is created, under the ten-file and 9 MB caps, and the first turn's body names each file with its host path.
 - Every change is a version. Going back makes a new one.
 
 ### Motion
@@ -131,15 +132,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What this needs, honestly
 
-- Works today: making, changing, the plan and its OK, pointing, versions, widgets and their
+- Works today: making, its files on a new canvas, changing, the plan and its OK, pointing, versions, widgets and their
   pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
   wiki backup, pin and archive.
 - New in the app: the board, its layout and sizes, New widget, the new page chrome and every
   bot’s canvases in one list (drawn, not reachable yet).
 - App-only for now: the board is kept on this device, so another phone or computer has its own.
 - Not in the new app yet: a canvas needs its host, since the new app keeps no copy to use
-  offline. Files on a new canvas: the host takes them, but the new app doesn't upload them yet, so
-  New canvas has no Add files. Every bot's canvases in one list is drawn here but has no way in
+  offline. Every bot's canvases in one list is drawn here but has no way in
   yet, since the new app's Roster doesn't open it.
 - Needs plugin work: more than one widget per canvas, and widgets you can tap into, like a tick
   or a toggle.

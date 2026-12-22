@@ -198,6 +198,7 @@ export function useThreadStart({
       ready={staged.length > 0}
       marks={fieldMarks}
       menu={pickMenu}
+      onPasteFiles={addFiles}
       onActivate={
         onActivate
           ? () =>

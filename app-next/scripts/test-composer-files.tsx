@@ -6,8 +6,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { Composer } from "@/components/composer"
+import { BOTS } from "@/components/bots"
+import { HubScope } from "@/components/hub-scope"
 import { useState } from "react"
-import { click, find, mount } from "./component-kit.tsx"
+import { click, find, mount, paste } from "./component-kit.tsx"
 
 const chip = (name: string) => document.querySelector(`button[aria-label="Take ${name} out"]`)
 
@@ -87,6 +89,35 @@ test("the box stays the same box while the voice bar stands in it", async () => 
     await click(find('button[aria-label="Toggle voice"]'))
     assert.equal(find("[data-slot='composer-box']"), box, "back to the words in the same box")
     assert.ok(find("[data-slot='composer-field'] textarea"), "with the words' field")
+  })
+})
+
+function PasteBox({ taken }: { taken: File[] }) {
+  return (
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" onPasteFiles={(files) => taken.push(...files)} />
+    </HubScope>
+  )
+}
+
+test("a pasted file calls the composer's handler and sends nothing", async () => {
+  const taken: File[] = []
+  const file = new File(["png"], "cat.png", { type: "image/png", lastModified: 4 })
+  await mount(<PasteBox taken={taken} />, async () => {
+    const field = find("form textarea")
+    const event = await paste(field, [file])
+    assert.equal(event.defaultPrevented, true, "the file paste is the composer's")
+    assert.deepEqual(taken, [file], "the composer takes the pasted photo once")
+    assert.equal((field as HTMLTextAreaElement).value, "", "the words are untouched")
+  })
+})
+
+test("a text paste stays the field's own", async () => {
+  const taken: File[] = []
+  await mount(<PasteBox taken={taken} />, async () => {
+    const event = await paste(find("form textarea"), [])
+    assert.equal(event.defaultPrevented, false, "the field keeps its own text paste")
+    assert.deepEqual(taken, [], "no file handler runs")
   })
 })
 
