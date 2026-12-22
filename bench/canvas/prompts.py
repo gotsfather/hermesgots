@@ -314,7 +314,8 @@ PROMPTS: Tuple[Prompt, ...] = (
             "Make a canvas page for my reading list: a small form at the top with a book title "
             "and author and an Add button, a list of the books I have added below it, and a "
             "short message when the list is empty. Save each book with `canvas.data` under the "
-            "`books` collection so the list is still there when I come back."
+            "`books` collection so the list is still there when I come back. Keep it plain and "
+            "functional — skip visual polish and design skills."
         ),
         on=None,
         assertions=(
