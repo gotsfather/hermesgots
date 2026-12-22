@@ -36,6 +36,9 @@ from . import (
     attachments,
     bot_chat,
     builds,
+    browse,
+    browse_tools,
+    browse_view,
     browser_gots,
     browser_routes,
     canvases,
@@ -625,6 +628,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     library.wire(adapter)
     # The user's own Chrome through Kimi WebBridge, as the bot's mode allows; see webbridge_tools.py.
     webbridge_tools.wire(adapter)
+    # The same Chrome through browse, tab by tab; see browse_tools.py.
+    browse_tools.wire(adapter)
     # Research missions' researchers record their claims; see research.py.
     research.wire(adapter)
     # A canvas's session writes and reads its own page, and no other session does; see canvases.py.
@@ -962,6 +967,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Drawing that Chrome on the phone and driving it while the user holds it
                     # (`webbridge/view`, `frame`, `input`; webbridge_view.py).
                     webbridge_view.FEATURE,
+                    # The user's own Chrome through browse: its open tabs, one drawn and driven, and
+                    # `browse_handoff`, which asks the user to take one over (`browse`, browse_view.py).
+                    browse.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -4208,6 +4216,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         store=store_path,
         refuse=lambda message, status, code=None: _error(web, message, status, code),
     )
+    browse_view.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        store=store_path,
+        profile=_request_profile,
+        refuse=lambda message, status, code=None: _error(web, message, status, code),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
@@ -7042,6 +7060,8 @@ def register(ctx) -> None:
     register_hook("pre_tool_call", browser_gots.before_tool)
     # A browser tool the bot's WebBridge mode switched off is refused on every surface.
     register_hook("pre_tool_call", webbridge_tools.before_tool)
+    # The same for browse, and browse's own MCP tools while the user holds a tab.
+    register_hook("pre_tool_call", browse_tools.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(
@@ -7053,6 +7073,7 @@ def register(ctx) -> None:
     ship.register(ctx)
     library.register(ctx)
     webbridge_tools.register(ctx)
+    browse_tools.register(ctx)
     agents.register(ctx)
     research.register(ctx)
     canvases.register(ctx)

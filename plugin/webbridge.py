@@ -158,8 +158,12 @@ def save(path: Path, body: Any) -> Dict[str, Any]:
         held["scripts"] = body["scripts"]
     if "url" in body:
         held["url"] = DEFAULT_URL if body["url"] is None else address(body["url"])
+    from . import browse
     from .store import put_setting
 
+    # One way into the user's Chrome at a time (`browse.set_mode`).
+    if uses_chrome(held["mode"]) and browse.uses_chrome(browse.mode_of(path)):
+        browse.set_mode(path, browse.BUILTIN)
     put_setting(path, SETTING, held)
     return settings(path)
 
