@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { HubBotContext } from "./hub-bot-context"
 import { HUB_CLASS, hubStyle } from "./coin"
 
 export function HubScope({
@@ -24,7 +25,7 @@ export function HubScope({
       className={cn(HUB_CLASS, className)}
       style={hubStyle(bot.face.hue, away ?? bot.presence === "offline")}
     >
-      {children}
+      <HubBotContext.Provider value={bot}>{children}</HubBotContext.Provider>
     </div>
   )
 }

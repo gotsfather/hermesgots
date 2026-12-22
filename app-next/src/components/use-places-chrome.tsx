@@ -1,9 +1,17 @@
 import { useRef, useState } from "react"
 
 import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
-import { splitPlaces } from "@/lib/places-navigation"
+import {
+  splitPlaces,
+  normalizePinCount,
+  QUICK_PLACES,
+  sortByAttention,
+  orderAfterPlaceEdit,
+} from "@/lib/places-navigation"
+import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
-import { DesktopMoreSection, PlacesDock, PlacesOverlay, WideMoreButton } from "./places-navigation"
+import { SideMoreSection, PlacesDock, PhonePlacesRow, RailMoreToggle } from "./places-navigation"
+import { usePlacesEditor } from "./use-places-editor"
 import { useDevice } from "./responsive"
 
 type Mode = "more" | "edit"
@@ -14,6 +22,9 @@ export function usePlacesChrome({
   lines,
   order: stored,
   onOrder,
+  pinCount: storedCount,
+  wideMoreOpen,
+  onWideMoreOpen,
   onGo,
   scope,
   initial,
@@ -22,7 +33,10 @@ export function usePlacesChrome({
   current: HubPlaceId | null
   lines: Partial<Record<HubPlaceId, PlaceLine>>
   order?: readonly HubPlaceId[]
-  onOrder?: (next: HubPlaceId[]) => void
+  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  pinCount?: number
+  wideMoreOpen?: boolean
+  onWideMoreOpen?: (open: boolean) => void
   onGo?: (next: HubPlaceId) => void
   scope: string
   initial?: Mode
@@ -30,69 +44,121 @@ export function usePlacesChrome({
 }) {
   const device = useDevice()
   const key = `${device}:${scope}`
-  const [sample, setSample] = useState<readonly HubPlaceId[]>(DEFAULT_PLACE_ORDER)
-  const order = stored ?? sample
-  const save = onOrder ?? setSample
-  const { quick, more } = splitPlaces(order)
+  const [sample, setSample] = useState<{ order: readonly HubPlaceId[]; pinCount: number }>({
+    order: DEFAULT_PLACE_ORDER,
+    pinCount: QUICK_PLACES,
+  })
+  const savedOrder = stored ?? sample.order
+  const savedCount = normalizePinCount(storedCount ?? sample.pinCount)
+  const save =
+    onOrder ?? ((next: HubPlaceId[], count: number) => setSample({ order: next, pinCount: count }))
   const [panel, setPanel] = useState<{ key: string; mode: Mode } | undefined>(
     initial ? { key, mode: initial } : undefined,
   )
-  const mode = panel?.key === key ? panel.mode : undefined
-  const edit = device === "desktop" && mode === "edit"
-  const show = (next: Mode) => setPanel({ key, mode: next })
-  const anchor = useRef<HTMLButtonElement>(null)
+  const localMode = panel?.key === key ? panel.mode : undefined
+  const persistentWide = device !== "phone" && wideMoreOpen !== undefined && !!onWideMoreOpen
+  const mode =
+    localMode === "edit" || !persistentWide ? localMode : wideMoreOpen ? "more" : undefined
+  const editing = mode === "edit"
+  const [draft, setDraft] = useState<{ key: string; order: HubPlaceId[]; pinCount: number }>()
+  const saved = splitPlaces(savedOrder, savedCount)
+  const order = editing
+    ? draft?.key === key
+      ? draft.order
+      : [...saved.quick, ...sortByAttention(saved.more, lines)]
+    : savedOrder
+  const pinCount = editing && draft?.key === key ? draft.pinCount : savedCount
+  const { quick, more } = splitPlaces(order, pinCount)
+  const write = (next: HubPlaceId[], count: number, reset = false) => {
+    setDraft({ key, order: next, pinCount: count })
+    save(reset ? next : orderAfterPlaceEdit(savedOrder, order, next, pinCount, count), count)
+  }
+  const editor = usePlacesEditor(editing, order, pinCount, write)
+  const show = (next: Mode) => {
+    if (next === "more" && persistentWide) {
+      setPanel(undefined)
+      onWideMoreOpen?.(true)
+      return
+    }
+    if (next === "edit")
+      setDraft({
+        key,
+        order: [...saved.quick, ...sortByAttention(saved.more, lines)],
+        pinCount: savedCount,
+      })
+    setPanel({ key, mode: next })
+  }
   const moreButton = useRef<HTMLButtonElement>(null)
+  const railSurface = useRef<HTMLDivElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const dockSurface = useRef<HTMLElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
-    if (restoreFocus && device === "phone") requestAnimationFrame(() => moreButton.current?.focus())
+    if (persistentWide) onWideMoreOpen?.(false)
+    if (restoreFocus && device !== "desktop") {
+      requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }))
+    }
   }
+  useAnchoredClose(railSurface, moreButton, () => close(), {
+    enabled: device === "tablet" && mode === "more",
+    additionalInside: editButtonRef,
+    onEscape: () => moreButton.current?.focus({ preventScroll: true }),
+  })
   const go = (next: HubPlaceId) => {
-    if (device !== "desktop") close()
+    if (device === "phone") close()
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
-  const reset = () => save([...DEFAULT_PLACE_ORDER])
-  const canReset = !isDefaultPlaceOrder(order)
+  const finishEdit = () => {
+    // Editing expands all places temporarily. Done returns to the saved wide browsing state.
+    if (persistentWide) setPanel(undefined)
+    else close()
+  }
+  const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES, true)
+  const canReset = !isDefaultPlaceOrder(savedOrder) || savedCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
-  const panelContent =
-    mode && (phoneOpen || device === "tablet") ? (
-      <PlacesOverlay
-        order={order}
-        current={current}
-        lines={lines}
-        anchor={device === "tablet" ? anchor : undefined}
-        phoneTrigger={device === "phone" ? moreButton : undefined}
-        editing={mode === "edit"}
-        onOrder={save}
-        onReset={reset}
-        canReset={canReset}
-        onEdit={() => show("edit")}
-        onDoneEdit={() => close(true)}
-        onClose={() => close(true)}
-        onGo={go}
-      />
-    ) : null
+  const panelContent = phoneOpen ? (
+    <PhonePlacesRow
+      order={order}
+      pinCount={pinCount}
+      current={current}
+      lines={lines}
+      trigger={moreButton}
+      dockSurface={dockSurface}
+      editor={editor}
+      onEdit={() => show("edit")}
+      onGo={go}
+      onReset={reset}
+      canReset={canReset}
+      onClose={() => close(true)}
+    />
+  ) : null
   const overflow =
     device === "desktop" ? (
-      <DesktopMoreSection
+      <SideMoreSection
         order={order}
-        current={current}
-        lines={lines}
-        open={mode === "more"}
-        editing={edit}
-        onToggle={toggle}
-        onClose={() => close()}
-        onGo={go}
-        onOrder={save}
-      />
-    ) : device === "tablet" && more.length > 0 ? (
-      <WideMoreButton
-        order={order}
+        pinCount={pinCount}
         current={current}
         lines={lines}
         open={mode !== undefined}
-        onOpen={toggle}
-        anchor={anchor}
+        editButtonRef={editButtonRef}
+        editor={editor}
+        onToggle={toggle}
+        onClose={() => close()}
+        onGo={go}
+      />
+    ) : device === "tablet" ? (
+      <RailMoreToggle
+        order={order}
+        pinCount={pinCount}
+        current={current}
+        lines={lines}
+        open={mode !== undefined}
+        editing={editing}
+        onReset={reset}
+        canReset={canReset}
+        onToggle={toggle}
+        trigger={moreButton}
       />
     ) : undefined
   return {
@@ -100,32 +166,43 @@ export function usePlacesChrome({
     phoneOpen,
     dock: !noRow ? (
       <div className="relative">
-        {phoneOpen && panelContent}
         <PlacesDock
           order={order}
+          pinCount={pinCount}
           current={current}
           lines={lines}
           onGo={go}
           onMore={toggle}
           moreOpen={phoneOpen}
           moreRef={moreButton}
+          dockSurface={dockSurface}
+          editor={editor}
         />
       </div>
     ) : null,
-    tabletOverlay: device === "tablet" ? panelContent : null,
+    pushPanel: panelContent,
     list: {
       current: current ?? undefined,
-      places: edit ? [] : quick,
+      places: quick,
+      editor,
+      railMorePlaces:
+        device === "tablet" && mode !== undefined
+          ? editing
+            ? more
+            : sortByAttention(more, lines)
+          : undefined,
+      railSurface,
+      editButtonRef,
       lines,
       overflow,
       onGo: go,
       onEditPlaces:
         device === "desktop"
-          ? () => (edit ? close() : show("edit"))
-          : more.length === 0
-            ? () => show("edit")
+          ? () => (editing ? finishEdit() : show("edit"))
+          : device === "tablet" || more.length === 0
+            ? () => (editing ? finishEdit() : show("edit"))
             : undefined,
-      editingPlaces: edit,
+      editingPlaces: editing,
       onResetPlaces: reset,
       canResetPlaces: canReset,
     },

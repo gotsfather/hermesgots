@@ -5,8 +5,12 @@
  * above Settings, Search and the plus, and never scroll away. On a phone the Places dock owns
  * destination navigation, so the drawer omits it.
  */
+import { PlaceMark } from "./place-mark"
+import { DesktopPlaceRow } from "./places-navigation"
+import { PLACE_WIGGLE, placeEditTone, type PlaceEditor } from "./use-places-editor"
 import {
   ChevronsUpDownIcon,
+  CheckIcon,
   CodeXmlIcon,
   HistoryIcon,
   MessageSquarePlusIcon,
@@ -133,10 +137,12 @@ export function SearchAnywhere({
 
 export function PlaceList({
   current,
+  editor,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   onGo,
   onEditPlaces,
+  editButtonRef,
   editingPlaces,
   onResetPlaces,
   canResetPlaces,
@@ -144,17 +150,20 @@ export function PlaceList({
 }: {
   /** The current destination, if the sidebar should mark one as selected. */
   current?: HubPlaceId
+  editor?: PlaceEditor
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  editButtonRef?: React.RefObject<HTMLButtonElement | null>
   editingPlaces?: boolean
   onResetPlaces?: () => void
   canResetPlaces?: boolean
   overflow?: ReactNode
 }) {
-  const editButton = useRef<HTMLButtonElement>(null)
+  const localEditButton = useRef<HTMLButtonElement>(null)
+  const editButton = editButtonRef ?? localEditButton
   const finishEdit = () => {
     onEditPlaces?.()
     requestAnimationFrame(() => editButton.current?.focus())
@@ -208,52 +217,7 @@ export function PlaceList({
             ))}
         </div>
       )}
-      {places.map((id) => {
-        const { name, icon: Icon } = hubPlace(id)
-        const on = id === current
-        const L = lines[id] ?? NO_LINES[id]
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-current={on ? "page" : undefined}
-            onClick={() => onGo?.(id)}
-            className={cn(
-              "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
-            )}
-          >
-            {on && (
-              <span
-                data-side-active
-                aria-hidden
-                className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
-              />
-            )}
-            <span className="relative">
-              <Icon className="size-[18px]" aria-hidden />
-              {L.ring && (
-                <span
-                  aria-hidden
-                  className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
-                />
-              )}
-            </span>
-            <span className="flex-1">{name}</span>
-            {L.dot && <span aria-hidden className="size-2 rounded-full bg-info" />}
-            {L.line && (
-              <span
-                className={cn(
-                  "text-xs font-medium whitespace-nowrap",
-                  TONE_CLASS[L.tone ?? "muted"],
-                )}
-              >
-                {L.line}
-              </span>
-            )}
-          </button>
-        )
-      })}
+      {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
       {overflow}
     </nav>
   )
@@ -591,6 +555,7 @@ export function DockedSidebar({
   place,
   lines,
   onGo,
+  initialPlaces,
 }: {
   bot: Bot
   others?: number
@@ -603,10 +568,17 @@ export function DockedSidebar({
   place?: HubPlaceId
   lines: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (p: HubPlaceId) => void
+  initialPlaces?: "more" | "edit"
 }) {
   // A bot that's away has only its last day to show.
   const away = bot.presence === "offline"
-  const chrome = usePlacesChrome({ current: place ?? null, lines, onGo, scope: bot.id })
+  const chrome = usePlacesChrome({
+    current: place ?? null,
+    lines,
+    onGo,
+    scope: bot.id,
+    initial: initialPlaces,
+  })
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
@@ -778,11 +750,15 @@ export function NewChatButton({
  */
 export function Rail({
   bot,
-  current,
+  editor,
+  editingPlaces,  current,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
+  railMorePlaces,
+  railSurface,
   onGo,
   onEditPlaces,
+  editButtonRef,
   overflow,
   face,
   onFace,
@@ -793,12 +769,17 @@ export function Rail({
   onSearch,
 }: {
   bot: Bot
+  editor?: PlaceEditor
+  editingPlaces?: boolean
   current?: HubPlaceId
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
+  railMorePlaces?: readonly HubPlaceId[]
+  railSurface?: React.RefObject<HTMLDivElement | null>
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  editButtonRef?: React.RefObject<HTMLButtonElement | null>
   overflow?: ReactNode
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
@@ -811,38 +792,45 @@ export function Rail({
   onSearch?: () => void
 }) {
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
-  const tiles = places.map((id) => {
-    const { name, icon: Icon } = hubPlace(id)
+  const tile = (id: HubPlaceId, overflowPlace = false) => {
+    const { name } = hubPlace(id)
     const on = id === current
     const L = lines[id] ?? NO_LINES[id]
     return (
       <button
         key={id}
+        data-more-place={overflowPlace ? id : undefined}
         type="button"
         aria-current={on ? "page" : undefined}
-        onClick={() => onGo?.(id)}
-        aria-label={L.line ? `${name}: ${L.line}` : undefined}
+        data-edit-place={editor ? id : undefined}
+        onPointerDown={e => editor?.begin(id, e)}
+        onKeyDown={e => editor?.key(id, e)}
+        onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
+        aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
+        aria-pressed={editor ? editor.pinned(id) : undefined}
         className={cn(
-          "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-          onEditPlaces && !overflow ? "h-11" : "h-14",
-          on
+          "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
+          !editor && on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
+          editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
         )}
       >
         <span className="relative">
-          <Icon className="size-[18px]" aria-hidden />
-          {L.ring && (
+          <PlaceMark id={id} size={18} bot={bot} />
+          {!editor && id !== "chat" && L.ring && (
             <span
               aria-hidden
+              data-place-status
               className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
             />
           )}
         </span>
-        {name}
-        {(L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
+        {overflowPlace && name}
+        {!editor && (L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
           <span
             aria-hidden
+            data-place-status
             className={cn(
               "absolute top-2 right-3 size-2 rounded-full",
               L.tone === "danger"
@@ -855,7 +843,7 @@ export function Rail({
         )}
       </button>
     )
-  })
+  }
   return (
     <nav
       aria-label="Places"
@@ -876,19 +864,55 @@ export function Rail({
         <span className="mb-2">{drawn}</span>
       )}
       <div
+        ref={railSurface}
         role="group"
         aria-label="Sidebar places"
-        className="flex min-h-0 w-full flex-1 [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain"
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5"
       >
-        {tiles}
-        {overflow}
+        <div data-places-scroll
+          className="flex min-h-0 w-full shrink flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {places.map((id) => tile(id))}
+          <div
+            role={railMorePlaces ? "group" : undefined}
+            aria-label={railMorePlaces ? "More destinations" : undefined}
+            inert={!railMorePlaces}
+            className={cn(
+              "relative grid w-full shrink-0 transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
+              railMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+            )}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <Presence>
+                {railMorePlaces && (
+                  <div className="flex flex-col items-center gap-0.5">
+                    {railMorePlaces.map((id) => tile(id, true))}
+                  </div>
+                )}
+              </Presence>
+            </div>
+          </div>
+          {editingPlaces && overflow}
+          {editingPlaces && onEditPlaces && (
+            <button
+              type="button"
+              aria-label="Done"
+              onClick={onEditPlaces}
+              className="grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-(--hub-soft) text-(--hub-fg)"
+            >
+              <CheckIcon className="size-5" aria-hidden />
+              <span className="sr-only">Done</span>
+            </button>
+          )}
+        </div>
+        {!editingPlaces && overflow}
       </div>
       {/* New, Search, and Settings stay below the scrollable shortcuts. */}
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1">
-        {onEditPlaces && (
+        {!editingPlaces && onEditPlaces && (
           <button
             type="button"
             aria-label="Edit places"
+            ref={editButtonRef}
             onClick={onEditPlaces}
             className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-accent"
           >
