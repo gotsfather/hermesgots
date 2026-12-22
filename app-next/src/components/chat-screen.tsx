@@ -244,6 +244,14 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         botName={name}
         plain="Delete the app’s packages and download them again"
         command="rm -rf node_modules && pnpm install"
+        why="Asked because approvals are set to Manual and no saved approval for this chat or profile covers this."
+        runsOn="device"
+        boundary={{
+          host: "device",
+          availability: "verified",
+          mounts: { scope: "device" },
+          network: { policy: "unrestricted" },
+        }}
         onAnswer={(a) =>
           answered(
             {

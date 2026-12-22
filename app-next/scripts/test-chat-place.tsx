@@ -2952,3 +2952,50 @@ test("a started thread keeps its Working mark after the reader goes back", async
     await db.profiles.clear()
   }
 })
+
+test("an approval event's host context draws on the docked card", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      description: "Delete the build output",
+      choices: ["once", "deny"],
+      why: "Asked because approvals are set to Manual.",
+      runs_on: "device",
+      boundary: {
+        host: "device",
+        availability: "verified",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      },
+      effect: { action: "delete", recipients: ["dist"], reversible: false },
+    })
+    const text = document.body.textContent ?? ""
+    assert.match(text, /rm -rf dist/, "the command is always shown")
+    assert.match(text, /Deletes in dist · can’t be undone/)
+    assert.ok(button("Why this?"))
+    assert.ok(
+      !text.includes("Asked because approvals are set to Manual."),
+      "why waits behind one tap",
+    )
+    await click(button("Why this?"))
+    const sheet = find('[role="dialog"]')
+    if (!sheet) throw new Error("the sheet opens on Why this?")
+    const sheetText = sheet.textContent ?? ""
+    assert.match(sheetText, /Asked because approvals are set to Manual\./)
+    assert.match(sheetText, /Runs onYour computer/)
+    assert.match(sheetText, /FilesYour computer’s files/)
+    assert.match(sheetText, /NetworkUnrestricted/)
+    assert.equal(button("Always allow"), null, "the host offered no Always for this command")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

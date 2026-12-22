@@ -1,61 +1,126 @@
 /**
  * What docks in the composer's place when the bot needs you, so the answer is under your thumb. An
- * approval keeps today's four answers, with the plain sentence first and the command one tap away. A
- * question pages through "1 of 2", ticks for several, and always offers your own words.
+ * approval keeps today's four answers with its command always in sight, and puts the host's why,
+ * machine and reach one tap away in a "Why this?" sheet. A question pages through "1 of 2", ticks
+ * for several, and always offers your own words.
  */
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
+import { createPortal } from "react-dom"
 
+import {
+  approvalFacts,
+  approvalLines,
+  type ApprovalBoundary,
+  type ApprovalEffect,
+} from "@/lib/approval-context"
 import { cn } from "@/lib/utils"
+import { Layer, Presence } from "./presence"
+import { BottomSheet, SheetHead } from "./sheets"
 
 export type ApprovalAnswer = "no" | "once" | "chat" | "always"
 
 interface ApprovalCardProps {
   botName: string
-  /** What the command does, in plain words; without it the command itself shows. */
+  /** What the command does, in plain words, under it. */
   plain?: string
   command: string
-  defaultShowCommand?: boolean
   /** The answers the host offers; all four where it doesn't say. */
   offered?: ApprovalAnswer[]
+  /** Why Hermes asked, in its own sentence, when the host says. */
+  why?: string
+  /** The machine that runs the command, when it is not the agent's own. */
+  runsOn?: string
+  /** What the host knows the command can reach: files and network. */
+  boundary?: ApprovalBoundary
+  /** What a connector call will do: action, recipients, account and whether it can be undone. */
+  effect?: ApprovalEffect
   onAnswer?: (answer: ApprovalAnswer) => void
+}
+
+/** A why sentence with its backticked rule names drawn as code. */
+function withCode(sentence: string) {
+  return sentence.split("`").map((part, at) =>
+    at % 2 ? (
+      <code key={at} className="font-mono text-[0.95em] text-foreground">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  )
 }
 
 export function ApprovalCard({
   botName,
   plain,
   command,
-  defaultShowCommand,
   offered = ["no", "once", "chat", "always"],
+  why,
+  runsOn,
+  boundary,
+  effect,
   onAnswer,
 }: ApprovalCardProps) {
-  const [shown, setShown] = useState(!!defaultShowCommand || !plain)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const has = (answer: ApprovalAnswer) => offered.includes(answer)
+  const lines = approvalLines({ boundary, effect })
+  const facts = approvalFacts({ runsOn, boundary })
+  const whyText = why?.trim()
+  const detailLabel = whyText ? "Why this?" : "Details"
+  const hasDetails = Boolean(whyText || facts.length > 0)
+  const hasContext = Boolean(lines.effect || lines.unavailable || hasDetails)
   const title = `${botName} wants to run a command`
   return (
     <section
       aria-label={title}
-      className="mx-3 flex flex-col gap-3 rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
+      className="mx-3 flex flex-col rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
     >
-      <div>
-        <h3 className="font-semibold">{title}</h3>
+      <h3 className="font-semibold">{title}</h3>
+      <div className="mt-3">
         {plain && <p className="text-sm text-muted-foreground">{plain}</p>}
-      </div>
-      {shown && (
-        <code className="max-h-40 overflow-y-auto rounded-xl bg-muted px-3 py-2 font-mono text-xs break-all">
+        <code
+          className={cn(
+            "block max-h-40 overflow-y-auto rounded-xl bg-muted px-3 py-2 font-mono text-xs break-all",
+            plain && "mt-1",
+          )}
+        >
           {command}
         </code>
+      </div>
+      {hasContext && (
+        <div className="mt-3 flex flex-col items-start gap-1">
+          {lines.effect && (
+            <p
+              className="text-xs leading-relaxed break-words text-muted-foreground"
+              data-slot="approval-effect"
+            >
+              {lines.effect}
+            </p>
+          )}
+          {lines.unavailable && (
+            <p
+              className="text-xs leading-relaxed font-medium break-words text-destructive-ink"
+              data-slot="approval-unavailable"
+            >
+              {lines.unavailable}
+            </p>
+          )}
+          {hasDetails && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(true)}
+              className="-ml-2 flex items-center gap-1 self-start rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              {detailLabel}
+              <ChevronRightIcon aria-hidden className="size-3.5" />
+            </button>
+          )}
+        </div>
       )}
-      {plain && (
-        <button
-          type="button"
-          onClick={() => setShown(!shown)}
-          className="h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-        >
-          {shown ? "Hide the command" : "Show the command"}
-        </button>
-      )}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         {has("no") && (
           <button
             type="button"
@@ -96,6 +161,40 @@ export function ApprovalCard({
           </button>
         )}
       </div>
+      {createPortal(
+        <Presence>
+          {detailsOpen && (
+            <Layer className="fixed inset-0 z-40">
+              <BottomSheet label={detailLabel} onClose={() => setDetailsOpen(false)}>
+                <SheetHead title={detailLabel} onClose={() => setDetailsOpen(false)} />
+                {whyText && (
+                  <p
+                    className="px-1 text-sm leading-relaxed break-words text-muted-foreground"
+                    data-slot="approval-why"
+                  >
+                    {withCode(whyText)}
+                  </p>
+                )}
+                {facts.length > 0 && (
+                  <dl className="mx-1 flex flex-col divide-y divide-border text-sm">
+                    {facts.map((fact) => (
+                      <div
+                        key={fact.label}
+                        className="flex items-start justify-between gap-4 py-2.5"
+                        data-slot="approval-fact"
+                      >
+                        <dt className="shrink-0 text-muted-foreground">{fact.label}</dt>
+                        <dd className="text-right font-medium break-words">{fact.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </BottomSheet>
+            </Layer>
+          )}
+        </Presence>,
+        document.body,
+      )}
     </section>
   )
 }
