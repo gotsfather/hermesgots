@@ -120,7 +120,7 @@ Design direction: **compact expanded dock on phones, inline collapsible More on 
 #### Behavior
 
 - Use the existing place IDs, icons, bot color, capabilities and live status lines. Always filter before splitting. Five or fewer places fit without an overflow button.
-- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with a full pill around the active icon and label. More is a launcher, not a destination tab: it highlights only while open, and the destination heading says which overflow place is open.
+- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with a full pill around the active icon and label, and a 2 px gap from the 20 px icon to its label. More is a launcher, not a destination tab: it highlights only while open, and the destination heading says which overflow place is open.
 - Clicking outside More dismisses it on every layout. On a phone the first outside tap only closes it; on desktop other sidebar controls remain usable.
 - Browsing More sorts places needing attention first (failing, then waiting/unread) and shows terse live status lines without mutating the bot's saved order.
 - Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a bot-accented Done button, a Reset action to restore the default arrangement, and no explanatory copy. On phone the bottom dock stays visible and updates live; on desktop the entire Places list transforms into the editor in place.
