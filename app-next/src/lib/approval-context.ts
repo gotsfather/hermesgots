@@ -26,12 +26,14 @@ export interface ApprovalEffect {
   unreadable?: string[]
 }
 
-/** The context lines a card draws for one approval, each absent where the host said nothing. */
+/** One fact the "Why this?" sheet lists: the machine, its files and its network. */
+export interface ApprovalFact {
+  label: "Runs on" | "Files" | "Network"
+  value: string
+}
+
+/** The lines the card itself draws for an approval, each absent where the host said nothing. */
 export interface ApprovalLines {
-  /** Where the command runs, when it is not the agent's own machine. */
-  where?: string
-  /** What the command can reach: its files and its network. */
-  reach?: string
   /** What a connector call will do: action, recipients, account and whether it can be undone. */
   effect?: string
   /** The machine the command asked for is not connected right now. */
@@ -94,22 +96,24 @@ export function parseEffect(raw: unknown): ApprovalEffect | undefined {
   return Object.keys(effect).length ? effect : undefined
 }
 
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
 const RUNS_ON: Record<string, string> = {
-  device: "Runs on your computer",
-  ssh: "Runs on the agent’s SSH host",
-  docker: "Runs in the agent’s Docker container",
-  modal: "Runs in the agent’s cloud sandbox",
-  managed_modal: "Runs in the agent’s cloud sandbox",
-  daytona: "Runs in the agent’s cloud sandbox",
-  vercel_sandbox: "Runs in the agent’s cloud sandbox",
+  device: "Your computer",
+  ssh: "The agent’s SSH host",
+  docker: "The agent’s Docker container",
+  modal: "The agent’s cloud sandbox",
+  managed_modal: "The agent’s cloud sandbox",
+  daytona: "The agent’s cloud sandbox",
+  vercel_sandbox: "The agent’s cloud sandbox",
 }
 
-function whereOf(runsOn: string | undefined): string | undefined {
+function whereValue(runsOn: string | undefined): string | undefined {
   if (!runsOn || runsOn === "local") return undefined
-  return RUNS_ON[runsOn] ?? `Runs in the agent’s ${runsOn} environment`
+  return RUNS_ON[runsOn] ?? `The agent’s ${runsOn} environment`
 }
 
-function filesOf(mounts: ApprovalBoundary["mounts"]): string | undefined {
+function filesValue(mounts: ApprovalBoundary["mounts"]): string | undefined {
   if (!mounts?.scope) return undefined
   let files: string
   if (mounts.scope === "host") files = "the host’s files"
@@ -122,24 +126,35 @@ function filesOf(mounts: ApprovalBoundary["mounts"]): string | undefined {
       files = paths.slice(0, 3).join(", ") + (more > 0 ? ` +${more} more` : "")
     }
   } else files = "unknown"
-  return mounts.hostAccess ? `${files} (host access)` : files
+  return sentence(mounts.hostAccess ? `${files} (host access)` : files)
 }
 
 const NETWORK: Record<string, string> = {
-  off: "off",
-  on: "on",
-  unrestricted: "unrestricted",
-  unknown: "unknown",
+  off: "Off",
+  on: "On",
+  unrestricted: "Unrestricted",
+  unknown: "Unknown",
 }
 
-function reachOf(boundary: ApprovalBoundary | undefined): string | undefined {
-  if (!boundary) return undefined
-  const parts: string[] = []
-  const files = filesOf(boundary.mounts)
-  if (files) parts.push(`Files: ${files}`)
-  const policy = boundary.network?.policy
-  if (policy) parts.push(`Network: ${NETWORK[policy] ?? policy}`)
-  return parts.length ? parts.join(" · ") : undefined
+function networkValue(boundary: ApprovalBoundary | undefined): string | undefined {
+  const policy = boundary?.network?.policy
+  if (!policy) return undefined
+  return NETWORK[policy] ?? sentence(policy)
+}
+
+/** What the "Why this?" sheet lists for one approval: the machine, its files and its network. */
+export function approvalFacts(input: {
+  runsOn?: string
+  boundary?: ApprovalBoundary
+}): ApprovalFact[] {
+  const facts: ApprovalFact[] = []
+  const where = whereValue(input.runsOn)
+  if (where) facts.push({ label: "Runs on", value: where })
+  const files = filesValue(input.boundary?.mounts)
+  if (files) facts.push({ label: "Files", value: files })
+  const network = networkValue(input.boundary)
+  if (network) facts.push({ label: "Network", value: network })
+  return facts
 }
 
 function effectOf(effect: ApprovalEffect | undefined): string | undefined {
@@ -163,17 +178,12 @@ function effectOf(effect: ApprovalEffect | undefined): string | undefined {
   return `${lead} ${who}${as}${undo}`
 }
 
-/** The context lines for one approval prompt, from the fields the host sent with it. */
+/** The lines the card itself draws for one approval prompt, from the host's fields. */
 export function approvalLines(input: {
-  runsOn?: string
   boundary?: ApprovalBoundary
   effect?: ApprovalEffect
 }): ApprovalLines {
   const lines: ApprovalLines = {}
-  const where = whereOf(input.runsOn)
-  if (where) lines.where = where
-  const reach = reachOf(input.boundary)
-  if (reach) lines.reach = reach
   const effect = effectOf(input.effect)
   if (effect) lines.effect = effect
   if (input.boundary?.availability === "unavailable") {

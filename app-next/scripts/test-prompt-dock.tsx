@@ -84,6 +84,7 @@ test("an approval whose host names no answers offers Allow once and Don't allow"
       assert.ok(button("Don’t allow"))
       assert.equal(button("Allow in this chat"), null)
       assert.equal(button("Always allow"), null)
+      assert.equal(find("code")?.textContent, "rm -rf build", "the command is always in sight")
       assert.ok(find("section"))
     },
   )
@@ -120,16 +121,33 @@ test("the host's new approval context reaches the docked card", async () => {
       onOwnWords={() => undefined}
     />,
     async () => {
-      assert.equal(find('[data-slot="approval-why"]')?.textContent, why)
-      assert.equal(find('[data-slot="approval-where"]')?.textContent, "Runs on your computer")
       assert.equal(
-        find('[data-slot="approval-reach"]')?.textContent,
-        "Files: your computer’s files · Network: unrestricted",
+        find("code")?.textContent,
+        "rm -rf node_modules && pnpm install",
+        "the command is always shown, with no toggle",
       )
+      assert.equal(button("Show the command"), null)
+      assert.equal(button("Hide the command"), null)
       assert.equal(
         find('[data-slot="approval-effect"]')?.textContent,
         "Sends to alice@example.com as work@example.com · can’t be undone",
+        "the effect stays on the card",
       )
+      assert.equal(find('[data-slot="approval-why"]'), null, "why waits behind one tap")
+      const trigger = button("Why this?")
+      assert.ok(trigger)
+      await click(trigger)
+      const sheet = find('[role="dialog"]')
+      if (!sheet) throw new Error("the sheet opens on Why this?")
+      assert.match(sheet.textContent ?? "", new RegExp(why))
+      const rows = [...document.querySelectorAll('[data-slot="approval-fact"]')].map(
+        (row) => row.textContent,
+      )
+      assert.deepEqual(rows, [
+        "Runs onYour computer",
+        "FilesYour computer’s files",
+        "NetworkUnrestricted",
+      ])
       assert.ok(button("Allow once"))
       assert.ok(button("Don’t allow"))
       assert.equal(
@@ -138,6 +156,42 @@ test("the host's new approval context reaches the docked card", async () => {
         "Always is not offered when the host does not offer it",
       )
       assert.equal(button("Allow in this chat"), null)
+    },
+  )
+})
+
+test("an unavailable machine warns on the card and still has Details", async () => {
+  const waiting: Waiting = {
+    kind: "approval",
+    ...base,
+    command: "rm -rf /var/log/app",
+    choices: ["once", "deny"],
+    runsOn: "device",
+    boundary: {
+      host: "device",
+      availability: "unavailable",
+      mounts: { scope: "device" },
+      network: { policy: "unrestricted" },
+    },
+  }
+  await mount(
+    <PromptDock
+      botName="Scout"
+      waiting={waiting}
+      onAnswer={() => undefined}
+      onOwnWords={() => undefined}
+    />,
+    async () => {
+      assert.equal(
+        find('[data-slot="approval-unavailable"]')?.textContent,
+        "That machine is unavailable right now",
+      )
+      const trigger = button("Details")
+      assert.ok(trigger, "a host with facts but no why still offers the sheet")
+      await click(trigger)
+      const sheet = find('[role="dialog"]')
+      if (!sheet) throw new Error("the sheet opens on Details")
+      assert.match(sheet.textContent ?? "", /Runs onYour computer/)
     },
   )
 })
@@ -160,6 +214,11 @@ test("an approval from an older host draws the card it always did", async () => 
     async () => {
       assert.equal(find('[data-slot="approval-context"]'), null)
       assert.equal(find('[data-slot="approval-why"]'), null)
+      assert.equal(find('[data-slot="approval-effect"]'), null)
+      assert.equal(find('[data-slot="approval-unavailable"]'), null)
+      assert.equal(button("Why this?"), null)
+      assert.equal(button("Details"), null)
+      assert.equal(find("code")?.textContent, "rm -rf build", "the command shows without a tap")
       assert.ok(button("Allow once"))
       assert.ok(button("Allow in this chat"))
       assert.ok(button("Always allow"))

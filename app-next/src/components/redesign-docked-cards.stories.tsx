@@ -20,7 +20,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Drawn in the composer's place. The sentence is the approval's own description. */
+/** Drawn in the composer's place. The command always shows; the sentence is its plain description. */
 export const Approval: Story = {
   render: () => (
     <ApprovalCard
@@ -30,18 +30,9 @@ export const Approval: Story = {
     />
   ),
 }
-export const ApprovalWithCommand: Story = {
-  render: () => (
-    <ApprovalCard
-      botName="Hermes"
-      plain="Delete the old node_modules folder"
-      command="rm -rf node_modules"
-      defaultShowCommand
-    />
-  ),
-}
 /** What Hermes says about an approval: why it asked, where it runs, what it can reach and its
- *  effect. The fields are optional; an older host draws nothing here. */
+ *  effect. The command stays on the card; why and reach open in the Why this? sheet. An older host
+ *  draws nothing behind that row. */
 export const ApprovalWithContext: Story = {
   render: () => (
     <ApprovalCard

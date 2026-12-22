@@ -13,12 +13,14 @@ the same time a refusal the gate wrapped as a tool result with `approved: false`
 `user_consent: false` read as a call that worked, and a coalesced follower of an identical approval
 sent a second push notice.
 
-**The app reads the host's context and draws it as muted lines under the command.** `why` is the
-host's sentence with backticked rule names as code; `runs_on` names the machine when it is not the
-agent's own (`device`, `ssh`, `docker` or a sandbox); `boundary` words files and network facts, and
-an unavailable machine is said apart; `effect` says what a connector call will do. Each line is
-drawn only when the host sent the field, so a host older than Hermes 1.0.8 draws the card it drew
-before. The choices the prompt offers still decide the buttons.
+**The card keeps its command in sight and puts its why one tap away.** An approval always draws
+its command under the title and description, with no show/hide toggle. What a connector call will
+do (`effect`) and an unreachable machine stay on the card. The host's `why`, which machine runs the
+command (`runs_on`) and what it can reach (`boundary`: files, network) open in a `Why this?` sheet
+(`Details` when the host sent facts with no why), with the why sentence's backticked rule names as
+code and the facts as label/value rows: `Runs on`, `Files`, `Network`. Each is drawn only when the
+host sent it, so a host older than Hermes 1.0.8 draws the same card with no sheet row. The choices
+the prompt offers still decide the buttons.
 
 **The parser never requires a new key and accepts `request_id` as the prompt id.** An approval
 event from an older or simpler host names its request `request_id`, the same id the answer route
@@ -45,6 +47,12 @@ takes only `once` or `deny`.
 
 - **Drawing Hermes's full desktop card: a facts table with a source label per fact.** Rejected: the
   docked card is a phone composer; source labels and a table cost more room than the facts help.
+- **Hiding the command behind a toggle until a tap.** Rejected in review: the exact command is the
+  thing being approved, so hiding it made the card taller with copy and pushed the decision off the
+  command itself. The why and reach moved to a sheet instead.
+- **Stacking why, machine and reach as muted paragraphs under the command.** Rejected in review: it
+  crowded the decision area and wrapped the why sentence to four lines on a phone; a sheet keeps the
+  card to what is being decided and lists the facts as scannable rows.
 - **Saving a rule when an expired prompt settles.** Rejected: the run routes and hooks Gots reads
   carry neither the action nor the pattern key for it; Hermes keeps its `rule_proposal` on the
   gate's own data (`approval/expired_rules.py`) for the TUI's expired-rule flow, not on a prompt

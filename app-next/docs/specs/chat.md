@@ -50,7 +50,7 @@ unlike its line here fails the tests.
 ### When Hermes needs you, or you need Hermes
 
 - **Asking for an OK** · `approval` · Works today
-  Drawn in the composer’s place, as today. The plain sentence is the approval’s own description; the command is one tap away. When Hermes sends them, the card adds why it asked, where the command runs and what it can reach, and what a connector call will do; an older host draws the same card without them.
+  Drawn in the composer’s place, as today. The command is always in sight, with the plain sentence as its description. When Hermes sends them, why it asked, which machine runs the command and what it can reach sit one tap away behind `Why this?` in a sheet; what a connector call will do and an unreachable machine stay on the card. An older host draws the same card with no sheet row.
 - **Asking a question** · `question` · Works today
   Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
 - **Answered question** · `asked` · New in the app

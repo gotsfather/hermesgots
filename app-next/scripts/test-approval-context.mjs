@@ -2,28 +2,37 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { approvalLines, parseBoundary, parseEffect } from "../src/lib/approval-context.ts"
+import {
+  approvalFacts,
+  approvalLines,
+  parseBoundary,
+  parseEffect,
+} from "../src/lib/approval-context.ts"
 import { promptFrom, promptOf } from "../src/lib/run-prompt.ts"
 
 const base = { run: "r1", promptId: "p1", generation: 0 }
 
-test("the card says which machine runs a command that is not on the agent's own", () => {
-  assert.deepEqual(approvalLines({ runsOn: "device" }), { where: "Runs on your computer" })
-  assert.deepEqual(approvalLines({ runsOn: "ssh" }), { where: "Runs on the agent’s SSH host" })
-  assert.deepEqual(approvalLines({ runsOn: "docker" }), {
-    where: "Runs in the agent’s Docker container",
-  })
-  assert.deepEqual(approvalLines({ runsOn: "daytona" }), {
-    where: "Runs in the agent’s cloud sandbox",
-  })
-  assert.deepEqual(approvalLines({ runsOn: "plugin-x" }), {
-    where: "Runs in the agent’s plugin-x environment",
-  })
-  assert.deepEqual(approvalLines({ runsOn: "local" }), {}, "the agent's own machine draws no line")
-  assert.deepEqual(approvalLines({}), {}, "a host that says nothing draws nothing")
+test("the sheet names the machine that runs a command not on the agent's own", () => {
+  assert.deepEqual(approvalFacts({ runsOn: "device" }), [
+    { label: "Runs on", value: "Your computer" },
+  ])
+  assert.deepEqual(approvalFacts({ runsOn: "ssh" }), [
+    { label: "Runs on", value: "The agent’s SSH host" },
+  ])
+  assert.deepEqual(approvalFacts({ runsOn: "docker" }), [
+    { label: "Runs on", value: "The agent’s Docker container" },
+  ])
+  assert.deepEqual(approvalFacts({ runsOn: "daytona" }), [
+    { label: "Runs on", value: "The agent’s cloud sandbox" },
+  ])
+  assert.deepEqual(approvalFacts({ runsOn: "plugin-x" }), [
+    { label: "Runs on", value: "The agent’s plugin-x environment" },
+  ])
+  assert.deepEqual(approvalFacts({ runsOn: "local" }), [], "the agent's own machine draws no row")
+  assert.deepEqual(approvalFacts({}), [], "a host that says nothing draws nothing")
 })
 
-test("the card words what the command can reach from the host's boundary facts", () => {
+test("the sheet words what the command can reach from the host's boundary facts", () => {
   const docker = parseBoundary({
     host: "tool_host",
     availability: "configured",
@@ -35,13 +44,16 @@ test("the card words what the command can reach from the host's boundary facts",
     },
     network: { policy: "on", source: "configured" },
   })
-  assert.deepEqual(approvalLines({ runsOn: "docker", boundary: docker }), {
-    where: "Runs in the agent’s Docker container",
-    reach:
-      "Files: /workspace, /root, /root/.hermes (read-only) +1 more (host access) · Network: on",
-  })
+  assert.deepEqual(approvalFacts({ runsOn: "docker", boundary: docker }), [
+    { label: "Runs on", value: "The agent’s Docker container" },
+    {
+      label: "Files",
+      value: "/workspace, /root, /root/.hermes (read-only) +1 more (host access)",
+    },
+    { label: "Network", value: "On" },
+  ])
   assert.deepEqual(
-    approvalLines({
+    approvalFacts({
       boundary: parseBoundary({
         host: "device",
         availability: "verified",
@@ -49,10 +61,13 @@ test("the card words what the command can reach from the host's boundary facts",
         network: { policy: "unrestricted", source: "configured" },
       }),
     }),
-    { reach: "Files: your computer’s files · Network: unrestricted" },
+    [
+      { label: "Files", value: "Your computer’s files" },
+      { label: "Network", value: "Unrestricted" },
+    ],
   )
   assert.deepEqual(
-    approvalLines({
+    approvalFacts({
       boundary: parseBoundary({
         host: "tool_host",
         availability: "unknown",
@@ -60,11 +75,14 @@ test("the card words what the command can reach from the host's boundary facts",
         network: { policy: "unknown", source: "unknown" },
       }),
     }),
-    { reach: "Files: unknown · Network: unknown" },
+    [
+      { label: "Files", value: "Unknown" },
+      { label: "Network", value: "Unknown" },
+    ],
     "an unknown fact says unknown rather than drawing nothing",
   )
   assert.deepEqual(
-    approvalLines({
+    approvalFacts({
       boundary: parseBoundary({
         host: "tool_host",
         availability: "configured",
@@ -72,10 +90,13 @@ test("the card words what the command can reach from the host's boundary facts",
         network: { policy: "off", source: "configured" },
       }),
     }),
-    { reach: "Files: the host’s files · Network: off" },
+    [
+      { label: "Files", value: "The host’s files" },
+      { label: "Network", value: "Off" },
+    ],
   )
   assert.deepEqual(
-    approvalLines({
+    approvalFacts({
       boundary: parseBoundary({
         host: "tool_host",
         availability: "configured",
@@ -83,27 +104,28 @@ test("the card words what the command can reach from the host's boundary facts",
         network: { policy: "on", source: "configured" },
       }),
     }),
-    { reach: "Files: no folders · Network: on" },
+    [
+      { label: "Files", value: "No folders" },
+      { label: "Network", value: "On" },
+    ],
   )
 })
 
-test("an unreachable machine is said apart from its reach", () => {
-  assert.deepEqual(
-    approvalLines({
-      runsOn: "device",
-      boundary: parseBoundary({
-        host: "device",
-        availability: "unavailable",
-        mounts: { scope: "device", source: "configured" },
-        network: { policy: "unrestricted", source: "configured" },
-      }),
-    }),
-    {
-      where: "Runs on your computer",
-      reach: "Files: your computer’s files · Network: unrestricted",
-      unavailable: "That machine is unavailable right now",
-    },
-  )
+test("an unreachable machine is said apart from its facts", () => {
+  const boundary = parseBoundary({
+    host: "device",
+    availability: "unavailable",
+    mounts: { scope: "device", source: "configured" },
+    network: { policy: "unrestricted", source: "configured" },
+  })
+  assert.deepEqual(approvalLines({ boundary }), {
+    unavailable: "That machine is unavailable right now",
+  })
+  assert.deepEqual(approvalFacts({ runsOn: "device", boundary }), [
+    { label: "Runs on", value: "Your computer" },
+    { label: "Files", value: "Your computer’s files" },
+    { label: "Network", value: "Unrestricted" },
+  ])
 })
 
 test("the card words what a connector call will do, and never invents what it cannot see", () => {
