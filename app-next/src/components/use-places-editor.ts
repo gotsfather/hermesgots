@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import {
   MIN_QUICK_PLACES,
+  QUICK_PLACES,
   moveNavigationPlace,
   pinNavigationPlace,
   unpinNavigationPlace,
@@ -12,6 +13,7 @@ type Drop = { id?: HubPlaceId; pinnedSlot?: boolean }
 type Held = { id: HubPlaceId; pointer: number; x: number; y: number; active: boolean }
 export interface PlaceEditor {
   pinned: (id: HubPlaceId) => boolean
+  canAddPin: boolean
   begin: (id: HubPlaceId, e: PointerEvent<HTMLElement>) => void
   key: (id: HubPlaceId, e: KeyboardEvent<HTMLElement>) => void
   toggle: (id: HubPlaceId) => void
@@ -120,6 +122,7 @@ export function usePlacesEditor(
   if (!enabled) return undefined
   return {
     pinned: (id) => order.indexOf(id) < count,
+    canAddPin: count < QUICK_PLACES,
     dragging,
     target,
     begin(id, e) {

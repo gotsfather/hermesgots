@@ -10,6 +10,8 @@ import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { usePlacesChrome } from "@/components/use-places-chrome"
+import { DesktopPlaceRow } from "@/components/places-navigation"
+import { usePlacesEditor } from "@/components/use-places-editor"
 import { usePlaceOrder } from "@/lib/use-place-order"
 import { click, find, mount, until } from "./component-kit"
 
@@ -271,8 +273,16 @@ test("live Places expands above Less on rail and desktop without moving the page
         assert.ok(editTile("canvas")?.classList.contains("bg-(--hub-soft)"), "pinned edit items are tinted")
         assert.ok(editTile("code")?.classList.contains("bg-foreground/5"), "unpinned edit items have a neutral background")
         assert.ok(find('[aria-label="More destinations"]'), "the expanded places remain in the sidebar")
+        if (width >= 1280) {
+          assert.equal(document.querySelectorAll('button[aria-label^="Pin "]').length, 0,
+            "at capacity the desktop only shows the four unpin controls")
+          await click(find('button[aria-label="Unpin Canvas"]'))
+          assert.equal(document.querySelectorAll('button[aria-label^="Pin "]').length, 7,
+            "opening a slot reveals pin controls for all overflow destinations")
+        }
         await click(find('button[aria-label="Pin Projects"]'))
         assert.equal(find('button[aria-label="Unpin Projects"]')?.getAttribute("aria-pressed"), "true")
+        if (width >= 1280) assert.equal(document.querySelectorAll('button[aria-label^="Pin "]').length, 0)
         await click(find('button[aria-label="Reset places to default"]'))
         await click([...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null)
         if (width >= 1280) {
@@ -331,4 +341,29 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
   } finally {
     await db.settings.clear()
   }
+})
+
+test("desktop rows hide live status only in edit mode and show pin actions only when available", async () => {
+  function Fixture() {
+    const [editing, setEditing] = useState(false)
+    const editor = usePlacesEditor(editing, DEFAULT_PLACE_ORDER, 4, () => undefined)
+    return <>
+      <DesktopPlaceRow id="research" line={{ line: "Reading", dot: true, ring: true, tone: "info" }} editor={editor} />
+      <DesktopPlaceRow id="code" line={{ line: "3 need you", dot: true, tone: "info" }} editor={editor} />
+      <button onClick={() => setEditing(!editing)}>Toggle editing</button>
+    </>
+  }
+  const toggle = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Toggle editing") ?? null
+  await mount(<Fixture />, async () => {
+    assert.ok(find('[aria-label="Research: Reading"]'))
+    assert.ok(find('[aria-label="Code: 3 need you"]'))
+    await click(toggle())
+    assert.equal(find('[data-edit-place="research"]')?.textContent, "Research")
+    assert.equal(find('[data-edit-place="code"]')?.textContent, "Code")
+    assert.equal(find('[data-edit-place="research"] .animate-spin'), null)
+    assert.ok(find('[aria-label="Unpin Research"]'))
+    assert.equal(find('[aria-label="Pin Code"]'), null)
+    await click(toggle())
+    assert.ok(find('[aria-label="Research: Reading"]'), "live status returns on Done")
+  })
 })

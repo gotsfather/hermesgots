@@ -233,12 +233,12 @@ export function DesktopPlaceRow({
     <>
       <PlaceIcon
         id={id}
-        line={line ? { ...line, dot: false, tone: undefined } : undefined}
+        line={!editor && line ? { ...line, dot: false, tone: undefined } : undefined}
         size={18}
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      {line?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
-      {line?.line && (
+      {!editor && line?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
+      {!editor && line?.line && (
         <span
           className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[line.tone ?? "muted"])}
         >
@@ -269,18 +269,20 @@ export function DesktopPlaceRow({
       >
         {content}
       </button>
-      <button
-        type="button"
-        aria-label={`${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`}
-        aria-pressed={editor.pinned(id)}
-        onClick={() => editor.toggle(id)}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
-      >
-        <PinIcon
-          aria-hidden
-          className={cn("size-4", editor.pinned(id) && "fill-current text-(--hub-fg)")}
-        />
-      </button>
+      {(editor.pinned(id) || editor.canAddPin) && (
+        <button
+          type="button"
+          aria-label={`${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`}
+          aria-pressed={editor.pinned(id)}
+          onClick={() => editor.toggle(id)}
+          className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PinIcon
+            aria-hidden
+            className={cn("size-4", editor.pinned(id) && "fill-current text-(--hub-fg)")}
+          />
+        </button>
+      )}
     </div>
   ) : (
     <button
