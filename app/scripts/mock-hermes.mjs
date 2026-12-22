@@ -3391,6 +3391,16 @@ async function playTurn(req, body, last, out) {
             description: "Delete 34 rotated log files older than 90 days (4.2 GB) under /var/log",
             allow_permanent: true,
             allow_session: true,
+            // The context Hermes sends with the prompt (ADR 0300): the policy reason, the machine
+            // that runs the command and what it can reach.
+            why: "Asked because approvals are set to Manual and no saved approval for this chat or profile covers this. A session approval covers only the chat it was given in.",
+            runs_on: "device",
+            boundary: {
+              host: "device",
+              availability: "verified",
+              mounts: { scope: "device", source: "configured" },
+              network: { policy: "unrestricted", source: "configured" },
+            },
           })
     out.tool({ tool: "terminal", toolCallId: cleanupId, status: "completed" })
     await say(
