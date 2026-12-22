@@ -165,7 +165,11 @@ export function NeedView({
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40">
-      <button type="button" onClick={onOpen} className="flex items-start gap-3 text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="-m-2 flex items-start gap-3 rounded-2xl p-2 text-left"
+      >
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
             <Icon aria-hidden className="size-4" />
@@ -316,11 +320,11 @@ export function SessionRow({
 }) {
   const Icon = ready ? GitPullRequestIcon : CodeXmlIcon
   return (
-    <div className={cn("flex items-center gap-3 py-2.5", !ready && "opacity-85")}>
+    <div className={cn("flex items-center gap-3", !ready && "opacity-85")}>
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="-mx-2 my-0.5 flex min-w-0 flex-1 items-center gap-3 rounded-[18px] px-2 py-2 text-left"
       >
         <span
           aria-hidden
