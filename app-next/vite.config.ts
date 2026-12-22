@@ -12,6 +12,7 @@ import {
   mermaidChunks,
   type MermaidSplit,
 } from "./src/lib/mermaid-chunks.ts"
+import { CANVAS_LIBRARIES, canvasLibraryChunk } from "./src/lib/canvas-library-chunks.ts"
 
 /**
  * Names mermaid's chunks with the one rule in `src/lib/mermaid-chunks.ts`: a chunk carrying a module
@@ -97,6 +98,7 @@ export default defineConfig(({ mode }) => {
             if (named.startsWith(MERMAID)) return named
             if (chunk.moduleIds.some((id) => CANVAS_CSS_MODULE.test(id)))
               return `${CANVAS_CSS}[name]-[hash].js`
+            if (canvasLibraryChunk(chunk.moduleIds)) return `${CANVAS_LIBRARIES}[name]-[hash].js`
             return named
           },
         },
@@ -162,9 +164,10 @@ export default defineConfig(({ mode }) => {
           // The app shell's main chunk sits just over workbox's 2 MiB default; keep it precached.
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-          // A diagram or canvas Tailwind compiler is fetched the first time one opens, and never
-          // at install: mermaid's chunks are about 5 MB and canvas-tailwind is ~320 kB.
-          globIgnores: [`${MERMAID}**`, `${CANVAS_CSS}**`],
+          // A diagram, a canvas's Tailwind compiler or a canvas's libraries are fetched the first
+          // time one opens, and never at install: mermaid's chunks are about 5 MB, canvas-tailwind is
+          // ~320 kB and the canvas libraries ~2.4 MB.
+          globIgnores: [`${MERMAID}**`, `${CANVAS_CSS}**`, `${CANVAS_LIBRARIES}**`],
           navigateFallback: "/index.html",
           // Netlify Identity, the account functions and the sign-in page must always reach the network.
           navigateFallbackDenylist: [/^\/\.netlify\//, /^\/auth\//],
@@ -178,6 +181,18 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: "gots-mermaid",
                 expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              // A canvas that drew once draws again offline (ADR 0293): what it asked for stays here,
+              // with no age limit, and every library fits at once with room for a release's new
+              // copies, so a visited canvas never loses one to another or to the calendar.
+              urlPattern: new RegExp(`\\/${CANVAS_LIBRARIES.replaceAll("/", "\\/")}[^/]+\\.js$`),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "gots-canvas-libraries",
+                expiration: { maxEntries: 32 },
                 cacheableResponse: { statuses: [200] },
               },
             },
