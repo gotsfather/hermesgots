@@ -4,6 +4,7 @@
  * small words a row and its sheet use. Import-free, so the unit tier pins them without a host.
  */
 import type { HostDictation } from "./dictation-take.ts"
+import { numberWords } from "./format.ts"
 
 /** The rows History loads per page, as the reader scrolls to the bottom. */
 export const HISTORY_PAGE = 25
@@ -65,7 +66,7 @@ export function byDay<T extends Pick<HostDictation, "at" | "seenAt">>(
 
 /** That count with its noun: “1 word”, “12 words”. */
 export function wordsLabel(words: number): string {
-  return `${words.toLocaleString()} ${words === 1 ? "word" : "words"}`
+  return `${numberWords(words)} ${words === 1 ? "word" : "words"}`
 }
 
 /**

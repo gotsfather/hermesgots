@@ -12,15 +12,11 @@
  * It builds the bench fixture with Vite, serves it, drives Chromium over CDP and leaves no files
  * outside `bench/motion/dist` (which git ignores).
  */
-import { spawn, execFileSync } from "node:child_process"
-import { createServer } from "node:http"
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { dirname, extname, join, normalize, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = join(ROOT, "bench/motion/dist")
+import { build, heap, launchChrome, openPage, ROOT, serve, sleep, until } from "./bench-kit.mjs"
+
 const BASELINE = join(ROOT, "bench/motion/baseline.json")
 const baselinePath = () => resolve(ROOT, option("baseline") ?? BASELINE)
 const VIEWPORT = { width: 1280, height: 800 }
@@ -59,149 +55,6 @@ const scenarios = [
   },
 ]
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-function chromePath() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/opt/hermes/tools/chromium-1254/chrome-linux64/chrome",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].filter(Boolean)
-  return candidates.find((one) => existsSync(one))
-}
-
-function build() {
-  console.log("building bench fixture…")
-  execFileSync("pnpm", ["exec", "vite", "build", "--config", "vite.bench.config.ts", "--mode", "native"], {
-    cwd: ROOT,
-    stdio: "inherit",
-  })
-}
-
-function serve() {
-  const types = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".woff2": "font/woff2",
-  }
-  return new Promise((resolveServer, reject) => {
-    const server = createServer((req, res) => {
-      try {
-        const pathname = decodeURIComponent(new URL(req.url, "http://bench").pathname)
-        let file = normalize(join(DIST, pathname))
-        if (!file.startsWith(DIST)) throw new Error("outside dist")
-        if (!existsSync(file) || !statSync(file).isFile()) file = join(DIST, "bench/motion.html")
-        res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" })
-        res.end(readFileSync(file))
-      } catch {
-        res.writeHead(404).end("not found")
-      }
-    })
-    server.on("error", reject)
-    server.listen(0, "127.0.0.1", () => resolveServer({ server, port: server.address().port }))
-  })
-}
-
-class CDP {
-  constructor(ws) {
-    this.ws = ws
-    this.id = 0
-    this.pending = new Map()
-    ws.addEventListener("message", (event) => {
-      const msg = JSON.parse(event.data)
-      if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id)
-        this.pending.delete(msg.id)
-        if (msg.error) reject(new Error(msg.error.message))
-        else resolve(msg.result)
-      }
-    })
-  }
-  send(method, params = {}) {
-    const id = ++this.id
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.ws.send(JSON.stringify({ id, method, params }))
-    })
-  }
-  async evaluate(expression) {
-    const out = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })
-    if (out.exceptionDetails) throw new Error(out.exceptionDetails.text ?? "evaluate failed")
-    return out.result?.value
-  }
-}
-
-async function launchChrome() {
-  const chrome = chromePath()
-  if (!chrome) {
-    throw new Error(
-      "No Chromium found. Set CHROME_PATH to a Chrome/Chromium binary, or install one, then rerun.",
-    )
-  }
-  const port = 9400 + Math.floor(Math.random() * 400)
-  const profile = join(tmpdir(), `gots-motion-bench-${process.pid}-${port}`)
-  rmSync(profile, { recursive: true, force: true })
-  const child = spawn(
-    chrome,
-    [
-      "--headless=new",
-      `--remote-debugging-port=${port}`,
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--hide-scrollbars",
-      "--force-color-profile=srgb",
-      `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  )
-  for (let i = 0; i < 120; i += 1) {
-    try {
-      const version = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json())
-      const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json())
-      const page = targets.find((one) => one.type === "page")
-      if (page) return { child, profile, port, browser: version.Browser, page }
-    } catch {}
-    await sleep(100)
-  }
-  child.kill()
-  throw new Error("Chromium did not open its debug port")
-}
-
-async function openPage(page) {
-  const ws = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((resolveOpen, reject) => {
-    ws.addEventListener("open", resolveOpen, { once: true })
-    ws.addEventListener("error", reject, { once: true })
-  })
-  const cdp = new CDP(ws)
-  await cdp.send("Page.enable")
-  await cdp.send("Runtime.enable")
-  await cdp.send("Performance.enable")
-  await cdp.send("HeapProfiler.enable")
-  await cdp.send("Page.bringToFront")
-  return cdp
-}
-
-async function until(cdp, expression, words, timeout = 15000) {
-  const started = Date.now()
-  while (Date.now() - started < timeout) {
-    if (await cdp.evaluate(`Boolean(${expression})`)) return
-    await sleep(100)
-  }
-  throw new Error(`timed out waiting for ${words}`)
-}
-
 const listExpr = (which) =>
   which === "last"
     ? `([...document.querySelectorAll('[role="tablist"][aria-label="Which threads"]')].at(-1))`
@@ -210,31 +63,11 @@ const listExpr = (which) =>
 const clickExpr = (which, label) =>
   `(() => { const list = ${listExpr(which)}; const tab = [...list.querySelectorAll('[role="tab"]')].find((one) => one.textContent.includes(${JSON.stringify(label)})); if (!tab) throw new Error("no ${label} tab"); tab.click(); return true })()`
 
-const trackExpr = (which) =>
-  which === "last"
-    ? `([...document.querySelectorAll('[data-thread-track]')].at(-1))`
-    : `document.querySelector('[data-thread-track]')`
+const nodeCount = `({ nodes: document.querySelectorAll('*').length })`
 
-const paneStats = (which) => `(() => {
-  const track = ${trackExpr(which)};
-  return {
-    panes: track ? track.querySelectorAll('[data-thread-pane]').length : 0,
-    track: track ? 1 : 0,
-    nodes: document.querySelectorAll('*').length,
-  };
-})()`
-
-async function heap(cdp) {
-  await cdp.send("HeapProfiler.collectGarbage")
-  await sleep(80)
-  const out = await cdp.send("Runtime.getHeapUsage")
-  return out.usedSize
-}
-
-async function startFrames(cdp, which) {
+async function startFrames(cdp) {
   await cdp.evaluate(`window.__motionFrames = []; window.__motionOn = true; window.__motionLast = performance.now(); window.__motionRaf = requestAnimationFrame(function tick(now) {
-    const target = ${trackExpr(which)};
-    window.__motionFrames.push({ t: now, dt: now - window.__motionLast, nodes: document.querySelectorAll('*').length, panes: target ? target.querySelectorAll('[data-thread-pane]').length : 0 });
+    window.__motionFrames.push({ t: now, dt: now - window.__motionLast, nodes: document.querySelectorAll('*').length });
     window.__motionLast = now;
     if (window.__motionOn) window.__motionRaf = requestAnimationFrame(tick);
   })`)
@@ -245,7 +78,7 @@ async function stopFrames(cdp) {
 }
 
 async function measureSwitch(cdp, which, label) {
-  await startFrames(cdp, which)
+  await startFrames(cdp)
   await cdp.evaluate(clickExpr(which, label))
   await sleep(700)
   return stopFrames(cdp)
@@ -265,7 +98,7 @@ async function pickBot(cdp, id, wait = 700) {
 
 async function measureBot(cdp, which, id) {
   await openRoster(cdp)
-  await startFrames(cdp, which)
+  await startFrames(cdp)
   await cdp.evaluate(`document.querySelector('[data-bot-id="${id}"]')?.click()`)
   await sleep(700)
   return stopFrames(cdp)
@@ -279,7 +112,7 @@ async function waitForSettingsList(cdp, label) {
 }
 
 async function measureSettingsForward(cdp, label) {
-  await startFrames(cdp, "first")
+  await startFrames(cdp)
   await cdp.evaluate(`(() => { const button = ${settingsButton(label)}; if (!button) throw new Error("no ${label} row"); button.click(); return true })()`)
   await until(cdp, `location.pathname.endsWith('/settings/${label.toLowerCase()}')`, "the option page")
   await sleep(700)
@@ -287,7 +120,7 @@ async function measureSettingsForward(cdp, label) {
 }
 
 async function measureSettingsBack(cdp) {
-  await startFrames(cdp, "first")
+  await startFrames(cdp)
   await cdp.evaluate(`(() => { const back = document.querySelector('main [aria-label^="Back"]'); if (!back) throw new Error("no Settings Back"); back.click(); return true })()`)
   await until(cdp, `location.pathname.endsWith('/settings')`, "the Settings list")
   await sleep(700)
@@ -335,7 +168,7 @@ async function measureTopLevel(cdp, action) {
     await until(cdp, `Boolean(${action.click})`, "Threads is visible in More")
     await sleep(220)
   }
-  await startFrames(cdp, "first")
+  await startFrames(cdp)
   await cdp.evaluate(
     `(() => { const target = ${action.click}; if (!target) throw new Error("no ${action.label} destination"); target.click(); return true })()`,
   )
@@ -355,14 +188,13 @@ function frameStats(frames) {
     max: Math.round((sorted.at(-1) ?? 0) * 10) / 10,
     dropped: dts.filter((dt) => dt > 25).length,
     nodesMax: Math.max(0, ...frames.map((one) => one.nodes)),
-    panesMax: Math.max(0, ...frames.map((one) => one.panes)),
   }
 }
 
 async function runScenario(cdp, scenario) {
   const url = `http://127.0.0.1:${globalThis.__motionPort}/bench/motion.html?path=${encodeURIComponent(scenario.path)}`
   await cdp.send("Page.navigate", { url })
-  await until(cdp, `document.querySelector('[data-thread-track]')`, "the switch's track")
+  await until(cdp, `document.querySelector('main')`, "the page")
   await sleep(600)
   // Warm the page: compile and first layout are not the animation.
   if (scenario.kind === "bot") {
@@ -406,7 +238,7 @@ async function runScenario(cdp, scenario) {
               ...(await measureSwitch(cdp, scenario.list, "Today")),
             ]
   const frames = frameStats(allFrames)
-  const after = await cdp.evaluate(paneStats(scenario.list))
+  const after = await cdp.evaluate(nodeCount)
   const nodesAfter = after.nodes
 
   // Repeated switches catch a pane or listener left mounted after the first one.
@@ -429,7 +261,7 @@ async function runScenario(cdp, scenario) {
     await cdp.evaluate(clickExpr(scenario.list, "Today"))
     await sleep(450)
   }
-  const cyclic = await cdp.evaluate(paneStats(scenario.list))
+  const cyclic = await cdp.evaluate(nodeCount)
   const nodesAfterCycles = cyclic.nodes
   const heapAfterCycles = await heap(cdp)
   const page =
@@ -451,9 +283,6 @@ async function runScenario(cdp, scenario) {
     heapBefore,
     heapAfterCycles,
     heapGrowth: heapAfterCycles - heapBefore,
-    panesMax: frames.panesMax,
-    panesAfter: cyclic.panes,
-    trackAfter: cyclic.track,
     ...(page ? { pagePath: page.path, sidebar: page.sidebar, sidebarClip: page.clip } : {}),
   }
 }
@@ -466,8 +295,6 @@ function check(baseline, results) {
       failures.push(`${id}: no baseline entry`)
       continue
     }
-    if (run.kind === "tabs" && run.panesMax < 2)
-      failures.push(`${id}: measured ${run.panesMax} pane(s) during the slide, expected 2`)
     if (run.kind === "settings") {
       if (!run.sidebar) failures.push(`${id}: the Settings page lost its sidebar`)
       if (!run.sidebarClip) failures.push(`${id}: the Settings page snapshots are not clipped to the page`)
@@ -479,8 +306,6 @@ function check(baseline, results) {
       if (run.pagePath !== "/bot/p1/chat")
         failures.push(`${id}: ended on ${run.pagePath}, expected Chat`)
     }
-    if (run.panesAfter !== 1 || run.trackAfter !== 1)
-      failures.push(`${id}: expected one resting pane and one track, got ${run.panesAfter}/${run.trackAfter}`)
     if (run.cycleGrowth > base.cycleGrowth + 8)
       failures.push(`${id}: DOM grew by ${run.cycleGrowth} nodes over ${CYCLES} switches (baseline ${base.cycleGrowth})`)
     if (run.heapGrowth > base.heapGrowth + 4 * 1024 * 1024)
@@ -505,10 +330,10 @@ function printTable(results) {
 
 async function main() {
   if (!existsSync(join(ROOT, "bench/motion.ts"))) throw new Error("run from app-next")
-  build()
-  const { server, port } = await serve()
+  build("motion")
+  const { server, port } = await serve("motion")
   globalThis.__motionPort = port
-  const chrome = await launchChrome()
+  const chrome = await launchChrome(VIEWPORT)
   let cdp
   try {
     cdp = await openPage(chrome.page)

@@ -101,3 +101,4 @@ with no row fails the gates.
 | `**/*.{js,css,html,svg,png,woff2}` | cached | The precache: the app's shell, its styles, its fonts and every place's lazy chunk, so a cold boot offline draws the app itself. |
 | `assets/mermaid/` | online-only | About 5 MB of diagram renderer, cached the first time a diagram is drawn and never at install; a diagram never drawn is not drawn offline. |
 | `assets/canvas-css/` | cached | The canvas Tailwind compiler, about 320 kB, moves into the precache so a visited canvas is styled offline even if it never compiled before (ADR 0293, step 7). |
+| `assets/canvas-libraries/` | cached | The libraries a canvas page can ask for and the icon set its home-screen shortcut draws from, about 2.4 MB, fetched the first time a canvas asks and kept with no age limit; a visited canvas draws offline, and a phone that never opens one never downloads them. |

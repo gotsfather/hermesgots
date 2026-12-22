@@ -10,6 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs"
 import path from "node:path"
 import test from "node:test"
 
+import { CANVAS_LIBRARIES } from "../src/lib/canvas-library-chunks.ts"
 import { MERMAID } from "../src/lib/mermaid-chunks.ts"
 import { OFFLINE_CONTRACT } from "../src/lib/offline-contract.ts"
 import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
@@ -85,7 +86,7 @@ test("every module that asks a host has a contract", () => {
 })
 
 test("every asset group the build names has a contract", () => {
-  for (const group of [precacheGlob, MERMAID, canvasCss]) {
+  for (const group of [precacheGlob, MERMAID, canvasCss, CANVAS_LIBRARIES]) {
     const row = OFFLINE_CONTRACT.find((one) => one.item === group)
     assert.ok(row, `the asset group ${group} has no row in the offline contract`)
     assert.equal(row.kind, "asset", `${group} is filed as a ${row.kind}`)

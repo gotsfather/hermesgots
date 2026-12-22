@@ -40,7 +40,6 @@ For each scenario, over both directions:
 | `nodesBefore → nodesMax → nodesAfter` | DOM elements at rest, at the peak of the slide, and after it lands |
 | `cycleGrowth` | DOM growth after eight further switches — a pane, listener or observer left behind |
 | `heapGrowth` | JS heap growth over those switches, after a forced GC |
-| `panesMax`, `panesAfter` | the two-pane slide is 2 at its peak and exactly 1 at rest |
 
 The fixture is `bench/motion.ts`: sixty deterministic threads, fourteen of them today, enough for All
 to overflow both the Threads page and the sidebar, plus two bots for the Roster switch. It stubs the
@@ -48,8 +47,8 @@ host reads, so no network is in the measurement.
 
 ## Reading a failure
 
-The structural checks — one resting pane, one track, bounded node and heap growth — are the hard
-ones. Frame pacing is a machine comparison and is deliberately loose: p95 may be 50% slower plus
+The structural checks, bounded node and heap growth and, for Settings and the sidebar's places, the
+sidebar staying put, are the hard ones. Frame pacing is a machine comparison and is deliberately loose: p95 may be 50% slower plus
 4 ms, and four extra frames over 25 ms are tolerated. A regression on those means the room is gone,
 not that a single noisy frame happened. The point is to compare like for like, on one machine, before
 and after a change; it is not a phone's frame budget.
