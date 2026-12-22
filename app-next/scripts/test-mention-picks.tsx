@@ -8,6 +8,7 @@ import test from "node:test"
 
 import { pickToken } from "@/chat-next/pick-token"
 import { db, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import type { RosterAgent } from "@/lib/host-agents"
 import { usePicks } from "@/screens/use-picks"
 import { mount, settle } from "./component-kit"
@@ -105,6 +106,7 @@ function offered(name: string) {
 
 test("the @ menu offers another host's bots in place of its host row", async () => {
   await db.profiles.clear()
+  await saveSettings({ developer: true, openaiAnthropicAgents: true })
   await db.profiles.bulkPut(bots)
   const restore = stubbedFetch()
   try {
@@ -148,11 +150,13 @@ test("the @ menu offers another host's bots in place of its host row", async () 
   } finally {
     restore()
     await db.profiles.clear()
+    await db.settings.clear()
   }
 })
 
 test("the @ menu offers this host's other bots without hermesProfile", async () => {
   await db.profiles.clear()
+  await saveSettings({ developer: true, openaiAnthropicAgents: true })
   await db.profiles.bulkPut(bots)
   const restore = stubbedFetch()
   try {
@@ -185,5 +189,6 @@ test("the @ menu offers this host's other bots without hermesProfile", async () 
   } finally {
     restore()
     await db.profiles.clear()
+    await db.settings.clear()
   }
 })
