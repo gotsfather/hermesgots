@@ -58,6 +58,33 @@ export const ModelPicker: Story = {
     />
   ),
 }
+/** The chat's selector carries the thinking levels and drops the model scores, as the pill carries no score either. */
+export const ComposerModelSelector: Story = {
+  name: "Model picker, composer",
+  render: () => (
+    <ModelChooser
+      botName="Hermes"
+      face={<BotCoin face={BOTS[0].face} label="Hermes" size={32} still />}
+      menu={{
+        model: "anthropic/claude-sonnet-4-5",
+        providers: [
+          {
+            slug: "anthropic",
+            name: "Anthropic",
+            models: ["claude-sonnet-4-5", "claude-opus-4-5"],
+          },
+          { slug: "openai", name: "OpenAI", models: ["gpt-5"] },
+        ],
+      }}
+      recent={[{ provider: "anthropic", model: "claude-sonnet-4-5" }]}
+      scores={false}
+      thinking={{ level: "medium", onPick: () => undefined }}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />
+  ),
+}
 /**
  * The same picker as Model, over the host's speech models: the provider first, then its catalogue.
  * Drawn bare like the model picker above, since a static board cannot play a drawer's entry — the

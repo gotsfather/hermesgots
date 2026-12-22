@@ -1,4 +1,8 @@
-/** Settings › Developer: five quick taps on the version reveal it, and its Dictation and External agents groups hold their switches. */
+/**
+ * Settings › Developer: five quick taps on the version reveal it. Its Dictation group holds the
+ * Smart Cleanup switch, its Composer group holds the Model selector switch, and its External
+ * agents group holds the OpenAI & Anthropic agents switch.
+ */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 
@@ -20,6 +24,7 @@ const buttonNamed = (name: string) =>
   )
 
 const smartSwitch = () => document.querySelector('[role="switch"][aria-label="Smart Cleanup"]')
+const modelSwitch = () => document.querySelector('[role="switch"][aria-label="Model selector"]')
 const agentsSwitch = () =>
   document.querySelector('[role="switch"][aria-label="OpenAI & Anthropic agents"]')
 
@@ -91,6 +96,36 @@ test("the Developer page has its Dictation group and the switch writes the key a
   )
 })
 
+test("the Developer page's Composer group holds the Model selector switch and writes its key", async () => {
+  await saveSettings({ developer: true })
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(modelSwitch()), "the Model selector switch draws")
+      const group = [...document.querySelectorAll("h3")].find(
+        (one) => one.textContent === "Composer",
+      )
+      assert.ok(group, "the second group is called Composer")
+      assert.equal(modelSwitch()?.getAttribute("aria-checked"), "false", "it starts off")
+      await click(modelSwitch())
+      await until(
+        () => modelSwitch()?.getAttribute("aria-checked") === "true",
+        "the switch turns on",
+      )
+    },
+  )
+  assert.equal((await getSettings()).composerModelPicker, true, "the switch writes the stored key")
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () => modelSwitch()?.getAttribute("aria-checked") === "true",
+        "a fresh mount reads the switch back on",
+      )
+    },
+  )
+})
+
 test("the Developer page's External agents switch writes the key and reads it back", async () => {
   await saveSettings({ developer: true })
   await mount(
@@ -101,7 +136,7 @@ test("the Developer page's External agents switch writes the key and reads it ba
       const group = [...document.querySelectorAll("h3")].find(
         (one) => one.textContent === "External agents",
       )
-      assert.ok(group, "the second group is called External agents")
+      assert.ok(group, "the third group is called External agents")
       assert.equal(
         agentsSwitch()?.getAttribute("aria-checked"),
         "false",

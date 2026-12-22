@@ -26,6 +26,8 @@ export interface DeviceSettings {
   developer?: boolean
   /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
   smartCleanup?: boolean
+  /** Developer › Composer › Model selector: off by default (ADR 0299). */
+  composerModelPicker?: boolean
   /** Developer › External agents › OpenAI & Anthropic agents: off by default (ADR 0298). */
   openaiAnthropicAgents?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */

@@ -11,41 +11,25 @@
  * ignores them, and a control that changes nothing is worse than no control.
  */
 import { BrainIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
-import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useRef, useState, type Ref } from "react"
 import { createPortal } from "react-dom"
 
-import { supportsModelOptions } from "@/chat-next/api"
-import { readConfig } from "@/lib/host-config"
-import { getSettings, saveSettings } from "@/lib/device-settings"
 import {
   THINKING_LEVELS,
   THINKING_NOTES,
   THINKING_WORDS,
-  botLevelOf,
-  thinkingOf,
   type Thinking,
 } from "@/lib/thinking-level"
+import { useThinking } from "@/lib/use-thinking"
 import { cn } from "@/lib/utils"
 import { Layer, Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { BottomSheet } from "./sheets"
 
 export function ThinkingChip({ server, apiKey }: { server?: string; apiKey?: string }) {
-  const offered = useOffered(server, apiKey)
-  const picked = thinkingOf(useLiveQuery(async () => (await getSettings()).thinking, []))
-  const botLevel = useBotLevel(server, apiKey)
-  // What the next message is thought at: this device's pick, or the bot's own until one is made.
-  const level = picked ?? botLevel
-  if (!offered) return null
-  return (
-    <ThinkingPicker
-      level={level}
-      onPick={(one) => {
-        if (one !== picked) void saveSettings({ thinking: one })
-      }}
-    />
-  )
+  const thinking = useThinking(server, apiKey)
+  if (!thinking.offered) return null
+  return <ThinkingPicker level={thinking.level} onPick={thinking.pick} />
 }
 
 /** Interactive thinking chip: opens a bottom sheet on a phone and a dropdown card on wider screens. */
@@ -188,58 +172,3 @@ export function ThinkingLevels({
     </div>
   )
 }
-
-/**
- * The level the bot runs when a message names none: its own `agent.reasoning_effort`, read off the
- * host's General settings. A host that never set one runs Hermes's default, and a host that can't be
- * read leaves that default showing.
- */
-function useBotLevel(server?: string, apiKey?: string): Thinking {
-  const [level, setLevel] = useState<Thinking>(botLevelOf(undefined))
-  useEffect(() => {
-    if (!server || !apiKey) return
-    let live = true
-    void readConfig({ baseUrl: server, apiKey }, "general")
-      .then((block) => {
-        if (live) setLevel(botLevelOf(block?.values?.["agent.reasoning_effort"]))
-      })
-      .catch(() => undefined)
-    return () => {
-      live = false
-    }
-  }, [server, apiKey])
-  return level
-}
-
-/**
- * Whether this host reads a run's options, asked once for the connection. A probe that got no answer
- * is asked again, since a host that was away when a chat opened is a host that answers later.
- */
-function useOffered(server?: string, apiKey?: string): boolean {
-  const [offered, setOffered] = useState(false)
-  useEffect(() => {
-    if (!server || !apiKey) return
-    let live = true
-    let retry: number | undefined
-    const ask = (attempt: number) =>
-      void supportsModelOptions({ server, key: apiKey }).then((answer) => {
-        if (!live) return
-        if (answer === undefined) {
-          if (attempt < PROBE_TRIES)
-            retry = window.setTimeout(() => ask(attempt + 1), PROBE_MS * (attempt + 1))
-          return
-        }
-        setOffered(answer)
-      })
-    ask(0)
-    return () => {
-      live = false
-      if (retry) window.clearTimeout(retry)
-    }
-  }, [server, apiKey])
-  return offered
-}
-
-/** How many times a probe that got no answer is asked again, and how long apart it waits. */
-const PROBE_TRIES = 2
-const PROBE_MS = 4_000

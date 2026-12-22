@@ -1,4 +1,4 @@
-/** Settings › Developer, on its own: its Dictation and External agents groups with their switches off and on. */
+/** Settings › Developer, on its own: its Dictation, Composer and External agents groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings } from "./developer-settings"
@@ -21,6 +21,7 @@ export const Off: Story = {
       <DeveloperSettings
         settings={{ developer: true }}
         onSmartCleanup={noop}
+        onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
       />
     </HubScope>
@@ -31,8 +32,27 @@ export const On: Story = {
   render: () => (
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
-        settings={{ developer: true, smartCleanup: true, openaiAnthropicAgents: true }}
+        settings={{
+          developer: true,
+          smartCleanup: true,
+          composerModelPicker: true,
+          openaiAnthropicAgents: true,
+        }}
         onSmartCleanup={noop}
+        onComposerModelPicker={noop}
+        onOpenaiAnthropicAgents={noop}
+      />
+    </HubScope>
+  ),
+}
+
+export const ComposerOnly: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
+      <DeveloperSettings
+        settings={{ developer: true, composerModelPicker: true }}
+        onSmartCleanup={noop}
+        onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
       />
     </HubScope>
@@ -44,8 +64,14 @@ export const Wide: Story = {
   render: () => (
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[600px] max-w-full flex-col gap-6">
       <DeveloperSettings
-        settings={{ developer: true, smartCleanup: true, openaiAnthropicAgents: true }}
+        settings={{
+          developer: true,
+          smartCleanup: true,
+          composerModelPicker: true,
+          openaiAnthropicAgents: true,
+        }}
         onSmartCleanup={noop}
+        onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
       />
     </HubScope>

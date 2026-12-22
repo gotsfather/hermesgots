@@ -5,8 +5,9 @@ import test from "node:test"
 import {
   DEVELOPER_TAPS,
   DEVELOPER_TAP_WINDOW_MS,
-  developerShown,
   agentKindAllowed,
+  composerModelPickerShown,
+  developerShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
   tapUnlock,
@@ -33,6 +34,21 @@ test("Smart Cleanup is off by default and needs both Developer and its own switc
     assert.equal(smartCleanupShown(settings), false)
   }
   assert.equal(smartCleanupShown({ developer: true, smartCleanup: true }), true)
+})
+
+test("the Model selector is off by default and needs both Developer and its own switch", () => {
+  for (const settings of [
+    undefined,
+    null,
+    {},
+    { developer: true },
+    { developer: true, composerModelPicker: false },
+    { developer: false, composerModelPicker: true },
+    { composerModelPicker: true },
+  ]) {
+    assert.equal(composerModelPickerShown(settings), false)
+  }
+  assert.equal(composerModelPickerShown({ developer: true, composerModelPicker: true }), true)
 })
 
 test("OpenAI and Anthropic agents are off by default and need both Developer and their own switch", () => {

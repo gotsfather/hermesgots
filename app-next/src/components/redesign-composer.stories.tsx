@@ -31,6 +31,7 @@ import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { ModeBadge } from "./mode-badge"
+import { ModelPill } from "./model-picker"
 import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
 import { ProviderMark } from "./provider-marks"
@@ -76,6 +77,24 @@ export const Busy: Story = {
 export const Offline: Story = {
   render: () => (
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
+  ),
+}
+/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the thinking chip, with its provider mark and no score. */
+export const ModelSelector: Story = {
+  render: () => (
+    <Composer
+      botName="Hermes"
+      value=""
+      tools={
+        <ModelPill
+          model="deepseek-v3.2"
+          provider="deepseek"
+          providerName="DeepSeek"
+          open={false}
+          onClick={() => undefined}
+        />
+      }
+    />
   ),
 }
 /** A mic the host can't hear says why in a note on the box's edge, in the host's own words. */
