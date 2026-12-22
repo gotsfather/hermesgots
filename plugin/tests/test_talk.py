@@ -25,7 +25,7 @@ from unittest import mock
 from plugin import charm_audio, chats, store, talk
 from plugin.tests._helpers import RouteAdapter, temp_hermes_home
 from plugin.tests.test_charm_audio import stub_av, tone
-from plugin.tests.test_dictation import hermes
+from plugin.tests.test_dictation import FakeMedia, hermes, media_host
 
 BOT = "0123456789abcdef"
 ANSWER = "It's sunny in Lisbon."
@@ -276,6 +276,15 @@ class Turn(unittest.TestCase):
             talk.CHANGE_OF_TOPIC,
             "a turn picked up long after the last begins a new subject",
         )
+
+    def test_an_utterance_is_heard_through_plugin_media_when_the_host_offers_it(self) -> None:
+        pcm = bytes(charm_audio.FRAME_SAMPLES * charm_audio.SAMPLE_BYTES)
+        with media_host(provider="local", text=" Hello there. ") as media, mock.patch.object(
+            talk.dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            self.assertEqual(talk.heard(pcm), "Hello there.")
+        self.assertEqual(media.calls[-1][0], "transcribe")
+        self.assertEqual(self.tt.audio, [], "the old dispatcher never heard it")
 
     def test_an_utterance_that_hears_nothing_is_named(self) -> None:
         self.tt.transcribe_audio = lambda path, source=None: {

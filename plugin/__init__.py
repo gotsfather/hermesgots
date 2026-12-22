@@ -69,6 +69,7 @@ from . import (
     github,
     host_account,
     host_model,
+    hermes_media,
     library,
     link,
     llm_providers,
@@ -7055,6 +7056,7 @@ def register(ctx) -> None:
     agents.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
+    hermes_media.register(ctx)
     meetings.register(ctx)
     shelf.register(ctx)
     takes.register(ctx)
