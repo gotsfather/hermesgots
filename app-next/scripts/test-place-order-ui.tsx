@@ -111,7 +111,8 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.equal(panel()?.getAttribute("role"), "group", "the overflow row is not a dialog")
       assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 6)
       assert.equal(panel()?.querySelector("h1,h2,h3"), null, "no separate panel header")
-      assert.equal(more()?.textContent, "Less")
+      assert.equal(more()?.textContent, "", "phone collapse has no label")
+      assert.equal(more()?.getAttribute("aria-label"), "Less")
       assert.ok(find('[data-places-page]')?.contains(more()), "the dock moves with the page")
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
@@ -168,7 +169,8 @@ test("live Places expands above Less on rail and desktop without moving the page
         assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
         assert.equal(find("[data-places-page]"), null, "wide layout stays in place")
-        assert.equal(more.textContent, "Less")
+        assert.equal(more.textContent, width === 1024 ? "" : "Less")
+        assert.equal(more.getAttribute("aria-label"), "Less")
         assert.ok(panel.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING, "the overflow items appear above Less")
         if (width >= 1280) {
           const settings = find('aside[aria-label="Sidebar"] button[aria-label="Settings"]')!

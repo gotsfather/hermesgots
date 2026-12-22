@@ -164,7 +164,11 @@ export function PlacesDock({
           className={cn(DOCK_TILE, moreOpen ? DOCK_ACTIVE : DOCK_IDLE)}
         >
           <span className="relative">
-            <LayoutGridIcon className="size-5" aria-hidden />
+            {moreOpen ? (
+              <ChevronDownIcon className="size-5" aria-hidden />
+            ) : (
+              <LayoutGridIcon className="size-5" aria-hidden />
+            )}
             {!moreOpen && moreDot && (
               <span
                 aria-hidden
@@ -175,7 +179,6 @@ export function PlacesDock({
               />
             )}
           </span>
-          <span>{label}</span>
         </button>
       )}
     </nav>
@@ -357,7 +360,11 @@ export function RailMoreToggle({
       )}
     >
       <span className="relative">
-        <LayoutGridIcon className="size-[18px]" aria-hidden />
+        {open ? (
+          <ChevronDownIcon className="size-5 rotate-180" aria-hidden />
+        ) : (
+          <LayoutGridIcon className="size-[18px]" aria-hidden />
+        )}
         {!open && dot && (
           <span
             aria-hidden
@@ -368,7 +375,7 @@ export function RailMoreToggle({
           />
         )}
       </span>
-      <span>{label}</span>
+      {!open && <span>{label}</span>}
     </button>
   )
 }

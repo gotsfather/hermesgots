@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **The menu** · `open` · New in the app · phone
   The bot card, Pinned and Today with this bot’s threads, then Settings and the new-work plus. Destinations stay in the dock.
 - **More and Less** · `push` · New in the app · phone
-  On a phone, More raises the whole page by one dock row, revealing the remaining places in the same tile style, with labels on the revealed row. On rail and desktop, further places reveal above the toggle and More becomes Less.
+  On a phone, More raises the whole page by one dock row, revealing the remaining places in the same tile style, with labels on the revealed row. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
 - **Edit the places** · `edit` · New in the app · phone
   Open More and tap Edit to pin, unpin, drag or use the arrow keys to reorder. Done closes the editor, and Reset restores the default order.
 - **Settings** · `settings` · Works today · phone
@@ -122,7 +122,7 @@ Design direction: **a second matching dock row on phones, inline More/Less on th
 #### Behavior
 
 - Use the existing place IDs, icons, bot color, capabilities and live status lines. Always filter before splitting. Five or fewer places fit without an overflow button.
-- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with a full pill around the active icon. Pinned phone and rail shortcuts have accessible names but no visible labels; the overflow destinations retain their labels and 2 px icon-label gap on phones. More is a launcher, not a destination tab: it turns into Less and highlights only while open, and the destination heading says which overflow place is open.
+- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with a full pill around the active icon. Pinned phone and rail shortcuts have accessible names but no visible labels; the overflow destinations retain their labels and 2 px icon-label gap on phones. More is an icon-only launcher on phones (grid when closed, downward chevron when open), not a destination tab. It highlights only while open, and the destination heading says which overflow place is open.
 - Clicking outside More dismisses it on every layout. On a phone the first outside tap only closes it; on the rail and desktop other sidebar controls remain usable.
 - Browsing More sorts places needing attention first (failing, then waiting/unread) and shows terse live status lines without mutating the bot's saved order.
 - Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a bot-accented Done button, a Reset action to restore the default arrangement, and no explanatory copy. The phone reveals one matching 56px row with dots instead of status text, including an explicit Edit shortcut. On the rail, the footer Edit icon opens a separate card. Desktop edits the list in place.
