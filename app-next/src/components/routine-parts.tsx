@@ -95,7 +95,7 @@ export function NextHero({
         type="button"
         onClick={onOpen}
         className="-m-2 flex shrink-0 flex-col items-start gap-1 rounded-2xl p-2 text-left"
-        style={{ minWidth: phone ? undefined : device === "tablet" ? 230 : 260 }}
+        style={{ minWidth: phone ? undefined : device === "tablet" ? 246 : 276 }}
       >
         <span className={cn("text-sm font-semibold", GREEN_TEXT)}>Next up · {day}</span>
         <span

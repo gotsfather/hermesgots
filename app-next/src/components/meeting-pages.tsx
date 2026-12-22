@@ -361,7 +361,7 @@ export function TopicBody({
                 key={m.t + m.at}
                 type="button"
                 onClick={() => onFocus(m.at)}
-                className="flex min-h-11 items-center gap-2.5 rounded-2xl bg-muted px-3 py-2 text-left text-sm hover:bg-accent"
+                className="flex min-h-11 items-center gap-2.5 rounded-2xl bg-muted px-3 text-left text-sm hover:bg-accent"
               >
                 <span
                   aria-hidden
