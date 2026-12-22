@@ -7,13 +7,18 @@
  * - keeps host selection URL-driven in `SettingsPage` so Back and reload agree (ADR 0280).
  */
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { afterEach } from "node:test"
 
 import { db, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { SettingsPage } from "@/screens/settings-place"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
+
+afterEach(async () => {
+  await db.settings.clear()
+})
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Promise<Response>): () => void {
   const original = globalThis.fetch
@@ -76,6 +81,7 @@ test("an older plugin hides Hermes peers and External agents and never asks thei
 })
 
 test("a full plugin merges outbound and inbound agents, toggles peers with rollback, and revokes on delete", async () => {
+  await saveSettings({ developer: true, openaiAnthropicAgents: true })
   const host = "https://full-host.example.test:8642"
   const calls: { method: string; url: string; body?: string }[] = []
   let failPeerToggle = true
@@ -181,6 +187,117 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
         calls.some((c) => c.method === "DELETE" && c.url.endsWith("/peers/mcp/tokens/claude")),
         "revoked inbound MCP token",
       )
+    })
+  } finally {
+    restore()
+  }
+})
+
+const KIND_MENU_ROWS = '[role="menuitemradio"]'
+
+function readHostStub(
+  agents: unknown[],
+  tokens: unknown[] = [],
+): (url: string) => Promise<Response> {
+  return async (url) => {
+    if (url.endsWith("/info")) {
+      return json({
+        features: ["hermes_peers", "external_agents", "mcp_bridge", "agent_roster"],
+      })
+    }
+    if (url.endsWith("/peers")) return json({ peers: [] })
+    if (url.endsWith("/external-agents")) return json({ agents })
+    if (url.endsWith("/peers/mcp/tokens")) return json({ peers: tokens })
+    return json({}, 404)
+  }
+}
+
+const API_AGENTS = [
+  {
+    id: "claude",
+    name: "Claude",
+    kind: "anthropic",
+    url: "https://api.anthropic.com/v1/messages",
+    enabled: true,
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    kind: "openai",
+    url: "https://api.openai.com/v1/chat/completions",
+    enabled: true,
+  },
+  { id: "relay", name: "Relay", kind: "a2a", url: "https://relay.example/a2a", enabled: true },
+  { id: "docs", name: "Docs", kind: "mcp", url: "https://docs.example/mcp", enabled: true },
+]
+
+test("the host page hides OpenAI and Anthropic agents and offers only A2A and MCP while the switch is off", async () => {
+  const host = "https://off-host.example.test:8642"
+  const restore = stubFetch(readHostStub(API_AGENTS, [{ id: "inbound", name: "Inbound" }]))
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await until(
+        () => Boolean(document.body.textContent?.includes("External agents")),
+        "the host page loads",
+      )
+      const text = document.body.textContent ?? ""
+      assert.ok(text.includes("Relay"), "an A2A agent stays listed")
+      assert.ok(text.includes("Docs"), "an MCP agent stays listed")
+      assert.ok(text.includes("Inbound"), "an inbound MCP token stays listed")
+      assert.ok(!text.includes("Claude"), "an OpenAI or Anthropic agent is hidden")
+      assert.ok(!text.includes("ChatGPT"), "an OpenAI or Anthropic agent is hidden")
+
+      const add = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Add external agent"),
+      )
+      await click(add ?? null)
+      await until(() => Boolean(find('button[aria-label="Kind"]')), "the editor opens")
+      assert.ok(
+        find('button[aria-label="Kind"]')?.textContent?.includes("A2A"),
+        "a new agent defaults to A2A",
+      )
+      await click(find('button[aria-label="Kind"]'))
+      await until(() => document.querySelectorAll(KIND_MENU_ROWS).length > 0, "the Kind menu opens")
+      const rows = [...document.querySelectorAll(KIND_MENU_ROWS)].map((row) =>
+        row.textContent?.trim(),
+      )
+      assert.deepEqual(rows, ["A2A", "MCP"], "only A2A and MCP are offered")
+    })
+  } finally {
+    restore()
+  }
+})
+
+test("the host page shows OpenAI and Anthropic agents and all four kinds when the switch is on", async () => {
+  await saveSettings({ developer: true, openaiAnthropicAgents: true })
+  const host = "https://on-host.example.test:8642"
+  const restore = stubFetch(readHostStub(API_AGENTS))
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await until(
+        () => Boolean(document.body.textContent?.includes("External agents")),
+        "the host page loads",
+      )
+      const text = document.body.textContent ?? ""
+      assert.ok(text.includes("Claude"), "an OpenAI or Anthropic agent returns")
+      assert.ok(text.includes("ChatGPT"), "an OpenAI or Anthropic agent returns")
+      assert.ok(text.includes("Relay"), "A2A stays listed")
+
+      const add = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Add external agent"),
+      )
+      await click(add ?? null)
+      await until(() => Boolean(find('button[aria-label="Kind"]')), "the editor opens")
+      assert.ok(
+        find('button[aria-label="Kind"]')?.textContent?.includes("Anthropic"),
+        "a new agent defaults to Anthropic",
+      )
+      await click(find('button[aria-label="Kind"]'))
+      await until(() => document.querySelectorAll(KIND_MENU_ROWS).length > 0, "the Kind menu opens")
+      const rows = [...document.querySelectorAll(KIND_MENU_ROWS)].map((row) =>
+        row.textContent?.trim(),
+      )
+      assert.deepEqual(rows, ["Anthropic", "OpenAI", "A2A", "MCP"], "all four kinds are offered")
     })
   } finally {
     restore()

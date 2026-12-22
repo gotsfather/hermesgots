@@ -31,12 +31,22 @@ export function openaiAnthropicAgentsShown(
 
 const DIRECT_AGENT_KINDS = new Set(["anthropic", "openai"])
 
+/** Whether an external-agent kind is one the OpenAI & Anthropic switch hides. */
+export function directAgentKind(kind: string): boolean {
+  return DIRECT_AGENT_KINDS.has(kind)
+}
+
+/** Whether an external-agent kind shows for the switch's answer. */
+export function agentKindAllowed(kind: string, apiAgentsShown: boolean): boolean {
+  return !directAgentKind(kind) || apiAgentsShown
+}
+
 /** Whether an external-agent kind shows: A2A and MCP always, OpenAI and Anthropic only with their switch. */
 export function agentKindShown(
   kind: string,
   settings: { developer?: boolean; openaiAnthropicAgents?: boolean } | null | undefined,
 ): boolean {
-  return !DIRECT_AGENT_KINDS.has(kind) || openaiAnthropicAgentsShown(settings)
+  return agentKindAllowed(kind, openaiAnthropicAgentsShown(settings))
 }
 
 /** Keeps the version taps still inside the window and says whether the latest one unlocks Developer. */
