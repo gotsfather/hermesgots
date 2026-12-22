@@ -40,6 +40,56 @@ export const ApprovalWithCommand: Story = {
     />
   ),
 }
+/** What Hermes says about an approval: why it asked, where it runs, what it can reach and its
+ *  effect. The fields are optional; an older host draws nothing here. */
+export const ApprovalWithContext: Story = {
+  render: () => (
+    <ApprovalCard
+      botName="Hermes"
+      plain="Delete the app’s packages and download them again"
+      command="rm -rf node_modules && pnpm install"
+      why="Asked because approvals are set to Manual and no saved approval for this chat or profile covers this."
+      runsOn="device"
+      boundary={{
+        host: "device",
+        availability: "verified",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      }}
+      effect={{
+        action: "delete",
+        recipients: ["node_modules"],
+        reversible: false,
+      }}
+    />
+  ),
+}
+export const ApprovalUnavailable: Story = {
+  render: () => (
+    <ApprovalCard
+      botName="Hermes"
+      plain="Delete the old logs"
+      command="rm -rf /var/log/app"
+      runsOn="device"
+      boundary={{
+        host: "device",
+        availability: "unavailable",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      }}
+    />
+  ),
+}
+export const ApprovalOnceOrDeny: Story = {
+  render: () => (
+    <ApprovalCard
+      botName="Hermes"
+      plain="Delete the old logs"
+      command="rm -rf /var/log/app"
+      offered={["no", "once"]}
+    />
+  ),
+}
 /** Several choices tick; a page per question. */
 export const Question: Story = {
   render: () => <QuestionDemo />,

@@ -88,3 +88,78 @@ test("an approval whose host names no answers offers Allow once and Don't allow"
     },
   )
 })
+
+test("the host's new approval context reaches the docked card", async () => {
+  const why = "Asked because approvals are set to Manual and no saved approval covers this."
+  const waiting: Waiting = {
+    kind: "approval",
+    ...base,
+    command: "rm -rf node_modules && pnpm install",
+    description: "Delete the app’s packages and download them again",
+    choices: ["once", "deny"],
+    why,
+    runsOn: "device",
+    boundary: {
+      host: "device",
+      availability: "verified",
+      mounts: { scope: "device" },
+      network: { policy: "unrestricted" },
+    },
+    effect: {
+      action: "send",
+      recipients: ["alice@example.com"],
+      account: "work@example.com",
+      reversible: false,
+    },
+  }
+  await mount(
+    <PromptDock
+      botName="Scout"
+      waiting={waiting}
+      onAnswer={() => undefined}
+      onOwnWords={() => undefined}
+    />,
+    async () => {
+      assert.equal(find('[data-slot="approval-why"]')?.textContent, why)
+      assert.equal(find('[data-slot="approval-where"]')?.textContent, "Runs on your computer")
+      assert.equal(
+        find('[data-slot="approval-reach"]')?.textContent,
+        "Files: your computer’s files · Network: unrestricted",
+      )
+      assert.equal(
+        find('[data-slot="approval-effect"]')?.textContent,
+        "Sends to alice@example.com as work@example.com · can’t be undone",
+      )
+      assert.ok(button("Allow once"))
+      assert.ok(button("Don’t allow"))
+      assert.equal(button("Always allow"), null, "Always is not offered when the host does not offer it")
+      assert.equal(button("Allow in this chat"), null)
+    },
+  )
+})
+
+test("an approval from an older host draws the card it always did", async () => {
+  const waiting: Waiting = {
+    kind: "approval",
+    ...base,
+    command: "rm -rf build",
+    description: "Delete the old build",
+    choices: ["once", "session", "always", "deny"],
+  }
+  await mount(
+    <PromptDock
+      botName="Scout"
+      waiting={waiting}
+      onAnswer={() => undefined}
+      onOwnWords={() => undefined}
+    />,
+    async () => {
+      assert.equal(find('[data-slot="approval-context"]'), null)
+      assert.equal(find('[data-slot="approval-why"]'), null)
+      assert.ok(button("Allow once"))
+      assert.ok(button("Allow in this chat"))
+      assert.ok(button("Always allow"))
+      assert.ok(button("Don’t allow"))
+    },
+  )
+})

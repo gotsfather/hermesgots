@@ -2755,3 +2755,39 @@ test("a started thread keeps its Working mark after the reader goes back", async
     await db.profiles.clear()
   }
 })
+
+test("an approval event's host context draws on the docked card", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      description: "Delete the build output",
+      choices: ["once", "deny"],
+      why: "Asked because approvals are set to Manual.",
+      runs_on: "device",
+      boundary: {
+        host: "device",
+        availability: "verified",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      },
+      effect: { action: "delete", recipients: ["dist"], reversible: false },
+    })
+    const text = document.body.textContent ?? ""
+    assert.match(text, /Asked because approvals are set to Manual\./)
+    assert.match(text, /Runs on your computer/)
+    assert.match(text, /Files: your computer’s files · Network: unrestricted/)
+    assert.match(text, /Deletes in dist · can’t be undone/)
+    assert.equal(button("Always allow"), null, "the host offered no Always for this command")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

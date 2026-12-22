@@ -6,6 +6,7 @@
 import { CheckIcon } from "lucide-react"
 import { useState } from "react"
 
+import { approvalLines, type ApprovalBoundary, type ApprovalEffect } from "@/lib/approval-context"
 import { cn } from "@/lib/utils"
 
 export type ApprovalAnswer = "no" | "once" | "chat" | "always"
@@ -18,6 +19,14 @@ interface ApprovalCardProps {
   defaultShowCommand?: boolean
   /** The answers the host offers; all four where it doesn't say. */
   offered?: ApprovalAnswer[]
+  /** Why Hermes asked, in its own sentence, when the host says. */
+  why?: string
+  /** The machine that runs the command, when it is not the agent's own. */
+  runsOn?: string
+  /** What the host knows the command can reach: files and network. */
+  boundary?: ApprovalBoundary
+  /** What a connector call will do: action, recipients, account and whether it can be undone. */
+  effect?: ApprovalEffect
   onAnswer?: (answer: ApprovalAnswer) => void
 }
 
@@ -27,10 +36,16 @@ export function ApprovalCard({
   command,
   defaultShowCommand,
   offered = ["no", "once", "chat", "always"],
+  why,
+  runsOn,
+  boundary,
+  effect,
   onAnswer,
 }: ApprovalCardProps) {
   const [shown, setShown] = useState(!!defaultShowCommand || !plain)
   const has = (answer: ApprovalAnswer) => offered.includes(answer)
+  const lines = approvalLines({ runsOn, boundary, effect })
+  const context = lines.where || lines.reach || lines.effect || lines.unavailable
   const title = `${botName} wants to run a command`
   return (
     <section
@@ -54,6 +69,37 @@ export function ApprovalCard({
         >
           {shown ? "Hide the command" : "Show the command"}
         </button>
+      )}
+      {why && (
+        <p
+          className="break-words text-xs leading-relaxed text-muted-foreground"
+          data-slot="approval-why"
+        >
+          {why.split("`").map((part, at) =>
+            at % 2 ? (
+              <code key={at} className="font-mono text-[0.95em] text-foreground">
+                {part}
+              </code>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+      )}
+      {context && (
+        <div
+          className="flex flex-col gap-1 break-words text-xs leading-relaxed text-muted-foreground"
+          data-slot="approval-context"
+        >
+          {lines.where && <p data-slot="approval-where">{lines.where}</p>}
+          {lines.reach && <p data-slot="approval-reach">{lines.reach}</p>}
+          {lines.effect && <p data-slot="approval-effect">{lines.effect}</p>}
+          {lines.unavailable && (
+            <p className="font-medium text-destructive-ink" data-slot="approval-unavailable">
+              {lines.unavailable}
+            </p>
+          )}
+        </div>
       )}
       <div className="grid grid-cols-3 gap-2">
         {has("no") && (

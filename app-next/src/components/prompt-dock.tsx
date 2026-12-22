@@ -48,6 +48,10 @@ export function PromptDock({
         plain={waiting.description}
         command={waiting.command}
         offered={offered}
+        why={waiting.why}
+        runsOn={waiting.runsOn}
+        boundary={waiting.boundary}
+        effect={waiting.effect}
         onAnswer={(answer) =>
           onAnswer({
             value: HOST[answer],
