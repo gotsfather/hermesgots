@@ -54,7 +54,6 @@ import {
   CanvasStartSheet,
   GallerySheet,
   HomeScreenMock,
-  MakeSheet,
   NewWidgetSheet,
   CanvasMenu,
   DeleteSheet,
@@ -69,7 +68,7 @@ export type CanvasStart =
   | "standalone"
   | "widget"
   | "homescreen"
-  | "make"
+  | "empty"
   | "plan"
   | "point"
   | "options"
@@ -104,7 +103,6 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
-  make: "make",
   options: "options",
   settings: "settings",
   newwidget: "newwidget",
@@ -113,6 +111,7 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
 
 /** The seed as a moment starts it: one canvas building a change while it builds or its changes show. */
 function seedFor(start: CanvasStart): Seeded[] {
+  if (start === "empty") return []
   if (start !== "building" && start !== "changes") return SEED
   return SEED.map((c) =>
     c.id === "energy"
@@ -185,10 +184,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
     { id: "widget", label: "Widget", icon: LayoutGridIcon },
   ]
   const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
-  const [make, setMake] = useState(
-    start === "make" ? "A tracker for my plants, when to water each" : "",
-  )
-  const [files, setFiles] = useState<string[]>([])
   const [change, setChange] = useState("")
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
@@ -311,8 +306,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       drawn: { kpis: [], bars: [], rows: [], history: [], tools: [] },
     }
     setCanvases((all) => [c, ...all])
-    setMake("")
-    setFiles([])
     go(id)
     setChanges(true)
     later(() => advance(id), 1200)
@@ -424,7 +417,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
         />
       ))}
       empty={!mine.length}
-      onMake={() => setSheet("make")}
       onGallery={() => setSheet("gallery")}
     />
   )
@@ -534,17 +526,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             setStartPlus(false)
           }}
           onClose={() => setStartPlus(false)}
-        />
-      )}
-      {sheet === "make" && (
-        <MakeSheet
-          value={make}
-          onChange={setMake}
-          starters={STARTERS}
-          files={files}
-          onFiles={() => setFiles((f) => [...f, `photo-${f.length + 1}.jpg`])}
-          onMake={() => makeCanvas(make.trim())}
-          onClose={() => setSheet("")}
         />
       )}
       {sheet === "widget" && sheetC && (
@@ -757,7 +738,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             },
       }}
       foot={
-        !current && mine.length ? (
+        !current ? (
           <StartBox
             choices={startChoices}
             value={startChoice}
@@ -765,9 +746,11 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             text={ask}
             onText={setAsk}
             onSend={() => {
-              setMake(ask.trim())
+              const words = ask.trim()
+              if (!words) return
+              makeCanvas(words)
               setAsk("")
-              setSheet("make")
+              setStartFiles([])
             }}
             placeholder={
               startChoice === "widget" ? "What should the widget show?" : "Make something…"

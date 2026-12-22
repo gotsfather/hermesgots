@@ -492,33 +492,34 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
   )
 })
 
-test("New canvas on an empty board pastes and picks files before creating the canvas", async () => {
+test("the empty home's start box pastes and picks files before creating the canvas", async () => {
   const wrote: { path: string; body: Record<string, unknown> }[] = []
   const uploads: string[] = []
   await onCanvas(
     "emptyfiles",
     ["canvas", "canvas_widgets", "canvas_builds"],
     async () => {
-      const make = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "Make a canvas",
-      )
-      await click(make ?? null)
       await until(
-        () => Boolean(find('textarea[aria-label="What should it be?"]')),
-        "the New canvas sheet opens",
+        () => Boolean(find('textarea[aria-label="Make something…"]')),
+        "the start box sits on the empty home",
       )
-      const field = find('textarea[aria-label="What should it be?"]')
+      assert.match(main(), /Ask for a page, get one/)
+      assert.equal(
+        [...document.querySelectorAll("button")].some(
+          (b) => b.textContent?.trim() === "Make a canvas",
+        ),
+        false,
+        "there is no Make a canvas button",
+      )
+      assert.equal(find('textarea[aria-label="What should it be?"]'), null, "no New canvas sheet")
+      const field = find('textarea[aria-label="Make something…"]')
       const pastedFile = new File(["hello"], "notes.txt", { type: "text/plain" })
       const event = await paste(field, [pastedFile])
-      assert.equal(event.defaultPrevented, true, "the New canvas field takes the pasted file")
+      assert.equal(event.defaultPrevented, true, "the start box takes the pasted file")
       await until(
-        () => (document.body.textContent ?? "").includes("notes.txt added"),
-        "the pasted file is added",
+        () => Boolean(find('button[aria-label="Remove notes.txt"]')),
+        "the pasted file is staged",
       )
-      const add = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "Add files",
-      )
-      await click(add ?? null)
       const picker = find('input[type="file"][multiple]')
       if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
       const pickedFile = new File(["x"], "photo.jpg", { type: "image/jpeg" })
@@ -527,14 +528,11 @@ test("New canvas on an empty board pastes and picks files before creating the ca
         picker.dispatchEvent(new Event("change", { bubbles: true }))
       })
       await until(
-        () => (document.body.textContent ?? "").includes("2 files added"),
+        () => Boolean(find('button[aria-label="Remove photo.jpg"]')),
         "the picked file joins the pasted one",
       )
-      await typeInto(find('textarea[aria-label="What should it be?"]'), "A plant tracker")
-      const send = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "Make it",
-      )
-      await click(send ?? null)
+      await typeInto(find('textarea[aria-label="Make something…"]'), "A plant tracker")
+      await click(find('form button[type="submit"]'))
       await until(() => wrote.length === 1, "the canvas start is posted")
       const sent = wrote[0].body
       const chatId = String(sent.chat_id ?? "")

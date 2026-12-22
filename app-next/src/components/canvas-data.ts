@@ -563,7 +563,7 @@ export type ListFilter = "all" | "building" | "archived"
 
 /** The sheet a Canvas screen has open, or none. */
 export type CanvasSheet =
-  "" | "make" | "widget" | "newwidget" | "options" | "settings" | "delete" | "gallery"
+  "" | "widget" | "newwidget" | "options" | "settings" | "delete" | "gallery"
 
 /** Whether a canvas's Settings has anything to hold on this host. */
 export function hasSettings(c: {
