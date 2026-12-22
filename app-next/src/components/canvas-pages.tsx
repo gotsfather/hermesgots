@@ -1,7 +1,7 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * its board and every canvas, the sheets that make a canvas or a widget, a widget's own sheet, a
- * canvas's options and the Gallery, and the Android home screen and picker the stories show.
+ * its board and every canvas, the sheets that make a widget, a widget's own sheet, a canvas's
+ * options and the Gallery, and the Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
@@ -18,9 +18,10 @@ import {
   StoreIcon,
   Trash2Icon,
 } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import type { ClipboardEvent, ReactNode, RefObject } from "react"
 
 import { cn } from "@/lib/utils"
+import { pastedFiles } from "@/lib/attachment-caps"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
@@ -57,7 +58,6 @@ export function CanvasHome({
   counts,
   cards,
   empty,
-  onMake,
   onGallery,
   botName = "Hermes",
   inHub,
@@ -78,7 +78,6 @@ export function CanvasHome({
   cards: ReactNode[]
   /** Nothing made at all. */
   empty: boolean
-  onMake: () => void
   /** Opens the Gallery, where the host has one. */
   onGallery?: () => void
   botName?: string
@@ -119,15 +118,7 @@ export function CanvasHome({
         <>
           {empty && board}
           {empty ? (
-            <EmptyState
-              icon={<FrameIcon />}
-              className="pt-10"
-              action={
-                <PillButton size={44} dark onClick={onMake}>
-                  Make a canvas
-                </PillButton>
-              }
-            >
+            <EmptyState icon={<FrameIcon />} className="pt-10">
               <span className="block text-lg font-semibold text-foreground">
                 Ask for a page, get one
               </span>
@@ -288,14 +279,24 @@ function AskField({
   value,
   onChange,
   ideas,
+  onPasteFiles,
   rows = 3,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   ideas: string[]
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   rows?: number
 }) {
+  const pasted = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onPasteFiles) return
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    onPasteFiles(files)
+  }
   return (
     <div className="flex flex-col gap-2">
       <textarea
@@ -304,6 +305,7 @@ function AskField({
         value={value}
         rows={rows}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={pasted}
         className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
       />
       <div className="flex flex-col gap-1.5">
@@ -350,58 +352,6 @@ export function CanvasStartSheet({
         <SheetRow key={s} icon={FrameIcon} title={s} onClick={() => onIdea(s)} />
       ))}
     </BottomSheet>
-  )
-}
-
-/** New canvas: say what you want, tap a starter, add files; nothing is built until you OK the plan. */
-export function MakeSheet({
-  value,
-  onChange,
-  starters,
-  files,
-  onFiles,
-  onMake,
-  onClose,
-  busy,
-  botName = "Hermes",
-}: {
-  value: string
-  onChange: (v: string) => void
-  starters: string[]
-  /** The names of the files added. */
-  files: string[]
-  onFiles?: () => void
-  onMake: () => void
-  onClose: () => void
-  busy?: boolean
-  botName?: string
-}) {
-  return (
-    <PageSheet title="New canvas" sub={`${botName} makes it, you OK the plan`} onClose={onClose}>
-      <AskField label="What should it be?" value={value} onChange={onChange} ideas={starters} />
-      {files.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          {files.length === 1 ? files[0] : `${files.length} files`} added
-        </p>
-      )}
-      <div className="flex gap-2">
-        {onFiles && (
-          <PillButton size={48} onClick={onFiles}>
-            <PaperclipIcon aria-hidden className="size-4" />
-            Add files
-          </PillButton>
-        )}
-        <PillButton
-          size={48}
-          dark
-          className="flex-1"
-          disabled={!value.trim() || busy}
-          onClick={onMake}
-        >
-          {busy ? "Making it…" : "Make it"}
-        </PillButton>
-      </div>
-    </PageSheet>
   )
 }
 

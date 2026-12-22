@@ -14,11 +14,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react"
 
+import { pastedFiles } from "@/lib/attachment-caps"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
@@ -78,6 +80,8 @@ interface ComposerProps {
   autoFocus?: boolean
   /** The `/skill` words and `@reference` names to accent in the field. */
   marks?: FieldMark[]
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   className?: string
 }
 
@@ -152,6 +156,7 @@ export function PromptForm({
   multiline,
   fieldRef,
   marks,
+  onPasteFiles,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -176,6 +181,8 @@ export function PromptForm({
   fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   /**
    * Two-row layout: the words wrap onto as many lines as they take, up to eight, then scroll, with
    * the controls on the row below. On a keyboard Enter sends and Shift+Enter starts a line; on a
@@ -192,6 +199,13 @@ export function PromptForm({
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
   const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
+  const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+    if (!onPasteFiles) return
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    onPasteFiles(files)
+  }
   const attachMirror = useCallback((node: HTMLDivElement | null) => {
     mirror.current = node
     if (node && box.current) node.scrollTop = box.current.scrollTop
@@ -276,6 +290,7 @@ export function PromptForm({
               value={value}
               onChange={(e) => onChange?.(e.target.value)}
               onFocus={onFieldFocus}
+              onPaste={pasted}
               onScroll={(e) => {
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
               }}
@@ -341,6 +356,7 @@ export function PromptForm({
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         onFocus={onFieldFocus}
+        onPaste={pasted}
         onKeyDown={(e) => {
           if (e.key === "Escape") onEscape?.(typed)
         }}
@@ -423,6 +439,7 @@ export function Composer({
   autoFocus,
   className,
   fieldRef,
+  onPasteFiles,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
   const micButton = (
@@ -468,6 +485,7 @@ export function Composer({
             onSend={onSend}
             ready={ready}
             marks={marks}
+            onPasteFiles={onPasteFiles}
             autoFocus={autoFocus}
             onEscape={() => busy && onStop?.()}
             label={words}

@@ -14,6 +14,9 @@ import type { WidgetSize } from "@/lib/widget-sizes"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
 import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { saveFile, type Staged } from "@/chat-next/attach"
+import { attachmentsText } from "@/lib/attachment-text"
+import { randomId } from "@/lib/utils"
 
 /** The features each part of Canvas needs from the host's `/info`. */
 export const CANVAS_FEATURES = {
@@ -268,19 +271,36 @@ export async function readBuilds(host: HostConnection, id: string, signal?: Abor
 /**
  * A canvas from what was asked: the host writes the record and queues the build that makes it. On a
  * host with builds (`canvas_builds`) that build plans first and waits for an OK; on one without, it
- * just runs.
+ * just runs. Files a start carries are saved first under the session the minted chat names, and
+ * that chat id, the records and the marked body go with the create (ADR 0131).
  */
 export async function makeCanvas(
   host: HostConnection,
   botId: string,
   prompt: string,
-  builds = true,
+  { builds = true, files = [] }: { builds?: boolean; files?: Staged[] } = {},
 ) {
+  const chatId = files.length ? randomId() : undefined
+  const saved = chatId
+    ? await Promise.all(
+        files.map((one) =>
+          saveFile({ server: host.baseUrl, key: host.apiKey }, `gots-${chatId}`, one),
+        ),
+      )
+    : []
   const answer = await pluginCall(host, root(), {
     body: {
       prompt,
       profile_id: botId,
-      body: { input: [{ role: "user", content: prompt }] },
+      body: { input: [{ role: "user", content: attachmentsText(prompt, saved) }] },
+      ...(chatId
+        ? {
+            chat_id: chatId,
+            files: saved.flatMap((one) =>
+              one.path ? [{ name: one.name, type: one.type, size: one.size, path: one.path }] : [],
+            ),
+          }
+        : {}),
       ...(builds ? { builds: true } : {}),
     },
     signal: write(),
