@@ -774,8 +774,16 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
 | Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. The status pill snaps away and back, and the Roster drop snaps rather than transitions. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
+| Every tap | Pressed state layer | Have | `watchPresses` in `src/lib/press.ts` sets `data-pressed` on the closest control under the finger; `[data-pressed]` in `src/index.css` draws `currentColor` at `--press-alpha` 10% as a background image, and the release animates `--press-alpha` to 0 over 375ms (100ms under reduced motion). `scripts/test-press.tsx` pins the timings and what never lights. |
 | Places row pill, Roster row under the finger, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; coins use the `.bc-*` loops. These are not screen transitions. |
 
+- **Every tap lights what it pressed.** The control under the finger takes Material 3's pressed
+  state layer, its own ink at 10% over its surface (`[data-pressed]`, drawn by `watchPresses` in
+  `src/lib/press.ts`, ADR 0302): at once for a mouse, after 100ms or on lifting for a touch, held
+  at least 225ms and faded over 375ms, let go when the finger drifts into a scroll. A tap that
+  changes the page keeps its control lit in the old page while the next one draws. Fields and
+  disabled controls never light; `data-press="off"` opts a control out and `data-press` opts a
+  surface that answers a tap without being a control in.
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.

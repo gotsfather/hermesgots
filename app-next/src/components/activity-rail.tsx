@@ -96,6 +96,7 @@ export function ActivityReveal({
           carries its own data-slot, so guard only the actions row and the real controls. */}
       <div
         data-reveal=""
+        data-press=""
         data-open={open || undefined}
         onClick={(event) => {
           if (

@@ -8,6 +8,7 @@ import App from "@/App"
 import { LOCAL_PREFIX } from "@/lib/local"
 import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { markNativeScrollbars } from "@/lib/platform"
+import { watchPresses } from "@/lib/press"
 import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
 import { startAccountSession } from "@/lib/account-session"
@@ -18,6 +19,7 @@ import { applyStoredTheme } from "@/lib/theme"
 
 markNativeScrollbars()
 applyStoredTheme()
+watchPresses()
 // The browser is the only one that knows the device's own network; everything that asks reads this.
 watchDevice()
 
