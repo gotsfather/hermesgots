@@ -6,6 +6,8 @@ import {
   pinNavigationPlace,
   unpinNavigationPlace,
   normalizePinCount,
+  sortByAttention,
+  orderAfterPlaceEdit,
 } from "../src/lib/places-navigation.ts"
 import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
 
@@ -57,4 +59,18 @@ test("pin count can shrink to two, grow to four and never loses a place", () => 
   assert.equal(normalizePinCount(undefined), 4)
   assert.equal(normalizePinCount(0), 2)
   assert.equal(normalizePinCount(99), 4)
+})
+
+test("reordering pins does not turn a temporary unread promotion into a saved preference", () => {
+  const { quick, more } = splitPlaces(DEFAULT_PLACE_ORDER)
+  const visible = [...quick, ...sortByAttention(more, { code: { dot: true } })]
+  assert.equal(visible[4], "code")
+  const dragged = moveNavigationPlace(visible, "canvas", 0)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, dragged, 4, 4), [
+    "canvas", "chat", "research", "meetings", "shelf", "threads", "projects", "code", "routines", "rooms",
+  ])
+  const changedOverflow = moveNavigationPlace(visible, "projects", 4)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, changedOverflow, 4, 4), changedOverflow)
+  const unpinned = unpinNavigationPlace(visible, "chat", 4)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, unpinned.order, 4, 3), unpinned.order)
 })

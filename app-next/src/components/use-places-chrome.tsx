@@ -6,6 +6,7 @@ import {
   normalizePinCount,
   QUICK_PLACES,
   sortByAttention,
+  orderAfterPlaceEdit,
 } from "@/lib/places-navigation"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
@@ -61,9 +62,9 @@ export function usePlacesChrome({
     : savedOrder
   const pinCount = editing && draft?.key === key ? draft.pinCount : savedCount
   const { quick, more } = splitPlaces(order, pinCount)
-  const write = (next: HubPlaceId[], count: number) => {
+  const write = (next: HubPlaceId[], count: number, reset = false) => {
     setDraft({ key, order: next, pinCount: count })
-    save(next, count)
+    save(reset ? next : orderAfterPlaceEdit(savedOrder, order, next, pinCount, count), count)
   }
   const editor = usePlacesEditor(editing, order, pinCount, write)
   const show = (next: Mode) => {
@@ -93,7 +94,7 @@ export function usePlacesChrome({
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
-  const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES)
+  const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES, true)
   const canReset = !isDefaultPlaceOrder(order) || pinCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
   const panelContent = phoneOpen ? (

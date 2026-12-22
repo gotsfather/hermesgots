@@ -1,7 +1,7 @@
 /** Tests exercise persisted Places on the live bot route. */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
@@ -9,6 +9,8 @@ import { getSettings, saveSettings } from "@/lib/device-settings"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { usePlacesChrome } from "@/components/use-places-chrome"
+import { usePlaceOrder } from "@/lib/use-place-order"
 import { click, find, mount, until } from "./component-kit"
 
 const namesIn = (selector: string) =>
@@ -282,5 +284,43 @@ test("live Places expands above Less on rail and desktop without moving the page
     globalThis.fetch = realFetch
     await db.settings.clear()
     await db.profiles.clear()
+  }
+})
+
+test("a pin-only edit preserves the saved overflow order after an unread promotion clears", async () => {
+  function Fixture({ initialUnread }: { initialUnread: boolean }) {
+    const [unread, setUnread] = useState(initialUnread)
+    const [order, save, count] = usePlaceOrder("p1")
+    const chrome = usePlacesChrome({
+      current: "chat", scope: "p1", order, pinCount: count, onOrder: save,
+      lines: unread ? { code: { dot: true } } : {},
+    })
+    return <>{chrome.dock}{chrome.pushPanel}<button onClick={() => setUnread(false)}>Clear unread</button></>
+  }
+  const overflow = () => [...document.querySelectorAll("[data-more-place]")].map(b => b.getAttribute("data-more-place"))
+  try {
+    await mount(<Fixture initialUnread />, async () => {
+      await click(find("[data-more-toggle]"))
+      assert.equal(overflow()[0], "code")
+      await click(find('[aria-label="Edit places"]'))
+      assert.equal(overflow()[0], "code", "entering edit does not move the promoted tile")
+      await act(async () => {
+        find('[data-edit-place="canvas"]')?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+        )
+      })
+      await click(find('[aria-label="Done"]'))
+      await waitForOrder(moveNavigationPlace(DEFAULT_PLACE_ORDER, "canvas", 0))
+      await click([...document.querySelectorAll("button")].find(b => b.textContent === "Clear unread") ?? null)
+      await click(find("[data-more-toggle]"))
+      assert.deepEqual(overflow(), DEFAULT_PLACE_ORDER.slice(4))
+    })
+    await mount(<Fixture initialUnread={false} />, async () => {
+      await until(() => find('[data-quick-place="canvas"]') === find("[data-quick-place]"), "pinned reorder survives reload")
+      await click(find("[data-more-toggle]"))
+      assert.deepEqual(overflow(), DEFAULT_PLACE_ORDER.slice(4))
+    })
+  } finally {
+    await db.settings.clear()
   }
 })

@@ -59,3 +59,24 @@ export function unpinNavigationPlace<T>(order: readonly T[], id: T, pinCount = Q
     return { order: [...order], pinCount: count }
   return { order: moveNavigationPlace(order, id, count - 1), pinCount: count - 1 }
 }
+
+/** An attention-promoted overflow is a view, not a preference. A pinned-only edit
+ * must not persist the transient display order of the untouched overflow. */
+export function orderAfterPlaceEdit<T>(
+  savedOrder: readonly T[],
+  visibleOrder: readonly T[],
+  nextOrder: readonly T[],
+  currentCount: number,
+  nextCount: number,
+): T[] {
+  const before = splitPlaces(visibleOrder, currentCount)
+  const after = splitPlaces(nextOrder, nextCount)
+  if (
+    currentCount === nextCount &&
+    before.more.length === after.more.length &&
+    before.more.every((id, i) => id === after.more[i])
+  ) {
+    return [...after.quick, ...splitPlaces(savedOrder, currentCount).more]
+  }
+  return [...nextOrder]
+}
