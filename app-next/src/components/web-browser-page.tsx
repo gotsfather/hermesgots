@@ -44,7 +44,11 @@ import { cn } from "@/lib/utils"
 /** What stands between a bot and your Chrome. */
 type Bridge = "browse" | "webbridge"
 const BRIDGES: { id: Bridge; label: string; detail: string }[] = [
-  { id: "browse", label: "browse", detail: "See its tabs, take one over, and hear when it’s stuck" },
+  {
+    id: "browse",
+    label: "browse",
+    detail: "See its tabs, take one over, and hear when it’s stuck",
+  },
   { id: "webbridge", label: "Kimi WebBridge", detail: "Works from an address you give it" },
 ]
 const bridgeName = (bridge: Bridge) => BRIDGES.find((one) => one.id === bridge)!.label
@@ -115,9 +119,7 @@ export function WebBrowserPage({
       <Banner action={<Retry onRetry={async () => bridge.again()} />}>{bridge.read.said}</Banner>
     )
   if (browses && !browse.record)
-    return (
-      <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
-    )
+    return <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
   const value = bridge.read.value
   const tabs = browse.record
   const through: Bridge =
@@ -125,11 +127,7 @@ export function WebBrowserPage({
   // A bot already on WebBridge keeps its rows with the switch off, or there'd be no way to leave it.
   const bridged = switchOn || (usesChrome(value.mode) && through === "webbridge")
   const mode: WebBridgeMode =
-    tabs?.mode === "browse"
-      ? "webbridge"
-      : tabs && tabs.mode !== "builtin"
-        ? tabs.mode
-        : value.mode
+    tabs?.mode === "browse" ? "webbridge" : tabs && tabs.mode !== "builtin" ? tabs.mode : value.mode
   const write = async (fields: WebBridgeChange) => {
     setSaving(true)
     try {

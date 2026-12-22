@@ -200,7 +200,8 @@ export const HANDOFF_TOOL = "browse_handoff"
 export function handOffOf(result: string | undefined) {
   try {
     const said = object(JSON.parse(result ?? ""))
-    if (said.waiting !== true || typeof said.tab !== "number" || !text(said.message)) return undefined
+    if (said.waiting !== true || typeof said.tab !== "number" || !text(said.message))
+      return undefined
     return { tab: said.tab, message: text(said.message) }
   } catch {
     return undefined
@@ -256,7 +257,13 @@ export function clampView(view: View, box: Size, page: Size): View {
 }
 
 /** Zooms about a point in the box, which stays under the finger. */
-export function zoomView(view: View, scale: number, at: { x: number; y: number }, box: Size, page: Size) {
+export function zoomView(
+  view: View,
+  scale: number,
+  at: { x: number; y: number },
+  box: Size,
+  page: Size,
+) {
   const least = Math.min(box.width / page.width, box.height / page.height)
   const next = Math.min(Math.max(scale, least), Math.max(MAX_SCALE, least))
   const by = next / view.scale

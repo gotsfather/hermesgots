@@ -8,12 +8,7 @@ import { Banner, Retry } from "@/components/banner"
 import { BrowseStatusCard, OpenTabs } from "@/components/browse-parts"
 import { Button } from "@/components/ui/button"
 import { BrowseScreen } from "@/components/browse-screen"
-import {
-  needsSetup,
-  type BrowseAction,
-  type BrowseField,
-  type BrowseTab,
-} from "@/lib/browse"
+import { needsSetup, type BrowseAction, type BrowseField, type BrowseTab } from "@/lib/browse"
 import {
   closeBrowseTab,
   holdBrowseTab,
@@ -69,12 +64,7 @@ export function OpenTabsHere({
   if (record.status !== "ready")
     return (
       <>
-        <BrowseStatusCard
-          bot={name}
-          title="Open tabs"
-          status={record.status}
-          onSetUp={onSetUp}
-        />
+        <BrowseStatusCard bot={name} title="Open tabs" status={record.status} onSetUp={onSetUp} />
         {visits("shown")}
       </>
     )

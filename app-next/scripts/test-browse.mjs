@@ -30,8 +30,14 @@ test("a tab says who drives it and what the bot is stuck on", () => {
     mode: "browse",
     status: "ready",
     tabs: [
-      { tab: 4, title: "Shop", url: "https://s.example/", lent: false, control: "bot",
-        waiting: { message: "Sign in.", session: "c1" } },
+      {
+        tab: 4,
+        title: "Shop",
+        url: "https://s.example/",
+        lent: false,
+        control: "bot",
+        waiting: { message: "Sign in.", session: "c1" },
+      },
       { tab: 5, control: "human", lent: true, waiting: null },
       { title: "no number" },
     ],
@@ -47,7 +53,9 @@ test("an unchanged picture comes with no image, and a field says whether it hide
   assert.match(browseFrame({ ...body, image: "AA==" }).image, /^data:image\/jpeg;base64,AA==$/)
   assert.equal(browseFrame({ tab: 4 }), undefined)
   assert.deepEqual(browseField({ field: { label: "Password", secret: true } }), {
-    label: "Password", multiline: false, secret: true,
+    label: "Password",
+    multiline: false,
+    secret: true,
   })
   assert.equal(browseField({ field: null }), undefined)
 })
@@ -62,7 +70,8 @@ test("a typed address gets https, and only the web is an address", () => {
 
 test("only a hand-off the host took is one", () => {
   assert.deepEqual(handOffOf('{"waiting":true,"tab":7,"message":"Sign in."}'), {
-    tab: 7, message: "Sign in.",
+    tab: 7,
+    message: "Sign in.",
   })
   for (const result of [undefined, "oops", '{"error":"no","code":"no_tab"}'])
     assert.equal(handOffOf(result), undefined)
@@ -84,7 +93,11 @@ test("zooming keeps the point under the finger, and never goes past the page's e
   assert.deepEqual(pointIn(near, at, PAGE), pointIn(from, at, PAGE))
   assert.equal(zoomView(from, 0.01, at, TALL, PAGE).scale, 0.25)
   assert.equal(zoomView(from, 99, at, TALL, PAGE).scale, 3)
-  assert.deepEqual(clampView({ scale: 0.5, x: 90, y: -900 }, TALL, PAGE), { scale: 0.5, x: 0, y: 0 })
+  assert.deepEqual(clampView({ scale: 0.5, x: 90, y: -900 }, TALL, PAGE), {
+    scale: 0.5,
+    x: 0,
+    y: 0,
+  })
 })
 
 test("a page you hold fills the width, and a keyboard leaves the field you tapped in sight", () => {
@@ -95,7 +108,9 @@ test("a page you hold fills the width, and a keyboard leaves the field you tappe
   assert.equal(fillView(half, phone, { x: 200, y: 400 }).y, -250)
   assert.equal(fillView(half, phone, { x: 200, y: 730 }).y, -440, "never past the page’s end")
   assert.deepEqual(lookAt({ scale: 2, x: 0, y: 0 }, { x: 200, y: 400 }, half, phone), {
-    scale: 2, x: -205, y: -650,
+    scale: 2,
+    x: -205,
+    y: -650,
   })
 })
 
@@ -104,7 +119,8 @@ test("a drag moves the picture first and scrolls the page with what is left", ()
   assert.deepEqual(dragView(fit, 0, -50, TALL, PAGE), { view: fit, scroll: 200 })
   const near = { scale: 1, x: 0, y: -100 }
   assert.deepEqual(dragView(near, -20, 30, TALL, PAGE), {
-    view: { scale: 1, x: -20, y: -70 }, scroll: -0,
+    view: { scale: 1, x: -20, y: -70 },
+    scroll: -0,
   })
   assert.equal(dragView(near, 0, 150, TALL, PAGE).scroll, -50)
 })
