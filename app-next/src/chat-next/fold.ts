@@ -17,6 +17,7 @@ import { checkReportOf, type CheckReport } from "../lib/check-report.ts"
 import { rowText, rowWords, type RowContent } from "../lib/row-text.ts"
 
 import type { Timing } from "../lib/reply-stats.ts"
+import type { FailureDetail } from "../lib/turn-failure.ts"
 
 /** A transcript row as `GET /api/sessions/{id}/messages` returns it; only what a turn is built from. */
 export interface Row {
@@ -131,7 +132,7 @@ export interface Turn {
   /** The host has written the reply's last row: an assistant row that makes no more calls and says why it stopped. */
   done: boolean
   /** The host gave up on the turn (`failed_turn`) and says so in its own words; it is over. */
-  failed?: { text: string }
+  failed?: FailureDetail
   /** A reply the host started when a subagent finished: it answers no message of the user's. */
   wake?: boolean
   /** The app re-asked a failed turn's request here (ADR 0112): it draws no request of its own. */

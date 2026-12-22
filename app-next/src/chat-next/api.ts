@@ -5,6 +5,7 @@ import { hostRequest } from "../lib/plugin-request.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
 import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
+import type { FailureDetail } from "../lib/turn-failure.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
@@ -348,23 +349,50 @@ export async function readRun(
  * What the session's last failed run ended with, as the plugin kept it (`failures.py`). Hermes writes
  * one notice for every failed turn and keeps the provider's own words out of the transcript, so a
  * device that never watched the run — a second one, or this one opened the next morning — reads the
- * reason here. A host without the plugin, or one whose store kept none, has no answer.
+ * reason here. A host from Hermes 1.0.5 on also names the classified provider failure: its closed
+ * reason, retry verdict, limit reset and attempts are read when present; an older host sends none and
+ * only the words come back. A host without the plugin, or one whose store kept none, has no answer.
  */
 export async function readSessionFailure(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<{ text: string; at?: number } | undefined> {
+): Promise<(FailureDetail & { at?: number }) | undefined> {
   try {
     const response = await callHost(connection, 
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/failure`,
       { headers: headers(connection), signal: within(signal) },
     )
     if (!response.ok) return undefined
-    const { text, at } = (await response.json()) as { text?: unknown; at?: unknown }
-    if (typeof text !== "string" || !text.trim()) return undefined
-    // The host's clock, in ms: a reason older than the turn it would explain is another failure's.
-    return { text, ...(typeof at === "number" && at > 0 ? { at: at * 1000 } : {}) }
+    const said = (await response.json()) as Record<string, unknown>
+    const text = typeof said.text === "string" ? said.text : ""
+    const failureClass =
+      typeof said.failure_class === "string" && said.failure_class.trim()
+        ? said.failure_class.trim()
+        : undefined
+    if (!text.trim() && !failureClass) return undefined
+    // The host's clock, in ms: a reason or reset older than the moment it is read is another
+    // failure's or already past, which the card's own rule leaves out.
+    const at = typeof said.at === "number" && said.at > 0 ? said.at * 1000 : undefined
+    const retryable = typeof said.failure_retryable === "boolean" ? said.failure_retryable : undefined
+    const resetsAt =
+      typeof said.failure_resets_at === "number" && said.failure_resets_at > 0
+        ? said.failure_resets_at * 1000
+        : undefined
+    const attempts =
+      typeof said.failure_attempts === "number" &&
+      Number.isInteger(said.failure_attempts) &&
+      said.failure_attempts >= 0
+        ? said.failure_attempts
+        : undefined
+    return {
+      text,
+      ...(at !== undefined ? { at } : {}),
+      ...(failureClass ? { failureClass } : {}),
+      ...(retryable !== undefined ? { retryable } : {}),
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(attempts !== undefined ? { attempts } : {}),
+    }
   } catch {
     return undefined
   }
