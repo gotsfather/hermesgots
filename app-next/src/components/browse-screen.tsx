@@ -117,6 +117,16 @@ export function BrowseScreen({
   const rest = box && (held ? fillView(box, page, touched) : fitView(box, page))
   const view = box && left?.width === page.width ? clampView(left.view, box, page) : rest
   const near = Boolean(view && rest && view.scale > rest.scale * 1.01)
+  // Handing the page back ends what you were doing in it: the next take-over starts at rest.
+  const [wasHeld, setWasHeld] = useState(held)
+  if (wasHeld !== held) {
+    setWasHeld(held)
+    if (!held) {
+      setTyping(false)
+      setTouched(undefined)
+      setLeft(undefined)
+    }
+  }
   const look = (next: View | undefined) => setLeft(next && { view: next, width: page.width })
 
   const reshape = (next: Size) => {
@@ -241,38 +251,42 @@ export function BrowseScreen({
       )}
       <Presence>
         {menu && open && (
-        <OptionsMenu
-          label="More for this tab"
-          title={tabName(open)}
-          anchor={more}
-          onClose={() => setMenu(false)}
-        >
-          <Rows
-            onPick={() => setMenu(false)}
-            rows={[
-              waiting && !held
-                ? {
-                    icon: CheckIcon,
-                    title: "I’m done",
-                    sub: `You did it in Chrome, so ${name} goes on`,
-                    onClick: () => onHold(false),
-                  }
-                : undefined,
-              held
-                ? { icon: KeyboardIcon, title: "Type into the page", onClick: () => setTyping(true) }
-                : undefined,
-              {
-                icon: near ? ZoomOutIcon : ZoomInIcon,
-                title: near ? "Show the whole page" : "Zoom in",
-                onClick: zoom,
-              },
-              // A tab of yours is taken back in Chrome, not closed from here.
-              open.lent
-                ? undefined
-                : { icon: XIcon, title: "Close tab", danger: true, onClick: onShut },
-            ]}
-          />
-        </OptionsMenu>
+          <OptionsMenu
+            label="More for this tab"
+            title={tabName(open)}
+            anchor={more}
+            onClose={() => setMenu(false)}
+          >
+            <Rows
+              onPick={() => setMenu(false)}
+              rows={[
+                waiting && !held
+                  ? {
+                      icon: CheckIcon,
+                      title: "I’m done",
+                      sub: `You did it in Chrome, so ${name} goes on`,
+                      onClick: () => onHold(false),
+                    }
+                  : undefined,
+                held
+                  ? {
+                      icon: KeyboardIcon,
+                      title: "Type into the page",
+                      onClick: () => setTyping(true),
+                    }
+                  : undefined,
+                {
+                  icon: near ? ZoomOutIcon : ZoomInIcon,
+                  title: near ? "Show the whole page" : "Zoom in",
+                  onClick: zoom,
+                },
+                // A tab of yours is taken back in Chrome, not closed from here.
+                open.lent
+                  ? undefined
+                  : { icon: XIcon, title: "Close tab", danger: true, onClick: onShut },
+              ]}
+            />
+          </OptionsMenu>
         )}
       </Presence>
     </section>
@@ -310,12 +324,7 @@ function AddressBar({
   const [draft, setDraft] = useState<string>()
   const address = addressOf(draft ?? "")
   const step = (type: "back" | "forward" | "reload", words: string, icon: ReactNode) => (
-    <button
-      type="button"
-      aria-label={words}
-      className={ROUND}
-      onClick={() => void onAct({ type })}
-    >
+    <button type="button" aria-label={words} className={ROUND} onClick={() => void onAct({ type })}>
       {icon}
     </button>
   )

@@ -2467,6 +2467,9 @@ test("a tab of your Chrome is taken over full screen, typed in, handed back, and
         ["/browse/input", { tab: 7, action: { type: "key", key: "Tab" } }],
         ["/browse/control", { tab: 7, control: "bot" }],
       ])
+      await click(button("Take over"))
+      await until(() => Boolean(button("Hand back")), "yours again")
+      assert.equal(button("Next field"), null, "the keys stay in until they are asked for")
       await click(button("Close the browser"))
       await until(() => Boolean(button("Close The Bookshop")), "the list again")
       await click(button("Close The Bookshop"))
