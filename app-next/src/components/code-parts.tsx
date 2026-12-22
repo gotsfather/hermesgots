@@ -227,7 +227,7 @@ export function WorkingCard({
  * A working session as a two-line thread row, so the Working band reads like the rest of the bot's
  * lists: its step ring where a thread's picture stands (a spinner in a code tile until a to-do list
  * is read) with a blue count of its sub-agents on it, the title with the time on the right, then the
- * step it is on and where it runs, with the lines changed and the unread dot on the right.
+ * step it is on (from 768px, so a phone fits the rest) and where it runs, with the lines changed and the unread dot on the right.
  */
 export function WorkingRow({
   title,
@@ -295,8 +295,8 @@ export function WorkingRow({
         </span>
         <span className="flex min-w-0 items-center gap-2 text-sm">
           <span className="min-w-0 truncate" title={`${step} · ${where}`}>
-            <span className={GREEN_TEXT}>{step}</span>
-            <span className="text-muted-foreground"> · {where}</span>
+            <span className={cn("hidden md:inline", GREEN_TEXT)}>{step} · </span>
+            <span className="text-muted-foreground">{where}</span>
           </span>
           {(add + rem > 0 || unread) && (
             <span className="ml-auto flex shrink-0 items-center gap-2">
