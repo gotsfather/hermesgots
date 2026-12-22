@@ -97,6 +97,9 @@ function host(
           },
         }),
       )
+    if (path === "/sessions/s-ready/todos")
+      return new Response(JSON.stringify({ progress: { done: 1, total: 3 } }))
+    if (path === "/sessions/s-run/todos") return new Response(JSON.stringify({}))
     if (path === "/projects/gots/tasks")
       return new Response(
         JSON.stringify({
@@ -195,23 +198,45 @@ test("the gallery says which project needs you, and a cloning one says how far a
 test("a project's board: a pull request to look at, what runs, an issue ready, and the … menu", async () => {
   await onProjects(
     "/bot/p1/projects",
-    { sessions: [session("ready", "Roster on tablet"), session("run", "Smoother drawer")] },
+    {
+      sessions: [
+        session("ready", "Roster on tablet", {
+          task: {
+            number: 212,
+            labels: ["app-next", "bug", "docs", "extra"],
+            label_colors: { "app-next": "1d76db", bug: "d73a4a" },
+          },
+        }),
+        session("run", "Smoother drawer"),
+      ],
+    },
     async (wrote) => {
       await click(find('button[aria-label="Gots: needs you"]'))
       await settle()
       await settle()
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /Roster on tablet#212 checks passed/)
-      assert.ok(find('button[aria-label="Open on GitHub: Roster on tablet"]'))
+      assert.match(needs, /#212Roster on tablet/)
+      assert.match(needs, /app-nextbugdocs\+1 label1\/3/)
+      assert.ok(
+        find('[data-label-color="#1d76db"]'),
+        "the label colour from the task record reaches the card dot",
+      )
+      assert.ok(find('[data-label-color="#d73a4a"]'))
+      assert.match(needs, /Updated Dec 2026/)
+      assert.ok(
+        find('button[aria-label="Pull requests: Roster on tablet"]'),
+        "the card's PR icon replaces the old action pill",
+      )
+      assert.equal(find('button[aria-label^="Open on GitHub"]'), null)
       assert.doesNotMatch(needs, /\bMerge\b/)
       assert.doesNotMatch(needs, /ready to merge/i)
       assert.match(
         find('section[aria-label="Working"]')?.textContent ?? "",
-        /Smoother drawerWorking/,
+        /SessionSmoother drawerUpdated Dec 2026/,
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",
-        /#231 on GitHubDark mode for CanvasReady for Hermes/,
+        /#231Dark mode for Canvas/,
       )
       assert.match(main(), /Made lately/)
       assert.ok(button("All 2 files"))
@@ -238,7 +263,7 @@ test("a project's board draws no Merge even where the host offers session_merge"
     { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
     async (wrote) => {
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /#212 checks passed/)
+      assert.match(needs, /Roster on tablet1\/3Updated Dec 2026/)
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
         [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,
