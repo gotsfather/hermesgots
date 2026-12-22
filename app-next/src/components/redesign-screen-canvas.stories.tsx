@@ -66,12 +66,12 @@ export const HomeScreen: Story = {
   ),
 }
 
-export const Make: Story = {
-  name: "New canvas",
-  tags: ["works-today"],
+export const Empty: Story = {
+  name: "No canvases yet",
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <CanvasScreen start="make" />
+      <CanvasScreen start="empty" />
     </Screen>
   ),
 }

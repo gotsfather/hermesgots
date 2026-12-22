@@ -34,7 +34,6 @@ import {
   CanvasHome,
   CanvasStartSheet,
   GallerySheet,
-  MakeSheet,
   NewWidgetSheet,
   CanvasMenu,
   DeleteSheet,
@@ -221,7 +220,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     { id: "widget", label: "Widget", icon: LayoutGridIcon },
   ]
   const [startChoice, setStartChoice] = useStartChoice(bot.id, "canvas", startChoices)
-  const [make, setMake] = useState("")
   const [change, setChange] = useState("")
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
@@ -345,7 +343,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         files: startFiles,
       })
       read.put(made)
-      setMake("")
       setAsk("")
       setSheet("")
       setStartFiles([])
@@ -671,7 +668,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         )
       })}
       empty={!mine.length}
-      onMake={() => setSheet("make")}
       onGallery={has(F.gallery) ? openGallery : undefined}
     />
   )
@@ -818,21 +814,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const over = (
     <>
       <Presence>
-        {sheet === "make" && (
-          <MakeSheet
-            key="make"
-            botName={bot.name}
-            value={make}
-            onChange={setMake}
-            starters={STARTERS}
-            files={startFiles.map(({ file }) => file.name)}
-            onFiles={() => startFileInput.current?.click()}
-            onPasteFiles={addStartFiles}
-            busy={busy}
-            onMake={() => makeIt(make)}
-            onClose={() => setSheet("")}
-          />
-        )}
         {sheet === "widget" && record && current && host && (
           <WidgetSheet
             key="widget"
@@ -1020,7 +1001,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
 
   const loadingCanvas = host && offered && !read.list && !read.failed
   const dock =
-    !record && host && offered && (read.list?.length || loadingCanvas) ? (
+    !record && host && offered && (read.list || loadingCanvas) ? (
       <div
         aria-disabled={loadingCanvas || undefined}
         className={loadingCanvas ? "pointer-events-none opacity-55" : undefined}
