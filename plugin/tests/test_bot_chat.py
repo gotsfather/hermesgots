@@ -149,8 +149,8 @@ class Adapter:
         return next(iter(self._run_streams.values()))
 
 
-def approval(prompt_id: str = "req-1", command: str = "rm -rf /tmp/x") -> dict:
-    return {
+def approval(prompt_id: str = "req-1", command: str = "rm -rf /tmp/x", **fields) -> dict:
+    prompt = {
         "kind": "approval",
         "prompt_id": prompt_id,
         "execution_generation": 3,
@@ -158,6 +158,8 @@ def approval(prompt_id: str = "req-1", command: str = "rm -rf /tmp/x") -> dict:
         "description": "Delete the old logs",
         "choices": ["once", "session", "always", "deny"],
     }
+    prompt.update(fields)
+    return prompt
 
 
 def question(prompt_id: str = "cl-1", text: str = "Which logs count as old?") -> dict:
@@ -211,6 +213,42 @@ class ProjectionTest(unittest.TestCase):
         self.assertEqual(event["execution_generation"], 3)
         self.assertEqual(event["request_id"], "req-1", "an older client keeps its field")
         self.assertEqual(self.adapter.status["approval"]["prompt_id"], "req-1")
+
+    def test_a_delivered_approval_carries_the_hosts_context(self) -> None:
+        self.live.controls.add(approval(
+            choices=["once", "session", "deny"],
+            why="Asked because approvals are set to Manual.",
+            runs_on="docker",
+            boundary={"host": "tool_host", "availability": "configured",
+                      "mounts": {"scope": "listed", "paths": ["/workspace"]},
+                      "network": {"policy": "on"}},
+            effect={"action": "send", "recipients": ["alice@example.com"],
+                    "account": "work@example.com", "reversible": False, "unreadable": []},
+            rule_proposal={"kind": "command_patterns", "scope": "profile",
+                           "pattern_keys": ["recursive delete"]},
+        ))
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("approval.request")
+        self.assertEqual(event["why"], "Asked because approvals are set to Manual.")
+        self.assertEqual(event["runs_on"], "docker")
+        self.assertEqual(event["boundary"]["network"], {"policy": "on"})
+        self.assertEqual(event["effect"]["recipients"], ["alice@example.com"])
+        self.assertEqual(event["rule_proposal"]["pattern_keys"], ["recursive delete"])
+        self.assertEqual(event["choices"], ["once", "session", "deny"])
+        self.assertFalse(event["allow_permanent"], "Always not offered is said in the legacy fields too")
+        self.assertTrue(event["allow_session"])
+        self.assertEqual(self.adapter.status["approval"]["why"], event["why"], "the status carries it too")
+
+    def test_an_approval_without_the_new_fields_keeps_the_old_shape(self) -> None:
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("approval.request")
+        for missing in ("why", "runs_on", "boundary", "effect", "rule_proposal"):
+            self.assertNotIn(missing, event)
+        self.assertTrue(event["allow_permanent"], "an unmentioned choice keeps Hermes's default")
+        self.assertTrue(event["allow_session"])
 
     def test_a_delivered_question_rides_the_run_as_one_question(self) -> None:
         self.live.controls.add(question())
@@ -409,6 +447,33 @@ class ApprovalAnswerTest(unittest.TestCase):
     def test_the_trays_press_falls_through_with_no_loop(self) -> None:
         with mock.patch.object(bc, "_loop", None):
             self.assertFalse(bc.answer_soon("run_1", "once"))
+
+
+class RestrictedApprovalAnswerTest(unittest.TestCase):
+    """A prompt whose host offered fewer answers than Hermes's four."""
+
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        self.live.controls.add(approval(choices=["once", "deny"]))
+        with mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live)):
+            bc.sweep(self.adapter)
+        self.addCleanup(self.clean)
+
+    def clean(self) -> None:
+        with bc._lock:
+            held = list(bc._live.values())
+        for projection in held:
+            bc._release(projection)
+        with bc._lock:
+            bc._live.clear()
+
+    def test_a_choice_the_prompt_did_not_offer_answers_nothing(self) -> None:
+        self.assertFalse(asyncio.run(bc.answer_approval("run_1", "always")))
+        self.assertEqual(self.authority.answered, [], "the choice the card would not draw settles nothing")
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")), "an offered choice still answers")
+        self.assertEqual(self.authority.answered[0]["response"], {"choice": "once"})
 
 
 class AnswerTest(unittest.TestCase):
