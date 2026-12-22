@@ -679,6 +679,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         fieldRef={fieldRef}
         onChange={setText}
         onSend={() => send(text)}
+        onPasteFiles={addFiles}
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
