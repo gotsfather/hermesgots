@@ -777,6 +777,11 @@ test("the active overflow destination stays above collapsed More only on wide la
         assert.equal(document.querySelectorAll('[data-more-place="shelf"]').length, 1)
         await click(more())
         await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+        assert.equal(
+          document.querySelectorAll('nav[aria-label="Places"] button[aria-current="page"]').length,
+          1,
+          "the leaving overflow row is no longer current",
+        )
         await until(
           () => !find('[data-more-place="shelf"]'),
           "unpinned place leaves when another opens",

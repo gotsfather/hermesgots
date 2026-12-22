@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { useClosing } from "@/lib/motion"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
@@ -745,6 +746,69 @@ export function NewChatButton({
   )
 }
 
+function RailPlace({
+  id, bot, current, line, editor, overflowPlace, onGo,
+}: {
+  id: HubPlaceId
+  bot: Bot
+  current?: HubPlaceId
+  line?: PlaceLine
+  editor?: PlaceEditor
+  overflowPlace?: boolean
+  onGo?: (p: HubPlaceId) => void
+}) {
+  const { name } = hubPlace(id)
+  const closing = useClosing()
+  const on = !closing && id === current
+  const L = line ?? NO_LINES[id]
+  return (
+    <button
+      data-more-place={overflowPlace ? id : undefined}
+      type="button"
+      aria-current={on ? "page" : undefined}
+      data-edit-place={editor ? id : undefined}
+      onPointerDown={e => editor?.begin(id, e)}
+      onKeyDown={e => editor?.key(id, e)}
+      onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
+      aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
+      aria-pressed={editor ? editor.pinned(id) : undefined}
+      className={cn(
+        "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
+        !editor && on
+          ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+          : "font-medium text-muted-foreground hover:bg-accent",
+        editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
+      )}
+    >
+      <span className="relative">
+        <PlaceMark id={id} size={18} bot={bot} />
+        {!editor && id !== "chat" && L.ring && (
+          <span
+            aria-hidden
+            data-place-status
+            className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
+          />
+        )}
+      </span>
+      {overflowPlace && name}
+      {!editor && (L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
+        <span
+          aria-hidden
+          data-place-status
+          className={cn(
+            "absolute top-2 right-3 size-2 rounded-full",
+            L.tone === "danger"
+              ? "bg-destructive"
+              : L.tone === "green"
+                ? "bg-success"
+                : "bg-info",
+          )}
+        />
+      )}
+    </button>
+  )
+}
+
 /**
  * The tablet's 80 px rail: bot face, pinned shortcuts and More, then account actions.
  */
@@ -795,58 +859,9 @@ export function Rail({
 }) {
   const showMorePlaces = !!railMorePlaces?.length
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
-  const tile = (id: HubPlaceId, overflowPlace = false) => {
-    const { name } = hubPlace(id)
-    const on = id === current
-    const L = lines[id] ?? NO_LINES[id]
-    return (
-      <button
-        key={id}
-        data-more-place={overflowPlace ? id : undefined}
-        type="button"
-        aria-current={on ? "page" : undefined}
-        data-edit-place={editor ? id : undefined}
-        onPointerDown={e => editor?.begin(id, e)}
-        onKeyDown={e => editor?.key(id, e)}
-        onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
-        aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
-        aria-pressed={editor ? editor.pinned(id) : undefined}
-        className={cn(
-          "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
-          !editor && on
-            ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-            : "font-medium text-muted-foreground hover:bg-accent",
-          editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
-        )}
-      >
-        <span className="relative">
-          <PlaceMark id={id} size={18} bot={bot} />
-          {!editor && id !== "chat" && L.ring && (
-            <span
-              aria-hidden
-              data-place-status
-              className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
-            />
-          )}
-        </span>
-        {overflowPlace && name}
-        {!editor && (L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
-          <span
-            aria-hidden
-            data-place-status
-            className={cn(
-              "absolute top-2 right-3 size-2 rounded-full",
-              L.tone === "danger"
-                ? "bg-destructive"
-                : L.tone === "green"
-                  ? "bg-success"
-                  : "bg-info",
-            )}
-          />
-        )}
-      </button>
-    )
-  }
+  const tile = (id: HubPlaceId, overflowPlace = false) => (
+    <RailPlace key={id} id={id} bot={bot} current={current} line={lines[id]} editor={editor} overflowPlace={overflowPlace} onGo={onGo} />
+  )
   return (
     <nav
       aria-label="Places"

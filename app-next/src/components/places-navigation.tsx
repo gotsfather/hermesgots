@@ -250,7 +250,9 @@ export function DesktopPlaceRow({
   overflow?: boolean
 }) {
   const name = hubPlace(id).name
-  const on = current === id
+  // The previous row is retained for the collapse animation, but is no longer current.
+  const closing = useClosing()
+  const on = !closing && current === id
   const content = (
     <>
       <PlaceIcon
