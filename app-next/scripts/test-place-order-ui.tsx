@@ -123,6 +123,9 @@ test("each bot can keep only two or three pins and the count survives reload", a
         2,
         "editing fills the pinned row to all five slots",
       )
+      const fifth = "basis-[calc((100%_-_8px)/5)]"
+      assert.ok(more()?.classList.contains(fifth), "a dock tile keeps one fifth of the row")
+      assert.ok(find("[data-edit-slot]")?.classList.contains(fifth), "so does an empty slot")
       assert.ok(
         find('nav[aria-label="Places"]')?.classList.contains("justify-start"),
         "the editing row starts at its left edge",

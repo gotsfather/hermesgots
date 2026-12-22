@@ -540,7 +540,7 @@ The bar of floating controls a list keeps at the foot of its scroll, above the s
 _Avoid_: bottom bar, FAB row, dock
 
 **Places Bar**:
-A bot's navigation to its places: Chat, Canvas, Research, Meetings, Shelf, Threads, Projects, Code, Routines and Rooms. On a phone it is the five-slot row at the foot of the hub and the extra rows revealed by More; on wider devices it lives in the rail or sidebar, with the current unpinned place visible even when More is closed. Each bot's chosen order and two to four pinned shortcuts follow each bot across linked devices; whether More is open on wider displays stays on this device. Editing rearranges the existing rows, not a separate screen.
+A bot's navigation to its places: Chat, Canvas, Research, Meetings, Shelf, Threads, Projects, Code, Routines and Rooms. On a phone it is the row of up to five tiles at the foot of the hub and the extra rows revealed by More; on wider devices it lives in the rail or sidebar, with the current unpinned place visible even when More is closed. Each bot's chosen order and two to four pinned shortcuts follow each bot across linked devices; whether More is open on wider displays stays on this device. Editing rearranges the existing rows, not a separate screen.
 _Avoid_: places dock, tab bar, bottom navigation
 
 **Filter**:
