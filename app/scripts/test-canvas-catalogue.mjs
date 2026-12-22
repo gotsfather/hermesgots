@@ -9,7 +9,15 @@ import { existsSync, readFileSync } from "node:fs"
 import test from "node:test"
 
 import { CATALOGUE } from "../src/lib/canvas-catalogue.ts"
-import { ARTIFACT, LIBRARIES, MAX_CHARS, librariesBlock, render } from "./build-canvas-catalogue.mjs"
+import {
+  ARTIFACT,
+  CRAFT_LIBRARIES,
+  LIBRARIES,
+  MAX_CHARS,
+  librariesBlock,
+  librariesReference,
+  render,
+} from "./build-canvas-catalogue.mjs"
 
 const checkedIn = readFileSync(ARTIFACT, "utf8")
 const rendered = render()
@@ -28,6 +36,15 @@ test("the script owns the checked-in guide: it is its own render, byte for byte"
   )
 })
 
+test("the script owns the craft skill's library reference: it is its own render, byte for byte", () => {
+  assert.ok(existsSync(CRAFT_LIBRARIES), "plugin/skills/canvas-craft/libraries.md exists")
+  assert.equal(
+    readFileSync(CRAFT_LIBRARIES, "utf8"),
+    librariesReference(),
+    "plugin/skills/canvas-craft/libraries.md is stale: run `pnpm build:canvas-catalogue`",
+  )
+})
+
 test("it fits the host's section limit instead of being dropped whole", () => {
   // Hermes's DEFAULT_SYSTEM_PROMPT_SECTION_MAX_CHARS: an oversize section is skipped, not cut, and
   // `canvas_ready()` answers false, so an over-cap guide is a Canvas screen the app hides.
@@ -41,8 +58,9 @@ test("it fits the host's section limit instead of being dropped whole", () => {
 test("the guide states the cap the host really enforces", () => {
   // A same-length edit can move this sentence and no pin or gate notices: the host refuses a page
   // over 256 KB (`MAX_BYTES` in plugin/canvases.py) and a bot told otherwise writes one it loses.
-  assert.ok(
-    rendered.includes("Under 256 KB"),
+  assert.match(
+    rendered,
+    /under 256 KB/i,
     "the guide names the 256 KB document cap plugin/canvases.py enforces",
   )
 })
@@ -62,32 +80,57 @@ test("the guide keeps the length it shipped with", () => {
   // legitimate edit updates this pin on purpose, the way a version's tests hold their literal.
   assert.equal(
     rendered.length,
-    3_952,
-    "the canvas's guide is 3,952 characters and stays that way",
+    2_800,
+    "the canvas's guide is 2,800 characters and stays that way",
   )
 })
 
 test("the catalogue, the sources it writes and the guide it renders are one list", () => {
-  // One catalogue drives both artifacts, so neither can carry a name the app does not answer: the
-  // block is the section the guide holds, and it names every entry the catalogue carries.
+  // One catalogue drives all three artifacts, so neither the guide nor the craft reference can
+  // carry a name the app does not answer: the guide keeps the compact block, the craft reference
+  // carries the full sentence, and the host's refusal names every entry.
   assert.ok(
     rendered.includes(librariesBlock()),
-    "the guide carries the block the catalogue renders, not a hand-typed copy of it",
+    "the guide carries the compact block the catalogue renders, not a hand-typed copy of it",
   )
   assert.equal(
     (rendered.match(/^## Libraries$/gm) ?? []).length,
     1,
     "the block lands once, where the slot was",
   )
-  // The block is wrapped prose, so an entry's words may be split by a line: one space, wherever the
-  // wrap landed.
-  const block = librariesBlock().replace(/\s+/g, " ")
+  const guideBlock = librariesBlock().replace(/\s+/g, " ")
+  assert.ok(
+    guideBlock.includes('empty `<script data-canvas-lib="NAME"></script>`'),
+    "the guide's compact block carries the closed, empty loading slot",
+  )
   for (const library of CATALOGUE) {
     assert.ok(
-      block.includes(`\`${library.name}\` (${library.label},`),
-      `the block names ${library.name} as ${library.label}`,
+      guideBlock.includes(`\`${library.name}\``),
+      `the guide's library line names ${library.name}`,
     )
   }
+  // The full loading sentence and each global live once, in the craft reference the guide points
+  // at: wrapped prose, so an entry's words may be split by a line and are compared one space.
+  const reference = librariesReference()
+  assert.equal(reference, readFileSync(CRAFT_LIBRARIES, "utf8"))
+  assert.ok(
+    reference.replace(/\s+/g, " ").includes('`<script data-canvas-lib="NAME"></script>`'),
+    "the craft reference carries the loading slot",
+  )
+  const full = reference.replace(/\s+/g, " ")
+  for (const library of CATALOGUE) {
+    assert.ok(
+      full.includes(
+        `\`${library.name}\` (${library.label}, \`${library.call ?? library.global}\`` +
+          `${library.hint ? `; ${library.hint}` : ""})`,
+      ),
+      `the craft reference names ${library.name} as ${library.label}`,
+    )
+  }
+  assert.ok(
+    !guideBlock.includes(`(${CATALOGUE[0].label},`),
+    "the guide's block is the compact line, not the full catalogue sentence",
+  )
   // And the file the host refuses by is the same list, with what each name answers with and costs:
   // a name the app answers but the host refuses is a bot told to ask for what it cannot write.
   assert.deepEqual(

@@ -1,9 +1,10 @@
 /**
- * Renders the two artifacts a canvas's libraries are told by, from the app's one catalogue:
- * `scripts/canvas-guide.in.txt` → `plugin/canvas/prompt.txt` (its `{{libraries}}` block composed
- * from `canvas-catalogue.ts`), and that catalogue → `plugin/canvas/libraries.json`, the names the
- * host refuses a write by. Run it with `pnpm build:canvas-catalogue`; a test fails the gates on
- * drift or an oversize guide.
+ * Renders the artifacts a canvas's libraries are told by, from the app's one catalogue:
+ * `scripts/canvas-guide.in.txt` → `plugin/canvas/prompt.txt` (its compact `{{libraries}}` block
+ * composed from `canvas-catalogue.ts`), the full craft reference the guide points to
+ * (`plugin/skills/canvas-craft/libraries.md`), and that catalogue → `plugin/canvas/libraries.json`,
+ * the names the host refuses a write by. Run it with `pnpm build:canvas-catalogue`; a test fails
+ * the gates on drift or an oversize guide.
  */
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -20,6 +21,14 @@ export const TEMPLATE = fileURLToPath(new URL("./canvas-guide.in.txt", import.me
 
 /** The section `plugin/openui.py` registers as a canvas's (`CANVAS_ARTIFACT`), read at import. */
 export const ARTIFACT = fileURLToPath(new URL("../../plugin/canvas/prompt.txt", import.meta.url))
+
+/**
+ * The full catalogue the craft skill reads: each name, label and global/call, beside the data and
+ * widget guides. The guide itself keeps only a compact generated line naming the slot.
+ */
+export const CRAFT_LIBRARIES = fileURLToPath(
+  new URL("../../plugin/skills/canvas-craft/libraries.md", import.meta.url),
+)
 
 /**
  * The names a canvas write is refused by (ADR 0147), read at import by `plugin/canvases.py`: a page
@@ -77,23 +86,49 @@ function wrapped(text) {
 }
 
 /**
- * The Libraries section — its heading and its one sentence — composed from the catalogue rather than
- * written beside it: the ask a page makes, then each name with what it is called and what it hands
- * the page. Adding a library is one catalogue entry and one run of this script (ADR 0147).
+ * Each catalogue entry as the craft reference sentence names it. The guide's compact library line
+ * carries only the names, so the label, global/call and hint live in `librariesReference()` from
+ * this same CATALOGUE.
  */
-export function librariesBlock() {
-  const items = CATALOGUE.map(
+function libraryItems() {
+  return CATALOGUE.map(
     (library) =>
       `\`${library.name}\` (${library.label}, \`${library.call ?? library.global}\`` +
       `${library.hint ? `; ${library.hint}` : ""})`,
   )
+}
+
+/**
+ * The craft reference's full catalogue — heading and loading sentence, composed from the catalogue
+ * rather than written beside it: the ask a page makes, then each name with what it is called and
+ * what it hands the page. Adding a library is one catalogue entry and one run of this script
+ * (ADR 0147).
+ */
+export function librariesReference() {
   const are = CATALOGUE.length === 1 ? "is" : "are"
   return (
-    "## Libraries\n\n" +
+    "# Libraries\n\n" +
     wrapped(
       `${listed(CATALOGUE.map((one) => one.label))} ${are} built in, no CDN: an empty ` +
         '`<script data-canvas-lib="NAME"></script>` becomes the library where it stands — ' +
-        `${items.join(", ")}.`,
+        `${libraryItems().join(", ")}.`,
+    ) +
+    "\n"
+  )
+}
+
+/**
+ * The guide's compact libraries line: the loading slot and the catalogue's names, pointing at the
+ * craft reference for each global. Composed from the catalogue so the guide cannot name a library
+ * the app does not answer, without spending the guide's cap on the full sentence (ADR 0147).
+ */
+export function librariesBlock() {
+  const names = CATALOGUE.map((one) => `\`${one.name}\``)
+  return (
+    "## Libraries\n\n" +
+    wrapped(
+      "Built in, no CDN: empty `<script data-canvas-lib=\"NAME\"></script>` loads " +
+        `${listed(names)}; \`gots:canvas-craft\` \`libraries.md\` names each global.`,
     )
   )
 }
@@ -124,9 +159,10 @@ export function render() {
 function write() {
   const text = render()
   writePromptArtifact({ artifact: ARTIFACT, text, max: MAX_CHARS, label: "canvas guide" })
+  writeFileSync(CRAFT_LIBRARIES, librariesReference(), "utf8")
   writeFileSync(LIBRARIES, librariesJson(), "utf8")
   console.log(
-    `canvas libraries: wrote ${LIBRARIES} — ${CATALOGUE.length} names: ` +
+    `canvas libraries: wrote ${CRAFT_LIBRARIES} and ${LIBRARIES} — ${CATALOGUE.length} names: ` +
       `${CATALOGUE.map((one) => one.name).join(", ")}`,
   )
 }

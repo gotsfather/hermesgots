@@ -734,8 +734,13 @@ class WriteTest(unittest.TestCase):
 
     def test_the_prompt_says_https_images_and_nothing_else_load(self) -> None:
         prompt = (Path(canvases.__file__).parent / "canvas" / "prompt.txt").read_text()
+        skill = (Path(canvases.__file__).parent / "skills" / "canvas-craft" / "SKILL.md").read_text()
+        # The guide keeps one compact pointer; the craft skill owns the exhaustive refusal list,
+        # including that remote https images are the only outside resource a page may load.
         self.assertIn("Remote images over https are allowed", prompt)
         self.assertIn("nothing else loads from outside", prompt)
+        self.assertIn("Remote images over https are allowed", skill)
+        self.assertIn("nothing else loads from outside", skill)
 
     def test_a_link_the_reader_could_tap_is_not_a_resource(self) -> None:
         html = DOCUMENT.replace("<body>", '<body><a href="https://example.com">Read more</a>')

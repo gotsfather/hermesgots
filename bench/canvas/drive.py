@@ -204,7 +204,16 @@ class Host:
         if self.settings.model:
             body["model"] = self.settings.model
         if self.builds():
-            answer = self._ask(f"{self.root}/sessions/{session_id}/queue", "POST", body)
+            run_body: Dict[str, Any] = {"input": run_message(prompt)}
+            if self.settings.provider:
+                run_body["provider"] = self.settings.provider
+            if self.settings.model:
+                run_body["model"] = self.settings.model
+            answer = self._ask(
+                f"{self.root}/sessions/{session_id}/queue",
+                "POST",
+                {"text": prompt, "attachments": [], "body": run_body},
+            )
             item = answer.get("item")
             if not isinstance(item, dict) or not item.get("id"):
                 raise HostError("the host answered a queued request with no item")
