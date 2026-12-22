@@ -40,11 +40,14 @@ test("pinning or reordering moves a place once without deleting another or mutat
   assert.equal(pinned.order[4], "meetings")
   assert.equal(pinned.pinCount, 4)
   const unpinned = unpinNavigationPlace(pinned.order, "canvas", pinned.pinCount)
-  assert.deepEqual(splitPlaces(unpinned.order, unpinned.pinCount).quick, ["chat", "research", "code"])
+  assert.deepEqual(splitPlaces(unpinned.order, unpinned.pinCount).quick, [
+    "chat",
+    "research",
+    "code",
+  ])
   assert.equal(unpinned.order[3], "canvas")
   assert.equal(unpinned.pinCount, 3)
 })
-
 
 test("pin count can shrink to two, grow to four and never loses a place", () => {
   const three = unpinNavigationPlace(DEFAULT_PLACE_ORDER, "canvas", 4)
@@ -67,10 +70,84 @@ test("reordering pins does not turn a temporary unread promotion into a saved pr
   assert.equal(visible[4], "code")
   const dragged = moveNavigationPlace(visible, "canvas", 0)
   assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, dragged, 4, 4), [
-    "canvas", "chat", "research", "meetings", "shelf", "threads", "projects", "code", "routines", "rooms",
+    "canvas",
+    "chat",
+    "research",
+    "meetings",
+    "shelf",
+    "threads",
+    "projects",
+    "code",
+    "routines",
+    "rooms",
   ])
   const changedOverflow = moveNavigationPlace(visible, "projects", 4)
-  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, changedOverflow, 4, 4), changedOverflow)
+  assert.deepEqual(
+    orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, changedOverflow, 4, 4),
+    changedOverflow,
+  )
   const unpinned = unpinNavigationPlace(visible, "chat", 4)
-  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, unpinned.order, 4, 3), unpinned.order)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, unpinned.order, 4, 3), [
+    "canvas",
+    "research",
+    "meetings",
+    "chat",
+    ...more,
+  ])
+  const pinned = pinNavigationPlace(visible, "shelf", 4)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, pinned.order, 4, 4), [
+    "chat",
+    "canvas",
+    "research",
+    "shelf",
+    "meetings",
+    "threads",
+    "projects",
+    "code",
+    "routines",
+    "rooms",
+  ])
+  const unpinCanvas = unpinNavigationPlace(visible, "canvas", 4)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, unpinCanvas.order, 4, 3), [
+    "chat",
+    "research",
+    "meetings",
+    "canvas",
+    ...more,
+  ])
+  const repinCode = pinNavigationPlace(unpinCanvas.order, "code", 3)
+  assert.deepEqual(
+    orderAfterPlaceEdit(
+      ["chat", "research", "meetings", "canvas", ...more],
+      unpinCanvas.order,
+      repinCode.order,
+      3,
+      4,
+    ),
+    [
+      "chat",
+      "research",
+      "meetings",
+      "code",
+      "canvas",
+      "shelf",
+      "threads",
+      "projects",
+      "routines",
+      "rooms",
+    ],
+  )
+  const swapped = moveNavigationPlace(visible, "meetings", 4)
+  assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, swapped, 4, 4), [
+    "chat",
+    "canvas",
+    "research",
+    "code",
+    "meetings",
+    "shelf",
+    "threads",
+    "projects",
+    "routines",
+    "rooms",
+  ])
 })

@@ -70,8 +70,7 @@ const DOCK_TILE =
   "flex h-14 min-w-0 shrink-0 basis-[calc((100%_-_8px)/5)] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring"
 const DOCK_ACTIVE = "bg-(--hub-soft) font-semibold text-(--hub-fg)"
 const DOCK_IDLE = "text-muted-foreground hover:bg-accent"
-const DOCK_ROW =
-  "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap gap-x-0.5 gap-y-1.5 px-4"
+const DOCK_ROW = "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap gap-x-0.5 gap-y-1.5 px-4"
 
 function DockPlace({
   id,
@@ -119,7 +118,8 @@ function DockPlace({
         !editor && active ? DOCK_ACTIVE : DOCK_IDLE,
         // Keep the hit target and scroll geometry still. Only the inset plate rotates,
         // with a one-pixel safety margin for the wiggling corners.
-        editor && "relative touch-none select-none cursor-grab active:cursor-grabbing overflow-clip",
+        editor &&
+          "relative cursor-grab touch-none overflow-clip select-none active:cursor-grabbing",
         editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
         editor?.target === id && "ring-2 ring-(--hub)",
       )}
@@ -135,7 +135,9 @@ function DockPlace({
         >
           {content}
         </span>
-      ) : content}
+      ) : (
+        content
+      )}
     </button>
   )
 }
@@ -256,7 +258,9 @@ export function DesktopPlaceRow({
         size={18}
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      {!editor && line?.dot && <span aria-hidden data-place-status className="size-2 shrink-0 rounded-full bg-info" />}
+      {!editor && line?.dot && (
+        <span aria-hidden data-place-status className="size-2 shrink-0 rounded-full bg-info" />
+      )}
       {!editor && line?.line && (
         <span
           data-place-status
@@ -475,7 +479,7 @@ export function RailMoreToggle({
       type="button"
       ref={trigger}
       data-more-toggle
-      aria-expanded={open}
+      aria-expanded={editing ? undefined : open}
       aria-label={[
         label,
         !editing && current && more.includes(current) ? `${hubPlace(current).name} is open` : "",
@@ -568,7 +572,7 @@ export function PhonePlacesRow({
       <div
         className={cn(
           DOCK_ROW,
-          "h-auto max-h-[min(42dvh,248px)] justify-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "h-auto max-h-[min(42dvh,248px)] [scrollbar-width:none] justify-start overflow-x-hidden overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden",
         )}
       >
         {(editor ? more : sortByAttention(more, lines)).map((id) => (

@@ -70,17 +70,19 @@ export function useWidePlacesMore() {
     if (!optimistic?.saved || stored !== optimistic.open) return
     let active = true
     queueMicrotask(() => {
-      if (active) setOptimistic((current) => current === optimistic ? undefined : current)
+      if (active) setOptimistic((current) => (current === optimistic ? undefined : current))
     })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [optimistic, stored])
   const save = (open: boolean) => {
     const change = { open, saved: false }
     setOptimistic(change)
     void saveSettings({ widePlacesMoreOpen: open }).then(
-      () => setOptimistic((current) => current === change ? { open, saved: true } : current),
+      () => setOptimistic((current) => (current === change ? { open, saved: true } : current)),
       () => {
-        setOptimistic((current) => current === change ? undefined : current)
+        setOptimistic((current) => (current === change ? undefined : current))
         tell.error("Couldn't save More on this device.")
       },
     )

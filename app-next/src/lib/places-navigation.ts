@@ -71,12 +71,18 @@ export function orderAfterPlaceEdit<T>(
 ): T[] {
   const before = splitPlaces(visibleOrder, currentCount)
   const after = splitPlaces(nextOrder, nextCount)
-  if (
-    currentCount === nextCount &&
-    before.more.length === after.more.length &&
-    before.more.every((id, i) => id === after.more[i])
-  ) {
-    return [...after.quick, ...splitPlaces(savedOrder, currentCount).more]
+  // Compare only places that remain in More. Pinning, unpinning, and a
+  // cross-boundary swap can add/remove members without reordering those
+  // untouched places. Rebuild them in saved order, then insert newcomers
+  // at their chosen overflow positions.
+  const beforeCommon = before.more.filter((id) => after.more.includes(id))
+  const afterCommon = after.more.filter((id) => before.more.includes(id))
+  if (beforeCommon.every((id, i) => id === afterCommon[i])) {
+    const overflow = savedOrder.filter((id) => afterCommon.includes(id))
+    after.more.forEach((id, index) => {
+      if (!before.more.includes(id)) overflow.splice(index, 0, id)
+    })
+    return [...after.quick, ...overflow]
   }
   return [...nextOrder]
 }

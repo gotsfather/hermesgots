@@ -57,9 +57,8 @@ export function usePlacesChrome({
   )
   const localMode = panel?.key === key ? panel.mode : undefined
   const persistentWide = device !== "phone" && wideMoreOpen !== undefined && !!onWideMoreOpen
-  const mode = localMode === "edit" || !persistentWide
-    ? localMode
-    : wideMoreOpen ? "more" : undefined
+  const mode =
+    localMode === "edit" || !persistentWide ? localMode : wideMoreOpen ? "more" : undefined
   const editing = mode === "edit"
   const [draft, setDraft] = useState<{ key: string; order: HubPlaceId[]; pinCount: number }>()
   const saved = splitPlaces(savedOrder, savedCount)
@@ -116,7 +115,7 @@ export function usePlacesChrome({
     else close()
   }
   const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES, true)
-  const canReset = !isDefaultPlaceOrder(order) || pinCount !== QUICK_PLACES
+  const canReset = !isDefaultPlaceOrder(savedOrder) || savedCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
   const panelContent = phoneOpen ? (
     <PhonePlacesRow

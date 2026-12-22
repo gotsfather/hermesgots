@@ -32,9 +32,9 @@ export interface PlaceEditor {
   target: HubPlaceId | null
 }
 
-export const PLACE_WIGGLE_ANIMATION = "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
-export const PLACE_WIGGLE =
-  `relative touch-none select-none cursor-grab active:cursor-grabbing ${PLACE_WIGGLE_ANIMATION}`
+export const PLACE_WIGGLE_ANIMATION =
+  "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
+export const PLACE_WIGGLE = `relative touch-none select-none cursor-grab active:cursor-grabbing ${PLACE_WIGGLE_ANIMATION}`
 
 /** The old editor's two tones identify the pin groups without a divider. */
 export function placeEditTone(pinned: boolean) {
@@ -82,12 +82,18 @@ export function usePlacesEditor(
       if (!held.current?.active || !box) return
       const r = box.getBoundingClientRect()
       const edge = 36
-      if (pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom) {
-        const offset = pointer.y < r.top + edge
-          ? -Math.ceil((r.top + edge - pointer.y) / 4)
-          : pointer.y > r.bottom - edge
-            ? Math.ceil((pointer.y - r.bottom + edge) / 4)
-            : 0
+      if (
+        pointer.x >= r.left &&
+        pointer.x <= r.right &&
+        pointer.y >= r.top &&
+        pointer.y <= r.bottom
+      ) {
+        const offset =
+          pointer.y < r.top + edge
+            ? -Math.ceil((r.top + edge - pointer.y) / 4)
+            : pointer.y > r.bottom - edge
+              ? Math.ceil((pointer.y - r.bottom + edge) / 4)
+              : 0
         if (offset) {
           box.scrollTop += offset
           setTarget(dropAt(pointer.x, pointer.y)?.id ?? null)
@@ -111,8 +117,11 @@ export function usePlacesEditor(
       const dy = e.clientY - drag.y
       if (!drag.active && Math.hypot(dx, dy) < 8) return
       if (
-        !drag.active && drag.scroll && drag.touch &&
-        performance.now() - drag.started < 180 && Math.abs(dy) > Math.abs(dx)
+        !drag.active &&
+        drag.scroll &&
+        drag.touch &&
+        performance.now() - drag.started < 180 &&
+        Math.abs(dy) > Math.abs(dx)
       ) {
         drag.scrolling = true
         drag.lastY = e.clientY
@@ -196,9 +205,16 @@ export function usePlacesEditor(
     begin(id, e) {
       if (e.button !== 0 || !e.isPrimary) return
       held.current = {
-        id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false,
+        id,
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        active: false,
         scroll: e.currentTarget.closest<HTMLElement>("[data-places-scroll]"),
-        touch: e.pointerType === "touch", started: performance.now(), scrolling: false, lastY: e.clientY,
+        touch: e.pointerType === "touch",
+        started: performance.now(),
+        scrolling: false,
+        lastY: e.clientY,
       }
     },
     key(id, e) {
