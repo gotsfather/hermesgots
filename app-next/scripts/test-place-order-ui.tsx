@@ -274,8 +274,14 @@ test("live Places expands above Less on rail and desktop without moving the page
           const tile = find(`[data-edit-place="${id}"]`)!
           return width >= 1280 ? tile.parentElement : tile
         }
-        assert.ok(editTile("canvas")?.classList.contains("bg-(--hub-soft)"), "pinned edit items are tinted")
-        assert.ok(editTile("code")?.classList.contains("bg-foreground/5"), "unpinned edit items have a neutral background")
+        assert.equal(editTile("canvas")?.classList.contains("bg-(--hub-soft)"), width < 1280, "only phone and rail tint pinned edit items")
+        assert.equal(editTile("code")?.classList.contains("bg-foreground/5"), width < 1280, "only phone and rail shade unpinned edit items")
+        if (width === 1024) {
+          const scroll = find("[data-places-scroll]")!
+          assert.ok(scroll.contains(find('[aria-label="Reset places to default"]')), "reset scrolls with the rail")
+          assert.ok(scroll.contains(find('[aria-label="Done"]')), "Done scrolls with the rail")
+        }
+        assert.equal(document.querySelectorAll("[data-edit-place] [data-place-status]").length, 0, "editing hides all live indicators")
         assert.ok(find('[aria-label="More destinations"]'), "the expanded places remain in the sidebar")
         if (width >= 1280) {
           assert.equal(document.querySelectorAll('button[aria-label^="Pin "]').length, 0,
@@ -315,7 +321,7 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
     const [order, save, count] = usePlaceOrder("p1")
     const chrome = usePlacesChrome({
       current: "chat", scope: "p1", order, pinCount: count, onOrder: save,
-      lines: unread ? { code: { dot: true } } : {},
+      lines: unread ? { code: { dot: true, ring: true, tone: "info" } } : {},
     })
     return <>{chrome.dock}{chrome.pushPanel}<button onClick={() => setUnread(false)}>Clear unread</button></>
   }
@@ -324,8 +330,10 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
     await mount(<Fixture initialUnread />, async () => {
       await click(find("[data-more-toggle]"))
       assert.equal(overflow()[0], "code")
+      assert.equal(find('[data-more-place="code"]')?.querySelectorAll("[data-place-status]").length, 2)
       await click(find('[aria-label="Edit places"]'))
       assert.equal(overflow()[0], "code", "entering edit does not move the promoted tile")
+      assert.equal(find('[data-edit-place="code"]')?.querySelectorAll("[data-place-status]").length, 0)
       await act(async () => {
         find('[data-edit-place="canvas"]')?.dispatchEvent(
           new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
@@ -369,5 +377,31 @@ test("desktop rows hide live status only in edit mode and show pin actions only 
     assert.equal(find('[aria-label="Pin Code"]'), null)
     await click(toggle())
     assert.ok(find('[aria-label="Research: Reading"]'), "live status returns on Done")
+  })
+})
+
+test("quick tablet edit swipes scroll without changing the saved place order", async () => {
+  let saves = 0
+  function Fixture() {
+    const editor = usePlacesEditor(true, DEFAULT_PLACE_ORDER, 4, () => { saves++ })!
+    return <div data-places-scroll>
+      <button data-edit-place="canvas" onPointerDown={(e) => editor.begin("canvas", e)} onClick={() => editor.toggle("canvas")}>Canvas</button>
+    </div>
+  }
+  await mount(<Fixture />, async () => {
+    const tile = find('[data-edit-place="canvas"]')!
+    const rail = find("[data-places-scroll]")!
+    await act(async () => {
+      const touch = (type: string, y: number) => new window.PointerEvent(type, {
+        pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 40, clientY: y, bubbles: true, cancelable: true,
+      })
+      tile.dispatchEvent(touch("pointerdown", 150))
+      tile.dispatchEvent(touch("pointermove", 100))
+      tile.dispatchEvent(touch("pointermove", 70))
+      tile.dispatchEvent(touch("pointerup", 70))
+    })
+    assert.equal(rail.scrollTop, 80, "the swipe scrolls the rail by the finger's travel")
+    await click(tile)
+    assert.equal(saves, 0, "the swipe's trailing click cannot pin or unpin")
   })
 })

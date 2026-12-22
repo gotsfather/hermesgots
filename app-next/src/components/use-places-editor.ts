@@ -10,7 +10,18 @@ import { type HubPlaceId } from "./places"
 import { tell } from "@/lib/tell"
 
 type Drop = { id?: HubPlaceId; pinnedSlot?: boolean }
-type Held = { id: HubPlaceId; pointer: number; x: number; y: number; active: boolean; scroll: HTMLElement | null }
+type Held = {
+  id: HubPlaceId
+  pointer: number
+  x: number
+  y: number
+  active: boolean
+  scroll: HTMLElement | null
+  touch: boolean
+  started: number
+  scrolling: boolean
+  lastY: number
+}
 export interface PlaceEditor {
   pinned: (id: HubPlaceId) => boolean
   canAddPin: boolean
@@ -86,7 +97,28 @@ export function usePlacesEditor(
     const move = (e: globalThis.PointerEvent) => {
       const drag = held.current
       if (!drag || drag.pointer !== e.pointerId) return
-      if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return
+      // A quick vertical swipe on a touch rail scrolls, while a brief hold then
+      // movement reorders the tile. Otherwise the drag targets cover nearly all
+      // of the narrow scrollable rail, making Reset/Done difficult to reach.
+      if (drag.scrolling) {
+        if (e.cancelable) e.preventDefault()
+        if (drag.scroll) drag.scroll.scrollTop += drag.lastY - e.clientY
+        drag.lastY = e.clientY
+        return
+      }
+      const dx = e.clientX - drag.x
+      const dy = e.clientY - drag.y
+      if (!drag.active && Math.hypot(dx, dy) < 8) return
+      if (
+        !drag.active && drag.scroll && drag.touch &&
+        performance.now() - drag.started < 180 && Math.abs(dy) > Math.abs(dx)
+      ) {
+        drag.scrolling = true
+        drag.lastY = e.clientY
+        drag.scroll.scrollTop -= dy
+        if (e.cancelable) e.preventDefault()
+        return
+      }
       if (!drag.active) {
         drag.active = true
         setDragging(drag.id)
@@ -101,6 +133,10 @@ export function usePlacesEditor(
       if (!drag || drag.pointer !== e.pointerId) return
       held.current = null
       stopScroll()
+      if (drag.scrolling) {
+        ignoreUntil.current = performance.now() + 350
+        return
+      }
       if (!drag.active) return
       ignoreUntil.current = performance.now() + 350
       setDragging(null)
@@ -161,6 +197,7 @@ export function usePlacesEditor(
       held.current = {
         id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false,
         scroll: e.currentTarget.closest<HTMLElement>("[data-places-scroll]"),
+        touch: e.pointerType === "touch", started: performance.now(), scrolling: false, lastY: e.clientY,
       }
     },
     key(id, e) {

@@ -48,12 +48,14 @@ function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; 
       {id !== "chat" && line?.ring && (
         <span
           aria-hidden
+          data-place-status
           className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
         />
       )}
       {dot && (
         <span
           aria-hidden
+          data-place-status
           className={cn(
             "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
             dot,
@@ -115,7 +117,7 @@ function DockPlace({
         editor?.target === id && "ring-2 ring-(--hub)",
       )}
     >
-      <PlaceIcon id={id} line={line} />
+      <PlaceIcon id={id} line={editor ? undefined : line} />
       {overflow && <span className="max-w-full truncate">{name}</span>}
     </button>
   )
@@ -237,9 +239,10 @@ export function DesktopPlaceRow({
         size={18}
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      {!editor && line?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
+      {!editor && line?.dot && <span aria-hidden data-place-status className="size-2 shrink-0 rounded-full bg-info" />}
       {!editor && line?.line && (
         <span
+          data-place-status
           className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[line.tone ?? "muted"])}
         >
           {line.line}
@@ -253,8 +256,6 @@ export function DesktopPlaceRow({
     <div
       className={cn(
         "relative flex h-11 items-center gap-1 rounded-xl",
-        placeEditTone(editor.pinned(id)),
-        on && "font-semibold",
         editor.dragging === id && "opacity-55 ring-2 ring-(--hub)",
         editor.target === id && "ring-2 ring-(--hub)",
       )}

@@ -813,17 +813,19 @@ export function Rail({
       >
         <span className="relative">
           <PlaceMark id={id} size={18} bot={bot} />
-          {id !== "chat" && L.ring && (
+          {!editor && id !== "chat" && L.ring && (
             <span
               aria-hidden
+              data-place-status
               className="absolute -inset-1 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
             />
           )}
         </span>
         {overflowPlace && name}
-        {(L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
+        {!editor && (L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
           <span
             aria-hidden
+            data-place-status
             className={cn(
               "absolute top-2 right-3 size-2 rounded-full",
               L.tone === "danger"
@@ -884,19 +886,31 @@ export function Rail({
               </Presence>
             </div>
           </div>
+          {editingPlaces && overflow}
+          {editingPlaces && onEditPlaces && (
+            <button
+              type="button"
+              aria-label="Done"
+              onClick={onEditPlaces}
+              className="grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-(--hub-soft) text-(--hub-fg)"
+            >
+              <CheckIcon className="size-5" aria-hidden />
+              <span className="sr-only">Done</span>
+            </button>
+          )}
         </div>
-        {overflow}
+        {!editingPlaces && overflow}
       </div>
       {/* New, Search, and Settings stay below the scrollable shortcuts. */}
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1">
-        {onEditPlaces && (
+        {!editingPlaces && onEditPlaces && (
           <button
             type="button"
-            aria-label={editingPlaces ? "Done" : "Edit places"}
+            aria-label="Edit places"
             onClick={onEditPlaces}
             className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-accent"
           >
-            {editingPlaces ? <><CheckIcon className="size-5" aria-hidden /><span className="sr-only">Done</span></> : <SlidersHorizontalIcon className="size-5" aria-hidden />}
+            <SlidersHorizontalIcon className="size-5" aria-hidden />
           </button>
         )}
         <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
