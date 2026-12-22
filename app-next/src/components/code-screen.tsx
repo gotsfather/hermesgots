@@ -263,7 +263,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col">
               {working.map((s) => (
                 <WorkingCard
                   key={s.id}

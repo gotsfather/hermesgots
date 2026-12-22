@@ -40,6 +40,10 @@ export interface Session {
   tools: ToolRow[]
   /** Resting sessions say since when. */
   since?: string
+  /** A working session's last move, as its row shows it. */
+  when?: string
+  /** A run that ended since the read point. */
+  unread?: boolean
   /** The bot that runs it, for a super agent's faces. */
   who: string
 }
@@ -129,6 +133,7 @@ export const SESSIONS: Session[] = [
   },
   {
     id: "storybook",
+    when: "14:24",
     title: "Storybook redesign section",
     project: "Gots app",
     branch: "feat/storybook-redesign",
@@ -179,6 +184,7 @@ export const SESSIONS: Session[] = [
   },
   {
     id: "dns",
+    when: "13:58",
     title: "Fix the router’s DNS",
     project: "Homelab",
     branch: "fix/dns",
@@ -199,6 +205,8 @@ export const SESSIONS: Session[] = [
   },
   {
     id: "tags",
+    when: "12:41",
+    unread: true,
     title: "Tags page",
     project: "Website",
     branch: "feat/tags",
