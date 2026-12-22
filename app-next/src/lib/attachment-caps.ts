@@ -206,7 +206,7 @@ export function fresh<T extends CappedFile>(
 
 /**
  * The files a paste carried: the clipboard's `files`, then each file `item`, in arrival order.
- * Browsers put the same file in both lists, so one key keeps it once, as a paste and its drop do.
+ * Browsers put the same file in both lists, so one key keeps it once.
  */
 export function pastedFiles<T extends CappedFile>(
   data:

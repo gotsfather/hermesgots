@@ -825,7 +825,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             value={make}
             onChange={setMake}
             starters={STARTERS}
-            files={[]}
+            files={startFiles.map(({ file }) => file.name)}
+            onFiles={() => startFileInput.current?.click()}
+            onPasteFiles={addStartFiles}
             busy={busy}
             onMake={() => makeIt(make)}
             onClose={() => setSheet("")}

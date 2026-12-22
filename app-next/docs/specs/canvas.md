@@ -121,7 +121,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Each ask is one build: plan, build, check, publish.
 - The plan is the bot’s own words, a sentence or two, and it can wait for your OK.
 - Checked on phone and tablet sizes, light and dark.
-- The start box takes files: a picked or pasted file uploads under the canvas's own chat before the canvas is created, under the ten-file and 9 MB caps, and the first turn's body names each file with its host path.
+- The start box and New canvas sheet take files: a picked or pasted file uploads under the canvas's own chat before the canvas is created, under the ten-file and 9 MB caps, and the first turn's body names each file with its host path.
 - Every change is a version. Going back makes a new one.
 
 ### Motion

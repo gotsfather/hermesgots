@@ -313,6 +313,31 @@ const startRadios = () => [
   ...document.querySelectorAll('[role="radiogroup"][aria-label="What to start"] [role="radio"]'),
 ]
 
+/** A Canvas start's host: attachment saves under the session, then the canvas create. */
+function startHost(
+  wrote: { path: string; body: Record<string, unknown> }[],
+  uploads: string[],
+  id = "c9",
+): Extra {
+  return (path, init) => {
+    if (path.startsWith("/sessions/") && path.includes("/attachments?name=")) {
+      uploads.push(path)
+      const session = path.split("/")[2]
+      const name = new URLSearchParams(path.split("?")[1]).get("name") ?? ""
+      return new Response(JSON.stringify({ path: `/uploads/${session}/${name}` }))
+    }
+    if (path === "/canvases" && init?.method === "POST") {
+      const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
+      wrote.push({ path, body })
+      return new Response(
+        JSON.stringify({ canvas: { ...RECORD, id, title: String(body.prompt) } }),
+        { status: 202 },
+      )
+    }
+    return undefined
+  }
+}
+
 test("Canvas starts a page from the bottom box, with ideas and files", async () => {
   const wrote: { path: string; body: Record<string, unknown> }[] = []
   await onCanvas(
@@ -425,25 +450,7 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
       )
     },
     [RECORD],
-    {
-      extra: (path, init) => {
-        if (path.startsWith("/sessions/") && path.includes("/attachments?name=")) {
-          uploads.push(path)
-          const session = path.split("/")[2]
-          const name = new URLSearchParams(path.split("?")[1]).get("name") ?? ""
-          return new Response(JSON.stringify({ path: `/uploads/${session}/${name}` }))
-        }
-        if (path === "/canvases" && init?.method === "POST") {
-          const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
-          wrote.push({ path, body })
-          return new Response(
-            JSON.stringify({ canvas: { ...RECORD, id: "c9", title: String(body.prompt) } }),
-            { status: 202 },
-          )
-        }
-        return undefined
-      },
-    },
+    { extra: startHost(wrote, uploads, "c9") },
   )
 })
 
@@ -481,25 +488,84 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
       assert.match(content, /not included in this message/, "the model is told the bytes stay on the host")
     },
     [RECORD],
-    {
-      extra: (path, init) => {
-        if (path.startsWith("/sessions/") && path.includes("/attachments?name=")) {
-          uploads.push(path)
-          const session = path.split("/")[2]
-          const name = new URLSearchParams(path.split("?")[1]).get("name") ?? ""
-          return new Response(JSON.stringify({ path: `/uploads/${session}/${name}` }))
-        }
-        if (path === "/canvases" && init?.method === "POST") {
-          const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
-          wrote.push({ path, body })
-          return new Response(
-            JSON.stringify({ canvas: { ...RECORD, id: "c10", title: String(body.prompt) } }),
-            { status: 202 },
-          )
-        }
-        return undefined
-      },
+    { extra: startHost(wrote, uploads, "c10") },
+  )
+})
+
+test("New canvas on an empty board pastes and picks files before creating the canvas", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  const uploads: string[] = []
+  await onCanvas(
+    "emptyfiles",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      const make = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Make a canvas",
+      )
+      await click(make ?? null)
+      await until(
+        () => Boolean(find('textarea[aria-label="What should it be?"]')),
+        "the New canvas sheet opens",
+      )
+      const field = find('textarea[aria-label="What should it be?"]')
+      const pastedFile = new File(["hello"], "notes.txt", { type: "text/plain" })
+      const event = await paste(field, [pastedFile])
+      assert.equal(event.defaultPrevented, true, "the New canvas field takes the pasted file")
+      await until(
+        () => (document.body.textContent ?? "").includes("notes.txt added"),
+        "the pasted file is added",
+      )
+      const add = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Add files",
+      )
+      await click(add ?? null)
+      const picker = find('input[type="file"][multiple]')
+      if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
+      const pickedFile = new File(["x"], "photo.jpg", { type: "image/jpeg" })
+      await act(async () => {
+        Object.defineProperty(picker, "files", { configurable: true, value: [pickedFile] })
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await until(
+        () => (document.body.textContent ?? "").includes("2 files added"),
+        "the picked file joins the pasted one",
+      )
+      await typeInto(find('textarea[aria-label="What should it be?"]'), "A plant tracker")
+      const send = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Make it",
+      )
+      await click(send ?? null)
+      await until(() => wrote.length === 1, "the canvas start is posted")
+      const sent = wrote[0].body
+      const chatId = String(sent.chat_id ?? "")
+      assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
+      assert.deepEqual(
+        uploads
+          .map((one) => new URLSearchParams(one.split("?")[1]).get("name"))
+          .sort(),
+        ["notes.txt", "photo.jpg"],
+      )
+      assert.deepEqual(sent.files, [
+        {
+          name: "notes.txt",
+          type: "text/plain",
+          size: 5,
+          path: `/uploads/gots-${chatId}/notes.txt`,
+        },
+        {
+          name: "photo.jpg",
+          type: "image/jpeg",
+          size: 1,
+          path: `/uploads/gots-${chatId}/photo.jpg`,
+        },
+      ])
+      const body = sent.body as { input?: { content?: string }[] } | undefined
+      const content = body?.input?.[0]?.content ?? ""
+      assert.ok(content.includes(`name="notes.txt" type="text/plain" size="5"`))
+      assert.ok(content.includes(`name="photo.jpg" type="image/jpeg" size="1"`))
     },
+    [],
+    { extra: startHost(wrote, uploads, "c11") },
   )
 })
 
