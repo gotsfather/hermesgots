@@ -159,6 +159,9 @@ export default defineConfig(({ mode }) => {
           },
         },
         workbox: {
+          // The main entry sits just over workbox's 2 MiB default; it is still precached at
+          // install, while mermaid and canvas-tailwind stay out below.
+          maximumFileSizeToCacheInBytes: 2.5 * 1024 * 1024,
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
           // A diagram or canvas Tailwind compiler is fetched the first time one opens, and never
           // at install: mermaid's chunks are about 5 MB and canvas-tailwind is ~320 kB.
