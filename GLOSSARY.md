@@ -535,6 +535,10 @@ _Avoid_: topbar, navbar, toolbar, app bar, header
 The bar of floating controls a list keeps at the foot of its scroll, above the safe area, so a thumb reaches them. A bot's chat list keeps its New cluster there, and its search too on a phone and a tablet; from a laptop's width up the search stands in the **bar** instead, above the **filters**, and the foot holds the New cluster alone.
 _Avoid_: bottom bar, FAB row, dock
 
+**Places Bar**:
+A bot's navigation to its places: Chat, Canvas, Research, Meetings, Shelf, Threads, Projects, Code, Routines and Rooms. On a phone it is the five-slot row at the foot of the hub and the extra rows revealed by More; on wider devices it lives in the rail or sidebar, with the current unpinned place visible even when More is closed. Each bot's chosen order and two to four pinned shortcuts follow each bot across linked devices; whether More is open on wider displays stays on this device. Editing rearranges the existing rows, not a separate screen.
+_Avoid_: places dock, tab bar, bottom navigation
+
 **Filter**:
 One of the pills that narrow a list. A list wears them in the **bar** under its title row — under the search where there is one — and the one pressed is remembered on this device, with All what a device that never chose opens on; Chats is a row that is not a room, Unread keeps the items a dot would mark, on the same rule — the item's read point — and Archived is the one pill a row the reader put away is kept by, so All's own list is the rows nobody archived. The app's one **Chat** list wears all five. A bot's **Skills tab** wears All and its **skill categories** instead, drawn in the tab's own flow rather than pinned to a header, forgotten when the tab is left, and each one holding at least one skill by construction — so the tab's only "nothing here" is the search's. Either way a filter only narrows and never re-orders.
 _Avoid_: tab, segment, tag

@@ -1209,8 +1209,10 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
       assert.match(side, /Car insurance renewal/, "side chats stay")
       assert.match(side, /Saturday plans/, "a room is back with a thread open")
       assert.match(side, /Fix the login bug/, "and so is the open code session")
-      const current = find('aside[aria-label="Sidebar"] button[aria-current="page"]')
-      assert.match(current?.textContent ?? "", /Fix the login bug/, "marked as the current page")
+      const current = [...document.querySelectorAll('aside[aria-label="Sidebar"] button[aria-current="page"]')]
+      assert.ok(current.some((button) => !button.closest('nav[aria-label="Places"]') && button.textContent?.includes("Fix the login bug")), "the open session is marked as current")
+      const place = current.filter((button) => button.closest('nav[aria-label="Places"]'))
+      assert.deepEqual(place.map((button) => button.textContent?.trim()), ["Code"], "the active unpinned place is also marked")
     })
   } finally {
     globalThis.fetch = realFetch

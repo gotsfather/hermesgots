@@ -31,6 +31,7 @@ import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
+import { ShelfScreen } from "./shelf-screen"
 import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
@@ -42,6 +43,7 @@ export type MenuStart =
   | "signin"
   | "full"
   | "more"
+  | "active-overflow"
   | "offline"
   | "others"
   | "roster"
@@ -77,6 +79,7 @@ const DRAWN: Record<MenuStart, Device> = {
   "phone-super": "phone",
   rail: "tablet",
   more: "tablet",
+  "active-overflow": "desktop",
   full: "desktop",
   offline: "desktop",
   others: "desktop",
@@ -98,7 +101,7 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   rail: "full",
   more: "full",
   open: "full",
-  edit: "full",
+  edit: "edit",
   settings: "full",
   signin: "full",
   "phone-super": "desktop-super",
@@ -106,6 +109,9 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
 
 export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   const device = useDevice()
+  // Shelf is an unpinned place in the default arrangement. Its actual screen
+  // draws the shared navigation with More closed, not a second mock sidebar.
+  if (start === "active-overflow") return <ShelfScreen start="home" />
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
@@ -295,7 +301,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         place={place}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
-        initialPlaces={start === "push" ? "more" : undefined}
+        initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
       />
       <ChatColumn bot={bot} />
     </HubScope>
@@ -342,11 +348,13 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
+  const [place, setPlace] = useState<HubPlaceId>("chat")
   const chrome = usePlacesChrome({
-    current: "chat",
+    current: place,
+    onGo: setPlace,
     lines: offline ? AWAY_LINES : PLACE_LINES,
     scope: bot.id,
-    initial: start === "more" || start === "push" ? "more" : undefined,
+    initial: start === "edit" ? "edit" : start === "more" || start === "push" ? "more" : undefined,
   })
   return (
     <PlacesPushFrame bot={bot} tray={chrome.pushPanel}>

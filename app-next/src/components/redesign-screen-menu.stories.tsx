@@ -97,6 +97,16 @@ export const MoreOnRail: Story = {
   ),
 }
 
+export const ActiveOverflow: Story = {
+  name: "An open place above More",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="active-overflow" />
+    </Screen>
+  ),
+}
+
 export const Offline: Story = {
   name: "The bot is offline",
   tags: ["new-in-the-app"],

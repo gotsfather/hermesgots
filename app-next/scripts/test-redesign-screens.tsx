@@ -474,6 +474,24 @@ test("the menu board's Roster has no profile row", async () => {
   })
 })
 
+test("the open overflow moment keeps Shelf selected above collapsed More on both wide layouts", async () => {
+  for (const device of ["tablet", "desktop"] as const) {
+    await mount(at(device, <MenuScreen start="active-overflow" />), async () => {
+      const nav = document.querySelector('nav[aria-label="Places"]')!
+      const more = nav.querySelector("button[data-more-toggle]")!
+      const shelf = nav.querySelector('[data-more-place="shelf"]')!
+      assert.equal(more.getAttribute("aria-expanded"), "false")
+      assert.equal(shelf.getAttribute("aria-current"), "page")
+      assert.ok(shelf.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 1)
+      await click(more)
+      assert.equal(more.getAttribute("aria-expanded"), "true")
+      assert.equal(nav.querySelectorAll('[data-more-place="shelf"]').length, 1)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 6)
+    })
+  }
+})
+
 test("a face that goes away mid-press never opens Roster afterwards", async () => {
   let held = 0
   await mount(<FaceButton bot={BOTS[0]} others={0} onHold={() => held++} />, async () => {

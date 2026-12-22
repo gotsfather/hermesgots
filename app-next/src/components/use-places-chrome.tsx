@@ -185,11 +185,14 @@ export function usePlacesChrome({
       current: current ?? undefined,
       places: quick,
       editor,
+      railMoreOpen: device === "tablet" && mode !== undefined,
       railMorePlaces:
-        device === "tablet" && mode !== undefined
-          ? editing
-            ? more
-            : sortByAttention(more, lines)
+        device === "tablet"
+          ? mode !== undefined
+            ? editing
+              ? more
+              : sortByAttention(more, lines)
+            : more.filter((id) => id === current)
           : undefined,
       railSurface,
       editButtonRef,

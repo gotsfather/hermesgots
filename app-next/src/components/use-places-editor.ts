@@ -25,6 +25,7 @@ type Held = {
 export interface PlaceEditor {
   pinned: (id: HubPlaceId) => boolean
   canAddPin: boolean
+  markGrip: (id: HubPlaceId, element: SVGSVGElement) => void
   begin: (id: HubPlaceId, e: PointerEvent<HTMLElement>) => void
   key: (id: HubPlaceId, e: KeyboardEvent<HTMLElement>) => void
   toggle: (id: HubPlaceId) => void
@@ -61,6 +62,12 @@ export function usePlacesEditor(
   useEffect(() => {
     latest.current = { order, count, onOrder }
   }, [order, count, onOrder])
+  // Claim entrances on mounted SVGs, once per place per edit session. A place can
+  // remount in the other list when its pin changes; its grip must stay still.
+  const enteredGrips = useRef(new Set<HubPlaceId>())
+  useEffect(() => {
+    if (!enabled) enteredGrips.current.clear()
+  }, [enabled])
   const held = useRef<Held | null>(null)
   const ignoreUntil = useRef(0)
   const [dragging, setDragging] = useState<HubPlaceId | null>(null)
@@ -200,6 +207,11 @@ export function usePlacesEditor(
   return {
     pinned: (id) => order.indexOf(id) < count,
     canAddPin: count < QUICK_PLACES,
+    markGrip(id, element) {
+      if (enteredGrips.current.has(id)) return
+      enteredGrips.current.add(id)
+      element.setAttribute("data-grip-enter", "")
+    },
     dragging,
     target,
     begin(id, e) {

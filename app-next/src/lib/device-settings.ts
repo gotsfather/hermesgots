@@ -6,6 +6,7 @@
 import { db, type Profile } from "@/lib/db"
 import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
 import { normalizePinCount } from "@/lib/places-navigation"
+import { readSyncServer } from "@/lib/link-host"
 import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
@@ -35,13 +36,19 @@ export interface DeviceSettings {
   thinking?: Thinking
   /**
    * Former device-wide place order, retained only to seed bots without their own arrangement.
-   * Navigation layout is this device's choice, not a fact about the account.
+   * Migrates to a per-bot synced preference; never exports the global fallback itself.
    */
   placeOrder?: HubPlaceId[]
-  /** Per-bot navigation overrides on this device. The old arrangement seeds new overrides. */
+  /** Local cache of synced per-bot navigation. The old arrangement seeds new overrides. */
   botPlaceOrders?: Record<string, HubPlaceId[]>
-  /** Per-bot number of pinned places on this device. Existing arrangements default to four. */
+  /** Local cache of each bot's synced pinned count. Existing arrangements default to four. */
   botPlacePinCounts?: Record<string, number>
+  /** Last edit clock per bot, shared by its synced order and pinned count. */
+  botPlaceOrderClocks?: Record<string, number>
+  /** Groups that own each cached arrangement; unbound legacy/local edits migrate once. */
+  botPlaceOrderGroups?: Record<string, string | null>
+  /** Group that received the legacy device-wide fallback. */
+  placeOrderMigrationGroup?: string
   /** Whether More is expanded on this device’s tablet rail or desktop sidebar. */
   widePlacesMoreOpen?: boolean
 }
@@ -92,24 +99,33 @@ export async function saveBotPlaceOrder(
   order: readonly HubPlaceId[],
   pinCount: number,
 ) {
-  await db.transaction("rw", db.settings, async () => {
+  return db.transaction("rw", db.settings, async () => {
     const stored = await getSettings()
     const previous = stored.botPlaceOrders ?? {}
     const next = normalizePlaceOrder(order)
+    const group = readSyncServer()?.group ?? null
     const counts = stored.botPlacePinCounts ?? {}
     const count = normalizePinCount(pinCount)
     if (
       JSON.stringify(previous[botId]) === JSON.stringify(next) &&
-      normalizePinCount(counts[botId]) === count
+      normalizePinCount(counts[botId]) === count &&
+      (stored.botPlaceOrderGroups?.[botId] ?? null) === group
     )
-      return
+      return stored.botPlaceOrderClocks?.[botId] ?? 1
+    const clock = Math.max(Date.now(), (stored.botPlaceOrderClocks?.[botId] ?? 0) + 1)
     await db.settings.put({
       key: KEY,
       value: {
         ...stored,
         botPlaceOrders: { ...previous, [botId]: next },
         botPlacePinCounts: { ...counts, [botId]: count },
+        botPlaceOrderGroups: { ...stored.botPlaceOrderGroups, [botId]: group },
+        botPlaceOrderClocks: {
+          ...stored.botPlaceOrderClocks,
+          [botId]: clock,
+        },
       },
     })
+    return clock
   })
 }
