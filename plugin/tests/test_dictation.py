@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from plugin import dictation, dictation_cleanup, hermes_media, speech
+from plugin import dictation, dictation_cleanup, hermes_media, hermes_modules, speech
 from plugin.tests._helpers import BOT, bot_scope, with_model
 
 
@@ -1052,6 +1052,15 @@ class MediaInfoTest(unittest.TestCase):
         self.assertTrue(state["provider"]["cloud"])
         self.assertEqual(state["wait_ms"], dictation.wait_ms(None, cloud=True))
 
+    def test_a_refused_media_read_does_not_fall_back_to_hermes_modules(self) -> None:
+        media = FakeMedia()
+        media.settings_error = PermissionError("Media belongs to another profile")
+        with media_host(media), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            self.assertEqual(dictation.provider_name({}), "")
+            self.assertIsNone(dictation.heard_by_config())
+
     def test_the_provider_label_and_page_read_from_media_settings(self) -> None:
         with media_host(provider="local_command"), mock.patch.object(
             dictation, "_tools", side_effect=AssertionError("internal search")
@@ -1099,6 +1108,16 @@ class MediaTakeTest(TakeCase):
             with self.assertRaises(dictation.DictationError) as caught:
                 dictation.confirm("p", "take-1", 1, level="none")
         self.assertEqual(str(caught.exception), hermes_media.DISABLED)
+
+    def test_a_hallucination_is_silence_without_searching_hermes_modules(self) -> None:
+        with self.host(text=" Thank you. "), mock.patch.object(
+            hermes_modules, "module", side_effect=AssertionError("the internal search ran")
+        ):
+            self.upload()
+            self.heard()
+            answer = dictation.confirm("p", "take-1", 1, level="none")
+        self.assertEqual(answer["heard"], "")
+        self.assertEqual(answer["text"], "")
 
     def test_a_cloud_take_uploads_through_media_without_a_hearing_prompt(self) -> None:
         media = FakeMedia(provider="groq", text=" Uploaded take. ")

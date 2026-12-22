@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextvars
 import importlib.util
 import logging
+import re
 from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -29,8 +30,37 @@ logger = logging.getLogger(__name__)
 DISABLED = "Speech-to-text is turned off on the host."
 PROFILE = "This bot's host belongs to another profile, so it can't hear a take."
 FAILED = "Transcription failed."
+PROVIDER_CHANGED = "The host's speech provider changed while the take was being heard. Try again."
 DEFAULT_LOCAL_MODEL = "base"
 LOCAL_BACKENDS = frozenset({"local", "local_command"})
+
+# Hermes's own pure-text silence filter (speech/voice_mode_transcript.py, v1.0.8) has no plugin-media
+# equivalent, so the same rule is carried here and used on a media host instead of searching for
+# Hermes's module. Keep in step with the host's list.
+WHISPER_HALLUCINATIONS = frozenset(
+    {
+        "thank you",
+        "thanks for watching",
+        "subscribe to my channel",
+        "like and subscribe",
+        "please subscribe",
+        "thank you for watching",
+        "bye",
+        "you",
+        "the end",
+        "продолжение следует",
+        "sous-titres",
+        "sous-titres réalisés par la communauté d'amara.org",
+        "sottotitoli creati dalla comunità amara.org",
+        "untertitel von stephanie geiges",
+        "amara.org",
+        "www.mooji.org",
+        "ご視聴ありがとうございました",
+    }
+)
+_REPEAT_HALLUCINATION = re.compile(
+    r"^(?:thank you|thanks|bye|you|ok|okay|the end|\.|\s|,|!)+$", re.IGNORECASE
+)
 
 _ctx: Any = None
 _hearing: contextvars.ContextVar[Optional[Dict[str, str]]] = contextvars.ContextVar(
@@ -152,12 +182,26 @@ def transcribe_local_result(path: Any, model: Optional[str] = None) -> Optional[
     return _called(lambda: media.transcribe_local(str(path), model=model))
 
 
+def is_hallucination(text: str) -> bool:
+    """A known Whisper silence hallucination, as Hermes's own pure-text rule words it."""
+    cleaned = str(text or "").strip().lower()
+    return (
+        not cleaned
+        or cleaned.rstrip(".!") in WHISPER_HALLUCINATIONS
+        or bool(_REPEAT_HALLUCINATION.match(cleaned))
+    )
+
+
 def before_transcription(**kwargs: Any) -> Optional[Dict[str, str]]:
-    """Hermes's ``pre_transcription`` hook: carries this module's own Hearing options only."""
-    if kwargs.get("source") != "plugin":
+    """Hermes's ``pre_transcription`` hook: carries this module's own Hearing options only.
+
+    Scoped to Gots' own plugin call, its own file and a local provider, so a nested transcription
+    another plugin runs while this one is in flight sees none of Gots' prompt.
+    """
+    if kwargs.get("source") != "plugin" or kwargs.get("provider") != "local":
         return None
     options = _hearing.get()
-    if not options:
+    if not options or str(kwargs.get("file_path") or "") != options.get("path"):
         return None
     return {key: options[key] for key in ("prompt", "language", "model") if options.get(key)}
 
@@ -184,18 +228,21 @@ def decode_local_result(
         raise refused(error) from None
     if provider != "local":
         return transcribe_local_result(path, model=model)
-    options: Dict[str, str] = {}
+    options: Dict[str, str] = {"path": str(path)}
     if prompt:
         options["prompt"] = str(prompt)
     if language:
         options["language"] = str(language)
     if model:
         options["model"] = str(model)
-    token = _hearing.set(options or None)
+    token = _hearing.set(options)
     try:
-        return _called(lambda: media.transcribe(str(path), model=model))
+        result = _called(lambda: media.transcribe(str(path), model=model))
     finally:
         _hearing.reset(token)
+    if result.get("provider") != "local":
+        raise Refused(PROVIDER_CHANGED, 409)
+    return result
 
 
 def _config() -> Dict[str, Any]:

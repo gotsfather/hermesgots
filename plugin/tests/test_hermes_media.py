@@ -250,10 +250,45 @@ class LocalDecodeTest(AdapterCase):
         )
         self.assertIsNone(self.options(), "the option set is cleared once the call returns")
 
-    def test_the_hook_answers_no_one_outside_gots_media_calls(self):
+    def test_the_hook_answers_only_its_own_decode(self):
+        seen = {}
+        send = self.media.transcribe
+
+        def transcribe(path, *, model=None):
+            seen["own"] = self.options()
+            seen["other_path"] = self.options(file_path="/tmp/other.wav")
+            seen["gateway"] = self.options(source="gateway")
+            return send(path, model=model)
+
+        self.media.transcribe = transcribe
         hermes_media.decode_local_result("/tmp/a.wav", model="small", prompt="Ada", language="en")
-        self.assertIsNone(self.options(source="gateway"), "another caller's decode gets no prompt")
+        self.assertEqual(seen["own"], {"prompt": "Ada", "language": "en", "model": "small"})
+        self.assertIsNone(seen["other_path"], "another path's decode gets none of Gots' prompt")
+        self.assertIsNone(seen["gateway"], "another caller's decode gets none of Gots' prompt")
         self.assertIsNone(self.options(), "the option set is cleared once the call returns")
+
+    def test_a_provider_change_during_dispatch_refuses_rather_than_landing_it(self):
+        media, ctx = self.with_media()
+        hook = dict(ctx.hooks)["pre_transcription"]
+
+        def transcribe(path, *, model=None):
+            media.provider = "groq"
+            options = hook(
+                file_path=str(path),
+                provider="groq",
+                model=model,
+                language=None,
+                prompt=None,
+                source="plugin",
+            )
+            media.calls.append(("transcribe", str(path), model, options))
+            return SimpleNamespace(text="uploaded", provider="groq")
+
+        media.transcribe = transcribe
+        with self.assertRaises(hermes_media.Refused) as caught:
+            hermes_media.decode_local_result("/tmp/a.wav", model="small", prompt="Ada", language="en")
+        self.assertEqual(caught.exception.message, hermes_media.PROVIDER_CHANGED)
+        self.assertIsNone(media.calls[-1][3], "a non-local dispatch gets none of Gots' prompt")
 
     def test_a_host_whose_provider_is_not_local_never_uploads_a_local_decode(self):
         media, _ = self.with_media(provider="groq")
@@ -304,6 +339,16 @@ class ModelNameTest(AdapterCase):
         with mock.patch.object(hermes_media, "_config", lambda: {}):
             self.assertEqual(hermes_media.local_prompt(), "")
             self.assertEqual(hermes_media.stt_config(), {})
+
+
+class HallucinationTest(unittest.TestCase):
+    def test_known_silence_hallucinations_are_silence(self) -> None:
+        for text in ("", "   ", "Thank you.", "Thanks for watching!", "ok ok", "bye"):
+            self.assertTrue(hermes_media.is_hallucination(text), text)
+
+    def test_real_words_are_kept(self) -> None:
+        for text in ("Hello there.", "Ship it Friday", "back"):
+            self.assertFalse(hermes_media.is_hallucination(text), text)
 
 
 class InstalledTest(AdapterCase):

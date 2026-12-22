@@ -191,8 +191,7 @@ def provider_name(cfg: Dict[str, Any]) -> str:
         except Exception:
             logger.debug("gots: no speech provider to name", exc_info=True)
             return ""
-        if state is not None:
-            return str(getattr(state, "transcription_provider", "") or "")
+        return str(getattr(state, "transcription_provider", "") or "")
     try:
         return _provider(_tools(), cfg) or ""
     except Exception:
@@ -216,9 +215,10 @@ def heard_by_config(cfg: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, 
             state = hermes_media.settings()
         except Exception:
             logger.debug("gots: no speech provider to name", exc_info=True)
-            state = None
-        if state is not None:
-            return hermes_media.route(getattr(state, "transcription_provider", ""))
+            return None
+        if state is None:
+            return None
+        return hermes_media.route(getattr(state, "transcription_provider", ""))
     try:
         tt = _tools()
         return heard_by(tt, cfg if cfg is not None else _local_config(tt))
@@ -463,6 +463,8 @@ def suffix_for(content_type: Optional[str]) -> str:
 
 
 def _hallucination(text: str) -> bool:
+    if hermes_media.available():
+        return hermes_media.is_hallucination(text)
     recognises = attr(
         "is_whisper_hallucination", "speech.voice_mode_transcript", "tools.voice_mode_transcript"
     )
