@@ -76,6 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Project card: 24 px corners, a 52 px letter Coin and up to three status pills.
 - Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they sit in a row that scrolls sideways, one lane to a screen, the next one peeking in by 40 px. No lane chips: the lanes are the filter.
 - Cards in a lane: 18 px corners. Buttons are 34 px pills. Ticks are 32 px.
+- A lane card reads top to bottom as the issue card it follows: the source id or bot name on the left beside the bot's coin on the right; the title led by its status mark (a spinner while running, a blue dot ring for needs you, a purple check for done, a slashed circle for blocked, a hollow circle at rest, and the tick control on a meeting item); the source label and the status sentence as small bordered pills; the action pills; and when it last moved at the foot. A card with no timestamp draws no foot line. Cards still carry the lane's blue edge for needs you, and fade when resting, done or ticked.
 - The box at the bottom: 56 px high, at most 720 px wide.
 
 ### The board, top to bottom
