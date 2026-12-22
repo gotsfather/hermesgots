@@ -48,7 +48,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import dictation, events, model_timeout, push
+from . import dictation, events, hermes_media, model_timeout, push
 from .store import connect
 
 logger = logging.getLogger(__name__)
@@ -410,12 +410,44 @@ def _wav(window: Any, file: Path) -> None:
         out.writeframes(pcm.tobytes())
 
 
+def _segments_media(
+    window: Any, offset: int, context: str, scratch: Path, state: Dict[str, Any]
+) -> List[Dict[str, Any]]:
+    """One window through the host's plugin media API: one line at the window's own start.
+
+    ``PluginMedia`` answers plain text without faster-whisper's segment list, so a window keeps the
+    fallback shape the internal path already has when its segments are unreachable. The prompt and
+    language ride the adapter's Hearing hook where the host resolves ``local``; any other provider
+    uses the installed local recognizer only, so meeting audio never leaves the host.
+    """
+    configured = hermes_media.local_prompt()
+    prompt = " ".join(p for p in (configured, context) if p).strip()
+    model = str(state.get("model") or hermes_media.local_model())
+    language = str(state.get("language") or "") or None
+    _wav(window, scratch)
+    try:
+        try:
+            result = hermes_media.decode_local_result(
+                str(scratch), model=model, prompt=prompt or None, language=language
+            )
+        except hermes_media.Refused as error:
+            raise dictation.DictationError(error.message, error.status) from None
+    finally:
+        scratch.unlink(missing_ok=True)
+    if result is None or not result.get("success"):
+        raise dictation.DictationError("Transcription failed.")
+    text = " ".join(str(result.get("transcript") or "").split())
+    return [] if not text or dictation._hallucination(text) else [{"at": offset, "text": text}]
+
+
 def _segments(window: Any, offset: int, context: str, scratch: Path) -> List[Dict[str, Any]]:
     """What a window of samples says, as segments at meeting-level seconds. Raises DictationError
     when the host can't."""
     state = dictation.info()
     if not state.get("ready"):
         raise dictation.DictationError(state.get("reason") or "Transcription is off on the host.", 409)
+    if hermes_media.available():
+        return _segments_media(window, offset, context, scratch, state)
     tt = dictation._tools()
     cfg = dictation._local_config(tt)
     local = cfg.get("local") or {}

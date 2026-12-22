@@ -25,12 +25,18 @@ class FakeMedia:
     """A host's ``PluginMedia``: records the calls and fires the registered Hearing hook."""
 
     def __init__(
-        self, provider="local", enabled=True, language="en", text=" Hello there. "
+        self,
+        provider="local",
+        enabled=True,
+        language="en",
+        text=" Hello there. ",
+        texts=None,
     ) -> None:
         self.provider = provider
         self.enabled = enabled
         self.language = language
         self.text = text
+        self.texts = list(texts or [])
         self.calls = []
         self.settings_error = None
         self.transcribe_error = None
@@ -67,13 +73,15 @@ class FakeMedia:
         self.calls.append(("transcribe", str(path), model, options))
         if self.transcribe_error is not None:
             raise self.transcribe_error
-        return types.SimpleNamespace(text=self.text, provider=self.provider)
+        text = self.texts.pop(0) if self.texts else self.text
+        return types.SimpleNamespace(text=text, provider=self.provider)
 
     def transcribe_local(self, path, *, model=None):
         self.calls.append(("transcribe_local", str(path), model, {}))
         if self.local_error is not None:
             raise self.local_error
-        return types.SimpleNamespace(text=self.text, provider="local")
+        text = self.texts.pop(0) if self.texts else self.text
+        return types.SimpleNamespace(text=text, provider="local")
 
 
 class FakeCtx:
