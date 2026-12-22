@@ -9,14 +9,27 @@ Run: python3 -m unittest plugin.tests.test_projects -v
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
+import sys
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
+from unittest.mock import patch
 
+import plugin
 from plugin.projects import USAGE_COLUMNS, _fit, _scale, usage
-from plugin.tests._helpers import stub_projects_db
+from plugin.tests._helpers import (
+    FakeWeb,
+    RouteAdapter,
+    route,
+    stub_projects_db,
+    temp_hermes_home,
+    wire,
+)
 
 
 class FakeFolder:
@@ -395,6 +408,257 @@ class TestZeroCostVsUnknownCost(unittest.TestCase):
         threads = _models_of(result)
         self.assertEqual(threads["s1"]["local-model"]["cost_usd"], 0.0)
         self.assertEqual(result["cost_usd"], 0.0)
+
+
+class SharedProjects(ModuleType):
+    """A v1.0.8 ``hermes_cli.projects_db``: one host store shared by its profiles.
+
+    Records every call and answers only the projects visible to the requested profile.
+    """
+
+    def __init__(self, root: Path, profile: str = "scout", projects: Optional[List[Any]] = None) -> None:
+        super().__init__("hermes_cli.projects_db")
+        self.root = root
+        self.profile = profile
+        self.projects = list(projects or [])
+        self.calls: List[Tuple[str, Dict[str, Any]]] = []
+
+    def projects_db_path(self, home: Path) -> Path:
+        return self.root / "projects.db"
+
+    def shared_projects_root(self, home: Path) -> Tuple[Path, str]:
+        return self.root, self.profile
+
+    def set_project_agents(self, conn: Any, project_id: str, agents: Any) -> Any:
+        self.calls.append(("set_project_agents", {"project_id": project_id, "agents": list(agents)}))
+        return None
+
+    def connect_closing(self, db_path: Optional[Path] = None, *, profile: Optional[str] = None, migrate: bool = True):
+        self.calls.append(("connect", {"db_path": db_path, "profile": profile, "migrate": migrate}))
+        return _FakeConnection()
+
+    def _visible(self, profile: Optional[str], project: Any) -> bool:
+        return profile == self.profile and project is not None and profile in getattr(project, "agents", [])
+
+    def list_projects(self, conn: Any, *, include_archived: bool = False, profile: Optional[str] = None):
+        self.calls.append(
+            ("list_projects", {"include_archived": include_archived, "profile": profile})
+        )
+        return [p for p in self.projects if self._visible(profile, p)]
+
+    def get_project(self, conn: Any, project_id: str, *, profile: Optional[str] = None):
+        self.calls.append(("get_project", {"project_id": project_id, "profile": profile}))
+        found = next((p for p in self.projects if p.id == project_id), None)
+        return found if self._visible(profile, found) else None
+
+    def create_project(self, conn: Any, **kwargs: Any) -> str:
+        self.calls.append(("create_project", dict(kwargs)))
+        return "p_new"
+
+    def update_project(self, conn: Any, project_id: str, *, profile: Optional[str] = None, **kwargs: Any) -> bool:
+        self.calls.append(("update_project", {"project_id": project_id, "profile": profile, **kwargs}))
+        return True
+
+    def archive_project(self, conn: Any, project_id: str, *, profile: Optional[str] = None) -> bool:
+        self.calls.append(("archive_project", {"project_id": project_id, "profile": profile}))
+        return True
+
+    def delete_project(self, conn: Any, project_id: str, *, profile: Optional[str] = None) -> bool:
+        self.calls.append(("delete_project", {"project_id": project_id, "profile": profile}))
+        return True
+
+    def remove_folder(self, conn: Any, project_id: str, path: str, *, profile: Optional[str] = None) -> bool:
+        self.calls.append(("remove_folder", {"project_id": project_id, "path": path, "profile": profile}))
+        return True
+
+    def add_folder(self, conn: Any, project_id: str, path: str, **kwargs: Any) -> str:
+        self.calls.append(("add_folder", {"project_id": project_id, "path": path, **kwargs}))
+        return path
+
+
+class _FakeConnection:
+    def __enter__(self) -> "_FakeConnection":
+        return self
+
+    def __exit__(self, *args: object) -> bool:
+        return False
+
+
+def _project(agents: Optional[List[str]] = None, folders: Optional[List[Any]] = None) -> Any:
+    fields = dict(
+        id="p1",
+        slug="gots",
+        name="Gots",
+        description="The app",
+        created_at=10,
+        archived=False,
+        folders=folders
+        if folders is not None
+        else [SimpleNamespace(path="/w/gots", label=None, is_primary=True, added_at=1)],
+    )
+    if agents is not None:
+        fields["agents"] = agents
+    return SimpleNamespace(**fields)
+
+
+def _shared_modules(stub: SharedProjects) -> Dict[str, Any]:
+    module = ModuleType("hermes_cli")
+    module.projects_db = stub
+    return {"hermes_cli": module, "hermes_cli.projects_db": stub}
+
+
+def _old_modules(pdb: ModuleType) -> Dict[str, Any]:
+    module = ModuleType("hermes_cli")
+    module.projects_db = pdb
+    return {"hermes_cli": module, "hermes_cli.projects_db": pdb}
+
+
+class TestProjectStore(unittest.TestCase):
+    """The plugin's one reader of where Hermes keeps Projects, and which agent a home is."""
+
+    def setUp(self) -> None:
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.host = Path(self.tmp.name) / "host"
+        self.home = self.host / "profiles" / "scout"
+        self.home.mkdir(parents=True)
+        self.host.mkdir(parents=True, exist_ok=True)
+
+    def test_an_old_host_keeps_the_per_home_file_and_passes_no_profile(self) -> None:
+        """A pre-sharing Hermes has no host store and no profile scoping to pass."""
+        from plugin import projectstore
+
+        pdb = ModuleType("hermes_cli.projects_db")
+        opened: List[Tuple[Any, Dict[str, Any]]] = []
+
+        def connect_closing(db_path: Path) -> _FakeConnection:
+            opened.append((db_path, {}))
+            return _FakeConnection()
+
+        pdb.connect_closing = connect_closing
+        with patch.dict(sys.modules, _old_modules(pdb)):
+            self.assertEqual(projectstore.db_path(self.home), self.home / "projects.db")
+            self.assertIsNone(projectstore.profile(self.home))
+            self.assertEqual(projectstore.scoped(self.home), {})
+            with projectstore.connect(self.home):
+                pass
+        self.assertEqual(opened, [(self.home / "projects.db", {})])
+
+    def test_a_helper_without_a_home_argument_keeps_the_fallback(self) -> None:
+        """v1.0.4's ``projects_db_path()`` reads its own home, so Gots keeps the home it was given."""
+        from plugin import projectstore
+
+        pdb = ModuleType("hermes_cli.projects_db")
+        pdb.projects_db_path = lambda: Path("/some/other/home/projects.db")
+        with patch.dict(sys.modules, _old_modules(pdb)):
+            self.assertEqual(projectstore.db_path(self.home), self.home / "projects.db")
+
+    def test_the_shared_host_store_and_the_homes_agent_are_read_from_hermes(self) -> None:
+        from plugin import projectstore
+
+        stub = SharedProjects(self.host, profile="scout")
+        expected = self.host / "projects.db"
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            self.assertEqual(projectstore.db_path(self.home), expected)
+            self.assertEqual(projectstore.profile(self.home), "scout")
+            self.assertEqual(projectstore.scoped(self.home), {"profile": "scout"})
+            self.assertTrue(projectstore.has_agents())
+
+    def test_connect_opens_the_host_store_scoped_to_the_homes_profile(self) -> None:
+        from plugin import projectstore
+
+        stub = SharedProjects(self.host, profile="scout")
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            with projectstore.connect(self.home):
+                pass
+        connect = next(kwargs for name, kwargs in stub.calls if name == "connect")
+        self.assertEqual(connect["db_path"], self.host / "projects.db")
+        self.assertEqual(connect["profile"], "scout")
+
+    def test_the_projects_answer_carries_the_attached_agents(self) -> None:
+        """A shared host's project lists its agents; a pre-sharing project carries none."""
+        from plugin import projects
+
+        shared = SharedProjects(self.host, profile="scout", projects=[_project(["default", "scout"])])
+        (self.host / "projects.db").write_text("x")
+        with patch.dict(sys.modules, _shared_modules(shared)):
+            rows = projects.read(self.home, None)
+        self.assertEqual([row["id"] for row in rows], ["p1"])
+        self.assertEqual(rows[0]["agents"], ["default", "scout"])
+        listed = next(kwargs for name, kwargs in shared.calls if name == "list_projects")
+        self.assertEqual(listed["profile"], "scout")
+
+        old_project = _project()
+        (self.home / "projects.db").write_text("x")
+        with stub_projects_db(projects=[old_project]):
+            old_rows = projects.read(self.home, None)
+        self.assertEqual(old_rows[0]["agents"], [])
+
+    def test_sessions_and_library_read_projects_under_the_homes_profile(self) -> None:
+        from plugin import library, sessions
+
+        project = _project(
+            ["scout"],
+            folders=[SimpleNamespace(path=str(self.home / "work" / "gots"), label=None, is_primary=True, added_at=1)],
+        )
+        stub = SharedProjects(self.host, profile="scout", projects=[project])
+        (self.host / "projects.db").write_text("x")
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            self.assertEqual(list(sessions.projects(self.home)), ["p1"])
+            root, folder = library._library_dir(self.home, {"project_id": "p1", "branch": "s1"})
+        self.assertEqual(root, self.home / "work" / "gots")
+        self.assertEqual(folder, root / "files" / "s1")
+        self.assertEqual(
+            [kwargs["profile"] for name, kwargs in stub.calls if name == "list_projects"],
+            ["scout", "scout"],
+        )
+
+    def test_a_new_project_attaches_the_creating_agent_only(self) -> None:
+        from plugin import clones
+
+        stub = SharedProjects(self.host, profile="scout")
+        clone = {"slug": "gots", "name": "Gots", "description": "The app", "repos": []}
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            clones._finish(self.home, clone, threading.Event())
+        created = next(kwargs for name, kwargs in stub.calls if name == "create_project")
+        self.assertEqual(created["profile"], "scout")
+        self.assertNotIn("agents", created)
+
+    def test_editing_and_removing_a_project_pass_the_homes_profile(self) -> None:
+        from plugin import projects
+
+        stub = SharedProjects(self.host, profile="scout", projects=[_project(["scout"])])
+        (self.host / "projects.db").write_text("x")
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            self.assertTrue(projects.update(self.home, "p1", "Renamed", None, archived=True))
+            self.assertTrue(projects.remove(self.home, "p1"))
+        for name in ("get_project", "update_project", "archive_project", "delete_project"):
+            kwargs = next(kw for called, kw in stub.calls if called == name)
+            self.assertEqual(kwargs["profile"], "scout", name)
+
+
+class ProjectsFeatureTests(unittest.TestCase):
+    """What `/info` advertises about projects, wired through the plugin's own route."""
+
+    def _features(self, pdb: ModuleType) -> List[str]:
+        temp_hermes_home(self)
+        module = ModuleType("hermes_cli")
+        module.projects_db = pdb
+        with patch.dict(sys.modules, {"hermes_cli": module, "hermes_cli.projects_db": pdb}):
+            app = wire(self, RouteAdapter())
+            request = FakeWeb.Request()
+            request.match_info, request.headers = {}, {}
+            answer = asyncio.run(route(app, plugin.PREFIX + "/info")(request))
+        self.assertEqual(answer["status"], 200)
+        return answer["payload"]["features"]
+
+    def test_the_feature_says_whether_the_host_shares_projects_and_their_agents(self) -> None:
+        shared = SharedProjects(Path(self.id().replace(" ", "_")))
+        self.assertIn("project_agents", self._features(shared))
+
+        old = ModuleType("hermes_cli.projects_db")
+        old.connect_closing = lambda db_path: _FakeConnection()
+        self.assertNotIn("project_agents", self._features(old))
 
 
 if __name__ == "__main__":

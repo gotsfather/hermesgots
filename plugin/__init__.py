@@ -87,6 +87,7 @@ from . import (
     profiles,
     platform_gots,
     projects,
+    projectstore,
     progress,
     prompt_builder,
     propagate,
@@ -917,6 +918,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "todos",
                     "projects",
                     "projects_async",
+                    # Hermes v1.0.8 shares one Projects store per host and lists the agents a
+                    # project is attached to (`projectstore.py`): an older host has no agents
+                    # field, so the app keeps the host-wide copy it draws there.
+                    *(["project_agents"] if projectstore.has_agents() else []),
                     *skills_features,
                     "project_repos",
                     "project_usage",
@@ -2674,12 +2679,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             }
         )
 
-    def list_with_clones(home: Path, projects_db: Path, session_db: Any) -> List[Dict[str, Any]]:
+    def list_with_clones(home: Path, session_db: Any) -> List[Dict[str, Any]]:
         # Profiles served at /p/<profile> have their own homes, which the startup resume can't see.
         clones.resume(home)
         repos.resume(home)
         return projects.read(
-            projects_db, session_db, clones.pending(home), repos.pending(home), projects.pins(home)
+            home, session_db, clones.pending(home), repos.pending(home), projects.pins(home)
         )
 
     async def read_projects() -> List[Dict[str, Any]]:
@@ -2687,10 +2692,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         # Resolved here for the same reason as store_path().
         home = Path(get_hermes_home())
-        projects_db = home / "projects.db"
         open_db = getattr(adapter, "_ensure_session_db_async", None)
         session_db = await open_db() if callable(open_db) else None
-        return await asyncio.to_thread(list_with_clones, home, projects_db, session_db)
+        return await asyncio.to_thread(list_with_clones, home, session_db)
 
     async def list_projects(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3048,9 +3052,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         """A project, or the response that says why it can't be read — its two routes' own answer."""
         try:
             return (
-                await asyncio.to_thread(
-                    sessions._project, hermes_home() / "projects.db", project_id
-                ),
+                await asyncio.to_thread(sessions._project, hermes_home(), project_id),
                 None,
             )
         except ValueError:

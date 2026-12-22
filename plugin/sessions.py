@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
-from . import approvals, chats, events, push
+from . import approvals, chats, events, projectstore, push
 from .store import DEFAULT_MODE, connect
 
 logger = logging.getLogger(__name__)
@@ -281,21 +281,22 @@ def slug(task: Any = None) -> str:
     return f"{secrets.choice(ADJECTIVES)}-{secrets.choice(NOUNS)}-{secrets.token_hex(2)}"
 
 
-def _project(projects_db: Path, project_id: str) -> Any:
-    project = projects(projects_db).get(project_id)
+def _project(hermes_home: Path, project_id: str) -> Any:
+    project = projects(hermes_home).get(project_id)
     if project is None:
         raise ValueError("No such project.")
     return project
 
 
-def projects(projects_db: Path) -> Dict[str, Any]:
-    """Every project by id, read once: a caller sweeping many projects needs one list, not one each."""
+def projects(hermes_home: Path) -> Dict[str, Any]:
+    """Every project the home's agent sees by id, read once: a caller sweeping many projects needs
+    one list, not one each."""
     from hermes_cli import projects_db as pdb
 
-    if not projects_db.exists():
+    if not projectstore.db_path(hermes_home).exists():
         return {}
-    with pdb.connect_closing(db_path=projects_db) as conn:
-        found = pdb.list_projects(conn, include_archived=True)
+    with projectstore.connect(hermes_home) as conn:
+        found = pdb.list_projects(conn, include_archived=True, **projectstore.scoped(hermes_home))
     return {str(project.id): project for project in found}
 
 
@@ -333,7 +334,7 @@ def blocked(hermes_home: Path, record: Optional[Dict[str, Any]]) -> Optional[str
     if not record:
         return None
     try:
-        project = _project(hermes_home / "projects.db", record["project_id"])
+        project = _project(hermes_home, record["project_id"])
     except ValueError:
         return "This project was deleted."
     except ImportError:
@@ -484,7 +485,7 @@ def ensure(
             raise ValueError("repos must be a list of folder paths.")
         chosen = [os.path.abspath(os.path.expanduser(folder)) for folder in repos]
     project_id = str(project_id).strip()
-    project = _project(hermes_home / "projects.db", project_id)
+    project = _project(hermes_home, project_id)
     record = read(path, session_id)
     reason = _blocked(project, record)
     if reason:
@@ -590,7 +591,7 @@ def save_plan(path: Path, hermes_home: Path, record: Dict[str, Any], text: Any) 
         line.startswith(PLAN_HEADING) for line in text.splitlines()
     ):
         return None
-    project = _project(hermes_home / "projects.db", record["project_id"])
+    project = _project(hermes_home, record["project_id"])
     root = _project_folders(project)[0]
     now = datetime.now().astimezone()
     name = plan_filename(record, now)
@@ -1632,14 +1633,18 @@ def waiting(
 
 def project_names(hermes_home: Path) -> Dict[str, str]:
     """Every project's name by its id: what a waiting session is labelled with in the app's list."""
-    projects_db = hermes_home / "projects.db"
     try:
         from hermes_cli import projects_db as pdb
 
-        if not projects_db.exists():
+        if not projectstore.db_path(hermes_home).exists():
             return {}
-        with pdb.connect_closing(db_path=projects_db) as conn:
-            return {str(p.id): p.name for p in pdb.list_projects(conn, include_archived=True)}
+        with projectstore.connect(hermes_home) as conn:
+            return {
+                str(p.id): p.name
+                for p in pdb.list_projects(
+                    conn, include_archived=True, **projectstore.scoped(hermes_home)
+                )
+            }
     except Exception:
         logger.debug("gots: couldn't read project names", exc_info=True)
         return {}

@@ -92,7 +92,7 @@ def _library_dir(hermes_home: Path, record: Dict[str, Any]) -> Tuple[Path, Path]
     Both resolve from the project's primary folder, so the folder stored on the record (schema
     v15) and a row written before it always agree.
     """
-    project = sessions._project(hermes_home / "projects.db", record["project_id"])
+    project = sessions._project(hermes_home, record["project_id"])
     files = library_root(project)
     root = files.parent
     folder = record.get("files_dir")
