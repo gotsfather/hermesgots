@@ -465,8 +465,7 @@ export function RailMoreToggle({
       onClick={editing ? onReset : onToggle}
       disabled={editing && !canReset}
       className={cn(
-        "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-        open ? "h-11" : "h-14",
+        "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
         open && !editing ? DOCK_ACTIVE : DOCK_IDLE,
         "disabled:opacity-40",
       )}

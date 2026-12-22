@@ -10,7 +10,7 @@ import { type HubPlaceId } from "./places"
 import { tell } from "@/lib/tell"
 
 type Drop = { id?: HubPlaceId; pinnedSlot?: boolean }
-type Held = { id: HubPlaceId; pointer: number; x: number; y: number; active: boolean }
+type Held = { id: HubPlaceId; pointer: number; x: number; y: number; active: boolean; scroll: HTMLElement | null }
 export interface PlaceEditor {
   pinned: (id: HubPlaceId) => boolean
   canAddPin: boolean
@@ -56,6 +56,33 @@ export function usePlacesEditor(
 
   useEffect(() => {
     if (!enabled) return
+    let scrollFrame = 0
+    let pointer = { x: 0, y: 0 }
+    const stopScroll = () => {
+      if (scrollFrame) cancelAnimationFrame(scrollFrame)
+      scrollFrame = 0
+    }
+    // A tall rail stays scrollable in edit mode: holding a dragged tile near its edge
+    // reveals off-screen destinations without reducing the row size or adding a scrollbar.
+    const scrollEdge = () => {
+      scrollFrame = 0
+      const box = held.current?.scroll
+      if (!held.current?.active || !box) return
+      const r = box.getBoundingClientRect()
+      const edge = 36
+      if (pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom) {
+        const offset = pointer.y < r.top + edge
+          ? -Math.ceil((r.top + edge - pointer.y) / 4)
+          : pointer.y > r.bottom - edge
+            ? Math.ceil((pointer.y - r.bottom + edge) / 4)
+            : 0
+        if (offset) {
+          box.scrollTop += offset
+          setTarget(dropAt(pointer.x, pointer.y)?.id ?? null)
+        }
+      }
+      scrollFrame = requestAnimationFrame(scrollEdge)
+    }
     const move = (e: globalThis.PointerEvent) => {
       const drag = held.current
       if (!drag || drag.pointer !== e.pointerId) return
@@ -65,12 +92,15 @@ export function usePlacesEditor(
         setDragging(drag.id)
       }
       if (e.cancelable) e.preventDefault()
+      pointer = { x: e.clientX, y: e.clientY }
+      if (drag.scroll && !scrollFrame) scrollFrame = requestAnimationFrame(scrollEdge)
       setTarget(dropAt(e.clientX, e.clientY)?.id ?? null)
     }
     const finish = (e: globalThis.PointerEvent) => {
       const drag = held.current
       if (!drag || drag.pointer !== e.pointerId) return
       held.current = null
+      stopScroll()
       if (!drag.active) return
       ignoreUntil.current = performance.now() + 350
       setDragging(null)
@@ -110,6 +140,7 @@ export function usePlacesEditor(
     document.addEventListener("pointerup", finish, true)
     document.addEventListener("pointercancel", finish, true)
     return () => {
+      stopScroll()
       document.removeEventListener("pointermove", move, true)
       document.removeEventListener("pointerup", finish, true)
       document.removeEventListener("pointercancel", finish, true)
@@ -127,7 +158,10 @@ export function usePlacesEditor(
     target,
     begin(id, e) {
       if (e.button !== 0 || !e.isPrimary) return
-      held.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false }
+      held.current = {
+        id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false,
+        scroll: e.currentTarget.closest<HTMLElement>("[data-places-scroll]"),
+      }
     },
     key(id, e) {
       const delta =
@@ -141,11 +175,11 @@ export function usePlacesEditor(
       const from = order.indexOf(id)
       const next = moveNavigationPlace(order, id, from + delta)
       onOrder(next, count)
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`[data-edit-place="${id}"]`)
-          ?.focus({ preventScroll: true }),
-      )
+      requestAnimationFrame(() => {
+        const tile = document.querySelector<HTMLElement>(`[data-edit-place="${id}"]`)
+        tile?.focus({ preventScroll: true })
+        if (tile?.closest("[data-places-scroll]")) tile.scrollIntoView?.({ block: "nearest" })
+      })
     },
     toggle(id) {
       if (performance.now() < ignoreUntil.current) return
@@ -158,11 +192,11 @@ export function usePlacesEditor(
         ? unpinNavigationPlace(order, id, count)
         : pinNavigationPlace(order, id, count)
       onOrder(next.order, next.pinCount)
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`[data-edit-place="${id}"]`)
-          ?.focus({ preventScroll: true }),
-      )
+      requestAnimationFrame(() => {
+        const tile = document.querySelector<HTMLElement>(`[data-edit-place="${id}"]`)
+        tile?.focus({ preventScroll: true })
+        if (tile?.closest("[data-places-scroll]")) tile.scrollIntoView?.({ block: "nearest" })
+      })
     },
   }
 }

@@ -225,6 +225,10 @@ test("live Places expands above Less on rail and desktop without moving the page
         if (width === 1024) {
           const chat = find('nav[aria-label="Places"] button[aria-label="Chat"]')!
           assert.equal(chat.textContent, "", "pinned rail shortcut is icon-only")
+          assert.ok(chat.classList.contains("h-14"), "expansion keeps the original rail tile height")
+          assert.ok(more.classList.contains("h-14"), "Less keeps the same height as More")
+          assert.ok(find("[data-places-scroll]")?.classList.contains("[scrollbar-width:none]"), "rail scrolls without displaying a scrollbar")
+          assert.ok(find("[data-places-scroll]")?.classList.contains("gap-0.5"), "rail row spacing remains fixed")
         }
         const panel = find('[aria-label="More destinations"]')!
         assert.ok(panel)

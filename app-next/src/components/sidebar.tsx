@@ -786,7 +786,6 @@ export function Rail({
   onSettings?: () => void
   onSearch?: () => void
 }) {
-  const expanded = !!railMorePlaces
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   const tile = (id: HubPlaceId, overflowPlace = false) => {
     const { name } = hubPlace(id)
@@ -805,8 +804,7 @@ export function Rail({
         aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
         aria-pressed={editor ? editor.pinned(id) : undefined}
         className={cn(
-          "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
-          expanded || (onEditPlaces && !overflow) ? "h-11" : "h-14",
+          "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
           !editor && on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
@@ -851,20 +849,21 @@ export function Rail({
           aria-expanded={!!faceOpen}
           aria-label={`${bot.name}. Switch bots`}
           onClick={onFace}
-          className={cn(expanded ? "mb-1" : "mb-2", "rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
         >
           {drawn}
         </button>
       ) : (
-        <span className={expanded ? "mb-1" : "mb-2"}>{drawn}</span>
+        <span className="mb-2">{drawn}</span>
       )}
       <div
         ref={railSurface}
         role="group"
         aria-label="Sidebar places"
-        className={cn("flex min-h-0 w-full flex-1 flex-col items-center", expanded ? "gap-0" : "gap-0.5")}
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5"
       >
-        <div className={cn("flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain", expanded ? "gap-0" : "gap-0.5")}>
+        <div data-places-scroll
+          className="flex min-h-0 w-full shrink flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {places.map((id) => tile(id))}
           <div
             role={railMorePlaces ? "group" : undefined}
@@ -878,7 +877,7 @@ export function Rail({
             <div className="min-h-0 overflow-hidden">
               <Presence>
                 {railMorePlaces && (
-                  <div className="flex flex-col items-center gap-0">
+                  <div className="flex flex-col items-center gap-0.5">
                     {railMorePlaces.map((id) => tile(id, true))}
                   </div>
                 )}
