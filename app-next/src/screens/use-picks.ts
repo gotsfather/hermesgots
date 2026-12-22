@@ -15,10 +15,12 @@ import { readSkills, type Connection, type SkillItem } from "@/chat-next/api"
 import { ranked, type PickToken } from "@/chat-next/pick-token"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
 import { db } from "@/lib/db"
+import { agentKindAllowed } from "@/lib/developer-settings"
 import { faceOf } from "@/lib/face"
 import { AGENT_ROSTER_FEATURE, readAgentRoster, type RosterAgent } from "@/lib/host-agents"
 import type { Mention } from "@/lib/mention-marker"
 import { pluginInfo } from "@/lib/plugin-info"
+import { useOpenaiAnthropicAgentsShown } from "@/lib/use-developer-settings"
 
 const MOST = 8
 
@@ -59,6 +61,7 @@ export function usePicks(
   const server = connection?.server
   const apiKey = connection?.key
   const key = server && apiKey ? JSON.stringify([botId, server, apiKey]) : ""
+  const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
   const [skills, setSkills] = useState<{ key: string; value: SkillItem[] | "failed" }>()
   const read = skills?.key === key ? skills.value : undefined
   useEffect(() => {
@@ -173,32 +176,34 @@ export function usePicks(
     }
   }
 
-  const remoteEntries: MentionEntry[] = (roster ?? []).map((agent) => {
-    if (agent.kind === "peer") {
-      return {
-        mention: { name: agent.name, kind: "peer", id: agent.id },
-        sub: agent.host ? `${agent.host} · Hermes peer` : "Hermes peer",
-        icon: ServerIcon,
+  const remoteEntries: MentionEntry[] = (roster ?? [])
+    .filter((agent) => agentKindAllowed(agent.transport ?? agent.kind, apiAgentsShown))
+    .map((agent) => {
+      if (agent.kind === "peer") {
+        return {
+          mention: { name: agent.name, kind: "peer", id: agent.id },
+          sub: agent.host ? `${agent.host} · Hermes peer` : "Hermes peer",
+          icon: ServerIcon,
+        }
       }
-    }
-    const transport = agent.transport ? TRANSPORT_LABELS[agent.transport] : undefined
-    return {
-      mention: { name: agent.name, kind: agent.kind, id: agent.id },
-      sub:
-        agent.kind === "a2a"
-          ? agent.host
-            ? `A2A · ${agent.host}`
-            : "A2A"
-          : transport
-            ? `External · ${transport}`
-            : "External",
-      leading: createElement(ProviderMark, {
-        slug: agent.transport,
-        name: agent.name,
-        className: "size-4.5",
-      }),
-    }
-  })
+      const transport = agent.transport ? TRANSPORT_LABELS[agent.transport] : undefined
+      return {
+        mention: { name: agent.name, kind: agent.kind, id: agent.id },
+        sub:
+          agent.kind === "a2a"
+            ? agent.host
+              ? `A2A · ${agent.host}`
+              : "A2A"
+            : transport
+              ? `External · ${transport}`
+              : "External",
+        leading: createElement(ProviderMark, {
+          slug: agent.transport,
+          name: agent.name,
+          className: "size-4.5",
+        }),
+      }
+    })
 
   const allEntries: MentionEntry[] = [
     ...(localNamed && !Array.isArray(localNamed) ? localNamed.others : []),

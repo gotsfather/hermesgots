@@ -1,12 +1,14 @@
-/** The developer-settings rules: off until five quick taps unlock them, and Smart Cleanup off until both keys are on. */
+/** The developer-settings rules: off until five quick taps unlock them, and each feature off until both keys are on. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
   DEVELOPER_TAPS,
   DEVELOPER_TAP_WINDOW_MS,
+  agentKindAllowed,
   composerModelPickerShown,
   developerShown,
+  openaiAnthropicAgentsShown,
   smartCleanupShown,
   tapUnlock,
 } from "../src/lib/developer-settings.ts"
@@ -47,6 +49,32 @@ test("the Model selector is off by default and needs both Developer and its own 
     assert.equal(composerModelPickerShown(settings), false)
   }
   assert.equal(composerModelPickerShown({ developer: true, composerModelPicker: true }), true)
+})
+
+test("OpenAI and Anthropic agents are off by default and need both Developer and their own switch", () => {
+  for (const settings of [
+    undefined,
+    null,
+    {},
+    { developer: true },
+    { developer: true, openaiAnthropicAgents: false },
+    { developer: false, openaiAnthropicAgents: true },
+    { openaiAnthropicAgents: true },
+  ]) {
+    assert.equal(openaiAnthropicAgentsShown(settings), false)
+  }
+  assert.equal(openaiAnthropicAgentsShown({ developer: true, openaiAnthropicAgents: true }), true)
+})
+
+test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {
+  for (const kind of ["a2a", "mcp"]) {
+    assert.equal(agentKindAllowed(kind, false), true, `${kind} stays shown while off`)
+    assert.equal(agentKindAllowed(kind, true), true, `${kind} stays shown while on`)
+  }
+  for (const kind of ["anthropic", "openai"]) {
+    assert.equal(agentKindAllowed(kind, false), false, `${kind} stays hidden while off`)
+    assert.equal(agentKindAllowed(kind, true), true, `${kind} shows while on`)
+  }
 })
 
 test("five taps inside the window unlock Developer, and slow taps do not", () => {

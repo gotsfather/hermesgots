@@ -1,6 +1,11 @@
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { composerModelPickerShown, developerShown, smartCleanupShown } from "@/lib/developer-settings"
+import {
+  composerModelPickerShown,
+  developerShown,
+  openaiAnthropicAgentsShown,
+  smartCleanupShown,
+} from "@/lib/developer-settings"
 import { getSettings } from "@/lib/device-settings"
 
 /** Whether this device has revealed Developer settings; undefined until the settings row is read. */
@@ -16,4 +21,9 @@ export function useSmartCleanupShown(): boolean | undefined {
 /** Whether Developer's Model selector switch is on; undefined until the settings row is read. */
 export function useComposerModelPickerShown(): boolean | undefined {
   return useLiveQuery(async () => composerModelPickerShown(await getSettings()), [])
+}
+
+/** Whether Developer's OpenAI & Anthropic agents switch is on; undefined until the settings row is read. */
+export function useOpenaiAnthropicAgentsShown(): boolean | undefined {
+  return useLiveQuery(async () => openaiAnthropicAgentsShown(await getSettings()), [])
 }

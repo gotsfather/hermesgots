@@ -27,6 +27,16 @@ export const Host: Story = {
   ),
 }
 
+export const HostApi: Story = {
+  name: "With OpenAI and Anthropic agents",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostsScreen start="host-api" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "No peers or agents yet",
   tags: ["new-in-the-app"],
@@ -63,6 +73,16 @@ export const AgentOutbound: Story = {
   render: () => (
     <Screen>
       <HostsScreen start="agent-outbound" />
+    </Screen>
+  ),
+}
+
+export const AgentOutboundApi: Story = {
+  name: "External agent, API kind",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostsScreen start="agent-outbound-api" />
     </Screen>
   ),
 }
