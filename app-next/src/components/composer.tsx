@@ -20,6 +20,7 @@ import {
   type RefObject,
 } from "react"
 
+import { type Draft, useDraftWords } from "@/lib/draft"
 import { pastedFiles } from "@/lib/attachment-caps"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
@@ -405,6 +406,22 @@ function splitMarks(value: string, marks: FieldMark[] = []) {
   }
   if (at < value.length) pieces.push({ text: value.slice(at), mark: false })
   return pieces
+}
+
+/**
+ * The composer over a `Draft`: it reads the words itself, so a keystroke draws this box and nothing
+ * that holds it. `marksFor` accents the words picked from a menu, read from the words as they stand.
+ */
+export function DraftComposer({
+  draft,
+  marksFor,
+  ...props
+}: Omit<ComposerProps, "value" | "onChange" | "marks"> & {
+  draft: Draft
+  marksFor?: (words: string) => FieldMark[]
+}) {
+  const words = useDraftWords(draft)
+  return <Composer {...props} value={words} onChange={draft.set} marks={marksFor?.(words)} />
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
