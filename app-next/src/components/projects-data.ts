@@ -198,6 +198,8 @@ export interface LaneCardData {
   issueNumber?: number
   /** Labels the card's issue carries. */
   labels?: string[]
+  /** GitHub label colours by label name. */
+  labelColors?: Record<string, string>
   /** Checklist or to-do list progress, when the card has tasks. */
   tasks?: { done: number; total: number }
   /** Pull requests the card's PR icon opens. */
@@ -441,6 +443,44 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       stamp: "Updated Oct 2026",
     },
   ],
+}
+
+/** GitHub label colours for the prototype's labels; an unlisted label draws the grey dot. */
+const LABEL_COLORS: Record<string, string> = {
+  enhancement: "a2eeef",
+  "app-next": "1d76db",
+  design: "d4c5f9",
+  bug: "d73a4a",
+  checks: "fbca04",
+  plugin: "bfd4f2",
+  "ready-for-agent": "0e8a16",
+  docs: "0075ca",
+  storybook: "ff9bce",
+  canvas: "fef2c0",
+  "dark-mode": "0e8a16",
+  library: "c2e0c6",
+  search: "d93f0b",
+  sync: "0052cc",
+  offline: "7a5dc7",
+  threads: "bfdadc",
+  "today-view": "f9d0c4",
+  vps: "e99695",
+  release: "d4c5f9",
+  drawer: "a2eeef",
+  notifications: "e4e669",
+  meetings: "5319e7",
+}
+
+for (const cards of Object.values(GOTS_BOARD)) {
+  for (const card of cards) {
+    if (!card.labels?.length) continue
+    const colors = Object.fromEntries(
+      card.labels.flatMap((label) =>
+        LABEL_COLORS[label] ? [[label, LABEL_COLORS[label] as string]] : [],
+      ),
+    )
+    if (Object.keys(colors).length) card.labelColors = colors
+  }
 }
 
 /** Done shows the last two until you ask for the rest of the week's. */

@@ -1086,6 +1086,11 @@ def publish(
             "labels": [
                 name for name in task.get("labels") or [] if isinstance(name, str)
             ],
+            "label_colors": {
+                name: color
+                for name, color in (task.get("label_colors") or {}).items()
+                if isinstance(name, str) and isinstance(color, str) and color.strip()
+            },
         },
         **chats.pin_fields(pinned, choice=True),
     }

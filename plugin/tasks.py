@@ -70,6 +70,7 @@ SHOWN = (
     "created_at",
     "updated_at",
     "labels",
+    "label_colors",
     "tasks",
     "assignees",
     "blockers",
@@ -103,6 +104,16 @@ def groups(tasks: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
         row = {key: task.get(key) for key in SHOWN}
         row["title"] = row["title"] or ""
         row["labels"] = [name for name in row.get("labels") or [] if isinstance(name, str)]
+        colors = row.get("label_colors")
+        row["label_colors"] = (
+            {
+                name: color
+                for name, color in colors.items()
+                if isinstance(name, str) and isinstance(color, str) and color.strip()
+            }
+            if isinstance(colors, dict)
+            else {}
+        )
         tasks = row.get("tasks")
         if (
             not isinstance(tasks, dict)
@@ -255,6 +266,14 @@ def _task(
         for label in row.get("labels") or []
         if isinstance(label, dict) and isinstance(label.get("name"), str)
     ]
+    label_colors = {
+        label["name"]: label["color"]
+        for label in row.get("labels") or []
+        if isinstance(label, dict)
+        and isinstance(label.get("name"), str)
+        and isinstance(label.get("color"), str)
+        and label["color"].strip()
+    }
     assignees = [
         assignee.get("login")
         for assignee in row.get("assignees") or []
@@ -273,6 +292,7 @@ def _task(
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"),
         "labels": labels,
+        "label_colors": label_colors,
         "tasks": checklist_tasks(body),
         "assignees": assignees,
         "blockers": blockers,

@@ -2228,6 +2228,15 @@ class SessionTests(StartHarness):
             [name for name in labels if isinstance(name, str)] if isinstance(labels, list) else [],
             "the card reads the issue's number and labels from the chat record",
         )
+        self.assertEqual(
+            value["task"]["label_colors"],
+            {
+                name: color
+                for name, color in (self.task.get("label_colors") or {}).items()
+                if isinstance(name, str) and isinstance(color, str)
+            },
+            "the card reads the labels' colours from the chat record",
+        )
 
     def test_the_session_names_the_task_it_works(self) -> None:
         self.start()

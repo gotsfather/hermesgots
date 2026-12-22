@@ -601,6 +601,7 @@ def issue_row(
     state: str = "open",
     body: Optional[str] = "",
     labels: Iterable[str] = (READY_LABEL,),
+    label_colors: Optional[Dict[str, str]] = None,
     assignees: Iterable[str] = (),
     summary: Optional[int] = 0,
     open_edges: Optional[int] = None,
@@ -620,7 +621,10 @@ def issue_row(
         "created_at": created,
         "updated_at": updated,
         "body": body,
-        "labels": [{"name": name} for name in labels],
+        "labels": [
+            {"name": name, **({"color": label_colors[name]} if label_colors and name in label_colors else {})}
+            for name in labels
+        ],
         "assignees": [{"login": login} for login in assignees],
     }
     if summary is not None:

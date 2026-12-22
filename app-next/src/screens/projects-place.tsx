@@ -45,6 +45,7 @@ import {
   dayWords,
   flowOfBoard,
   isImage,
+  labelColorsOf,
   lastLineOf,
   newestFiles,
   projectOrder,
@@ -222,6 +223,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         const labels = Array.isArray(task?.labels)
           ? task.labels.filter((label): label is string => typeof label === "string")
           : undefined
+        const labelColors = labelColorsOf(task?.label_colors)
         const tasks = progressBySession[id]
         return {
           id: c.id,
@@ -229,6 +231,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           bot: c.profileId,
           ...(issueNumber ? { issueNumber } : {}),
           ...(labels?.length ? { labels } : {}),
+          ...(labelColors ? { labelColors } : {}),
           ...(tasks ? { tasks } : {}),
           at: c.updatedAt,
           resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,

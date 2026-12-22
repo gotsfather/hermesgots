@@ -202,6 +202,41 @@ export const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks ==
 export const prReady = (pr: PullRequest) =>
   pr.state === "open" && pr.checks !== "pending" && pr.checks !== "failure"
 
+export type PrGroupKey = "failing" | "ready" | "draft" | "done"
+
+/** A card's PRs in the sheet's order: checks failing, ready, draft, done. */
+export const PR_GROUP_ORDER: readonly PrGroupKey[] = ["failing", "ready", "draft", "done"]
+
+const PR_GROUP_LABELS: Record<PrGroupKey, string> = {
+  failing: "Checks Failing",
+  ready: "Ready",
+  draft: "Draft",
+  done: "Done",
+}
+
+/** Which PR group a pull request belongs to, for the sheet's headings. */
+export function prGroupOf(pr: PullRequest): PrGroupKey {
+  if (pr.state === "merged" || pr.state === "closed") return "done"
+  if (pr.state === "open" && pr.checks === "failure") return "failing"
+  if (pr.state === "draft" || pr.checks === "pending") return "draft"
+  return "ready"
+}
+
+export interface PrGroup {
+  key: PrGroupKey
+  label: string
+  prs: PullRequest[]
+}
+
+/** A card's PRs grouped by status in the sheet's order, leaving empty groups out. */
+export function groupPrs(prs: PullRequest[]): PrGroup[] {
+  return PR_GROUP_ORDER.map((key) => ({
+    key,
+    label: PR_GROUP_LABELS[key],
+    prs: prs.filter((pr) => prGroupOf(pr) === key),
+  })).filter((group) => group.prs.length > 0)
+}
+
 // Issues ready for the bot
 
 /** A task count the host sent, when both numbers are whole and sane. */
@@ -229,6 +264,16 @@ function updatedAt(value: unknown): number | undefined {
   return Number.isFinite(at) && at > 0 ? at : undefined
 }
 
+/** A label colour map, keeping only string names and string colours. */
+export function labelColorsOf(value: unknown): Record<string, string> | undefined {
+  const raw = obj(value)
+  const colors: Record<string, string> = {}
+  for (const [name, color] of Object.entries(raw)) {
+    if (typeof color === "string" && color.trim()) colors[name] = color
+  }
+  return Object.keys(colors).length ? colors : undefined
+}
+
 export interface ReadyIssue {
   repo: string
   number: number
@@ -236,6 +281,8 @@ export interface ReadyIssue {
   url: string | null
   /** Labels GitHub shows on the issue. */
   labels?: string[]
+  /** GitHub label colours by label name, as hex without or with the #. */
+  labelColors?: Record<string, string>
   /** How many checklist tasks are ticked of the total. */
   tasks?: { done: number; total: number }
   /** Epoch ms when GitHub last changed the issue. */
@@ -267,6 +314,9 @@ export function readyIssuesIn(body: unknown): { ready: ReadyIssue[]; blocked: Re
                       (label): label is string => typeof label === "string",
                     ),
                   }
+                : {}),
+              ...(labelColorsOf(issue.label_colors)
+                ? { labelColors: labelColorsOf(issue.label_colors) }
                 : {}),
               ...(taskCounts(issue.tasks) ? { tasks: taskCounts(issue.tasks) } : {}),
               ...(updatedAt(issue.updated_at) ? { updatedAt: updatedAt(issue.updated_at) } : {}),
@@ -411,6 +461,8 @@ export interface BoardSession {
   issueNumber?: number
   /** Labels from the GitHub issue this session was started from. */
   labels?: string[]
+  /** GitHub label colours by label name, from the issue this session was started from. */
+  labelColors?: Record<string, string>
   /** The session's to-do list progress, when it has one. */
   tasks?: { done: number; total: number }
   /** Epoch ms of its last change. */
@@ -467,6 +519,8 @@ export interface BoardCard {
   issueNumber?: number
   /** Labels GitHub shows for the card's issue. */
   labels?: string[]
+  /** GitHub label colours by label name. */
+  labelColors?: Record<string, string>
   /** Checklist or to-do list progress, when the card has tasks. */
   tasks?: { done: number; total: number }
   /** The session's pull requests, for its PR menu. */
@@ -529,6 +583,7 @@ export function boardOf({
       ...(s.bot ? { who: s.bot } : {}),
       ...(s.issueNumber ? { issueNumber: s.issueNumber } : {}),
       ...(s.labels?.length ? { labels: s.labels } : {}),
+      ...(s.labelColors ? { labelColors: s.labelColors } : {}),
       ...(s.tasks ? { tasks: s.tasks } : {}),
     }
     const failed = s.prs.find(prFailed)
@@ -609,6 +664,7 @@ export function boardOf({
       url: issue.url ?? undefined,
       issueNumber: issue.number,
       ...(issue.labels?.length ? { labels: issue.labels } : {}),
+      ...(issue.labelColors ? { labelColors: issue.labelColors } : {}),
       ...(issue.tasks ? { tasks: issue.tasks } : {}),
       ...(issue.updatedAt ? { stamp: `Updated ${monthYearOf(issue.updatedAt)}` } : {}),
       at: 0,
@@ -625,6 +681,7 @@ export function boardOf({
       url: issue.url ?? undefined,
       issueNumber: issue.number,
       ...(issue.labels?.length ? { labels: issue.labels } : {}),
+      ...(issue.labelColors ? { labelColors: issue.labelColors } : {}),
       ...(issue.tasks ? { tasks: issue.tasks } : {}),
       ...(issue.updatedAt ? { stamp: `Updated ${monthYearOf(issue.updatedAt)}` } : {}),
       blocked: true,

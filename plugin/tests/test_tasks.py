@@ -243,6 +243,7 @@ class ReadTests(unittest.TestCase):
                         265,
                         body=body,
                         labels=(READY_LABEL, "enhancement", "app-next"),
+                        label_colors={"enhancement": "a2eeef"},
                         updated="2026-11-12T10:30:00Z",
                     )
                 ]
@@ -250,6 +251,7 @@ class ReadTests(unittest.TestCase):
         )
         row = read(Path(self.home.name), self.folders)["ready"][0]
         self.assertEqual(row["labels"], [READY_LABEL, "enhancement", "app-next"])
+        self.assertEqual(row["label_colors"], {"enhancement": "a2eeef"})
         self.assertEqual(row["updated_at"], "2026-11-12T10:30:00Z")
         self.assertEqual(row["tasks"], {"done": 2, "total": 4})
 

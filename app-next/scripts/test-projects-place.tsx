@@ -201,7 +201,11 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
     {
       sessions: [
         session("ready", "Roster on tablet", {
-          task: { number: 212, labels: ["app-next", "bug", "docs", "extra"] },
+          task: {
+            number: 212,
+            labels: ["app-next", "bug", "docs", "extra"],
+            label_colors: { "app-next": "1d76db", bug: "d73a4a" },
+          },
         }),
         session("run", "Smoother drawer"),
       ],
@@ -213,6 +217,11 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
       assert.match(needs, /#212Roster on tablet/)
       assert.match(needs, /app-nextbugdocs\+1 label1\/3/)
+      assert.ok(
+        find('[data-label-color="#1d76db"]'),
+        "the label colour from the task record reaches the card dot",
+      )
+      assert.ok(find('[data-label-color="#d73a4a"]'))
       assert.match(needs, /Updated Dec 2026/)
       assert.ok(
         find('button[aria-label="Pull requests: Roster on tablet"]'),

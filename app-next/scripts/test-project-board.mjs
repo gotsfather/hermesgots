@@ -8,6 +8,7 @@ import {
   coinOf,
   dayWords,
   flowOfBoard,
+  groupPrs,
   lastLineOf,
   monthYearOf,
   newestFiles,
@@ -377,6 +378,7 @@ test("a card carries its issue number, labels, task progress, last update and pu
         title: "Dark mode",
         url: "u",
         labels: ["bug", "app-next", "needs design", "extra"],
+        label_colors: { bug: "d73a4a", "app-next": "1d9" },
         updated_at: "2024-11-05T12:00:00Z",
         tasks: { done: 1, total: 3 },
         blockers: [],
@@ -385,6 +387,7 @@ test("a card carries its issue number, labels, task progress, last update and pu
     blocked: [],
   })
   assert.deepEqual(issues.ready[0].labels, ["bug", "app-next", "needs design", "extra"])
+  assert.deepEqual(issues.ready[0].labelColors, { bug: "d73a4a", "app-next": "1d9" })
   assert.deepEqual(issues.ready[0].tasks, { done: 1, total: 3 })
   assert.equal(monthYearOf(issues.ready[0].updatedAt), "Nov 2024")
   const board = boardOf({
@@ -394,6 +397,7 @@ test("a card carries its issue number, labels, task progress, last update and pu
         bot: "p1",
         issueNumber: 265,
         labels: ["ready-for-agent", "enhancement"],
+        labelColors: { enhancement: "a2eeef" },
         tasks: { done: 2, total: 4 },
         prs: [pr({ number: 212 })],
         wait: { kind: "plan", text: "Plan ready" },
@@ -407,6 +411,7 @@ test("a card carries its issue number, labels, task progress, last update and pu
           title: "Dark mode",
           url: "u",
           labels: ["bug"],
+          labelColors: { bug: "d73a4a" },
           updatedAt: new Date(2024, 10, 5).getTime(),
           tasks: { done: 1, total: 3 },
           blockers: [],
@@ -420,10 +425,31 @@ test("a card carries its issue number, labels, task progress, last update and pu
   })
   assert.equal(board.needs[0].issueNumber, 265)
   assert.deepEqual(board.needs[0].labels, ["ready-for-agent", "enhancement"])
+  assert.deepEqual(board.needs[0].labelColors, { enhancement: "a2eeef" })
   assert.deepEqual(board.needs[0].tasks, { done: 2, total: 4 })
   assert.equal(board.needs[0].prs?.[0].number, 212)
   assert.equal(board.todo[0].issueNumber, 231)
   assert.deepEqual(board.todo[0].labels, ["bug"])
+  assert.deepEqual(board.todo[0].labelColors, { bug: "d73a4a" })
   assert.deepEqual(board.todo[0].tasks, { done: 1, total: 3 })
   assert.equal(board.todo[0].stamp, "Updated Nov 2024")
+})
+
+test("a card's PRs group in the sheet as Checks Failing, Ready, Draft, Done", () => {
+  const grouped = groupPrs([
+    pr({ number: 5, state: "merged" }),
+    pr({ number: 4, state: "closed" }),
+    pr({ number: 3, state: "draft", checks: "success" }),
+    pr({ number: 9, state: "open", checks: "pending" }),
+    pr({ number: 2, state: "open", checks: "failure" }),
+    pr({ number: 1, state: "open", checks: "success" }),
+  ])
+  assert.deepEqual(
+    grouped.map((group) => group.label),
+    ["Checks Failing", "Ready", "Draft", "Done"],
+  )
+  assert.deepEqual(
+    grouped.map((group) => group.prs.map((one) => one.number)),
+    [[2], [1], [3, 9], [5, 4]],
+  )
 })

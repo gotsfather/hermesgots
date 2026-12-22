@@ -1748,6 +1748,7 @@ const mockTask = (repo, number, title, extra = {}) => ({
   created_at: `2026-10-${String(number - 264).padStart(2, "0")}T09:00:00Z`,
   updated_at: `2026-11-${String((number % 27) + 1).padStart(2, "0")}T09:00:00Z`,
   labels: extra.labels ?? [],
+  label_colors: extra.label_colors ?? { "app-next": "1d76db", "canvas": "fef2c0" },
   tasks: extra.tasks ?? { done: 0, total: 0 },
   assignees: [],
   blockers: [],
@@ -1822,6 +1823,8 @@ function afkTask(project) {
     title: task.title,
     url: task.url,
     created_at: task.created_at,
+    labels: task.labels,
+    label_colors: task.label_colors,
   }
 }
 
@@ -1862,6 +1865,7 @@ function afkSession(project) {
         url: held.url,
         created_at: held.created_at,
         labels: held.labels ?? [],
+        label_colors: held.label_colors ?? {},
       },
     },
   })

@@ -1,7 +1,8 @@
 /**
  * A card in a project board lane, laid out row by row: the issue number beside its bot coin; the
- * status-marked title; label pills (up to three then a +X labels pill) and the task ring X/Y; and
- * the month-year last update beside a PR icon that opens the PRs as a sheet or a dropdown.
+ * title with no status mark (the lane says the state); label pills with colour dots and the task
+ * ring X/Y, all in one wrapping row; and the month-year update beside a small ghost PR icon that
+ * opens the card's PRs grouped by status.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -10,15 +11,16 @@ import { BOTS } from "@/components/bots"
 import type { LaneCardData } from "@/components/projects-data"
 import { LaneCard } from "@/components/project-parts"
 import { DeviceProvider } from "@/components/responsive"
+import type { PullRequest } from "@/lib/project-board"
 import { click, find, mount } from "./component-kit"
 
 const hermes = BOTS[0]
-const PR = {
+const PR: PullRequest = {
   repo: "gotsfather/hermesgots",
   number: 212,
   title: "Roster on tablet",
-  state: "open" as const,
-  checks: "success" as const,
+  state: "open",
+  checks: "success",
   url: "https://github.com/gotsfather/hermesgots/pull/212",
 }
 
@@ -29,12 +31,13 @@ const card: LaneCardData = {
   tone: "info",
   issueNumber: 231,
   labels: ["bug", "app-next", "design", "extra"],
+  labelColors: { bug: "d73a4a", "app-next": "1d76db" },
   tasks: { done: 1, total: 3 },
   stamp: "Updated Nov 2024",
   prs: [PR],
 }
 
-test("a lane card draws its issue number and coin, status-marked title, capped label pills, task ring and month-year foot", async () => {
+test("a lane card draws its issue number and coin, plain title, colour-dotted label pills, task ring and month-year foot", async () => {
   await mount(<LaneCard card={card} bot={hermes} />, async () => {
     const root = document.querySelector("[data-lane-card]")!
     assert.ok(root, "the lane card is marked for layout checks")
@@ -44,37 +47,53 @@ test("a lane card draws its issue number and coin, status-marked title, capped l
       head.querySelector('[role="img"][aria-label^="Hermes"]'),
       "row 1 ends with the bot coin",
     )
-    assert.match(titleRow.textContent ?? "", /Dark mode for Canvas/)
-    assert.ok(titleRow.querySelector("svg.text-info"), "the title keeps its needs-you status mark")
-    assert.equal(titleRow.querySelector('[role="img"]'), null, "the coin is not beside the title")
-    const labelsWrap = facts.querySelector("[data-card-labels]")!
-    const pills = [...labelsWrap.children]
-    assert.equal(pills.length, 4, "three labels and one overflow pill")
+    assert.equal(titleRow.textContent, "Dark mode for Canvas")
+    assert.equal(
+      titleRow.querySelector("svg"),
+      null,
+      "the lane names the state, so the title has no status icon",
+    )
+    const pills = [...facts.children]
+    assert.equal(pills.length, 5, "three labels, one overflow pill, the task pill last")
     assert.deepEqual(
       pills.slice(0, 3).map((pill) => pill.textContent),
       ["bug", "app-next", "design"],
-      "at most three labels are shown",
+      "at most three labels are shown, first",
     )
-    assert.equal(pills[3].textContent, "+1 label", "the overflow pill counts the hidden labels")
-    const progress = facts.querySelector(":scope > span:last-child")!
+    const [bugPill, nextPill, designPill, overflowPill, progress] = pills
+    assert.equal(
+      bugPill.querySelector('[data-label-dot="color"]')?.getAttribute("data-label-color"),
+      "#d73a4a",
+      "a label with a GitHub colour gets its coloured dot",
+    )
+    assert.equal(
+      nextPill.querySelector('[data-label-dot="color"]')?.getAttribute("data-label-color"),
+      "#1d76db",
+    )
+    assert.ok(
+      designPill.querySelector('[data-label-dot="grey"]'),
+      "a label without a colour gets the grey dot",
+    )
+    assert.equal(overflowPill.textContent, "+1 label", "the overflow pill counts hidden labels")
+    assert.equal(overflowPill.querySelector("[data-label-dot]"), null)
     assert.match(progress.textContent ?? "", /1\/3/)
     assert.ok(
       progress.querySelector('[role="img"][aria-label="1 of 3 steps done"]'),
-      "the progress pill carries its ring",
+      "the task pill carries its ring",
     )
-    for (const pill of [...pills, progress]) {
-      assert.match(pill.getAttribute("class") ?? "", /\brounded-full\b/)
-    }
+    for (const pill of pills) assert.match(pill.getAttribute("class") ?? "", /\brounded-full\b/)
     assert.equal(foot.textContent, "Updated Nov 2024", "the foot uses the month-year date format")
-    assert.ok(
-      foot.querySelector('button[aria-label="Pull requests: Dark mode for Canvas"]'),
-      "the foot ends with the PR icon when the card has PRs",
+    const pr = foot.querySelector('button[aria-label="Pull requests: Dark mode for Canvas"]')!
+    assert.ok(pr, "the foot ends with the PR icon when the card has PRs")
+    assert.match(pr.getAttribute("class") ?? "", /\bsize-6\b/)
+    assert.match(
+      pr.getAttribute("class") ?? "",
+      /\bbg-transparent\b/,
+      "the PR icon is a ghost icon",
     )
-    assert.equal(
-      root.querySelector('button[aria-label^="Start"]'),
-      null,
-      "no action pill row replaces the reference rows",
-    )
+    assert.doesNotMatch(pr.getAttribute("class") ?? "", /size-\[34px\]/)
+    assert.ok(pr.querySelector("svg")?.classList.contains("size-4"))
+    assert.equal(root.querySelector('button[aria-label^="Start"]'), null)
   })
 })
 
@@ -83,6 +102,7 @@ test("labels over three collapse into one +X labels pill, and a card with no tas
     ...card,
     id: "many",
     labels: ["a", "b", "c", "d", "e"],
+    labelColors: undefined,
     tasks: undefined,
     prs: undefined,
   }
@@ -101,9 +121,10 @@ test("labels over three collapse into one +X labels pill, and a card with no tas
     async () => {
       const [manyCard, noneCard] = [...document.querySelectorAll("[data-lane-card]")]
       const facts = manyCard.children[2]
-      const labelsWrap = facts.querySelector("[data-card-labels]")!
-      assert.equal(labelsWrap.children.length, 4, "three labels plus +2 labels")
-      assert.equal(labelsWrap.children[3].textContent, "+2 labels")
+      const pills = [...facts.children]
+      assert.equal(pills.length, 4, "three labels plus +2 labels")
+      assert.equal(pills[3].textContent, "+2 labels")
+      assert.ok(pills[0].querySelector('[data-label-dot="grey"]'))
       assert.equal(facts.querySelector('[role="img"]'), null, "no task ring without tasks")
       assert.equal(
         manyCard.querySelector('button[aria-label^="Pull requests"]'),
@@ -135,7 +156,7 @@ test("task progress shows the done and total tasks and its ring", async () => {
   })
 })
 
-test("the PR icon opens a sheet on phone and tablet, a dropdown on desktop, and its rows open the PRs", async () => {
+test("the PR icon opens a Pull Requests sheet on phone and tablet, a dropdown on desktop, and its rows open the PRs", async () => {
   for (const device of ["phone", "tablet"] as const) {
     await mount(
       <DeviceProvider device={device}>
@@ -145,6 +166,7 @@ test("the PR icon opens a sheet on phone and tablet, a dropdown on desktop, and 
         await click(find('button[aria-label="Pull requests: Dark mode for Canvas"]'))
         const sheet = find(`[role="dialog"][aria-label="Pull requests: Dark mode for Canvas"]`)
         assert.ok(sheet?.classList.contains("m-sheet"), `${device} gets a bottom sheet`)
+        assert.match(sheet?.textContent ?? "", /Pull Requests/)
         assert.ok(
           find('[role="menu"][aria-label="Pull requests: Dark mode for Canvas"]'),
           "the sheet holds the PR menu",
@@ -183,7 +205,53 @@ test("the PR icon opens a sheet on phone and tablet, a dropdown on desktop, and 
   }
 })
 
-test("a running title shows a spinner, a done title the done mark, and a meeting item its tick in the mark slot", async () => {
+test("PRs are grouped in the sheet as Checks Failing, Ready, Draft, Done", async () => {
+  const pr = (number: number, title: string, over: Partial<PullRequest>): PullRequest => ({
+    repo: "gotsfather/hermesgots",
+    number,
+    title,
+    state: "open",
+    checks: "success",
+    url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+    ...over,
+  })
+  const grouped: LaneCardData = {
+    ...card,
+    id: "grouped",
+    title: "Grouped PRs",
+    prs: [
+      pr(5, "Merged thing", { state: "merged" }),
+      pr(4, "Draft thing", { state: "draft" }),
+      pr(3, "Ready thing", { state: "open", checks: "success" }),
+      pr(2, "Failing thing", { state: "open", checks: "failure" }),
+      pr(1, "Pending thing", { state: "open", checks: "pending" }),
+    ],
+  }
+  await mount(
+    <DeviceProvider device="phone">
+      <LaneCard card={grouped} bot={hermes} />
+    </DeviceProvider>,
+    async () => {
+      await click(find('button[aria-label="Pull requests: Grouped PRs"]'))
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-pr-group]")].map((heading) => heading.textContent),
+        ["Checks Failing", "Ready", "Draft", "Done"],
+        "groups come in the requested order",
+      )
+      const rows = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (row) => row.textContent ?? "",
+      )
+      assert.equal(rows.length, 5, "all five PRs are drawn")
+      assert.match(rows[0], /#2 Failing thing/)
+      assert.match(rows[1], /#3 Ready thing/)
+      assert.match(rows[2], /#4 Draft thing/)
+      assert.match(rows[3], /#1 Pending thing/)
+      assert.match(rows[4], /#5 Merged thing/)
+    },
+  )
+})
+
+test("a running or done title has no mark before it, while a meeting item keeps its tick", async () => {
   const run: LaneCardData = { ...card, id: "run", spin: true, tone: "green", prs: undefined }
   const done: LaneCardData = {
     ...card,
@@ -210,12 +278,12 @@ test("a running title shows a spinner, a done title the done mark, and a meeting
     </div>,
     async () => {
       const [runCard, doneCard, meetingCard] = [...document.querySelectorAll("[data-lane-card]")]
-      assert.ok(runCard.querySelector('[data-card-title] [data-slot="spinner"]'))
-      assert.ok(doneCard.querySelector("[data-card-title] svg.text-merged"))
+      assert.equal(runCard.querySelector("[data-card-title] svg"), null, "no running mark")
+      assert.equal(doneCard.querySelector("[data-card-title] svg"), null, "no done mark")
       const tick = meetingCard.querySelector(
         '[role="checkbox"][aria-label="Done: Add a Today view to Threads"]',
       )
-      assert.ok(tick?.closest("[data-card-title]"), "the tick stands in the status mark slot")
+      assert.ok(tick?.closest("[data-card-title]"), "the meeting tick stays in the title row")
       await click(tick)
       assert.equal(ticked, 1)
     },
