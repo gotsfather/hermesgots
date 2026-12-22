@@ -242,6 +242,15 @@
   }
 }
 
+@keyframes place-grip-wiggle {
+  from {
+    rotate: -8deg;
+  }
+  to {
+    rotate: 8deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

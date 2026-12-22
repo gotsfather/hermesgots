@@ -1,7 +1,14 @@
 import { useSyncExternalStore } from "react"
 
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
-import { clearDeviceData, db, deleteProfile, saveProfile, saveProfiles, type Profile } from "@/lib/db"
+import {
+  clearDeviceData,
+  db,
+  deleteProfile,
+  saveProfile,
+  saveProfiles,
+  type Profile,
+} from "@/lib/db"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
 import { importLegacyNetlify, LEGACY_IMPORT_DONE_KEY } from "@/lib/legacy-netlify"
 import { writeLocal } from "@/lib/local"
@@ -11,6 +18,7 @@ import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-b
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
 import { forgetResearchReferences } from "@/lib/research-references"
+import { syncPlaceOrders } from "@/lib/place-order-sync"
 import { syncThemeDocument } from "@/lib/theme-sync"
 
 /**
@@ -107,7 +115,16 @@ export function syncNow(): Promise<boolean> {
       const host = hostDocs(server)
       await importLegacyNetlify(siteUrl(), host).catch(() => undefined)
       try {
-        const documents = { bots: botsSync(bots), appearance: syncThemeDocument }
+        const documents = {
+          bots: botsSync(bots),
+          appearance: syncThemeDocument,
+          settings: (transport: ReturnType<typeof hostDocs>) =>
+            syncPlaceOrders(
+              transport,
+              () => readSyncServer()?.group === server.group,
+              server.group,
+            ),
+        }
         await syncDocuments(host, documents)
         // The host knows every profile it serves; a device that linked it keeps the bots the pull
         // brought back, and learns the rest here. A row it wrote is sent once more, so a profile
@@ -136,19 +153,45 @@ export function resetSyncLocal() {
 
 /** Forgets this device's local data and sync server, leaving the host's documents alone. */
 export async function forgetDevice() {
-  await clearDeviceData()
   resetSyncLocal()
+  await clearDeviceData()
   forgetResearchReferences()
   setState({ error: undefined })
 }
 
 let started = false
+let placesPolling = false
+
+/** The other open device can adopt a Places edit without waiting for a visibility change.
+ * Keep this limited to the small settings document, rather than rerunning host discovery. */
+async function pollPlaceOrders() {
+  const server = readSyncServer()
+  if (!server || running || placesPolling || document.visibilityState !== "visible") return
+  placesPolling = true
+  try {
+    await syncPlaceOrders(
+      hostDocs(server),
+      () => readSyncServer()?.group === server.group,
+      server.group,
+    )
+  } catch {
+    // An offline device still keeps its local preference; the next pass retries.
+  } finally {
+    placesPolling = false
+  }
+}
 
 /** Keeps this device in sync with its host while the page is visible and a server is linked. */
 export function startSync() {
   if (started) return
   started = true
   if (readSyncServer()) void syncNow()
+  window.setInterval(() => {
+    void pollPlaceOrders()
+  }, 30_000)
+  window.addEventListener("online", () => {
+    void syncNow()
+  })
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void syncNow()
   })

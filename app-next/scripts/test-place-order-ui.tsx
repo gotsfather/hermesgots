@@ -729,3 +729,110 @@ test("wide More remembers the device's open and closed choices across reloads, b
     await db.profiles.clear()
   }
 })
+
+test("the active overflow destination stays above collapsed More only on wide layouts", async () => {
+  const rect = HTMLElement.prototype.getBoundingClientRect
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')
+  const visibleOverflow = () => [
+    ...document.querySelectorAll('nav[aria-label="Places"] [data-more-place]'),
+  ]
+  try {
+    for (const width of [1024, 1280]) {
+      await saveSettings({ widePlacesMoreOpen: false })
+      HTMLElement.prototype.getBoundingClientRect = () =>
+        ({
+          width,
+          height: 900,
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 900,
+        }) as DOMRect
+      await withHub(async () => {
+        await until(() => Boolean(more()), "wide nav mounts")
+        assert.equal(visibleOverflow().length, 0)
+        await click(more())
+        assert.equal(visibleOverflow().length, 6)
+        await click(find('nav[aria-label="Places"] [data-more-place="shelf"]'))
+        await until(
+          () => find('[data-more-place="shelf"]')?.getAttribute("aria-current") === "page",
+          "Shelf is current",
+        )
+        // Opening a destination may collapse the section; ensure the collapsed state.
+        if (more()?.getAttribute("aria-expanded") === "true") await click(more())
+        assert.equal(more()?.getAttribute("aria-expanded"), "false")
+        const active = find('[data-more-place="shelf"]')!
+        assert.equal(active.getAttribute("aria-current"), "page")
+        assert.deepEqual(
+          visibleOverflow().map((el) => el.getAttribute("data-more-place")),
+          ["shelf"],
+        )
+        assert.ok(active.compareDocumentPosition(more()!) & Node.DOCUMENT_POSITION_FOLLOWING)
+        await click(more())
+        assert.equal(visibleOverflow().length, 6)
+        assert.equal(document.querySelectorAll('[data-more-place="shelf"]').length, 1)
+        await click(more())
+        await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+        await until(
+          () => !find('[data-more-place="shelf"]'),
+          "unpinned place leaves when another opens",
+        )
+      })
+    }
+    const width = 390
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        width,
+        height: 844,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 844,
+      }) as DOMRect
+    await withHub(async () => {
+      await click(more())
+      await click(find('[data-more-place="shelf"]'))
+      assert.equal(more()?.getAttribute("aria-expanded"), "false")
+      await until(() => !find('[data-more-place="shelf"]'), "phone retains fixed pinned grid")
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
+})
+
+test("desktop edit handles animate inside fully inset drag and target indicators", async () => {
+  function Fixture() {
+    const editor = usePlacesEditor(true, DEFAULT_PLACE_ORDER, 4, () => undefined)!
+    return (
+      <>
+        <DesktopPlaceRow id="research" editor={{ ...editor, dragging: "research" }} />
+        <DesktopPlaceRow id="code" editor={{ ...editor, target: "code" }} overflow />
+      </>
+    )
+  }
+  await mount(<Fixture />, async () => {
+    for (const id of ["research", "code"]) {
+      const row = find(`[data-edit-place="${id}"]`)!
+      const grip = row.querySelector("[data-place-grip]")!
+      assert.ok(grip)
+      assert.equal(grip, row.firstElementChild, "grip appears left of icon and title")
+      assert.match(grip.getAttribute("class") ?? "", /motion-safe:animate-\[place-grip-wiggle/)
+      assert.ok(
+        row.parentElement?.classList.contains("ring-inset"),
+        "all edges remain inside the row",
+      )
+      assert.ok(row.parentElement?.classList.contains("ring-2"))
+      assert.equal(row.querySelectorAll("[data-place-status]").length, 0)
+    }
+  })
+})

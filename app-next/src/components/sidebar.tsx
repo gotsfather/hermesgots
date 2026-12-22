@@ -755,6 +755,7 @@ export function Rail({
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   railMorePlaces,
+  railMoreOpen,
   railSurface,
   onGo,
   onEditPlaces,
@@ -776,6 +777,7 @@ export function Rail({
   /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
   railMorePlaces?: readonly HubPlaceId[]
+  railMoreOpen?: boolean
   railSurface?: React.RefObject<HTMLDivElement | null>
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
@@ -791,6 +793,7 @@ export function Rail({
   onSettings?: () => void
   onSearch?: () => void
 }) {
+  const showMorePlaces = !!railMorePlaces?.length
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   const tile = (id: HubPlaceId, overflowPlace = false) => {
     const { name } = hubPlace(id)
@@ -873,19 +876,19 @@ export function Rail({
           className="flex min-h-0 w-full shrink flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {places.map((id) => tile(id))}
           <div
-            role={railMorePlaces ? "group" : undefined}
-            aria-label={railMorePlaces ? "More destinations" : undefined}
-            inert={!railMorePlaces}
+            role={railMoreOpen ? "group" : undefined}
+            aria-label={railMoreOpen ? "More destinations" : undefined}
+            inert={!showMorePlaces}
             className={cn(
               "relative grid w-full shrink-0 transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
-              railMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+              showMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
           >
             <div className="min-h-0 overflow-hidden">
               <Presence>
-                {railMorePlaces && (
+                {showMorePlaces && (
                   <div className="flex flex-col items-center gap-0.5">
-                    {railMorePlaces.map((id) => tile(id, true))}
+                    {railMorePlaces?.map((id) => tile(id, true))}
                   </div>
                 )}
               </Presence>

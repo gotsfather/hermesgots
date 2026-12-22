@@ -98,7 +98,7 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   rail: "full",
   more: "full",
   open: "full",
-  edit: "full",
+  edit: "edit",
   settings: "full",
   signin: "full",
   "phone-super": "desktop-super",
@@ -295,7 +295,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         place={place}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
-        initialPlaces={start === "push" ? "more" : undefined}
+        initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
       />
       <ChatColumn bot={bot} />
     </HubScope>
@@ -342,11 +342,13 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
+  const [place, setPlace] = useState<HubPlaceId>("chat")
   const chrome = usePlacesChrome({
-    current: "chat",
+    current: place,
+    onGo: setPlace,
     lines: offline ? AWAY_LINES : PLACE_LINES,
     scope: bot.id,
-    initial: start === "more" || start === "push" ? "more" : undefined,
+    initial: start === "edit" ? "edit" : start === "more" || start === "push" ? "more" : undefined,
   })
   return (
     <PlacesPushFrame bot={bot} tray={chrome.pushPanel}>

@@ -5,6 +5,7 @@ import {
   RotateCcwIcon,
   LayoutGridIcon,
   PinIcon,
+  GripVerticalIcon,
   SlidersHorizontalIcon,
 } from "lucide-react"
 import { useEffect, useRef, type RefObject } from "react"
@@ -277,8 +278,8 @@ export function DesktopPlaceRow({
     <div
       className={cn(
         "relative flex h-11 items-center gap-1 rounded-xl",
-        editor.dragging === id && "opacity-55 ring-2 ring-(--hub)",
-        editor.target === id && "ring-2 ring-(--hub)",
+        editor.dragging === id && "opacity-55 ring-2 ring-(--hub) ring-inset",
+        editor.target === id && "ring-2 ring-(--hub) ring-inset",
       )}
     >
       <button
@@ -289,6 +290,11 @@ export function DesktopPlaceRow({
         onKeyDown={(e) => editor.key(id, e)}
         className={cn(row, "cursor-grab touch-none select-none active:cursor-grabbing")}
       >
+        <GripVerticalIcon
+          aria-hidden
+          data-place-grip
+          className="size-4 shrink-0 text-muted-foreground motion-safe:animate-[place-grip-wiggle_0.3s_ease-in-out_infinite_alternate]"
+        />
         {content}
       </button>
       {(editor.pinned(id) || editor.canAddPin) && (
@@ -365,8 +371,13 @@ export function SideMoreSection({
   const { more } = splitPlaces(order, pinCount)
   if (!more.length) return null
   const moreActive = current !== null && more.includes(current)
-  const { urgent, dot, label, tone } = urgentSummary(more, lines)
+  const { urgent, dot, label, tone } = urgentSummary(
+    open ? more : more.filter((id) => id !== current),
+    lines,
+  )
   const orderedMore = editor ? more : sortByAttention(more, lines)
+  const visibleMore = open ? orderedMore : more.filter((id) => id === current)
+  const showing = visibleMore.length > 0
   const toggleLabel = open ? "Less" : "More"
   const row =
     "relative isolate flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap"
@@ -375,17 +386,17 @@ export function SideMoreSection({
       <div
         role={open ? "group" : undefined}
         aria-label={open ? "More destinations" : undefined}
-        inert={!open}
+        inert={!showing}
         className={cn(
           "relative grid w-full transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
-          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          showing ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
         <div className="min-h-0 overflow-hidden">
           <Presence>
-            {open && (
+            {showing && (
               <div className="flex flex-col gap-1">
-                {orderedMore.map((id) => (
+                {visibleMore.map((id) => (
                   <DesktopPlaceRow
                     key={id}
                     id={id}
@@ -409,7 +420,6 @@ export function SideMoreSection({
         data-more-active={moreActive || undefined}
         aria-label={[
           toggleLabel,
-          moreActive && current ? `${hubPlace(current).name} is open` : "",
           !open && urgent.length ? `${urgent.length} places need attention` : "",
         ]
           .filter(Boolean)
@@ -471,7 +481,7 @@ export function RailMoreToggle({
   canReset?: boolean
 }) {
   const { more } = splitPlaces(order, pinCount)
-  const { urgent, dot } = urgentSummary(more, lines)
+  const { urgent, dot } = urgentSummary(open ? more : more.filter((id) => id !== current), lines)
   if (!more.length) return null
   const label = editing ? "Reset places to default" : open ? "Less" : "More"
   return (
@@ -480,11 +490,7 @@ export function RailMoreToggle({
       ref={trigger}
       data-more-toggle
       aria-expanded={editing ? undefined : open}
-      aria-label={[
-        label,
-        !editing && current && more.includes(current) ? `${hubPlace(current).name} is open` : "",
-        !open && urgent.length ? `${urgent.length} places need attention` : "",
-      ]
+      aria-label={[label, !open && urgent.length ? `${urgent.length} places need attention` : ""]
         .filter(Boolean)
         .join(", ")}
       onClick={editing ? onReset : onToggle}
