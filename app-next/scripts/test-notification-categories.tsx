@@ -144,7 +144,7 @@ test("the Notification Categories page lists the groups and its toggles write", 
         )
         assert.match(
           document.body.textContent ?? "",
-          /3 of 4 on/,
+          /4 of 4 on/,
           "the Threads group counts its on rows",
         )
         const toggle = () => document.querySelector('[role="switch"][aria-label="Routine ran"]')

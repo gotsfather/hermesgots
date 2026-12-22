@@ -29,6 +29,7 @@ dist-share
 # setup, which `pnpm build:canvas-libraries` writes before a test or a build. 730 KB of minified
 # three is not a diff anyone reviews, and the build check is what proves the files are right.
 app/src/lib/generated/
+app-next/src/lib/generated/
 
 # Python
 __pycache__

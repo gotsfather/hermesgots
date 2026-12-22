@@ -5,9 +5,10 @@ import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { HubPlaceId } from "./places"
-import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
-import { WorkshopPanel } from "./workshop"
+import { usePlacesChrome } from "./use-places-chrome"
+import { BotCard, PlaceList, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { DeviceProvider } from "./responsive"
+import { Presence } from "./presence"
 
 const hermes = BOTS[0]
 
@@ -37,64 +38,55 @@ export const CardOffline: Story = {
 }
 export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} superAgent /> }
 export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
-export const Foot: Story = { render: () => <SidebarFoot workshop={false} /> }
+export const Foot: Story = { render: () => <SidebarFoot /> }
 export const FootNewMenu: Story = {
-  render: () => <DeviceProvider device="desktop"><SidebarFoot workshop={false} /></DeviceProvider>,
+  render: () => <DeviceProvider device="desktop"><SidebarFoot /></DeviceProvider>,
   play: async ({ canvasElement }) => {
     canvasElement.querySelector<HTMLElement>('[aria-label="New thread or code session"]')?.click()
   },
 }
 export const FootNewSheet: Story = {
-  render: () => <DeviceProvider device="phone"><SidebarFoot workshop={false} /></DeviceProvider>,
+  render: () => <DeviceProvider device="phone"><SidebarFoot /></DeviceProvider>,
   play: FootNewMenu.play,
 }
 export const RailNewMenu: Story = {
-  render: () => <DeviceProvider device="tablet"><SidebarFoot workshop={false} /></DeviceProvider>,
+  render: () => <DeviceProvider device="tablet"><SidebarFoot /></DeviceProvider>,
   play: FootNewMenu.play,
 }
 export const Places: Story = {
-  render: () => <PlacesDemo />,
+  render: () => <DeviceProvider device="desktop"><PlacesDemo /></DeviceProvider>,
 }
 export const PlacesOffline: Story = {
   render: () => <PlaceList current="chat" lines={AWAY_LINES} />,
 }
-/** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
-export const Workshop: Story = {
-  name: "Threads, Projects, Code, Routines and Rooms",
-  render: () => <WorkshopPanel />,
-}
-/** Workshop on the Code screen, its tile marked and its live line read out. */
-export const WorkshopOnCode: Story = {
+/** A phone dock with fewer than five tiles is centred; editing fills it back to five. */
+export const PlacesPhoneTwoPins: Story = {
   render: () => (
-    <WorkshopPanel current="code" lines={{ code: { line: "3 working", tone: "green" } }} />
+    <DeviceProvider device="phone">
+      <PhoneDockDemo />
+    </DeviceProvider>
   ),
 }
-/** The rail's 80 px icons, with the peek card a hovered place opens. */
-export const RailWithPeek: Story = {
-  decorators: [
-    (Story) => (
-      <HubScope bot={hermes} className="h-[640px]">
-        <Story />
-      </HubScope>
-    ),
-  ],
-  render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek="shelf" />,
+function PhoneDockDemo() {
+  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const chrome = usePlacesChrome({
+    current: place,
+    lines: PLACE_LINES,
+    onGo: setPlace,
+    scope: hermes.id,
+    pinCount: 2,
+  })
+  return (
+    <div className="flex flex-col">
+      {chrome.dock}
+      <Presence>{chrome.pushPanel}</Presence>
+    </div>
+  )
 }
-/** The rail's Workshop square, open: the five with their live lines, beside the rail. */
-export const RailWorkshopOpen: Story = {
-  decorators: [
-    (Story) => (
-      <HubScope bot={hermes} className="h-[640px]">
-        <Story />
-      </HubScope>
-    ),
-  ],
-  render: () => <Rail bot={hermes} current="chat" lines={PLACE_LINES} workshopOpen />,
-}
-
 function PlacesDemo() {
   const [place, setPlace] = useState<HubPlaceId>("chat")
-  return <PlaceList current={place} lines={PLACE_LINES} onGo={setPlace} />
+  const chrome = usePlacesChrome({ current: place, lines: PLACE_LINES, onGo: setPlace, scope: hermes.id })
+  return <PlaceList {...chrome.list} />
 }
 
 /** Today's groups as the sidebar draws them, under Pinned. */

@@ -10,6 +10,7 @@ import { measureReply } from "@/lib/reply-stats"
 import { promptFrom, type RunPrompt } from "@/lib/run-prompt"
 import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
+import type { FailureDetail } from "@/lib/turn-failure"
 
 import type { Agent } from "./agents"
 import type { Queued, RunEvent, Started } from "./api"
@@ -68,9 +69,10 @@ export interface ThreadState {
    * What a run this device followed failed with, by the id of the row that opened the turn. Hermes
    * writes one notice for every failed turn and keeps the provider's own words out of the
    * transcript, so the run's ending is the only place a usage limit or a refused key is said: this
-   * is what draws it in the notice's place, once the row is known.
+   * is what draws it in the notice's place, once the row is known. The host keeps the classified
+   * provider failure's typed fields beside the words (`failures.py`), which ride here too.
    */
-  failures?: Record<string, string>
+  failures?: Record<string, FailureDetail>
   /**
    * A failure heard before the transcript named the row of its turn, waiting for that row. `watched`
    * is this page's own run, so the words land on whatever turn the rows end on; without it they came
@@ -162,8 +164,7 @@ export interface ThreadState {
  * What a turn failed of, as this page heard it: the words, and when the host's run ended where it
  * said. `ThreadState.pending` holds one until the row of its turn is known.
  */
-export interface Failure {
-  text: string
+export interface Failure extends FailureDetail {
   /** When the run ended, in ms, where the host said: a reason older than a turn's own start is another turn's. */
   at?: number
   /** This page followed the run, so the words are the turn the stream was writing whatever the rows say. */
@@ -295,9 +296,10 @@ export type ThreadEvent =
   | { type: "clarify-form"; key: string; taken?: TakenForm }
   /**
    * What the session's last failed run ended with, as the plugin kept it for a device that never
-   * watched it: the reason the transcript's notice does not carry (`failures.py`).
+   * watched it: the reason the transcript's notice does not carry (`failures.py`). The four typed
+   * provider fields ride beside the words where the host kept them.
    */
-  | { type: "host-failure"; text: string; at?: number }
+  | ({ type: "host-failure" } & Failure)
   | { type: "failed"; error: string }
 
 export const initial: ThreadState = {
@@ -571,7 +573,7 @@ export function turnsOf(
   live?: LiveTurn,
   waiting?: Waiting,
   answers?: Record<string, string>,
-  failures?: Record<string, string>,
+  failures?: Record<string, FailureDetail>,
   steering?: SentSteer[],
   started?: Started[],
 ): Turn[] {
@@ -666,13 +668,39 @@ function placed(parts: Part[], { reached, ...steer }: SentSteer): Part[] {
  * as a turn nobody carried out. Only the turn whose row the failure was heard under takes it, so a
  * later failure never lends its words to an older turn.
  */
-function withFailures(turns: Turn[], failures?: Record<string, string>): Turn[] {
+function withFailures(turns: Turn[], failures?: Record<string, FailureDetail>): Turn[] {
   if (!failures) return turns
   return turns.map((turn) => {
-    const text = turn.row === undefined ? undefined : failures[turn.row]
-    if (!text || turn.failed?.text === text) return turn
-    return { ...turn, done: true, failed: { text } }
+    const failure = turn.row === undefined ? undefined : failures[turn.row]
+    if (!failure || sameFailure(turn.failed, failure)) return turn
+    return { ...turn, done: true, failed: failure }
   })
+}
+
+/** Whether two failures say the same thing, so a repeated read writes nothing new. */
+function sameFailure(a: FailureDetail | undefined, b: FailureDetail | undefined): boolean {
+  return (
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.text === b.text &&
+      a.failureClass === b.failureClass &&
+      a.retryable === b.retryable &&
+      a.resetsAt === b.resetsAt &&
+      a.attempts === b.attempts)
+  )
+}
+
+/** A failure's typed detail alone: the words, the class and its fields, without where it was heard. */
+function detailOf(failure: Failure): FailureDetail {
+  const { text, failureClass, retryable, resetsAt, attempts } = failure
+  return {
+    text,
+    ...(failureClass !== undefined ? { failureClass } : {}),
+    ...(retryable !== undefined ? { retryable } : {}),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
+    ...(attempts !== undefined ? { attempts } : {}),
+  }
 }
 
 /**
@@ -1162,7 +1190,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const pending = state.pending
       const row = landsOn(pending, last)
       const failures =
-        pending && row !== undefined ? { ...state.failures, [row]: pending.text } : state.failures
+        pending && row !== undefined ? { ...state.failures, [row]: detailOf(pending) } : state.failures
       // A held read takes the rows only when the turn they end on is one the run can be on: a child's
       // delivery or a routine's message landing while it waits is other work, and the streamed turn
       // would be moved onto a turn it never wrote.
@@ -1597,7 +1625,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         }
       const row = failed ? moved?.turn.row : undefined
       const failures =
-        failed && row !== undefined ? { ...state.failures, [row]: failed } : state.failures
+        failed && row !== undefined ? { ...state.failures, [row]: { text: failed } } : state.failures
       const pending = failed && row === undefined ? { text: failed, watched: true } : state.pending
       // The replay is over once it holds what the transcript's copy did, or the run has ended.
       if (moved?.replay) {
@@ -1644,11 +1672,16 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const failure: Failure = {
         text: event.text,
         ...(event.at !== undefined ? { at: event.at } : {}),
+        ...(event.failureClass !== undefined ? { failureClass: event.failureClass } : {}),
+        ...(event.retryable !== undefined ? { retryable: event.retryable } : {}),
+        ...(event.resetsAt !== undefined ? { resetsAt: event.resetsAt } : {}),
+        ...(event.attempts !== undefined ? { attempts: event.attempts } : {}),
       }
       const row = landsOn(failure, foldedOf(state.rows, state).at(-1))
       if (row === undefined) return { ...state, pending: failure }
-      if (state.failures?.[row] === failure.text) return state
-      return { ...state, pending: undefined, failures: { ...state.failures, [row]: failure.text } }
+      const detail = detailOf(failure)
+      if (sameFailure(state.failures?.[row], detail)) return state
+      return { ...state, pending: undefined, failures: { ...state.failures, [row]: detail } }
     }
     case "failed":
       // What this page could not read is not what the host settled.

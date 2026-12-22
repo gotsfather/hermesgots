@@ -3,36 +3,30 @@
  * (`responsive.tsx`).
  *
  * - On a phone: the floating header on top, the screen's own content scrolling under it, and at the
- *   bottom whatever docks there (the composer, a docked card, a selection bar) over the row of five
- *   places. Whatever the face opens, Roster, hangs from the face.
+ *   bottom whatever docks there (the composer, a docked card, a selection bar) above the Places dock. Whatever the face opens, Roster, hangs from the face.
  * - On a tablet: the 80 px rail on the left, as the menu board's tablet frames draw it, and the
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.
  * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
- *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
+ *   card, search, the places, Today or All, then account actions — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useLayoutEffect, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 
 import { COLUMN, PAGE } from "@/lib/layout"
+import { onPageCommit } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
-import { PlacesRow } from "./places-row"
-import { normalizePlaceOrder, placeRow, type HubPlaceId } from "./places"
+import { type HubPlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
-import type { WorkshopProps } from "./workshop"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SidebarFrame,
-  SidebarThreads,
-  ThreadGroups,
-} from "./sidebar"
+import { usePlacesChrome } from "./use-places-chrome"
+import { PlacesPushFrame } from "./places-push-frame"
+import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
 interface FrameProps {
@@ -59,12 +53,15 @@ interface FrameProps {
   over?: ReactNode
   /** The compact pill the face wears on the main chat: what the bot is doing, or its name. */
   activity?: ReactNode
-  /** The places built so far; every place when left out. A phone with one place has no row. */
-  places?: readonly HubPlaceId[]
-  /** The ten places in their arranged order: the first five draw as the page row. */
+  /** Bot-specific order and persistence; Storybook uses a local sample order. */
   order?: readonly HubPlaceId[]
-  /** Writes a new ten-place order from the phone's editor. */
-  onOrder?: (next: HubPlaceId[]) => void
+  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  pinCount?: number
+  /** Device-level browsing state, only used in wide layouts. */
+  wideMoreOpen?: boolean
+  onWideMoreOpen?: (open: boolean) => void
+  placesScope?: string
+  initialPlaces?: "more" | "edit"
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   onGo?: (place: HubPlaceId) => void
   onSearch?: () => void
@@ -74,8 +71,6 @@ interface FrameProps {
   noProfile?: boolean
   /** A real bot's threads, for the sidebar's Today and All; the mock's lists without them. */
   threads?: SideThreads
-  /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
-  workshop?: WorkshopProps | false
   /** The sidebar's foot: a new side thread, a new code session, and Settings. */
   onNewThread?: () => void
   onNewCode?: () => void
@@ -103,8 +98,6 @@ interface PhoneProps {
   bare?: boolean
   /** Hides the row of places, for a screen one step off the hub. */
   noRow?: boolean
-  /** Draws the places editor open, for a story's moment. */
-  placesEditing?: boolean
 }
 
 export interface SideThreads {
@@ -117,19 +110,37 @@ export interface SideThreads {
 
 type HubProps = FrameProps & PhoneProps
 
+type PlacesChrome = ReturnType<typeof usePlacesChrome>
+
 export function Hub(props: HubProps) {
   const device = useDevice()
-  return device === "phone" ? (
-    <PhoneHub {...props} />
-  ) : (
-    <WideHub {...props} rail={device === "tablet"} />
+  const chrome = usePlacesChrome({
+    current: props.place === undefined ? "chat" : props.place,
+    lines: props.lines ?? PLACE_LINES,
+    order: props.order,
+    onOrder: props.onOrder,
+    pinCount: props.pinCount,
+    wideMoreOpen: props.wideMoreOpen,
+    onWideMoreOpen: props.onWideMoreOpen,
+    onGo: props.onGo,
+    scope: props.placesScope ?? props.bot.id,
+    initial: props.initialPlaces,
+    noRow: props.noRow,
+  })
+  return (
+    <PlacesPushFrame bot={props.bot} tray={chrome.pushPanel}>
+      {device === "phone" ? (
+        <PhoneHub {...props} chrome={chrome} />
+      ) : (
+        <WideHub {...props} chrome={chrome} rail={device === "tablet"} />
+      )}
+    </PlacesPushFrame>
   )
 }
 
 function PhoneHub({
   bot,
   others = 0,
-  place = "chat",
   waiting,
   unread,
   roster,
@@ -143,24 +154,15 @@ function PhoneHub({
   over,
   activity,
   bare,
-  noRow,
-  places,
-  order = normalizePlaceOrder(undefined),
-  onOrder,
-  lines,
-  placesEditing,
-  onGo,
+  chrome,
   onSearch,
   noSearch,
   noProfile,
   children,
   className,
-}: HubProps) {
+}: HubProps & { chrome: PlacesChrome }) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
-  const [arranging, setArranging] = useState(!!placesEditing)
-  const row = (!noRow || arranging) && (!places || places.length > 1)
-  const ordered = normalizePlaceOrder(order)
   return (
     <HubScope
       bot={bot}
@@ -185,7 +187,14 @@ function PhoneHub({
           holding={holding}
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
-          onMenu={onMenu}
+          onMenu={
+            onMenu
+              ? () => {
+                  chrome.close()
+                  onMenu()
+                }
+              : undefined
+          }
           onSearch={onSearch}
           activity={activity}
           noSearch={noSearch}
@@ -205,7 +214,7 @@ function PhoneHub({
       )}
       <main
         className={cn(
-          "m-page min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable]",
+          "m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-4",
           head
             ? ""
             : bare
@@ -228,27 +237,19 @@ function PhoneHub({
         ref={foot}
         className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-[var(--safe-bottom)]"
       >
-        {(dock || row) && (
+        {(dock || chrome.dock) && (
           <div
             aria-hidden
             className="absolute inset-x-0 -top-6 bottom-0 bg-linear-to-t from-background via-background/90 to-transparent"
           />
         )}
         <div className="pointer-events-auto relative">
-          {dock && <div className="pb-2">{dock}</div>}
-          {row && (
-            <PlacesRow
-              current={place}
-              places={places}
-              order={ordered}
-              lines={lines}
-              onOrder={onOrder}
-              initialEditing={placesEditing}
-              onEditingChange={setArranging}
-              onGo={onGo}
-              className={cn(!dock && "mt-3")}
-            />
+          {dock && (
+            <div className="pb-2" inert={chrome.phoneOpen}>
+              {dock}
+            </div>
           )}
+          {chrome.dock}
         </div>
       </div>
       {over}
@@ -259,7 +260,6 @@ function PhoneHub({
 function WideHub({
   bot,
   others = 0,
-  place = "chat",
   roster,
   rosterOpen,
   rosterAnchor = "side",
@@ -269,15 +269,11 @@ function WideHub({
   dock,
   head,
   over,
-  places,
-  order = normalizePlaceOrder(undefined),
-  lines = PLACE_LINES,
-  onGo,
+  chrome,
   onSearch,
   noSearch,
   noThreads,
   threads,
-  workshop,
   onNewThread,
   onNewCode,
   onSettings,
@@ -286,11 +282,9 @@ function WideHub({
   children,
   className,
   rail,
-}: FrameProps & { rail: boolean }) {
+}: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
-  const homeRow = placeRow(normalizePlaceOrder(order), 0)
-  const shown = places ?? homeRow
   return (
     <HubScope
       bot={bot}
@@ -302,13 +296,9 @@ function WideHub({
       {rail ? (
         <Rail
           bot={bot}
-          current={place ?? undefined}
-          lines={lines}
-          places={shown}
-          onGo={onGo}
+          {...chrome.list}
           onFace={card}
           faceOpen={rosterOpen}
-          workshop={workshop}
           onNewThread={onNewThread}
           onNewCode={onNewCode}
           onSettings={onSettings}
@@ -316,14 +306,13 @@ function WideHub({
         />
       ) : (
         <SidebarFrame
-          workshop={workshop}
           onNewThread={onNewThread}
           onNewCode={onNewCode}
           onSettings={onSettings}
           onSearch={noSearch ? undefined : onSearch}
         >
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <PlaceList current={place ?? undefined} lines={lines} places={shown} onGo={onGo} />
+          <PlaceList {...chrome.list} />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />
@@ -425,7 +414,10 @@ export function WideColumn({
           {children}
         </main>
       ) : (
-        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4 [scrollbar-gutter:stable]" style={under}>
+        <main
+          className="m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-6 pt-6 pb-4"
+          style={under}
+        >
           <div className={COLUMN}>{children}</div>
         </main>
       )}
@@ -455,7 +447,13 @@ function useHeight() {
     if (!el || typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
     watch.observe(el)
-    return () => watch.disconnect()
+    // A page change takes its snapshot before a watcher reports, so the page it opens would slide
+    // in padded for the old page's box and then jump: it is measured as the change commits.
+    const stop = onPageCommit(() => flushSync(() => setHeight(el.offsetHeight)))
+    return () => {
+      watch.disconnect()
+      stop()
+    }
   }, [el])
   return [setEl, el ? height : 0] as const
 }

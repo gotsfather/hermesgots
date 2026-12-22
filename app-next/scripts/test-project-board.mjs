@@ -8,7 +8,9 @@ import {
   coinOf,
   dayWords,
   flowOfBoard,
+  groupPrs,
   lastLineOf,
+  monthYearOf,
   newestFiles,
   projectOrder,
   projectsIn,
@@ -61,6 +63,37 @@ test("an answer with no list is a failed read, and records it can't read are lef
   assert.equal(projects[0].createdAt, 10_000)
   assert.equal(projects[0].pinnedAt, 20_000)
   assert.deepEqual(reposOf(projects[0]), [["o/r", "main"]])
+})
+
+test("a host that shares projects reports which agents each one is attached to", () => {
+  const [shared, old, partial] = projectsIn({
+    projects: [
+      { id: "p", name: "Gots", folders: [], agents: ["default", "scout"] },
+      { id: "o", name: "Old", folders: [] },
+      { id: "q", name: "Mixed", folders: [], agents: ["scout", 4, null] },
+    ],
+  })
+  assert.deepEqual(shared.agents, ["default", "scout"])
+  assert.equal(old.agents, undefined, "an older host names no agents")
+  assert.deepEqual(partial.agents, ["scout"], "only profile names are read")
+})
+
+test("a board card carries the bot whose session it is", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "a", bot: "p1", wait: { kind: "question", text: "Which branch?" } }),
+      session({ id: "b", bot: "p2", running: true }),
+    ],
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs.find((c) => c.id === "a")?.who, "p1")
+  assert.equal(board.working.find((c) => c.id === "b")?.who, "p2")
+  assert.ok(
+    board.todo.every((c) => c.who === undefined),
+    "issue cards carry no bot coin",
+  )
 })
 
 test("pinned projects come first, then the most recently worked on", () => {
@@ -313,4 +346,110 @@ test("a start's repositories are the project's git folders not being removed, ea
     projects: [{ id: "p", name: "Gots", folders: [{ path: "/w/notes", git: false }] }],
   })
   assert.deepEqual(sessionRepos(folderOnly), [], "a project with no git folder has no repositories")
+})
+
+test("a card says when it last moved and marks finished work done, while issues carry no stamp", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "wait", wait: { kind: "plan", text: "Plan ready" } }),
+      session({ id: "run", at: NOW - DAY, running: true }),
+      session({ id: "merged", prs: [pr({ state: "merged", mergedAt: NOW - 2 * DAY })] }),
+    ],
+    issues: { ready: [{ repo: "o/r", number: 231, title: "Dark mode", url: "u", blockers: [] }], blocked: [] },
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs[0].stamp, "Updated Dec 2026")
+  assert.equal(board.working[0].stamp, `Updated ${monthYearOf(NOW - DAY)}`)
+  assert.equal(board.done[0].done, true)
+  assert.equal(board.done[0].stamp, `Updated ${monthYearOf(NOW - 2 * DAY)}`)
+  assert.equal(board.todo[0].stamp, undefined, "an issue has no timestamp to invent")
+  assert.ok(!board.needs.some((c) => c.done), "only finished cards are done")
+})
+
+test("a card carries its issue number, labels, task progress, last update and pull requests", () => {
+  assert.equal(monthYearOf(new Date(2024, 10, 5).getTime()), "Nov 2024")
+  const issues = readyIssuesIn({
+    ready: [
+      {
+        repo: "o/r",
+        number: 231,
+        title: "Dark mode",
+        url: "u",
+        labels: ["bug", "app-next", "needs design", "extra"],
+        label_colors: { bug: "d73a4a", "app-next": "1d9" },
+        updated_at: "2024-11-05T12:00:00Z",
+        tasks: { done: 1, total: 3 },
+        blockers: [],
+      },
+    ],
+    blocked: [],
+  })
+  assert.deepEqual(issues.ready[0].labels, ["bug", "app-next", "needs design", "extra"])
+  assert.deepEqual(issues.ready[0].labelColors, { bug: "d73a4a", "app-next": "1d9" })
+  assert.deepEqual(issues.ready[0].tasks, { done: 1, total: 3 })
+  assert.equal(monthYearOf(issues.ready[0].updatedAt), "Nov 2024")
+  const board = boardOf({
+    sessions: [
+      session({
+        id: "s1",
+        bot: "p1",
+        issueNumber: 265,
+        labels: ["ready-for-agent", "enhancement"],
+        labelColors: { enhancement: "a2eeef" },
+        tasks: { done: 2, total: 4 },
+        prs: [pr({ number: 212 })],
+        wait: { kind: "plan", text: "Plan ready" },
+      }),
+    ],
+    issues: {
+      ready: [
+        {
+          repo: "o/r",
+          number: 231,
+          title: "Dark mode",
+          url: "u",
+          labels: ["bug"],
+          labelColors: { bug: "d73a4a" },
+          updatedAt: new Date(2024, 10, 5).getTime(),
+          tasks: { done: 1, total: 3 },
+          blockers: [],
+        },
+      ],
+      blocked: [],
+    },
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs[0].issueNumber, 265)
+  assert.deepEqual(board.needs[0].labels, ["ready-for-agent", "enhancement"])
+  assert.deepEqual(board.needs[0].labelColors, { enhancement: "a2eeef" })
+  assert.deepEqual(board.needs[0].tasks, { done: 2, total: 4 })
+  assert.equal(board.needs[0].prs?.[0].number, 212)
+  assert.equal(board.todo[0].issueNumber, 231)
+  assert.deepEqual(board.todo[0].labels, ["bug"])
+  assert.deepEqual(board.todo[0].labelColors, { bug: "d73a4a" })
+  assert.deepEqual(board.todo[0].tasks, { done: 1, total: 3 })
+  assert.equal(board.todo[0].stamp, "Updated Nov 2024")
+})
+
+test("a card's PRs group in the sheet as Checks Failing, Ready, Draft, Done", () => {
+  const grouped = groupPrs([
+    pr({ number: 5, state: "merged" }),
+    pr({ number: 4, state: "closed" }),
+    pr({ number: 3, state: "draft", checks: "success" }),
+    pr({ number: 9, state: "open", checks: "pending" }),
+    pr({ number: 2, state: "open", checks: "failure" }),
+    pr({ number: 1, state: "open", checks: "success" }),
+  ])
+  assert.deepEqual(
+    grouped.map((group) => group.label),
+    ["Checks Failing", "Ready", "Draft", "Done"],
+  )
+  assert.deepEqual(
+    grouped.map((group) => group.prs.map((one) => one.number)),
+    [[2], [1], [3, 9], [5, 4]],
+  )
 })

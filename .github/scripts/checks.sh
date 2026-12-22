@@ -2,7 +2,7 @@
 # The check set, in one place: the app's gates, the plugin's tests, the website's build and the CI's
 # own tests.
 #
-#   usage: checks.sh app|app-next|share-candidate|plugin|website|ci|all   (from the repository root)
+#   usage: checks.sh app|app-next|share|share-candidate|plugin|website|ci|all   (from the repository root)
 #
 # `tests.yml` runs one area per job and the development image runs `all`, to prove the image can run
 # what CI runs. A gate added here reaches both callers; the list used to exist in two places, and had
@@ -205,12 +205,13 @@ app() {
   gate node --experimental-strip-types scripts/check-share-build.mjs
 }
 
-# The new app (`app-next/`), built beside today's until it replaces it: lint, typecheck, unit and
-# component tests and its build. Its Storybook build is `storybook.yml`'s gate, and its Android
-# project is `android.yml`'s; it has no share page, so none of the app's share gates.
+# The app (`app-next/`): lint, typecheck, unit and component tests and its build. Its Storybook
+# build is `storybook.yml`'s gate, and its Android project is `android.yml`'s; it has no share page,
+# so none of the app's share gates.
 app_next() {
   cd app-next
   gate pnpm install --frozen-lockfile
+  gate pnpm build:canvas-libraries
   start_gate lint -- pnpm lint
   start_gate typecheck -- pnpm typecheck
   start_gate unit -- pnpm test:unit
@@ -219,17 +220,20 @@ app_next() {
   await_gates
 
   # Mermaid's own tier: every chunk carrying it under its own path, none of them precached, one
-  # route answering that path, and the entry carrying none of it — the same rule today's app is
-  # held to, asked of this build. Reads the build above.
+  # route answering that path, and the entry carrying none of it — the same rule the deprecated
+  # app was held to, asked of this build. Reads the build above.
   gate node scripts/check-mermaid-chunks.mjs
+
+  # The same tier for the canvas's libraries: each one a chunk of its own, reached only by a
+  # dynamic import from the canvas route's chunk, which carries none of them.
+  gate node scripts/check-canvas-library-chunks.mjs
 }
 
-# The share page's staging build, for Deploy's `share-candidate` job: the same two gates as the app
-# area's `share` one, given the two addresses only a staging page is built with — its proxy to the
-# app's candidate and its own address. It is an area here rather than a third listing of those gates
-# in `deploy.yml`, so how the page is built is still written once; `all` leaves it out, since a
-# staging page exists only for a run that has the addresses.
-share_candidate() {
+# The share page's gates: `share` builds production's page for Deploy's promotion and the app's deploy
+# gate (artifact `share-dist`); `share-candidate` builds the same page with staging's two addresses
+# for Deploy's staging job. `all` leaves it out, since a staging page exists only for a run that has
+# the addresses.
+share() {
   cd app
   gate pnpm install --frozen-lockfile
   gate pnpm build:share
@@ -272,7 +276,8 @@ area() {
 case "${1:-}" in
   app) (AREA=app; area app) ;;
   app-next) (AREA=app-next; area app_next) ;;
-  share-candidate) (AREA=share-candidate; area share_candidate) ;;
+  share) (AREA=share; area share) ;;
+  share-candidate) (AREA=share-candidate; area share) ;;
   plugin) (AREA=plugin; area plugin) ;;
   website) (AREA=website; area website) ;;
   ci) (AREA=ci; area ci) ;;
@@ -284,7 +289,7 @@ case "${1:-}" in
     (AREA=ci; area ci)
     ;;
   *)
-    echo "usage: checks.sh app|app-next|share-candidate|plugin|website|ci|all" >&2
+    echo "usage: checks.sh app|app-next|share|share-candidate|plugin|website|ci|all" >&2
     exit 2
     ;;
 esac

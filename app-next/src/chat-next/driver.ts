@@ -25,6 +25,7 @@ import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { retryText } from "@/lib/retry-message"
 import { getSettings } from "@/lib/device-settings"
+import { composerModelPickerShown } from "@/lib/developer-settings"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -102,6 +103,11 @@ export interface ChatSnapshot {
   away: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
+  /**
+   * The host has answered this page's first read, or it can't: what is drawn from here on is news,
+   * not the device's copy being brought up to date, so it may move.
+   */
+  read?: boolean
   todos?: Pick<SessionTodos, "items" | "progress">
   /** The model this chat picked; none means the bot's own. */
   pick?: ModelChoice
@@ -175,6 +181,8 @@ export class ChatDriver {
   private readonly connection: Connection
   /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
   private pick?: ModelChoice
+  /** Whether the chooser was used before this chat's row exists, the own-model marker included. */
+  private picked = false
 
   /**
    * The chat this driver opens: a thread by its id, `null` for a thread not yet started (its first
@@ -195,7 +203,12 @@ export class ChatDriver {
     this.profileId = profileId
     this.connection = connection
     this.opens = opens
-    this.snap = this.snapshotOf(initial, {})
+    // A start box's pick rides its thread into the chat this driver is about to make.
+    if (opens === null && starts?.modelChoice !== undefined) {
+      this.pick = chosenOf(starts.modelChoice as ModelChoice | undefined)
+      this.picked = true
+    }
+    this.snap = this.snapshotOf(initial, this.picked ? { pick: this.pick } : {})
   }
 
   subscribe = (listener: () => void) => {
@@ -445,11 +458,13 @@ export class ChatDriver {
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
+      this.set({ read: true })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
+    this.picked = chat.modelChoice !== undefined
     this.set({ pick: this.pick })
     // Draw this device's kept copy first: a visited chat opens on its last page before the host
     // answers, and stays on it when no host can be asked.
@@ -463,7 +478,7 @@ export class ChatDriver {
     if (signal.aborted) return
     if (held?.hasCopy) this.adopt(held.state, true)
     if (!this.canAsk()) {
-      this.set({ away: true })
+      this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
       return
     }
@@ -476,9 +491,10 @@ export class ChatDriver {
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
       this.copy?.confirm()
       this.set({ todos: todosOf(read.rows) ?? undefined })
-      this.set({ away: false, hasCopy: true })
+      this.set({ away: false, hasCopy: true, read: true })
     } catch (error) {
       if (signal.aborted) return
+      this.set({ read: true })
       if (error instanceof HostAway) {
         this.set({ away: true })
         this.apply({ type: "read-failed" })
@@ -645,7 +661,7 @@ export class ChatDriver {
       if (files.length) this.apply({ type: "saved", send: id, files: saved.map(sentFileOf) })
       const said = retry ? retryText(words) : mentionText(words, mentions)
       // Read before the body is built: the level this device holds rides this turn.
-      await this.readThinking()
+      await this.readRunOptions()
       run = await postRun(
         this.connection,
         this.body(session, attachmentsText(said, saved), instructions),
@@ -700,16 +716,16 @@ export class ChatDriver {
   }
 
   /**
-   * A turn's `POST /v1/runs` body: the words, the model this chat is on where one is picked, and the
-   * line every turn carries so the agent keeps the to-do list a thread shows (a project session's
-   * own line after it).
+   * A turn's `POST /v1/runs` body: the words, the model this chat is on where one is picked and the
+   * Developer switch is on, and the line every turn carries so the agent keeps the to-do list a
+   * thread shows (a project session's own line after it).
    */
   private body(session: string, input: string, instructions = PLAN_HINT): Record<string, unknown> {
     return {
       session_id: session,
       input: [{ role: "user", content: input }],
       instructions,
-      ...pickFields(this.pick),
+      ...(this.modelPicker ? pickFields(this.pick) : {}),
       // The level this device picked, for this turn alone: the host reads it off the body and
       // writes nothing about it (ADR 0288).
       ...thinkingBody(this.thinking),
@@ -719,13 +735,17 @@ export class ChatDriver {
   /** The level read off this device's settings at the last send: nothing until one is picked. */
   private thinking: Thinking | undefined
 
+  /** Whether this device's Developer switch lets the chat's pick name a model on the run. */
+  private modelPicker = false
+
   /**
-   * Reads the level this device holds, so the next run names it. It is read at the send rather than
-   * held on a chat: the pick is about the message being sent now.
+   * Reads the level and the model switch this device holds, so the next run names them. It is read
+   * at the send rather than held on a chat: the pick is about the message being sent now.
    */
-  private async readThinking() {
+  private async readRunOptions() {
     const settings = await getSettings().catch(() => undefined)
     this.thinking = thinkingOf(settings?.thinking)
+    this.modelPicker = composerModelPickerShown(settings)
   }
 
   /**
@@ -734,6 +754,7 @@ export class ChatDriver {
    */
   async choose(pick: ModelChoice | undefined) {
     this.pick = pick
+    this.picked = true
     this.set({ pick })
     if (this.chatId)
       await db.conversations.update(this.chatId, {
@@ -769,7 +790,7 @@ export class ChatDriver {
       const said = mentionText(words, mentions)
       const instructions = await this.workspace(session, words)
       // A queued message's body is built now, so the level it carries is the one picked now.
-      await this.readThinking()
+      await this.readRunOptions()
       item = await queueMessage(
         this.connection,
         session,
@@ -966,7 +987,9 @@ export class ChatDriver {
 
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
-    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick), this.starts)
+    // The first send makes the chat: it takes the chooser's pick, the own-model marker included.
+    const pick = this.picked ? storedPick(this.pick) : undefined
+    const chat = await createChat(this.profileId, pick, this.starts)
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.copy = new SessionCopy(this.session)

@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from . import hermes_media
 from .hermes_modules import attr, module
 from .profile_scope import thread_scope
 
@@ -115,6 +116,7 @@ class Take:
         self.worker: Optional[threading.Thread] = None
         self.prompt: Optional[str] = None
         self.model: Optional[str] = None
+        self.language: Optional[str] = None
         self.scope: contextvars.Context = thread_scope()
 
     def spoken(self) -> int:
@@ -183,6 +185,13 @@ def _backend(tt: Any) -> Optional[str]:
 
 
 def provider_name(cfg: Dict[str, Any]) -> str:
+    if hermes_media.available():
+        try:
+            state = hermes_media.settings()
+        except Exception:
+            logger.debug("gots: no speech provider to name", exc_info=True)
+            return ""
+        return str(getattr(state, "transcription_provider", "") or "")
     try:
         return _provider(_tools(), cfg) or ""
     except Exception:
@@ -201,6 +210,15 @@ def heard_by(tt: Any, cfg: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def heard_by_config(cfg: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    if hermes_media.available():
+        try:
+            state = hermes_media.settings()
+        except Exception:
+            logger.debug("gots: no speech provider to name", exc_info=True)
+            return None
+        if state is None:
+            return None
+        return hermes_media.route(getattr(state, "transcription_provider", ""))
     try:
         tt = _tools()
         return heard_by(tt, cfg if cfg is not None else _local_config(tt))
@@ -238,9 +256,56 @@ def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
     return int(round((QUEUE_SECONDS + upload + dictation_cleanup.deadline_of(level)) * 1000))
 
 
+def _media_info(level: Optional[str], bound: int) -> Optional[Dict[str, Any]]:
+    """Readiness from the host's plugin media API; None where this host has none."""
+    try:
+        state = hermes_media.settings()
+    except hermes_media.Refused as error:
+        return {"ready": False, "reason": error.message, "wait_ms": bound}
+    except Exception:
+        return {
+            "ready": False,
+            "reason": "Couldn't read the host's speech-to-text settings.",
+            "wait_ms": bound,
+        }
+    if state is None:
+        return None
+    enabled = bool(getattr(state, "transcription_enabled", True))
+    name = str(getattr(state, "transcription_provider", "") or "")
+    language = getattr(state, "language", None) or ""
+    model = hermes_media.local_model()
+    route = hermes_media.route(name)
+    if not enabled:
+        return {
+            "ready": False,
+            "reason": "Speech-to-text is turned off on the host.",
+            "model": model,
+            "wait_ms": bound,
+        }
+    if name in {"", "none"}:
+        return {
+            "ready": False,
+            "reason": NO_PROVIDER if name == "none" else "This Hermes has no speech-to-text.",
+            "model": model,
+            "provider": route,
+            "wait_ms": bound,
+        }
+    return {
+        "ready": True,
+        "model": model,
+        "language": str(language),
+        "provider": route,
+        "wait_ms": wait_ms(level, cloud=bool(route["cloud"])),
+    }
+
+
 def info(level: Optional[str] = None) -> Dict[str, Any]:
     """Whether this profile can dictate, by whom, and how long its Confirm may take."""
     bound = wait_ms(level)
+    if hermes_media.available():
+        answer = _media_info(level, bound)
+        if answer is not None:
+            return answer
     try:
         tt = _tools()
     except Exception:
@@ -306,6 +371,21 @@ def warm() -> Dict[str, Any]:
         route = state.get("provider") or {}
         if state.get("ready") and route.get("cloud"):
             return {"warmed": False, "action": "noop"}
+        if state.get("ready") and hermes_media.available():
+            try:
+                from . import speech_probe
+
+                loaded = hermes_media.transcribe_local_result(
+                    str(speech_probe.FIXTURE),
+                    model=str(state.get("model") or hermes_media.local_model()),
+                )
+            except hermes_media.Refused:
+                loaded = None
+            except Exception:
+                logger.debug("gots: media warm decode failed", exc_info=True)
+                loaded = None
+            if loaded is not None and loaded.get("success"):
+                return {"warmed": True, "ms": int((time.monotonic() - started) * 1000)}
         warm_stt_provider = attr("warm_stt_provider", "speech.transcription.lease", "tools.stt_lease")
         if warm_stt_provider is not None:
             result = warm_stt_provider(provider=_provider_to_warm(state))
@@ -383,6 +463,8 @@ def suffix_for(content_type: Optional[str]) -> str:
 
 
 def _hallucination(text: str) -> bool:
+    if hermes_media.available():
+        return hermes_media.is_hallucination(text)
     recognises = attr(
         "is_whisper_hallucination", "speech.voice_mode_transcript", "tools.voice_mode_transcript"
     )
@@ -448,6 +530,18 @@ def _dispatcher(tt: Any) -> Any:
     except (TypeError, ValueError):
         named = False
     return (lambda path: call(path, source="dictation")) if named else call
+
+
+def transcribe_result(path: Any) -> Dict[str, Any]:
+    """Hears one file through the host's dispatcher: ctx.media where offered, else the old path."""
+    if hermes_media.available():
+        try:
+            result = hermes_media.transcribe_result(path)
+        except hermes_media.Refused as error:
+            raise DictationError(error.message, error.status) from None
+        if result is not None:
+            return result
+    return _dispatcher(_tools())(path)
 
 
 def _wav_frames(part: bytes) -> Optional[Tuple[bytes, bytes]]:
@@ -535,9 +629,22 @@ def _voice(take: Take) -> Tuple[str, str]:
     the take's first Piece, so every Piece of one take is heard the same way.
     """
     if take.model is None:
-        tt = _tools()
-        cfg = _local_config(tt)
-        configured = (cfg.get("local") or {}).get("initial_prompt")
+        media_state = None
+        if hermes_media.available():
+            try:
+                media_state = hermes_media.settings()
+            except hermes_media.Refused as error:
+                raise DictationError(error.message, error.status) from None
+        if media_state is not None:
+            configured = hermes_media.local_prompt()
+            model = hermes_media.local_model()
+            language = getattr(media_state, "language", None) or None
+        else:
+            tt = _tools()
+            cfg = _local_config(tt)
+            configured = (cfg.get("local") or {}).get("initial_prompt")
+            model = _model_name(tt, cfg)
+            language = None
         prompt = (
             DictationHearingPrompt()
             .WithInitialPrompt(configured if isinstance(configured, str) else "")
@@ -545,15 +652,29 @@ def _voice(take: Take) -> Tuple[str, str]:
             .WithVocabulary(take.vocabulary)
             .Build()
         )
-        take.model = _model_name(tt, cfg)
+        take.model = model
+        take.language = str(language) if language else None
         take.prompt = prompt
     return take.model, take.prompt or ""
 
 
 def _hear_piece(take: Take, data: bytes, content_type: Optional[str]) -> str:
     """One Piece's words, decoded on the host itself with the bot's Hearing prompt."""
-    tt = _tools()
     model, prompt = _voice(take)
+    if hermes_media.available():
+        try:
+            result = _temp(
+                data,
+                content_type,
+                lambda path: hermes_media.decode_local_result(
+                    path, model=model, prompt=prompt or None, language=take.language
+                ),
+            )
+        except hermes_media.Refused as error:
+            raise DictationError(error.message, error.status) from None
+        if result is not None:
+            return _landed(result)
+    tt = _tools()
     return _landed(
         _temp(
             data,
@@ -589,6 +710,18 @@ def local_decoder() -> Optional[Callable[..., Any]]:
     faster-whisper when it is missing, so a caller that must not download anything asks this first
     rather than calling in and finding out.
     """
+    if hermes_media.available():
+        if not hermes_media.local_installed():
+            return None
+
+        def decode(path: Any, model: Optional[str] = None, prompt: Optional[str] = None) -> Dict[str, Any]:
+            try:
+                result = hermes_media.transcribe_local_result(path, model=model)
+            except hermes_media.Refused as error:
+                return {"success": False, "error": error.message}
+            return result if result is not None else {"success": False, "error": hermes_media.FAILED}
+
+        return decode
     try:
         tt = _tools()
     except ImportError:
@@ -789,7 +922,7 @@ def _upload_whole(take: Take) -> str:
                 run_bounded(
                     "gots-dictation-upload",
                     CLOUD_SECONDS,
-                    lambda: _temp(handed, handed_type, _dispatcher(_tools())),
+                    lambda: _temp(handed, handed_type, transcribe_result),
                 )
             )
         except BoundedTimeout:
@@ -819,7 +952,7 @@ def _heard_model(state: Dict[str, Any], take: Take) -> str:
     from . import speech
 
     try:
-        cfg = _local_config(_tools())
+        cfg = hermes_media.stt_config() if hermes_media.available() else _local_config(_tools())
     except Exception:
         # The host itself can't be read: a fact about the host, not a model it declined to name.
         logger.debug("gots: couldn't read the host's speech settings", exc_info=True)

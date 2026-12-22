@@ -31,6 +31,7 @@ import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareWorkspace } from "./research-compare-workspace"
+import { VerifyWorkspace } from "./research-verify-workspace"
 import { CompareMemo } from "./research-compare"
 import {
   ClaimChip,
@@ -129,6 +130,8 @@ export interface MissionView {
   learnWorkspace?: boolean
   /** Interactive Compare for a delivered scored memo; legacy and shared pages keep their format. */
   compareWorkspace?: boolean
+  /** Evidence-first Verify for a stored host verdict. Shared pages keep their existing reader. */
+  verifyWorkspace?: boolean
   keepDelivery?: boolean
   makingRequest?: boolean
   revision?: number
@@ -146,7 +149,6 @@ export interface MissionActions {
   onSheet: (s: Sheet) => void
   onClaim: (id: string) => void
   onRetry: () => void
-  say: (t: string) => void
   /** Opens the … menu from its button. */
   onMenu: (button: HTMLElement) => void
 }
@@ -160,7 +162,6 @@ export interface SheetActions {
   onCopy: () => void
   onSource: (s: Source) => void
   onDelete: () => void
-  say: (t: string) => void
   /** The … button the menu opened from. */
   menu?: RefObject<HTMLElement | null>
 }
@@ -259,6 +260,9 @@ export function MissionPage({
     memo.opts.length >= 2 &&
     memo.rows.length > 0
 
+  const showVerify =
+    isDone && !shared && view.verifyWorkspace && m.kind === "verify" && c.verification && c.verdict
+
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
       ? m.depth === "deep"
@@ -317,7 +321,7 @@ export function MissionPage({
           title={m.title}
           shared={Boolean(shared)}
           facts={factsLine}
-          learningGoal={showLearn ? m.goal : undefined}
+          learningGoal={showLearn ? m.goal : showVerify ? c.verification?.restatement : undefined}
           question={!isDone ? m.q : undefined}
         />
 
@@ -437,7 +441,21 @@ export function MissionPage({
             }}
           />
         )}
-        {isDone && !showLearn && !showCompare && (
+        {showVerify && c.verification && c.verdict && (
+          <VerifyWorkspace
+            key={m.id}
+            content={c}
+            verification={c.verification}
+            verdict={c.verdict}
+            references={references}
+            onClaim={onClaim}
+            onSource={(id) => {
+              const source = c.src[id]
+              if (source) onSource(source)
+            }}
+          />
+        )}
+        {isDone && !showLearn && !showCompare && !showVerify && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
@@ -470,7 +488,11 @@ export function MissionPage({
                 <>
                   {m.kind === "verify" && (
                     <div className="flex flex-col gap-3.5 rounded-[26px] bg-muted/50 p-[22px]">
-                      <VerdictPill verdict={c.verdict ?? "Supported"} big />
+                      {c.verdict ? (
+                        <VerdictPill verdict={c.verdict} big />
+                      ) : (
+                        <p className="font-semibold">No verdict recorded</p>
+                      )}
                       <p className={cn("leading-snug tracking-tight", sum)}>{c.sum}</p>
                       <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2.5">
                         {(
@@ -825,8 +847,10 @@ export function SourceRow({
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex min-h-11 gap-2.5 text-left",
-        boxed && "rounded-2xl bg-muted/60 px-3.5 py-3 hover:bg-accent",
+        "flex gap-2.5 text-left",
+        boxed
+          ? "min-h-11 rounded-2xl bg-muted/60 px-3.5 py-3 hover:bg-accent"
+          : "-mx-2 -my-1 min-h-[52px] rounded-xl px-2 py-1",
       )}
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -870,7 +894,7 @@ export function Sheets({
   signedIn?: boolean
 }) {
   const references = useResearchReferences()
-  const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
+  const { onSheet, onMore, onModel, onCopy, onSource, onDelete } = act
   const { days, incl, links } = share
   const { picks: miss, text: missText } = missed
   if (!sheet) return null
@@ -893,6 +917,16 @@ export function Sheets({
         segs.some(([, cid, more]) => cid === claimId || more?.includes(claimId)),
       )
       .map(([t]) => t)
+    const verification = m.kind === "verify" ? c.verification : undefined
+    const countedFor =
+      verification?.parts.flatMap((part, i) =>
+        part.for.includes(claimId) ? [`Supports part ${i + 1}`] : [],
+      ) ?? []
+    const countedAgainst =
+      verification?.parts.flatMap((part, i) =>
+        part.against.includes(claimId) ? [`Refutes part ${i + 1}`] : [],
+      ) ?? []
+    const counted = [...countedFor, ...countedAgainst]
     return (
       <PageSheet
         title={`Claim ${claimId.replace("c", "")}`}
@@ -915,11 +949,15 @@ export function Sheets({
           )}
         </div>
         <p className="text-[13px] text-muted-foreground">
-          {used.length
-            ? `Used in “${used.join("”, “")}”`
-            : (c.gloss ?? []).some(([, , id]) => id === claimId)
-              ? "Used in the glossary"
-              : "Used in the answer"}
+          {verification
+            ? counted.length
+              ? counted.join(" · ")
+              : "Not counted toward the verdict"
+            : used.length
+              ? `Used in “${used.join("”, “")}”`
+              : (c.gloss ?? []).some(([, , id]) => id === claimId)
+                ? "Used in the glossary"
+                : "Used in the answer"}
         </p>
         {(src.url || !src.site.includes("/")) && src.site && (
           <PillButton
@@ -1021,15 +1059,10 @@ export function Sheets({
               type="button"
               role="checkbox"
               aria-checked={on}
-              onClick={() => {
-                if (!on && n >= room) {
-                  say(`Room for ${room} questions at a time`)
-                  return
-                }
-                missed.change({ picks: { ...miss, [i]: !on } })
-              }}
+              disabled={!on && n >= room}
+              onClick={() => missed.change({ picks: { ...miss, [i]: !on } })}
               className={cn(
-                "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-2 text-left",
+                "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-2 text-left disabled:opacity-50",
                 on ? "bg-info/8 ring-[1.5px] ring-info" : "bg-muted/60",
               )}
             >
@@ -1068,11 +1101,8 @@ export function Sheets({
             dark
             size={44}
             className="h-12 px-5 text-[15px]"
-            onClick={() => {
-              if (!n) say("Pick a question, or type one")
-              else if (n > room) say(`There’s room for ${room} at a time. Untick one.`)
-              else onMore(asked)
-            }}
+            disabled={!n || n > room}
+            onClick={() => onMore(asked)}
           >
             Research these
           </PillButton>

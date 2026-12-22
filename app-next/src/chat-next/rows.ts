@@ -19,6 +19,8 @@ import { cardsByPart, type Card } from "./agents.ts"
 import { drawsRequest, type SentFile, type ToolCall, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
+import { subagentState, subagentWords } from "../lib/session-work.ts"
+import { dateWords } from "../lib/format.ts"
 
 export type { DiffLine, Step, StepKind } from "./steps.ts"
 
@@ -89,8 +91,20 @@ export type ChatRow =
   | { k: "asked"; id: string; call: ToolCall }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { k: "compaction"; id: string }
-  /** The host gave up on the turn: its words, and the request to ask again. */
-  | { k: "failed"; id: string; t: string; request: string }
+  /**
+   * The host gave up on the turn: its words, the request to ask again, and the classified provider
+   * failure's typed fields where the host kept them (Hermes 1.0.5+).
+   */
+  | {
+      k: "failed"
+      id: string
+      t: string
+      request: string
+      failureClass?: string
+      retryable?: boolean
+      resetsAt?: number
+      attempts?: number
+    }
   /** A message the plugin holds until the reply is over. */
   | { k: "queued"; id: string; t: string; pending?: boolean }
   /** What you answered a prompt with: "You allowed it once". */
@@ -147,7 +161,7 @@ export function dayLabel(at: number, now: number): string {
   const gap = Math.round((day(now) - day(at)) / DAY)
   if (gap <= 0) return "Today"
   if (gap === 1) return "Yesterday"
-  return new Date(at).toLocaleDateString(undefined, {
+  return dateWords(at, undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -205,13 +219,6 @@ export function titleOf(tools: ToolEvent[]): string {
   if (!said.length) return "Working"
   const line = said.join(", ").toLowerCase()
   return line.charAt(0).toUpperCase() + line.slice(1)
-}
-
-const HELPER_SUB: Record<Card["status"], string> = {
-  starting: "Sub-agent starting",
-  running: "Sub-agent at work",
-  done: "Sub-agent finished",
-  stopped: "Sub-agent stopped",
 }
 
 export function chatRows({
@@ -368,8 +375,19 @@ export function chatRows({
           ...(mark.deny ? { deny: true } : {}),
         })
       })
-    if (turn.failed)
-      rows.push({ k: "failed", id: `${id}-failed`, t: turn.failed.text, request: turn.user })
+    if (turn.failed) {
+      const { text, failureClass, retryable, resetsAt, attempts } = turn.failed
+      rows.push({
+        k: "failed",
+        id: `${id}-failed`,
+        t: text,
+        request: turn.user,
+        ...(failureClass !== undefined ? { failureClass } : {}),
+        ...(retryable !== undefined ? { retryable } : {}),
+        ...(resetsAt !== undefined ? { resetsAt } : {}),
+        ...(attempts !== undefined ? { attempts } : {}),
+      })
+    }
   })
   for (const row of unsent) {
     day(row.at, row.id)
@@ -476,7 +494,7 @@ function helperRow(id: string, card: Card): ChatRow {
     k: "helper",
     id,
     t: oneLine(card.goal, 80) ?? card.goal,
-    sub: HELPER_SUB[card.status],
+    sub: subagentWords(subagentState(card.status), card.agent?.model),
     ...(card.agent ? { agent: card.agent.id } : {}),
     ...(card.status === "running" || card.status === "starting" ? { working: true } : {}),
   }

@@ -100,7 +100,7 @@ unlike its line here fails the tests.
 - **Compare proposal — sources** · `compare-sources` · New in the app · phone
   Open a source to inspect its recorded claims. The seeded ledger does not invent checked passages or working source URLs. The original Compare story remains unchanged for review.
 
-### Verify a claim proposal
+### Verify a claim workspace
 
 - **Verify proposal — verdict** · `verify-proposal` · New in the app · phone
   TL;DR is the stored verdict and its reason, plus independent source counts and unchecked leads. The confirmed restatement is the subtitle. Each checked part has its own stored stance, direction and for/against independent-source counts; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
@@ -109,7 +109,7 @@ unlike its line here fails the tests.
 - **Verify proposal — sources** · `verify-sources` · New in the app · phone
   Sources are in a full-width tab on a phone and the sidebar on larger devices. Open a source to inspect its findings. Inline reference chips are off by default and toggle in Mission options.
 - **Verify proposal — unchecked evidence** · `verify-unchecked` · New in the app · phone
-  A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The old Verify story and actual app route remain unchanged for review.
+  A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The same workspace reads delivered Verify missions in the app. Older output without a stored verdict and public shared links retain their existing reader; a missing verdict is never shown as Supported. The old Verify story is retained as a before comparison.
 
 ## Rules
 
@@ -125,10 +125,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### One mission, top to bottom
 
 - Header: back to Research, Share once signed in, and the … menu. Share is its icon alone below a desktop. The compact navigation bar has no mission title or bot coin.
-- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
+- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal, and for Verify, the confirmed restatement, is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections. The shared Show references preference reveals claim numbers after the sentences they support; shared links keep their references visible. A Learn guide has Guide and Practice, with Sources as a third tab on a phone.
-- Beside it: sources, Missed something? and the versions. For Learn, use the Sources tab instead on phones.
+- Beside it: sources, Missed something? and the versions. For Learn, Compare and Verify, use the Sources tab instead on phones.
 
 ### What’s already in the app or plugin
 

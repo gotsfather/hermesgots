@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const SCRIPT = fileURLToPath(new URL("./changed-areas.sh", import.meta.url))
 
-const ALL = ["app", "app-next", "plugin", "website", "native", "native-next", "image", "ci"]
+const ALL = ["app", "app-next", "plugin", "website", "native-next", "image", "ci"]
 
 /** The areas the classifier reports for a repository whose second commit touches `paths`. */
 function areasFor(paths) {
@@ -53,10 +53,11 @@ describe("what a diff touched", () => {
     assert.deepEqual(areasFor(["plugin/plugin.yaml"]).sort(), ["ci", "plugin"])
   })
 
-  it("runs the new app's gates for the new app, its Android project included", () => {
+  it("runs the app's gates for the app, its Android project included", () => {
     assert.deepEqual(areasFor(["app-next/src/App.tsx"]), ["app-next"])
     assert.deepEqual(areasFor(["app-next/android/app/build.gradle"]), ["app-next", "native-next"])
     assert.deepEqual(areasFor(["app-next/capacitor.config.ts"]), ["app-next", "native-next"])
+    assert.deepEqual(areasFor(["netlify.toml"]), ["app-next"])
   })
 
   it("runs nothing for a change no gate owns", () => {
@@ -75,7 +76,7 @@ describe("what a diff touched", () => {
   const reads = new Set(
     [
       ...readFileSync(new URL("./release.mjs", import.meta.url), "utf8").matchAll(
-        /"(?:\.\.\/\.\.\/)?((?:app|plugin)\/[\w./-]+)"/g,
+        /"(?:\.\.\/\.\.\/)?((?:app-next|app|plugin)\/[\w./-]+)"/g,
       ),
     ].map((match) => match[1]),
   )
@@ -88,10 +89,8 @@ describe("what a diff touched", () => {
     it(`sends ${path}, which the release gate reads, to its own gates`, () => {
       const areas = areasFor([path])
       assert.ok(areas.includes("ci"), `${path} does not run the CI's tests (got ${areas.join(", ")})`)
-      assert.ok(
-        areas.includes(path.startsWith("app/") ? "app" : "plugin"),
-        `${path} does not run its own area's gates (got ${areas.join(", ")})`,
-      )
+      const own = path.startsWith("app-next/") ? "app-next" : path.startsWith("app/") ? "app" : "plugin"
+      assert.ok(areas.includes(own), `${path} does not run its own area's gates (got ${areas.join(", ")})`)
     })
   }
 })

@@ -651,7 +651,6 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
           setSheet("claim")
         },
         onRetry: () => retry(m),
-        say,
       }}
     />
   )
@@ -721,7 +720,6 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
           setSheet("")
           say(`Deleted “${m.title}”`)
         },
-        say,
       }}
     />
   )

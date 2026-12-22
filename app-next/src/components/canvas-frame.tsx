@@ -2,8 +2,9 @@
  * A canvas's page, live: the version's document drawn in a locked-down frame with the app's theme
  * and its own classes compiled, and the bridge that answers its calls. Its data is read from the host
  * into memory as it opens (`lib/canvas-copy.ts`); a write goes to the host; a host read or a tool
- * waits on the reader's OK where the host asks for one. A library the page asks for is dropped, since
- * the new app doesn't carry them yet, and the screen says so.
+ * waits on the reader's OK where the host asks for one. A library the page asks for is loaded from
+ * the app's own sources and inlined where the ask stood; a name this build doesn't carry is left
+ * absent so the rest of the page still draws.
  */
 import { useTheme } from "next-themes"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -16,7 +17,15 @@ import {
   type BridgeHostCall,
 } from "@/lib/canvas-bridge"
 import { canvasCss } from "@/lib/canvas-css"
-import { canvasDocument, readScroll, themeTokens, type CanvasMode } from "@/lib/canvas-document"
+import { loadLibraries, librarySource } from "@/lib/canvas-library-sources"
+import {
+  canvasDocument,
+  canvasLibraryPlan,
+  readScroll,
+  themeTokens,
+  type CanvasLibrarySource,
+  type CanvasMode,
+} from "@/lib/canvas-document"
 import { onlineCopy } from "@/lib/canvas-copy"
 import { callCanvas, type HostPage } from "@/lib/canvas-host"
 import { openLink } from "@/lib/open-link"
@@ -27,6 +36,9 @@ import { cn } from "@/lib/utils"
 
 /** A tool's call runs on the host, which gives it 30 seconds; this outlasts that. */
 const TOOL_MS = 45_000
+
+/** The sources of a page that asked for no library: shared, so identity never redraws it. */
+const NO_LIBRARIES: Record<string, CanvasLibrarySource> = {}
 
 /** The app's theme as the page is given it: the mode and its tokens, read off the app's own root. */
 function lookOf(mode: CanvasMode) {
@@ -52,6 +64,7 @@ export function CanvasFrame({
   pointing,
   onPoint,
   onConsent,
+  onScroll,
   className,
 }: {
   host: HostConnection
@@ -61,6 +74,8 @@ export function CanvasFrame({
   onPoint: (point: CanvasPoint) => void
   /** Asks the reader whether the page may use one tool, and answers what they chose. */
   onConsent: (tool: string) => Promise<boolean>
+  /** Where the page has scrolled to, as it reports it. */
+  onScroll?: (at: number) => void
   className?: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -81,6 +96,26 @@ export function CanvasFrame({
   }, [id, version, html, key])
   const compiled = css?.key === key ? css.css : undefined
 
+  // The libraries a page asks for, loaded once per version: a page asking for none fetches none.
+  const plan = useMemo(() => (html ? canvasLibraryPlan(html) : []), [html])
+  const libKey = `${key}:${plan.join(",")}`
+  const [loaded, setLoaded] = useState<{
+    key: string
+    sources: Record<string, CanvasLibrarySource>
+  }>()
+  useEffect(() => {
+    if (!plan.length) return
+    let live = true
+    void loadLibraries(plan, librarySource).then((sources) => {
+      if (live) setLoaded({ key: libKey, sources })
+    })
+    return () => {
+      live = false
+    }
+  }, [plan, libKey])
+  const libraries =
+    loaded?.key === libKey ? loaded.sources : plan.length === 0 ? NO_LIBRARIES : undefined
+
   // The tokens are read once the app has drawn its new theme, a frame after the switch.
   const { resolvedTheme } = useTheme()
   const mode: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
@@ -93,11 +128,12 @@ export function CanvasFrame({
   }, [mode])
 
   const drawn = useMemo(() => {
-    if (!html || compiled === undefined) return undefined
+    if (!html || compiled === undefined || libraries === undefined) return undefined
     try {
       return canvasDocument(html, {
         ...look,
         css: compiled,
+        libraries,
         foreign,
         native: isNative(),
         scroll: SCROLLED.get(id) ?? 0,
@@ -105,13 +141,15 @@ export function CanvasFrame({
     } catch {
       return null
     }
-  }, [html, compiled, look, foreign, id])
+  }, [html, compiled, libraries, look, foreign, id])
 
   const consent = useRef(onConsent)
   const point = useRef(onPoint)
+  const scrolled = useRef(onScroll)
   useEffect(() => {
     consent.current = onConsent
     point.current = onPoint
+    scrolled.current = onScroll
   })
   const [ready, setReady] = useState(0)
 
@@ -151,7 +189,10 @@ export function CanvasFrame({
     const listen = (event: MessageEvent) => {
       const at = event.source === frame.current?.contentWindow ? readScroll(event.data) : null
       if (at === null) hear(event)
-      else keepScroll(id, at)
+      else {
+        keepScroll(id, at)
+        scrolled.current?.(at)
+      }
     }
     window.addEventListener("message", listen)
     return () => {

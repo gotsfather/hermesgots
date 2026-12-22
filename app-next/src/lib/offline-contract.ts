@@ -22,7 +22,7 @@ export type OfflineContract = "cached" | "local" | "online-only"
 export type ContractKind = "place" | "screen" | "host-read" | "asset"
 
 export interface ContractRow {
-  /** A `Place` id, a screen's name, a source path, or an asset group's prefix. */
+  /** A `HubPlaceId`, a screen's name, a source path, or an asset group's prefix. */
   item: string
   kind: ContractKind
   contract: OfflineContract
@@ -31,7 +31,7 @@ export interface ContractRow {
 }
 
 export const OFFLINE_CONTRACT: readonly ContractRow[] = [
-  // The places the row under the phone's box and the tablet's rail draw, and the sidebar's own.
+  // The Places destinations, including those reached through More.
   {
     item: "chat",
     kind: "place",
@@ -39,10 +39,10 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you.",
   },
   {
-    item: "all-threads",
-    kind: "screen",
+    item: "threads",
+    kind: "place",
     contract: "local",
-    note: "Threads is Workshop's first tile, and its list (side chats only), pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
+    note: "Threads is a Places destination, and its list (side chats only), pins, mutes and archives are this device's own rows, merged with each host's when one answers.",
   },
   {
     item: "canvas",
@@ -69,6 +69,31 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The shelf's rows and a visited text or markdown document are kept; a saved video or audio clip is online-only (step 5).",
   },
 
+  {
+    item: "projects",
+    kind: "place",
+    contract: "cached",
+    note: "The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5).",
+  },
+  {
+    item: "code",
+    kind: "place",
+    contract: "cached",
+    note: "A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep.",
+  },
+  {
+    item: "routines",
+    kind: "place",
+    contract: "cached",
+    note: "The routine list and its recent runs open from the last answer; changes require the host.",
+  },
+  {
+    item: "rooms",
+    kind: "place",
+    contract: "local",
+    note: "The Rooms placeholder explains that the destination is not in this build; it needs no host.",
+  },
+
   // The screens the hub pushes rather than lists as places.
   {
     item: "settings",
@@ -81,18 +106,6 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "screen",
     contract: "cached",
     note: "A bot's profile files, model and fallbacks keep their last answer, and its subpages read from the same copy (step 5).",
-  },
-  {
-    item: "projects",
-    kind: "screen",
-    contract: "cached",
-    note: "The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5).",
-  },
-  {
-    item: "code",
-    kind: "screen",
-    contract: "cached",
-    note: "A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep.",
   },
   {
     item: "host-detail",
@@ -386,5 +399,11 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "asset",
     contract: "cached",
     note: "The canvas Tailwind compiler, about 320 kB, moves into the precache so a visited canvas is styled offline even if it never compiled before (ADR 0293, step 7).",
+  },
+  {
+    item: "assets/canvas-libraries/",
+    kind: "asset",
+    contract: "cached",
+    note: "The libraries a canvas page can ask for and the icon set its home-screen shortcut draws from, about 2.4 MB, fetched the first time a canvas asks and kept with no age limit; a visited canvas draws offline, and a phone that never opens one never downloads them.",
   },
 ]

@@ -63,7 +63,6 @@ test("the foot is one row: Settings, the search field, then the plus", async () 
   await mount(
     <DeviceProvider device="desktop">
       <SidebarFoot
-        workshop={false}
         onNewThread={() => went.push("thread")}
         onNewCode={() => went.push("code")}
         onSettings={() => went.push("settings")}
@@ -115,7 +114,7 @@ for (const device of ["phone", "tablet", "desktop"] as const) {
         if (device === "tablet") {
           assert.ok(popup.className.includes("left-[72px]"), "the tablet menu opens beside the rail")
           assert.ok(popup.className.includes("bottom-0"), "aligned with the rail's foot")
-          assert.ok(popup.className.includes("w-[260px]"), "at the workshop menu's width")
+          assert.ok(popup.className.includes("w-[260px]"), "at the rail menu’s width")
           await click(find('button[aria-label="Close the menu"]') ?? null)
           assert.equal(find('[role="menu"][aria-label="New"]'), null, "the side panel closes on an outside press")
           await click(find('button[aria-label="New thread or code session"]'))

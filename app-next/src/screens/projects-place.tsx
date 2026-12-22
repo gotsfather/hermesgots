@@ -7,7 +7,7 @@
  * Its reads are in `lib/projects-host.ts`, the lanes in `lib/project-board.ts`.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { EllipsisIcon, FolderGit2Icon, PlusIcon } from "lucide-react"
+import { EllipsisIcon, FolderGit2Icon, PlusIcon, UsersIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
@@ -27,11 +27,14 @@ import {
   EditProjectSheet,
   FilesSheet,
   NewProjectSheet,
+  ProjectBotsSheet,
   ProjectMenu,
   UsageSheet,
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -42,15 +45,14 @@ import {
   dayWords,
   flowOfBoard,
   isImage,
+  labelColorsOf,
   lastLineOf,
   newestFiles,
   projectOrder,
   prsIn,
   reposOf,
   type Board,
-  type BoardCard,
   type BoardSession,
-  type CardAct,
   type HostProject,
   type Lane,
   type ReadyIssue,
@@ -62,20 +64,22 @@ import {
   deleteProject,
   readProjectLibrary,
   readReadyIssues,
+  readSessionProgress,
   removeProjectRepo,
   retryProject,
+  setProjectAgents,
   updateProject,
 } from "@/lib/projects-host"
 import { tell } from "@/lib/tell"
 import { usePreviewer } from "@/screens/use-previewer"
 import { isThread, titleOf } from "@/lib/threads"
-import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useHostRead, useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
 
-type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
+type Sheet = "" | "new" | "edit" | "agents" | "files" | "usage" | "delete"
 
 export interface ProjectsPlaceOptions {
   onScreen: boolean
@@ -86,7 +90,7 @@ export interface ProjectsPlaceOptions {
   /** The page the board's Back control names. */
   backTo?: string
   /** Opens one of the bot's chats: a session on the board. */
-  onThread: (chatId: string) => void
+  onThread: (chatId: string, botId?: string) => void
   onBack: () => void
   onSearch: () => void
   /** The page sits in the page row, under the hub's own header on a phone. */
@@ -97,6 +101,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profileRows = useLiveQuery(() => db.profiles.toArray(), [])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -105,24 +110,78 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   )
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const origin = profile ? hostOriginUrl(profile.baseUrl) : undefined
+  // The bots on this host: the one open and its siblings paired on this device.
+  const hostProfiles = useMemo(() => {
+    const rows = (profileRows ?? []).filter(
+      (row) => profile !== undefined && hostOriginUrl(row.baseUrl) === origin,
+    )
+    if (profile && !rows.some((row) => row.id === profile.id)) rows.push(profile)
+    return rows
+  }, [profileRows, profile, origin])
+  const hostIds = useMemo(() => hostProfiles.map((row) => row.id), [hostProfiles])
+  const hostConnections = useMemo(() => {
+    const map = new Map<string, HostConnection>()
+    for (const row of hostProfiles) {
+      if (typeof row.baseUrl === "string" && row.apiKey !== undefined)
+        map.set(row.id, { baseUrl: row.baseUrl, apiKey: row.apiKey })
+    }
+    return map
+  }, [hostProfiles])
+  // The host names agents by profile; the device knows the bots those profiles are, on this host.
+  const agentNames = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const row of hostProfiles) names.set(profileSlugOf(row), row.name)
+    return names
+  }, [hostProfiles])
+  const hostBots = useMemo(
+    () =>
+      hostProfiles.map((row) => ({
+        agent: profileSlugOf(row),
+        bot: bots.find((one) => one.id === row.id) ?? hubBot(row),
+      })),
+    [hostProfiles, bots],
+  )
+  const attachedProfilesOf = (p: HostProject): Profile[] => {
+    if (!p.agents) return profile ? [profile] : []
+    const wanted = new Set(p.agents)
+    const rows = hostProfiles.filter((row) => wanted.has(profileSlugOf(row)))
+    if (profile && !rows.some((row) => row.id === profile.id)) rows.push(profile)
+    return rows
+  }
+
+  const attachedOf = (p: HostProject): string[] | undefined =>
+    p.agents && p.agents.length > 1
+      ? p.agents.map((agent) => agentNames.get(agent) ?? agent)
+      : undefined
 
   const list = useProjectList(host, has(F.list), bot.id)
+  const hostKey = hostIds.join("|")
   const chats = useLiveQuery(
-    () => db.conversations.where("profileId").equals(bot.id).toArray(),
-    [bot.id],
+    () => (hostIds.length ? db.conversations.where("profileId").anyOf(hostIds).toArray() : []),
+    [hostKey],
   )
   const sessions = useMemo(
     () =>
       (chats ?? []).filter((c) => isThread(c) && typeof c.projectId === "string" && !c.archived),
     [chats],
   )
-  const watched = useMemo(
-    () => (profile && onScreen ? [profile] : NO_PROFILES),
-    [profile, onScreen],
-  )
-  const runs = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  const watched = useMemo(() => (onScreen ? hostProfiles : NO_PROFILES), [onScreen, hostProfiles])
+  const runsByProfile = useLiveRuns(watched)
   const now = useMinute()
-  const prRead = useSessionPrs(host, has(F.prs), sessions, now)
+  const prGroups = useMemo(() => {
+    const by = new Map<string, Conversation[]>()
+    for (const c of sessions) {
+      const list = by.get(c.profileId) ?? []
+      list.push(c)
+      by.set(c.profileId, list)
+    }
+    return [...by.entries()].flatMap(([id, list]) => {
+      const connection = hostConnections.get(id)
+      return connection ? [{ host: connection, sessions: list }] : []
+    })
+  }, [sessions, hostConnections])
+  const prRead = useSessionPrsGroups(prGroups, has(F.prs), now)
   const prs = prRead.held
 
   const [filter, setFilter] = useState<"all" | "archived">("all")
@@ -133,21 +192,47 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const [busy, setBusy] = useState(false)
 
   const when = (at: number) => dayWords(at, now)
+  const projectSessions = useMemo(
+    () => sessions.filter((c) => c.projectId === open).map((c) => c.hermesSessionId),
+    [sessions, open],
+  )
+  const progressBySession = useSessionProgress(host, projectSessions)
   const others = bots.filter((b) => b.id !== bot.id && b.host === bot.host)
-  const seeToo = others.length
-    ? `${namesOf(others)} ${others.length === 1 ? "sees" : "see"} these too`
-    : ""
+  // A host that attaches projects to named agents shares nothing host-wide: each card says whose
+  // project it is. An older host shares every project with every bot on it, as this line says.
+  const seeToo =
+    others.length && !has(F.agents)
+      ? `${namesOf(others)} ${others.length === 1 ? "sees" : "see"} these too`
+      : ""
 
-  const sessionsIn = (projectId: string): BoardSession[] =>
-    sessions
-      .filter((c) => c.projectId === projectId)
+  const sessionsIn = (project: HostProject): BoardSession[] => {
+    const attached = new Set(attachedProfilesOf(project).map((row) => row.id))
+    return sessions
+      .filter((c) => c.projectId === project.id && attached.has(c.profileId))
       .map((c) => {
         const id = c.hermesSessionId
+        const runs = runsByProfile.get(c.profileId) ?? NO_RUNS
         const wait = runs.waiting[id]
         const helpers = runs.subagents[id] ?? 0
+        const task =
+          c.task && typeof c.task === "object" ? (c.task as Record<string, unknown>) : undefined
+        const issueNumber =
+          typeof task?.number === "number" && Number.isInteger(task.number)
+            ? task.number
+            : undefined
+        const labels = Array.isArray(task?.labels)
+          ? task.labels.filter((label): label is string => typeof label === "string")
+          : undefined
+        const labelColors = labelColorsOf(task?.label_colors)
+        const tasks = progressBySession[id]
         return {
           id: c.id,
           title: titleOf(c),
+          bot: c.profileId,
+          ...(issueNumber ? { issueNumber } : {}),
+          ...(labels?.length ? { labels } : {}),
+          ...(labelColors ? { labelColors } : {}),
+          ...(tasks ? { tasks } : {}),
           at: c.updatedAt,
           resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
           wait: wait ? { kind: wait.kind, text: reasonText(wait) } : undefined,
@@ -156,6 +241,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           prs: prs[id] ?? prsIn(c.prs),
         }
       })
+  }
 
   const projects = list.projects
   const shown = (projects ?? [])
@@ -163,6 +249,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     .sort(projectOrder)
   const archivedCount = (projects ?? []).filter((p) => p.archived).length
   const current = open ? projects?.find((p) => p.id === open) : undefined
+  const currentAgents = current ? attachedOf(current) : undefined
 
   // A project gone from the host, deleted on another device, closes its board.
   const lost = Boolean(open && projects && !current)
@@ -189,7 +276,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 
   const boardFor = (p: HostProject, withIssues?: { ready: ReadyIssue[]; blocked: ReadyIssue[] }) =>
     boardOf({
-      sessions: sessionsIn(p.id),
+      sessions: sessionsIn(p),
       issues: withIssues,
       now,
       when,
@@ -198,12 +285,14 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 
   const cardOf = (p: HostProject, board: Board): Project => {
     const coin = coinOf(p.id)
+    const agents = attachedOf(p)
     return {
       id: p.id,
       name: p.name,
       goal: p.description ?? "",
       ...coin,
       repos: reposOf(p),
+      ...(agents ? { agents } : {}),
       who: bot.id,
       needs: board.needs.length > 0,
       archived: p.archived,
@@ -212,13 +301,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
   }
 
-  /** A write to the host, said back in a toast; its refusal in the host's own words. */
-  const write = async (run: () => Promise<unknown>, done: string) => {
+  /** A write to the host; its refusal in the host's own words. */
+  const write = async (run: () => Promise<unknown>) => {
     if (!host || busy) return false
     setBusy(true)
     try {
       await run()
-      tell(done)
       return true
     } catch (error) {
       tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
@@ -232,7 +320,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const openCard = (p: HostProject) => {
     if (p.status === "cloning") return tell("Still cloning. It opens once its repositories are in.")
     if (p.status === "failed")
-      return void write(() => retryProject(host!, p.id), `Trying ${p.name} again`)
+      return void write(() => retryProject(host!, p.id))
     setAllDone(false)
     onOpen(p.id)
   }
@@ -345,7 +433,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                   }
                   onOpen={() => openCard(p)}
                   onCancel={() =>
-                    void write(() => deleteProject(host!, p.id), `Stopped making ${p.name}`)
+                    void write(() => deleteProject(host!, p.id))
                   }
                 />
               )
@@ -363,19 +451,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const board = current && boardFor(current, issues.value)
   const files = library.value ?? []
   const fileCount = files.reduce((n, f) => n + f.files.length, 0)
-
-  const act = (card: BoardCard, a: CardAct) => {
-    switch (a) {
-      case "plan":
-      case "open":
-        if (card.session) onThread(card.session)
-        return
-      case "failed":
-      case "github":
-        if (card.url) openLink(card.url)
-        return
-    }
-  }
 
   const lanes: {
     key: Lane
@@ -440,6 +515,25 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               )}
             </span>
           </button>
+          {currentAgents &&
+            (has(F.agents) ? (
+              <button
+                type="button"
+                aria-label={`Project bots: ${currentAgents.join(", ")}`}
+                onClick={() => setSheet("agents")}
+                className="-mx-1 flex items-center gap-1.5 self-start rounded-xl px-1 py-0.5 text-sm text-muted-foreground hover:bg-accent"
+              >
+                <UsersIcon aria-hidden className="size-4 shrink-0" />
+                <span className="sr-only">Agents: </span>
+                <span className="truncate">{currentAgents.join(", ")}</span>
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <UsersIcon aria-hidden className="size-4 shrink-0" />
+                <span className="sr-only">Agents: </span>
+                <span className="truncate">{currentAgents.join(", ")}</span>
+              </span>
+            ))}
           {reposOf(current).length > 0 && (
             <div
               role="group"
@@ -518,10 +612,14 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 <LaneCard
                   key={c.id}
                   card={c}
-                  onAct={(a) => act(c, a)}
+                  bot={
+                    c.who
+                      ? hostBots.find((entry) => entry.bot.id === c.who)?.bot
+                      : undefined
+                  }
                   onOpen={
                     c.session
-                      ? () => onThread(c.session!)
+                      ? () => onThread(c.session!, c.who)
                       : c.url
                         ? () => openLink(c.url!)
                         : undefined
@@ -599,25 +697,23 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           pinned={Boolean(current.pinnedAt)}
           archived={current.archived}
           usage={has(F.usage)}
+          agents={has(F.agents)}
           onClose={() => setMenu(false)}
           onPick={(id) => {
             setMenu(false)
             switch (id) {
               case "usage":
               case "edit":
+              case "agents":
               case "delete":
                 setSheet(id)
                 return
               case "pin":
-                void write(
-                  () => updateProject(host!, current.id, { pinned: !current.pinnedAt }),
-                  current.pinnedAt ? "Unpinned" : "Pinned",
-                )
+                void write(() => updateProject(host!, current.id, { pinned: !current.pinnedAt }))
                 return
               case "archive":
-                void write(
-                  () => updateProject(host!, current.id, { archived: !current.archived }),
-                  current.archived ? `${current.name} is back in Projects` : "Moved to Archived",
+                void write(() =>
+                  updateProject(host!, current.id, { archived: !current.archived }),
                 )
             }
           }}
@@ -627,17 +723,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         <NewProjectSheet
           key="new"
           bot={bot}
-          seeToo={others.length ? `${namesOf(others)} will see it too` : ""}
+          seeToo={seeToo ? `${namesOf(others)} will see it too` : ""}
           host={host}
           github={has(F.github)}
           onClose={closeSheet}
           onCreate={async (fields) => {
-            const made = await write(
-              () => createProject(host, fields),
-              fields.repos.length
-                ? `Making ${fields.name}. It opens once its repositories are in.`
-                : `Made ${fields.name}`,
-            )
+            const made = await write(() => createProject(host, fields))
             if (made) {
               setFilter("all")
               closeSheet()
@@ -662,7 +753,19 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 await updateProject(host, current.id, fields)
               for (const repo of remove) await removeProjectRepo(host, current.id, repo)
               for (const repo of add) await addProjectRepo(host, current.id, repo)
-            }, `Saved ${fields.name}`)
+            })
+            if (saved) closeSheet()
+          }}
+        />
+      )}
+      {sheet === "agents" && current && host && has(F.agents) && (
+        <ProjectBotsSheet
+          key="agents"
+          project={current}
+          bots={hostBots}
+          onClose={closeSheet}
+          onSave={async (agents) => {
+            const saved = await write(() => setProjectAgents(host, current.id, agents))
             if (saved) closeSheet()
           }}
         />
@@ -680,7 +783,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               className="flex-1"
               disabled={busy}
               onClick={() =>
-                void write(() => deleteProject(host!, current.id), `Deleted ${current.name}`).then(
+                void write(() => deleteProject(host!, current.id)).then(
                   (gone) => {
                     if (!gone) return
                     closeSheet()
@@ -724,6 +827,42 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     dock,
     wide: (open ? "fill" : "scroll") as "fill" | "scroll",
   }
+}
+
+/** How far each named session's to-do list has got, refreshed while the board is open. */
+function useSessionProgress(host: HostConnection | undefined, sessions: string[]) {
+  const asked = [...sessions].sort().join("\n")
+  const [held, setHeld] = useState<Record<string, { done: number; total: number }>>({})
+  useEffect(() => {
+    if (!host || !asked) return
+    const controller = new AbortController()
+    const read = () =>
+      Promise.all(
+        asked.split("\n").map(async (id) => {
+          const progress = await readSessionProgress(host, id, controller.signal).catch(
+            () => undefined,
+          )
+          return [id, progress] as const
+        }),
+      ).then((pairs) => {
+        if (controller.signal.aborted) return
+        setHeld((was) => {
+          const next = { ...was }
+          for (const [id, progress] of pairs) {
+            if (progress) next[id] = progress
+            else delete next[id]
+          }
+          return next
+        })
+      })
+    void read()
+    const timer = setInterval(() => void read(), 30_000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [host, asked])
+  return held
 }
 
 /** "Scout", "Scout and Atlas", "Scout, Atlas and Kit". */

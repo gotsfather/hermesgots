@@ -17,10 +17,12 @@ import { HubScope } from "./hub-scope"
 
 export type HostsStart =
   | "host"
+  | "host-api"
   | "empty"
   | "peer-add"
   | "peer-edit"
   | "agent-outbound"
+  | "agent-outbound-api"
   | "agent-tested"
   | "agent-inbound"
   | "agent-token"
@@ -77,6 +79,12 @@ const SEED_AGENTS: ExternalAgentItem[] = [
 ]
 
 export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
+  const apiAgentsShown =
+    start === "host-api" ||
+    start === "agent-outbound-api" ||
+    start === "agent-token" ||
+    start === "agent-regenerate" ||
+    start === "agent-delete"
   const [bots, setBots] = useState(() =>
     [botById("hermes"), botById("scout"), botById("chef")].map((bot, idx) => ({
       ...bot,
@@ -92,7 +100,12 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
     start === "peer-add" ? "new" : start === "peer-edit" ? SEED_PEERS[0] : null,
   )
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(() => {
-    if (start === "agent-outbound" || start === "agent-tested" || start === "agent-inbound") {
+    if (
+      start === "agent-outbound" ||
+      start === "agent-outbound-api" ||
+      start === "agent-tested" ||
+      start === "agent-inbound"
+    ) {
       return "new"
     }
     if (start === "agent-token" || start === "agent-regenerate" || start === "agent-delete") {
@@ -139,6 +152,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
           <ExternalAgentEditor
             hostUrl={HOST_URL}
             agent={editingAgent === "new" ? undefined : editingAgent}
+            apiAgentsShown={apiAgentsShown}
             initialTab={editorTab}
             initialToken={
               start === "agent-token" ? "claude:gots_live_9f4c2e8a71b0d3e5a8c4f192" : undefined
@@ -200,6 +214,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             bots={bots}
             peers={peers}
             agents={agents}
+            apiAgentsShown={apiAgentsShown}
             onToggleBot={(id, shown) =>
               setBots((prev) => prev.map((b) => (b.id === id ? { ...b, shown } : b)))
             }

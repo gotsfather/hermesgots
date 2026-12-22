@@ -228,7 +228,9 @@ test.describe("a run already waiting when the chat opens", () => {
       await wait(1_000)
       const asked = host.asked.transcript - read
       assert.ok(asked >= 1, "the wait is read for its rows")
-      assert.ok(asked <= 4, `and a few times over while they are owed (${asked} reads)`)
+      // The read when the wait was learned and its four tries; the baseline can be taken before the
+      // first of them has landed on a loaded runner, so all five can fall inside the second.
+      assert.ok(asked <= 5, `and a few times over while they are owed (${asked} reads)`)
       assert.deepEqual(questionOf(phone), asking, "and the form stands")
     })
   })

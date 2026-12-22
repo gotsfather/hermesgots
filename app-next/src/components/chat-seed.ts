@@ -35,6 +35,16 @@ export type ChatItem =
   | { k: "answer"; t: string; deny?: boolean }
   | { k: "asked"; model: Receipt }
   | { k: "compaction" }
+  | {
+      /** A turn the host gave up on: its words, and a classified provider failure's typed fields. */
+      k: "failed"
+      t: string
+      failureClass?: string
+      retryable?: boolean
+      /** How long before the board is drawn a limit resets, in ms. */
+      resetsIn?: number
+      attempts?: number
+    }
 
 export type ChatStart =
   | "empty"
@@ -51,6 +61,7 @@ export type ChatStart =
   | "busytype"
   | "plus"
   | "failed"
+  | "failedturn"
   | "offline"
   | "media"
   | "copy"
@@ -573,6 +584,21 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           ...past,
           ...news,
           { k: "me", t: "Turn the heating down to 18 tonight", st: "failed" },
+        ],
+      }
+    case "failedturn":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check last night's backup report." },
+          {
+            k: "failed",
+            t: "You have used up this account's usage for now. It comes back at 14:00 UTC.",
+            failureClass: "rate_limit",
+            retryable: true,
+            resetsIn: 12 * MINUTE,
+            attempts: 2,
+          },
         ],
       }
     case "offline":

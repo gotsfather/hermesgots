@@ -2,7 +2,7 @@
  * Where an anchored panel stands beside its button: beside it with a small gap, on the side with
  * the room, kept inside the window, and limited to the height of the side it takes.
  */
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useState, type RefObject } from "react"
 
 export interface AnchorPlacement {
   top: number
@@ -113,26 +113,73 @@ export function useAnchoredClose(
   panel: RefObject<HTMLElement | null>,
   anchor: RefObject<HTMLElement | null> | undefined,
   onClose: () => void,
-  { enabled = true, onEscape }: { enabled?: boolean; onEscape?: () => void } = {},
+  {
+    enabled = true,
+    onEscape,
+    consumeOutsidePress = false,
+    additionalInside,
+  }: {
+    enabled?: boolean
+    onEscape?: () => void
+    /** An overlay's outside gesture must not activate a control underneath. */
+    consumeOutsidePress?: boolean
+    /** A second surface that is interactive while the panel is open. */
+    additionalInside?: RefObject<HTMLElement | null>
+  } = {},
 ) {
+  const close = useEffectEvent(onClose)
+  const escape = useEffectEvent(() => onEscape?.())
   useEffect(() => {
     if (!enabled) return
+    const outside = (e: Event) => {
+      const area = panel.current
+      const at = e.target
+      return (
+        !!area &&
+        at instanceof Node &&
+        !area.contains(at) &&
+        !anchor?.current?.contains(at) &&
+        !additionalInside?.current?.contains(at)
+      )
+    }
+    const consume = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     const press = (e: PointerEvent) => {
-      const at = e.target as Node
-      if (panel.current?.contains(at) || anchor?.current?.contains(at)) return
-      onClose()
+      if (!outside(e)) return
+      if (consumeOutsidePress) {
+        // Block holds and pointerdown handlers immediately. Keep the overlay mounted through
+        // the resulting click: cancelling pointerdown alone does not cancel a browser click.
+        consume(e)
+      } else {
+        close()
+      }
+    }
+    const click = (e: MouseEvent) => {
+      if (!outside(e)) return
+      if (consumeOutsidePress) consume(e)
+      close()
+    }
+    const contextMenu = (e: MouseEvent) => {
+      if (consumeOutsidePress && outside(e)) consume(e)
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
+      if (e.key !== "Escape" || !panel.current) return
+      e.preventDefault()
       e.stopPropagation()
-      onEscape?.()
-      onClose()
+      escape()
+      close()
     }
     document.addEventListener("pointerdown", press, true)
+    document.addEventListener("click", click, true)
+    document.addEventListener("contextmenu", contextMenu, true)
     document.addEventListener("keydown", key, true)
     return () => {
       document.removeEventListener("pointerdown", press, true)
+      document.removeEventListener("click", click, true)
+      document.removeEventListener("contextmenu", contextMenu, true)
       document.removeEventListener("keydown", key, true)
     }
-  }, [panel, anchor, onClose, enabled, onEscape])
+  }, [panel, anchor, enabled, consumeOutsidePress, additionalInside])
 }

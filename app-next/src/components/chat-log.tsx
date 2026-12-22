@@ -20,6 +20,7 @@ import {
   BotText,
   CompactionLine,
   DayLine,
+  Failed,
   MyBubble,
   RoutineMessage,
   ScrollToEnd,
@@ -209,6 +210,16 @@ export function ChatLog({
     return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
   }
   const drawn = rows.length > 0
+  // Settled a beat after the host's first read: the render that brings the device's copy up to date
+  // is still "opening", so a work row it finds over folds in place rather than on screen.
+  const read = Boolean(snap.read)
+  const [settled, setSettled] = useState(read)
+  if (!read && settled) setSettled(false)
+  useEffect(() => {
+    if (!read) return
+    const timer = window.setTimeout(() => setSettled(true), 0)
+    return () => window.clearTimeout(timer)
+  }, [read])
   const follow = (scroller: HTMLElement) => {
     const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
     if (Math.abs(scroller.scrollTop - max) < 0.5) {
@@ -507,6 +518,7 @@ export function ChatLog({
                 steps={row.steps}
                 done={row.done}
                 stopped={row.stopped}
+                still={!settled}
               />
             )
           case "helper":
@@ -552,6 +564,10 @@ export function ChatLog({
               <Failed
                 key={row.id}
                 text={row.t}
+                failureClass={row.failureClass}
+                retryable={row.retryable}
+                resetsAt={row.resetsAt}
+                attempts={row.attempts}
                 onRetry={busy || !row.request ? undefined : () => onRetry(row.request)}
               />
             )
@@ -630,24 +646,6 @@ export function LaunchCard({
  * A simple chat's rows with each reply paired to the stretch of work just above it, and those
  * stretches left out: the reply's own tap is where the steps are read from.
  */
-/** The host gave up on a turn: its words, and the request asked again in a tap. */
-function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <p className="text-sm text-destructive-ink">{text}</p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="h-11 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap hover:bg-accent"
-        >
-          Try again
-        </button>
-      )}
-    </div>
-  )
-}
-
 /** The bot is writing words, rather than working: its last part is text. */
 function writing(turns: ChatSnapshot["turns"]) {
   const last = turns.at(-1)?.parts.at(-1)

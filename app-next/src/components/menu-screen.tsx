@@ -1,10 +1,4 @@
-/**
- * The menu and sidebar, as Detail 5 draws them. A phone keeps today's drawer button and gets the
- * sidebar minus the five places in the row under its composer; Shelf sits under search. A desktop docks the full
- * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
- * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
- * width it is given (`responsive.tsx`), as `DRAWN` below says.
- */
+/** Menu and sidebar moments, using the same Places controls as the live hub. */
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -33,29 +27,27 @@ import type { HubPlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
+import { usePlacesChrome } from "./use-places-chrome"
+import { PlacesPushFrame } from "./places-push-frame"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
-import {
-  BotCard,
-  DockedSidebar,
-  Rail,
-  SidebarFoot,
-  ThreadGroups,
-} from "./sidebar"
+import { ShelfScreen } from "./shelf-screen"
+import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
   | "closed"
+  | "push"
   | "open"
   | "edit"
   | "settings"
   | "signin"
   | "full"
-  | "workshop"
+  | "more"
+  | "active-overflow"
   | "offline"
   | "others"
   | "roster"
   | "rail"
-  | "peek"
   | "desktop-super"
   | "phone-super"
 
@@ -75,19 +67,19 @@ function ChatColumn({ bot }: { bot: Bot }) {
  * on one device is shown on another as that device's nearest moment: a tablet is always on the rail,
  * with whatever of the moment the rail can show; the phone's open drawer is the desktop's docked
  * sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a desktop's sidebar
- * moments open the phone's drawer. Workshop's menu on the rail shows on a phone as
- * the open drawer, where Workshop is pinned at the foot.
+ * moments open the phone's thread drawer.
  */
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
+  push: "phone",
   open: "phone",
   edit: "phone",
   settings: "phone",
   signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
-  peek: "tablet",
-  workshop: "tablet",
+  more: "tablet",
+  "active-overflow": "desktop",
   full: "desktop",
   offline: "desktop",
   others: "desktop",
@@ -98,16 +90,18 @@ const DRAWN: Record<MenuStart, Device> = {
 /** A wide moment as the phone's drawer shows it. */
 const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
   rail: "closed",
-  peek: "closed",
-  workshop: "open",
+  more: "closed",
   "desktop-super": "phone-super",
 }
 
 /** A phone moment as the docked sidebar shows it. */
 const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   closed: "full",
+  push: "push",
+  rail: "full",
+  more: "full",
   open: "full",
-  edit: "full",
+  edit: "edit",
   settings: "full",
   signin: "full",
   "phone-super": "desktop-super",
@@ -115,26 +109,28 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
 
 export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   const device = useDevice()
+  // Shelf is an unpinned place in the default arrangement. Its actual screen
+  // draws the shared navigation with More closed, not a second mock sidebar.
+  if (start === "active-overflow") return <ShelfScreen start="home" />
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
-  // A tablet is always on the rail. A desktop docks the sidebar, or shows the rail's own moments
-  // with the sidebar collapsed to it.
-  if (device === "tablet" || DRAWN[start] === "tablet") return <TabletRail start={start} />
+  // A tablet is always on the rail; a desktop always keeps its docked sidebar.
+  if (device === "tablet") return <TabletRail start={start} />
   return <DesktopSidebar start={ON_WIDE[start] ?? start} />
 }
 
 function PhoneMenu({ start }: { start: MenuStart }) {
-  const [open, setOpen] = useState(start !== "closed" && start !== "edit")
+  const [open, setOpen] = useState(start !== "closed" && start !== "edit" && start !== "push")
   const superAgent = start === "phone-super"
   return (
     <Hub
       bot={hermes}
       others={1}
-      placesEditing={start === "edit"}
+      initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
       onMenu={() => setOpen(true)}
       dock={<Composer botName={hermes.name} value="" />}
       over={
@@ -244,7 +240,7 @@ function PhoneSignIn() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Open the community leaderboard"
-                  className="inline-flex size-11 -my-2.5 -ml-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="-my-2.5 -ml-4 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   <LinkIcon className="size-4" aria-hidden />
                 </a>
@@ -269,12 +265,17 @@ function PhoneSignIn() {
           </div>
         </SettingsSection>
         <SettingsSection title="Frequently Asked Questions">
-          {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map((question) => (
-            <div key={question} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
-              <span className="text-[15px] font-medium">{question}</span>
-              <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            </div>
-          ))}
+          {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map(
+            (question) => (
+              <div
+                key={question}
+                className="flex min-h-14 items-center justify-between gap-3 px-4 py-3"
+              >
+                <span className="text-[15px] font-medium">{question}</span>
+                <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </div>
+            ),
+          )}
         </SettingsSection>
       </div>
     </Hub>
@@ -300,6 +301,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         place={place}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
+        initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
       />
       <ChatColumn bot={bot} />
     </HubScope>
@@ -346,21 +348,28 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
+  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const chrome = usePlacesChrome({
+    current: place,
+    onGo: setPlace,
+    lines: offline ? AWAY_LINES : PLACE_LINES,
+    scope: bot.id,
+    initial: start === "edit" ? "edit" : start === "more" || start === "push" ? "more" : undefined,
+  })
   return (
-    <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
-      <Rail
-        bot={bot}
-        current="chat"
-        lines={offline ? AWAY_LINES : PLACE_LINES}
-        peek={start === "peek" ? "shelf" : undefined}
-        workshopOpen={start === "workshop"}
-        face={
-          superAgent ? (
-            <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
-          ) : undefined
-        }
-      />
-      <ChatColumn bot={bot} />
-    </HubScope>
+    <PlacesPushFrame bot={bot} tray={chrome.pushPanel}>
+      <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
+        <Rail
+          bot={bot}
+          {...chrome.list}
+          face={
+            superAgent ? (
+              <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
+            ) : undefined
+          }
+        />
+        <ChatColumn bot={bot} />
+        </HubScope>
+    </PlacesPushFrame>
   )
 }

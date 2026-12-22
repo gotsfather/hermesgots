@@ -135,8 +135,8 @@ unlike its line here fails the tests.
   app's working thinking orb while the local model transcribes; tap cancels it.
 - Typed: the coin in `done` — or the neutral waveform while Local Transcription is on — for a
   moment while the words land in the focused field, once.
-- Turning off: dragging onto the 56 px bottom-centre circle turns it red; the toast says “Bubble
-  turned off”. The notification says “<bot> is ready for dictation” and keeps its Turn off action.
+- Turning off: dragging onto the 56 px bottom-centre circle turns it red. The notification says
+  “<bot> is ready for dictation” and keeps its Turn off action.
 - Toasts: “Didn’t hear anything” and “Couldn’t type here. Saved to History.”
 
 ## What’s already in the app

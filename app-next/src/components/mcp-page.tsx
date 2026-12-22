@@ -152,7 +152,6 @@ export function McpPage({
                 ? async () => {
                     servers.keep(await removeMcpServer(host, open.name))
                     close()
-                    tell(`Removed ${open.name}`)
                   }
                 : undefined
             }
@@ -174,7 +173,6 @@ export function McpPage({
             onAdded={(next) => {
               servers.keep(next)
               close()
-              tell(`Added ${sheet.entry}`)
             }}
           />
         )}

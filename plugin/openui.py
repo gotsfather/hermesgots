@@ -34,6 +34,10 @@ CANVAS_ARTIFACT = Path(__file__).parent / "canvas" / "prompt.txt"
 # names here are the names it names: renaming one is renaming it in both places.
 SKILLS = ("canvas-craft", "impeccable", "web-design-guidelines", "transitions-dev")
 SKILLS_ROOT = Path(__file__).parent / "skills"
+# Hermes's automatic memory/skill review can edit profile skills; the four above are versioned
+# plugin content, so an automatic skill review keeps to memory (ADR 0300). The hook takes that
+# decision once per automatic review, not per skill.
+REVIEW_HOOK = "pre_background_review"
 # A skill's own description, as its frontmatter writes it — the line Hermes lists it by.
 _DESCRIPTION = re.compile(r"^description:\s*(.+)$", re.M)
 # The key the switch is kept under in the profile's `host_settings` (store.py). Absent means off, so
@@ -285,6 +289,60 @@ def _register_skills(ctx: Any) -> list:
             continue
         took.append(name)
     return took
+
+
+def bundled_skills_present() -> bool:
+    """Whether any bundled skill is installed beside the plugin — what the review hook protects."""
+    try:
+        return any((SKILLS_ROOT / name / "SKILL.md").is_file() for name in SKILLS)
+    except Exception:
+        logger.debug("gots: couldn't look for the bundled skills", exc_info=True)
+        return False
+
+
+def skip_skill_review(**_kwargs: Any) -> Optional[Dict[str, str]]:
+    """Hermes's `pre_background_review` hook: keep automatic reviews off the bundled skills.
+
+    Hermes's automatic memory/skill review may edit profile skills, while the four under ``skills/``
+    are versioned plugin content refreshed by the plugin. The payload names no skills and says only
+    whether memory is in scope, so the answer holds for the whole review: ``skip_skills`` skips a
+    skill-only review outright and runs a combined one memory-only; a memory-only review runs as
+    before. A profile without a bundled skill is left alone. Never raises: the host fails open, and
+    this keeps it quiet.
+    """
+    return {"action": "skip_skills"} if bundled_skills_present() else None
+
+
+def host_takes_review_hook() -> bool:
+    """Whether this Hermes's own allow-list names the review hook.
+
+    An older host stores an unknown hook name and logs a warning, so the name is only handed over
+    where the host knows it — leaving an old host's behaviour and ``errors.log`` unchanged.
+    """
+    try:
+        from hermes_cli.plugins import VALID_HOOKS
+    except Exception:
+        return False
+    try:
+        return REVIEW_HOOK in VALID_HOOKS
+    except Exception:
+        return False
+
+
+def register_review_hook(register_hook: Any) -> bool:
+    """Registers the automatic-review hook where this Hermes knows it; answers whether it took.
+
+    Guarded because registration runs inside the plugin's load: a refusal or a raise must leave
+    every route and section of the plugin serving.
+    """
+    if not callable(register_hook) or not host_takes_review_hook():
+        return False
+    try:
+        register_hook(REVIEW_HOOK, skip_skill_review)
+    except Exception:
+        logger.debug("gots: this Hermes refused the %s hook", REVIEW_HOOK, exc_info=True)
+        return False
+    return True
 
 
 def register(ctx: Any) -> bool:

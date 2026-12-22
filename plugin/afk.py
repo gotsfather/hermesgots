@@ -1081,6 +1081,17 @@ def publish(
         "mode": "auto",
         "afk": True,
         "titleEdited": True,
+        "task": {
+            **_held_fields(task),
+            "labels": [
+                name for name in task.get("labels") or [] if isinstance(name, str)
+            ],
+            "label_colors": {
+                name: color
+                for name, color in (task.get("label_colors") or {}).items()
+                if isinstance(name, str) and isinstance(color, str) and color.strip()
+            },
+        },
         **chats.pin_fields(pinned, choice=True),
     }
     chats.merge(db_path(hermes_home), {session_id: {"at": now + 1, "value": value}})
@@ -1197,7 +1208,7 @@ def sweep_all(hermes_home: Path) -> List[Tuple[str, Dict[str, Any]]]:
     # own store's answer, so a pass never asks GitHub how full it is (ADR 0042).
     budget = _Budget(hermes_home)
     # One read of the project list, not one per project: a sweep only needs their folders.
-    projects = sessions.projects(hermes_home / "projects.db")
+    projects = sessions.projects(hermes_home)
     # And one look at the bot's account, for every project of the pass: the threshold is the bot's,
     # so its account is too, and the read is made only when a project reaches the point of claiming
     # what it has left (ADR 0026).

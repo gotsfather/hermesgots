@@ -225,7 +225,7 @@ export function PickCard({
   /** The item that fits, or none. */
   item?: ShelfItem
   onStart: () => void
-  onAnother: () => void
+  onAnother?: () => void
   onNotNow: () => void
 }) {
   return (
@@ -267,7 +267,7 @@ export function PickCard({
                     : "Start reading"}
                 <ArrowRightIcon aria-hidden className="size-4" />
               </button>
-              <DarkChip onClick={onAnother}>Another</DarkChip>
+              {onAnother && <DarkChip onClick={onAnother}>Another</DarkChip>}
               <DarkChip onClick={onNotNow}>Not now</DarkChip>
             </div>
           </div>

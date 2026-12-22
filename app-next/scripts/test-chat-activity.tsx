@@ -19,6 +19,7 @@ import {
 import { withWork } from "@/chat-next/rows"
 import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
+import { WorkAside } from "@/components/code-parts"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const work: ActivityWork = {
@@ -111,6 +112,26 @@ test("the rail names the work once and shows every step under it", async () => {
           `${device} does not fold the steps under a second copy of that line`,
         )
         assert.match(text, /Read backup\.log/, `${device} shows the steps themselves`)
+      },
+    )
+  }
+})
+
+test("the activity panel takes the work panel's width and responsive floors", async () => {
+  for (const device of ["tablet", "desktop"] as const) {
+    await mount(
+      <DeviceProvider device={device}>
+        <ActivityRail work={work} onClose={() => undefined} inline />
+        <WorkAside device={device}>The work</WorkAside>
+      </DeviceProvider>,
+      async () => {
+        const activity = find('aside[aria-label="Activity"]')!
+        const panel = find('aside[aria-label="The work"]')!
+        assert.equal(
+          activity.className,
+          panel.className,
+          `${device} gives the activity panel the work panel's width classes`,
+        )
       },
     )
   }

@@ -2,6 +2,10 @@ import type { Decorator, Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
 
 import "../src/index.css"
+import { watchPresses } from "../src/lib/press"
+
+// A story answers a tap as the app does.
+watchPresses()
 
 /**
  * The app's two modes are one class on the root, as next-themes sets it, and its theme is the

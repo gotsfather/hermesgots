@@ -24,10 +24,10 @@ from typing import Any, Dict, List
 from unittest import mock
 
 import plugin
-from plugin import chats, meetings, outbox, sessions, takes, take_reading
+from plugin import chats, hermes_media, meetings, outbox, sessions, takes, take_reading
 from plugin.store import db_path, home_of, now_ms, open_rows
 from plugin.tests._helpers import Context, FakeWeb, RouteAdapter, route, temp_hermes_home, wire
-from plugin.tests.test_dictation import hermes
+from plugin.tests.test_dictation import FakeMedia, hermes, media_host
 
 # The pre-skip libopus writes, and the granule's own rate: a 20 ms frame is 960 samples there.
 PRE_SKIP = 312
@@ -223,6 +223,20 @@ class EntryTest(RouteCase):
         self.assertEqual(found["transcript"], "Buy more coffee.")
         self.assertEqual(found["state"], "heard")
         self.assertIsNone(found["error"])
+
+    def test_a_takes_words_can_come_through_plugin_media(self) -> None:
+        media = FakeMedia(provider="local", text=" Buy more coffee. ")
+        with media_host(media) as active, mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(
+            takes.dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            entry = self.post(ogg(30), at=1750000000, ms=600)["payload"]["entry"]
+            takes.hear(self.path, entry["id"])
+        found = takes.entry(self.path, entry["id"])
+        self.assertEqual(found["transcript"], "Buy more coffee.")
+        self.assertEqual(found["state"], "heard")
+        self.assertEqual(active.calls[-1][0], "transcribe")
 
     def test_the_audio_is_gone_once_the_transcript_lands(self) -> None:
         speech(self)

@@ -35,6 +35,7 @@ export function ProfileTop({
   onSave?: () => void
   onCancel?: () => void
 }) {
+  const draftName = (draft ?? bot.name).trim()
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <span className="relative inline-flex size-[120px] items-center justify-center rounded-full bg-(--coin-pale)">
@@ -60,7 +61,7 @@ export function ProfileTop({
           className="flex w-full max-w-xs flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            onSave?.()
+            if (draftName) onSave?.()
           }}
         >
           <input
@@ -79,7 +80,8 @@ export function ProfileTop({
             </button>
             <button
               type="submit"
-              className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground"
+              disabled={!draftName}
+              className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
             >
               Save
             </button>

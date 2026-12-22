@@ -20,7 +20,7 @@ export const GREEN_FILL = "bg-primary dark:bg-success"
 /** Every tone a line, a lead or a lane's name is drawn in: the menu's four, green, and merged's purple. */
 export type Tone = LineTone | "green" | "merged"
 
-/** A tone's text colour: the one mapping every Workshop line reads. */
+/** A tone's text colour: the one mapping every status line reads. */
 // oxlint-disable-next-line react/only-export-components
 export const toneText = (tone: Tone = "muted") =>
   tone === "green" ? GREEN_TEXT : tone === "merged" ? "text-merged" : TONE_CLASS[tone]

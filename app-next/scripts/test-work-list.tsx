@@ -58,10 +58,14 @@ test("the work list folds done steps, finished pull requests and lists changed f
       prs={prs}
       steps={STEPS}
       changes={CHANGES}
-      helpers={["Check the Android build", "Look for other drawers"]}
+      helpers={[
+        { id: "h1", goal: "Check the Android build", state: "running" },
+        { id: "h2", goal: "Look for other drawers", state: "done" },
+      ]}
       made={[{ name: "plan.md" }, { name: "drawer-before.png" }]}
       onOpenChange={() => undefined}
       onOpenMade={() => undefined}
+      onOpenHelper={() => undefined}
     />,
     async () => {
       const sections = [...document.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"))
@@ -178,7 +182,18 @@ test("the work list folds done steps, finished pull requests and lists changed f
       )
       assert.ok(find('button[aria-label="Open the edits to lib/spring.ts"]'))
 
-      assert.match(text('section[aria-label="Sub-agents"]'), /2 working/)
+      assert.match(text('section[aria-label="Sub-agents"]'), /1 working/)
+      const helpers = [...(find('section[aria-label="Sub-agents"]')?.querySelectorAll("li") ?? [])]
+      assert.deepEqual(
+        helpers.map((li) => li.textContent?.trim()),
+        ["Check the Android buildRunning", "Look for other drawersDone"],
+        "working rows come first and finished rows stay listed",
+      )
+      assert.equal(
+        find('section[aria-label="Sub-agents"]')?.querySelectorAll("button").length,
+        2,
+        "each sub-agent row is a button",
+      )
       assert.match(text('section[aria-label="Library"]'), /plan\.md/)
       assert.ok(find('button[aria-label="Open plan.md"]'))
     },
@@ -244,6 +259,46 @@ test("finished pull requests show whole when none is live, and closed ones fold 
   })
 })
 
+test("the work list keeps finished and stopped sub-agents and opens a row", async () => {
+  const opened: string[] = []
+  await mount(
+    <WorkList
+      helpers={[
+        { id: "f", goal: "Finished one", state: "done" },
+        { id: "r", goal: "Running one", state: "running" },
+        { id: "i", goal: "Idle one", state: "idle" },
+        { id: "x", goal: "Failed one", state: "failed" },
+      ]}
+      onOpenHelper={(one) => opened.push(one.id)}
+    />,
+    async () => {
+      const section = find('section[aria-label="Sub-agents"]')!
+      assert.equal(section.querySelector("h3")?.textContent, "Sub-agents1 working")
+      const rows = [...section.querySelectorAll("li")].map((li) => li.textContent?.trim() ?? "")
+      assert.deepEqual(rows, [
+        "Running oneRunning",
+        "Finished oneDone",
+        "Idle oneIdle",
+        "Failed oneFailed",
+      ])
+      assert.ok(section.querySelector('svg[class*="lucide-check"]'), "a finished row wears a check")
+      assert.ok(section.querySelector('svg[class*="lucide-pause"]'), "an idle row wears a pause")
+      const buttons = [...section.querySelectorAll("button")]
+      assert.equal(buttons.length, 4, "each sub-agent row is a button")
+      await click(buttons[1] ?? null)
+      assert.deepEqual(opened, ["f"], "the row opens its sub-agent")
+    },
+  )
+  await mount(
+    <WorkList helpers={[{ id: "f", goal: "Finished one", state: "done" }]} />,
+    async () => {
+      const section = find('section[aria-label="Sub-agents"]')
+      assert.ok(section, "a section with only finished sub-agents stays")
+      assert.equal(section?.querySelector("h3")?.textContent, "Sub-agents", "and counts no working")
+    },
+  )
+})
+
 test("Library files cap at eight rows while the heading counts all of them", async () => {
   const made = Array.from({ length: 9 }, (_, i) => ({ name: `file-${i}.md` }))
   await mount(<WorkList made={made} />, async () => {
@@ -306,11 +361,52 @@ test("the work aside caps at 560 px and slides in from the right", async () => {
     const aside = find('aside[aria-label="The work"]')
     assert.ok(aside?.classList.contains("max-w-[560px]"))
     assert.ok(aside?.classList.contains("min-w-[340px]"))
-    assert.ok(aside?.classList.contains("m-work-panel"))
+    assert.ok(aside?.classList.contains("m-aside"), "named for the page change it opens with")
+    assert.ok(aside?.hasAttribute("data-arrives"), "a panel landing on a standing page grows in")
   })
   await mount(<WorkAside device="tablet">The work</WorkAside>, async () => {
     const aside = find('aside[aria-label="The work"]')
     assert.ok(aside?.classList.contains("max-w-[560px]"))
     assert.ok(aside?.classList.contains("min-w-[300px]"))
   })
+})
+
+test("a work panel drawn with the page that opens it moves with that page, not on its own", async () => {
+  const root = document.documentElement
+  root.dataset.page = "forward"
+  try {
+    await mount(<WorkAside device="desktop">The work</WorkAside>, async () => {
+      const aside = find('aside[aria-label="The work"]')
+      assert.ok(aside, "the panel is drawn")
+      assert.equal(aside.hasAttribute("data-arrives"), false, "no entrance of its own mid-change")
+    })
+  } finally {
+    delete root.dataset.page
+  }
+})
+
+test("a group that joins a drawn list unfolds in; the ones it opened with do not", async () => {
+  const { act } = await import("react")
+  const { createRoot } = await import("react-dom/client")
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<WorkList steps={STEPS} />))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    const steps = container.querySelector('section[aria-label="Steps"]')
+    assert.ok(steps, "the steps are drawn")
+    assert.equal(steps.closest(".m-arrive"), null, "a group drawn with its list stands still")
+    await act(async () => root.render(<WorkList steps={STEPS} changes={CHANGES} />))
+    const changes = container.querySelector('section[aria-label="Changes"]')
+    assert.ok(changes?.closest(".m-arrive"), "a group that comes later unfolds into place")
+    assert.equal(
+      container.querySelector('section[aria-label="Steps"]')?.closest(".m-arrive"),
+      null,
+      "the group already there is left as it was",
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })

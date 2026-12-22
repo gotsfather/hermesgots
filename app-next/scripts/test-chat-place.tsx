@@ -9,10 +9,12 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { getSettings, saveSettings } from "@/lib/device-settings"
+import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, leave, mount, settle } from "./component-kit"
+import { click, find, leave, mount, paste, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -23,8 +25,10 @@ const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
 const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
 const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 const realAudio = (globalThis as { Audio?: unknown }).Audio
-afterEach(() => {
+afterEach(async () => {
   globalThis.fetch = realFetch
+  await db.settings.clear()
+  forgetModelMenus()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
   if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
@@ -50,6 +54,11 @@ function host({
   delivered = false,
   holdOffset,
   holdRun = false,
+  modelOptions = true,
+  hangModelOptions = false,
+  thinking = false,
+  features,
+  projects,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
@@ -58,6 +67,16 @@ function host({
   holdOffset?: number
   /** Hold the run's answer until the test lets it go, so it can leave the thread mid-send. */
   holdRun?: boolean
+  /** Leave the host's `/api/model/options` route out, as an older host does. */
+  modelOptions?: boolean
+  /** Never answer the `/api/model/options` read. */
+  hangModelOptions?: boolean
+  /** Whether the host reads a run's options, so the thinking chip is offered. */
+  thinking?: boolean
+  /** What `/info` advertises, for screens behind a plugin feature such as Code. */
+  features?: string[]
+  /** What `/api/plugins/gots/projects` lists. */
+  projects?: unknown[]
   rows?: unknown[]
 } = {}) {
   const seen: string[] = []
@@ -75,7 +94,9 @@ function host({
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
-    if (url.endsWith("/info")) return json({ dictation: { ready: true } })
+    if (url.endsWith("/info"))
+      return json({ dictation: { ready: true }, ...(features ? { features } : {}) })
+    if (url.endsWith("/api/plugins/gots/projects")) return json({ projects: projects ?? [] })
     if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
@@ -87,16 +108,28 @@ function host({
       speaks.push(String(init?.body))
       return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
     }
-    if (url.includes("/api/model/options"))
+    if (url.endsWith("/v1/capabilities"))
       return json({
-        model: "deepseek-v3.2",
-        provider: "deepseek",
-        providers: [
-          { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
-          { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
-          { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
-        ],
+        features: {
+          run_submission: true,
+          run_events_sse: true,
+          ...(thinking ? { model_options: true } : {}),
+        },
       })
+    if (url.includes("/api/model/options")) {
+      if (hangModelOptions) return new Promise<Response>(() => undefined)
+      return modelOptions
+        ? json({
+            model: "deepseek-v3.2",
+            provider: "deepseek",
+            providers: [
+              { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
+              { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
+              { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
+            ],
+          })
+        : json({ error: { message: "No model options route" } }, 404)
+    }
     if (url.endsWith("/skills"))
       return json({
         data: [
@@ -234,6 +267,62 @@ const screen = (
     </Routes>
   </MemoryRouter>
 )
+
+/** Mounts the hub at one address. */
+const atRoute = (path: string) => (
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** Waits for the chat a first send makes. */
+async function madeChats(): Promise<Conversation[]> {
+  let rows: Conversation[] = []
+  for (let tries = 0; tries < 300; tries++) {
+    rows = await db.conversations.toArray()
+    if (rows.length) break
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+  }
+  return rows
+}
+
+/** The Code board's project, as its host lists it. */
+const CODE_PROJECT = {
+  id: "gots",
+  name: "Gots",
+  created_at: (Date.now() - 86_400_000 * 30) / 1000,
+  status: "ready",
+  folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+}
+
+/** A bot on its own host, so the plugin info cache can hold features another case didn't. */
+const codeProfile: Profile = { ...profile, baseUrl: `${HOST}/code/v1` }
+
+/** Opens the model chooser from the pill and picks one model. */
+async function pickModel(provider: string, model: string) {
+  const pill = () => find('[aria-label^="Model:"]')
+  await until(
+    () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: "),
+    "the composer draws the model pill",
+  )
+  await click(pill())
+  const sheet = () => find('[role="dialog"][aria-label="Model"]')
+  await until(() => sheet() !== null, "the model chooser opens")
+  const row = (text: string) =>
+    [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+      one.textContent?.includes(text),
+    ) ?? null
+  await until(() => row(provider) !== null, "the host's providers are listed")
+  await click(row(provider))
+  await until(() => row(model) !== null, "the provider's models are listed")
+  await click(row(model))
+  await until(
+    () => (pill()?.getAttribute("aria-label") ?? "").startsWith(`Model: ${model}`),
+    "the pill names the pick",
+  )
+}
 
 /** Where a test's tap landed, with the navigation state it carried. */
 function Where() {
@@ -831,12 +920,577 @@ test("a file picked from + is saved on the host and named in the message", async
   await db.profiles.clear()
 })
 
-test("no model pill sits on the box: the design has none for now", async () => {
+test("a pasted file stages in the chat composer and rides the next send", async () => {
   await db.profiles.put(profile)
+  const fake = host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    const field = find("form textarea") as HTMLTextAreaElement
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+    const event = await paste(field, [file])
+    assert.equal(event.defaultPrevented, true, "the composer takes the pasted file")
+    assert.match(find('[aria-label="Files in your message"]')?.textContent ?? "", /notes\.txt/)
+    assert.equal(
+      fake.seen.some((line) => line.includes("/v1/runs")),
+      false,
+      "a paste sends nothing",
+    )
+    await type("Summarise this")
+    await submit()
+    assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
+    const sentInput = ((sent?.input as { content: string }[] | undefined) ?? [])[0]?.content ?? ""
+    assert.match(String(sentInput), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sentInput), /path="\/uploads\/notes\.txt"/)
+    assert.match(log(), /notes\.txt/, "your bubble names the file")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a chat's stored pick sends no model while the switch is off", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-pick-off",
+    profileId: "p1",
+    hermesSessionId: "gots-pick-off",
+    title: "Pick",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+    assert.equal(run.model, undefined, "the stored pick names no model while the switch is off")
+    assert.equal(run.provider, undefined, "and no provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a chat's stored pick names the model while the switch is on", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-pick-on",
+    profileId: "p1",
+    hermesSessionId: "gots-pick-on",
+    title: "Pick",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, "claude-opus-4-5", "the stored pick rides the run")
+    assert.equal(run.provider, "anthropic", "with its provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("no model pill sits in the composer until the Model selector switch is on", async () => {
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true })
   host()
   await mount(screen, async () => {
     await settle()
     assert.equal(find('[aria-label^="Model:"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the Developer switch shows the composer's model pill, and a pick rides the chat's run", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-choose",
+    profileId: "p1",
+    hermesSessionId: "gots-choose",
+    title: "Choose",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    const pill = () => find('[aria-label^="Model:"]')
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+      "the pill names the bot's own model in the controls row",
+    )
+    const controls = find('[data-slot="composer-controls"]')
+    assert.ok(
+      pill() && controls?.contains(pill()),
+      "the pill stands in the composer controls row beside +",
+    )
+    await click(pill())
+    const sheet = () => find('[role="dialog"][aria-label="Model"]')
+    await until(() => sheet() !== null, "the model chooser sheet opens")
+    const row = (text: string) =>
+      [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+        one.textContent?.includes(text),
+      ) ?? null
+    await until(() => row("Anthropic") !== null, "the host's providers are listed")
+    await click(row("Anthropic"))
+    await until(() => row("claude-opus-4-5") !== null, "Anthropic's models are listed")
+    await click(row("claude-opus-4-5"))
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: claude-opus-4-5"),
+      "the pill names the pick",
+    )
+    let stored: Conversation | undefined
+    for (let tries = 0; tries < 100; tries++) {
+      stored = await db.conversations.get("c-choose")
+      if (stored?.modelChoice?.model === "claude-opus-4-5") break
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.deepEqual(
+      stored?.modelChoice,
+      { provider: "anthropic", model: "claude-opus-4-5" },
+      "the pick is kept on this chat",
+    )
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, "claude-opus-4-5", "the chat's run names the pick")
+    assert.equal(run.provider, "anthropic", "with its provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("choosing the bot's own model clears this chat's pick to the empty marker", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-own",
+    profileId: "p1",
+    hermesSessionId: "gots-own",
+    title: "Own",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    const pill = () => find('[aria-label^="Model:"]')
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: claude-opus-4-5"),
+      "the pill names the chat's stored pick",
+    )
+    await click(pill())
+    const sheet = () => find('[role="dialog"][aria-label="Model"]')
+    await until(() => sheet() !== null, "the model chooser sheet opens")
+    const own = [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+      (one.textContent ?? "").includes("Hermes’s own"),
+    )
+    assert.ok(own, "the bot's own row stands above the providers")
+    await click(own ?? null)
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+      "the pill names the bot's own model again",
+    )
+    let stored: Conversation | undefined
+    for (let tries = 0; tries < 100; tries++) {
+      stored = await db.conversations.get("c-own")
+      if (stored?.modelChoice?.model === "") break
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.deepEqual(
+      stored?.modelChoice,
+      { provider: "", model: "" },
+      "the chat keeps the empty marker, not no field",
+    )
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, undefined, "the run names no model")
+    assert.equal(run.provider, undefined, "and no provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the model selector hides the thinking pill and carries the thinking levels", async () => {
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true, thinking: undefined })
+  const fake = host({ thinking: true })
+  await mount(screen, async () => {
+    await settle()
+    const pill = () => find('[aria-label^="Model:"]')
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+      "the model pill draws",
+    )
+    await until(
+      () => fake.seen.some((line) => line.includes("/v1/capabilities")),
+      "the host is asked whether it reads run options",
+    )
+    await settle()
+    assert.equal(
+      find('button[aria-label^="How hard it thinks"]'),
+      null,
+      "the thinking pill is hidden while the model selector stands",
+    )
+    assert.equal(
+      pill()?.firstElementChild?.getAttribute("data-provider-mark"),
+      "deepseek",
+      "the model pill starts with the model's provider mark",
+    )
+    assert.equal(
+      /BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
+      false,
+      "and the pill names no score",
+    )
+    assert.doesNotMatch(pill()?.textContent ?? "", /BenchLM|50/, "nor shows a score")
+    await click(pill())
+    const sheet = () => find('[role="dialog"][aria-label="Model"]')
+    await until(() => sheet() !== null, "the model chooser sheet opens")
+    assert.equal(
+      /BenchLM/.test(sheet()?.textContent ?? ""),
+      false,
+      "no model scores in the chooser",
+    )
+    assert.equal(
+      [...sheet()!.querySelectorAll("[aria-label]")].some((one) =>
+        /BenchLM/.test(one.getAttribute("aria-label") ?? ""),
+      ),
+      false,
+      "nor in any model row's name",
+    )
+    const thinkingRow = [...sheet()!.querySelectorAll("button")].find((one) =>
+      (one.getAttribute("aria-label") ?? "").startsWith("Thinking:"),
+    )
+    assert.ok(thinkingRow, "the selector carries the Thinking row")
+    assert.equal(
+      thinkingRow?.getAttribute("aria-label"),
+      "Thinking: Medium",
+      "and names the bot's own level",
+    )
+    await click(thinkingRow ?? null)
+    await until(
+      () => sheet()?.querySelector('[role="menuitemradio"]') !== null,
+      "the thinking levels open inside the selector",
+    )
+    const low = [...(sheet()?.querySelectorAll('[role="menuitemradio"]') ?? [])].find((one) =>
+      (one.textContent ?? "").startsWith("Low"),
+    )
+    await click(low ?? null)
+    await leave()
+    assert.equal(
+      find('[role="dialog"][aria-label="Model"]'),
+      null,
+      "choosing a level closes the selector",
+    )
+    let kept: string | undefined
+    for (let tries = 0; tries < 100; tries++) {
+      kept = (await getSettings()).thinking
+      if (kept === "low") break
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.equal(kept, "low", "the device keeps the thinking level picked in the selector")
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.deepEqual(
+      run.model_options,
+      { reasoning_effort: "low" },
+      "the next run carries the level from the selector",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("with the model selector off, the thinking pill stays beside +", async () => {
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true })
+  const fake = host({ thinking: true })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/v1/capabilities")),
+      "the host is asked whether it reads run options",
+    )
+    await until(
+      () => find('button[aria-label^="How hard it thinks"]') !== null,
+      "the thinking pill draws",
+    )
+    assert.ok(
+      find('[data-slot="composer-controls"]')?.contains(
+        find('button[aria-label^="How hard it thinks"]'),
+      ),
+      "the thinking pill stands in the controls row beside +",
+    )
+    assert.equal(find('[aria-label^="Model:"]'), null, "and no model pill draws")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the model selector keeps the thinking pill hidden when the host lists no models", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({ thinking: true, modelOptions: false })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/v1/capabilities")),
+      "the host is asked whether it reads run options",
+    )
+    await until(
+      () => fake.seen.some((line) => line.includes("/api/model/options")),
+      "the host is asked for its models",
+    )
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    assert.equal(
+      find('[aria-label^="Model:"]'),
+      null,
+      "no model pill where the host lists no models",
+    )
+    assert.equal(
+      find('button[aria-label^="How hard it thinks"]'),
+      null,
+      "and the thinking pill stays hidden while the selector is on",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a host whose model options route never answers draws no pill", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({ hangModelOptions: true })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/api/model/options")),
+      "the host is asked for its models",
+    )
+    assert.equal(
+      find('[aria-label^="Model:"]'),
+      null,
+      "a host that never answers its models draws no pill",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a new chat's own row keeps the empty marker when its first send makes the chat", async () => {
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  host()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const pill = () => find('[aria-label^="Model:"]')
+      await until(() => pill() !== null, "the model pill draws on a new thread")
+      await click(pill())
+      const sheet = () => find('[role="dialog"][aria-label="Model"]')
+      await until(() => sheet() !== null, "the model chooser sheet opens")
+      const own = [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+        (one.textContent ?? "").includes("Hermes’s own"),
+      )
+      assert.ok(own, "the bot's own row stands above the providers")
+      await click(own ?? null)
+      await type("Check the backup")
+      await submit()
+      let rows: Conversation[] = []
+      for (let tries = 0; tries < 100; tries++) {
+        rows = await db.conversations.toArray()
+        if (rows.length) break
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      }
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "", model: "" },
+        "the created chat keeps the empty marker",
+      )
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the Threads list box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  try {
+    await mount(atRoute("/bot/p1/threads"), async () => {
+      await settle()
+      const pill = () => find('[aria-label^="Model:"]')
+      await until(
+        () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+        "the Threads list box draws the model pill",
+      )
+      const controls = find('[data-slot="composer-controls"]')
+      assert.ok(pill() && controls?.contains(pill()), "the pill stands in the controls row")
+      assert.equal(
+        find('[aria-label^="How hard it thinks"]'),
+        null,
+        "the thinking chip hides while the selector is on",
+      )
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Check the backup")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a start without a pick creates a chat with no modelChoice", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  try {
+    await mount(atRoute("/bot/p1/threads"), async () => {
+      await settle()
+      await until(() => find('[aria-label^="Model:"]') !== null, "the model pill draws")
+      await type("Plain start")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].modelChoice, undefined, "a start that never picked writes no pick")
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the Code board box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(codeProfile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({
+    features: ["projects", "sessions", "todos", "prs_batch"],
+    projects: [CODE_PROJECT],
+  })
+  try {
+    await mount(atRoute("/bot/p1/code"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Fix the login bug")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].projectId, "gots", "the chat is a session in its project")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the New code session box draws the model pill and starts its chat on the pick", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(codeProfile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({
+    features: ["projects", "sessions", "todos", "prs_batch"],
+    projects: [CODE_PROJECT],
+  })
+  try {
+    await mount(atRoute("/bot/p1/code/new"), async () => {
+      await settle()
+      await settle()
+      await settle()
+      await pickModel("Anthropic", "claude-opus-4-5")
+      await type("Fix the login bug")
+      await submit()
+      const rows = await madeChats()
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.equal(rows[0].projectId, "gots", "the chat is a session in its project")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "anthropic", model: "claude-opus-4-5" },
+        "the created chat keeps the pick",
+      )
+      await until(() => fake.bodies.run !== undefined, "the run went out")
+      const run = fake.bodies.run as Record<string, unknown>
+      assert.equal(run.model, "claude-opus-4-5", "the run names the pick")
+      assert.equal(run.provider, "anthropic", "with its provider")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a host with no model options route draws no pill", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({ modelOptions: false })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/api/model/options")),
+      "the host is asked for its models",
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.equal(find('[aria-label^="Model:"]'), null, "no pill where the host lists no models")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -969,7 +1623,11 @@ test("/thread in Main starts a side thread off screen and leaves a card where it
     const ready = [...document.querySelectorAll("button")].find((one) =>
       /Plan my Lisbon weekend/.test(one.textContent ?? ""),
     )
-    assert.equal(ready?.hasAttribute("aria-disabled"), false, "the card is tappable once the chat exists")
+    assert.equal(
+      ready?.hasAttribute("aria-disabled"),
+      false,
+      "the card is tappable once the chat exists",
+    )
     await click(ready ?? null)
     await settle()
     assert.ok(
@@ -1042,7 +1700,13 @@ test("reading a second reply aloud speaks it while the first is still playing", 
   const fake = host()
   fake.setRows([
     { id: 1, role: "user", content: "First question", timestamp: sent },
-    { id: 2, role: "assistant", content: "First answer.", finish_reason: "stop", timestamp: sent + 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "First answer.",
+      finish_reason: "stop",
+      timestamp: sent + 1,
+    },
     { id: 3, role: "user", content: "Second question", timestamp: sent + 2 },
     {
       id: 4,
@@ -1275,15 +1939,15 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
   const fake = host()
   mic()
   const place = (name: string) =>
-    [...document.querySelectorAll('nav[aria-label="Places"] button')].find((b) =>
-      b.textContent?.includes(name),
+    [...document.querySelectorAll('nav[aria-label="Places"] button')].find(
+      (b) => b.getAttribute("aria-label") === name || b.textContent?.includes(name),
     ) ?? null
   await mount(screen, async () => {
     await settle()
     await click(find('[aria-label="Talk"]'))
     await settle()
     assert.ok(voiceBar(), "the voice bar is open")
-    await click(place("Shelf"))
+    await click(place("Canvas"))
     await settle()
     assert.ok(
       fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),
@@ -1323,9 +1987,9 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
 const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
 
 /** Waits until `ok` holds, giving the page's own async reads time to land. */
-async function until(ok: () => boolean) {
+async function until(ok: () => boolean, words = "the condition held") {
   for (let i = 0; i < 100 && !ok(); i += 1) await settle()
-  assert.ok(ok(), "the condition held")
+  assert.ok(ok(), words)
 }
 
 /** Makes the page as tall as `height` for each scroller, since this DOM has no layout. */
@@ -1726,7 +2390,11 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
           top = to
         },
       })
-      assert.equal(find('[aria-label="Scroll to end"]'), null, "at the end, no control covers the chat")
+      assert.equal(
+        find('[aria-label="Scroll to end"]'),
+        null,
+        "at the end, no control covers the chat",
+      )
       top = 2000
       await act(async () => {
         main.dispatchEvent(new Event("scroll"))
@@ -1739,10 +2407,7 @@ test("a chat scrolled away offers Scroll to end, and a tap returns to the end", 
         jump.parentElement?.classList.contains("bottom-0"),
         "and sits half the gap above the box",
       )
-      assert.ok(
-        jump!.classList.contains("bg-background"),
-        "its fill is opaque, not see-through",
-      )
+      assert.ok(jump!.classList.contains("bg-background"), "its fill is opaque, not see-through")
       await click(jump)
       await settle()
       assert.equal(top, 3400, "a tap returns the log to its end")
@@ -2080,7 +2745,10 @@ test("the first send of a blank new thread flies its start coin into the header 
         assert.equal(seen[0].heads, 0, "the old page holds no thread header")
         assert.equal(seen[0].coins, 1, "and the start's own coin, named for the morph")
         assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
-        assert.ok(find("[data-thread-head] [data-thread-coin]"), "the header is created with its coin")
+        assert.ok(
+          find("[data-thread-head] [data-thread-coin]"),
+          "the header is created with its coin",
+        )
         assert.equal(find("[data-start-coin]"), null, "the start's coin gives way to the log")
         await act(async () => {
           ends.shift()?.()
@@ -2201,7 +2869,6 @@ test("sending a message moves its sidebar row to Working at once", async () => {
   }
 })
 
-
 /**
  * A thread that starts from its first send keeps its Working mark in the lists after the reader
  * goes back, before the host's live-runs answer names the run, and leaves Working once the host's
@@ -2252,7 +2919,9 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await settle()
         await act(async () => fake.releaseRun())
         await settle()
-        await until(() => section("Working").includes("New chat") || section("Idle").includes("New chat"))
+        await until(
+          () => section("Working").includes("New chat") || section("Idle").includes("New chat"),
+        )
         assert.match(
           section("Working"),
           /New chat/,
@@ -2282,4 +2951,51 @@ test("a started thread keeps its Working mark after the reader goes back", async
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+test("an approval event's host context draws on the docked card", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      description: "Delete the build output",
+      choices: ["once", "deny"],
+      why: "Asked because approvals are set to Manual.",
+      runs_on: "device",
+      boundary: {
+        host: "device",
+        availability: "verified",
+        mounts: { scope: "device" },
+        network: { policy: "unrestricted" },
+      },
+      effect: { action: "delete", recipients: ["dist"], reversible: false },
+    })
+    const text = document.body.textContent ?? ""
+    assert.match(text, /rm -rf dist/, "the command is always shown")
+    assert.match(text, /Deletes in dist · can’t be undone/)
+    assert.ok(button("Why this?"))
+    assert.ok(
+      !text.includes("Asked because approvals are set to Manual."),
+      "why waits behind one tap",
+    )
+    await click(button("Why this?"))
+    const sheet = find('[role="dialog"]')
+    if (!sheet) throw new Error("the sheet opens on Why this?")
+    const sheetText = sheet.textContent ?? ""
+    assert.match(sheetText, /Asked because approvals are set to Manual\./)
+    assert.match(sheetText, /Runs onYour computer/)
+    assert.match(sheetText, /FilesYour computer’s files/)
+    assert.match(sheetText, /NetworkUnrestricted/)
+    assert.equal(button("Always allow"), null, "the host offered no Always for this command")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
 })

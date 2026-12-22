@@ -5,9 +5,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { ModelChooser } from "@/components/model-picker"
+import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { speechDetail, speechMenu, speechOf, speechPick } from "@/lib/speech-host"
-import { click, find, mount } from "./component-kit"
+import { click, find, mount, until } from "./component-kit"
 
 const MENU = {
   providers: [
@@ -132,6 +132,173 @@ test("the model skeleton matches the providers onscreen and defaults to three", 
   })
 })
 
+test("the composer's chooser shows no model scores and its pill wears the provider mark with no score", async () => {
+  const menu = {
+    model: "claude-opus-4-5",
+    providers: [{ slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] }],
+  }
+  await mount(
+    <>
+      <ModelPill
+        model="claude-opus-4-5"
+        provider="anthropic"
+        providerName="Anthropic"
+        open={false}
+        onClick={() => undefined}
+      />
+      <ModelChooser
+        botName="Hermes"
+        menu={menu}
+        recent={[]}
+        scores={false}
+        onPick={() => undefined}
+        onRefresh={() => undefined}
+        onClose={() => undefined}
+      />
+    </>,
+    async () => {
+      const pill = find('button[aria-label^="Model:"]')
+      assert.equal(
+        pill?.firstElementChild?.getAttribute("data-provider-mark"),
+        "anthropic",
+        "the pill starts with its provider's mark",
+      )
+      assert.equal(
+        pill?.getAttribute("aria-label"),
+        "Model: claude-opus-4-5",
+        "the pill's name carries no score",
+      )
+      assert.equal(pill?.textContent, "claude-opus-4-5", "and no score stands at its end")
+      const text = document.body.textContent ?? ""
+      assert.doesNotMatch(
+        text,
+        /BenchLM|best 53/,
+        "no score note, best score or own-row score in the chooser",
+      )
+      assert.doesNotMatch(
+        find('[aria-label^="claude-opus-4-5,"]')?.getAttribute("aria-label") ?? "",
+        /BenchLM/,
+        "and no score in a model row's name",
+      )
+    },
+  )
+})
+
+test("the pill drops leading model path segments instead of ellipsizing its name", async () => {
+  const realRect = HTMLElement.prototype.getBoundingClientRect
+  const realClient = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+  const realScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth")
+  const textWidth = (el: Element) => (el.textContent?.length ?? 0) * 10
+  let available = 300
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const width = this.hasAttribute?.("data-model-measure") ? textWidth(this) : 0
+    return {
+      width,
+      height: 0,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect
+  }
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get() {
+      return this.getAttribute?.("data-slot") === "model-name" ? available : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+    configurable: true,
+    get() {
+      return this.getAttribute?.("data-slot") === "model-name" ? textWidth(this) : 0
+    },
+  })
+  const pill = () => (
+    <ModelPill
+      model="litellm/anthropic/claude-sonnet-5.5"
+      provider="anthropic"
+      providerName="Anthropic"
+      open={false}
+      onClick={() => undefined}
+    />
+  )
+  try {
+    available = 400
+    await mount(pill(), async () => {
+      assert.equal(
+        find('button[aria-label^="Model:"]')?.textContent,
+        "litellm/anthropic/claude-sonnet-5.5",
+        "the whole name stays when it fits",
+      )
+    })
+    available = 300
+    await mount(pill(), async () => {
+      const button = find('button[aria-label^="Model:"]')
+      assert.equal(
+        button?.textContent,
+        "anthropic/claude-sonnet-5.5",
+        "the first trim drops the leading vendor segment",
+      )
+      assert.equal(
+        button?.getAttribute("aria-label"),
+        "Model: litellm/anthropic/claude-sonnet-5.5",
+        "the accessible name keeps the whole model",
+      )
+    })
+    available = 200
+    await mount(pill(), async () => {
+      assert.equal(
+        find('button[aria-label^="Model:"]')?.textContent,
+        "claude-sonnet-5.5",
+        "the second trim drops the provider segment",
+      )
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = realRect
+    if (realClient) Object.defineProperty(HTMLElement.prototype, "clientWidth", realClient)
+    else delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth
+    if (realScroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", realScroll)
+    else delete (HTMLElement.prototype as { scrollWidth?: unknown }).scrollWidth
+  }
+})
+
+test("the model selector carries the thinking levels when it is given them", async () => {
+  const picked: string[] = []
+  let closed = 0
+  const menu = {
+    providers: [{ slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] }],
+  }
+  await mount(
+    <ModelChooser
+      botName="Hermes"
+      menu={menu}
+      recent={[]}
+      thinking={{ level: "medium", onPick: (one) => picked.push(one) }}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => {
+        closed += 1
+      }}
+    />,
+    async () => {
+      const row = find('button[aria-label="Thinking: Medium"]')
+      assert.ok(row, "the Thinking row names the level in effect")
+      await click(row)
+      await until(() => find('[role="menuitemradio"]') !== null, "the levels open")
+      assert.ok(find('button[aria-label="All models"]'), "with a way back to the models")
+      const low = [...document.querySelectorAll('[role="menuitemradio"]')].find((one) =>
+        (one.textContent ?? "").startsWith("Low"),
+      )
+      await click(low ?? null)
+      assert.deepEqual(picked, ["low"], "picking a level hands it back")
+      assert.equal(closed, 1, "and closes the selector")
+    },
+  )
+})
+
 test("a list BenchLM doesn't rank carries a detail line instead of a score", async () => {
   const picked: unknown[] = []
   const read = speechOf({
@@ -178,7 +345,11 @@ test("a list BenchLM doesn't rank carries a detail line instead of a score", asy
       )
       await click(rowNamed("Local"))
       const base = find('[aria-label="base, Local"]')
-      assert.match(base?.textContent ?? "", /145 MB · 13× realtime · In use/, "the row says its cost")
+      assert.match(
+        base?.textContent ?? "",
+        /145 MB · 13× realtime · In use/,
+        "the row says its cost",
+      )
       assert.match(
         find('[aria-label="small, Local"]')?.textContent ?? "",
         /484 MB · Recommended/,

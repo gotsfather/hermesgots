@@ -974,7 +974,7 @@ def hear(path: Path, take_id: str) -> Dict[str, Any]:
         return found
     file = folder(path, take_id) / TAKE
     try:
-        heard = dictation._landed(dictation._dispatcher(dictation._tools())(str(file)))
+        heard = dictation._landed(dictation.transcribe_result(str(file)))
     except dictation.DictationError as error:
         return _land(path, take_id, None, str(error))
     except Exception:

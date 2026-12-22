@@ -3,8 +3,7 @@
 Save a page, a video, a podcast, a file or a note once. Your bot reads it, writes a summary and
 splits it into parts, so you can read it later and your bots can answer from it. Shelf opens on
 one pick for the time you have, then everything saved, and a start box at the bottom offers Ask,
-Save and Upload. It is one of the places: the default order puts it in the page row, and the
-arrangement can move it into the sidebar row with that row’s header and chrome.
+Save and Upload. It is one of the places: its place in the shortcut order affects where it is reached, not its header or page layout.
 
 - **Screen:** `ShelfScreen` in `src/components/shelf-screen.tsx`
 - **Stories:** `Redesign/Screens/Shelf` in `src/components/redesign-screen-shelf.stories.tsx`

@@ -16,6 +16,7 @@ import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 /** The features each part of the screen needs from the host's `/info`. */
 export const PROJECT_FEATURES = {
   list: "projects",
+  agents: "project_agents",
   repos: "project_repos",
   usage: "project_usage",
   github: "github",
@@ -53,6 +54,11 @@ export async function updateProject(
   await pluginCall(host, at(id), { body: fields })
 }
 
+/** Sets exactly which agents (profile names) are attached to a project. */
+export async function setProjectAgents(host: HostConnection, id: string, agents: string[]) {
+  await pluginCall(host, at(id, "/agents"), { body: { agents } })
+}
+
 /** Clones another repository into a project, in the background. */
 export async function addProjectRepo(host: HostConnection, id: string, repo: string) {
   await pluginCall(host, at(id, "/repos"), { body: { repo } })
@@ -78,6 +84,32 @@ export async function readProjectLibrary(host: HostConnection, id: string, signa
 
 export async function readReadyIssues(host: HostConnection, id: string, signal?: AbortSignal) {
   return readyIssuesIn(await pluginCall(host, at(id, "/tasks"), { signal }))
+}
+
+/** How far a session's to-do list has got, or undefined when it has none. */
+export async function readSessionProgress(
+  host: HostConnection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<{ done: number; total: number } | undefined> {
+  const body = await pluginCall<{ progress?: { done?: unknown; total?: unknown } }>(
+    host,
+    `/sessions/${encodeURIComponent(session)}/todos`,
+    { signal },
+  )
+  const done = body.progress?.done
+  const total = body.progress?.total
+  if (
+    typeof done !== "number" ||
+    typeof total !== "number" ||
+    !Number.isInteger(done) ||
+    !Number.isInteger(total) ||
+    done < 0 ||
+    total <= 0 ||
+    done > total
+  )
+    return undefined
+  return { done, total }
 }
 
 /** Every named session's pull requests in one read. */

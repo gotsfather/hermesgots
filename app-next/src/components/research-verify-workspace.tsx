@@ -3,6 +3,7 @@ import { ChevronRightIcon, SearchIcon, TriangleAlertIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import type { Content, Verdict, Verification, VerifyPart } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
+import { dateWords } from "@/lib/format"
 import { PillButton } from "./page-frame"
 import { ResearchSegments, SideCard, VerdictPill } from "./research-parts"
 import { useDevice } from "./responsive"
@@ -19,6 +20,14 @@ const stanceNames: Record<NonNullable<VerifyPart["stance"]>, Verdict> = {
 }
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
 const unique = (ids: string[]) => [...new Set(ids)]
+const stanceLabel = (part: VerifyPart) =>
+  part.stance === "thin" && part.direction
+    ? part.direction === "supports"
+      ? "Thin evidence for"
+      : "Thin evidence against"
+    : part.stance
+      ? stanceNames[part.stance]
+      : "No part verdict recorded"
 
 function PartStance({ part }: { part: VerifyPart }) {
   return (
@@ -298,7 +307,8 @@ export function VerifyWorkspace({
   onClaim: (id: string) => void
   onSource?: (id: string) => void
 }) {
-  const phone = useDevice() === "phone"
+  const device = useDevice()
+  const phone = device === "phone"
   const tabsRef = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<Mode>(initialMode)
   const [partId, setPartId] = useState(initialPart)
@@ -313,8 +323,14 @@ export function VerifyWorkspace({
         ? p.stance === "refuted"
         : verdict === "Disputed"
           ? p.stance === "disputed"
-          : false,
+          : verdict === "Thin evidence"
+            ? p.stance === "thin"
+            : false,
   )
+  const caveat =
+    verdict === "Partly supported"
+      ? parts.find((p) => p.stance && p.stance !== "supported")
+      : undefined
   const selectedPart = parts.find((p) => p.part === partId)
   const scoped = selectedPart ? [selectedPart] : parts
   const forIds = unique(scoped.flatMap((p) => p.for))
@@ -368,7 +384,10 @@ export function VerifyWorkspace({
       <div
         className={cn(
           "grid min-w-0 items-start gap-5",
-          !phone && "grid-cols-[minmax(0,1fr)_250px]",
+          !phone &&
+            (device === "tablet"
+              ? "grid-cols-[minmax(0,1fr)_280px]"
+              : "grid-cols-[minmax(0,1fr)_320px]"),
         )}
       >
         <div className="flex min-w-0 flex-col gap-5">
@@ -379,7 +398,12 @@ export function VerifyWorkspace({
                 <VerdictPill verdict={verdict} big />
                 {keyPart && (
                   <p className="text-lg leading-snug font-semibold wrap-anywhere">
-                    {stanceNames[keyPart.stance!]}: {keyPart.text}
+                    {stanceLabel(keyPart)}: {keyPart.text}
+                  </p>
+                )}
+                {caveat && (
+                  <p className="text-sm leading-relaxed wrap-anywhere">
+                    <span className="font-semibold">{stanceLabel(caveat)}:</span> {caveat.text}
                   </p>
                 )}
                 <p
@@ -405,7 +429,7 @@ export function VerifyWorkspace({
                   {verification.checkedAt && (
                     <span>
                       Checked{" "}
-                      {new Date(verification.checkedAt).toLocaleDateString(undefined, {
+                      {dateWords(verification.checkedAt, undefined, {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -448,6 +472,7 @@ export function VerifyWorkspace({
                         segs={p}
                         claims={content.cl}
                         references={references}
+                        warnMissing
                         onClaim={onClaim}
                       />
                     </p>

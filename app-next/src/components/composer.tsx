@@ -9,15 +9,19 @@
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react"
 
+import { type Draft, useDraftWords } from "@/lib/draft"
+import { pastedFiles } from "@/lib/attachment-caps"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
@@ -73,8 +77,12 @@ interface ComposerProps {
   menu?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
+  /** Puts the cursor in the words field when the box appears. */
+  autoFocus?: boolean
   /** The `/skill` words and `@reference` names to accent in the field. */
   marks?: FieldMark[]
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   className?: string
 }
 
@@ -136,6 +144,8 @@ export function PromptForm({
   onChange,
   onSend,
   onEscape,
+  onFieldFocus,
+  autoFocus,
   label,
   ariaLabel,
   before,
@@ -147,6 +157,7 @@ export function PromptForm({
   multiline,
   fieldRef,
   marks,
+  onPasteFiles,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -155,6 +166,10 @@ export function PromptForm({
   onSend?: () => void
   /** Escape in the box, told whether anything is typed. */
   onEscape?: (typed: boolean) => void
+  /** The words field took focus. */
+  onFieldFocus?: () => void
+  /** Puts the cursor in the words field when the form appears. */
+  autoFocus?: boolean
   label: string
   /** The accessible name, where it differs from the placeholder. */
   ariaLabel?: string
@@ -167,6 +182,8 @@ export function PromptForm({
   fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   /**
    * Two-row layout: the words wrap onto as many lines as they take, up to eight, then scroll, with
    * the controls on the row below. On a keyboard Enter sends and Shift+Enter starts a line; on a
@@ -183,6 +200,13 @@ export function PromptForm({
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
   const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
+  const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+    if (!onPasteFiles) return
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    onPasteFiles(files)
+  }
   const attachMirror = useCallback((node: HTMLDivElement | null) => {
     mirror.current = node
     if (node && box.current) node.scrollTop = box.current.scrollTop
@@ -226,6 +250,9 @@ export function PromptForm({
     if (!el) return
     syncWrap(el)
   }, [value, multiline, syncWrap])
+  useEffect(() => {
+    if (autoFocus) box.current?.focus()
+  }, [autoFocus])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
     const el = box.current
@@ -263,6 +290,8 @@ export function PromptForm({
               rows={1}
               value={value}
               onChange={(e) => onChange?.(e.target.value)}
+              onFocus={onFieldFocus}
+              onPaste={pasted}
               onScroll={(e) => {
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
               }}
@@ -327,6 +356,8 @@ export function PromptForm({
       <input
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
+        onFocus={onFieldFocus}
+        onPaste={pasted}
         onKeyDown={(e) => {
           if (e.key === "Escape") onEscape?.(typed)
         }}
@@ -377,6 +408,22 @@ function splitMarks(value: string, marks: FieldMark[] = []) {
   return pieces
 }
 
+/**
+ * The composer over a `Draft`: it reads the words itself, so a keystroke draws this box and nothing
+ * that holds it. `marksFor` accents the words picked from a menu, read from the words as they stand.
+ */
+export function DraftComposer({
+  draft,
+  marksFor,
+  ...props
+}: Omit<ComposerProps, "value" | "onChange" | "marks"> & {
+  draft: Draft
+  marksFor?: (words: string) => FieldMark[]
+}) {
+  const words = useDraftWords(draft)
+  return <Composer {...props} value={words} onChange={draft.set} marks={marksFor?.(words)} />
+}
+
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
 const enterSends = () =>
   typeof window !== "undefined" &&
@@ -406,8 +453,10 @@ export function Composer({
   menu,
   marks,
   ready,
+  autoFocus,
   className,
   fieldRef,
+  onPasteFiles,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
   const micButton = (
@@ -435,15 +484,15 @@ export function Composer({
   )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
-      <Presence>
-        {menu && (
-          <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
-            <div className="m-card origin-bottom">{menu}</div>
-          </Layer>
-        )}
-      </Presence>
       {edge}
-      <ComposerBox files={files}>
+      <ComposerBox files={files} className="relative">
+        <Presence>
+          {menu && (
+            <Layer className="absolute inset-x-0 bottom-full z-20 mb-2" data-slot="composer-menu">
+              <div className="m-card origin-bottom">{menu}</div>
+            </Layer>
+          )}
+        </Presence>
         {voice ?? (
           <PromptForm
             multiline
@@ -453,6 +502,8 @@ export function Composer({
             onSend={onSend}
             ready={ready}
             marks={marks}
+            onPasteFiles={onPasteFiles}
+            autoFocus={autoFocus}
             onEscape={() => busy && onStop?.()}
             label={words}
             before={
@@ -476,7 +527,7 @@ export function Composer({
                 {tools && (
                   // Pulled in against +: the button is 44px with its glyph in the middle, so the
                   // pill's own inset is most of the space a reader reads as a gap.
-                  <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+                  <span className="mr-1 -ml-1.5 flex min-w-0 shrink items-center">
                     <Presence>{tools}</Presence>
                   </span>
                 )}

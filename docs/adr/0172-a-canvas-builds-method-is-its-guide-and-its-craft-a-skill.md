@@ -20,3 +20,9 @@ every build rather than on every canvas.
 
 - The section still shares the host's 4,000-character cap, over which it is dropped whole and Canvas
   hides.
+
+**Amended (2026-12-21):** the split is complete: the guide's duplicated document rules, library
+catalogue sentence, full `canvas.data` contract and exhaustive sandbox refusals moved to
+`canvas-craft` (`SKILL.md`, `data.md`, generated `libraries.md`). The guide keeps the method, the
+user's design, the floor, the skill names, the two sandbox UX rules and compact tested fallbacks, at
+2,800 characters (1,180 headroom under the 3,980 gate).

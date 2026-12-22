@@ -1,8 +1,9 @@
 /**
  * What the composer's `/` and `@` menus offer. `/` is the skills the bot's profile can run, read from
- * the Gots plugin the first time the menu opens. `@` is the other bots on its host (wearing their
- * coin), cross-host Hermes peers, external & A2A agents from the host's roster (wearing their vendor
- * mark when known), and the bot's other chats by title.
+ * the Gots plugin the first time the menu opens. `@` is every enabled bot the device holds: this
+ * host's siblings as `bot` mentions, another linked host's bots as its Hermes peer's mentions
+ * (wearing their coin), a peer with no known bots as its hostname, external & A2A agents from the
+ * host's roster (wearing their vendor mark when known), and the bot's other chats by title.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageSquareIcon, ServerIcon, SparklesIcon } from "lucide-react"
@@ -15,10 +16,13 @@ import { readSkills, type Connection, type SkillItem } from "@/chat-next/api"
 import { ranked, type PickToken } from "@/chat-next/pick-token"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
 import { db } from "@/lib/db"
+import { agentKindAllowed } from "@/lib/developer-settings"
 import { faceOf } from "@/lib/face"
+import { hostLabel, profileSlugOf } from "@/lib/host-url"
 import { AGENT_ROSTER_FEATURE, readAgentRoster, type RosterAgent } from "@/lib/host-agents"
 import type { Mention } from "@/lib/mention-marker"
 import { pluginInfo } from "@/lib/plugin-info"
+import { useOpenaiAnthropicAgentsShown } from "@/lib/use-developer-settings"
 
 const MOST = 8
 
@@ -49,6 +53,19 @@ interface MentionEntry {
   icon?: typeof ServerIcon
 }
 
+/** An enabled bot on the device, with the host it belongs to and its own profile slug. */
+interface LocalBot {
+  name: string
+  slug: string
+  host: string
+  sameHost: boolean
+  leading: ReactNode
+}
+
+/** Whether a roster peer stands for this bot's host, named by host or by the peer's own id. */
+const peerOfHost = (agent: RosterAgent, host: string) =>
+  Boolean(host) && (agent.host === host || agent.id === host)
+
 export function usePicks(
   botId: string,
   connection: Connection | undefined,
@@ -59,6 +76,7 @@ export function usePicks(
   const server = connection?.server
   const apiKey = connection?.key
   const key = server && apiKey ? JSON.stringify([botId, server, apiKey]) : ""
+  const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
   const [skills, setSkills] = useState<{ key: string; value: SkillItem[] | "failed" }>()
   const read = skills?.key === key ? skills.value : undefined
   useEffect(() => {
@@ -106,12 +124,8 @@ export function usePicks(
   const localNamed = useLiveQuery(async () => {
     if (sign !== "@") return []
     const bot = await db.profiles.get(botId)
+    const profiles = await db.profiles.toArray()
     const chats = await db.conversations.where("profileId").equals(botId).toArray()
-    const bots = bot?.hostId
-      ? await db.profiles
-          .filter((one) => one.hostId === bot.hostId && one.id !== botId && !one.disabled)
-          .toArray()
-      : []
     const threads: MentionEntry[] = chats
       .filter(
         (chat) =>
@@ -129,21 +143,25 @@ export function usePicks(
         sub: "Thread",
         icon: MessageSquareIcon,
       }))
-    const others: MentionEntry[] = bots.flatMap((one) =>
-      one.hermesProfile
-        ? [
+    // A bot its host cannot name still gets its profile from its address (`profileSlugOf`), since
+    // `hermesProfile` is this device's own and a synced row does not carry it.
+    const bots: LocalBot[] = profiles.flatMap((one) =>
+      one.id === botId || one.disabled
+        ? []
+        : [
             {
-              mention: { name: one.name, kind: "bot" as const, id: one.hermesProfile },
-              sub: "Bot",
+              name: one.name,
+              slug: profileSlugOf(one),
+              host: hostLabel(one.baseUrl),
+              sameHost: Boolean(bot?.hostId && one.hostId === bot.hostId),
               leading: createElement(CoinFace, {
                 coin: { name: one.name, face: faceOf(one.face, one.id) },
                 size: 24,
               }),
             },
-          ]
-        : [],
+          ],
     )
-    return { others, threads }
+    return { bots, threads, activeHost: bot && bot.baseUrl ? hostLabel(bot.baseUrl) : "" }
   }, [sign, botId, chatSession])
 
   const skillNames = Array.isArray(active) ? active.map((skill) => skill.name) : []
@@ -173,16 +191,58 @@ export function usePicks(
     }
   }
 
-  const remoteEntries: MentionEntry[] = (roster ?? []).map((agent) => {
+  const local = localNamed && !Array.isArray(localNamed) ? localNamed : undefined
+  const activeHost = local?.activeHost ?? ""
+  const peerAgents = (roster ?? []).filter((agent) => agent.kind === "peer")
+  const botEntries: MentionEntry[] = []
+  const replacedHosts = new Set<string>()
+  for (const one of local?.bots ?? []) {
+    if (one.sameHost) {
+      botEntries.push({
+        mention: { name: one.name, kind: "bot", id: one.slug },
+        sub: "Bot",
+        leading: one.leading,
+      })
+      continue
+    }
+    if (one.host === activeHost) continue
+    const peer = peerAgents.find((agent) => peerOfHost(agent, one.host))
+    if (!peer) continue
+    replacedHosts.add(one.host)
+    botEntries.push({
+      mention: {
+        name: one.name,
+        kind: "peer",
+        id: one.slug === "default" ? peer.id : `${peer.id}/${one.slug}`,
+      },
+      sub: `Bot · ${peer.host ?? peer.name}`,
+      leading: one.leading,
+    })
+  }
+
+  const seen = new Set(botEntries.map((entry) => `${entry.mention.kind}:${entry.mention.id}`))
+  const remoteEntries: MentionEntry[] = []
+  for (const agent of (roster ?? []).filter((one) =>
+    agentKindAllowed(one.transport ?? one.kind, apiAgentsShown),
+  )) {
     if (agent.kind === "peer") {
-      return {
+      if (
+        peerOfHost(agent, activeHost) ||
+        [...replacedHosts].some((host) => peerOfHost(agent, host))
+      )
+        continue
+      const key = `peer:${agent.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      remoteEntries.push({
         mention: { name: agent.name, kind: "peer", id: agent.id },
         sub: agent.host ? `${agent.host} · Hermes peer` : "Hermes peer",
         icon: ServerIcon,
-      }
+      })
+      continue
     }
     const transport = agent.transport ? TRANSPORT_LABELS[agent.transport] : undefined
-    return {
+    remoteEntries.push({
       mention: { name: agent.name, kind: agent.kind, id: agent.id },
       sub:
         agent.kind === "a2a"
@@ -197,14 +257,9 @@ export function usePicks(
         name: agent.name,
         className: "size-4.5",
       }),
-    }
-  })
-
-  const allEntries: MentionEntry[] = [
-    ...(localNamed && !Array.isArray(localNamed) ? localNamed.others : []),
-    ...remoteEntries,
-    ...(localNamed && !Array.isArray(localNamed) ? localNamed.threads : []),
-  ]
+    })
+  }
+  const allEntries: MentionEntry[] = [...botEntries, ...remoteEntries, ...(local?.threads ?? [])]
 
   const items = ranked(
     allEntries.map((entry) => ({

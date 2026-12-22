@@ -306,7 +306,6 @@ export function DictationEntrySheet({
       .writeText(item.row.text)
       .then(() => {
         setCopied(true)
-        tell("Copied")
       })
       .catch(() => tell.error("Couldn’t copy."))
   }

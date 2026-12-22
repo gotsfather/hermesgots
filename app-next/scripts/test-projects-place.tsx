@@ -60,7 +60,12 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 
 /** A host with projects, one session whose pull request is ready, and one issue ready for Hermes. */
-function host(features: string[], wrote: { url: string; body: unknown }[], down = false) {
+function host(
+  features: string[],
+  wrote: { url: string; body: unknown }[],
+  down = false,
+  projects: unknown[] = PROJECTS,
+) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const path = url.slice(url.indexOf("/api/plugins/gots") + "/api/plugins/gots".length)
@@ -72,7 +77,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], down 
     if (path === "/projects")
       return down
         ? new Response("", { status: 502 })
-        : new Response(JSON.stringify({ projects: PROJECTS }))
+        : new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(JSON.stringify({ sessions: { "s-run": "running" } }))
     if (path.startsWith("/prs?"))
@@ -92,6 +97,9 @@ function host(features: string[], wrote: { url: string; body: unknown }[], down 
           },
         }),
       )
+    if (path === "/sessions/s-ready/todos")
+      return new Response(JSON.stringify({ progress: { done: 1, total: 3 } }))
+    if (path === "/sessions/s-run/todos") return new Response(JSON.stringify({}))
     if (path === "/projects/gots/tasks")
       return new Response(
         JSON.stringify({
@@ -125,15 +133,23 @@ async function onProjects(
   {
     features = ALL,
     sessions = [],
+    projects = PROJECTS,
+    profiles,
     down = false,
-  }: { features?: string[]; sessions?: Conversation[]; down?: boolean },
+  }: {
+    features?: string[]
+    sessions?: Conversation[]
+    projects?: unknown[]
+    profiles?: Profile[]
+    down?: boolean
+  },
   run: (wrote: { url: string; body: unknown }[]) => Promise<void>,
 ) {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(features, wrote, down)
+  globalThis.fetch = host(features, wrote, down, projects)
   try {
-    await db.profiles.bulkPut([profile(at.replaceAll("/", "-"))])
+    await db.profiles.bulkPut(profiles ?? [profile(at.replaceAll("/", "-"))])
     await db.conversations.bulkPut(sessions)
     await mount(
       <MemoryRouter initialEntries={[at]}>
@@ -182,23 +198,45 @@ test("the gallery says which project needs you, and a cloning one says how far a
 test("a project's board: a pull request to look at, what runs, an issue ready, and the … menu", async () => {
   await onProjects(
     "/bot/p1/projects",
-    { sessions: [session("ready", "Roster on tablet"), session("run", "Smoother drawer")] },
+    {
+      sessions: [
+        session("ready", "Roster on tablet", {
+          task: {
+            number: 212,
+            labels: ["app-next", "bug", "docs", "extra"],
+            label_colors: { "app-next": "1d76db", bug: "d73a4a" },
+          },
+        }),
+        session("run", "Smoother drawer"),
+      ],
+    },
     async (wrote) => {
       await click(find('button[aria-label="Gots: needs you"]'))
       await settle()
       await settle()
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /Roster on tablet#212 checks passed/)
-      assert.ok(find('button[aria-label="Open on GitHub: Roster on tablet"]'))
+      assert.match(needs, /#212Roster on tablet/)
+      assert.match(needs, /app-nextbugdocs\+1 label1\/3/)
+      assert.ok(
+        find('[data-label-color="#1d76db"]'),
+        "the label colour from the task record reaches the card dot",
+      )
+      assert.ok(find('[data-label-color="#d73a4a"]'))
+      assert.match(needs, /Updated Dec 2026/)
+      assert.ok(
+        find('button[aria-label="Pull requests: Roster on tablet"]'),
+        "the card's PR icon replaces the old action pill",
+      )
+      assert.equal(find('button[aria-label^="Open on GitHub"]'), null)
       assert.doesNotMatch(needs, /\bMerge\b/)
       assert.doesNotMatch(needs, /ready to merge/i)
       assert.match(
         find('section[aria-label="Working"]')?.textContent ?? "",
-        /Smoother drawerWorking/,
+        /SessionSmoother drawerUpdated Dec 2026/,
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",
-        /#231 on GitHubDark mode for CanvasReady for Hermes/,
+        /#231Dark mode for Canvas/,
       )
       assert.match(main(), /Made lately/)
       assert.ok(button("All 2 files"))
@@ -225,7 +263,7 @@ test("a project's board draws no Merge even where the host offers session_merge"
     { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
     async (wrote) => {
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /#212 checks passed/)
+      assert.match(needs, /Roster on tablet1\/3Updated Dec 2026/)
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
         [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,
@@ -243,4 +281,218 @@ test("a board opened by its address while the projects can't be read says so, wi
     assert.match(main(), /Couldn’t reach/)
     assert.ok(button("Try again"), "and Try again")
   })
+})
+
+/** Hermes and Scout on one host: two profiles on the same server, as a shared-projects host has. */
+const sharedProfiles = (host = "shared"): Profile[] => [
+  {
+    ...profile(host),
+    id: "p1",
+    name: "Hermes",
+    hermesProfile: "default",
+    baseUrl: `https://${host}.invalid/v1`,
+  },
+  {
+    ...profile(host),
+    id: "p2",
+    name: "Scout",
+    hermesProfile: "scout",
+    botId: "p2",
+    baseUrl: `https://${host}.invalid/p/scout/v1`,
+  },
+]
+
+test("project cards name the agents attached when the host shares projects", async () => {
+  const projects = [
+    { ...PROJECTS[0], agents: ["default", "scout"] },
+    { ...PROJECTS[1], agents: ["default"] },
+  ]
+  await onProjects(
+    "/bot/p1/projects",
+    {
+      features: [...ALL.filter((f) => f !== "github"), "project_agents"],
+      sessions: [session("ready", "Roster on tablet")],
+      projects,
+      profiles: sharedProfiles("shared"),
+    },
+    async () => {
+      const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
+      assert.ok(shared, "the shared project's card names both agents")
+      assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const cardWords = shared?.textContent ?? ""
+      assert.ok(
+        cardWords.indexOf("Latest:") < cardWords.indexOf("Hermes, Scout"),
+        "the roster sits below Latest",
+      )
+      const solo = find('button[aria-label="Smart garden: cloning"]')
+      assert.ok(solo, "a solo project keeps its plain label")
+      assert.doesNotMatch(solo?.textContent ?? "", /Hermes|Scout/)
+      assert.doesNotMatch(main(), /see these too/, "no host-wide sharing line")
+      await click(button("New project"))
+      await settle()
+      assert.doesNotMatch(document.body.textContent ?? "", /will see it too/)
+    },
+  )
+})
+
+test("a host without shared projects keeps the host-wide sharing line", async () => {
+  await onProjects(
+    "/bot/p1/projects",
+    { sessions: [session("ready", "Roster on tablet")], profiles: sharedProfiles("legacy") },
+    async () => {
+      assert.match(main(), /Scout sees these too/)
+      assert.ok(find('button[aria-label="Gots: needs you"]'), "the card names no agents")
+    },
+  )
+})
+
+test("a shared project's board names the agents it belongs to", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [session("ready", "Roster on tablet")],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("board"),
+    },
+    async () => {
+      assert.match(main(), /Agents: Hermes, Scout/)
+    },
+  )
+})
+
+test("a shared project's board lists each attached bot's sessions with that bot's coin", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [
+        session("ready", "Roster on tablet"),
+        session("scout-design", "Scout’s design", { profileId: "p2", hermesSessionId: "s-scout" }),
+      ],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("coins"),
+    },
+    async () => {
+      assert.match(main(), /Scout’s design/)
+      const scoutCard = find('section[aria-label="Working"]')
+      assert.ok(scoutCard, "Scout's resting session is on the board")
+      assert.ok(find('[role="img"][aria-label^="Scout"]'), "a session card wears its bot's coin")
+      assert.ok(
+        find('[role="img"][aria-label^="Hermes"]'),
+        "the other bot's session wears its own coin",
+      )
+    },
+  )
+})
+
+test("a disabled local bot's session keeps its coin and its local switch", async () => {
+  const profiles = sharedProfiles("disabled-scout").map((one) =>
+    one.id === "p2" ? { ...one, disabled: true } : one,
+  )
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [
+        session("ready", "Roster on tablet"),
+        session("scout-design", "Scout’s design", { profileId: "p2", hermesSessionId: "s-scout" }),
+      ],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles,
+    },
+    async () => {
+      assert.match(main(), /Scout’s design/)
+      assert.ok(
+        find('[role="img"][aria-label^="Scout"]'),
+        "the disabled local bot's session wears its coin",
+      )
+      await click(find('button[aria-label="Project bots: Hermes, Scout"]'))
+      await settle()
+      assert.equal(
+        find('[role="switch"][aria-label="Include Scout"]')?.getAttribute("aria-checked"),
+        "true",
+      )
+      assert.doesNotMatch(
+        document.body.textContent ?? "",
+        /not paired on this device/,
+        "a locally disabled bot is still a local bot",
+      )
+    },
+  )
+})
+
+test("a project's bots are added and removed from its sheet", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      projects: [{ ...PROJECTS[0], agents: ["default"] }, PROJECTS[1]],
+      profiles: sharedProfiles("add-bots"),
+    },
+    async (wrote) => {
+      await click(find('button[aria-label="Project options"]'))
+      await click(find('[role="menuitem"][aria-label="Bots"]') ?? button("Bots"))
+      await settle()
+      assert.ok(find('[role="dialog"][aria-label="Bots on this project"]'), "the bots sheet opens")
+      const hermes = find('[role="switch"][aria-label="Include Hermes"]')
+      const scout = find('[role="switch"][aria-label="Include Scout"]')
+      assert.ok(hermes && scout, "each bot on the host has a switch")
+      assert.equal(hermes?.getAttribute("aria-checked"), "true")
+      assert.equal(scout?.getAttribute("aria-checked"), "false")
+      await click(hermes!)
+      await settle()
+      assert.equal(
+        hermes?.getAttribute("aria-checked"),
+        "true",
+        "the last attached bot cannot be removed",
+      )
+      await click(scout!)
+      await settle()
+      await click(button("Save"))
+      await settle()
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/projects/gots/agents",
+        body: { agents: ["default", "scout"] },
+      })
+    },
+  )
+})
+
+test("a project's bots are removed from its sheet, keeping at least one", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("remove-bots"),
+    },
+    async (wrote) => {
+      await click(find('button[aria-label="Project options"]'))
+      await click(find('[role="menuitem"][aria-label="Bots"]') ?? button("Bots"))
+      await settle()
+      const hermes = find('[role="switch"][aria-label="Include Hermes"]')
+      const scout = find('[role="switch"][aria-label="Include Scout"]')
+      assert.equal(hermes?.getAttribute("aria-checked"), "true")
+      assert.equal(scout?.getAttribute("aria-checked"), "true")
+      await click(scout!)
+      await settle()
+      assert.equal(scout?.getAttribute("aria-checked"), "false")
+      await click(hermes!)
+      await settle()
+      assert.equal(
+        hermes?.getAttribute("aria-checked"),
+        "true",
+        "the last remaining bot stays attached and cannot be switched off",
+      )
+      await click(button("Save"))
+      await settle()
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/projects/gots/agents",
+        body: { agents: ["default"] },
+      })
+    },
+  )
 })

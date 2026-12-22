@@ -38,6 +38,7 @@ import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments } from "@/components/research-parts"
 import { CONTENT } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
+import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
@@ -61,6 +62,7 @@ import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
+import * as canvasBuildStories from "@/components/redesign-screen-canvas-build.stories"
 import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
@@ -102,6 +104,7 @@ const BOARDS: Board[] = [
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
+  board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
@@ -205,7 +208,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "canvas",
     {
-      make: "makes it, you OK the plan",
+      empty: "No canvases yet.",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
@@ -474,6 +477,24 @@ test("the menu board's Roster has no profile row", async () => {
   })
 })
 
+test("the open overflow moment keeps Shelf selected above collapsed More on both wide layouts", async () => {
+  for (const device of ["tablet", "desktop"] as const) {
+    await mount(at(device, <MenuScreen start="active-overflow" />), async () => {
+      const nav = document.querySelector('nav[aria-label="Places"]')!
+      const more = nav.querySelector("button[data-more-toggle]")!
+      const shelf = nav.querySelector('[data-more-place="shelf"]')!
+      assert.equal(more.getAttribute("aria-expanded"), "false")
+      assert.equal(shelf.getAttribute("aria-current"), "page")
+      assert.ok(shelf.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 1)
+      await click(more)
+      assert.equal(more.getAttribute("aria-expanded"), "true")
+      assert.equal(nav.querySelectorAll('[data-more-place="shelf"]').length, 1)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 6)
+    })
+  }
+})
+
 test("a face that goes away mid-press never opens Roster afterwards", async () => {
   let held = 0
   await mount(<FaceButton bot={BOTS[0]} others={0} onHold={() => held++} />, async () => {
@@ -503,21 +524,16 @@ test("Delete asks once, and a room asks to disband", async () => {
   })
 })
 
-test("the empty list's box starts the first thread", async () => {
+test("the empty list's box opens the blank new thread screen", async () => {
   await mount(<ThreadsScreen start="empty" />, async () => {
-    const box = document.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label^="Start a new thread"]',
-    )
+    const box = document.querySelector('textarea[aria-label^="Start a new thread"]')
     assert.ok(box)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-        box,
-        "Fix the tap",
-      )
-      box.dispatchEvent(new Event("input", { bubbles: true }))
-    })
-    await click(button("Send"))
-    assert.ok(!says("No threads with Hermes yet"), "sending started no thread")
+    await click(box)
+    assert.ok(
+      document.querySelector('textarea[aria-label="Message Hermes"]'),
+      "the blank new thread composer draws",
+    )
+    assert.ok(document.querySelector("[data-start-coin]"), "the blank new thread start draws")
   })
 })
 
@@ -565,11 +581,14 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
   })
 })
 
-test("the Code board's prototype draws its composer", async () => {
+test("the Code board's prototype draws its composer and opens the new screen on click", async () => {
   await mount(<CodeScreen start="home" />, async () => {
+    const box = document.querySelector('textarea[aria-label="Start a code session"]')
+    assert.ok(box, "the board draws the composer")
+    await click(box)
     assert.ok(
-      document.querySelector('textarea[aria-label="Start a code session"]'),
-      "the board draws the composer",
+      says("Opens the new code session screen"),
+      "clicking the composer opens the new screen",
     )
   })
 })

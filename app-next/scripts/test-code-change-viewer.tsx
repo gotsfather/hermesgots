@@ -161,9 +161,9 @@ test("a changed file opens in the work pane with all edits together and closes b
         )
         const dialog = aside.querySelector('[role="dialog"][aria-label="drawer.tsx"]')!
         assert.equal(
-          dialog.parentElement,
+          dialog.parentElement?.parentElement,
           aside,
-          "the viewer swaps into the work pane, not a sheet",
+          "the viewer swaps into the work pane's own box, not a sheet",
         )
         assert.match(
           dialog.getAttribute("class") ?? "",

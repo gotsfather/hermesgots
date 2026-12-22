@@ -199,7 +199,6 @@ export function ProvidersPage({
                 else providers.keep(await setProviderAddress(host, row.target, address))
               }
               setOpen(undefined)
-              tell(`Saved ${row.title}`)
             }}
             onRemove={
               stt
@@ -207,14 +206,12 @@ export function ProvidersPage({
                   ? async () => {
                       speech.keep(await removeSttProviderKey(host, stt.name))
                       setOpen(undefined)
-                      tell(`Removed the ${row.title} key`)
                     }
                   : undefined
                 : provider && row.value
                   ? async () => {
                       providers.keep(await removeProviderKey(host, row.target))
                       setOpen(undefined)
-                      tell(`Removed the ${row.title} key`)
                     }
                   : undefined
             }

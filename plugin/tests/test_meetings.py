@@ -14,9 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from plugin import meetings
+from plugin import dictation, hermes_media, meetings
 
-from plugin.tests.test_dictation import hermes
+from plugin.tests.test_dictation import FakeMedia, hermes, media_host
 
 
 class Segment:
@@ -166,7 +166,92 @@ class MeetingsTest(unittest.TestCase):
         self.assertEqual(kept, ["audio.webm"])
         self.assertFalse(done["audio"])  # only once the notes are written
 
-    def test_the_recording_is_kept_for_playing_back_once_ready(self):
+    def test_windows_through_plugin_media_carry_prompt_language_and_window_starts(self) -> None:
+        media = FakeMedia(provider="local", language="en", texts=["We ship Friday", "Back"])
+        tt, found = self.audio(2, seconds=400)
+        self.upload(found["id"], 0)
+        self.upload(found["id"], 1)
+        meetings.finish(self.path, found["id"])
+        with media_host(media), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(hermes_media, "local_prompt", lambda: "Ada"), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            meetings._transcribe(self.path, found["id"])
+        done = meetings.meeting(self.path, found["id"])
+        assert done is not None
+        self.assertEqual(
+            done["transcript"],
+            [{"at": 0, "text": "We ship Friday"}, {"at": 300, "text": "Back"}],
+        )
+        self.assertEqual(done["duration"], 300)
+        self.assertEqual([call[0] for call in media.calls], ["transcribe", "transcribe"])
+        first, second = media.calls[0][3], media.calls[1][3]
+        self.assertEqual(first.get("prompt"), "Ada")
+        self.assertEqual(first.get("language"), "en")
+        self.assertEqual(first.get("model"), "small")
+        self.assertEqual(second.get("prompt"), "Ada We ship Friday", "the text before carries on")
+        self.assertEqual(tt.calls, [], "the internal model path never ran")
+
+    def test_a_cloud_configured_host_keeps_meeting_audio_local(self) -> None:
+        media = FakeMedia(provider="groq", language="en", texts=["Hello there."])
+        tt, found = self.audio(1, seconds=100)
+        self.upload(found["id"], 0)
+        meetings.finish(self.path, found["id"])
+        with media_host(media), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(
+            hermes_media, "local_prompt", lambda: ""
+        ), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            meetings._transcribe(self.path, found["id"])
+        done = meetings.meeting(self.path, found["id"])
+        assert done is not None
+        self.assertEqual(done["transcript"], [{"at": 0, "text": "Hello there."}])
+        self.assertEqual(media.calls[-1][0], "transcribe_local", "the recording never uploads")
+
+    def test_a_media_refusal_fails_the_meeting_with_its_sentence(self) -> None:
+        media = FakeMedia(provider="local")
+        tt, found = self.audio(1, seconds=100)
+        self.upload(found["id"], 0)
+        meetings.finish(self.path, found["id"])
+        media.transcribe_error = PermissionError("Transcription is disabled")
+        with media_host(media), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(hermes_media, "local_prompt", lambda: ""), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            with self.assertRaises(dictation.DictationError) as caught:
+                meetings._transcribe(self.path, found["id"])
+        self.assertEqual(str(caught.exception), hermes_media.DISABLED)
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_a_window_media_hears_as_silence_leaves_nobody_heard(self) -> None:
+        media = FakeMedia(provider="local", text="   ")
+        tt, found = self.audio(1, seconds=100)
+        self.upload(found["id"], 0)
+        meetings.finish(self.path, found["id"])
+        with media_host(media), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(hermes_media, "local_prompt", lambda: ""), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            with self.assertRaisesRegex(meetings.MeetingError, "Nobody could be heard"):
+                meetings._transcribe(self.path, found["id"])
+
+    def test_a_disabled_media_host_refuses_a_recording_before_it_is_stored(self) -> None:
+        media = FakeMedia(enabled=False)
+        with media_host(media), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(hermes_media, "local_prompt", lambda: ""), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal search ran")
+        ):
+            with self.assertRaises(meetings.MeetingError) as caught:
+                meetings.create(self.path, None, "T", None, 1)
+        self.assertIn("turned off", str(caught.exception))
+
+    def test_the_recording_is_kept_for_playing_back_once_ready(self) -> None:
         tt, found = self.audio(1)
         with_model(tt, [[Segment(0, "Ship it Friday")]])
         self.upload(found["id"], 0, b"whole")

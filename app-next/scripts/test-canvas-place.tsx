@@ -1,7 +1,7 @@
 /**
- * Canvas with a real bot: the host's records read into cards, its builds into versions, the line a
- * page gets when it asks for libraries this app doesn't carry, the board kept in step with what the
- * host still has, and the place drawing its home (or saying the host lacks Canvas).
+ * Canvas with a real bot: the host's records read into cards, its builds into versions, the board
+ * kept in step with what the host still has, and the place drawing its home (or saying the host
+ * lacks Canvas).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -10,19 +10,12 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
-import {
-  ageWords,
-  buildView,
-  canvasView,
-  lastEnding,
-  librariesLine,
-  versionsOf,
-} from "@/lib/canvas-view"
+import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"
 
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, paste, settle, until } from "./component-kit"
 
 const T = Date.now()
 const RECORD = {
@@ -91,7 +84,7 @@ test("a page carries its tools and grants, and only real grants", () => {
   assert.equal(page.keptFrom, 2)
 })
 
-test("versions are the published builds still kept, newest first, once each", () => {
+test("History is the build at work, then every build newest first, kept versions in place", () => {
   const rows = [
     { id: "1", phase: "published" as const, requests: ["Make it"], version: 1, at: T - 3e6 },
     {
@@ -114,31 +107,29 @@ test("versions are the published builds still kept, newest first, once each", ()
     { id: "3b", phase: "published" as const, requests: [], version: 3, at: T - 1e6 },
     { id: "4", phase: "failed" as const, requests: ["Oops"], at: T },
   ]
-  assert.deepEqual(
-    versionsOf(rows, 2, T).map((v) => [v.version, v.line, v.checked ?? false]),
-    [
-      [3, "Back to v2", false],
-      [2, "Bigger numbers", true],
-    ],
-  )
-  assert.equal(lastEnding(rows), "The last change failed.")
-  assert.equal(
-    lastEnding([{ id: "5", phase: "stopped", requests: [], at: T }]),
-    "The last change was stopped. Nothing changed.",
-  )
-  assert.equal(lastEnding(rows.slice(0, 2)), undefined)
-})
-
-test("a page that asks for libraries gets one plain line", () => {
-  assert.equal(librariesLine([]), "")
-  assert.equal(
-    librariesLine(["chart", "d3", "leaflet"]),
-    "This page uses charts and maps, which this app doesn’t draw yet. Some parts may be missing.",
-  )
-  assert.equal(
-    librariesLine(["three", "date", "alpine"]),
-    "This page uses 3D, dates and interactive parts, which this app doesn’t draw yet. Some parts may be missing.",
-  )
+  const working = {
+    id: "5",
+    phase: "building" as const,
+    requests: ["Make it blue"],
+    at: T,
+    session: "canvas-5",
+  }
+  const lines = (h: ReturnType<typeof historyOf>) =>
+    h.map((r) => [r.kind, r.version ?? null, r.line, r.live ?? false])
+  assert.deepEqual(lines(historyOf(rows, working, 2, T, 3)), [
+    ["working", null, "Make it blue", false],
+    ["failed", null, "Oops", false],
+    ["version", 3, "Back to v2", true],
+    ["version", 2, "Bigger numbers", false],
+  ])
+  assert.equal(historyOf(rows, working, 2, T, 3)[0]!.session, "canvas-5")
+  // A version the host keeps with no build behind it stands in by its number, still newest first.
+  assert.deepEqual(lines(historyOf(rows, undefined, 2, T, 4)), [
+    ["failed", null, "Oops", false],
+    ["version", 4, "A kept version", true],
+    ["version", 3, "Back to v2", false],
+    ["version", 2, "Bigger numbers", false],
+  ])
 })
 
 test("ages read the way a card says them", () => {
@@ -302,7 +293,7 @@ test("a bot with no canvases still shows the board's tiles from other bots", asy
       ["canvas", "canvas_widgets"],
       async () => {
         assert.ok(find('section[aria-label="Your board"]'))
-        assert.match(main(), /Ask for a page, get one/)
+        assert.match(main(), /No canvases yet\./)
         assert.equal(
           [...document.querySelectorAll("button")].some(
             (b) => b.textContent?.trim() === "A habit tracker",
@@ -331,6 +322,31 @@ async function typeInto(input: Element | null, text: string) {
 const startRadios = () => [
   ...document.querySelectorAll('[role="radiogroup"][aria-label="What to start"] [role="radio"]'),
 ]
+
+/** A Canvas start's host: attachment saves under the session, then the canvas create. */
+function startHost(
+  wrote: { path: string; body: Record<string, unknown> }[],
+  uploads: string[],
+  id = "c9",
+): Extra {
+  return (path, init) => {
+    if (path.startsWith("/sessions/") && path.includes("/attachments?name=")) {
+      uploads.push(path)
+      const session = path.split("/")[2]
+      const name = new URLSearchParams(path.split("?")[1]).get("name") ?? ""
+      return new Response(JSON.stringify({ path: `/uploads/${session}/${name}` }))
+    }
+    if (path === "/canvases" && init?.method === "POST") {
+      const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>
+      wrote.push({ path, body })
+      return new Response(
+        JSON.stringify({ canvas: { ...RECORD, id, title: String(body.prompt) } }),
+        { status: 202 },
+      )
+    }
+    return undefined
+  }
+}
 
 test("Canvas starts a page from the bottom box, with ideas and files", async () => {
   const wrote: { path: string; body: Record<string, unknown> }[] = []
@@ -401,6 +417,163 @@ test("Canvas starts a page from the bottom box, with ideas and files", async () 
         return undefined
       },
     },
+  )
+})
+
+test("Canvas start uploads a picked file before creating the canvas", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  const uploads: string[] = []
+  await onCanvas(
+    "startpick",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      const picker = find('input[type="file"][multiple]')
+      if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
+      const file = new File(["x"], "photo.jpg", { type: "image/jpeg" })
+      await act(async () => {
+        Object.defineProperty(picker, "files", { configurable: true, value: [file] })
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await until(
+        () => Boolean(find('button[aria-label="Remove photo.jpg"]')),
+        "the picked file is staged",
+      )
+      await typeInto(find('textarea[aria-label="Make something…"]'), "Make a chart")
+      await click(find('form button[type="submit"]'))
+      await until(() => wrote.length === 1, "the canvas start is posted")
+      const sent = wrote[0].body
+      const chatId = String(sent.chat_id ?? "")
+      const path = `/uploads/gots-${chatId}/photo.jpg`
+      assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
+      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=photo.jpg`)
+      assert.deepEqual(sent.files, [
+        { name: "photo.jpg", type: "image/jpeg", size: 1, path },
+      ])
+      const body = sent.body as { input?: { content?: string }[] } | undefined
+      const content = body?.input?.[0]?.content ?? ""
+      assert.ok(content.startsWith("Make a chart\n"), "the reader's words start the turn")
+      assert.ok(
+        content.includes(
+          `<attachment name="photo.jpg" type="image/jpeg" size="1" path="${path}" />`,
+        ),
+        "the first turn names the uploaded photo",
+      )
+    },
+    [RECORD],
+    { extra: startHost(wrote, uploads, "c9") },
+  )
+})
+
+test("Canvas start uploads a pasted file and names it in the canvas's first turn", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  const uploads: string[] = []
+  await onCanvas(
+    "startpaste",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+      const event = await paste(find('textarea[aria-label="Make something…"]'), [file])
+      assert.equal(event.defaultPrevented, true, "the start box takes the pasted file")
+      await until(
+        () => Boolean(find('button[aria-label="Remove notes.txt"]')),
+        "the pasted file is staged",
+      )
+      await typeInto(find('textarea[aria-label="Make something…"]'), "A plant tracker")
+      await click(find('form button[type="submit"]'))
+      await until(() => wrote.length === 1, "the canvas start is posted")
+      const sent = wrote[0].body
+      const chatId = String(sent.chat_id ?? "")
+      const path = `/uploads/gots-${chatId}/notes.txt`
+      assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
+      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=notes.txt`)
+      assert.deepEqual(sent.files, [
+        { name: "notes.txt", type: "text/plain", size: 5, path },
+      ])
+      const body = sent.body as { input?: { content?: string }[] } | undefined
+      const content = body?.input?.[0]?.content ?? ""
+      assert.match(
+        content,
+        new RegExp(`^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`),
+      )
+      assert.match(content, /not included in this message/, "the model is told the bytes stay on the host")
+    },
+    [RECORD],
+    { extra: startHost(wrote, uploads, "c10") },
+  )
+})
+
+test("the empty home's start box pastes and picks files before creating the canvas", async () => {
+  const wrote: { path: string; body: Record<string, unknown> }[] = []
+  const uploads: string[] = []
+  await onCanvas(
+    "emptyfiles",
+    ["canvas", "canvas_widgets", "canvas_builds"],
+    async () => {
+      await until(
+        () => Boolean(find('textarea[aria-label="Make something…"]')),
+        "the start box sits on the empty home",
+      )
+      assert.match(main(), /No canvases yet\./)
+      assert.equal(
+        [...document.querySelectorAll("button")].some(
+          (b) => b.textContent?.trim() === "Make a canvas",
+        ),
+        false,
+        "there is no Make a canvas button",
+      )
+      assert.equal(find('textarea[aria-label="What should it be?"]'), null, "no New canvas sheet")
+      const field = find('textarea[aria-label="Make something…"]')
+      const pastedFile = new File(["hello"], "notes.txt", { type: "text/plain" })
+      const event = await paste(field, [pastedFile])
+      assert.equal(event.defaultPrevented, true, "the start box takes the pasted file")
+      await until(
+        () => Boolean(find('button[aria-label="Remove notes.txt"]')),
+        "the pasted file is staged",
+      )
+      const picker = find('input[type="file"][multiple]')
+      if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
+      const pickedFile = new File(["x"], "photo.jpg", { type: "image/jpeg" })
+      await act(async () => {
+        Object.defineProperty(picker, "files", { configurable: true, value: [pickedFile] })
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await until(
+        () => Boolean(find('button[aria-label="Remove photo.jpg"]')),
+        "the picked file joins the pasted one",
+      )
+      await typeInto(find('textarea[aria-label="Make something…"]'), "A plant tracker")
+      await click(find('form button[type="submit"]'))
+      await until(() => wrote.length === 1, "the canvas start is posted")
+      const sent = wrote[0].body
+      const chatId = String(sent.chat_id ?? "")
+      assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
+      assert.deepEqual(
+        uploads
+          .map((one) => new URLSearchParams(one.split("?")[1]).get("name"))
+          .sort(),
+        ["notes.txt", "photo.jpg"],
+      )
+      assert.deepEqual(sent.files, [
+        {
+          name: "notes.txt",
+          type: "text/plain",
+          size: 5,
+          path: `/uploads/gots-${chatId}/notes.txt`,
+        },
+        {
+          name: "photo.jpg",
+          type: "image/jpeg",
+          size: 1,
+          path: `/uploads/gots-${chatId}/photo.jpg`,
+        },
+      ])
+      const body = sent.body as { input?: { content?: string }[] } | undefined
+      const content = body?.input?.[0]?.content ?? ""
+      assert.ok(content.includes(`name="notes.txt" type="text/plain" size="5"`))
+      assert.ok(content.includes(`name="photo.jpg" type="image/jpeg" size="1"`))
+    },
+    [],
+    { extra: startHost(wrote, uploads, "c11") },
   )
 })
 

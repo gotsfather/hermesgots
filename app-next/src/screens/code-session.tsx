@@ -39,22 +39,27 @@ import {
   followClose,
 } from "@/lib/session-host"
 import {
-  MODE_WORDS,
   changesOf,
   planApprovalMessage,
   prLine,
   sessionPr,
   sessionProgress,
+  subagentState,
+  subagentWords,
   type ModeControl,
   type SessionClose,
   type SessionMode,
+  type WorkListHelper,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
+import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
+import { useHoldPage } from "@/lib/motion"
+import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
 import { usePreviewer } from "@/screens/use-previewer"
 
 export interface CodeSessionOptions {
@@ -77,6 +82,8 @@ export interface CodeSessionPlace {
   mode?: ModeControl
   slot: ReactNode
   over: ReactNode
+  /** Opens a sub-agent's chat in the work panel; false when this screen has no panel to show it in. */
+  openAgent?: (session: string) => boolean
 }
 
 export function useCodeSession(
@@ -89,6 +96,9 @@ export function useCodeSession(
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const row = useLiveQuery(() => (chatId ? db.conversations.get(chatId) : undefined), [chatId])
   const on = Boolean(onScreen && row && typeof row.projectId === "string")
+  // Until its row answers, the page can't say whether this thread is a coding session at all: the
+  // header, the work beside it and the sidebar's place all wait on it.
+  useHoldPage(Boolean(onScreen && chatId && row?.id !== chatId))
   const baseUrl = on ? profile?.baseUrl : undefined
   const apiKey = on ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -137,6 +147,8 @@ export function useCodeSession(
   }, [host, workspaceSession, chatRow, idle, turns])
   const [sheet, setSheet] = useState<"" | "work" | "finish">("")
   const [file, setFile] = useState("")
+  /** The sub-agent whose transcript sheet is open, by the child session's id. */
+  const [helperId, setHelperId] = useState<string>()
   const [busy, setBusy] = useState(false)
   /** While a mode change is on its way to the host, so the + menu can spin and refuse taps. */
   const [savingMode, setSavingMode] = useState(false)
@@ -154,16 +166,56 @@ export function useCodeSession(
         : "todo") as "done" | "doing" | "todo",
   }))
   const changes = changesOf(snap?.turns ?? [])
-  const helpers = (snap?.thread.agents ?? [])
-    .filter((agent) => agent.status === "running")
-    .map((agent) => agent.goal)
+  /** Every sub-agent of the session, working or finished, as the work list and its pane read one. */
+  const helpers: WorkListHelper[] = (snap?.thread.agents ?? []).map((agent) => ({
+    id: agent.id,
+    goal: oneLine(agent.goal, 80) ?? agent.goal,
+    state: subagentState(agent.status),
+    model: agent.model ?? undefined,
+  }))
+  const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
+  const connection =
+    profile?.baseUrl !== undefined && profile.apiKey !== undefined
+      ? { server: profile.baseUrl, key: profile.apiKey }
+      : undefined
+  const showHelper = (session: string) => {
+    setHelperId(session)
+    setFile("")
+    preview.close()
+    if (phone) setSheet("work")
+  }
+  /** Swaps the work panel for a sub-agent's chat; false when the panel cannot show one. */
+  const openAgent = (session: string): boolean => {
+    if (!helpers.some((one) => one.id === session)) return false
+    if (!on && phone) return false
+    showHelper(session)
+    return true
+  }
+  const helperPane =
+    openedHelper && connection ? (
+      <SubAgentPane
+        bot={bot}
+        connection={connection}
+        session={openedHelper.id}
+        title={openedHelper.goal}
+        state={openedHelper.state}
+        model={openedHelper.model}
+        onBack={() => setHelperId(undefined)}
+      />
+    ) : undefined
   /** A changed file opens over the work list it was picked from, so the sheet below stays. */
   const openEdits = (path: string) => {
     setFile(path)
   }
   /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
   const threadWork = (
-    <WorkList steps={steps} changes={changes} helpers={helpers} onOpenChange={openEdits} />
+    <WorkList
+      steps={steps}
+      changes={changes}
+      helpers={helpers}
+      onOpenChange={openEdits}
+      onOpenHelper={(helper) => showHelper(helper.id)}
+    />
   )
   const editing =
     file !== "" ? (
@@ -185,12 +237,13 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          {editing ?? threadWork}
+          {editing ?? (helperPane ?? threadWork)}
         </WorkAside>
       ),
       mode: undefined,
       slot: null,
       over: null,
+      openAgent,
     }
 
   if (!on || !row)
@@ -257,7 +310,7 @@ export function useCodeSession(
 
   const resolve = async () => {
     setSheet("")
-    tell(await resolveThreads([row.id]))
+    await resolveThreads([row.id])
     onBack()
   }
 
@@ -280,12 +333,14 @@ export function useCodeSession(
       await archiveThreads(profile, [row.id], true)
       setSheet("")
       onBack()
-      if (close.state !== "closing") return void tell(closeWords(close))
-      tell(`Discarding. ${bot.name} removes its copies of the project.`)
+      if (close.state !== "closing") {
+        if (close.kept) tell(closeWords(close))
+        return
+      }
       // What it kept, or why it couldn't finish, is told when the host is done, wherever the reader is.
       void followClose(host, session).then((done) => {
         if (done.state === "failed") tell.error(closeWords(done))
-        else if (done.state === "done") tell(closeWords(done))
+        else if (done.state === "done" && done.kept) tell(closeWords(done))
       })
     } catch (error) {
       failure(error)
@@ -310,6 +365,7 @@ export function useCodeSession(
       helpers={helpers}
       made={made.map((file) => ({ name: file.name, path: file.path }))}
       onOpenChange={openEdits}
+      onOpenHelper={(helper) => setHelperId(helper.id)}
       onOpenMade={(file) => {
         if (file.path) openMade(file.path)
       }}
@@ -326,7 +382,9 @@ export function useCodeSession(
     Boolean(prLook) ||
     made.length > 0
   const aside = !phone && work && (
-    <WorkAside device={device}>{editing ?? (preview.showing ? preview.node : panel)}</WorkAside>
+    <WorkAside device={device}>
+      {editing ?? (preview.showing ? preview.node : (helperPane ?? panel))}
+    </WorkAside>
   )
 
   // The mode sits on the + button as its badge and moves in the + menu.
@@ -334,11 +392,7 @@ export function useCodeSession(
     ? {
         value: mode,
         saving: savingMode,
-        onChange: async (next) => {
-          const took = await changeMode(next)
-          if (took) tell(`Mode: ${MODE_WORDS[next]}`)
-          return took
-        },
+        onChange: async (next) => changeMode(next),
       }
     : undefined
   const planFile = typeof row.planFile === "string" ? row.planFile : ""
@@ -347,7 +401,6 @@ export function useCodeSession(
   const start = (next: SessionMode) =>
     void changeMode(next).then((took) => {
       if (!took) return
-      tell(`Running the plan ${next === "auto" ? "on Auto" : "with Accept edits"}`)
       void chat.say(planApprovalMessage(planFile))
     })
   // A session the host won't take another turn in (its project or a repository went) says why in
@@ -422,13 +475,33 @@ export function useCodeSession(
         {sheet === "work" && (
           <PageSheet
             key="work"
-            title="The work"
-            sub={where || title}
-            subMono
-            onClose={() => setSheet("")}
+            title={openedHelper ? openedHelper.goal : "The work"}
+            sub={
+              openedHelper
+                ? subagentWords(openedHelper.state, openedHelper.model)
+                : where || title
+            }
+            subMono={!openedHelper}
+            onClose={() => {
+              setSheet("")
+              setHelperId(undefined)
+            }}
             flush
           >
-            <div className="overflow-y-auto">{panel}</div>
+            {openedHelper && connection ? (
+              <div className="px-4">
+                <SubAgentChat
+                  bot={bot}
+                  connection={connection}
+                  session={openedHelper.id}
+                  working={
+                    openedHelper.state === "running" || openedHelper.state === "starting"
+                  }
+                />
+              </div>
+            ) : (
+              <div className="overflow-y-auto">{panel}</div>
+            )}
           </PageSheet>
         )}
       </Presence>
@@ -469,7 +542,7 @@ export function useCodeSession(
     </>
   )
 
-  return { on: true, header, progress, aside, mode: modeForBox, slot, over }
+  return { on: true, header, progress, aside, mode: modeForBox, slot, over, openAgent }
 }
 
 // oxlint-disable-next-line react/only-export-components

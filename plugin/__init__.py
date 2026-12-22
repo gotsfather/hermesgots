@@ -69,6 +69,7 @@ from . import (
     github,
     host_account,
     host_model,
+    hermes_media,
     library,
     link,
     llm_providers,
@@ -87,6 +88,7 @@ from . import (
     profiles,
     platform_gots,
     projects,
+    projectstore,
     progress,
     prompt_builder,
     propagate,
@@ -917,6 +919,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "todos",
                     "projects",
                     "projects_async",
+                    # Hermes v1.0.8 shares one Projects store per host and lists the agents a
+                    # project is attached to (`projectstore.py`): an older host has no agents
+                    # field, so the app keeps the host-wide copy it draws there.
+                    *(["project_agents"] if projectstore.has_agents() else []),
                     *skills_features,
                     "project_repos",
                     "project_usage",
@@ -2630,8 +2636,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         Hermes writes one notice for every failed turn and keeps the provider's words out, so a chat
         opened elsewhere — or the next morning — reads the reason from here instead
-        (``failures.py``, ADR 0157). Never a 404 for an unknown session: the app reads a 404 as a
-        plugin that isn't there.
+        (``failures.py``, ADR 0157). A host from Hermes 1.0.5 on also names the classified provider
+        failure's four typed fields; they are null where it does not. Never a 404 for an unknown
+        session: the app reads a 404 as a plugin that isn't there.
         """
         denied = unauthorized(request)
         if denied is not None:
@@ -2644,6 +2651,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "session_id": session_id,
                 "text": found["text"] if found else None,
                 "at": found["at"] if found else None,
+                "failure_class": found["failure_class"] if found else None,
+                "failure_retryable": found["failure_retryable"] if found else None,
+                "failure_resets_at": found["failure_resets_at"] if found else None,
+                "failure_attempts": found["failure_attempts"] if found else None,
             }
         )
 
@@ -2674,12 +2685,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             }
         )
 
-    def list_with_clones(home: Path, projects_db: Path, session_db: Any) -> List[Dict[str, Any]]:
+    def list_with_clones(home: Path, session_db: Any) -> List[Dict[str, Any]]:
         # Profiles served at /p/<profile> have their own homes, which the startup resume can't see.
         clones.resume(home)
         repos.resume(home)
         return projects.read(
-            projects_db, session_db, clones.pending(home), repos.pending(home), projects.pins(home)
+            home, session_db, clones.pending(home), repos.pending(home), projects.pins(home)
         )
 
     async def read_projects() -> List[Dict[str, Any]]:
@@ -2687,10 +2698,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         # Resolved here for the same reason as store_path().
         home = Path(get_hermes_home())
-        projects_db = home / "projects.db"
         open_db = getattr(adapter, "_ensure_session_db_async", None)
         session_db = await open_db() if callable(open_db) else None
-        return await asyncio.to_thread(list_with_clones, home, projects_db, session_db)
+        return await asyncio.to_thread(list_with_clones, home, session_db)
 
     async def list_projects(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -2947,6 +2957,30 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         events.note("projects", None, store_path(), True)
         return web.json_response({"object": "gots.project", "id": request.match_info["project_id"]})
 
+    async def set_project_agents(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be an object", 400)
+        project_id = request.match_info["project_id"]
+        try:
+            found = await asyncio.to_thread(
+                projects.set_agents, hermes_home(), project_id, body.get("agents")
+            )
+        except ImportError:
+            return _error(web, "This Hermes version can't share projects between agents.", 501)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        if not found:
+            return _error(web, "No such project.", 404)
+        events.note("projects", None, store_path(), True)
+        return web.json_response({"object": "gots.project", "id": project_id})
+
     async def delete_project(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -3048,9 +3082,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         """A project, or the response that says why it can't be read — its two routes' own answer."""
         try:
             return (
-                await asyncio.to_thread(
-                    sessions._project, hermes_home() / "projects.db", project_id
-                ),
+                await asyncio.to_thread(sessions._project, hermes_home(), project_id),
                 None,
             )
         except ValueError:
@@ -4204,6 +4236,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/projects", list_projects)
     app.router.add_post(f"{PREFIX}/projects", create_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}", edit_project)
+    app.router.add_post(f"{PREFIX}/projects/{{project_id}}/agents", set_project_agents)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/remove", delete_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/retry", retry_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}/repos", add_repo)
@@ -6987,10 +7020,17 @@ def register(ctx) -> None:
         # see delegation.py. Its end is also the moment there is a wake to post, so the watcher looks
         # again rather than waiting out its tick.
         register_hook("subagent_start", delegation.started)
+        # Hermes v1.0.8 reports subagent start/stop through a typed observer; a host without it
+        # keeps reading core's live-subagent registry (delegation.py).
+        delegation.register_observer(ctx)
         register_hook("on_session_end", lambda **_kwargs: delegation.wake())
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).
         register_hook("on_room_member_activity", rooms.on_member_activity)
+        # Automatic memory/skill reviews may rewrite installed skills; the four bundled craft
+        # skills are plugin content, so the review keeps to memory where this host knows the hook
+        # (openui.py, ADR 0300). Feature-detected so an older host logs no unknown hook.
+        openui.register_review_hook(register_hook)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
     # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the
@@ -7016,6 +7056,7 @@ def register(ctx) -> None:
     agents.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
+    hermes_media.register(ctx)
     meetings.register(ctx)
     shelf.register(ctx)
     takes.register(ctx)

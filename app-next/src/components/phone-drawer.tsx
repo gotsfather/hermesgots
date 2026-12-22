@@ -5,7 +5,7 @@
 import { Drawer } from "@base-ui/react/drawer"
 import { useState, type ReactNode } from "react"
 
-import { OverlayFrameContext, useOverlayOpen } from "./overlay"
+import { OverlayFrameContext, STILL_LAYER, useOverlayOpen } from "./overlay"
 
 export function PhoneMenuDrawer({
   onClose,
@@ -24,7 +24,10 @@ export function PhoneMenuDrawer({
             forceRender
             className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <Drawer.Viewport className="absolute inset-0 z-30 flex overflow-hidden overscroll-contain">
+          <Drawer.Viewport
+            {...STILL_LAYER}
+            className="absolute inset-0 z-30 flex overflow-hidden overscroll-contain"
+          >
             <Drawer.Popup
               render={<aside aria-label="Menu" />}
               aria-modal="true"

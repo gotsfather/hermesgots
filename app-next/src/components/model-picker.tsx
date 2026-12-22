@@ -1,15 +1,15 @@
 /**
- * The model pill over the composer and the picker it opens: the bot's own model on its host, the
- * chat's recent picks, and every provider the host is configured for, each model with its BenchLM
- * overall score. A phone raises it as a sheet; a wider screen opens it as a popover over the pill.
- *
- * The pill left the composer; the chooser is what the bot profile's Models rows open, to set the
- * model the bot runs on and the one it falls back to, with the same BenchLM scores.
+ * The model pill in the composer's controls row and the picker it opens: the bot's own model on
+ * its host, the chat's recent picks, and every provider the host is configured for, each model with
+ * its BenchLM overall score. With Developer's Model selector switch on, the pill stands beside + in
+ * place of the thinking chip, wearing the model's provider mark like the chip's brain and carrying
+ * no score; the same chooser carries the thinking levels and drops the model scores too. The bot
+ * profile's Models rows open the chooser to set the model the bot runs on and the one it falls
+ * back to, with the same BenchLM scores.
  */
 import {
   ArrowDownWideNarrowIcon,
   ArrowUpNarrowWideIcon,
-  BarChart3Icon,
   BrainIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -20,51 +20,130 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { ModelMenu, ModelProvider } from "@/chat-next/api"
 import type { ModelChoice } from "@/lib/db"
 import { ProviderMark } from "@/components/provider-marks"
 import { contextWords, factsOf, TOP_TIER, type Catalog } from "@/lib/model-catalog"
+import { modelSuffixes, trimModelName } from "@/lib/model-name"
 import { samePick } from "@/lib/model-pick"
 import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
 import { benchScore, rankedOn } from "@/lib/rankings"
+import { THINKING_WORDS, type Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
+import { ThinkingLevels } from "./thinking-chip"
 
-/** The pill: the model this chat runs on, and its BenchLM score where BenchLM ranks it. */
+/** Widths of every suffix in the pill's own font, measured in a probe outside the button. */
+function suffixWidths(label: HTMLElement, options: string[]): number[] {
+  const probe = document.createElement("span")
+  probe.setAttribute("data-model-measure", "")
+  probe.setAttribute("aria-hidden", "true")
+  probe.style.position = "absolute"
+  probe.style.left = "-9999px"
+  probe.style.top = "0"
+  probe.style.visibility = "hidden"
+  probe.style.whiteSpace = "nowrap"
+  probe.style.pointerEvents = "none"
+  const font = getComputedStyle(label)
+  probe.style.fontFamily = font.fontFamily
+  probe.style.fontSize = font.fontSize
+  probe.style.fontWeight = font.fontWeight
+  probe.style.fontStyle = font.fontStyle
+  probe.style.letterSpacing = font.letterSpacing
+  const previous = document.body.querySelector("[data-model-measure]")
+  previous?.remove()
+  document.body.appendChild(probe)
+  try {
+    return options.map((text) => {
+      probe.textContent = text
+      return probe.getBoundingClientRect().width
+    })
+  } finally {
+    probe.remove()
+  }
+}
+
+/** The pill: the model this chat runs on, wearing its provider's mark like the thinking chip. */
 export function ModelPill({
   model,
+  provider,
+  providerName,
   open,
   onClick,
 }: {
   model?: string
+  /** The provider running the model; its mark leads the pill. */
+  provider?: string
+  /** The provider's name, read where its slug names no artwork. */
+  providerName?: string
   open: boolean
   onClick: () => void
 }) {
-  const score = benchScore(model)
   const name = model ?? "Model"
+  const suffixes = useMemo(() => modelSuffixes(name), [name])
+  const label = useRef<HTMLSpanElement>(null)
+  /** The first suffix shown: 0 is the whole name, then each trim drops the leading segment. */
+  const [trim, setTrim] = useState(0)
+  const [tick, setTick] = useState(0)
+  const [seenName, setSeenName] = useState(name)
+  if (seenName !== name) {
+    setSeenName(name)
+    setTrim(0)
+    setTick((n: number) => n + 1)
+  }
+  // The whole name is measured first, so the label's width is the space the row gives the text;
+  // the longest suffix whose own width fits keeps the ellipsis for a single segment only.
+  useLayoutEffect(() => {
+    const field = label.current
+    if (!field || trim !== 0) return
+    if (field.scrollWidth <= field.clientWidth + 0.5) return
+    const at = suffixes.indexOf(
+      trimModelName(name, suffixWidths(field, suffixes), field.clientWidth),
+    )
+    if (at > 0) setTrim(at)
+  }, [name, tick, trim, suffixes])
+  // A wider row may fit more segments again: remeasure from the whole name.
+  useEffect(() => {
+    const field = label.current
+    const row = field?.closest('[data-slot="composer-controls"]')
+    if (!row || typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() => {
+      setTrim(0)
+      setTick((n: number) => n + 1)
+    })
+    watch.observe(row)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts) return
+    let live = true
+    void document.fonts.ready.then(() => {
+      if (!live) return
+      setTrim(0)
+      setTick((n: number) => n + 1)
+    })
+    return () => {
+      live = false
+    }
+  }, [name])
+  const shown = trim > 0 ? (suffixes[trim] ?? name) : name
   return (
     <button
       type="button"
-      aria-label={`Model: ${name}${score !== undefined ? `, BenchLM score ${score}` : ""}`}
+      aria-label={`Model: ${name}`}
       aria-expanded={open}
       onClick={onClick}
       className={cn(
-        "flex h-11 max-w-full items-center gap-2 self-start rounded-full pr-2.5 pl-3.5 text-sm font-medium",
-        open ? "bg-accent" : "bg-muted hover:bg-accent",
+        "inline-flex h-11 max-w-full min-w-0 items-center gap-1 rounded-full pr-2.5 pl-2 text-base font-medium whitespace-nowrap",
+        open ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
       )}
     >
-      <span className="min-w-0 truncate">{name}</span>
-      {score !== undefined && (
-        <span
-          aria-hidden
-          className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-background px-2 text-[13px] font-semibold text-primary tabular-nums ring-1 ring-black/5"
-        >
-          <BarChart3Icon className="size-3" strokeWidth={2.5} />
-          {score}
-        </span>
-      )}
-      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <ProviderMark slug={provider} name={providerName} className="size-5 shrink-0" />
+      <span ref={label} data-slot="model-name" className="min-w-0 truncate">
+        {shown}
+      </span>
+      <ChevronDownIcon aria-hidden className="size-4 shrink-0 opacity-70" />
     </button>
   )
 }
@@ -99,6 +178,13 @@ export interface ModelChooserProps {
   detail?: (provider: string, model: string) => string
   /** Whether BenchLM ranks this list: off for one it doesn't, which draws no score and no sort. */
   ranked?: boolean
+  /**
+   * Whether each row shows its BenchLM score and the score note: off for the composer's selector,
+   * where neither the pill nor the rows show a score.
+   */
+  scores?: boolean
+  /** Thinking as a row inside the selector, where the composer's thinking chip lives while it is on. */
+  thinking?: { level: Thinking; onPick: (level: Thinking) => void }
 }
 
 /** The picker's own row, sections and model or provider rows while its menu reads. */
@@ -188,11 +274,14 @@ export function ModelChooser({
   none,
   detail,
   ranked = true,
+  scores = true,
+  thinking,
 }: ModelChooserProps) {
   const [drilled, setDrilled] = useState<string>()
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortPick>(FIRST_SORT)
   const [sortOpen, setSortOpen] = useState(false)
+  const [thinkingOpen, setThinkingOpen] = useState(false)
 
   const providers = menu?.providers ?? []
   const provider = providers.find((one) => one.slug === drilled)
@@ -231,6 +320,40 @@ export function ModelChooser({
   const date = rankedOn()
   const search = provider ? `Search ${provider.name}` : "Search models"
   const known = menu !== undefined && menu !== null
+
+  if (thinkingOpen && thinking) {
+    return (
+      <div
+        className="flex min-h-0 flex-auto flex-col gap-2"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return
+          e.stopPropagation()
+          onClose()
+        }}
+      >
+        <div className="flex min-h-12 items-center gap-1">
+          <IconButton label="All models" onClick={() => setThinkingOpen(false)}>
+            <ChevronLeftIcon className="size-5" />
+          </IconButton>
+          <h2 className="min-w-0 flex-1 truncate pl-2 text-lg font-semibold tracking-tight">
+            Thinking
+          </h2>
+          <IconButton label="Close" onClick={onClose}>
+            <XIcon className="size-[18px]" />
+          </IconButton>
+        </div>
+        <div className="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain pb-2">
+          <ThinkingLevels
+            level={thinking.level}
+            onPick={(one) => {
+              thinking.onPick(one)
+              onClose()
+            }}
+          />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -317,6 +440,29 @@ export function ModelChooser({
             <div className="m-loaded flex flex-col gap-1">
               {!flat && (
                 <>
+                  {thinking && (
+                    <button
+                      type="button"
+                      aria-label={`Thinking: ${THINKING_WORDS[thinking.level]}`}
+                      onClick={() => setThinkingOpen(true)}
+                      className="flex min-h-14 items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-muted"
+                    >
+                      <span
+                        aria-hidden
+                        className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-foreground"
+                      >
+                        <BrainIcon className="size-5" />
+                      </span>
+                      <span className="min-w-0 flex-1 text-base">Thinking</span>
+                      <span className="text-[13px] whitespace-nowrap text-muted-foreground">
+                        {THINKING_WORDS[thinking.level]}
+                      </span>
+                      <ChevronRightIcon
+                        aria-hidden
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
+                    </button>
+                  )}
                   {none !== null && (
                     <button
                       type="button"
@@ -340,7 +486,7 @@ export function ModelChooser({
                           {none
                             ? none.line
                             : own
-                              ? `${own}${ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
+                              ? `${own}${scores && ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
                               : "The model set on its host"}
                         </span>
                       </span>
@@ -357,6 +503,7 @@ export function ModelChooser({
                   catalog={catalog}
                   detail={detail?.(row.provider.slug, row.model)}
                   ranked={ranked}
+                  scores={scores}
                   on={samePick(chosen, { provider: row.provider.slug, model: row.model })}
                   onPick={() => onPick({ provider: row.provider.slug, model: row.model })}
                 />
@@ -368,6 +515,7 @@ export function ModelChooser({
                     key={one.slug}
                     provider={one}
                     ranked={ranked}
+                    scores={scores}
                     onOpen={() => {
                       setDrilled(one.slug)
                       setSortOpen(false)
@@ -378,7 +526,7 @@ export function ModelChooser({
                 <Note>{botName}’s host lists no other models to pick.</Note>
               )}
               {flat && rows.length === 0 && <Note>No model matches “{query.trim()}”</Note>}
-              {ranked && date && (rows.length > 0 || !flat) && (
+              {ranked && scores && date && (rows.length > 0 || !flat) && (
                 <p className="px-2.5 pt-3 text-center text-xs text-muted-foreground">
                   Scores: BenchLM overall, {date}
                 </p>
@@ -452,6 +600,7 @@ function ModelRow({
   catalog,
   detail,
   ranked,
+  scores,
   on,
   onPick,
 }: {
@@ -461,17 +610,19 @@ function ModelRow({
   detail?: string
   /** Whether BenchLM ranks it: a list it doesn't carries no score. */
   ranked: boolean
+  /** Whether the row draws the score; off for the composer's selector. */
+  scores: boolean
   on: boolean
   onPick: () => void
 }) {
   const facts = factsOf(catalog, row.provider.slug, row.model)
-  const score = ranked ? benchScore(row.model) : undefined
+  const score = ranked && scores ? benchScore(row.model) : undefined
   return (
     <button
       type="button"
       onClick={onPick}
       aria-label={
-        ranked
+        ranked && scores
           ? `${row.model}, ${row.provider.name}, ${score !== undefined ? `BenchLM score ${score}` : "not ranked by BenchLM"}`
           : `${row.model}, ${row.provider.name}`
       }
@@ -512,7 +663,7 @@ function ModelRow({
           )}
         </span>
       </span>
-      {ranked && (
+      {ranked && scores && (
         <span aria-hidden className="flex min-w-11 shrink-0 flex-col items-end gap-px tabular-nums">
           <span
             className={cn(
@@ -538,18 +689,22 @@ function ModelRow({
 function ProviderRow({
   provider,
   ranked,
+  scores: showScores,
   onOpen,
 }: {
   provider: ModelProvider
   ranked: boolean
+  /** Whether the row draws its providers' best score; off for the composer's selector. */
+  scores: boolean
   onOpen: () => void
 }) {
-  const scores = ranked
-    ? provider.models.flatMap((model) => {
-        const score = benchScore(model)
-        return score === undefined ? [] : [score]
-      })
-    : []
+  const rankedScores =
+    ranked && showScores
+      ? provider.models.flatMap((model) => {
+          const score = benchScore(model)
+          return score === undefined ? [] : [score]
+        })
+      : []
   const count = provider.models.length
   return (
     <button
@@ -561,7 +716,7 @@ function ProviderRow({
       <span className="min-w-0 flex-1 truncate text-base">{provider.name}</span>
       <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
         {count} {count === 1 ? "model" : "models"}
-        {scores.length ? ` · best ${Math.max(...scores)}` : ""}
+        {rankedScores.length ? ` · best ${Math.max(...rankedScores)}` : ""}
       </span>
       <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </button>

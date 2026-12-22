@@ -5,6 +5,7 @@
  * for the bot) except the live words on a working card, which need plugin work.
  */
 import { GREEN_FILL, type Flow, type Tone } from "./work-marks"
+import type { PullRequest } from "@/lib/project-board"
 
 export interface Project {
   id: string
@@ -14,6 +15,8 @@ export interface Project {
   lobes: number
   phase: number
   repos: [string, string][]
+  /** The agents (profiles) attached to it, where the host shares projects between them. */
+  agents?: string[]
   /** The bot that worked on it last, whose face a super agent's card wears. */
   who: string
   needs?: boolean
@@ -187,6 +190,20 @@ export interface LaneCardData {
   tone?: "info" | "green" | "muted"
   spin?: boolean
   faded?: boolean
+  /** Finished work that sits in Done. */
+  done?: boolean
+  /** When it last moved, in the card's own foot words ("Updated Nov 2024"). */
+  stamp?: string
+  /** The GitHub issue the card stands for. */
+  issueNumber?: number
+  /** Labels the card's issue carries. */
+  labels?: string[]
+  /** GitHub label colours by label name. */
+  labelColors?: Record<string, string>
+  /** Checklist or to-do list progress, when the card has tasks. */
+  tasks?: { done: number; total: number }
+  /** Pull requests the card's PR icon opens. */
+  prs?: PullRequest[]
   /** Its pill buttons, the first in ink. */
   acts?: { id: CardAct; t: string }[]
   /** A meeting's action item can be ticked off. */
@@ -195,6 +212,34 @@ export interface LaneCardData {
   blocked?: boolean
 }
 
+const PR = {
+  open: {
+    repo: "gotsfather/hermesgots",
+    number: 212,
+    title: "Roster on tablet",
+    state: "open",
+    checks: "success",
+    url: "https://github.com/gotsfather/hermesgots/pull/212",
+  },
+  failed: {
+    repo: "gotsfather/hermesgots",
+    number: 214,
+    title: "Fix the sync test",
+    state: "open",
+    checks: "failure",
+    url: "https://github.com/gotsfather/hermesgots/pull/214",
+  },
+  merged: {
+    repo: "gotsfather/hermesgots",
+    number: 209,
+    title: "Smoother drawer, part 1",
+    state: "merged",
+    checks: "success",
+    url: "https://github.com/gotsfather/hermesgots/pull/209",
+    mergedAt: 1_767_225_600_000,
+  },
+} satisfies Record<string, PullRequest>
+
 export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
   needs: [
     {
@@ -202,6 +247,10 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Smoother drawer",
       sub: "Hermes wrote a plan and waits for your go",
       tone: "info",
+      issueNumber: 265,
+      labels: ["enhancement", "app-next", "design"],
+      tasks: { done: 1, total: 3 },
+      stamp: "Updated Nov 2026",
       acts: [{ id: "plan", t: "Read the plan" }],
     },
     {
@@ -209,6 +258,11 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Fix the sync test",
       sub: "Checks failed on #214",
       tone: "info",
+      issueNumber: 214,
+      labels: ["bug", "checks", "plugin", "extra"],
+      tasks: { done: 2, total: 4 },
+      stamp: "Updated Oct 2026",
+      prs: [PR.failed],
       acts: [{ id: "failed", t: "See what failed" }],
     },
     {
@@ -216,6 +270,11 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Roster on tablet",
       sub: "#212 checks passed",
       tone: "info",
+      issueNumber: 212,
+      labels: ["ready-for-agent", "app-next"],
+      tasks: { done: 3, total: 3 },
+      stamp: "Updated Nov 2026",
+      prs: [PR.open],
       acts: [{ id: "github", t: "Open on GitHub" }],
     },
   ],
@@ -226,6 +285,10 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Writing the Atoms stories",
       tone: "green",
       spin: true,
+      issueNumber: 266,
+      labels: ["app-next", "docs", "storybook", "design"],
+      tasks: { done: 1, total: 5 },
+      stamp: "Updated Nov 2026",
     },
     {
       id: "faces",
@@ -233,12 +296,19 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Running the tests · 2 sub-agents",
       tone: "green",
       spin: true,
+      issueNumber: 267,
+      labels: ["app-next", "ui"],
+      tasks: { done: 2, total: 4 },
+      stamp: "Updated Nov 2026",
     },
     {
       id: "export",
       title: "Meetings export",
       sub: "Resting since yesterday",
       faded: true,
+      issueNumber: 268,
+      labels: ["meetings"],
+      stamp: "Updated Sep 2026",
     },
   ],
   todo: [
@@ -248,6 +318,9 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Haseeb",
       source: { kind: "meeting", t: "Weekly team sync · 12:04", from: "Weekly team sync" },
       tick: true,
+      issueNumber: 269,
+      labels: ["threads", "today-view", "ui"],
+      stamp: "Updated Nov 2026",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -256,6 +329,9 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "No owner",
       source: { kind: "meeting", t: "Weekly team sync · 31:40", from: "Weekly team sync" },
       tick: true,
+      issueNumber: 270,
+      labels: ["plugin", "vps"],
+      stamp: "Updated Oct 2026",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -264,6 +340,9 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Haseeb",
       source: { kind: "meeting", t: "Planning call · 04:12", from: "Planning call" },
       tick: true,
+      issueNumber: 271,
+      labels: ["release"],
+      stamp: "Updated Nov 2026",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -271,6 +350,10 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Dark mode for Canvas",
       sub: "Ready for Hermes",
       source: { kind: "issue", t: "#231 on GitHub", from: "#231" },
+      issueNumber: 231,
+      labels: ["app-next", "canvas", "dark-mode", "design"],
+      tasks: { done: 1, total: 2 },
+      stamp: "Updated Nov 2026",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -278,6 +361,10 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Search in Library",
       sub: "Ready for Hermes",
       source: { kind: "issue", t: "#229 on GitHub", from: "#229" },
+      issueNumber: 229,
+      labels: ["library", "search"],
+      tasks: { done: 0, total: 2 },
+      stamp: "Updated Nov 2026",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -285,17 +372,115 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Offline queue",
       sub: "Waits on #229",
       source: { kind: "issue", t: "#233 on GitHub", from: "#233" },
+      issueNumber: 233,
+      labels: ["sync", "offline"],
+      tasks: { done: 0, total: 3 },
+      stamp: "Updated Nov 2026",
       blocked: true,
     },
   ],
   done: [
-    { id: "d1", title: "Smoother drawer, part 1", sub: "Merged #209 on Monday", faded: true },
-    { id: "d2", title: "Faster thread list", sub: "Merged #207 on Sunday", faded: true },
-    { id: "d3", title: "Quieter notifications", sub: "Merged #205 on Saturday", faded: true },
-    { id: "d4", title: "Fix the share preview", sub: "Merged #204 on Saturday", faded: true },
-    { id: "d5", title: "Plugin 0.9.4 notes", sub: "Closed on Friday", faded: true },
-    { id: "d6", title: "Thread search speed-up", sub: "Merged #201 on Thursday", faded: true },
+    {
+      id: "d1",
+      title: "Smoother drawer, part 1",
+      sub: "Merged #209 on Monday",
+      faded: true,
+      done: true,
+      issueNumber: 209,
+      labels: ["app-next", "drawer"],
+      tasks: { done: 4, total: 4 },
+      stamp: "Updated Nov 2026",
+      prs: [PR.merged],
+    },
+    {
+      id: "d2",
+      title: "Faster thread list",
+      sub: "Merged #207 on Sunday",
+      faded: true,
+      done: true,
+      issueNumber: 207,
+      labels: ["threads"],
+      stamp: "Updated Nov 2026",
+    },
+    {
+      id: "d3",
+      title: "Quieter notifications",
+      sub: "Merged #205 on Saturday",
+      faded: true,
+      done: true,
+      issueNumber: 205,
+      labels: ["notifications"],
+      stamp: "Updated Nov 2026",
+    },
+    {
+      id: "d4",
+      title: "Fix the share preview",
+      sub: "Merged #204 on Saturday",
+      faded: true,
+      done: true,
+      issueNumber: 204,
+      labels: ["share"],
+      stamp: "Updated Nov 2026",
+    },
+    {
+      id: "d5",
+      title: "Plugin 0.9.4 notes",
+      sub: "Closed on Friday",
+      faded: true,
+      done: true,
+      issueNumber: 197,
+      labels: ["docs"],
+      stamp: "Updated Oct 2026",
+    },
+    {
+      id: "d6",
+      title: "Thread search speed-up",
+      sub: "Merged #201 on Thursday",
+      faded: true,
+      done: true,
+      issueNumber: 201,
+      labels: ["threads", "search"],
+      stamp: "Updated Oct 2026",
+    },
   ],
+}
+
+/** GitHub label colours for the prototype's labels; an unlisted label draws the grey dot. */
+const LABEL_COLORS: Record<string, string> = {
+  enhancement: "a2eeef",
+  "app-next": "1d76db",
+  design: "d4c5f9",
+  bug: "d73a4a",
+  checks: "fbca04",
+  plugin: "bfd4f2",
+  "ready-for-agent": "0e8a16",
+  docs: "0075ca",
+  storybook: "ff9bce",
+  canvas: "fef2c0",
+  "dark-mode": "0e8a16",
+  library: "c2e0c6",
+  search: "d93f0b",
+  sync: "0052cc",
+  offline: "7a5dc7",
+  threads: "bfdadc",
+  "today-view": "f9d0c4",
+  vps: "e99695",
+  release: "d4c5f9",
+  drawer: "a2eeef",
+  notifications: "e4e669",
+  meetings: "5319e7",
+}
+
+for (const cards of Object.values(GOTS_BOARD)) {
+  for (const card of cards) {
+    if (!card.labels?.length) continue
+    const colors = Object.fromEntries(
+      card.labels.flatMap((label) =>
+        LABEL_COLORS[label] ? [[label, LABEL_COLORS[label] as string]] : [],
+      ),
+    )
+    if (Object.keys(colors).length) card.labelColors = colors
+  }
 }
 
 /** Done shows the last two until you ask for the rest of the week's. */

@@ -322,8 +322,8 @@ export type CallOutcome =
 /**
  * The rule a result is read by: a terminal command on its exit code, every other tool on
  * `success: false` or a non-empty `error`; `error: null` is a call that worked; a `user_summary` is a
- * description and never a reason; and a result whose `status` is `blocked` is a call nobody ran
- * (ADR 0098).
+ * description and never a reason; and a result whose `status` is `blocked`, or whose approval gate
+ * says `approved: false` or `user_consent: false`, is a call nobody ran (ADR 0098, ADR 0300).
  */
 export function callOutcome(tool: string, result?: string): CallOutcome {
   if (!result) return { state: "ok" }
@@ -334,6 +334,7 @@ export function callOutcome(tool: string, result?: string): CallOutcome {
       : { state: "ok" }
   const fields = envelope.fields
   if (fields.status === "blocked") return { state: "refused" }
+  if (fields.approved === false || fields.user_consent === false) return { state: "refused" }
   const error = fields.error ?? fields.message
   const said = typeof error === "string" && error.trim() ? firstLine(error) : undefined
   if (tool === "terminal") {

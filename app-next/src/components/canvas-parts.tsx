@@ -7,10 +7,11 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
+  FileIcon,
   FrameIcon,
+  HistoryIcon,
   LayoutGridIcon,
   LockIcon,
-  PencilIcon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -398,26 +399,26 @@ export function CanvasCard({
 }
 
 /**
- * A canvas's header over its page: back, its mark and title, the version or No page yet, then
- * Widget, Change it and its … menu. Below a desktop Widget and Change it are their icons alone, and
- * a phone leaves Widget to the menu.
+ * A canvas's header over its page: back, its mark and title, where it is (its version, a change
+ * at work, No page yet), then Widget, History and its … menu. Below a desktop Widget and History
+ * are their icons alone, and a phone leaves Widget to the menu.
  */
 export function PageHeader({
   canvas,
-  changesOpen,
+  historyOpen,
   backLabel,
   onBack,
   onWidget,
-  onChanges,
+  onHistory,
   onMore,
 }: {
   canvas: CanvasView
-  changesOpen: boolean
+  historyOpen: boolean
   backLabel?: string
   onBack: () => void
   /** Left out where the host draws no widgets. */
   onWidget?: () => void
-  onChanges: () => void
+  onHistory: () => void
   onMore: (button: HTMLElement) => void
 }) {
   const phone = useDevice() === "phone"
@@ -439,8 +440,19 @@ export function PageHeader({
       <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 30 : 34} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-semibold">{canvas.title}</span>
-        <span className="block text-xs text-muted-foreground">
-          {canvas.version ? `v${canvas.version}` : "No page yet"}
+        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          {canvas.build && <WorkSpinner className="size-3" />}
+          {canvas.build
+            ? canvas.version
+              ? canvas.build.phase === "waiting"
+                ? `v${canvas.version} · waiting for your OK`
+                : `v${canvas.version} · changing`
+              : canvas.build.phase === "waiting"
+                ? "Waiting for your OK"
+                : "Building the first version"
+            : canvas.version
+              ? `v${canvas.version}`
+              : "No page yet"}
         </span>
       </span>
       {!phone && onWidget && (
@@ -448,8 +460,8 @@ export function PageHeader({
           Widget
         </HeadAction>
       )}
-      <HeadAction icon={PencilIcon} dark={changesOpen} onClick={onChanges}>
-        Change it
+      <HeadAction icon={HistoryIcon} dark={historyOpen} onClick={onHistory}>
+        History
       </HeadAction>
       <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
@@ -667,6 +679,10 @@ export function ChangeBox({
   pointAt,
   onPoint,
   onUnpoint,
+  onAdd,
+  onPasteFiles,
+  files,
+  label,
 }: {
   value: string
   onChange: (v: string) => void
@@ -677,42 +693,81 @@ export function ChangeBox({
   pointAt?: string
   onPoint?: () => void
   onUnpoint?: () => void
+  /** Adds images or files to go with the ask, a sample to copy or data to show. */
+  onAdd?: () => void
+  onPasteFiles?: (files: File[]) => void
+  files?: { name: string; onRemove: () => void }[]
+  /** The box's words where neither Change it nor Change the plan fits. */
+  label?: string
 }) {
+  const chips = (
+    <>
+      {pointAt && (
+        <span className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-xs font-medium text-info-ink">
+          <CrosshairIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{pointAt}</span>
+          <button
+            type="button"
+            aria-label="Stop pointing"
+            onClick={onUnpoint}
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-info/20"
+          >
+            <XIcon aria-hidden className="size-3.5" />
+          </button>
+        </span>
+      )}
+      {files?.map((f, i) => (
+        <span
+          key={`${f.name}-${i}`}
+          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
+        >
+          <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{f.name}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${f.name}`}
+            onClick={f.onRemove}
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
+          >
+            <XIcon aria-hidden className="size-3.5" />
+          </button>
+        </span>
+      ))}
+    </>
+  )
   return (
-    <ComposerBox
-      files={
-        pointAt ? (
-          <span className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-info/15 pr-1 pl-3 text-xs font-medium text-info-ink">
-            <CrosshairIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{pointAt}</span>
-            <button
-              type="button"
-              aria-label="Stop pointing"
-              onClick={onUnpoint}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-info/20"
-            >
-              <XIcon aria-hidden className="size-3.5" />
-            </button>
-          </span>
-        ) : undefined
-      }
-    >
+    <ComposerBox files={pointAt || files?.length ? chips : undefined}>
       <PromptForm
         multiline
         value={value}
         onChange={onChange}
         onSend={onSend}
-        label={planning ? "Change the plan…" : "Change it…"}
+        onPasteFiles={onPasteFiles}
+        label={label ?? (planning ? "Change the plan…" : "Change it…")}
         before={
-          onPoint ? (
-            <button
-              type="button"
-              aria-label="Point at a part of the page"
-              onClick={onPoint}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <CrosshairIcon aria-hidden className="size-5" />
-            </button>
+          onPoint || onAdd ? (
+            <>
+              {onAdd && (
+                <button
+                  type="button"
+                  aria-label="Add images or files"
+                  onClick={onAdd}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <PlusIcon aria-hidden className="size-5" />
+                </button>
+              )}
+              {onPoint && (
+                <button
+                  type="button"
+                  aria-label="Point at a part of the page"
+                  onClick={onPoint}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <CrosshairIcon aria-hidden className="size-5" />
+                </button>
+              )}
+            </>
           ) : undefined
         }
         after={(typed) => <SendButton typed={typed} />}

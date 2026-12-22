@@ -1,7 +1,9 @@
-"""Hermes Projects for Gots's Code screen, read from the profile's ``projects.db``.
+"""Hermes Projects for Gots's Code screen, read from Hermes's Projects store.
 
-Hermes keeps no "last worked on" time for a project. The desktop app groups sessions under the
-project whose folder holds their cwd, so this does the same over the session store's cwds.
+Hermes v1.0.8 shares one ``projects.db`` per host across its profiles; older Hermes keeps one per
+profile home. ``projectstore`` resolves both. Hermes keeps no "last worked on" time for a project.
+The desktop app groups sessions under the project whose folder holds their cwd, so this does the
+same over the session store's cwds.
 """
 
 from __future__ import annotations
@@ -61,7 +63,7 @@ def _last_active(projects: List[Any], cwds: Iterable[Dict[str, Any]]) -> Dict[st
 
 
 def read(
-    projects_db: Path,
+    hermes_home: Path,
     session_db: Optional[Any],
     pending: Iterable[Dict[str, Any]] = (),
     changes: Optional[Dict[str, List[Dict[str, Any]]]] = None,
@@ -71,14 +73,14 @@ def read(
     (``clones.py``). ``changes`` are each project's repos being added or removed (``repos.py``)."""
     from hermes_cli import projects_db as pdb
 
-    from . import github
+    from . import github, projectstore
 
     changes = changes or {}
     pins = pins or {}
     rows: List[Dict[str, Any]] = []
-    if projects_db.exists():
-        with pdb.connect_closing(db_path=projects_db) as conn:
-            projects = pdb.list_projects(conn, include_archived=True)
+    if projectstore.db_path(hermes_home).exists():
+        with projectstore.connect(hermes_home) as conn:
+            projects = pdb.list_projects(conn, include_archived=True, **projectstore.scoped(hermes_home))
         cwds = getattr(session_db, "distinct_session_cwds", None)
         latest = _last_active(projects, cwds() if callable(cwds) else [])
         rows = [
@@ -91,6 +93,7 @@ def read(
                 "last_active": latest.get(project.id) or None,
                 "status": "ready",
                 "archived": bool(getattr(project, "archived", False)),
+                "agents": list(getattr(project, "agents", ()) or ()),
                 "pinned_at": pins.get(project.id),
                 "folders": [
                     {
@@ -113,15 +116,28 @@ def read(
     return rows + [row for row in pending if row["slug"] not in slugs]
 
 
-def _folder_slug(projects_db: Path, root: Path, name: str, reserved: Iterable[str] = ()) -> str:
-    """The project's slug, free in ``projects.db`` and among ``reserved`` and as a folder under ``root``."""
+def _folder_slug(hermes_home: Path, root: Path, name: str, reserved: Iterable[str] = ()) -> str:
+    """The project's slug, free in Hermes's Projects store and among ``reserved`` and as a folder
+    under ``root``. Hermes's slug column is unique across the host, not per agent, so every
+    profile's slugs are taken on a shared store."""
     from hermes_cli import projects_db as pdb
+
+    from . import projectstore
 
     base = pdb._slugify(name)
     taken = set(reserved)
-    if projects_db.exists():
-        with pdb.connect_closing(db_path=projects_db) as conn:
-            taken = {project.slug for project in pdb.list_projects(conn, include_archived=True)}
+    if projectstore.db_path(hermes_home).exists():
+        with projectstore.connect(hermes_home) as conn:
+            scope = projectstore.scoped(hermes_home)
+            projects = pdb.list_projects(conn, include_archived=True, **scope)
+            if scope:
+                from hermes_cli import profiles
+
+                for agent in profiles.list_profile_names():
+                    projects = projects + pdb.list_projects(
+                        conn, include_archived=True, profile=agent
+                    )
+            taken |= {project.slug for project in projects}
     slug, n = base, 1
     while slug in taken or (root / slug).exists():
         n += 1
@@ -166,6 +182,8 @@ def update(
     there's no such project."""
     from hermes_cli import projects_db as pdb
 
+    from . import projectstore
+
     if name is not None and (not isinstance(name, str) or not name.strip()):
         raise ValueError("Name the project.")
     if description is not None and not isinstance(description, str):
@@ -173,8 +191,9 @@ def update(
     for flag in (archived, pinned):
         if flag is not None and not isinstance(flag, bool):
             raise ValueError("archived and pinned must be true or false.")
-    with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
-        if pdb.get_project(conn, project_id) is None:
+    scope = projectstore.scoped(hermes_home)
+    with projectstore.connect(hermes_home) as conn:
+        if pdb.get_project(conn, project_id, **scope) is None:
             return False
         if name is not None or description is not None:
             pdb.update_project(
@@ -182,6 +201,7 @@ def update(
                 project_id,
                 name=name.strip() if name is not None else None,
                 description=description.strip() if description is not None else None,
+                **scope,
             )
         if archived is not None:
             change = getattr(pdb, "archive_project" if archived else "restore_project", None)
@@ -193,9 +213,31 @@ def update(
                 from .afk import turn_off
 
                 turn_off(hermes_home, project_id)
-            change(conn, project_id)
+            change(conn, project_id, **scope)
     if pinned is not None:
         _pin(hermes_home, project_id, pinned)
+    return True
+
+
+def set_agents(hermes_home: Path, project_id: str, agents: Any) -> bool:
+    """Attach a project to exactly ``agents`` (profile names); False when its agent can't see it."""
+    from hermes_cli import projects_db as pdb
+
+    from . import projectstore
+
+    if not isinstance(agents, list) or not all(isinstance(a, str) and a.strip() for a in agents):
+        raise ValueError("agents must be a list of profile names.")
+    names = list(dict.fromkeys(agent.strip() for agent in agents))
+    if not names:
+        raise ValueError("A project needs at least one agent.")
+    change = getattr(pdb, "set_project_agents", None)
+    if change is None:
+        raise ImportError("This Hermes version can't share projects between agents.")
+    scope = projectstore.scoped(hermes_home)
+    with projectstore.connect(hermes_home) as conn:
+        if pdb.get_project(conn, project_id, **scope) is None:
+            return False
+        change(conn, project_id, names, **scope)
     return True
 
 
@@ -312,11 +354,12 @@ def usage(hermes_home: Path, project_id: str) -> Optional[Dict[str, Any]]:
     the most recently active ones, since the sheet draws no more than that."""
     from hermes_cli import projects_db as pdb
 
-    projects_db = hermes_home / "projects.db"
-    if not projects_db.exists():
+    from . import projectstore
+
+    if not projectstore.db_path(hermes_home).exists():
         return None
-    with pdb.connect_closing(db_path=projects_db) as conn:
-        project = pdb.get_project(conn, project_id)
+    with projectstore.connect(hermes_home) as conn:
+        project = pdb.get_project(conn, project_id, **projectstore.scoped(hermes_home))
     if project is None:
         return None
     totals: Dict[str, Any] = {
@@ -434,11 +477,12 @@ def remove(hermes_home: Path, project_id: str) -> bool:
     """Deletes the project's record. Its folders and clones stay on disk."""
     from hermes_cli import projects_db as pdb
 
-    projects_db = hermes_home / "projects.db"
-    if not projects_db.exists():
+    from . import projectstore
+
+    if not projectstore.db_path(hermes_home).exists():
         return False
-    with pdb.connect_closing(db_path=projects_db) as conn:
-        removed = bool(pdb.delete_project(conn, project_id))
+    with projectstore.connect(hermes_home) as conn:
+        removed = bool(pdb.delete_project(conn, project_id, **projectstore.scoped(hermes_home)))
     if removed:
         from .afk import forget
 

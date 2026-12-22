@@ -31,10 +31,9 @@ import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { ModeBadge } from "./mode-badge"
+import { ModelPill } from "./model-picker"
 import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
-import { PlacesRow } from "./places-row"
-import type { HubPlaceId } from "./places"
 import { ProviderMark } from "./provider-marks"
 import { Responsive } from "./responsive"
 import { StartBox, StartButton, StartSend, type StartChoice } from "./start-box"
@@ -80,6 +79,24 @@ export const Offline: Story = {
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
   ),
 }
+/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the thinking chip, with its provider mark and no score. */
+export const ModelSelector: Story = {
+  render: () => (
+    <Composer
+      botName="Hermes"
+      value=""
+      tools={
+        <ModelPill
+          model="deepseek-v3.2"
+          provider="deepseek"
+          providerName="DeepSeek"
+          open={false}
+          onClick={() => undefined}
+        />
+      }
+    />
+  ),
+}
 /** A mic the host can't hear says why in a note on the box's edge, in the host's own words. */
 export const MicOff: Story = {
   render: () => (
@@ -91,10 +108,7 @@ export const MicOff: Story = {
     />
   ),
 }
-/** The five places under the box. Threads counts what waits on you. */
-export const Places: Story = {
-  render: () => <PlacesDemo />,
-}
+
 /** A coding session's box: the mode badge sits on its + button, with the thinking chip beside it. */
 export const WithMode: Story = {
   render: () => <ToolDemo start="" />,
@@ -286,11 +300,6 @@ function BusyDemo() {
       edge={text.trim() ? <SendChoice botName="Hermes" now={now} onChange={setNow} /> : undefined}
     />
   )
-}
-
-function PlacesDemo() {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
-  return <PlacesRow current={place} onGo={setPlace} />
 }
 
 function ToolDemo({ start }: { start: string }) {

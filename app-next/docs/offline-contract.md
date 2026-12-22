@@ -31,16 +31,18 @@ with no row fails the gates.
 | `research` | cached | A mission's last answer from its host is kept, so the list and a visited mission open with the host away (step 5). |
 | `meetings` | cached | The meeting list and a visited meeting's notes are kept; its recording is online-only, since audio is no part of the device copy (step 5). |
 | `shelf` | cached | The shelf's rows and a visited text or markdown document are kept; a saved video or audio clip is online-only (step 5). |
+| `threads` | local | Threads lists side chats only. Its list, pins, mutes and archives are device rows, merged with each host when it answers. |
+| `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |
+| `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep. |
+| `routines` | cached | The routine list and its recent runs open from the last answer; changes require the host. |
+| `rooms` | local | The Rooms placeholder explains that the destination is not in this build; it needs no host. |
 
 ### screen
 
 | Item | Contract | What it means |
 | --- | --- | --- |
-| `all-threads` | local | The Threads page, Workshop's first tile: side chats only. Its list, pins, mutes and archives are this device's own rows, merged with each host's when one answers. |
 | `settings` | local | Every setting this app keeps is on the device; the pages that read a host's own settings say when they cannot reach it (step 5). |
 | `profile` | cached | A bot's profile files, model and fallbacks keep their last answer, and its subpages read from the same copy (step 5). |
-| `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |
-| `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep. |
 | `host-detail` | cached | A host's own record and the bots it serves keep their last answer (step 5). |
 | `sub-agent` | cached | A subagent's own session reads through the transcripts the device keeps (step 6). |
 | `share` | online-only | A share is written to the site, which cannot be reached offline; the sheet says so instead of accepting the press. |
@@ -99,3 +101,4 @@ with no row fails the gates.
 | `**/*.{js,css,html,svg,png,woff2}` | cached | The precache: the app's shell, its styles, its fonts and every place's lazy chunk, so a cold boot offline draws the app itself. |
 | `assets/mermaid/` | online-only | About 5 MB of diagram renderer, cached the first time a diagram is drawn and never at install; a diagram never drawn is not drawn offline. |
 | `assets/canvas-css/` | cached | The canvas Tailwind compiler, about 320 kB, moves into the precache so a visited canvas is styled offline even if it never compiled before (ADR 0293, step 7). |
+| `assets/canvas-libraries/` | cached | The libraries a canvas page can ask for and the icon set its home-screen shortcut draws from, about 2.4 MB, fetched the first time a canvas asks and kept with no age limit; a visited canvas draws offline, and a phone that never opens one never downloads them. |

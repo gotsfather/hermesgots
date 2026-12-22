@@ -310,6 +310,66 @@ test("a long working row keeps its earlier steps hidden while it folds", async (
   }
 })
 
+const partialCommand: Step = {
+  kind: "command",
+  t: "Ran a command",
+  input: "pnpm test",
+  output: ["line 1", "line 2"],
+  partial: true,
+}
+
+test("a cut result says so only in the whole command's panel, never in the timeline's closed steps", async () => {
+  await drawn(<Host step={partialCommand} />, async (container) => {
+    assert.doesNotMatch(
+      container.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the closed step in the timeline draws no partial note",
+    )
+    await act(async () => card(container).click())
+    await settle()
+    const panel = container.querySelector('[role="dialog"][aria-label="Terminal"]')
+    if (!panel) throw new Error("the panel opens")
+    assert.match(
+      panel.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the expanded view says the rest shows when the reply ends",
+    )
+  })
+})
+
+test("closed steps of any tool kind in the timeline draw no partial note", async () => {
+  const steps: Step[] = [
+    partialCommand,
+    {
+      kind: "edit",
+      t: "Edited app.ts",
+      input: "/repo/app.ts",
+      diff: [{ k: "add", t: "x", n: 1 }],
+      partial: true,
+    },
+    { kind: "read", t: "Read app.log", input: "app.log", partial: true },
+    { kind: "other", t: "Read skill paper", skill: { name: "paper" }, partial: true },
+  ]
+  await drawn(<WorkRow title="Work" steps={steps} done defaultOpen />, async (container) => {
+    assert.doesNotMatch(
+      container.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the timeline's closed steps draw no partial note",
+    )
+  })
+})
+
+test("with no panel to open, a cut command expanded in place says the rest shows when the reply ends", async () => {
+  await drawn(
+    <WorkRow title="Work" steps={[partialCommand]} done defaultOpen />,
+    async (container) => {
+      assert.doesNotMatch(container.textContent ?? "", /The rest shows when the reply ends\./)
+      await act(async () => card(container).click())
+      assert.match(container.textContent ?? "", /The rest shows when the reply ends\./)
+    },
+  )
+})
+
 test("a done row closing keeps all its steps until the fold ends", async () => {
   await drawn(
     <WorkRow title="Worked for 9s" sub="6 steps" steps={six} done defaultOpen />,
@@ -332,4 +392,53 @@ test("a done row closing keeps all its steps until the fold ends", async () => {
       assert.doesNotMatch(container.textContent ?? "", /Thought number 1\./)
     },
   )
+})
+
+test("a row a chat's opening read finds over takes its place without folding on screen", async () => {
+  const steps: Step[] = [
+    { kind: "command", t: "Running a command", input: "pnpm test", running: true },
+  ]
+  const over: Step[] = [{ kind: "command", t: "Ran a command", input: "pnpm test", exit: 0 }]
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  const fold = () => container.querySelector('[data-slot="work-fold"]')
+  try {
+    await act(async () => root.render(<WorkRow title="Work" steps={steps} still />))
+    assert.equal(fold()?.getAttribute("data-open"), "true", "work under way draws open")
+    assert.ok(fold()?.hasAttribute("data-still"), "the fold is told to snap")
+    await act(async () => root.render(<WorkRow title="Work" steps={over} done still />))
+    assert.equal(fold()?.getAttribute("data-open"), "false", "the finished row is folded")
+    assert.equal(
+      container.querySelectorAll("ol li").length,
+      0,
+      "its steps are gone at once rather than kept for a fold",
+    )
+    await act(async () => root.render(<WorkRow title="Work" steps={over} done still />))
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.equal(fold()?.getAttribute("data-open"), "true", "a tap opens it while the read is out")
+    assert.equal(fold()?.hasAttribute("data-still"), false, "and the reader's own tap animates")
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.ok(
+      container.querySelectorAll("ol li").length > 0,
+      "a tap that closes it folds on screen, steps kept through the fold",
+    )
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={steps} />))
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={over} done />))
+    assert.ok(
+      container.querySelectorAll("ol li").length > 0,
+      "once the chat is settled, the steps stay through the fold",
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })

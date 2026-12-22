@@ -215,13 +215,12 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   const skills = useSkills(connection, sheetFor === "new" || sheetFor === "edit")
 
-  /** A write to the host: the toast on its way back, and a read of what changed. */
-  const write = async <T,>(go: () => Promise<T>, done: string): Promise<T | undefined> => {
+  /** A write to the host, and a read of what changed. */
+  const write = async <T,>(go: () => Promise<T>): Promise<T | undefined> => {
     if (busy) return undefined
     setBusy(true)
     try {
       const value = await go()
-      tell(done)
       read.reread()
       return value
     } catch (error) {
@@ -235,27 +234,19 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const runNow = (r: HostRoutine) => {
     if (!host) return
     if (standing(r) === "running") return tell("It’s running now")
-    void write(
-      () => controlRoutine(host, r.id, "run"),
-      landingOf(r).to === "chats"
-        ? `Running “${r.name}”. Its answer lands in ${bot.name}’s chats.`
-        : `Running “${r.name}”`,
-    ).then((ok) => {
+    void write(() => controlRoutine(host, r.id, "run")).then((ok) => {
       if (ok !== undefined) setStarted((all) => ({ ...all, [r.id]: Date.now() }))
     })
   }
   const pause = (r: HostRoutine) => {
     if (!host) return
     setSheet("")
-    void write(
-      () => controlRoutine(host, r.id, "pause"),
-      `Paused “${r.name}”. It won’t run until you resume it.`,
-    )
+    void write(() => controlRoutine(host, r.id, "pause"))
   }
   const resume = async (r: HostRoutine) => {
     if (!host) return
     setSheet("")
-    const back = await write(() => controlRoutine(host, r.id, "resume"), "Resumed")
+    const back = await write(() => controlRoutine(host, r.id, "resume"))
     if (back?.nextRunAt)
       tell(`Resumed. Next run ${dayLow(back.nextRunAt, now)} at ${clockOf(back.nextRunAt)}`)
   }
@@ -283,7 +274,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       return
     }
     setAsking((all) => all.map((a) => (a.id === id ? { ...a, sent: true } : a)))
-    tell(`${bot.name} is setting it up`)
   }
   // Each ask's turn, as it ends: a new routine on the host takes its row's place.
   const asked = useAskings(asking)
@@ -307,7 +297,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     if (made) {
       a.driver.close()
       setAsking((all) => all.filter((x) => x.id !== a.id))
-      tell(`Made “${made.name}”`)
     } else setAsking((all) => all.map((x) => (x.id === a.id ? { ...x, answered: true } : x)))
   })
   useEffect(() => {
@@ -738,17 +727,15 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           onSave={(f: FormValues) => {
             if (!host) return
             const editing = sheetFor === "edit" && current
-            const problem = formProblem(f, !editing)
-            if (problem) return tell(problem)
+            if (formProblem(f, !editing)) return
             if (editing) {
               const patch = patchOf(current, f)
               if (!Object.keys(patch).length) return closeSheet()
-              void write(
-                () => updateRoutine(host, current.id, patch),
-                `Saved “${f.name.trim()}”`,
-              ).then((ok) => ok !== undefined && closeSheet())
+              void write(() => updateRoutine(host, current.id, patch)).then(
+                (ok) => ok !== undefined && closeSheet(),
+              )
             } else
-              void write(() => createRoutine(host, bodyOf(f)), `Made “${f.name.trim()}”`).then(
+              void write(() => createRoutine(host, bodyOf(f))).then(
                 (made) => {
                   if (made === undefined) return
                   setChip("all")
@@ -773,7 +760,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               disabled={busy}
               onClick={() =>
                 host &&
-                void write(() => deleteRoutine(host, current.id), `Deleted “${current.name}”`).then(
+                void write(() => deleteRoutine(host, current.id)).then(
                   (ok) => {
                     if (ok === undefined) return
                     closeSheet()

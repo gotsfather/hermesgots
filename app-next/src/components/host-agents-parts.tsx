@@ -41,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Switch } from "@/components/ui/switch"
+import { agentKindAllowed } from "@/lib/developer-settings"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 
@@ -68,6 +69,7 @@ export interface ExternalAgentItem {
 const KIND_OPTIONS: readonly {
   value: ExternalAgentKind
   label: string
+  namePlaceholder: string
   slug?: string
   defaultUrl?: string
   defaultModel?: string
@@ -76,6 +78,7 @@ const KIND_OPTIONS: readonly {
   {
     value: "anthropic",
     label: "Anthropic",
+    namePlaceholder: "Claude",
     slug: "anthropic",
     defaultUrl: "https://api.anthropic.com/v1/messages",
     defaultModel: "claude-sonnet-4-5",
@@ -84,6 +87,7 @@ const KIND_OPTIONS: readonly {
   {
     value: "openai",
     label: "OpenAI",
+    namePlaceholder: "ChatGPT",
     slug: "openai",
     defaultUrl: "https://api.openai.com/v1/chat/completions",
     defaultModel: "gpt-4o",
@@ -92,11 +96,13 @@ const KIND_OPTIONS: readonly {
   {
     value: "a2a",
     label: "A2A",
+    namePlaceholder: "A2A agent",
     defaultUrl: "https://agent.example.com/.well-known/agent.json",
   },
   {
     value: "mcp",
     label: "MCP",
+    namePlaceholder: "MCP agent",
     defaultUrl: "https://mcp.example.com/mcp",
   },
 ]
@@ -202,6 +208,7 @@ export function HostDetailView({
   bots,
   peers,
   agents,
+  apiAgentsShown = false,
   peersSupported = true,
   agentsSupported = true,
   onBack,
@@ -217,6 +224,8 @@ export function HostDetailView({
   bots: (Bot & { shown: boolean })[]
   peers: HostPeerItem[]
   agents: ExternalAgentItem[]
+  /** Whether OpenAI and Anthropic agents show; A2A and MCP always do. */
+  apiAgentsShown?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `hermes_peers`. */
   peersSupported?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `external_agents` or `mcp_bridge`. */
@@ -230,6 +239,7 @@ export function HostDetailView({
   onEditAgent?: (agent: ExternalAgentItem) => void
 }) {
   const wide = useDevice() !== "phone"
+  const shownAgents = agents.filter((agent) => agentKindAllowed(agent.kind, apiAgentsShown))
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -312,7 +322,7 @@ export function HostDetailView({
 
       {agentsSupported && (
         <SettingsSection title="External agents">
-          {agents.map((agent) => (
+          {shownAgents.map((agent) => (
             <button
               key={agent.id}
               type="button"
@@ -470,6 +480,7 @@ export type AgentTab = "outbound" | "inbound"
 export function ExternalAgentEditor({
   hostUrl,
   agent,
+  apiAgentsShown = false,
   initialTab = "outbound",
   initialToken,
   initialHasToken,
@@ -484,6 +495,8 @@ export function ExternalAgentEditor({
 }: {
   hostUrl: string
   agent?: ExternalAgentItem
+  /** Whether OpenAI and Anthropic kinds show; A2A and MCP always do. */
+  apiAgentsShown?: boolean
   initialTab?: AgentTab
   /** Present right after generating a token (hides Regenerate until user leaves and returns). */
   initialToken?: string
@@ -515,13 +528,15 @@ export function ExternalAgentEditor({
   const wide = device !== "phone"
   const desktop = device === "desktop"
   const editing = Boolean(agent)
+  const allowedKinds = KIND_OPTIONS.filter((k) => agentKindAllowed(k.value, apiAgentsShown))
+  const firstAllowed = allowedKinds[0] ?? KIND_OPTIONS[0]
 
   const [tab, setTab] = useState<AgentTab>(initialTab)
   const [name, setName] = useState(agent?.name ?? "")
-  const [kind, setKind] = useState<ExternalAgentKind>(agent?.kind ?? "anthropic")
-  const [url, setUrl] = useState(agent?.url ?? KIND_OPTIONS[0].defaultUrl ?? "")
-  const [apiKeyEnv, setApiKeyEnv] = useState(agent?.apiKeyEnv ?? KIND_OPTIONS[0].defaultEnv ?? "")
-  const [model, setModel] = useState(agent?.model ?? KIND_OPTIONS[0].defaultModel ?? "")
+  const [kind, setKind] = useState<ExternalAgentKind>(agent?.kind ?? firstAllowed.value)
+  const [url, setUrl] = useState(agent?.url ?? firstAllowed.defaultUrl ?? "")
+  const [apiKeyEnv, setApiKeyEnv] = useState(agent?.apiKeyEnv ?? firstAllowed.defaultEnv ?? "")
+  const [model, setModel] = useState(agent?.model ?? firstAllowed.defaultModel ?? "")
   const [testResult, setTestResult] = useState(initialTestResult)
   const [testing, setTesting] = useState(false)
 
@@ -537,12 +552,12 @@ export function ExternalAgentEditor({
   const [askDelete, setAskDelete] = useState(initialAskDelete)
 
   const mcpUrl = `${hostUrl.replace(/\/+$/, "")}/api/plugins/gots/peers/mcp`
-  const kindOption = KIND_OPTIONS.find((k) => k.value === kind) ?? KIND_OPTIONS[0]
+  const kindOption = KIND_OPTIONS.find((k) => k.value === kind) ?? firstAllowed
   const showModel = kind === "anthropic" || kind === "openai"
   const canSave = Boolean(name.trim())
 
   const handleKindChange = (next: string) => {
-    const picked = KIND_OPTIONS.find((k) => k.value === next)
+    const picked = allowedKinds.find((k) => k.value === next)
     if (!picked) return
     setKind(picked.value)
     if (!editing) {
@@ -646,7 +661,7 @@ export function ExternalAgentEditor({
                 id="agent-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Claude"
+                placeholder={kindOption.namePlaceholder}
                 className={FIELD}
               />
             </Field>
@@ -672,7 +687,7 @@ export function ExternalAgentEditor({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-60">
                   <DropdownMenuRadioGroup value={kind} onValueChange={handleKindChange}>
-                    {KIND_OPTIONS.map((opt) => (
+                    {allowedKinds.map((opt) => (
                       <DropdownMenuRadioItem key={opt.value} value={opt.value}>
                         <ProviderMark slug={opt.slug} name={opt.label} className="size-4" />
                         {opt.label}
@@ -689,7 +704,7 @@ export function ExternalAgentEditor({
                 type="url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://api.anthropic.com/v1/messages"
+                placeholder={kindOption.defaultUrl ?? ""}
                 className={FIELD}
               />
             </Field>
@@ -699,7 +714,7 @@ export function ExternalAgentEditor({
                 id="agent-env"
                 value={apiKeyEnv}
                 onChange={(e) => setApiKeyEnv(e.target.value)}
-                placeholder="ANTHROPIC_API_KEY"
+                placeholder={kindOption.defaultEnv ?? "AGENT_API_KEY"}
                 className={cn(FIELD, "font-mono")}
               />
             </Field>
@@ -710,7 +725,7 @@ export function ExternalAgentEditor({
                   id="agent-model"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder="claude-sonnet-4-5"
+                  placeholder={kindOption.defaultModel ?? "Model"}
                   className={FIELD}
                 />
               </Field>

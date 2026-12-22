@@ -112,3 +112,24 @@ export const missing = (selector: string) => find(selector) === null
 export function absent(selector: string, message?: string) {
   assert.ok(missing(selector), message ?? `nothing on the screen matches ${selector}`)
 }
+
+/**
+ * Files pasted into a field, as a reader's clipboard hands them over: the app reads clipboardData's
+ * files and items, so a case gives it both. The event comes back for a case to read its refusal.
+ */
+export async function paste(element: Element | null, files: File[]) {
+  assert.ok(element, "the field is on screen")
+  const field = element as Element
+  const event = new Event("paste", { bubbles: true, cancelable: true })
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      files,
+      items: files.map((file) => ({ kind: "file", getAsFile: () => file })),
+    },
+  })
+  await act(async () => {
+    field.dispatchEvent(event)
+  })
+  await settle()
+  return event
+}

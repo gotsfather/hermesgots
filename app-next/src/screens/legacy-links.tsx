@@ -2,7 +2,7 @@
  * Today's app's addresses, as pushes, the service worker, a tray's tap and shared links still carry
  * them (`lib/legacy-paths.ts`): each lands on the matching screen of a bot's hub. A chat or a session
  * opens its own bot's thread, or its Chat where it is the bot's Main; a session this device doesn't
- * hold yet is asked of the hosts once. A place or a Workshop screen opens on the bot this device was
+ * hold yet is asked of the hosts once. A place opens on the bot this device was
  * in last, since the link names none.
  */
 import { useLiveQuery } from "dexie-react-hooks"

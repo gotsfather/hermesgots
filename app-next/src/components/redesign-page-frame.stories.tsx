@@ -1,5 +1,5 @@
 /**
- * The frame every Workshop screen is drawn in, and the pieces they share: the box at a screen's foot,
+ * The frame destination screens is drawn in, and the pieces they share: the box at a screen's foot,
  * its pill buttons and section heads, and a sheet over the frame. The frame and the sheet
  * follow the Viewport toolbar's width, as the Screens stories do.
  */

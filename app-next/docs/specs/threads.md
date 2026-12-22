@@ -1,6 +1,6 @@
 # Threads, in full
 
-Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens as Workshop's first tile, with its own top bar of Back, its title and a Search button when it sits in the sidebar row, the filter pills, the Pinned band and the dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Threads is one bot’s side chats: exactly what the chat list holds, without the rooms it sits in, its coding sessions or its routines, which have pages of their own (Rooms, Code, Routines). It opens from Places, with a shared hub header on the list and Back on an open thread. The list includes filters, the Pinned band and dates. Today’s day-by-day list — what needs you, what is working, what runs later, what finished — is the sidebar’s list, not this page’s. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ThreadsScreen` in `src/components/threads-screen.tsx`
 - **Stories:** `Redesign/Screens/Threads` in `src/components/redesign-screen-threads.stories.tsx`
@@ -53,14 +53,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; when Threads sits in the sidebar row the page's own bar stands at the top, since it is a step off the hub and draws no floating header. When it is moved to the page row, the hub's floating header and places row are above the list and the Back bar is left off.
+- List: 16 px sides, rows at least 64 px with 18 px corners and 44 px pictures; the list uses the shared hub header and Places dock on phones. A new or open thread uses its own Back bar and no phone dock.
 - The page's bar is one 44 px Back button, the title *Threads*, and *History & archive* under it, with a 48 px Search button on the right: no New button, since the sidebar's plus is always a tap away.
 - The filter pills slide the list under them sideways, in their order, and switch without motion when motion is reduced.
 - The Search button opens the Search page; the list draws no search box of its own, and the Search page is not built yet.
 - A group with nothing in it is left out.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
-- Start box: the chat composer’s own box, two rows from the start — the words on top, then +, the thinking chip beside it and the mic beside a Send button that stands muted from the first frame — with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes”. A code session is started from the Code board's composer; the sidebar's + menu offers New code session, which opens `/code/new`.
-- The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and the box draws the `/` and `@` pick menus and accents matched skills and mentions. Picked files sit as chips above the box, and the first message is only started once Send is tapped; + and closing the sheet keep what was typed.
+- Start box: the chat composer’s own box, two rows from the start — the words on top, then +, the thinking chip beside it and the mic beside a Send button that stands muted from the first frame — with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes”. Clicking or focusing the box opens the blank new thread page (`/threads/new`), whose own composer takes the first message with the words field focused. A code session is started from the Code board's composer; the sidebar's + menu offers New code session, which opens `/code/new`. With Developer's Model selector switch on, the model pill stands in the thinking chip's place and starts the thread on the picked model.
+- The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and a picked file sits as a chip above the box. A staged file and a picked model ride across to the blank new thread’s box when the box is clicked or focused; the first message is only started once Send is tapped there, and + and closing the sheet keep what was typed. The `/` and `@` pick menus and accented matched skills and mentions work in that blank new thread’s composer. A pasted image or file stages as a chip the same way, and pasting text stays the field’s own paste.
 - The + sheet has no Start a code session setting. This first-message composer lives in `thread-start.tsx`; the blank New code session page reuses it with code fixed and the type choices hidden, leaving only the project chip.
 
 ### The list the sidebar draws
@@ -76,7 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Starting a code session
 
 - A new thread here is a side chat only. A code session starts from the Code board's composer; the sidebar's + menu's New code session opens `/code/new`.
-- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. The first send flies the coin into the thread header it creates.
+- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. Its words field takes focus on arrival. The first send flies the coin into the thread header it creates.
 - Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.
 
 ### What the page shows
@@ -107,7 +107,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
-- New in the app: the page as Workshop's first tile with its Back bar and Search button, the pin band, selection in this list, and the box at the bottom.
+- New in the app: the page as a destination in Places, the pin band, selection in this list, and the box at the bottom.
 - Needs plugin work: naming the running tool on a list row. A hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
 - Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
 - No new plugin route is needed for anything tagged Works today or New in the app.

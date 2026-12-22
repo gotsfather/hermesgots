@@ -16,6 +16,7 @@ import {
   BotText,
   CompactionLine,
   DayLine,
+  Failed,
   HandoffCard,
   MyBubble,
   RoutineMessage,
@@ -143,6 +144,18 @@ export function ChatLog({
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
           case "asked":
             return <AskedCard key={i} bot={bot} model={x.model} />
+          case "failed":
+            return (
+              <Failed
+                key={i}
+                text={x.t}
+                failureClass={x.failureClass}
+                retryable={x.retryable}
+                resetsAt={x.resetsIn === undefined ? undefined : clock + x.resetsIn}
+                attempts={x.attempts}
+                onRetry={noop}
+              />
+            )
         }
       })}
       {away && <ScrollToEnd onClick={noop} />}
@@ -231,6 +244,14 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         botName={name}
         plain="Delete the app’s packages and download them again"
         command="rm -rf node_modules && pnpm install"
+        why="Asked because approvals are set to Manual and no saved approval for this chat or profile covers this."
+        runsOn="device"
+        boundary={{
+          host: "device",
+          availability: "verified",
+          mounts: { scope: "device" },
+          network: { policy: "unrestricted" },
+        }}
         onAnswer={(a) =>
           answered(
             {

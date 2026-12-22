@@ -51,10 +51,10 @@ import {
 } from "./canvas-parts"
 import {
   CanvasHome,
+  EmptySlot,
   CanvasStartSheet,
   GallerySheet,
   HomeScreenMock,
-  MakeSheet,
   NewWidgetSheet,
   CanvasMenu,
   DeleteSheet,
@@ -66,9 +66,10 @@ import {
 export type CanvasStart =
   | "home"
   | "page"
+  | "standalone"
   | "widget"
   | "homescreen"
-  | "make"
+  | "empty"
   | "plan"
   | "point"
   | "options"
@@ -89,6 +90,7 @@ type Sheet = CanvasSheet
 /** The canvas each moment opens on. */
 const OPEN: Partial<Record<CanvasStart, string>> = {
   page: "energy",
+  standalone: "energy",
   widget: "energy",
   plan: "trip",
   point: "energy",
@@ -102,7 +104,6 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
-  make: "make",
   options: "options",
   settings: "settings",
   newwidget: "newwidget",
@@ -111,6 +112,7 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
 
 /** The seed as a moment starts it: one canvas building a change while it builds or its changes show. */
 function seedFor(start: CanvasStart): Seeded[] {
+  if (start === "empty") return []
   if (start !== "building" && start !== "changes") return SEED
   return SEED.map((c) =>
     c.id === "energy"
@@ -183,10 +185,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
     { id: "widget", label: "Widget", icon: LayoutGridIcon },
   ]
   const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
-  const [make, setMake] = useState(
-    start === "make" ? "A tracker for my plants, when to water each" : "",
-  )
-  const [files, setFiles] = useState<string[]>([])
   const [change, setChange] = useState("")
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
@@ -309,8 +307,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       drawn: { kpis: [], bars: [], rows: [], history: [], tools: [] },
     }
     setCanvases((all) => [c, ...all])
-    setMake("")
-    setFiles([])
     go(id)
     setChanges(true)
     later(() => advance(id), 1200)
@@ -390,7 +386,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           </BoardGrid>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">No widgets on your board. Plus makes one.</p>
+        <EmptySlot>No widgets on your board yet.</EmptySlot>
       )}
     </section>
   )
@@ -422,7 +418,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
         />
       ))}
       empty={!mine.length}
-      onMake={() => setSheet("make")}
       onGallery={() => setSheet("gallery")}
     />
   )
@@ -433,13 +428,13 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader
           canvas={current}
-          changesOpen={changes}
+          historyOpen={changes}
           onBack={() => {
             setOpen(null)
             setChanges(false)
           }}
           onWidget={() => setSheet("widget")}
-          onChanges={() => setChanges((o) => !o)}
+          onHistory={() => setChanges((o) => !o)}
           onMore={(button) => {
             menuFrom.current = button
             setSheet(sheet === "options" ? "" : "options")
@@ -532,17 +527,6 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             setStartPlus(false)
           }}
           onClose={() => setStartPlus(false)}
-        />
-      )}
-      {sheet === "make" && (
-        <MakeSheet
-          value={make}
-          onChange={setMake}
-          starters={STARTERS}
-          files={files}
-          onFiles={() => setFiles((f) => [...f, `photo-${f.length + 1}.jpg`])}
-          onMake={() => makeCanvas(make.trim())}
-          onClose={() => setSheet("")}
         />
       )}
       {sheet === "widget" && sheetC && (
@@ -724,6 +708,18 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
     )
   }
 
+  // A standalone canvas: opened from its home-screen shortcut, the page is the whole screen.
+  if (start === "standalone" && current) {
+    return (
+      <div className="flex size-full min-h-0 flex-col bg-background">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
+          <DrawnPage title={current.title} hue={current.hue} drawn={current.drawn} />
+        </div>
+        {over}
+      </div>
+    )
+  }
+
   return (
     <PageFrame
       place="canvas"
@@ -743,7 +739,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             },
       }}
       foot={
-        !current && mine.length ? (
+        !current ? (
           <StartBox
             choices={startChoices}
             value={startChoice}
@@ -751,9 +747,11 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             text={ask}
             onText={setAsk}
             onSend={() => {
-              setMake(ask.trim())
+              const words = ask.trim()
+              if (!words) return
+              makeCanvas(words)
               setAsk("")
-              setSheet("make")
+              setStartFiles([])
             }}
             placeholder={
               startChoice === "widget" ? "What should the widget show?" : "Make something…"

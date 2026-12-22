@@ -37,6 +37,16 @@ export const Open: Story = {
   ),
 }
 
+export const PushUpMore: Story = {
+  name: "More and Less",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="push" />
+    </Screen>
+  ),
+}
+
 export const EditPlaces: Story = {
   name: "Edit the places",
   tags: ["new-in-the-app"],
@@ -77,12 +87,22 @@ export const Full: Story = {
   ),
 }
 
-export const Workshop: Story = {
-  name: "Threads, Projects, Code, Routines and Rooms on the rail",
+export const MoreOnRail: Story = {
+  name: "More on the rail",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <MenuScreen start="workshop" />
+      <MenuScreen start="more" />
+    </Screen>
+  ),
+}
+
+export const ActiveOverflow: Story = {
+  name: "An open place above More",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="active-overflow" />
     </Screen>
   ),
 }
@@ -123,16 +143,6 @@ export const Rail: Story = {
   render: () => (
     <Screen>
       <MenuScreen start="rail" />
-    </Screen>
-  ),
-}
-
-export const Peek: Story = {
-  name: "Hover a place",
-  tags: ["works-today"],
-  render: () => (
-    <Screen>
-      <MenuScreen start="peek" />
     </Screen>
   ),
 }

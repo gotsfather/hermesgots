@@ -14,6 +14,11 @@ One complete file: `<!doctype html>`, `<html lang="en">`, a `<head>` with `<titl
 meta, styles in `<style>`, script in `<script>`. Under 256 KB, no secrets. A page that is not a
 complete document is refused whole, so there is no half-written version to repair.
 
+## Libraries
+
+`libraries.md` lists libraries, loading slots and globals; an empty
+`<script data-canvas-lib="NAME"></script>` becomes one where it stands.
+
 ## Colour and classes
 
 The app draws the page with its theme on `:root` as CSS variables:
@@ -59,9 +64,8 @@ bar: `env(safe-area-inset-bottom)`.
 
 ## Its data
 
-The guide's *Its data* section is the contract: `canvas.data`'s eight calls, the shapes they answer
-and the 64 MB / 256 KB caps. Nothing here changes them — read it before writing a page that stores
-anything, and `data.md` before one that shows data others change.
+`data.md` is the contract: all eight `canvas.data` calls, shapes, query/page/sweep rules and the
+64 MB / 256 KB caps.
 
 ## The host, from the page
 

@@ -21,27 +21,39 @@ import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
+import { BotCoin } from "@/components/bot-coin"
 import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
-import { Composer, EdgeNote, SendChoice } from "@/components/composer"
+import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
+import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
-import { PlusSheet } from "@/components/sheets"
+import { Presence } from "@/components/presence"
+import { BottomSheet, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
-import { ThinkingChip } from "@/components/thinking-chip"
+import { ThinkingPicker } from "@/components/thinking-chip"
+import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { db, type Conversation } from "@/lib/db"
+import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
-import { NO_RUNS, expectWorking, expectWorkingUntilSeen, settleWorking, useHostRuns } from "@/lib/live-runs"
+import {
+  NO_RUNS,
+  expectWorking,
+  expectWorkingUntilSeen,
+  settleWorking,
+  useHostRuns,
+} from "@/lib/live-runs"
+import { endedWith, useNoticeNews } from "@/lib/notice-news"
+import { recordRead } from "@/lib/read-sync"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
@@ -54,8 +66,11 @@ import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
-import { morphCoin } from "@/lib/motion"
+import { morphCoin, useHoldPage } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
+import { Draft, useDraftWith } from "@/lib/draft"
+import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
+import { useModelMenu } from "@/lib/use-model-menu"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -126,6 +141,11 @@ export interface ChatPlaceOptions {
   /** Opens a side thread started from Main: a page pushed over it, whose Back returns here. */
   onOpenThread?: (id: string) => void
   onRoutine?: (target: { runId?: string; jobId?: string }) => void
+  /**
+   * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
+   * panel. Answers true when it did.
+   */
+  onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => boolean
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
@@ -142,6 +162,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onThread,
     onStarted,
     onOpenThread,
+    onAgent: handOffAgent,
   } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
@@ -201,7 +222,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     driver?.see(live)
   }, [driver, live])
+  // The ends a list reads: the host's own, and a notice that landed while the app was shut.
+  const news = useNoticeNews()
+  const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
+  // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
+  useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
   /** Whether the thread has words or a send yet; a blank new thread draws its start, not a header. */
   const said = Boolean(
     snap && (snap.turns.length || snap.thread.unsent?.length || snap.thread.queue?.items?.length),
@@ -221,7 +248,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       navigate(`/bot/${encodeURIComponent(bot.id)}/routines/${encodeURIComponent(target.jobId)}`)
   }
   const online = useOnline()
-  const [text, setText] = useState(start ?? "")
+  const modelPicker = useComposerModelPickerShown() === true
+  const thinking = useThinking(server, key)
+  // The words being typed live outside this hook's state: the hub draws every place, so a key held
+  // here re-ran all of them (`lib/draft.ts`). What draws from the words subscribes to just that.
+  const [draft, setDraft] = useState(() => new Draft(start ?? ""))
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
   // The chat on screen answers the notices about it, so they leave this tray and every other one.
@@ -245,6 +276,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
@@ -282,7 +314,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     [bot.id],
   )
-  const token = pickToken(text)
+  const tokenKey = useDraftWith(draft, (words) => {
+    const found = pickToken(words)
+    return found ? `${found.sign}${found.start}:${found.query}` : null
+  })
+  const token = useMemo(() => (tokenKey ? pickToken(draft.get()) : null), [tokenKey, draft])
   const { picks, skillNames } = usePicks(
     bot.id,
     server !== undefined && key !== undefined ? { server, key } : undefined,
@@ -291,21 +327,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   )
   const device = useDevice()
   const phone = device === "phone"
-  const marks = pickMarks(
-    text,
-    skillNames,
-    mentions.map((one) => one.name),
-  )
+  const marksFor = (words: string) =>
+    pickMarks(
+      words,
+      skillNames,
+      mentions.map((one) => one.name),
+    )
   // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
   // moving between Chat and a thread or from one thread to another, starts clean. A new thread
   // taking its address is the same chat, so it keeps them.
   const [forBot, setForBot] = useState(`${bot.id}:${driverFor}`)
   if (forBot !== `${bot.id}:${driverFor}`) {
     setForBot(`${bot.id}:${driverFor}`)
-    setText(start ?? "")
+    setDraft(new Draft(start ?? ""))
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
+    setModelOpen(false)
     setStaged(stagedFrom(startFiles))
     setQuoted([])
     setMentions(sendMentions ?? [])
@@ -313,6 +351,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
+  // Whether words wait to go while the bot works, which is when the box offers Next or Right now.
+  const typedWhileBusy = useDraftWith(draft, (words) => busy && words.trim().length > 0)
   const working = Boolean(snap?.working)
   // A send counts its session working in the lists at once, before the host's poll names the run.
   // The driver holds the mark while it works, and its answer when the turn ends releases it.
@@ -337,6 +377,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  const modelMenu = useModelMenu(host, modelPicker)
   // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
   const calls = useCallPanel({ onOpen: () => preview.close() })
   /** Puts a host file in the box for the next message, without uploading it again. */
@@ -384,6 +425,21 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // A coding session is a project's thread: its work stays in the stream. Everything else is a
   // simple chat, and its steps wait behind a tap on the reply they made.
   const chatRow = useLiveQuery(() => (opens ? db.conversations.get(opens) : undefined), [opens])
+  // An open chat is read: its newest run end moves its read point while the reader can see it, so
+  // the dot a list draws clears here and travels to the host. The moment is the host's own end, so
+  // a phone clock that runs behind the host cannot leave the dot standing.
+  const openChat = chatRow?.id ?? driver?.chat_
+  const openSession = chatRow?.hermesSessionId ?? driver?.session_
+  const openEnd = openSession ? ends[openSession] : undefined
+  useEffect(() => {
+    if (!onScreen || !openChat || openEnd === undefined) return
+    const mark = () => {
+      if (document.visibilityState === "visible") void recordRead(openChat, openEnd)
+    }
+    mark()
+    document.addEventListener("visibilitychange", mark)
+    return () => document.removeEventListener("visibilitychange", mark)
+  }, [onScreen, openChat, openEnd])
   const calm = !chatRow || typeof chatRow.projectId !== "string"
   /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
   const [activity, setActivity] = useState<ActivityWork | "live">()
@@ -435,9 +491,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const title = prompt.length > 40 ? `${prompt.slice(0, 39)}…` : prompt
     setLaunches((was) => [...was, { key: cardKey, title, working: true }])
     const update = (patch: Partial<ThreadLaunch>) =>
-      setLaunches((was) =>
-        was.map((one) => (one.key === cardKey ? { ...one, ...patch } : one)),
-      )
+      setLaunches((was) => was.map((one) => (one.key === cardKey ? { ...one, ...patch } : one)))
     side.subscribe(() => {
       const at = side.get()
       update({
@@ -455,18 +509,24 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       .catch(() => update({ working: false, failed: true }))
   }
 
+  const chooseModel = (pick: ModelChoice | undefined) => {
+    setModelOpen(false)
+    if (!driver) return
+    void driver.choose(pick).catch(() => tell("Couldn’t change this chat’s model."))
+  }
+
   const send = (words: string) => {
     if (!driver || (!words.trim() && !staged.length && !quoted.length)) return
     // `/thread` is a way to start a side thread from Main, not words to send.
     if (opens === undefined && /^\/thread\b/i.test(words.trim())) {
       const prompt = words.trim().replace(/^\/thread\s*/i, "")
-      setText("")
+      draft.set("")
       if (!prompt) return void tell("Say what the side thread is about after /thread.")
       launchThread(prompt)
       return
     }
     if (own && waiting) {
-      setText("")
+      draft.set("")
       void driver
         .answer(waiting, words.trim(), {
           text: "You answered in your own words",
@@ -478,7 +538,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         })
       return
     }
-    setText("")
+    draft.set("")
     const named = mentions.filter((one) => words.includes(`@${one.name}`))
     setMentions([])
     if (!busy) {
@@ -495,7 +555,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       return
     }
     if (staged.length || quoted.length) {
-      setText(words)
+      draft.set(words)
       return void tell(`Files go with your next message, once ${bot.name} finishes.`)
     }
     const now = steer
@@ -503,14 +563,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
       if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
-        setText((typed) => typed || words)
+        draft.set((typed) => typed || words)
         tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
       }
     })
   }
   const stop = async () => {
     if (!driver) return
-    if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
+    await driver.stop()
   }
 
   const files =
@@ -560,7 +620,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         items={picks.items}
         note={picks.note}
         onPick={(item) => {
-          setText(withPick(text, token, item.name))
+          draft.set(withPick(draft.get(), token, item.name))
           const mention = item.mention
           if (mention) setMentions([...mentions.filter((one) => one.id !== mention.id), mention])
         }}
@@ -588,8 +648,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     fieldRef,
     onScreen,
     scope: `${bot.id}:${driverFor}`,
-    text,
-    onText: setText,
+    draft,
     onSend: send,
   })
   // The Threads box's mic carries on here, once per new thread: it starts once the host can be
@@ -611,11 +670,36 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
-  ) : busy && text.trim() && !own ? (
+  ) : typedWhileBusy && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
+  const currentModel = snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
+  const currentProvider =
+    snap?.pick?.provider ??
+    modelMenu.menu?.provider ??
+    modelMenu.menu?.providers.find((one) => one.models.includes(currentModel ?? ""))?.slug ??
+    profile?.hostModel?.provider
+  const currentProviderName =
+    modelMenu.menu?.providers.find((one) => one.slug === currentProvider)?.name ?? currentProvider
+  const modelOffered =
+    modelMenu.menu !== undefined &&
+    modelMenu.menu !== null &&
+    (modelMenu.menu.providers.length > 0 || Boolean(modelMenu.menu.model) || Boolean(snap?.pick))
+  const modelPill =
+    modelPicker && modelOffered ? (
+      <ModelPill
+        model={currentModel}
+        provider={currentProvider}
+        providerName={currentProviderName}
+        open={modelOpen}
+        onClick={() => setModelOpen((open) => !open)}
+      />
+    ) : null
+  const thinkingChip = thinking.offered ? (
+    <ThinkingPicker level={thinking.level} onPick={thinking.pick} />
+  ) : null
   const edgeWith = (steps = true) =>
     micSay || note || (steps && todos) ? (
       <>
@@ -647,12 +731,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
     ) : (
-      <Composer
+      <DraftComposer
         botName={bot.name}
-        value={text}
+        draft={draft}
         fieldRef={fieldRef}
-        onChange={setText}
-        onSend={() => send(text)}
+        onSend={() => send(draft.get())}
+        onPasteFiles={addFiles}
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
@@ -664,12 +748,24 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         micOff={voiceTake.micOff}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        autoFocus={opens === null && onScreen}
         files={files}
         edge={edgeWith(steps)}
-        tools={tools ?? <ThinkingChip server={server} apiKey={key} />}
+        tools={
+          modelPill ? (
+            <>
+              {modelPill}
+              {tools}
+            </>
+          ) : modelPicker ? (
+            tools
+          ) : (
+            (tools ?? thinkingChip)
+          )
+        }
         mode={mode?.value}
         menu={menu}
-        marks={marks}
+        marksFor={marksFor}
         ready={staged.length > 0 || quoted.length > 0}
       />
     )
@@ -686,13 +782,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} />
       ) : undefined,
     log:
-        !driver || !snap
-          ? null
-          : snap.thread.status === "loading"
-            ? opens === null
-              ? null
-              : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
-            : calls.wrap(
+      !driver || !snap
+        ? null
+        : snap.thread.status === "loading"
+          ? opens === null
+            ? null
+            : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
+          : calls.wrap(
               <VoiceProvider host={speaker}>
                 <ChatLog
                   key={bot.id}
@@ -707,7 +803,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                         resend: row.row,
                         files: row.row.attachments.flatMap((one) =>
                           one.blob
-                            ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                            ? [
+                                {
+                                  id: one.id,
+                                  file: new File([one.blob], one.name, { type: one.type }),
+                                },
+                              ]
                             : [],
                         ),
                         // A file already on the host, as one the Previewer asks about, goes by its path.
@@ -726,7 +827,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                     })
                   }
                   onThread={onThread}
-                  onAgent={(next) =>
+                  onAgent={(next) => {
+                    if (handOffAgent?.(next)) return
                     setAgent((was) =>
                       was &&
                       was.session === next.session &&
@@ -736,7 +838,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                         ? was
                         : next,
                     )
-                  }
+                  }}
                   openAgent={agent?.session}
                   onOpenFile={openFile}
                   onOpenMedia={openMedia}
@@ -754,7 +856,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   }
                 />
               </VoiceProvider>,
-          ),
+            ),
     snap,
     said,
     /** What the bot is doing now, for the pill under its face. */
@@ -780,6 +882,32 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       <>
         {preview.node}
         {calls.node}
+        <Presence>
+          {modelOpen && (
+            <BottomSheet
+              label="Model"
+              onClose={() => setModelOpen(false)}
+              className="max-h-[min(640px,85dvh)]"
+            >
+              <ModelChooser
+                botName={bot.name}
+                face={<BotCoin face={bot.face} label={bot.name} size={32} still />}
+                menu={modelMenu.menu}
+                catalog={modelMenu.catalog}
+                recent={profile?.recentModels ?? []}
+                chosen={snap?.pick}
+                scores={false}
+                thinking={
+                  thinking.offered ? { level: thinking.level, onPick: thinking.pick } : undefined
+                }
+                onPick={(pick) => chooseModel(pick)}
+                onRefresh={modelMenu.refresh}
+                refreshing={modelMenu.refreshing}
+                onClose={() => setModelOpen(false)}
+              />
+            </BottomSheet>
+          )}
+        </Presence>
         {agent && connection ? (
           <SubAgentSheet
             bot={bot}
@@ -798,7 +926,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             onFiles={addFiles}
             onKey={(sign) => {
               setPlus(false)
-              setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+              draft.set((text) =>
+                text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`,
+              )
             }}
             mode={mode}
           />

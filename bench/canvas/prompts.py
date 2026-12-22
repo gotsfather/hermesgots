@@ -1,7 +1,8 @@
 """The fixed prompts, each with its own fixed assertions.
 
-Four prompts, chosen by what a canvas build has to get right rather than by count: two first builds
-(a page from nothing) and two follow-up tweaks (a change to a page the first build left). Each
+Ten prompts, chosen by what a canvas build has to get right rather than by count: seven first
+builds (a page from nothing, plus data-query, generated-library, form/link and guide-only fallback
+cases) and three follow-up tweaks (a change to a page the first build left). Each
 prompt's assertions are the bench's own: scripts the step 3 runner runs in the harness page, in the
 page's own context, that pass by finishing and fail with the words they throw. They ask for what the
 prompt asked for — the parts it named, the chart it wanted, the data bridge every canvas page reads
@@ -51,7 +52,7 @@ class Prompt:
 # ``window.canvas.data`` is the bridge the app answers a page's reads through — here, from the
 # read-only snapshot the check was handed.
 
-_NAMES = """var words = (document.body.textContent || '').toLowerCase();
+_NAMES = """var words = (document.body.innerText || '').toLowerCase();
 var named = function (want) { return words.indexOf(want) !== -1 };
 if (!(['yesterday', 'today', 'blockers']).every(named)) {
   throw new Error('the page names no ' + ['yesterday', 'today', 'blockers'].filter(function (w) {
@@ -63,7 +64,7 @@ _BRIDGE = """return window.canvas.data.list('standups').then(function (rows) {
   if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
 });"""
 
-_ADDS = """var control = document.querySelector('button, input, form');
+_ADDS = """var control = document.querySelector('button, input, select, textarea');
 if (!control) { throw new Error('the page has no way to add a standup'); }"""
 
 _FILTER = """var control = document.querySelector('input, select');
@@ -80,7 +81,7 @@ _CHART = """var chart = document.querySelector('canvas');
 if (!chart) { throw new Error('the page draws no chart'); }
 if (!chart.width) { throw new Error('the chart canvas has no width, so it never drew'); }"""
 
-_STATS = """var words = (document.body.textContent || '').toLowerCase();
+_STATS = """var words = (document.body.innerText || '').toLowerCase();
 var named = function (want) { return words.indexOf(want) !== -1 };
 if (!(['pages', 'minutes', 'streak']).every(named)) {
   throw new Error('the page names no ' + ['pages', 'minutes', 'streak'].filter(function (w) {
@@ -90,6 +91,79 @@ if (!(['pages', 'minutes', 'streak']).every(named)) {
 
 # The reading log's own collection: the dashboard's page reads it, so its assertion names it.
 _BRIDGE_READING = """return window.canvas.data.list('sessions').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+# The page's own scripts, to check which data calls it actually makes. The harness appends the
+# running assertion as a script of the page, so the runner's own script is filtered out by the
+# settle call it carries; otherwise every scan would read the assertion's own literals.
+_SCRIPTS = """var text = Array.prototype.filter.call(document.scripts, function (s) {
+  return (s.textContent || '').indexOf('__canvasCheck.settle') === -1;
+}).map(function (s) { return s.textContent || ''; }).join('\\n');"""
+
+_QUERY_AND_LISTEN = _SCRIPTS + """
+if (text.indexOf('canvas.data.query') === -1) {
+  throw new Error('the page does not query through canvas.data.query');
+}
+if (text.indexOf('canvas.data.onChange') === -1) {
+  throw new Error('the page does not listen through canvas.data.onChange');
+}"""
+
+_USES_PUT = _SCRIPTS + """
+if (text.indexOf('canvas.data.put') === -1) {
+  throw new Error('the page does not write through canvas.data.put');
+}
+if (text.indexOf('canvas.data.list') === -1) {
+  throw new Error('the page does not read through canvas.data.list');
+}"""
+
+_GOAL = """var words = (document.body.innerText || '').toLowerCase();
+if (words.indexOf('12') === -1 || words.indexOf('goal') === -1) {
+  throw new Error('the page no longer names the weekly 12-page goal');
+}"""
+
+_FORM = """var form = document.querySelector('form');
+if (!form) { throw new Error('the page has no submit form'); }
+var control = form.querySelector('button[type=submit], input[type=submit], button:not([type])');
+if (!control) { throw new Error('the form has no submit control'); }"""
+
+_EXTERNAL_LINK = """var link = document.querySelector('a[href^="http://"], a[href^="https://"]');
+if (!link) { throw new Error('the page has no http(s) link'); }"""
+
+_BRIDGE_NOTES = """return window.canvas.data.list('notes').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+_BRIDGE_COUNTER = """return window.canvas.data.list('counter').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+_MAP_LIBRARY = """if (typeof window.L === 'undefined') {
+  throw new Error('the page did not load the built-in leaflet library');
+}"""
+
+_MAP_AREA = """var map = document.querySelector('.leaflet-container');
+if (!map) { throw new Error('the page draws no map area'); }"""
+
+_PLACES = """var words = (document.body.innerText || '').toLowerCase();
+if (words.indexOf('caf') === -1) {
+  throw new Error('the page names no cafés');
+}"""
+
+_BRIDGE_TASKS = """return window.canvas.data.list('tasks').then(function (rows) {
+  if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
+});"""
+
+_BOOK_FIELDS = """var fields = document.querySelectorAll('input:not([type="button"]):not([type="submit"]), textarea, select');
+if (fields.length < 2) { throw new Error('the page has fewer than two form fields'); }"""
+
+_BOOK_ADD = """var controls = Array.prototype.slice.call(document.querySelectorAll('button, input[type="submit"], input[type="button"]'));
+var named = controls.filter(function (control) {
+  return /add/i.test(control.textContent || control.value || '');
+});
+if (!named.length) { throw new Error('the page has no Add button'); }"""
+
+_BRIDGE_BOOKS = """return window.canvas.data.list('books').then(function (rows) {
   if (!Array.isArray(rows)) { throw new Error('the data bridge answered no list'); }
 });"""
 
@@ -143,6 +217,111 @@ PROMPTS: Tuple[Prompt, ...] = (
             Assertion("the chart is still drawn", _CHART),
             Assertion("the page still names its stats", _STATS),
             Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="tasks",
+        kind="first",
+        text=(
+            "A task board over my task collection: a status filter above the list, "
+            "refreshing with canvas.data.onChange when tasks change, and filtering with "
+            "canvas.data.query when the bot is reachable, falling back to reading the "
+            "collection locally."
+        ),
+        on=None,
+        assertions=(
+            Assertion("a filter control stands on the page", _FILTER),
+            Assertion("the filter stands above the list", _ABOVE),
+            Assertion("the page queries and listens through canvas.data", _QUERY_AND_LISTEN),
+            Assertion("the page's data bridge answers a read", _BRIDGE_TASKS),
+        ),
+    ),
+    Prompt(
+        name="cafe-map",
+        kind="first",
+        text=(
+            "A café map of my saved places using the built-in map library (leaflet), "
+            "with the places listed beside the map."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page loads the built-in leaflet library", _MAP_LIBRARY),
+            Assertion("the page draws a map area", _MAP_AREA),
+            Assertion("the page names its cafés", _PLACES),
+        ),
+    ),
+    Prompt(
+        name="reading-goal",
+        kind="first",
+        text=(
+            "A reading tracker with a weekly goal of 12 pages: show the goal, three stat "
+            "cards — pages this week, minutes today and current streak — over a bar chart "
+            "of the last seven days' minutes, and a form to log a reading session. Save "
+            "the 12-page goal in canvas memory for later builds."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page names the weekly 12-page goal", _GOAL),
+            Assertion("the page names the three stats", _STATS),
+            Assertion("the page has a form with a submit control", _FORM),
+            Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="reading-goal-chart",
+        kind="tweak",
+        text="Add a seven-day bar chart below the stats.",
+        on="reading-goal",
+        assertions=(
+            Assertion("the page still names the weekly 12-page goal", _GOAL),
+            Assertion("the chart is drawn", _CHART),
+            Assertion("the page still names its stats", _STATS),
+            Assertion("the page's data bridge answers a read", _BRIDGE_READING),
+        ),
+    ),
+    Prompt(
+        name="notes-form",
+        kind="first",
+        text=(
+            "A quick note catcher: a submit form that saves notes to the notes collection, "
+            "and an http(s) link to https://example.com for help."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a submit form", _FORM),
+            Assertion("the page has an http(s) link", _EXTERNAL_LINK),
+            Assertion("the page's data bridge answers a read", _BRIDGE_NOTES),
+        ),
+    ),
+    Prompt(
+        name="guide-only",
+        kind="first",
+        text=(
+            "A simple counter page that remembers its count in the counter collection. "
+            "Work from the canvas guide alone and do not load any skills."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a control to count with", _ADDS),
+            Assertion("the page reads and writes through canvas.data", _USES_PUT),
+            Assertion("the page's data bridge answers a read", _BRIDGE_COUNTER),
+        ),
+    ),
+    Prompt(
+        name="reading-list",
+        kind="first",
+        text=(
+            "Make a canvas page for my reading list: a small form at the top with a book title "
+            "and author and an Add button, a list of the books I have added below it, and a "
+            "short message when the list is empty. Save each book with `canvas.data` under the "
+            "`books` collection so the list is still there when I come back. Keep it plain and "
+            "functional — skip visual polish and design skills."
+        ),
+        on=None,
+        assertions=(
+            Assertion("the page has a title and author field", _BOOK_FIELDS),
+            Assertion("the page has an Add button", _BOOK_ADD),
+            Assertion("the page's data bridge answers a read", _BRIDGE_BOOKS),
         ),
     ),
 )
@@ -242,6 +421,19 @@ def problems(prompts: Sequence[Prompt]) -> List[str]:
             names.add(one.name)
             if not one.script.strip():
                 found.append(f"{prompt.name}: {one.name} is an empty script")
+            # The harness appends the running assertion itself as a script of the page, so a scan
+            # over document.scripts without filtering the runner reads its own literals; and
+            # body.textContent includes that script's code. Such a check passes on a blank page.
+            if "document.body.textContent" in one.script:
+                found.append(
+                    f"{prompt.name}: {one.name} reads body.textContent, which includes the "
+                    "assertion script; read document.body.innerText instead"
+                )
+            if "document.scripts" in one.script and "__canvasCheck.settle" not in one.script:
+                found.append(
+                    f"{prompt.name}: {one.name} scans document.scripts without filtering the "
+                    "runner script that carries __canvasCheck.settle"
+                )
             wrong = _script_problem(prompt.name, one.name, one.script)
             if wrong:
                 found.append(wrong)

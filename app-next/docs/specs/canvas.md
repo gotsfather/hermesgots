@@ -23,8 +23,12 @@ named, tagged or started unlike its line here fails the tests.
 
 - **Canvas** · `home` · New in the app · phone
   Your board of live widgets, then every canvas, with the bottom box offering Page and Widget and a + sheet of ideas and files.
+- **No canvases yet** · `empty` · New in the app · phone
+  The home keeps its board and Canvases sections, each with one line in place of its tiles or cards, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
+- **Standalone** · `standalone` · Works today · phone
+  Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
   Size, refresh, on the board, home screen. Light and dark come from the host.
 - **On the home screen** · `homescreen` · Works today · phone
@@ -32,8 +36,6 @@ named, tagged or started unlike its line here fails the tests.
 
 ### Make and change
 
-- **New canvas** · `make` · Works today · phone
-  Say what you want. Ideas to tap. Files if it needs them.
 - **The plan waits** · `plan` · Works today · phone
   Approve or Stop. Typing changes the plan.
 - **Point at a part** · `point` · Works today · phone
@@ -93,6 +95,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Stays one of the places, after Threads.
 - Opens on the board, then the canvases.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
+- Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
+  Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
 - Its header: back, the mark and title, then Widget and Change it, which are icons below a desktop
   (a phone leaves Widget to the menu), and the … menu.
 - Pinned canvases come first in the list.
@@ -117,6 +121,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Each ask is one build: plan, build, check, publish.
 - The plan is the bot’s own words, a sentence or two, and it can wait for your OK.
 - Checked on phone and tablet sizes, light and dark.
+- The start box makes the canvas directly, on an empty home too: there is no New canvas sheet.
+- The start box takes files: a picked or pasted file uploads under the canvas's own chat before the canvas is created, under the ten-file and 9 MB caps, and the first turn's body names each file with its host path.
 - Every change is a version. Going back makes a new one.
 
 ### Motion
@@ -127,16 +133,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What this needs, honestly
 
-- Works today: making, changing, the plan and its OK, pointing, versions, widgets and their
-  pictures, tools a page may use, the Gallery, import and export, wiki backup, pin and archive.
+- Works today: making, its files on a new canvas, changing, the plan and its OK, pointing, versions, widgets and their
+  pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
+  wiki backup, pin and archive.
 - New in the app: the board, its layout and sizes, New widget, the new page chrome and every
   bot’s canvases in one list (drawn, not reachable yet).
 - App-only for now: the board is kept on this device, so another phone or computer has its own.
 - Not in the new app yet: a canvas needs its host, since the new app keeps no copy to use
-  offline. The libraries a page can ask for (charts, maps, 3D and the rest) aren’t in the new app,
-  so a page that uses one says so. Files on a new canvas: the host takes them, but the new app
-  doesn't upload them yet, so New canvas has no Add files. Every bot's canvases in one list is
-  drawn here but has no way in yet, since the new app's Roster doesn't open it.
+  offline. Every bot's canvases in one list is drawn here but has no way in
+  yet, since the new app's Roster doesn't open it.
 - Needs plugin work: more than one widget per canvas, and widgets you can tap into, like a tick
   or a toggle.
 - Future: alerts when a widget’s value crosses a line.

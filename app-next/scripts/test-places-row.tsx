@@ -1,5 +1,5 @@
 /**
- * The row under the phone's box holds five places; a place with unread finished runs wears its blue
+ * The phone dock holds four shortcuts and More; a place with unread finished runs wears its blue
  * dot and line, and the waits and unread counts sit on the Menu button instead. The face carries a
  * slot under it for the live pill a simple chat wears while the bot works.
  */
@@ -7,9 +7,12 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { BOTS } from "@/components/bots"
+import { coinPath } from "@/components/coin"
 import { Hub } from "@/components/hub"
+import { NO_LINES } from "@/components/menu-data"
 import { DeviceProvider } from "@/components/responsive"
-import { DEFAULT_PLACE_ORDER, movePlace } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER } from "@/lib/place-order"
+import { moveNavigationPlace } from "@/lib/places-navigation"
 import { find, mount } from "./component-kit"
 
 const hermes = BOTS[0]
@@ -17,14 +20,15 @@ const hermes = BOTS[0]
 const drawn = async (element: React.ReactNode, body: () => Promise<void>) =>
   mount(<DeviceProvider device="phone">{element}</DeviceProvider>, body)
 
-test("the row holds Chat, Canvas, Research, Meetings and Shelf, and counts nothing", async () => {
+test("the dock holds four shortcuts and More, and counts nothing", async () => {
   await drawn(
-    <Hub bot={hermes} place="chat" waiting={2} onGo={() => undefined} />,
+    <Hub bot={hermes} place="chat" waiting={2} lines={NO_LINES} onGo={() => undefined} />,
     async () => {
       const row = find('nav[aria-label="Places"]')
       assert.ok(row, "the row of places is there")
-      const names = [...row.querySelectorAll("button")].map((one) => one.textContent)
-      assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "Shelf"])
+      const names = [...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label"))
+      assert.deepEqual(names, ["Chat", "Canvas", "Research", "Meetings", "More"])
+      assert.deepEqual([...row.querySelectorAll("button")].map(b => b.textContent), ["", "", "", "", ""])
       assert.equal(
         row.querySelector('[aria-label*="need"]'),
         null,
@@ -35,9 +39,23 @@ test("the row holds Chat, Canvas, Research, Meetings and Shelf, and counts nothi
   )
 })
 
+test("Chat uses each bot's own static monochrome coin geometry", async () => {
+  for (const bot of BOTS.slice(0, 2)) {
+    await drawn(<Hub bot={bot} place="chat" lines={NO_LINES} onGo={() => undefined} />, async () => {
+      const mark = find('[data-quick-place="chat"] svg[data-static-bot-mark]')!
+      assert.ok(mark, "Chat uses a monochrome bot mark")
+      assert.equal(mark.querySelector("path")?.getAttribute("d"), coinPath(bot.face.lobes, bot.face.turn, bot.face.lobes ? 0.075 : 0))
+      assert.equal(mark.querySelectorAll("rect").length, bot.face.eyes === "visor" ? 1 : 2)
+      assert.ok(mark.querySelector("path")?.classList.contains("fill-black"))
+      assert.ok(mark.querySelector("path")?.classList.contains("dark:fill-white"))
+      assert.equal(mark.querySelector("[class*=animate], .bc-body, .bc-ring"), null, "no presence motion")
+    })
+  }
+})
+
 test("the menu button carries this bot's wait count, and says it", async () => {
   await drawn(
-    <Hub bot={hermes} place="chat" waiting={2} onGo={() => undefined} />,
+    <Hub bot={hermes} place="chat" waiting={2} lines={NO_LINES} onGo={() => undefined} />,
     async () => {
       const menu = find('button[aria-label="Menu, 2 threads need you"]')
       assert.ok(menu, "the menu button names the waits")
@@ -73,8 +91,8 @@ test("the menu button counts unread finished runs too, and names them", async ()
   )
 })
 
-test("a page-row place with an unread line wears a blue dot and names the line", async () => {
-  const order = movePlace(DEFAULT_PLACE_ORDER, "threads", 0)
+test("a pinned shortcut with an unread line wears a blue dot and names the line", async () => {
+  const order = moveNavigationPlace(DEFAULT_PLACE_ORDER, "threads", 0)
   await drawn(
     <Hub
       bot={hermes}

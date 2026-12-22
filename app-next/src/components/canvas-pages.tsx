@@ -1,13 +1,14 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * its board and every canvas, the sheets that make a canvas or a widget, a widget's own sheet, a
- * canvas's options and the Gallery, and the Android home screen and picker the stories show.
+ * its board and every canvas, the sheets that make a widget, a widget's own sheet, a canvas's
+ * options and the Gallery, and the Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   DownloadIcon,
   FrameIcon,
+  HousePlusIcon,
   ImportIcon,
   PaperclipIcon,
   PinIcon,
@@ -17,9 +18,10 @@ import {
   StoreIcon,
   Trash2Icon,
 } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import type { ClipboardEvent, ReactNode, RefObject } from "react"
 
 import { cn } from "@/lib/utils"
+import { pastedFiles } from "@/lib/attachment-caps"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
@@ -41,11 +43,11 @@ import { OptionsMenu } from "./options-menu"
 import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { EmptyState, FilterChips, LeadParts, type Tone } from "./work-marks"
+import { FilterChips, LeadParts, type Tone } from "./work-marks"
 
 /**
  * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
- * the Gallery. With nothing made yet, one sentence on what a canvas is and the starters.
+ * the Gallery. With nothing made yet the same sections stand, each with one line in its place.
  */
 export function CanvasHome({
   title,
@@ -56,7 +58,6 @@ export function CanvasHome({
   counts,
   cards,
   empty,
-  onMake,
   onGallery,
   botName = "Hermes",
   inHub,
@@ -68,8 +69,7 @@ export function CanvasHome({
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
-  /** The board, or nothing where it's empty and the list is too. A board with tiles shows even
-   * when this bot has no canvases, since its tiles can be any bot's. */
+  /** The board, its tiles from every bot, or its one line where it has none. */
   board?: ReactNode
   filter: ListFilter
   onFilter: (f: ListFilter) => void
@@ -77,7 +77,6 @@ export function CanvasHome({
   cards: ReactNode[]
   /** Nothing made at all. */
   empty: boolean
-  onMake: () => void
   /** Opens the Gallery, where the host has one. */
   onGallery?: () => void
   botName?: string
@@ -116,35 +115,24 @@ export function CanvasHome({
         <CanvasLoading board={board} />
       ) : (
         <>
-          {empty && board}
-          {empty ? (
-            <EmptyState
-              icon={<FrameIcon />}
-              className="pt-10"
-              action={
-                <PillButton size={44} dark onClick={onMake}>
-                  Make a canvas
+          {board}
+          <section aria-label="Canvases" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+              {onGallery && (
+                <PillButton size={44} onClick={onGallery}>
+                  <StoreIcon aria-hidden className="size-4" />
+                  Gallery
                 </PillButton>
-              }
-            >
-              <span className="block text-lg font-semibold text-foreground">
-                Ask for a page, get one
-              </span>
-              A tracker, a dashboard, a tool. {botName} keeps it current.
-            </EmptyState>
-          ) : (
-            <>
-              {board}
-              <section aria-label="Canvases" className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-                  {onGallery && (
-                    <PillButton size={44} onClick={onGallery}>
-                      <StoreIcon aria-hidden className="size-4" />
-                      Gallery
-                    </PillButton>
-                  )}
-                </div>
+              )}
+            </div>
+            {empty ? (
+              <EmptySlot tall>
+                No canvases yet. Ask {botName} for a page below
+                {onGallery ? ", or pick one from the Gallery." : "."}
+              </EmptySlot>
+            ) : (
+              <>
                 <FilterChips
                   label="Which canvases"
                   value={filter}
@@ -171,12 +159,26 @@ export function CanvasHome({
                 ) : (
                   <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}
-              </section>
-            </>
-          )}
+              </>
+            )}
+          </section>
         </>
       )}
     </div>
+  )
+}
+
+/** An empty section's one line, in the place its tiles or cards would take. */
+export function EmptySlot({ children, tall }: { children: ReactNode; tall?: boolean }) {
+  return (
+    <p
+      className={cn(
+        "flex items-center justify-center rounded-3xl border border-dashed border-border px-6 text-center text-sm text-muted-foreground",
+        tall ? "h-40" : "h-24",
+      )}
+    >
+      {children}
+    </p>
   )
 }
 
@@ -287,14 +289,24 @@ function AskField({
   value,
   onChange,
   ideas,
+  onPasteFiles,
   rows = 3,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   ideas: string[]
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   rows?: number
 }) {
+  const pasted = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onPasteFiles) return
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    onPasteFiles(files)
+  }
   return (
     <div className="flex flex-col gap-2">
       <textarea
@@ -303,6 +315,7 @@ function AskField({
         value={value}
         rows={rows}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={pasted}
         className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
       />
       <div className="flex flex-col gap-1.5">
@@ -349,58 +362,6 @@ export function CanvasStartSheet({
         <SheetRow key={s} icon={FrameIcon} title={s} onClick={() => onIdea(s)} />
       ))}
     </BottomSheet>
-  )
-}
-
-/** New canvas: say what you want, tap a starter, add files; nothing is built until you OK the plan. */
-export function MakeSheet({
-  value,
-  onChange,
-  starters,
-  files,
-  onFiles,
-  onMake,
-  onClose,
-  busy,
-  botName = "Hermes",
-}: {
-  value: string
-  onChange: (v: string) => void
-  starters: string[]
-  /** The names of the files added. */
-  files: string[]
-  onFiles?: () => void
-  onMake: () => void
-  onClose: () => void
-  busy?: boolean
-  botName?: string
-}) {
-  return (
-    <PageSheet title="New canvas" sub={`${botName} makes it, you OK the plan`} onClose={onClose}>
-      <AskField label="What should it be?" value={value} onChange={onChange} ideas={starters} />
-      {files.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          {files.length === 1 ? files[0] : `${files.length} files`} added
-        </p>
-      )}
-      <div className="flex gap-2">
-        {onFiles && (
-          <PillButton size={48} onClick={onFiles}>
-            <PaperclipIcon aria-hidden className="size-4" />
-            Add files
-          </PillButton>
-        )}
-        <PillButton
-          size={48}
-          dark
-          className="flex-1"
-          disabled={!value.trim() || busy}
-          onClick={onMake}
-        >
-          {busy ? "Making it…" : "Make it"}
-        </PillButton>
-      </div>
-    </PageSheet>
   )
 }
 
@@ -520,6 +481,9 @@ export function WidgetSheet({
       ) : (
         <p className="text-sm text-muted-foreground">Home screen widgets are in the Android app.</p>
       )}
+      <p className="text-sm text-muted-foreground">
+        Removing the widget is a change. The plan waits for your OK.
+      </p>
       <div className="flex gap-2">
         <PillButton size={44} className="flex-1" onClick={onRefreshNow}>
           Refresh now
@@ -612,6 +576,7 @@ export function CanvasMenu({
   onPin,
   onSettings,
   onHome,
+  onHomeShortcut,
   onArchive,
   onDelete,
   onClose,
@@ -626,6 +591,7 @@ export function CanvasMenu({
   onPin: () => void
   onSettings: () => void
   onHome?: () => void
+  onHomeShortcut?: () => void
   onArchive: () => void
   onDelete: () => void
   onClose: () => void
@@ -647,8 +613,11 @@ export function CanvasMenu({
         onClick={onPin}
       />
       {settings && <SheetRow icon={SlidersHorizontalIcon} title="Settings" onClick={onSettings} />}
+      {onHomeShortcut && (
+        <SheetRow icon={HousePlusIcon} title="Add to Home" onClick={onHomeShortcut} />
+      )}
       {w && onHome && (
-        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+        <SheetRow icon={SmartphoneIcon} title="Add Widget to Home" onClick={onHome} />
       )}
       <SheetRow
         icon={canvas.archived ? ArchiveRestoreIcon : ArchiveIcon}

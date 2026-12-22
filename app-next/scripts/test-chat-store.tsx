@@ -156,6 +156,43 @@ test("the chat store keeps a session's rows and sidecars", async () => {
   )
 })
 
+test("a failed turn's detail persists beside the old build's plain failure words", async () => {
+  const { db } = await opened()
+  await clean(db)
+  const { SessionCopy } = await import("@/chat-next/session-store")
+  const { initial } = await import("@/chat-next/state")
+  const copy = new SessionCopy("s-fail")
+  await copy.load()
+  copy.confirm()
+  const detail = {
+    text: "429 from the provider",
+    failureClass: "rate_limit",
+    retryable: true,
+    resetsAt: 1_800_000_720_000,
+    attempts: 2,
+  }
+  const state = {
+    ...initial,
+    status: "ready",
+    rows: [row(1), row(2)],
+    failures: { "2": detail },
+  } as Parameters<typeof copy.keep>[0]
+  copy.keep(state)
+  await copy.settled()
+
+  const kept = await db.sessionStates.get("s-fail")
+  assert.deepEqual(kept?.failures, { "2": "429 from the provider" }, "an older build reads plain words")
+  assert.deepEqual(kept?.failureDetails, { "2": detail }, "this build keeps the typed fields")
+  const loaded = await new SessionCopy("s-fail").load()
+  assert.deepEqual(loaded.state.failures, { "2": detail })
+
+  const older = { ...kept! }
+  delete older.failureDetails
+  await db.sessionStates.put(older)
+  const fromOlder = await new SessionCopy("s-fail").load()
+  assert.deepEqual(fromOlder.state.failures, { "2": { text: "429 from the provider" } })
+})
+
 test("deleting a chat removes its kept transcript", async () => {
   const { db } = await opened()
   await clean(db)
