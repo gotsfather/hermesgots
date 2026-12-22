@@ -166,13 +166,20 @@ function BotHub() {
     )
     return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
   }
-  const [head, sub, more] = (rest ?? "").split("/")
+  const route = rest ?? ""
+  const [head, sub, more, extra] = route.split("/")
   const page = PAGES.find((p) => p === head)
-  const runId = page === "routines" && sub === "run" && more ? more : undefined
+  const runId = page === "routines" && sub === "run" && more && !extra ? more : undefined
+  // The router hands this splat back already decoded, so a host's own URL arrives with its slashes
+  // restored: everything past `settings/hosts/` is the key, not a segment to split on.
+  const hostKey =
+    page === "settings" && sub === "hosts" && more
+      ? route.slice("settings/hosts/".length)
+      : undefined
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
-  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
   // one of its tabs (`profile/upcoming`). Code also has the blank start at `code/new`.
   const under =
     sub === undefined ||
@@ -187,7 +194,12 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
-  if (!page || (!runId && more !== undefined) || !under)
+  if (
+    !page ||
+    (!runId && !hostKey && more !== undefined) ||
+    (extra !== undefined && !hostKey) ||
+    !under
+  )
     return <Navigate to={botPath(bot.id)} replace />
   return (
     <BotHubFor
@@ -198,6 +210,7 @@ function BotHub() {
       page={page}
       thread={runId ? undefined : sub || undefined}
       runId={runId}
+      hostKey={hostKey}
     />
   )
 }
@@ -210,6 +223,7 @@ function BotHubFor({
   page,
   thread,
   runId,
+  hostKey,
 }: {
   bot: Bot
   bots: Bot[]
@@ -220,6 +234,8 @@ function BotHubFor({
   thread?: string
   /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
   runId?: string
+  /** The host open on Settings › Hosts, from `/bot/:bot/settings/hosts/:host`. */
+  hostKey?: string
 }) {
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
@@ -735,6 +751,14 @@ function BotHubFor({
     )
   }
   const leaveSettings = () => backPage(section ? "settings" : "top")
+  /** One linked host's page, pushed under Settings › Hosts so header Back and system back agree. */
+  const openHost = (url: string) => {
+    turnPage(
+      () => navigate(`${botPath(bot.id, "settings")}/hosts/${encodeURIComponent(url)}`),
+      "settings",
+      1,
+    )
+  }
   /** A blank coding start, with the shared composer fixed to code and its project chip visible. */
   const startCode = () => enter(`${botPath(bot.id, "code")}/new`)
 
@@ -1025,7 +1049,9 @@ function BotHubFor({
         <SettingsPage
           section={section}
           backTo={backTo}
+          hostUrl={hostKey}
           onOpen={openSettings}
+          onOpenHost={openHost}
           onBack={leaveSettings}
         />
       ) : page === "profile" ? (

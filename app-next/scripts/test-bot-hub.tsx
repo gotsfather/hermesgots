@@ -3156,3 +3156,70 @@ test("Android back morphs the profile like the header Back button", async () => 
     window.history.replaceState(null, "", "/")
   }
 })
+
+/** The address the hub is on, drawn so a test can open it again as a reload would. */
+function Address() {
+  return <output data-address={useLocation().pathname} />
+}
+
+test("a host tapped in Settings › Hosts opens the host's page, and its address reopens it", async () => {
+  const host = "https://routed-host.example.test:8642"
+  const held: Profile = {
+    ...profile("p1", "Hermes", 1),
+    baseUrl: `${host}/v1`,
+    apiKey: "own",
+  }
+  await db.profiles.bulkPut([held])
+  let opened = ""
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/settings"]}>
+        <Address />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const hosts = [...(find("main")?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Hosts"),
+        )
+        await click(hosts ?? null)
+        await until(() => find("[data-host]") !== null, "the Hosts page lists the host")
+        await click(find(`[data-host="${host}"]`))
+        await settle()
+        await settle()
+        assert.equal(
+          find("[data-address]")?.getAttribute("data-address"),
+          `/bot/p1/settings/hosts/${encodeURIComponent(host)}`,
+          "the address names the host, so Back and reload stay on its page",
+        )
+        assert.match(
+          find("main")?.textContent ?? "",
+          /Bots on this host/,
+          "the host's page opens rather than the bot's chat",
+        )
+        opened = find("[data-address]")?.getAttribute("data-address") ?? ""
+      },
+    )
+    assert.ok(opened, "the host's own address was read")
+    await mount(
+      <MemoryRouter initialEntries={[opened]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        assert.match(
+          find("main")?.textContent ?? "",
+          /Bots on this host/,
+          "opening that address draws the host's page again",
+        )
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
