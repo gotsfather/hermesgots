@@ -4901,6 +4901,8 @@ function startRun(req, body, options = {}) {
       run.approval = {
         ...event,
         run_id: id,
+        prompt_id: `p_${randomUUID().slice(0, 8)}`,
+        execution_generation: 0,
         timestamp: Date.now() / 1000,
         choices: ["once", "session", "always", "deny"],
       }
