@@ -179,6 +179,24 @@ class ObservedTest(Home):
         self.assertEqual(found, {"c1": "done", "c2": "running"})
         self.assertEqual(delegation.live_sessions(self.home), {"s": 1})
 
+    def test_a_stop_tip_is_kept_until_the_compression_row_appears(self) -> None:
+        # A poll between the stop and the continuation row's write must not forget the tip: the
+        # next poll has the lineage and drops the entry.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        context.observers[0](self.event("stop", "c1b", "s", status="completed", duration_ms=20))
+        self.assertEqual(delegation.live_sessions(self.home), {"s": 1})
+        self.assertIn("c1b", delegation._stopped_children)
+        self.conn.execute("UPDATE sessions SET ended_at = 2, end_reason = 'compression' WHERE id = 'c1'")
+        self.conn.execute(
+            "INSERT INTO sessions VALUES ('c1b', 'm', '{\"_delegate_from\": \"s\"}', 'c1', 2, NULL, NULL, 0, NULL)"
+        )
+        self.conn.commit()
+        self.assertEqual(delegation.live_sessions(self.home), {})
+        self.assertNotIn("c1b", delegation._stopped_children)
+
     def test_observer_answers_with_no_registry_module_at_all(self) -> None:
         # A host whose private registry module is missing or moved: the observer still tells the
         # plugin which children run, without the import failure warning the ladder would log.
@@ -254,10 +272,6 @@ class WarningTest(State):
         self.assertIn("more than one subagent registry answers", said)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class RegisterTest(State):
     """``plugin.register`` hands the observer to a host that offers it and keeps the old path."""
 
@@ -281,6 +295,21 @@ class RegisterTest(State):
         self.assertEqual(context.observers, [delegation.observed])
         self.assertIn(delegation.started, context.hooks.get("subagent_start", []))
         self.assertTrue(delegation._observer_attached)
+
+    def test_register_observer_attaches_once_and_a_refusal_leaves_the_fallback(self) -> None:
+        class Refuses:
+            def register_subagent_observer(self, callback: Any) -> None:
+                raise RuntimeError("host refused the observer")
+
+        self.assertFalse(delegation.register_observer(Refuses()))
+        self.assertFalse(delegation._observer_attached)
+        context = ObserverContext()
+        self.assertTrue(delegation.register_observer(context))
+        self.assertTrue(delegation.register_observer(context))
+        self.assertEqual(len(context.observers), 1)
+        context.observers[0](SimpleNamespace(phase="start", child_session_id="c1", parent_session_id="s"))
+        context.observers[0](SimpleNamespace(phase="stop", child_session_id="c1", parent_session_id="s"))
+        self.assertEqual(delegation._stopped_children, set())
 
     def test_register_keeps_the_start_hook_on_a_host_without_the_observer(self) -> None:
         context = Context()
@@ -337,6 +366,31 @@ class StopTest(Home):
         context.observers[0](self.event("start", "c1", "s"))
         self.assertTrue(delegation.stop(self.home, "s", "c1")["stopped"])
         self.assertEqual(self.stopped, ["sa-9"])
+
+    def test_stop_all_under_the_observer_stops_the_observed_child(self) -> None:
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.records["sa-c1"] = {"agent": SimpleNamespace(session_id="c1"), "owner_agent_session_id": "s"}
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        delegation.started(parent_session_id="s", child_session_id="c1", child_subagent_id="sa-c1")
+        answer = delegation.stop_all(self.home, "s", set())
+        self.assertEqual(answer["stopped"], 1)
+        self.assertEqual([row["id"] for row in answer["agents"]], ["c1"])
+        self.assertEqual(self.stopped, ["sa-c1"])
+
+    def test_a_stopped_run_under_the_observer_stops_the_child_it_started(self) -> None:
+        class Adapter:
+            _run_statuses = {"run-1": {"status": "stopping", "session_id": "s", "created_at": 0}}
+
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.records["sa-c1"] = {"agent": SimpleNamespace(session_id="c1"), "owner_agent_session_id": "s"}
+        context = self.use_observer()
+        context.observers[0](self.event("start", "c1", "s"))
+        delegation.started(parent_session_id="s", child_session_id="c1", child_subagent_id="sa-c1")
+        self.assertEqual(delegation.sweep_stops(Adapter(), [self.home]), ["c1"])
+        self.assertEqual(self.stopped, ["sa-c1"])
 
 
 if __name__ == "__main__":

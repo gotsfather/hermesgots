@@ -429,6 +429,8 @@ def register_observer(ctx: Any) -> bool:
     (v1.0.4) returns False and keeps the start hook and registry ladder (``_live_subagents``).
     """
     global _observer_attached
+    if _observer_attached:
+        return True
     register = getattr(ctx, "register_subagent_observer", None)
     if not callable(register):
         return False
@@ -436,6 +438,7 @@ def register_observer(ctx: Any) -> bool:
         register(observed)
     except Exception:
         logger.debug("gots: this Hermes couldn't attach the subagent observer", exc_info=True)
+        _observer_attached = False
         return False
     _observer_attached = True
     return True
@@ -503,16 +506,19 @@ def _reconcile_observed(hermes_home: Path) -> None:
         observed = dict(_observed)
     if not stopped:
         return
+    matched: Set[str] = set()
     if observed:
         tips = _observed_tips(hermes_home, observed)
         if tips is None:
             return
         with _observed_lock:
             for child in observed:
-                if tips.get(child) in stopped and _observed.get(child) == observed[child]:
+                tip = tips.get(child)
+                if tip in stopped and _observed.get(child) == observed[child]:
                     _observed.pop(child, None)
+                    matched.add(tip)
     with _observed_lock:
-        _stopped_children.difference_update(stopped)
+        _stopped_children.difference_update(matched)
 
 
 def _live_parents(hermes_home: Path) -> Dict[str, str]:
