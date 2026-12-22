@@ -11,7 +11,11 @@ card's own stop) — since core's session-wide fan-out cannot be given a single 
 
 Hermes keeps every delegated child as a session of its own (``platform="subagent"``, its parent's id
 in ``parent_session_id`` and in ``model_config``'s ``_delegate_from``), so ``children`` lists them for
-the app, which opens each one's transcript.
+the app, which opens each one's transcript. Which of those open rows still runs is told by the typed
+subagent observer a v1.0.8 host offers (``ctx.register_subagent_observer``), which reports each
+child's start and stop; a host without it (v1.0.4) keeps the ``subagent_start`` hook and the live
+registry ladder instead. Stopping stays core's per-child ``interrupt_subagent`` on both, since the
+observer reports lifecycle only.
 
 Core writes a finished child's result into the conversation itself, as its own row, but on a keyed
 session the agent is not woken by it: the result waits for the user to write again. So the plugin
@@ -47,6 +51,7 @@ import json
 import logging
 import sqlite3
 import sys
+import threading
 import time
 import uuid
 from contextlib import closing
@@ -95,6 +100,15 @@ _registry_homes_reported = False
 # The candidates whose broken import this process has already reported. ``runs/live`` is polled
 # every 10 seconds per device, so a warning per poll would bury the log.
 _broken_registry_homes: Set[str] = set()
+# The delegated children this process's host observer says still run, by child session id mapped to
+# the parent session id that dispatched it (``ctx.register_subagent_observer``, Hermes v1.0.8). The
+# observer's callbacks fire on the host's turn path, so the lock guards a dict update and nothing
+# else.
+_observed: Dict[str, str] = {}
+_observed_lock = threading.Lock()
+# Whether this plugin attached the typed observer to its host. When false, liveness comes from the
+# registry ladder above as it did before the observer existed.
+_observer_attached = False
 
 # Core's completion notice, and its machine-provenance footer (``INTERNAL_NOTIFICATION_FOOTER``,
 # gateway/run_notifications.py), which every notification that re-enters a conversation as a
@@ -175,8 +189,9 @@ def children(hermes_home: Path, session_id: str, live: Collection[str]) -> List[
     ago, before this process has anything to show for it. A child's own row cannot say whether it is
     still at work — ``ended_at`` is written when its session closes, and a child the user stopped, or
     one a restart lost, leaves the row open — so a child that never ended is running only while
-    something really holds it: its parent's run, or core's registry of the subagents this process
-    still runs (``_live_subagents``). Anything else is a row nobody holds, which is stopped.
+    something really holds it: its parent's run, or the live children this process tracks
+    (``_live_parents``: the host's typed observer when it offers one, else core's registry of the
+    subagents this process still runs). Anything else is a row nobody holds, which is stopped.
     """
     state = hermes_home / "state.db"
     if not state.exists():
@@ -196,13 +211,13 @@ def children(hermes_home: Path, session_id: str, live: Collection[str]) -> List[
                 parents,
             ).fetchall()
             running = any(parent in live for parent in parents)
-            working = set(_live_subagents())
+            working = set(_live_parents())
             found = []
             for row in rows:
                 if _delegated_from(row["model_config"]) not in parents:
                     continue
                 tip = _tip(conn, row)
-                # The registry names a child by the session it is writing under, which is its tip
+                # The live set names a child by the session it is writing under, which is its tip
                 # once it has compressed; the row's own id covers the moment before that.
                 found.append(
                     _child(conn, row, tip, running, row["id"] in working or tip["id"] in working)
@@ -363,11 +378,12 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
 
     Every candidate that imports and carries the names is collected, and when more than one does —
     a half-upgraded tree, where the new home is present and stale — this process says so once,
-    naming both homes and the one it reads. A module already loaded is read from ``sys.modules``
-    without importing it again, and one that is not is imported here rather than at module load, so
-    the plugin still imports on a host that keeps no registry. A candidate is absent only when
-    importing it fails to find the candidate itself; any other failure is reported once per process
-    and the next home tried.
+    naming both homes and the one it reads, unless the host's observer is attached: an observer
+    host reads the registry only on an explicit stop, not for liveness. A module already loaded is
+    read from ``sys.modules`` without importing it again, and one that is not is imported here
+    rather than at module load, so the plugin still imports on a host that keeps no registry. A
+    candidate is absent only when importing it fails to find the candidate itself; any other
+    failure is reported once per process and the next home tried.
     """
     global _registry_homes_reported
     found: List[Tuple[str, ModuleType]] = []
@@ -389,7 +405,7 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
             found.append((candidate, module))
     if not found:
         return None
-    if len(found) > 1 and not _registry_homes_reported:
+    if len(found) > 1 and not _registry_homes_reported and not _observer_attached:
         _registry_homes_reported = True
         logger.warning(
             "gots: more than one subagent registry answers (%s); reading %s",
@@ -399,12 +415,76 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
     return found[0][1]
 
 
-def _live_subagents() -> Dict[str, LiveSubagent]:
-    """Each subagent this process still runs, by the child session its work is written under.
+def register_observer(ctx: Any) -> bool:
+    """Attaches the host's typed subagent observer when it offers one; True when it did.
 
-    A parent's run in flight covers its children; once that turn has ended, this registry is what
-    still says a child is at work. It is read through ``_registry_module`` when this runs rather
-    than imported at module load, so the plugin still imports on a host that keeps no registry.
+    Hermes v1.0.8 added ``ctx.register_subagent_observer``: it delivers a ``SubagentEvent`` for
+    each delegated child's start and stop, which tells this plugin which children still run
+    without importing core's private live-subagent registry. A host that does not offer it
+    (v1.0.4) returns False and keeps the start hook and registry ladder (``_live_subagents``).
+    """
+    global _observer_attached
+    register = getattr(ctx, "register_subagent_observer", None)
+    if not callable(register):
+        return False
+    try:
+        register(observed)
+    except Exception:
+        logger.debug("gots: this Hermes couldn't attach the subagent observer", exc_info=True)
+        return False
+    _observer_attached = True
+    return True
+
+
+def observed(event: Any) -> None:
+    """Tracks one typed subagent event from ``ctx.register_subagent_observer``.
+
+    Runs on the host's turn path: it only updates the live map and never raises. ``start`` adds
+    the child; ``stop`` drops it. The observer carries lifecycle only — no per-child stop — so a
+    card's Stop still goes through core's ``interrupt_subagent`` (``_interrupt_one``), and it
+    carries no core ``sa-…`` id, so the ``subagent_start`` hook still records that pair.
+    """
+    try:
+        phase = getattr(event, "phase", None)
+        child = getattr(event, "child_session_id", None)
+        if not isinstance(child, str) or not child:
+            return
+        if phase == "start":
+            parent = getattr(event, "parent_session_id", None)
+            with _observed_lock:
+                _observed[child] = parent if isinstance(parent, str) else ""
+        elif phase == "stop":
+            with _observed_lock:
+                _observed.pop(child, None)
+    except Exception:
+        logger.debug("gots: couldn't track a subagent event", exc_info=True)
+
+
+def _observed_live() -> Dict[str, str]:
+    """A copy of the live children the host observer reported, by child session id."""
+    with _observed_lock:
+        return dict(_observed)
+
+
+def _live_parents() -> Dict[str, str]:
+    """Each delegated child this process still runs, by child session id mapped to its parent.
+
+    When the host offers the typed observer (``register_observer``), its start and stop events
+    answer and core's registry is never imported. Otherwise the registry ladder answers
+    (``_live_subagents``), as it did before the observer existed.
+    """
+    if _observer_attached:
+        return _observed_live()
+    return {child: live.parent for child, live in _live_subagents().items()}
+
+
+def _live_subagents() -> Dict[str, LiveSubagent]:
+    """Each subagent core's live registry still holds, by the child session it writes under.
+
+    The fallback liveness answer on a host without the typed observer, and the id source a stop
+    falls back to when the ``subagent_start`` hook never saw the child (``_live_agent``). It is
+    read through ``_registry_module`` when this runs rather than imported at module load, so the
+    plugin still imports on a host that keeps no registry.
     """
     registry = _registry_module("_active_subagents", "interrupt_subagent")
     if registry is None:
@@ -436,8 +516,7 @@ def live_sessions(hermes_home: Path) -> Dict[str, int]:
     the chat's root — the id every run of it is reported under (``sessions.chat_session``).
     """
     found: Dict[str, int] = {}
-    for live in _live_subagents().values():
-        parent = live.parent
+    for parent in _live_parents().values():
         if not parent:
             continue
         root = sessions.chat_session(hermes_home, parent)
