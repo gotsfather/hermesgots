@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -169,7 +170,12 @@ export interface StartBoxProps {
   marks?: FieldMark[]
   /** The `/` or `@` menu, opened over the box rather than pushing the page up. */
   menu?: ReactNode
+  /** The words field, for a caller that reads the caret or puts it back after a take. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
+  /** Opens the full start when the reader clicks or focuses the box. */
+  onActivate?: () => void
+  /** Puts the cursor in the words field when the box appears. */
+  autoFocus?: boolean
   className?: string
 }
 
@@ -200,10 +206,37 @@ function StartBoxBase({
   marks,
   menu,
   fieldRef,
+  onActivate,
+  autoFocus,
   className,
 }: StartBoxProps) {
   const row = useRef<HTMLDivElement>(null)
   const chips = useRef<(HTMLButtonElement | null)[]>([])
+  const activated = useRef(false)
+  useEffect(() => {
+    if (!onActivate) activated.current = false
+  }, [onActivate])
+  const activate = () => {
+    if (!onActivate || activated.current) return
+    activated.current = true
+    onActivate()
+  }
+  const activateClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onActivate) return
+    const hit = event.target as HTMLElement | null
+    if (
+      hit?.closest(
+        "button, a, input, select, [role='button'], [role='option'], [role='radio'], [role='tab'], [role='menuitem'], [role='dialog'], [role='menu'], [role='listbox']",
+      )
+    )
+      return
+    const field = fieldRef?.current
+    if (field && document.activeElement !== field) {
+      field.focus()
+      return
+    }
+    activate()
+  }
   const [more, setMore] = useState(false)
   // A targeted choice already picked opens on its second step, so its target never goes unseen
   // when the box mounts on it (a story's start). A place that always shows targets keeps its row.
@@ -302,7 +335,10 @@ function StartBoxBase({
     </>
   )
   return (
-    <div className={cn("relative flex flex-col gap-2 px-4", className)}>
+    <div
+      className={cn("relative flex flex-col gap-2 px-4", className)}
+      onClick={onActivate ? activateClick : undefined}
+    >
       <Presence>
         {menu && (
           <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
@@ -434,6 +470,8 @@ function StartBoxBase({
               onChange={onText}
               onSend={onSend}
               onEscape={onEscape}
+              onFieldFocus={onActivate ? activate : undefined}
+              autoFocus={autoFocus}
               ready={ready}
               marks={marks}
               label={placeholder}

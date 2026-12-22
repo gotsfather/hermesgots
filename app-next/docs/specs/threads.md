@@ -59,8 +59,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The Search button opens the Search page; the list draws no search box of its own, and the Search page is not built yet.
 - A group with nothing in it is left out.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
-- Start box: the chat composer’s own box, two rows from the start — the words on top, then +, the thinking chip beside it and the mic beside a Send button that stands muted from the first frame — with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes”. A code session is started from the Code board's composer; the sidebar's + menu offers New code session, which opens `/code/new`.
-- The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and the box draws the `/` and `@` pick menus and accents matched skills and mentions. Picked files sit as chips above the box, and the first message is only started once Send is tapped; + and closing the sheet keep what was typed.
+- Start box: the chat composer’s own box, two rows from the start — the words on top, then +, the thinking chip beside it and the mic beside a Send button that stands muted from the first frame — with no choice row: a thread is the only way in from this page. It asks for “Start a new thread with Hermes”. Clicking or focusing the box opens the blank new thread page (`/threads/new`), whose own composer takes the first message with the words field focused. A code session is started from the Code board's composer; the sidebar's + menu offers New code session, which opens `/code/new`.
+- The box has the new-thread composer’s features in place: + opens the add sheet over the list with Photos, Camera, Files, Skills and commands and Point at a thread or a bot, and a picked file sits as a chip above the box. A staged file rides across to the blank new thread’s box when the box is clicked or focused; the first message is only started once Send is tapped there, and + and closing the sheet keep what was typed. The `/` and `@` pick menus and accented matched skills and mentions work in that blank new thread’s composer.
 - The + sheet has no Start a code session setting. This first-message composer lives in `thread-start.tsx`; the blank New code session page reuses it with code fixed and the type choices hidden, leaving only the project chip.
 
 ### The list the sidebar draws
@@ -76,7 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Starting a code session
 
 - A new thread here is a side chat only. A code session starts from the Code board's composer; the sidebar's + menu's New code session opens `/code/new`.
-- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. The first send flies the coin into the thread header it creates.
+- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. Its words field takes focus on arrival. The first send flies the coin into the thread header it creates.
 - Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.
 
 ### What the page shows

@@ -86,6 +86,8 @@ export interface ThreadsListProps {
   onNew: (text: string, extra?: ThreadsSend) => void
   /** The box's mic: a new thread opens with the mic on. */
   onStartWith?: (how: "talk", text: string) => void
+  /** Opens the blank new thread page when the reader clicks or focuses the box. */
+  onNewScreen?: (extra?: ThreadsSend) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
@@ -108,6 +110,7 @@ export function useThreadsList({
   homeRow,
   onNew,
   onStartWith,
+  onNewScreen,
   say,
   onRemoved,
   start = "all",
@@ -136,7 +139,7 @@ export function useThreadsList({
     else setToast(said)
   }
   const starter = useThreadStart({
-    botName, botId, connection, onNew, onStartWith, start, tell,
+    botName, botId, connection, onNew, onStartWith, onActivate: onNewScreen, start, tell,
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
@@ -375,6 +378,8 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   )
   /** Back leaves the page for the Main chat, as the hub's own Back does. */
   const [left, setLeft] = useState(false)
+  /** The Threads box opened the blank new thread screen. */
+  const [newThread, setNewThread] = useState(false)
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
@@ -383,6 +388,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     start,
     onBack: () => setLeft(true),
     onStartWith: () => {},
+    onNewScreen: () => setNewThread(true),
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
       setRows((rs) => [
@@ -436,6 +442,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       />
     )
   }
+  if (newThread) return <ChatScreen start="empty" bot={hermes} />
   if (left) return <ChatScreen start="talk" bot={hermes} />
   return (
     <Hub

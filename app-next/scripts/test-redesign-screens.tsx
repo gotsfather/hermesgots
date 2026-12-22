@@ -503,21 +503,16 @@ test("Delete asks once, and a room asks to disband", async () => {
   })
 })
 
-test("the empty list's box starts the first thread", async () => {
+test("the empty list's box opens the blank new thread screen", async () => {
   await mount(<ThreadsScreen start="empty" />, async () => {
-    const box = document.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label^="Start a new thread"]',
-    )
+    const box = document.querySelector('textarea[aria-label^="Start a new thread"]')
     assert.ok(box)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-        box,
-        "Fix the tap",
-      )
-      box.dispatchEvent(new Event("input", { bubbles: true }))
-    })
-    await click(button("Send"))
-    assert.ok(!says("No threads with Hermes yet"), "sending started no thread")
+    await click(box)
+    assert.ok(
+      document.querySelector('textarea[aria-label="Message Hermes"]'),
+      "the blank new thread composer draws",
+    )
+    assert.ok(document.querySelector("[data-start-coin]"), "the blank new thread start draws")
   })
 })
 
@@ -565,12 +560,12 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
   })
 })
 
-test("the Code board's prototype draws its composer", async () => {
+test("the Code board's prototype draws its composer and opens the new screen on click", async () => {
   await mount(<CodeScreen start="home" />, async () => {
-    assert.ok(
-      document.querySelector('textarea[aria-label="Start a code session"]'),
-      "the board draws the composer",
-    )
+    const box = document.querySelector('textarea[aria-label="Start a code session"]')
+    assert.ok(box, "the board draws the composer")
+    await click(box)
+    assert.ok(says("Opens the new code session screen"), "clicking the composer opens the new screen")
   })
 })
 

@@ -367,6 +367,11 @@ function BotHubFor({
     onNew: (text, extra) =>
       openThread("new", { send: text, files: extra?.files, mentions: extra?.mentions }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
+    onNewScreen:
+      page === ALL_THREADS && opens === undefined
+        ? (extra) =>
+            openThread("new", extra?.files?.length ? { files: extra.files } : undefined)
+        : undefined,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
