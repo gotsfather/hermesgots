@@ -19,9 +19,9 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Projects** · `home` · New in the app · phone
-  One card per project, with what needs you and what’s running. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
+  One card per project, with what needs you and what’s running; a shared project names its agents under Latest. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
 - **One project** · `project` · New in the app · phone
-  Name, goal and repositories on top, the repositories in one row that scrolls sideways. Then what it made lately, then the four lanes side by side, one to a screen with the next one peeking in: swipe to move between them. Tap the name to edit it.
+  Name, goal and repositories on top, the repositories in one row that scrolls sideways, with a shared project’s agents above them. Then what it made lately, then the four lanes side by side, one to a screen with the next one peeking in: swipe to move between them. Tap the name to edit it.
 - **New project** · `new` · Works today · phone
   Today’s fields: name, goal and repositories from your GitHub. The line under the name says which server keeps it and who else sees it.
 
@@ -54,7 +54,7 @@ unlike its line here fails the tests.
 ### Settings and cost
 
 - **The … menu** · `menu` · Works today · desktop
-  Today’s Usage, Edit, Pin, Archive and Delete. Delete still asks first. A sheet below a desktop, a
+  Today’s Usage, Bots, Edit, Pin, Archive and Delete; Bots and the agents roster open the bots sheet where the host shares projects. Delete still asks first. A sheet below a desktop, a
   menu under the … on a desktop.
 - **Usage** · `usage` · Works today · desktop
   Today’s totals, the input, output and cache split, and cost per session.
@@ -81,14 +81,17 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### The board, top to bottom
 
 - The project: name, goal, the agents sharing it when more than one is attached, and repositories. Tap it to edit.
+- A shared project's agents sit on one line: on a gallery card below Latest, on the board above its repositories. On the board the line opens the bots sheet.
+- The bots sheet lists the local bots on the host with a switch each, leaving at least one attached; agents attached on the host but not paired on this device are shown read-only.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.
 - Working: what’s running and with how many sub-agents. Resting sessions fade.
+- Every session card wears its bot’s coin with the bot’s name read out, so a shared project’s board shows which bot is working on what.
 - To do, then Done for this week. The box starts a new session here.
 
 ### What’s already in the app or plugin
 
-- Projects on a host, shared with the agents attached to them: a project shared by more than one agent names them on its card and its board. Pin, Archive, Delete and the All and Archived filters.
+- Projects on a host, shared with the agents attached to them: a project shared by more than one agent names them on its card and its board, and its bots can be added or removed from the bots sheet. Pin, Archive, Delete and the All and Archived filters.
 - Cloning status with Cancel and Try again. Sessions sorted by Waiting for input, Running and Idle.
 - Pull requests with checks running, failing, draft, merged and closed. A session closes by itself when its pull request merges.
 - Library, Usage, and meeting action items with owner, time and Start a session.
