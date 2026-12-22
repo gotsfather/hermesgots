@@ -9,8 +9,10 @@ import {
   browseRecord,
   clampView,
   dragView,
+  fillView,
   fitView,
   handOffOf,
+  lookAt,
   pointIn,
   zoomView,
 } from "../src/lib/browse.ts"
@@ -83,6 +85,18 @@ test("zooming keeps the point under the finger, and never goes past the page's e
   assert.equal(zoomView(from, 0.01, at, TALL, PAGE).scale, 0.25)
   assert.equal(zoomView(from, 99, at, TALL, PAGE).scale, 3)
   assert.deepEqual(clampView({ scale: 0.5, x: 90, y: -900 }, TALL, PAGE), { scale: 0.5, x: 0, y: 0 })
+})
+
+test("a page you hold fills the width, and a keyboard leaves the field you tapped in sight", () => {
+  const phone = { width: 390, height: 740 }
+  assert.deepEqual(fillView(phone, phone), { scale: 1, x: 0, y: 0 })
+  const half = { width: 390, height: 300 }
+  assert.equal(fillView(half, phone).y, 0)
+  assert.equal(fillView(half, phone, { x: 200, y: 400 }).y, -250)
+  assert.equal(fillView(half, phone, { x: 200, y: 730 }).y, -440, "never past the page’s end")
+  assert.deepEqual(lookAt({ scale: 2, x: 0, y: 0 }, { x: 200, y: 400 }, half, phone), {
+    scale: 2, x: -205, y: -650,
+  })
 })
 
 test("a drag moves the picture first and scrolls the page with what is left", () => {

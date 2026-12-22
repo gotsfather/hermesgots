@@ -1,17 +1,16 @@
 /**
  * A bot's tabs in your own Chrome with its host behind them: the list on its profile's Browser tab,
- * and one tab's own page, where you watch it, take it over and give it back.
+ * and one tab over the whole app, where you watch it, take it over and hand it back.
  */
 import { useRef, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
-import { BrowseView, OpenTabs } from "@/components/browse-parts"
-import { Quiet } from "@/components/profile-pages"
+import { OpenTabs } from "@/components/browse-parts"
+import { BrowseScreen } from "@/components/browse-screen"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import {
   browseFix,
   browseLine,
-  tabName,
   type BrowseAction,
   type BrowseField,
   type BrowseTab,
@@ -83,14 +82,19 @@ interface Queued {
   done: ((took: boolean) => void)[]
 }
 
+/** What says nothing of where the page's cursor is, so the field you were in stays. */
+const QUIET = new Set<BrowseAction["type"]>(["text", "scroll", "fit"])
+
 export function BrowseTabPage({
   name,
   host,
   tab,
+  onClose,
 }: {
   name: string
   host: HostConnection
   tab: number | undefined
+  onClose: () => void
 }) {
   const { frame, failed, gone, now } = useBrowseFrame(host, tab)
   const [field, setField] = useState<BrowseField>()
@@ -106,13 +110,14 @@ export function BrowseTabPage({
       const { action, done } = next
       try {
         const found = await sendBrowse(host, tab, action)
-        if (action.type !== "text" && action.type !== "scroll") setField(found)
+        if (!QUIET.has(action.type)) setField(found)
         done.forEach((one) => one(true))
       } catch (error) {
         // What was queued behind it was meant for a page that never got there.
         const dropped = queue.current.splice(0)
         for (const one of [...done, ...dropped.flatMap((q) => q.done)]) one(false)
-        tell.error(words(error, "The page didn’t take that."))
+        // A page that keeps its own size is still a page you can use.
+        if (action.type !== "fit") tell.error(words(error, "The page didn’t take that."))
       }
       now()
     }
@@ -135,36 +140,34 @@ export function BrowseTabPage({
       setField(undefined)
       now()
     } catch (error) {
-      tell.error(words(error, held ? "Couldn’t take it over." : "Couldn’t give it back."))
+      tell.error(words(error, held ? "Couldn’t take it over." : "Couldn’t hand it back."))
     } finally {
       setBusy(false)
     }
   }
 
-  if (tab === undefined || gone) return <Quiet>That tab is closed.</Quiet>
-  const notice = failed && <Banner action={<Retry onRetry={async () => now()} />}>{failed}</Banner>
-  if (!frame)
-    return (
-      notice || (
-        <div role="status" data-skeleton="browse-page" className="m-skeleton flex flex-col gap-3">
-          <span className="sr-only">Opening the tab…</span>
-          <span aria-hidden className="m-skeleton-block h-11 rounded-full" />
-          <span aria-hidden className="m-skeleton-block aspect-[5/3] rounded-[20px]" />
-          <span aria-hidden className="m-skeleton-block h-12 rounded-full" />
-        </div>
-      )
-    )
+  const shut = async () => {
+    if (tab === undefined) return
+    try {
+      await closeBrowseTab(host, tab)
+      onClose()
+    } catch (error) {
+      tell.error(words(error, "The tab didn’t close."))
+    }
+  }
+
   return (
-    <section aria-label={tabName(frame)} className="m-loaded">
-      <BrowseView
-        name={name}
-        frame={frame}
-        notice={notice}
-        field={field}
-        busy={busy}
-        onHold={(held) => void hold(held)}
-        onAct={act}
-      />
-    </section>
+    <BrowseScreen
+      name={name}
+      frame={frame}
+      gone={tab === undefined || gone}
+      notice={failed && <Banner action={<Retry onRetry={async () => now()} />}>{failed}</Banner>}
+      field={field}
+      busy={busy}
+      onHold={(held) => void hold(held)}
+      onAct={act}
+      onShut={() => void shut()}
+      onClose={onClose}
+    />
   )
 }

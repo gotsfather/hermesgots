@@ -392,12 +392,12 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
 
   const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const parent = page ? subpageBack(page) : undefined
-  const body = page ? (
+  // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
+  const body = page === "browserTab" ? null : page ? (
     <ProfileFrame
       name={name}
       back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
       title={subpageTitle(page)}
-      wide={page === "browserTab"}
       onBack={() => onSettings(undefined)}
     >
       {page === "skills" ? (
@@ -411,13 +411,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           name={name}
           host={host!}
           browses={has(BROWSE_FEATURE)}
-        />
-      ) : page === "browserTab" ? (
-        <BrowseTabPage
-          key={`${bot.id}:${options.browserTab}`}
-          name={name}
-          host={host!}
-          tab={options.browserTab}
         />
       ) : page === "providers" ? (
         <ProvidersPage
@@ -647,6 +640,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const close = () => setSheet(undefined)
   const over = (
     <>
+      {page === "browserTab" && (
+        <BrowseTabPage
+          key={`${bot.id}:${options.browserTab}`}
+          name={name}
+          host={host!}
+          tab={options.browserTab}
+          onClose={() => onSettings(undefined)}
+        />
+      )}
       <Presence>
         {sheet?.kind === "more" && (
           <OptionsMenu label={`More for ${name}`} title={name} anchor={menuFrom} onClose={close}>

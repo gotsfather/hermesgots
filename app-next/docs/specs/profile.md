@@ -64,9 +64,9 @@ unlike its line here fails the tests.
 - **Open tabs** · `tabs` · New in the app
   For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
 - **A tab it is stuck in** · `tab` · New in the app
-  The page as it looks now, with what the bot needs over it. Take over gives you the page; I’m done sends the bot on when you did it at your computer.
+  The tab over the whole app: one bar with Close, the page’s name, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on the name turns the bar into the address with back, forward and reload; from 1024px both stand in the one bar. I’m done, in …, sends the bot on when you did it at your computer.
 - **A tab you took over** · `taken` · New in the app
-  Tap, drag and type in the page while the bot stays out of that tab. A password field hides what you type. Give back sends on every chat that was waiting for it.
+  The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
 - **No browser on this host** · `nobrowser` · Works today
   Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
 - **One of its files** · `file` · Works today

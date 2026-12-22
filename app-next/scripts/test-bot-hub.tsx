@@ -2367,7 +2367,7 @@ test("Browser asks before handing the bot your Chrome, then shows WebBridge's ro
   await db.profiles.clear()
 })
 
-test("a tab of your Chrome is taken over, typed in, given back, and closed from the list", async () => {
+test("a tab of your Chrome is taken over full screen, typed in, handed back, and closed from the list", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://chrome.invalid/v1", apiKey: "own" },
   ])
@@ -2397,7 +2397,10 @@ test("a tab of your Chrome is taken over, typed in, given back, and closed from 
       tab = { ...tab, control, ...(control === "bot" ? { waiting: null } : {}) }
       return json({})
     }
-    if (route === "/browse/input") return json({ field: { label: "Password", secret: true } })
+    if (route === "/browse/input") {
+      const { action } = JSON.parse(String(init?.body))
+      return json({ field: action.type === "fit" ? null : { label: "Password", secret: true } })
+    }
     if (route === "/browse/close") {
       tab = undefined
       return json({})
@@ -2406,9 +2409,23 @@ test("a tab of your Chrome is taken over, typed in, given back, and closed from 
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const button = (words: string) =>
-    [...document.querySelectorAll("main button")].find(
+    [...document.querySelectorAll("button, [role=menuitem]")].find(
       (b) => b.textContent === words || b.getAttribute("aria-label") === words,
     ) ?? null
+  // A picture is measured before its page is asked to take the room it has, and jsdom lays nothing out.
+  const room = { clientWidth: 390, clientHeight: 740 }
+  const laid = Object.keys(room).map(
+    (side) => [side, Object.getOwnPropertyDescriptor(Element.prototype, side)!] as const,
+  )
+  for (const [side, was] of laid)
+    Object.defineProperty(Element.prototype, side, {
+      ...was,
+      get(this: Element) {
+        return this.hasAttribute("data-browse-page")
+          ? room[side as keyof typeof room]
+          : was.get!.call(this)
+      },
+    })
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
       <Routes>
@@ -2423,25 +2440,37 @@ test("a tab of your Chrome is taken over, typed in, given back, and closed from 
         ) ?? null,
       )
       await until(() => Boolean(button("Take over")), "the tab opens")
-      assert.equal(find('main input[placeholder="Type into the page"]'), null, "it is the bot’s")
+      await until(() => Boolean(find("[data-browse-page]")), "its page is drawn")
+      await click(button("More for this tab"))
+      await until(() => Boolean(button("Zoom in")), "its menu opens")
+      assert.equal(button("Type into the page"), null, "it is the bot’s")
+      await click(button("Zoom in"))
+      assert.deepEqual(wrote, [], "looking closer asks the page nothing")
       await click(button("Take over"))
-      await until(() => Boolean(button("Give back to Hermes")), "the tab is yours")
+      await until(() => Boolean(button("Hand back")), "the tab is yours")
+      await until(() => wrote.length === 2, "the page takes the screen’s size")
+      await click(button("More for this tab"))
+      await until(() => Boolean(button("Type into the page")), "typing is offered")
+      await click(button("Type into the page"))
+      await until(() => Boolean(button("Next field")), "the keys are out")
       await click(button("Next field"))
-      await until(() => Boolean(find('main input[type="password"]')), "a password hides its words")
-      await click(button("Give back to Hermes"))
+      await until(() => Boolean(find('input[type="password"]')), "a password hides its words")
+      await click(button("Hand back"))
       await until(() => Boolean(button("Take over")), "the bot has it back")
-      assert.equal(button("I’m done"), null, "nothing is waiting any more")
+      assert.equal(find("[data-browse-page]")?.closest("section")?.textContent?.includes("Sign in to"), false, "nothing is waiting any more")
       assert.deepEqual(wrote, [
         ["/browse/control", { tab: 7, control: "human" }],
+        ["/browse/input", { tab: 7, action: { type: "fit", width: 390, height: 740 } }],
         ["/browse/input", { tab: 7, action: { type: "key", key: "Tab" } }],
         ["/browse/control", { tab: 7, control: "bot" }],
       ])
-      await click(button("Back"))
+      await click(button("Close the browser"))
       await until(() => Boolean(button("Close The Bookshop")), "the list again")
       await click(button("Close The Bookshop"))
       await until(() => /has no tabs open/.test(main()), "the closed tab leaves the list")
     },
   )
+  for (const [side, was] of laid) Object.defineProperty(Element.prototype, side, was)
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })

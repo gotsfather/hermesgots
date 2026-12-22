@@ -33,7 +33,6 @@ import { whenText, words } from "@/lib/profile-words"
 import { routineGroups } from "@/lib/routine-groups"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
-import { cn } from "@/lib/utils"
 
 /** The page's own bar over its column: Back, its title, and ⋯ for the bot. */
 export function ProfileFrame({
@@ -42,7 +41,6 @@ export function ProfileFrame({
   title,
   onBack,
   onMore,
-  wide: roomy,
   children,
 }: {
   name: string
@@ -53,18 +51,11 @@ export function ProfileFrame({
   onBack: () => void
   /** Opens the bot's … menu from its button. */
   onMore?: (button: HTMLElement) => void
-  /** A page that shows a picture takes more of a wide screen than a column of rows. */
-  wide?: boolean
   children: ReactNode
 }) {
   const wide = useDevice() !== "phone"
   return (
-    <div
-      className={cn(
-        "mx-auto flex w-full flex-col gap-5 pb-8",
-        roomy ? "max-w-[960px]" : "max-w-[560px]",
-      )}
-    >
+    <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
       <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={back} onClick={onBack} />

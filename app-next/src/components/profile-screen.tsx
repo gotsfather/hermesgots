@@ -30,10 +30,11 @@ import { useState } from "react"
 import { Banner } from "@/components/banner"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
 import { AdvancedSettingsList, ProfileFrame, Upcoming } from "@/components/profile-pages"
-import type { BrowseTab } from "@/lib/browse"
+import type { BrowseTab, Size } from "@/lib/browse"
 import type { GeneralSettings } from "@/lib/general-settings"
 import { BOTS, type Bot } from "./bots"
-import { BrowseView, OpenTabs } from "./browse-parts"
+import { OpenTabs } from "./browse-parts"
+import { BrowseScreen } from "./browse-screen"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
@@ -83,20 +84,30 @@ const CHROME_TABS: BrowseTab[] = [
   { id: 3, url: "https://mail.example/inbox", title: "Inbox", lent: true, held: false },
 ]
 
-/** A page drawn for the story: a shop's sign-in form at the size Chrome sends one. */
-const SIGN_IN = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1265" height="757" font-family="sans-serif">
-<rect width="1265" height="757" fill="#fff"/><rect width="1265" height="72" fill="#1f3a5f"/>
-<text x="40" y="46" font-size="26" font-weight="700" fill="#fff">The Bookshop</text>
-<rect x="422" y="150" width="420" height="430" rx="16" fill="#f5f6f8"/>
-<text x="462" y="212" font-size="30" font-weight="700" fill="#222">Sign in</text>
-<text x="462" y="262" font-size="16" fill="#555">Email</text>
-<rect x="462" y="274" width="340" height="48" rx="8" fill="#fff" stroke="#b9bec8"/>
-<text x="462" y="362" font-size="16" fill="#555">Password</text>
-<rect x="462" y="374" width="340" height="48" rx="8" fill="#fff" stroke="#1f3a5f" stroke-width="2"/>
-<rect x="462" y="470" width="340" height="52" rx="8" fill="#1f3a5f"/>
-<text x="632" y="503" font-size="18" fill="#fff" text-anchor="middle">Sign in</text></svg>`,
-)}`
+/** The size of the Chrome window the story's page is open in. */
+const WINDOW: Size = { width: 1265, height: 757 }
+
+/** A page drawn for the story: a shop's sign-in form, at the size it is given. */
+function signIn({ width, height }: Size) {
+  const wide = Math.min(420, width - 32)
+  const x = (width - wide) / 2 + 24
+  const y = Math.min(150, height * 0.14)
+  const field = wide - 48
+  const box = `x="${x}" width="${field}" rx="8"`
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" font-family="sans-serif">
+<rect width="${width}" height="${height}" fill="#fff"/><rect width="${width}" height="64" fill="#1f3a5f"/>
+<text x="24" y="41" font-size="22" font-weight="700" fill="#fff">The Bookshop</text>
+<rect x="${x - 24}" y="${y}" width="${wide}" height="400" rx="16" fill="#f5f6f8"/>
+<text x="${x}" y="${y + 56}" font-size="28" font-weight="700" fill="#222">Sign in</text>
+<text x="${x}" y="${y + 100}" font-size="16" fill="#555">Email</text>
+<rect ${box} y="${y + 112}" height="48" fill="#fff" stroke="#b9bec8"/>
+<text x="${x}" y="${y + 196}" font-size="16" fill="#555">Password</text>
+<rect ${box} y="${y + 208}" height="48" fill="#fff" stroke="#1f3a5f" stroke-width="2"/>
+<rect ${box} y="${y + 296}" height="52" fill="#1f3a5f"/>
+<text x="${width / 2}" y="${y + 328}" font-size="18" fill="#fff" text-anchor="middle">Sign in</text></svg>`,
+  )}`
+}
 
 /** The moments of one of the host's own settings pages, which Advanced settings opens. */
 type SettingsStart =
@@ -435,28 +446,26 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   )
 }
 
-/** One tab of your Chrome over the profile, stuck at a sign-in, watched or taken over. */
+/** One tab of your Chrome over the whole app, stuck at a sign-in, watched or taken over. */
 function TabPage({ bot, taken }: { bot: Bot; taken: boolean }) {
   const [held, setHeld] = useState(taken)
+  // The page takes the screen's own size while it is yours, as Chrome gives it.
+  const [fit, setFit] = useState<Size>(WINDOW)
+  const size = held ? fit : WINDOW
   return (
     <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
-      <main className="min-h-0 flex-1 overflow-y-auto px-4">
-        <ProfileFrame
-          name={bot.name}
-          back="Chat"
-          title="Your Chrome"
-          wide
-          onBack={() => undefined}
-        >
-          <BrowseView
-            name={bot.name}
-            frame={{ ...CHROME_TABS[0], held, frame: "1", image: SIGN_IN, width: 1265, height: 757 }}
-            field={taken ? { label: "Password", multiline: false, secret: true } : undefined}
-            onHold={setHeld}
-            onAct={() => Promise.resolve(true)}
-          />
-        </ProfileFrame>
-      </main>
+      <BrowseScreen
+        name={bot.name}
+        frame={{ ...CHROME_TABS[0], held, frame: "1", image: signIn(size), ...size }}
+        field={taken ? { label: "Password", multiline: false, secret: true } : undefined}
+        onHold={setHeld}
+        onAct={(action) => {
+          if (action.type === "fit") setFit({ width: action.width, height: action.height })
+          return Promise.resolve(true)
+        }}
+        onShut={() => undefined}
+        onClose={() => undefined}
+      />
     </HubScope>
   )
 }

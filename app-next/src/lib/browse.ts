@@ -50,7 +50,10 @@ export type BrowseAction =
   | { type: "key"; key: "Enter" | "Backspace" | "Tab" | "Escape" }
   | { type: "go"; url: string }
   | { type: "back" }
+  | { type: "forward" }
   | { type: "reload" }
+  /** Gives the page this size in place of its window's, until the tab is given back. */
+  | { type: "fit"; width: number; height: number }
 
 const MODES: readonly BrowseMode[] = ["builtin", "alongside", "browse"]
 const STATUSES: readonly BrowseStatus[] = [
@@ -206,6 +209,19 @@ export const MAX_SCALE = 3
 export function fitView(box: Size, page: Size): View {
   const scale = Math.min(box.width / page.width, box.height / page.height)
   return clampView({ scale, x: 0, y: 0 }, box, page)
+}
+
+/** The page as wide as its box, with the point a finger last touched in sight where it is taller. */
+export function fillView(box: Size, page: Size, touched?: { x: number; y: number }): View {
+  const scale = box.width / page.width
+  return clampView({ scale, x: 0, y: touched ? box.height / 2 - touched.y * scale : 0 }, box, page)
+}
+
+/** The same closeness in a box that changed size, with the touched point in its middle. */
+export function lookAt(view: View, touched: { x: number; y: number }, box: Size, page: Size): View {
+  const { scale } = view
+  const x = box.width / 2 - touched.x * scale
+  return clampView({ scale, x, y: box.height / 2 - touched.y * scale }, box, page)
 }
 
 /** Keeps the page in its box: never smaller than fits, never dragged off an edge, centred where it is narrower. */
