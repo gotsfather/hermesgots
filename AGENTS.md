@@ -4,13 +4,13 @@ Guidance for AI coding agents (and humans) working on Gots: a playful, minimal P
 
 ## Repository
 
-- `app/` is the web and Android app. Run every command in **Commands** from `app/`; paths in that section, and in every doc under `docs/agents/`, are relative to it unless they start with `app-next/`, `plugin/`, `bench/` or `website/`.
-- `app-next/` is the new app, built from scratch beside `app/` until it replaces it (web and Android, the same commands as `app/`, run from `app-next/`). Nothing in it imports from `app/`; the Netlify functions stay in `app/netlify/functions` for the deprecated `app/`, migration and deferred features. `docs/agents/ci.md` says how its candidate deploy and APK are made. Its design is `app-next/DESIGN.md` and its screens' specs are `app-next/docs/specs/`; `app-next/AGENTS.md` says to read both first (ADR 0273).
+- `app/` is the deprecated old app, no longer deployed or published: its web build and Android release are retired. Run the developer and share-page commands in **Commands** from `app/`; it stays for the legacy Netlify functions (`app/netlify/functions`), the share page, the one-time migration and its own dev, mock, e2e and share-page tooling. Paths in **Commands**, and in every doc under `docs/agents/`, are relative to `app/` unless they start with `app-next/`, `plugin/`, `bench/` or `website/`.
+- `app-next/` is the app (web and Android; lint, typecheck, test, build, format and Storybook run from its own package scripts). Nothing in it imports from `app/`; the Netlify functions stay in `app/netlify/functions` for the deprecated `app/`, migration and deferred features. `docs/agents/ci.md` says how its candidate deploy and APK are made. Its design is `app-next/DESIGN.md` and its screens' specs are `app-next/docs/specs/`; `app-next/AGENTS.md` says to read both first (ADR 0273).
 - `plugin/` is the Gots Hermes plugin (Python, no build step). See `docs/agents/plugin.md`.
 - `bench/` holds what a run measures on a host rather than in a test: the dictation bench and the canvas bench, each with the command that runs it. `docs/agents/repository.md` says what an install, a record and a baseline look like.
 - `website/` is the public site at hermesgots.dev and the community leaderboard at `/community`. `docs/agents/repository.md` describes the landing page, its drawn hero and its rehearsal record.
 - Storybook (`app-next/.storybook`) is a slot of the app's own Netlify site, never a site of its own, deployed to the `storybook` branch alias; `docs/agents/repository.md` names its workflow and secrets.
-- `netlify.toml` stays at the root and sets `base = "app"`; it belongs to the app's site.
+- `netlify.toml` stays at the root and builds `app-next/` with the legacy functions in `app/netlify/functions`; it belongs to the app's site.
 
 ## Where the rest is
 

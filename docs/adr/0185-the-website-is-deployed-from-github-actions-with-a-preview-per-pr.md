@@ -81,13 +81,13 @@ site's source.
   job answers both triggers now (its own `pull_request` run, and the call from the deploy workflow,
   which names the website area with `areas: website` so the run carries the website build and nothing
   else), and the deploy workflow uploads the build for anything but a pull request, the way the app's
-  `app-dist` handoff does. `deploy.yml`'s call names the app area the same way, so neither deploy
+  `app-next-dist` handoff does. `deploy.yml`'s call names the `app-next` and `share` areas the same way, so neither deploy
   re-runs the gates of an area it doesn't ship; a CI change is still exercised by every area on the
   pull request that makes it.
 - `tests.yml`'s own push trigger gives `website/**` up — it is the deploy workflow's trigger that owns
   it now, with its file beside `deploy.yml` in the exclusions — so one push is tested once, and a push
   touching both sites runs both Deploy workflows, each gating its own area: the same gates an
-  `app/**`-and-`plugin/**` push runs, split across two runs rather than doubled in each.
+  `app-next/**`-and-`plugin/**` push runs, split across two runs rather than doubled in each.
 - The waitlist form still works: Netlify's form detection runs at deploy time over the static HTML,
   so a CLI deploy is processed like a Git build's. Submissions made from a preview URL land on the
   same form as production's.
