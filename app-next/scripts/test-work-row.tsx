@@ -354,8 +354,25 @@ test("a row a chat's opening read finds over takes its place without folding on 
       0,
       "its steps are gone at once rather than kept for a fold",
     )
-    await act(async () => root.render(<WorkRow title="Work" steps={steps} />))
-    await act(async () => root.render(<WorkRow title="Work" steps={over} done />))
+    await act(async () => root.render(<WorkRow title="Work" steps={over} done still />))
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.equal(fold()?.getAttribute("data-open"), "true", "a tap opens it while the read is out")
+    assert.equal(fold()?.hasAttribute("data-still"), false, "and the reader's own tap animates")
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.ok(
+      container.querySelectorAll("ol li").length > 0,
+      "a tap that closes it folds on screen, steps kept through the fold",
+    )
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={steps} />))
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={over} done />))
     assert.ok(
       container.querySelectorAll("ol li").length > 0,
       "once the chat is settled, the steps stay through the fold",

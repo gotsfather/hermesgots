@@ -12,9 +12,10 @@
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useLayoutEffect, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 
 import { COLUMN, PAGE } from "@/lib/layout"
-import { pageMoving } from "@/lib/motion"
+import { onPageCommit } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
@@ -446,12 +447,13 @@ function useHeight() {
     if (!el || typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
     watch.observe(el)
-    return () => watch.disconnect()
+    // A page change takes its snapshot before a watcher reports, so the page it opens would slide
+    // in padded for the old page's box and then jump: it is measured as the change commits.
+    const stop = onPageCommit(() => flushSync(() => setHeight(el.offsetHeight)))
+    return () => {
+      watch.disconnect()
+      stop()
+    }
   }, [el])
-  // A page change takes its snapshot before a watcher reports, so the page it opens would slide in
-  // padded for the old page's box and then jump: while one runs, the size is read as it commits.
-  useLayoutEffect(() => {
-    if (el && pageMoving()) setHeight(el.offsetHeight)
-  })
   return [setEl, el ? height : 0] as const
 }

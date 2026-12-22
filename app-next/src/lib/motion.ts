@@ -37,7 +37,8 @@ const holdWaiters = new Set<() => void>()
 /**
  * Holds a page change until the screen that calls it has drawn: the old page stays on screen, still,
  * rather than the new one sliding in as a blank or a skeleton and filling in after it lands. The
- * release is idempotent. A screen that never draws is let go of after `HOLD_MS`.
+ * release is idempotent. The hold lasts until it is released or its screen unmounts; a page change
+ * gives up waiting on it after `HOLD_MS` (`pageDrawn`).
  */
 export function holdPage(): () => void {
   holds++
@@ -83,8 +84,33 @@ export const pageMoving = () => {
   return Boolean(page || morph || swap)
 }
 
-/** Waits for what a page change commits and for the screen it opens to draw, before the snapshot. */
-const drawnAfter = (done: void | Promise<void>) => Promise.all([done, pageDrawn()]).then(() => {})
+/** What measures itself as a page change commits, since a snapshot comes before any observer reports. */
+const commitListeners = new Set<() => void>()
+
+/**
+ * Calls `listener` each time a page change has committed, before its snapshot: once the change itself
+ * landed and again once the screen it opened has drawn. Returns the unsubscribe.
+ */
+export function onPageCommit(listener: () => void): () => void {
+  commitListeners.add(listener)
+  return () => void commitListeners.delete(listener)
+}
+
+const committed = () => {
+  for (const listener of [...commitListeners]) listener()
+}
+
+/**
+ * Waits for what a page change commits and then for the screen it opens to draw, before the
+ * snapshot. In that order: a change that lands on a later commit (a history pop then a push) mounts
+ * its screen, and registers its hold, only once it has landed.
+ */
+async function drawnAfter(done: void | Promise<void>) {
+  await done
+  committed()
+  await pageDrawn()
+  committed()
+}
 
 /**
  * Runs `change` inside a view transition and hands back the transition, or runs it plainly and
@@ -139,7 +165,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
     const mine = ++morphing
     root.dataset.morph = "face"
     root.dataset.morphDir = motion.dir
-    const t = doc.startViewTransition(() => Promise.resolve(wait()).then(() => pageDrawn()))
+    const t = doc.startViewTransition(() => drawnAfter(wait()))
     void t?.finished.finally(() => {
       if (morphing !== mine) return
       delete root.dataset.morph
@@ -150,7 +176,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
   const mine = ++paging
   root.dataset.page = motion.pattern
   root.style.setProperty("--page-dir", String(motion.dir))
-  const t = doc.startViewTransition(() => Promise.resolve(wait()).then(() => pageDrawn()))
+  const t = doc.startViewTransition(() => drawnAfter(wait()))
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
   })

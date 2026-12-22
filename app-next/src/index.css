@@ -853,11 +853,22 @@
   background: var(--background);
   animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
 }
-:root[data-page="fade"]::view-transition-old(hub-aside) {
+/* A panel both pages have moves as the page does under every pattern; one only a page has keeps its
+ * slide off and on the right edge (the `:only-child` rules below), so these leave it alone. */
+:root[data-page="fade"]::view-transition-old(hub-aside):not(:only-child) {
   animation: m-page-top-out var(--dur-short3) var(--ease-standard-accelerate) both;
 }
-:root[data-page="fade"]::view-transition-new(hub-aside) {
+:root[data-page="fade"]::view-transition-new(hub-aside):not(:only-child) {
   animation: m-page-top-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+:root[data-page="top"]::view-transition-old(hub-aside):not(:only-child),
+:root[data-swap="bot"]::view-transition-old(hub-aside):not(:only-child) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="top"]::view-transition-new(hub-aside):not(:only-child),
+:root[data-swap="bot"]::view-transition-new(hub-aside):not(:only-child) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
 }
 ::view-transition-new(hub-aside):only-child {
   animation: m-aside-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;

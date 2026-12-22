@@ -544,6 +544,27 @@ test("a page change waits for the screen it opens to draw, and no longer than th
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(taken, true, "the snapshot is taken as soon as it has drawn")
 
+    // A change that lands on a later commit (a history pop, then a push) mounts its screen late: the
+    // wait for it starts once it has landed, not beside it.
+    let late: () => void = () => undefined
+    taken = false
+    changePage(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            late = holdPage()
+            resolve()
+          }, 5),
+        ),
+      "forward",
+    )
+    void snapshot!.then(() => (taken = true))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.equal(taken, false, "a screen that lands late still holds the snapshot")
+    late()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(taken, true, "and lets it go once it has drawn")
+
     const stuck = holdPage()
     const started = performance.now()
     await pageDrawn(40)
