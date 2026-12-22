@@ -205,20 +205,32 @@ def _config() -> Dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
+def stt_config() -> Dict[str, Any]:
+    """The profile's ``stt`` section from the host config, read without Hermes' speech modules."""
+    try:
+        cfg = _config()
+        stt = cfg.get("stt") if isinstance(cfg, dict) else None
+        return stt if isinstance(stt, dict) else {}
+    except Exception:
+        logger.debug("gots: couldn't read the host's speech config", exc_info=True)
+        return {}
+
+
+def local_prompt() -> str:
+    """The host's configured ``stt.local.initial_prompt``, or the empty string."""
+    local = stt_config().get("local")
+    value = local.get("initial_prompt") if isinstance(local, dict) else None
+    return value if isinstance(value, str) else ""
+
+
 def local_model() -> str:
     """The host's configured local speech model, normalized as Hermes names it.
 
     ``SpeechSettings`` carries no local model name in v1.0.8, so the pick Gots' Speech-to-text page
     already writes is read from the host's config. Never a key, never a credential.
     """
-    try:
-        cfg = _config()
-        stt = cfg.get("stt") if isinstance(cfg, dict) else None
-        local = stt.get("local") if isinstance(stt, dict) else None
-        name = local.get("model") if isinstance(local, dict) else None
-    except Exception:
-        logger.debug("gots: couldn't read the host's local speech model", exc_info=True)
-        name = None
+    local = stt_config().get("local")
+    name = local.get("model") if isinstance(local, dict) else None
     if not isinstance(name, str) or not name.strip():
         return DEFAULT_LOCAL_MODEL
     clean = name.strip().lower()

@@ -13,11 +13,90 @@ import tempfile
 import types
 import unittest
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from plugin import dictation, dictation_cleanup, speech
+from plugin import dictation, dictation_cleanup, hermes_media, speech
 from plugin.tests._helpers import BOT, bot_scope, with_model
+
+
+class FakeMedia:
+    """A host's ``PluginMedia``: records the calls and fires the registered Hearing hook."""
+
+    def __init__(
+        self, provider="local", enabled=True, language="en", text=" Hello there. "
+    ) -> None:
+        self.provider = provider
+        self.enabled = enabled
+        self.language = language
+        self.text = text
+        self.calls = []
+        self.settings_error = None
+        self.transcribe_error = None
+        self.local_error = None
+        self.ctx = None
+
+    def settings(self):
+        if self.settings_error is not None:
+            raise self.settings_error
+        return types.SimpleNamespace(
+            transcription_enabled=self.enabled,
+            transcription_provider=self.provider,
+            language=self.language,
+        )
+
+    def hook(self, path, model):
+        if self.ctx is None:
+            return {}
+        for callback in self.ctx.hooks.get("pre_transcription", []):
+            answer = callback(
+                file_path=str(path),
+                provider=self.provider,
+                model=model,
+                language=None,
+                prompt=None,
+                source="plugin",
+            )
+            if isinstance(answer, dict):
+                return answer
+        return {}
+
+    def transcribe(self, path, *, model=None):
+        options = self.hook(path, model)
+        self.calls.append(("transcribe", str(path), model, options))
+        if self.transcribe_error is not None:
+            raise self.transcribe_error
+        return types.SimpleNamespace(text=self.text, provider=self.provider)
+
+    def transcribe_local(self, path, *, model=None):
+        self.calls.append(("transcribe_local", str(path), model, {}))
+        if self.local_error is not None:
+            raise self.local_error
+        return types.SimpleNamespace(text=self.text, provider="local")
+
+
+class FakeCtx:
+    def __init__(self, media):
+        self.media = media
+        self.hooks = {}
+
+    def register_hook(self, name, callback):
+        self.hooks.setdefault(name, []).append(callback)
+
+
+@contextmanager
+def media_host(media=None, **options):
+    """Registers ``media`` (a FakeMedia by default) as the host's context, restoring the old one."""
+    media = media if isinstance(media, FakeMedia) else FakeMedia(**options)
+    ctx = FakeCtx(media)
+    media.ctx = ctx
+    saved = hermes_media._ctx
+    hermes_media.register(ctx)
+    try:
+        yield media
+    finally:
+        hermes_media._ctx = saved
 
 
 def hermes(**overrides):
@@ -890,6 +969,167 @@ class PiecesAreOneRecordingTest(TakeCase):
         self.assertEqual(
             taken["data"], first + second, "a format it cannot merge is handed over as it arrived"
         )
+
+
+class MediaInfoTest(unittest.TestCase):
+    def test_ready_reads_effective_settings_from_plugin_media(self) -> None:
+        with media_host() as media, mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal module search ran")
+        ):
+            state = dictation.info()
+        self.assertEqual(
+            state,
+            {
+                "ready": True,
+                "model": "small",
+                "language": "en",
+                "provider": {"name": "local", "backend": "local", "cloud": False},
+                "wait_ms": 38_000,
+            },
+        )
+        self.assertEqual(media.calls, [])
+
+    def test_a_disabled_host_is_not_ready_and_still_names_its_model(self) -> None:
+        with media_host(enabled=False), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(dictation, "_tools", side_effect=AssertionError("internal search")):
+            self.assertEqual(
+                dictation.info(),
+                {
+                    "ready": False,
+                    "reason": "Speech-to-text is turned off on the host.",
+                    "model": "small",
+                    "wait_ms": 38_000,
+                },
+            )
+
+    def test_a_host_resolving_nobody_gets_gots_own_sentence(self) -> None:
+        with media_host(provider="none"), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(dictation, "_tools", side_effect=AssertionError("internal search")):
+            state = dictation.info()
+        self.assertFalse(state["ready"])
+        self.assertEqual(state["reason"], dictation.NO_PROVIDER)
+        self.assertEqual(state["provider"], {"name": "none", "backend": None, "cloud": False})
+
+    def test_a_refused_media_read_is_a_reason_not_a_traceback(self) -> None:
+        media = FakeMedia()
+        media.settings_error = PermissionError("Media belongs to another profile")
+        with media_host(media), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("internal search")
+        ):
+            self.assertEqual(
+                dictation.info(),
+                {"ready": False, "reason": hermes_media.PROFILE, "wait_ms": 38_000},
+            )
+
+    def test_a_hosted_scope_refusal_keeps_the_hosts_sentence(self) -> None:
+        media = FakeMedia()
+        media.settings_error = PermissionError("Plugin media is not available here")
+        with media_host(media), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("internal search")
+        ):
+            state = dictation.info()
+        self.assertFalse(state["ready"])
+        self.assertEqual(state["reason"], "Plugin media is not available here")
+
+    def test_a_cloud_provider_sets_the_longer_bound(self) -> None:
+        with media_host(provider="groq"), mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(dictation, "_tools", side_effect=AssertionError("internal search")):
+            state = dictation.info()
+        self.assertTrue(state["ready"])
+        self.assertTrue(state["provider"]["cloud"])
+        self.assertEqual(state["wait_ms"], dictation.wait_ms(None, cloud=True))
+
+    def test_the_provider_label_and_page_read_from_media_settings(self) -> None:
+        with media_host(provider="local_command"), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("internal search")
+        ):
+            self.assertEqual(dictation.provider_name({}), "local_command")
+            self.assertEqual(
+                dictation.heard_by_config(),
+                {"name": "local_command", "backend": "local_command", "cloud": False},
+            )
+
+
+class MediaTakeTest(TakeCase):
+    @contextmanager
+    def host(self, media=None, **options):
+        with media_host(media, **options) as active, mock.patch.object(
+            hermes_media, "local_model", lambda: "small"
+        ), mock.patch.object(hermes_media, "local_prompt", lambda: ""), mock.patch.object(
+            dictation, "_tools", side_effect=AssertionError("the internal module search ran")
+        ):
+            yield active
+
+    def test_a_local_piece_is_heard_through_media_with_its_hearing_prompt(self) -> None:
+        with self.host(language="en") as media:
+            self.upload(hint="Ada")
+            self.heard()
+            answer = dictation.confirm("p", "take-1", 1, level="none")
+        self.assertEqual(answer["text"], "Hello there.")
+        self.assertEqual(answer["provider"], "local")
+        self.assertEqual(answer["model"], "small")
+        self.assertEqual(len(media.calls), 1)
+        name, _path, model, options = media.calls[0]
+        self.assertEqual(name, "transcribe")
+        self.assertEqual(model, "small")
+        self.assertEqual(options.get("language"), "en")
+        self.assertIn("Ada", options.get("prompt", ""), "the hint rides the Hearing prompt")
+        self.assertEqual(options.get("model"), "small")
+
+    def test_a_media_refusal_lands_on_the_take_and_the_confirm_names_it(self) -> None:
+        media = FakeMedia()
+        media.transcribe_error = PermissionError("Transcription is disabled")
+        with self.host(media):
+            self.upload()
+            self.wait(lambda: self.held().error is not None)
+            self.assertEqual(self.held().error, hermes_media.DISABLED)
+            with self.assertRaises(dictation.DictationError) as caught:
+                dictation.confirm("p", "take-1", 1, level="none")
+        self.assertEqual(str(caught.exception), hermes_media.DISABLED)
+
+    def test_a_cloud_take_uploads_through_media_without_a_hearing_prompt(self) -> None:
+        media = FakeMedia(provider="groq", text=" Uploaded take. ")
+        with self.host(media) as active, mock.patch.object(
+            speech, "provider_model", lambda name, cfg: "whisper-large-v3-turbo"
+        ), mock.patch.object(hermes_media, "stt_config", lambda: {"groq": {"language": "en"}}):
+            self.upload()
+            answer = dictation.confirm("p", "take-1", 1, level="none")
+        self.assertEqual(answer["text"], "Uploaded take.")
+        self.assertEqual(answer["provider"], "groq")
+        self.assertEqual(answer["model"], "whisper-large-v3-turbo")
+        self.assertEqual(active.calls[-1][0], "transcribe")
+        self.assertEqual(active.calls[-1][3], {}, "a vendor decode sends no Hearing prompt")
+
+    def test_warm_loads_the_model_through_media(self) -> None:
+        with self.host() as media, mock.patch.object(
+            hermes_media, "transcribe_local_result", return_value={"success": True}
+        ) as loaded:
+            answer = dictation.warm()
+        self.assertTrue(answer["warmed"])
+        self.assertEqual(loaded.call_count, 1)
+        self.assertEqual(loaded.call_args.kwargs.get("model"), "small")
+
+    def test_local_decoder_wraps_media_when_the_recogniser_is_installed(self) -> None:
+        with self.host(), mock.patch.object(
+            hermes_media, "local_installed", lambda: True
+        ), mock.patch.object(
+            hermes_media,
+            "transcribe_local_result",
+            return_value={"success": True, "transcript": "hi"},
+        ) as decoded:
+            decoder = dictation.local_decoder()
+            assert decoder is not None
+            self.assertEqual(decoder("/tmp/clip.wav", "small"), {"success": True, "transcript": "hi"})
+        decoded.assert_called_once_with("/tmp/clip.wav", model="small")
+
+    def test_local_decoder_is_absent_without_an_installed_recogniser(self) -> None:
+        with self.host(), mock.patch.object(hermes_media, "local_installed", lambda: False):
+            self.assertIsNone(dictation.local_decoder())
 
 
 if __name__ == "__main__":

@@ -283,7 +283,7 @@ class ModelNameTest(AdapterCase):
         ):
             self.assertEqual(hermes_media.local_model(), "large-v3")
 
-    def test_an_unset_or_unreadable_config_is_the_default(self):
+    def test_an_unset_or_unreadable_config_is_the_default(self) -> None:
         with mock.patch.object(hermes_media, "_config", lambda: {}):
             self.assertEqual(hermes_media.local_model(), hermes_media.DEFAULT_LOCAL_MODEL)
 
@@ -292,6 +292,18 @@ class ModelNameTest(AdapterCase):
 
         with mock.patch.object(hermes_media, "_config", broken):
             self.assertEqual(hermes_media.local_model(), hermes_media.DEFAULT_LOCAL_MODEL)
+
+    def test_the_host_initial_prompt_and_stt_section_come_from_config(self) -> None:
+        with mock.patch.object(
+            hermes_media,
+            "_config",
+            lambda: {"stt": {"local": {"initial_prompt": "Ada", "model": "small"}}},
+        ):
+            self.assertEqual(hermes_media.local_prompt(), "Ada")
+            self.assertEqual(hermes_media.stt_config()["local"]["initial_prompt"], "Ada")
+        with mock.patch.object(hermes_media, "_config", lambda: {}):
+            self.assertEqual(hermes_media.local_prompt(), "")
+            self.assertEqual(hermes_media.stt_config(), {})
 
 
 class InstalledTest(AdapterCase):

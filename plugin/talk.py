@@ -476,7 +476,7 @@ def heard(pcm: bytes) -> str:
     the host couldn't do answers in dictation's own sentence, which a route hands on as it is.
     """
     with _clip(pcm) as path:
-        return dictation._landed(dictation._dispatcher(dictation._tools())(path))
+        return dictation._landed(dictation.transcribe_result(path))
 
 
 @contextmanager
