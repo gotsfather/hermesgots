@@ -9,6 +9,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { refreshRuns } from "@/lib/live-runs"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -23,8 +24,9 @@ const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
 const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
 const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 const realAudio = (globalThis as { Audio?: unknown }).Audio
-afterEach(() => {
+afterEach(async () => {
   globalThis.fetch = realFetch
+  await db.settings.clear()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
   if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
@@ -826,6 +828,59 @@ test("a file picked from + is saved on the host and named in the message", async
     assert.match(String(sentInput), /Summarise this\n<attachment name="notes\.txt"/)
     assert.match(String(sentInput), /path="\/uploads\/notes\.txt"/)
     assert.match(log(), /notes\.txt/, "your bubble names the file")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a chat's stored pick sends no model while the switch is off", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-pick-off",
+    profileId: "p1",
+    hermesSessionId: "gots-pick-off",
+    title: "Pick",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+    assert.equal(run.model, undefined, "the stored pick names no model while the switch is off")
+    assert.equal(run.provider, undefined, "and no provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a chat's stored pick names the model while the switch is on", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-pick-on",
+    profileId: "p1",
+    hermesSessionId: "gots-pick-on",
+    title: "Pick",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, "claude-opus-4-5", "the stored pick rides the run")
+    assert.equal(run.provider, "anthropic", "with its provider")
   })
   await db.conversations.clear()
   await db.profiles.clear()
