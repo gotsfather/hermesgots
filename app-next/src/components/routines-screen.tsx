@@ -348,6 +348,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       {hero &&
         (() => {
           const rs = homeRuns(hero.r)
+          const last = rs[rs.length - 1]
           return (
             <NextHero
               name={hero.r.name}
@@ -355,6 +356,14 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
               clock={clockOf(hero.n)}
               soon={inWords(hero.n)}
               sched={tag(hero.r) + hero.r.words}
+              saidWhen={
+                last
+                  ? `What it said ${last.now ? "just now" : `${dayLow(last.t)} at ${clockOf(last.t)}`}`
+                  : "It hasn’t run yet"
+              }
+              said={
+                last ? hero.r.said : `Its first run is ${dayLow(hero.n)} at ${clockOf(hero.n)}.`
+              }
               runs={rs.map((run) => (run.ok ? "ok" : "fail"))}
               onPick={(i) => {
                 setOpen(hero.r.id)

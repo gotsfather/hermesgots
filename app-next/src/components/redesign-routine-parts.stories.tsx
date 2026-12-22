@@ -38,31 +38,43 @@ export const Failing: Story = {
   },
 }
 
+const LONG =
+  "Cheapest direct flight is €142 on March 3, down €18 since last night. Two other dates are under €160: March 5 and March 9. TAP has a sale that ends Friday, and the 06:10 flight is the only one with a free bag. Prices for the week after went up by about €30, so the earlier week still looks like the better one."
+
+function NextBoth({ said }: { said: string }) {
+  const r = by("fares")
+  const runs = runsOf(r, 80)
+  return (
+    <div className="flex w-[900px] flex-col gap-6">
+      {(["desktop", "phone"] as const).map((d) => (
+        <div key={d} className={d === "phone" ? "w-[358px]" : undefined}>
+          <DeviceProvider device={d}>
+            <NextHero
+              name={r.name}
+              day="Today"
+              clock="09:00"
+              soon="in 12 minutes"
+              sched={r.words}
+              saidWhen="What it said today at 03:00"
+              said={said}
+              runs={runs.map((run) => (run.ok ? "ok" : "fail"))}
+              acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
+            />
+          </DeviceProvider>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export const Next: Story = {
   name: "Next up",
-  render: () => {
-    const r = by("fares")
-    const runs = runsOf(r, 80)
-    return (
-      <div className="flex w-[900px] flex-col gap-6">
-        {(["desktop", "phone"] as const).map((d) => (
-          <div key={d} className={d === "phone" ? "w-[358px]" : undefined}>
-            <DeviceProvider device={d}>
-              <NextHero
-                name={r.name}
-                day="Today"
-                clock="09:00"
-                soon="in 12 minutes"
-                sched={r.words}
-                runs={runs.map((run) => (run.ok ? "ok" : "fail"))}
-                acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
-              />
-            </DeviceProvider>
-          </div>
-        ))}
-      </div>
-    )
-  },
+  render: () => <NextBoth said={by("fares").said} />,
+}
+
+export const NextLong: Story = {
+  name: "Next up, a long answer",
+  render: () => <NextBoth said={LONG} />,
 }
 
 export const Rows: Story = {

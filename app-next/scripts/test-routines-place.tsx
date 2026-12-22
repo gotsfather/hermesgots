@@ -131,10 +131,9 @@ test("Routines draws the host's jobs as a day plan, failing first", async () => 
       assert.match(needs, /read-only/)
       assert.match(main(), /1 needs you\. Next up: Morning brief\./)
       assert.ok(find('section[aria-label="Next up: Morning brief"]'), "the next run, large")
-      assert.doesNotMatch(
-        find('section[aria-label="Next up: Morning brief"]')?.textContent ?? "",
-        /What it said|hasn’t (run|worked) yet/,
-        "the card leaves out what it said",
+      assert.ok(
+        find('section[aria-label="Next up: Morning brief"] figure blockquote[class*="line-clamp-"]'),
+        "what it said last is capped to a few lines",
       )
       assert.match(find('section[aria-label="Paused"]')?.textContent ?? "", /Watch fares/)
       assert.equal(button("Skip this run"), null, "no host can skip one run yet")
