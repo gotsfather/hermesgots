@@ -18,7 +18,7 @@ export const PRESS_MIN_MS = 225
 /** How long the layer takes to fade once the press ends: Material Web's release transition. */
 export const PRESS_FADE_MS = 375
 
-/** How far a pressed control's edges sink in, so a big row and a small button feel the same depth. */
+/** How far a pressed control's longer sides sink in, so a big row and a small button feel alike. */
 export const PRESS_SINK_PX = 3
 /** The most a small control shrinks as it sinks. */
 export const PRESS_MIN_SCALE = 0.94
@@ -58,12 +58,9 @@ export function pressTarget(target: EventTarget | null): HTMLElement | undefined
   if (!el || el.matches(OFF) || el.closest('[data-press="off"]')) return undefined
   // A label lights only where pressing it flips what it names; a field's label just focuses it.
   const control = el.tagName === "LABEL" && (el as HTMLLabelElement).control
-  if (
-    control !== false &&
-    !/^(checkbox|radio|file)$/.test((control as HTMLInputElement)?.type ?? "")
-  )
-    return undefined
-  return el
+  if (control === false) return el
+  if (!control || control.matches(OFF)) return undefined
+  return /^(checkbox|radio|file)$/.test((control as HTMLInputElement).type ?? "") ? el : undefined
 }
 
 type Lit = {
@@ -72,15 +69,36 @@ type Lit = {
   fade?: Animation
   sink?: Animation
   rise?: Animation
-  depth?: number
+  /** The control's own scale before the press, and the scale it sinks to, as `scale` values. */
+  rest?: string
+  sunk?: string
   timer?: number
 }
 
-/** The scale a control sinks to: its edges move in by `PRESS_SINK_PX`, never past the minimum. */
+/**
+ * The scale a control sinks to: its longer sides move in by `PRESS_SINK_PX`, never past the
+ * minimum. One scale for both axes, so its words keep their shape; its shorter sides move less.
+ */
 export function sinkScale(width: number, height: number): number {
   const size = Math.max(width, height)
   if (size <= 0) return 1
   return Math.max(PRESS_MIN_SCALE, 1 - (PRESS_SINK_PX * 2) / size)
+}
+
+/** A computed `scale` as its two factors: `none` is 1, and one factor stands for both. */
+export function scaleFactors(value: string): [number, number] {
+  const parts = value
+    .trim()
+    .split(/\s+/)
+    .map((part) => (part.endsWith("%") ? parseFloat(part) / 100 : parseFloat(part)))
+  const x = Number.isFinite(parts[0]) ? parts[0] : 1
+  const y = Number.isFinite(parts[1]) ? parts[1] : x
+  return [x, y]
+}
+
+/** An easing token from `src/index.css`, so a press moves on the same curves as everything else. */
+function ease(token: string, fallback: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || fallback
 }
 
 /**
@@ -88,28 +106,32 @@ export function sinkScale(width: number, height: number): number {
  * `transform`, rather than setting a transition that would replace the control's own. A tap that
  * already lifted sinks at once: its click may take the page's snapshot on the next frame, and a
  * snapshot keeps whatever depth the control has then. An inline box (a link inside a sentence)
- * can't scale, and reduced motion keeps every control still.
+ * can't scale, and reduced motion keeps every control still. A control with a scale of its own (the
+ * open face, a lit Roster row) sinks from it and comes back to it.
  */
 function sink(one: Lit, instant: boolean) {
   if (reducedMotion() || !one.el.animate) return
-  if (getComputedStyle(one.el).display === "inline") return
+  const style = getComputedStyle(one.el)
+  if (style.display === "inline") return
   const { width, height } = one.el.getBoundingClientRect()
   const depth = sinkScale(width, height)
   if (depth === 1) return
-  one.depth = depth
-  one.sink = one.el.animate([{ scale: "1" }, { scale: String(depth) }], {
+  const [x, y] = scaleFactors(style.scale)
+  one.rest = `${x} ${y}`
+  one.sunk = `${x * depth} ${y * depth}`
+  one.sink = one.el.animate([{ scale: one.rest }, { scale: one.sunk }], {
     duration: instant ? 0 : PRESS_SINK_MS,
-    easing: "cubic-bezier(0.2, 0, 0, 1)",
+    easing: ease("--ease-standard", "cubic-bezier(0.2, 0, 0, 1)"),
     fill: "forwards",
   })
 }
 
 /** Brings `one` back out of the page as its layer fades. */
 function rise(one: Lit) {
-  if (!one.sink || one.depth === undefined) return
-  one.rise = one.el.animate([{ scale: String(one.depth) }, { scale: "1" }], {
+  if (!one.sink || !one.rest || !one.sunk) return
+  one.rise = one.el.animate([{ scale: one.sunk }, { scale: one.rest }], {
     duration: PRESS_RISE_MS,
-    easing: "cubic-bezier(0.05, 0.7, 0.1, 1)",
+    easing: ease("--ease-emphasized-decelerate", "cubic-bezier(0.05, 0.7, 0.1, 1)"),
     fill: "forwards",
   })
 }

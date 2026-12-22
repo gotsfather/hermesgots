@@ -22,10 +22,11 @@ and a drift past `HOLD_SLOP_PX` lets go. A press stays lit for at least 225ms an
 Material Web's ripple timings. Fields, disabled controls and anything under `[data-press="off"]`
 never light.
 
-A pressed control also sinks into the page: its `scale` animates so its edges move 3px in, whatever
-its size (a 44px button stops at 0.94), over 100ms, and rises back over 200ms as the layer fades. A
-tap that already lifted sinks at once, because its click takes the snapshot on the next frame. The
-`scale` property composes with a control's own `transform`, and Web Animations leave its own
+A pressed control also sinks into the page: its `scale` animates so its longer sides move 3px in,
+whatever its size (a 44px button stops at 0.94; one factor for both axes keeps its words' shape),
+over 100ms, and rises back over 200ms as the layer fades. A tap that already lifted sinks at once,
+because its click takes the snapshot on the next frame. The `scale` property composes with a control's own `transform`, a control with a `scale` of its own
+(the open face, a lit Roster row) sinks from it and returns to it, and Web Animations leave its own
 `transition` alone. Reduced motion keeps controls still.
 
 Because the layer and the depth are on the control, the old page's snapshot carries them, so the row

@@ -13,6 +13,7 @@ import {
   PRESS_MIN_SCALE,
   PRESS_SINK_PX,
   pressTarget,
+  scaleFactors,
   sinkScale,
   watchPresses,
 } from "@/lib/press"
@@ -88,10 +89,11 @@ test("fields, disabled controls, opt-outs and plain labels never light", () => {
     <textarea id="area"></textarea>
     <label id="field" for="text">Name</label>
     <label id="check"><input type="checkbox" /> Mute</label>
+    <label id="checkOff"><input type="checkbox" disabled /> Muted</label>
     <div id="plain">Text</div>
     <div data-press id="reveal">Reply</div>
   `)
-  for (const id of ["off", "aria", "opt", "text", "area", "field", "plain"])
+  for (const id of ["off", "aria", "opt", "text", "area", "field", "plain", "checkOff"])
     assert.equal(pressTarget(root.querySelector(`#${id}`)), undefined, id)
   const check = root.querySelector("#check")
   assert.equal(pressTarget(check), check, "a label that flips a box lights")
@@ -108,11 +110,49 @@ test("a keyboard click flashes its control", async () => {
   assert.equal(button.hasAttribute("data-pressed"), false)
 })
 
-test("a press sinks every control's edges the same few pixels, a small one no further than the floor", () => {
-  for (const width of [120, 360, 1200]) {
-    const scale = sinkScale(width, 48)
-    assert.ok(Math.abs(((1 - scale) * width) / 2 - PRESS_SINK_PX) < 1e-9, `${width}px`)
+test("a press sinks a control's longer sides the same few pixels, a small one no further than the floor", () => {
+  for (const [width, height] of [
+    [120, 48],
+    [360, 56],
+    [56, 360],
+    [1200, 48],
+  ]) {
+    const scale = sinkScale(width, height)
+    const longer = ((1 - scale) * Math.max(width, height)) / 2
+    const shorter = ((1 - scale) * Math.min(width, height)) / 2
+    assert.ok(Math.abs(longer - PRESS_SINK_PX) < 1e-9, `${width}x${height} longer`)
+    assert.ok(shorter <= PRESS_SINK_PX, `${width}x${height} shorter`)
   }
   assert.equal(sinkScale(44, 44), PRESS_MIN_SCALE, "a 44px button stops at the floor")
   assert.equal(sinkScale(0, 0), 1, "a box with no size stays put")
+})
+
+test("a control with a scale of its own sinks from it and comes back to it", async () => {
+  const root = mount(`<button id="b" style="scale: 1.05">Face</button>`)
+  const button = root.querySelector<HTMLElement>("#b")!
+  button.getBoundingClientRect = () => ({ width: 70, height: 70 }) as DOMRect
+  const runs: Keyframe[][] = []
+  button.animate = ((frames: Keyframe[]) => {
+    runs.push(frames)
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation
+  }) as HTMLElement["animate"]
+  pointer(button, "pointerdown", { kind: "mouse" })
+  pointer(button, "pointerup", { kind: "mouse" })
+  await wait(PRESS_MIN_MS + 30)
+  const depth = sinkScale(70, 70)
+  const sunk = `${1.05 * depth} ${1.05 * depth}`
+  assert.deepEqual(
+    runs.filter((frames) => "scale" in frames[0]).map((frames) => frames.map((f) => f.scale)),
+    [
+      ["1.05 1.05", sunk],
+      [sunk, "1.05 1.05"],
+    ],
+  )
+})
+
+test("a computed scale reads as its two factors", () => {
+  assert.deepEqual(scaleFactors("none"), [1, 1])
+  assert.deepEqual(scaleFactors("1.05"), [1.05, 1.05])
+  assert.deepEqual(scaleFactors("105%"), [1.05, 1.05])
+  assert.deepEqual(scaleFactors("1.02 0.98"), [1.02, 0.98])
 })
