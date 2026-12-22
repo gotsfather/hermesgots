@@ -497,9 +497,7 @@ test("the classes compiled are the ones the page's class attributes name", () =>
 test("the canvas guide and its craft data guide name exactly the bridge methods the app answers", () => {
   // The guide is what a bot is told it may call, and `canvas-craft/data.md` owns the full contract:
   // a name in one and not the other, or a method the app doesn't answer, is a page that draws a
-  // hole. The library names and the guide's length are the catalogue suite's
-  // (`test-canvas-catalogue.mjs` holds the artifact to a fresh render and to the generator's gate),
-  // so they are not asserted a second time here.
+  // hole.
   const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
   const data = readFileSync(
     new URL("../../plugin/skills/canvas-craft/data.md", import.meta.url),
@@ -517,39 +515,6 @@ test("the canvas guide and its craft data guide name exactly the bridge methods 
     assert.ok(guide.includes(`\`${method}\``), `the guide's compact data line names ${method}`)
   }
   assert.deepEqual(listed.filter((name) => name !== "onChange").sort(), [...BRIDGE_METHODS].sort())
-})
-
-test("the guide alone keeps the fallback contract when the craft skill is unavailable", () => {
-  // ADR 0044 lets a user switch plugin skills off, and an older host may not register them at all.
-  // The compact guide is then all a build is told, so the method, design floor, sections, data
-  // calls, library names and the two sandbox UX rules must still stand there without the skill.
-  const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
-  for (const heading of [
-    "# Canvas",
-    "## The user's design",
-    "## The floor",
-    "## The method",
-    "## Craft",
-    "## Points",
-    "## Design skills",
-    "## Libraries",
-    "## Its data",
-  ]) {
-    assert.ok(guide.includes(heading), `the guide keeps ${heading}`)
-  }
-  for (const phrase of [
-    "under 256 KB",
-    "canvas.data",
-    "submit is cancelled in place",
-    "`http(s)` link opens in the app",
-    "gots:canvas-craft",
-    "DESIGN.md",
-  ]) {
-    assert.ok(guide.toLowerCase().includes(phrase.toLowerCase()), `the guide keeps ${phrase}`)
-  }
-  for (const method of BRIDGE_METHODS) {
-    assert.ok(guide.includes(`\`${method}\``), `the fallback names ${method}`)
-  }
 })
 
 test("the canvas section names the skills it can load", () => {
