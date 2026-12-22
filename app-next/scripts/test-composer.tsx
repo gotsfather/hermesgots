@@ -13,8 +13,10 @@ import { Composer, PromptForm } from "@/components/composer"
 import { HubScope } from "@/components/hub-scope"
 import { PickMenu } from "@/components/pick-menu"
 import { pickMarks, pickToken } from "@/chat-next/pick-token"
+import { db } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { usePicks } from "@/screens/use-picks"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 async function type(text: string) {
   const input = find("form textarea") as HTMLTextAreaElement
@@ -319,6 +321,79 @@ test("a switched bot's skills replace the ones read for the first bot", async ()
     })
   } finally {
     globalThis.fetch = realFetch
+  }
+})
+
+const ROSTER = [
+  { id: "peer", name: "Peer", kind: "peer", host: "mac-mini" },
+  { id: "claude", name: "Claude", kind: "external", transport: "anthropic" },
+  { id: "chatgpt", name: "ChatGPT", kind: "external", transport: "openai" },
+  { id: "relay", name: "Relay", kind: "external", transport: "a2a" },
+  { id: "docs", name: "Docs", kind: "external", transport: "mcp" },
+  { id: "remote", name: "Remote", kind: "a2a", host: "box" },
+]
+
+function MentionProbe({ host }: { host: string }) {
+  const { picks } = usePicks("mention-bot", { server: host, key: "k" }, pickToken("@"))
+  return (
+    <ul id="mentions">
+      {picks?.items.map((item) => (
+        <li key={item.key}>{item.name}</li>
+      ))}
+    </ul>
+  )
+}
+
+async function mountMentions(host: string): Promise<string[]> {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/info")) {
+      return new Response(JSON.stringify({ features: ["agent_roster"] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+    if (url.endsWith("/agents")) {
+      return new Response(JSON.stringify({ agents: ROSTER }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+    return new Response(JSON.stringify({}), { status: 200 })
+  }) as typeof fetch
+  let found: string[] = []
+  try {
+    await mount(<MentionProbe host={host} />, async () => {
+      await until(
+        () =>
+          [...document.querySelectorAll("#mentions li")].some((one) => one.textContent === "Peer"),
+        "the mention roster loads",
+      )
+      found = [...document.querySelectorAll("#mentions li")].map((one) => one.textContent ?? "")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  return found
+}
+
+test("the @ menu hides OpenAI and Anthropic external agents while the switch is off", async () => {
+  await db.settings.clear()
+  try {
+    assert.deepEqual(
+      await mountMentions("https://mentions-off.example.test"),
+      ["Peer", "Relay", "Docs", "Remote"],
+      "A2A, MCP and peers stay",
+    )
+    await saveSettings({ developer: true, openaiAnthropicAgents: true })
+    assert.deepEqual(
+      await mountMentions("https://mentions-on.example.test"),
+      ["Peer", "Claude", "ChatGPT", "Relay", "Docs", "Remote"],
+      "OpenAI and Anthropic external agents return with the switch on",
+    )
+  } finally {
+    await db.settings.clear()
   }
 })
 
