@@ -231,6 +231,11 @@ test("a code start box activates its composer on click or focus", async () => {
       async () => {
         const chipSel = 'button[aria-label^="How hard it thinks"]'
         await until(() => Boolean(find(chipSel)), "the thinking chip draws")
+        assert.equal(
+          find("textarea")?.getAttribute("inputmode"),
+          "none",
+          "a box that only opens the start raises no keyboard: the start's own field does, once the page has moved",
+        )
         await click(find("textarea"))
         assert.equal(opened, 1, "clicking the composer calls its opener")
       },

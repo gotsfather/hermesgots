@@ -854,6 +854,7 @@ test("Settings list and each option are pages with a directional slide", async (
       },
     )
   } finally {
+    vt.restore()
     delete root.dataset.page
     root.style.removeProperty("--page-dir")
     await db.profiles.clear()

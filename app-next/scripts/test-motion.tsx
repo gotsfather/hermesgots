@@ -6,7 +6,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { changePage, holdPage, HOLD_MS, morphCoin, morphFace, pageDrawn, swapBot } from "@/lib/motion"
+import {
+  afterPageMoves,
+  changePage,
+  holdPage,
+  HOLD_MS,
+  morphBox,
+  morphCoin,
+  morphFace,
+  pageDrawn,
+  swapBot,
+} from "@/lib/motion"
 import { popMotionFor } from "@/lib/history-motion"
 
 test("an earlier bot switch ending late leaves the newer switch its fade", async () => {
@@ -509,7 +519,10 @@ test("history pops pick the page transition the header Back button runs", () => 
     pattern: "forward",
     dir: 1,
   })
-  assert.deepEqual(back("/bot/p1/code/new", "/bot/p1/code"), {
+  assert.deepEqual(back("/bot/p1/code/new", "/bot/p1/code"), { kind: "box" })
+  assert.deepEqual(forward("/bot/p1/code", "/bot/p1/code/new"), { kind: "box" })
+  assert.deepEqual(back("/bot/p1/threads/new", "/bot/p1/threads"), { kind: "box" })
+  assert.deepEqual(back("/bot/p1/code/new", "/bot/p1/chat"), {
     kind: "page",
     pattern: "back",
     dir: -1,
@@ -595,4 +608,72 @@ test("a chat from the sidebar fades in over the page with no frame showing neith
   const panel = rule("::view-transition-new(hub-aside):only-child")
   assert.match(panel, /m-aside-in var\(--dur-medium2\) var\(--ease-emphasized-decelerate\)/)
   assert.match(css, /@keyframes m-aside-in\s*\{\s*from\s*\{\s*transform: translateX\(100%\)/)
+})
+
+test("a focus asked for mid page change waits for the change to end", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  const focused: string[] = []
+  try {
+    afterPageMoves(() => focused.push("still"))
+    assert.deepEqual(focused, ["still"], "with no change under way it runs at once")
+    morphBox(() => {
+      afterPageMoves(() => focused.push("landed"))
+    })
+    assert.equal(root.dataset.morph, "box", "the box morph flags the root before the snapshot")
+    const cancelled = afterPageMoves(() => focused.push("cancelled"))
+    cancelled()
+    assert.deepEqual(focused, ["still"], "nothing runs while the box glides")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined)
+    assert.deepEqual(focused, ["still", "landed"], "it runs once the change has ended")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+  }
+})
+
+test("the box glides between a list and its start while the rest fades behind it", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const rule = (selector: string) => {
+    const at = css.indexOf(selector)
+    assert.notEqual(at, -1, `${selector} exists`)
+    return css.slice(at, css.indexOf("}", at) + 1)
+  }
+  assert.match(rule(':root[data-morph="box"] [data-slot="composer-box"]'), /view-transition-name:\s*hub-box;/)
+  assert.match(
+    rule(':root[data-morph="box"] [data-slot="composer-box"] [data-slot="composer-field"]'),
+    /view-transition-name:\s*hub-box-words;/,
+    "the words ride on their own so the controls never blink",
+  )
+  assert.match(
+    rule(':root[data-morph="box"] .m-foot'),
+    /view-transition-name:\s*none;/,
+    "the header, page and foot fade with the root rather than snapping as their own snapshots",
+  )
+  assert.match(
+    rule(':root[data-morph="box"]::view-transition-group(hub-box-words)'),
+    /animation-duration:\s*var\(--dur-medium2\);\s*animation-timing-function:\s*var\(--ease-standard\);/,
+  )
+  assert.match(
+    rule(':root[data-morph="box"]::view-transition-old(hub-box-words)'),
+    /m-fade-out\s+var\(--dur-short2\)/,
+    "the old words leave first",
+  )
+  assert.match(
+    rule(':root[data-morph="box"]::view-transition-new(hub-box-words)'),
+    /m-fade-in\s+var\(--dur-short4\)\s+var\(--ease-standard-decelerate\)\s+var\(--dur-short2\)/,
+    "the new words come in after them",
+  )
+  assert.match(
+    rule(':root[data-morph="box"]::view-transition-new(root)'),
+    /m-fade-in\s+var\(--dur-short4\)\s+var\(--ease-emphasized-decelerate\)\s+var\(--dur-short2\)/,
+    "the new page arrives as the old one goes",
+  )
 })

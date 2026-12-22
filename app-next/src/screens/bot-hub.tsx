@@ -51,7 +51,7 @@ import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
@@ -292,6 +292,13 @@ function BotHubFor({
     if (leaving) void leaving.then(run)
     else run()
   }
+  /** Opens a place's start from its list's box, or leaves it for the list, the box gliding between. */
+  const boxPage = (change: () => void | Promise<void>, still = drawer) => {
+    const run = () => (still ? change() : morphBox(change))
+    const leaving = leaveOverlays()
+    if (leaving) void leaving.then(run)
+    else run()
+  }
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const pointerDown = useRef(false)
@@ -351,11 +358,15 @@ function BotHubFor({
     id: string,
     state?: NewThread,
     replace = false,
-    how: "forward" | "coin" = "forward",
+    how: "forward" | "coin" | "box" = "forward",
   ) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
+    if (how === "box") {
+      boxPage(() => navigate(to, replace ? { state, replace: true } : { state }))
+      return
+    }
     if (how === "coin") {
       // The first send of a new code session: the start's coin flies into the header it creates.
       const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
@@ -412,6 +423,8 @@ function BotHubFor({
                       : {}),
                   }
                 : undefined,
+              false,
+              "box",
             )
         : undefined,
     // A thread deleted from its own menu leaves its screen for the list.
@@ -466,8 +479,7 @@ function BotHubFor({
       // The blank New code session page is the new session's composer, not a screen to return to.
       openThread("new", state, newCode, newCode ? "coin" : "forward")
     },
-    onNewSession: () =>
-      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
+    onNewSession: () => boxPage(() => navigate(`${botPath(bot.id, "code")}/new`)),
     onProjects: () => go("projects"),
     onBack: () => backPage("top"),
     backTo,
@@ -816,7 +828,7 @@ function BotHubFor({
 
   const head =
     newCode || blankNew ? (
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={leaveThread} />
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => boxPage(back, false)} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
