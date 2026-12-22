@@ -318,12 +318,12 @@ const partialCommand: Step = {
   partial: true,
 }
 
-test("a cut result says so only in the whole command's panel, never in the timeline's steps", async () => {
+test("a cut result says so only in the whole command's panel, never in the timeline's closed steps", async () => {
   await drawn(<Host step={partialCommand} />, async (container) => {
     assert.doesNotMatch(
       container.textContent ?? "",
       /The rest shows when the reply ends\./,
-      "the step in the timeline draws no partial note",
+      "the closed step in the timeline draws no partial note",
     )
     await act(async () => card(container).click())
     await settle()
@@ -337,7 +337,7 @@ test("a cut result says so only in the whole command's panel, never in the timel
   })
 })
 
-test("no tool call's step in the timeline draws the partial note, whatever its kind", async () => {
+test("closed steps of any tool kind in the timeline draw no partial note", async () => {
   const steps: Step[] = [
     partialCommand,
     {
@@ -354,7 +354,7 @@ test("no tool call's step in the timeline draws the partial note, whatever its k
     assert.doesNotMatch(
       container.textContent ?? "",
       /The rest shows when the reply ends\./,
-      "the timeline's steps draw no partial note",
+      "the timeline's closed steps draw no partial note",
     )
   })
 })

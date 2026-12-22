@@ -1,8 +1,8 @@
 /**
  * What a step can't show, worded once for the steps in a reply's work and for the panel that opens a
- * command whole: why it failed, an output Hermes trimmed, and — only in the expanded view, never
- * in the timeline's steps — a result still to come. A failed exit is worded once too, by `exitOf`
- * in steps.ts.
+ * command whole: why it failed, an output Hermes trimmed, and — only once the command is opened
+ * whole, never in its closed step — a result still to come. A failed exit is worded once too, by
+ * `exitOf` in steps.ts.
  */
 import type { Step } from "@/chat-next/rows"
 
