@@ -21,7 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
+import { NeedView, SessionRow, WorkingRow, type Act } from "@/components/code-parts"
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -57,7 +57,7 @@ import {
   toggleRepo as toggledRepo,
   type CodeStartChoice,
 } from "@/lib/code-start-choice"
-import { isThread, titleOf } from "@/lib/threads"
+import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
@@ -273,27 +273,27 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <PageTitle
       title="Code"
       sub={
-        noPlugin
-          ? `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
-          : list.failed && !projects
-            ? `Couldn’t reach ${bot.host}`
-            : (
-                <LeadParts
-                  parts={
-                    empty
-                      ? [{ t: "No sessions yet" }]
-                      : [
-                          {
-                            t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
-                            tone: lead.needs ? "info" : undefined,
-                          },
-                          { t: ", " },
-                          { t: `${lead.working} working`, tone: "green" },
-                          { t: ` and ${board.ready.length} ready` },
-                        ]
-                  }
-                />
-              )
+        noPlugin ? (
+          `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
+        ) : list.failed && !projects ? (
+          `Couldn’t reach ${bot.host}`
+        ) : (
+          <LeadParts
+            parts={
+              empty
+                ? [{ t: "No sessions yet" }]
+                : [
+                    {
+                      t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
+                      tone: lead.needs ? "info" : undefined,
+                    },
+                    { t: ", " },
+                    { t: `${lead.working} working`, tone: "green" },
+                    { t: ` and ${board.ready.length} ready` },
+                  ]
+            }
+          />
+        )
       }
     />
   )
@@ -374,15 +374,16 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col">
               {board.working.map((card) => (
-                <WorkingView
+                <WorkingRow
                   key={card.id}
                   title={card.title}
                   where={card.where}
                   step={card.steps?.now ?? "Working"}
                   steps={card.steps}
                   helpers={card.helpers}
+                  when={whenOf(card.at, now)}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                 />
@@ -495,9 +496,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           remember(project.id, selectedRepos)
           onStart(project.id, words, {
             ...extra,
-            ...(newSession || rememberedPaths !== undefined
-              ? { startRepos: selectedRepos }
-              : {}),
+            ...(newSession || rememberedPaths !== undefined ? { startRepos: selectedRepos } : {}),
           })
         }
       },
@@ -508,13 +507,22 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const over = canStart ? starter.over : undefined
 
   return {
-    body: newSession
-      ? info && !canStart
-        ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
-        : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
-      : body,
-    dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
-    needs: board.needs.length, project,
+    body: newSession ? (
+      info && !canStart ? (
+        <p className="px-4 py-8 text-center text-muted-foreground">
+          Update the Gots plugin on {bot.host} to start a code session.
+        </p>
+      ) : (
+        <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
+      )
+    ) : (
+      body
+    ),
+    dock,
+    over,
+    wide: newSession ? ("fill" as const) : ("scroll" as const),
+    needs: board.needs.length,
+    project,
   }
 }
 

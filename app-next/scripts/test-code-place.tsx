@@ -933,7 +933,7 @@ test("a Code session whose run ended unread wears a dot, and opening it clears t
       const busy = find('section[aria-label="Idle"] [aria-label="Unread"]')
       assert.ok(busy?.closest("button")?.textContent?.includes("Finished work"), "on the session's row")
       const working = find('section[aria-label="Working"] [aria-label="Unread"]')
-      assert.ok(working?.closest("button")?.textContent?.includes("Busy work"), "and the working card wears one too")
+      assert.ok(working?.closest("button")?.textContent?.includes("Busy work"), "and the working row wears one too")
       await click(busy?.closest("button") ?? null)
       await settle()
       assert.ok(find('button[aria-label="Back to Code"]'), "opening the session opens its thread")
@@ -1183,7 +1183,7 @@ test("Code leaves out empty lanes, and its Done band lists a resolved session", 
   await db.profiles.clear()
 })
 
-test("Code keeps Needs you and Working as sections, with two card columns from 768 px", async () => {
+test("Code keeps Needs you and Working as sections, with two Needs you columns from 768 px", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [])
   await db.conversations.clear()
@@ -1200,9 +1200,8 @@ test("Code keeps Needs you and Working as sections, with two card columns from 7
     if (!needs || !working) return
     const cardsOf = (band: Element) => [...band.children].find((el) => el.classList.contains("grid"))
     const needsCards = cardsOf(needs)
-    const workingCards = cardsOf(working)
     assert.ok(needsCards?.classList.contains("md:grid-cols-2"), "the waiting cards get two columns from 768 px")
-    assert.ok(workingCards?.classList.contains("md:grid-cols-2"), "the working cards get two columns from 768 px")
+    assert.ok(!cardsOf(working), "while working sessions run full width, one row each, as a thread list does")
     assert.ok(!needsCards?.className.includes("xl:grid-cols-3"), "and stop at two columns on a wide screen")
     assert.ok(
       !needs.parentElement?.className.includes("md:grid-cols-2"),
