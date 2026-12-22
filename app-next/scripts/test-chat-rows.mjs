@@ -195,6 +195,33 @@ test("a failed turn says why and keeps its request to ask again", () => {
   })
 })
 
+test("a classified failed turn keeps its typed fields on the row", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Do it",
+        failed: {
+          text: "429 from the provider",
+          failureClass: "rate_limit",
+          retryable: true,
+          resetsAt: 1_800_000_720_000,
+          attempts: 3,
+        },
+      }),
+    ],
+  })
+  assert.deepEqual(rows.at(-1), {
+    k: "failed",
+    id: "t0-failed",
+    t: "429 from the provider",
+    request: "Do it",
+    failureClass: "rate_limit",
+    retryable: true,
+    resetsAt: 1_800_000_720_000,
+    attempts: 3,
+  })
+})
+
 test("a helper the turn set to work is a card under its call", () => {
   const rows = chatRows({
     turns: [

@@ -1746,6 +1746,10 @@ const mockTask = (repo, number, title, extra = {}) => ({
   title,
   url: `https://github.com/${repo}/issues/${number}`,
   created_at: `2026-10-${String(number - 264).padStart(2, "0")}T09:00:00Z`,
+  updated_at: `2026-11-${String((number % 27) + 1).padStart(2, "0")}T09:00:00Z`,
+  labels: extra.labels ?? [],
+  label_colors: extra.label_colors ?? { "app-next": "1d76db", "canvas": "fef2c0" },
+  tasks: extra.tasks ?? { done: 0, total: 0 },
   assignees: [],
   blockers: [],
   ...extra,
@@ -1819,6 +1823,8 @@ function afkTask(project) {
     title: task.title,
     url: task.url,
     created_at: task.created_at,
+    labels: task.labels,
+    label_colors: task.label_colors,
   }
 }
 
@@ -1852,6 +1858,15 @@ function afkSession(project) {
       mode: "auto",
       afk: true,
       titleEdited: true,
+      task: {
+        repo: held.repo,
+        number: held.number,
+        title: held.title,
+        url: held.url,
+        created_at: held.created_at,
+        labels: held.labels ?? [],
+        label_colors: held.label_colors ?? {},
+      },
     },
   })
   noteEvent("chats")
@@ -2341,9 +2356,15 @@ async function lookAtTheDisk(req, out, call) {
  * `agent/turn_failure_copy.py` keeps them apart — so a reader holding only the transcript still sees
  * the turn failed.
  */
-function failedTurn(req, said) {
+function failedTurn(req, said, failure) {
   record(req, { role: "assistant", content: FAILED_TURN_NOTICE, display_kind: "failed_turn" })
-  return { spoken: "", prompt_tokens: 6000, completion_tokens: 0, failed: said ?? true }
+  return {
+    spoken: "",
+    prompt_tokens: 6000,
+    completion_tokens: 0,
+    failed: said ?? true,
+    ...(failure ? { failure } : {}),
+  }
 }
 
 /**
@@ -2493,9 +2514,15 @@ async function playTurn(req, body, last, out) {
   }
 
   // The provider refusing the turn itself — the account's usage is spent — which the host ends as a
-  // failure carrying the provider's words, with its own notice left in the transcript's place.
+  // failure carrying the provider's words, with its own notice left in the transcript's place, and
+  // Hermes's classified failure fields beside it (a 429 rate limit, retryable, resetting shortly).
   if (/out of usage|usage limit/i.test(last)) {
-    return failedTurn(req, USAGE_REFUSAL)
+    return failedTurn(req, USAGE_REFUSAL, {
+      failure_class: "rate_limit",
+      failure_retryable: true,
+      failure_resets_at: Math.floor(Date.now() / 1000) + 12 * 60,
+      failure_attempts: 3,
+    })
   }
 
   if (/\bdraw the interface\b/i.test(last)) {
@@ -4972,14 +4999,19 @@ function startRun(req, body, options = {}) {
     },
   })
   const played = startAfter(ahead, run, play)
-  void played.then(({ spoken, output, prompt_tokens, completion_tokens, failed, wake }) => {
+  void played.then(({ spoken, output, prompt_tokens, completion_tokens, failed, failure, wake }) => {
     ended()
     if (steerPoints.get(run.sessionId)) steerPoints.delete(run.sessionId)
     run.status = run.stopped ? "cancelled" : failed ? "failed" : "completed"
     if (failed) run.error = typeof failed === "string" ? failed : "The model provider didn't respond."
     run.endedAt = Date.now()
     // The turn's own end keeps what its run failed of, for a device that never watches it.
-    if (failed) keptFailures.set(run.sessionId, { text: run.error, at: Math.floor(run.endedAt / 1000) })
+    if (failed)
+      keptFailures.set(run.sessionId, {
+        text: run.error,
+        at: Math.floor(run.endedAt / 1000),
+        ...(failure ?? {}),
+      })
     // A scenario can name the final message alone, as Hermes's `final_response` carries it.
     const final = output ?? spoken
     run.output = final
@@ -7598,6 +7630,10 @@ http
         session_id: id,
         text: kept?.text ?? null,
         at: kept?.at ?? null,
+        failure_class: kept?.failure_class ?? null,
+        failure_retryable: kept?.failure_retryable ?? null,
+        failure_resets_at: kept?.failure_resets_at ?? null,
+        failure_attempts: kept?.failure_attempts ?? null,
       })
     }
     const sessionTodos = /^\/api\/plugins\/gots\/sessions\/([^/]+)\/todos$/.exec(url.pathname)

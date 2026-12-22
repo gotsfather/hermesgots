@@ -2635,8 +2635,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         Hermes writes one notice for every failed turn and keeps the provider's words out, so a chat
         opened elsewhere — or the next morning — reads the reason from here instead
-        (``failures.py``, ADR 0157). Never a 404 for an unknown session: the app reads a 404 as a
-        plugin that isn't there.
+        (``failures.py``, ADR 0157). A host from Hermes 1.0.5 on also names the classified provider
+        failure's four typed fields; they are null where it does not. Never a 404 for an unknown
+        session: the app reads a 404 as a plugin that isn't there.
         """
         denied = unauthorized(request)
         if denied is not None:
@@ -2649,6 +2650,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "session_id": session_id,
                 "text": found["text"] if found else None,
                 "at": found["at"] if found else None,
+                "failure_class": found["failure_class"] if found else None,
+                "failure_retryable": found["failure_retryable"] if found else None,
+                "failure_resets_at": found["failure_resets_at"] if found else None,
+                "failure_attempts": found["failure_attempts"] if found else None,
             }
         )
 
@@ -7014,10 +7019,17 @@ def register(ctx) -> None:
         # see delegation.py. Its end is also the moment there is a wake to post, so the watcher looks
         # again rather than waiting out its tick.
         register_hook("subagent_start", delegation.started)
+        # Hermes v1.0.8 reports subagent start/stop through a typed observer; a host without it
+        # keeps reading core's live-subagent registry (delegation.py).
+        delegation.register_observer(ctx)
         register_hook("on_session_end", lambda **_kwargs: delegation.wake())
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).
         register_hook("on_room_member_activity", rooms.on_member_activity)
+        # Automatic memory/skill reviews may rewrite installed skills; the four bundled craft
+        # skills are plugin content, so the review keeps to memory where this host knows the hook
+        # (openui.py, ADR 0300). Feature-detected so an older host logs no unknown hook.
+        openui.register_review_hook(register_hook)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
     # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the

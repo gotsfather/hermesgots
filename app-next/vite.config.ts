@@ -159,6 +159,8 @@ export default defineConfig(({ mode }) => {
           },
         },
         workbox: {
+          // The app shell's main chunk sits just over workbox's 2 MiB default; keep it precached.
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
           // A diagram or canvas Tailwind compiler is fetched the first time one opens, and never
           // at install: mermaid's chunks are about 5 MB and canvas-tailwind is ~320 kB.

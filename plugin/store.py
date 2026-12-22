@@ -137,8 +137,12 @@ logger = logging.getLogger(__name__)
 # whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
 # the host's bots to read, their parts, a full-text index over those parts, which chats read them and
 # the questions asked of the whole shelf. 100 keeps a routine's answer a busy chat refused, one row
-# per delivery, until its turn ends (`routine_rows`, `routine_row.py`, ADR 0276).
-SCHEMA_VERSION = 100
+# per delivery, until its turn ends (`routine_rows`, `routine_row.py`, ADR 0276). 101 keeps a
+# provider failure's classified shape beside a chat's last failed turn (`failures.py`, Hermes's
+# `on_session_end` failure fields): the closed reason, whether it can be retried, the limit reset's
+# epoch and how many attempts were made, as four nullable columns on `session_failures` — empty for
+# every row an older store holds and every failure a host before 1.0.5 kept.
+SCHEMA_VERSION = 101
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1634,6 +1638,18 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    at INTEGER NOT NULL
                )"""
         )
+        # v101: the classifier's typed fields beside a chat's last failed turn (`failures.py`). A
+        # store from before keeps its rows with the four columns empty, and a host before Hermes
+        # 1.0.5 leaves them empty on every failure.
+        failure_columns = {row[1] for row in conn.execute("PRAGMA table_info(session_failures)")}
+        for column, kind in (
+            ("failure_class", "TEXT"),
+            ("failure_retryable", "INTEGER"),
+            ("failure_resets_at", "REAL"),
+            ("failure_attempts", "INTEGER"),
+        ):
+            if column not in failure_columns:
+                conn.execute(f"ALTER TABLE session_failures ADD COLUMN {column} {kind}")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

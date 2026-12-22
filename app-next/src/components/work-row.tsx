@@ -401,7 +401,7 @@ function Command({ step }: { step: Step }) {
           </span>
         )}
       </button>
-      <StepNotes step={step} />
+      <StepNotes step={step} expanded={whole} />
     </>
   )
 }

@@ -310,6 +310,66 @@ test("a long working row keeps its earlier steps hidden while it folds", async (
   }
 })
 
+const partialCommand: Step = {
+  kind: "command",
+  t: "Ran a command",
+  input: "pnpm test",
+  output: ["line 1", "line 2"],
+  partial: true,
+}
+
+test("a cut result says so only in the whole command's panel, never in the timeline's closed steps", async () => {
+  await drawn(<Host step={partialCommand} />, async (container) => {
+    assert.doesNotMatch(
+      container.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the closed step in the timeline draws no partial note",
+    )
+    await act(async () => card(container).click())
+    await settle()
+    const panel = container.querySelector('[role="dialog"][aria-label="Terminal"]')
+    if (!panel) throw new Error("the panel opens")
+    assert.match(
+      panel.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the expanded view says the rest shows when the reply ends",
+    )
+  })
+})
+
+test("closed steps of any tool kind in the timeline draw no partial note", async () => {
+  const steps: Step[] = [
+    partialCommand,
+    {
+      kind: "edit",
+      t: "Edited app.ts",
+      input: "/repo/app.ts",
+      diff: [{ k: "add", t: "x", n: 1 }],
+      partial: true,
+    },
+    { kind: "read", t: "Read app.log", input: "app.log", partial: true },
+    { kind: "other", t: "Read skill paper", skill: { name: "paper" }, partial: true },
+  ]
+  await drawn(<WorkRow title="Work" steps={steps} done defaultOpen />, async (container) => {
+    assert.doesNotMatch(
+      container.textContent ?? "",
+      /The rest shows when the reply ends\./,
+      "the timeline's closed steps draw no partial note",
+    )
+  })
+})
+
+test("with no panel to open, a cut command expanded in place says the rest shows when the reply ends", async () => {
+  await drawn(
+    <WorkRow title="Work" steps={[partialCommand]} done defaultOpen />,
+    async (container) => {
+      assert.doesNotMatch(container.textContent ?? "", /The rest shows when the reply ends\./)
+      await act(async () => card(container).click())
+      assert.match(container.textContent ?? "", /The rest shows when the reply ends\./)
+    },
+  )
+})
+
 test("a done row closing keeps all its steps until the fold ends", async () => {
   await drawn(
     <WorkRow title="Worked for 9s" sub="6 steps" steps={six} done defaultOpen />,

@@ -16,6 +16,7 @@ import {
   BotText,
   CompactionLine,
   DayLine,
+  Failed,
   HandoffCard,
   MyBubble,
   RoutineMessage,
@@ -143,6 +144,18 @@ export function ChatLog({
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
           case "asked":
             return <AskedCard key={i} bot={bot} model={x.model} />
+          case "failed":
+            return (
+              <Failed
+                key={i}
+                text={x.t}
+                failureClass={x.failureClass}
+                retryable={x.retryable}
+                resetsAt={x.resetsIn === undefined ? undefined : clock + x.resetsIn}
+                attempts={x.attempts}
+                onRetry={noop}
+              />
+            )
         }
       })}
       {away && <ScrollToEnd onClick={noop} />}
