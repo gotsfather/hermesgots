@@ -9,17 +9,19 @@ host page and @ mention menu listed configured agents of every kind. OpenAI and 
 behind a Developer switch, off by default; A2A and MCP stay available.
 
 - **The switch is local and off by default.** `openaiAnthropicAgents` lives on the device's settings
-  row (`device-settings.ts`) and never syncs. A fresh install and a row that never wrote the field
-  show neither the switch nor the hidden types. `developer-settings.ts` holds the import-free rules
-  (`openaiAnthropicAgentsShown`, `agentKindAllowed`); Settings › Developer › External agents draws the
-  **OpenAI & Anthropic agents** row, on only while `developer && openaiAnthropicAgents`.
+  row (`device-settings.ts`) and never syncs. A fresh install draws no Developer page, and once
+  unlocked a row that never wrote the field draws the switch off and hides the types.
+  `developer-settings.ts` holds the import-free rules (`openaiAnthropicAgentsShown`,
+  `agentKindAllowed`); Settings › Developer › External agents draws the **OpenAI & Anthropic agents**
+  row, on only while `developer && openaiAnthropicAgents`.
 - **Off means hidden, not deleted.** Off, the host page hides every configured API agent (`anthropic`
   or `openai`); the @ mention menu hides the roster entries with those transports; and the
   external-agent Kind menu offers A2A and MCP only, with A2A the default for a new agent. The host's
-  plugin routes, stored records and inbound MCP tokens stay as they were, so turning the switch on
-  restores the types, rows and mentions.
-- **A2A and MCP are not gated.** A2A agents, MCP agents, Hermes peers, and inbound MCP tokens stay
-  visible and usable whatever the switch says.
+  plugin routes and stored records stay as they were, so turning the switch on restores the types,
+  rows and mentions. An inbound token on a two-way OpenAI or Anthropic agent hides with its row; the
+  record and host route remain.
+- **A2A and MCP are not gated.** A2A agents, MCP agents, Hermes peers, and inbound-only MCP tokens
+  stay visible and usable whatever the switch says.
 - **Its own switch.** Developer's unlock reads `developer && openaiAnthropicAgents`, and the
   **OpenAI & Anthropic agents** row is what a developer turns on for these kinds.
 

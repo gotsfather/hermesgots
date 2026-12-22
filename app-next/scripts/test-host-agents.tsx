@@ -247,6 +247,23 @@ test("the host page hides OpenAI and Anthropic agents and offers only A2A and MC
       assert.ok(!text.includes("Claude"), "an OpenAI or Anthropic agent is hidden")
       assert.ok(!text.includes("ChatGPT"), "an OpenAI or Anthropic agent is hidden")
 
+      const docs = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Docs"),
+      )
+      await click(docs ?? null)
+      await until(
+        () => Boolean(find('button[aria-label="Kind"]')?.textContent?.includes("MCP")),
+        "an existing MCP agent opens its editor",
+      )
+      await click(find('button[aria-label="Back"]'))
+      await until(
+        () =>
+          [...document.querySelectorAll("button")].some((b) =>
+            b.textContent?.includes("Add external agent"),
+          ),
+        "Back returns to the host page",
+      )
+
       const add = [...document.querySelectorAll("button")].find((b) =>
         b.textContent?.includes("Add external agent"),
       )
@@ -256,6 +273,22 @@ test("the host page hides OpenAI and Anthropic agents and offers only A2A and MC
         find('button[aria-label="Kind"]')?.textContent?.includes("A2A"),
         "a new agent defaults to A2A",
       )
+      assert.equal(
+        find("#agent-name")?.getAttribute("placeholder"),
+        "A2A agent",
+        "the Name placeholder names A2A, not Claude",
+      )
+      assert.equal(
+        find("#agent-url")?.getAttribute("placeholder"),
+        "https://agent.example.com/.well-known/agent.json",
+        "the URL placeholder names the A2A endpoint",
+      )
+      assert.equal(
+        find("#agent-env")?.getAttribute("placeholder"),
+        "AGENT_API_KEY",
+        "the env placeholder names the generic key",
+      )
+      assert.equal(find("#agent-model"), null, "an A2A editor draws no Model field")
       await click(find('button[aria-label="Kind"]'))
       await until(() => document.querySelectorAll(KIND_MENU_ROWS).length > 0, "the Kind menu opens")
       const rows = [...document.querySelectorAll(KIND_MENU_ROWS)].map((row) =>

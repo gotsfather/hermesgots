@@ -83,8 +83,9 @@ line here fails the tests.
   tabs.
 - Kind dropdown matches the 48 px height and filled pill shape of the text inputs.
 - Developer's OpenAI & Anthropic agents switch off hides OpenAI and Anthropic external agents from
-  the host page and editor; A2A and MCP stay drawn. The Kind dropdown offers A2A and MCP and
-  defaults a new agent to A2A. On, all four kinds show and Anthropic is the default.
+  the host page and editor; A2A and MCP stay drawn. A two-way OpenAI or Anthropic agent hides its
+  inbound token with its row. The Kind dropdown offers A2A and MCP and defaults a new agent to A2A.
+  On, all four kinds show and Anthropic is the default.
 - The Bearer token heading stays visible in every state (before generation, just generated, and when
   returning to regenerate).
 - Delete/Remove sits in the top bar on edit and asks once.
