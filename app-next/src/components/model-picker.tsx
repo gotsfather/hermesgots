@@ -1,10 +1,9 @@
 /**
- * The model pill over the composer and the picker it opens: the bot's own model on its host, the
- * chat's recent picks, and every provider the host is configured for, each model with its BenchLM
- * overall score. A phone raises it as a sheet; a wider screen opens it as a popover over the pill.
- *
- * The pill left the composer; the chooser is what the bot profile's Models rows open, to set the
- * model the bot runs on and the one it falls back to, with the same BenchLM scores.
+ * The model pill on the composer's top edge and the picker it opens: the bot's own model on its
+ * host, the chat's recent picks, and every provider the host is configured for, each model with its
+ * BenchLM overall score. With Developer's Model selector switch on, the pill stands on the chat
+ * composer's edge; the same chooser is what the bot profile's Models rows open, to set the model the
+ * bot runs on and the one it falls back to, with the same BenchLM scores.
  */
 import {
   ArrowDownWideNarrowIcon,

@@ -21,14 +21,17 @@ import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
+import { BotCoin } from "@/components/bot-coin"
 import { VoiceProvider } from "@/components/block-actions"
 import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
+import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
-import { PlusSheet } from "@/components/sheets"
+import { Presence } from "@/components/presence"
+import { BottomSheet, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
 import { ThinkingChip } from "@/components/thinking-chip"
 import { speak } from "@/chat-next/api"
@@ -37,7 +40,7 @@ import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { db, type Conversation } from "@/lib/db"
+import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
@@ -58,6 +61,8 @@ import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { morphCoin } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
+import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
+import { useModelMenu } from "@/lib/use-model-menu"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -232,6 +237,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       navigate(`/bot/${encodeURIComponent(bot.id)}/routines/${encodeURIComponent(target.jobId)}`)
   }
   const online = useOnline()
+  const modelPicker = useComposerModelPickerShown() === true
   const [text, setText] = useState(start ?? "")
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
@@ -256,6 +262,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
@@ -317,6 +324,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
+    setModelOpen(false)
     setStaged(stagedFrom(startFiles))
     setQuoted([])
     setMentions(sendMentions ?? [])
@@ -348,6 +356,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  const modelMenu = useModelMenu(host, modelPicker)
   // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
   const calls = useCallPanel({ onOpen: () => preview.close() })
   /** Puts a host file in the box for the next message, without uploading it again. */
@@ -479,6 +488,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         if (!sent) update({ working: false, failed: true })
       })
       .catch(() => update({ working: false, failed: true }))
+  }
+
+  const chooseModel = (pick: ModelChoice | undefined) => {
+    setModelOpen(false)
+    if (!driver) return
+    void driver.choose(pick).catch(() => tell("Couldn’t change this chat’s model."))
   }
 
   const send = (words: string) => {
@@ -642,12 +657,29 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
+  const currentModel =
+    snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
+  const modelOffered =
+    modelMenu.menu === undefined ||
+    (modelMenu.menu !== null &&
+      (modelMenu.menu.providers.length > 0 ||
+        Boolean(modelMenu.menu.model) ||
+        Boolean(snap?.pick)))
+  const modelPill =
+    modelPicker && !own && !note && modelOffered ? (
+      <ModelPill
+        model={currentModel}
+        open={modelOpen}
+        onClick={() => setModelOpen((open) => !open)}
+      />
+    ) : null
   const edgeWith = (steps = true) =>
-    micSay || note || (steps && todos) ? (
+    micSay || note || (steps && todos) || modelPill ? (
       <>
         {micSay}
         {note}
         {steps && todos}
+        {modelPill}
       </>
     ) : null
 
@@ -808,6 +840,28 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       <>
         {preview.node}
         {calls.node}
+        <Presence>
+          {modelOpen && (
+            <BottomSheet
+              label="Model"
+              onClose={() => setModelOpen(false)}
+              className="max-h-[min(640px,85dvh)]"
+            >
+              <ModelChooser
+                botName={bot.name}
+                face={<BotCoin face={bot.face} label={bot.name} size={32} still />}
+                menu={modelMenu.menu}
+                catalog={modelMenu.catalog}
+                recent={profile?.recentModels ?? []}
+                chosen={snap?.pick}
+                onPick={(pick) => chooseModel(pick)}
+                onRefresh={modelMenu.refresh}
+                refreshing={modelMenu.refreshing}
+                onClose={() => setModelOpen(false)}
+              />
+            </BottomSheet>
+          )}
+        </Presence>
         {agent && connection ? (
           <SubAgentSheet
             bot={bot}

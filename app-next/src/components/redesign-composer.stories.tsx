@@ -31,6 +31,7 @@ import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { ModeBadge } from "./mode-badge"
+import { ModelPill } from "./model-picker"
 import { AskBox, PillButton } from "./page-frame"
 import { PickMenu } from "./pick-menu"
 import { ProviderMark } from "./provider-marks"
@@ -76,6 +77,17 @@ export const Busy: Story = {
 export const Offline: Story = {
   render: () => (
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
+  ),
+}
+/** With Developer's Model selector switch on, the chat's model pill stands on the box's edge above it. */
+export const ModelSelector: Story = {
+  render: () => (
+    <Composer
+      botName="Hermes"
+      value=""
+      edge={<ModelPill model="deepseek-v3.2" open={false} onClick={() => undefined} />}
+      tools={<ThinkingPicker level="medium" onPick={() => undefined} />}
+    />
   ),
 }
 /** A mic the host can't hear says why in a note on the box's edge, in the host's own words. */

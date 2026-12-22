@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
+import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -27,6 +28,7 @@ const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(async () => {
   globalThis.fetch = realFetch
   await db.settings.clear()
+  forgetModelMenus()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
   else delete (navigator as { mediaDevices?: unknown }).mediaDevices
   if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard)
@@ -52,6 +54,7 @@ function host({
   delivered = false,
   holdOffset,
   holdRun = false,
+  modelOptions = true,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
@@ -60,6 +63,8 @@ function host({
   holdOffset?: number
   /** Hold the run's answer until the test lets it go, so it can leave the thread mid-send. */
   holdRun?: boolean
+  /** Leave the host's `/api/model/options` route out, as an older host does. */
+  modelOptions?: boolean
   rows?: unknown[]
 } = {}) {
   const seen: string[] = []
@@ -90,15 +95,17 @@ function host({
       return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
     }
     if (url.includes("/api/model/options"))
-      return json({
-        model: "deepseek-v3.2",
-        provider: "deepseek",
-        providers: [
-          { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
-          { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
-          { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
-        ],
-      })
+      return modelOptions
+        ? json({
+            model: "deepseek-v3.2",
+            provider: "deepseek",
+            providers: [
+              { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
+              { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
+              { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
+            ],
+          })
+        : json({ error: { message: "No model options route" } }, 404)
     if (url.endsWith("/skills"))
       return json({
         data: [
@@ -886,12 +893,146 @@ test("a chat's stored pick names the model while the switch is on", async () => 
   await db.profiles.clear()
 })
 
-test("no model pill sits on the box: the design has none for now", async () => {
+test("no model pill sits on the box until the Model selector switch is on", async () => {
   await db.profiles.put(profile)
+  await saveSettings({ developer: true })
   host()
   await mount(screen, async () => {
     await settle()
     assert.equal(find('[aria-label^="Model:"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the Developer switch shows the composer's model pill, and a pick rides the chat's run", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-choose",
+    profileId: "p1",
+    hermesSessionId: "gots-choose",
+    title: "Choose",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    const pill = () => find('[aria-label^="Model:"]')
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+      "the pill names the bot's own model on the composer's edge",
+    )
+    const box = find('[data-slot="composer-box"]')
+    assert.ok(
+      pill() && box && pill()!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the pill sits above the composer box",
+    )
+    await click(pill())
+    const sheet = () => find('[role="dialog"][aria-label="Model"]')
+    await until(() => sheet() !== null, "the model chooser sheet opens")
+    const row = (text: string) =>
+      [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+        one.textContent?.includes(text),
+      ) ?? null
+    await until(() => row("Anthropic") !== null, "the host's providers are listed")
+    await click(row("Anthropic"))
+    await until(() => row("claude-opus-4-5") !== null, "Anthropic's models are listed")
+    await click(row("claude-opus-4-5"))
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: claude-opus-4-5"),
+      "the pill names the pick",
+    )
+    let stored: Conversation | undefined
+    for (let tries = 0; tries < 100; tries++) {
+      stored = await db.conversations.get("c-choose")
+      if (stored?.modelChoice?.model === "claude-opus-4-5") break
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.deepEqual(
+      stored?.modelChoice,
+      { provider: "anthropic", model: "claude-opus-4-5" },
+      "the pick is kept on this chat",
+    )
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, "claude-opus-4-5", "the chat's run names the pick")
+    assert.equal(run.provider, "anthropic", "with its provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("choosing the bot's own model clears this chat's pick to the empty marker", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c-own",
+    profileId: "p1",
+    hermesSessionId: "gots-own",
+    title: "Own",
+    modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    const pill = () => find('[aria-label^="Model:"]')
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: claude-opus-4-5"),
+      "the pill names the chat's stored pick",
+    )
+    await click(pill())
+    const sheet = () => find('[role="dialog"][aria-label="Model"]')
+    await until(() => sheet() !== null, "the model chooser sheet opens")
+    const own = [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+      (one.textContent ?? "").includes("Hermes’s own"),
+    )
+    assert.ok(own, "the bot's own row stands above the providers")
+    await click(own ?? null)
+    await until(
+      () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
+      "the pill names the bot's own model again",
+    )
+    let stored: Conversation | undefined
+    for (let tries = 0; tries < 100; tries++) {
+      stored = await db.conversations.get("c-own")
+      if (stored?.modelChoice?.model === "") break
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.deepEqual(
+      stored?.modelChoice,
+      { provider: "", model: "" },
+      "the chat keeps the empty marker, not no field",
+    )
+    await type("Check the backup")
+    await submit()
+    const run = fake.bodies.run as Record<string, unknown>
+    assert.equal(run.model, undefined, "the run names no model")
+    assert.equal(run.provider, undefined, "and no provider")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a host with no model options route draws no pill", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({ modelOptions: false })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/api/model/options")),
+      "the host is asked for its models",
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.equal(find('[aria-label^="Model:"]'), null, "no pill where the host lists no models")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -1378,9 +1519,9 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
 const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
 
 /** Waits until `ok` holds, giving the page's own async reads time to land. */
-async function until(ok: () => boolean) {
+async function until(ok: () => boolean, words = "the condition held") {
   for (let i = 0; i < 100 && !ok(); i += 1) await settle()
-  assert.ok(ok(), "the condition held")
+  assert.ok(ok(), words)
 }
 
 /** Makes the page as tall as `height` for each scroller, since this DOM has no layout. */
