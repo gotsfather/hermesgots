@@ -198,7 +198,12 @@ export class ChatDriver {
     this.profileId = profileId
     this.connection = connection
     this.opens = opens
-    this.snap = this.snapshotOf(initial, {})
+    // A start box's pick rides its thread into the chat this driver is about to make.
+    if (opens === null && starts?.modelChoice !== undefined) {
+      this.pick = chosenOf(starts.modelChoice as ModelChoice | undefined)
+      this.picked = true
+    }
+    this.snap = this.snapshotOf(initial, this.picked ? { pick: this.pick } : {})
   }
 
   subscribe = (listener: () => void) => {
