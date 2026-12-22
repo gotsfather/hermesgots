@@ -1,5 +1,7 @@
 # The app is deployed from GitHub Actions, and published by hand
 
+**Amended by [ADR 0297](0297-app-next-is-the-app-and-old-app-publishing-is-retired.md):** the app is `app-next/`, which `deploy.yml` ships to `candidate` and promotes; the old `app/` is no longer deployed, and `deploy-next.yml` and `candidate-next` are retired. The gates and the candidate/promotion rules below stand.
+
 Netlify's own Git builds are off for the app's site, so this repo is its only builder. A merge to
 `main` that touches `app/**` or `netlify.toml` starts `.github/workflows/deploy.yml`, which runs the
 Tests workflow as its gate — the same diff-gated jobs a pull request runs, so an app-only merge runs

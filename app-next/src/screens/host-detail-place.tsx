@@ -141,7 +141,6 @@ export function HostDetailPlace({
                 : [...prev, saved]
             })
             setEditingPeer(null)
-            tell(`Saved ${saved.name}`)
           } catch (err) {
             said(err, "Couldn’t save Hermes peer")
           }
@@ -152,7 +151,6 @@ export function HostDetailPlace({
             await removeHostPeer(conn, peerName)
             setPeers((prev) => prev.filter((p) => p.name !== peerName))
             setEditingPeer(null)
-            tell(`Removed ${peerName}`)
           } catch (err) {
             said(err, "Couldn’t remove Hermes peer")
           }
@@ -215,7 +213,6 @@ export function HostDetailPlace({
             }
             await refresh()
             setEditingAgent(null)
-            tell(`Saved ${draft.name}`)
           } catch (err) {
             said(err, "Couldn’t save external agent")
           }
@@ -227,7 +224,6 @@ export function HostDetailPlace({
             if (current?.hasInbound) await revokeMcpToken(conn, id).catch(() => {})
             await refresh()
             setEditingAgent(null)
-            tell(`Deleted ${current?.name ?? id}`)
           } catch (err) {
             said(err, "Couldn’t delete external agent")
           }

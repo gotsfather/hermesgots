@@ -233,7 +233,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     try {
       const saved = await saveDelegation(host, pick)
       setSubagent({ key: bot.id, pick: saved })
-      tell(saved ? `Subagents run on ${saved.model}` : `Subagents run on ${name}’s model`)
     } catch (error) {
       tell.error(words(error, "Couldn’t change the subagent model."))
     }
@@ -264,14 +263,12 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     if (!profile || busy) return
     if (!next || next === name) {
       setRenaming(false)
-      tell(next ? `It’s already called ${name}.` : "A bot needs a name.")
       return
     }
     setBusy(true)
     try {
       await renameBot(profile, next)
       setRenaming(false)
-      tell("Renamed")
     } catch (error) {
       tell.error(words(error, "Couldn’t rename it."))
     } finally {
@@ -285,7 +282,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     try {
       await setHostModel(host, pick)
       models.reread()
-      tell(`${name} now runs on ${pick.model}`)
     } catch (error) {
       tell.error(words(error, "Couldn’t change its model."))
     }
@@ -301,7 +297,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     if (pick && samePick(pick, now[0])) return
     try {
       setChain({ key: bot.id, picks: await saveFallbacks(host, next) })
-      tell(pick ? `It falls back to ${pick.model}` : "No fallback model")
     } catch (error) {
       tell.error(words(error, "Couldn’t change its fallback model."))
     }
@@ -337,7 +332,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       speechModel.keep(
         await changeSpeech(host, pick.provider, pick.model, shownSpeech.provider.name),
       )
-      tell(`${name} hears takes on ${pick.model}`)
     } catch (error) {
       tell.error(words(error, "Couldn’t change its speech model."))
     }
@@ -383,7 +377,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       if (deleting.kind === "unlink") await deleteHostBots(profile.hostId!)
       else await deleteProfile(profile.id)
       if (deleting.kind === "unlink") void syncNow()
-      tell(`Deleted ${name}`)
     } catch (error) {
       tell.error(words(error, "Couldn’t delete it."))
     }
@@ -644,7 +637,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onClick={() => {
                 close()
                 void setBotMuted(bot.id, !profile?.muted)
-                tell(profile?.muted ? `${name} can alert you again` : `${name} is muted`)
               }}
             />
           </OptionsMenu>

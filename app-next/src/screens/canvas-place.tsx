@@ -329,46 +329,28 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     }
   }
 
-  const makeIt = (words: string, then?: string) => {
+  const makeIt = (words: string) => {
     const prompt = words.trim()
     if (!host || !prompt) return
-    void write(
-      async () => {
-        const made = await makeCanvas(host, bot.id, prompt, has(F.builds))
-        read.put(made)
-        setMake("")
-        setAsk("")
-        setSheet("")
-        onOpen(made.id)
-        setChanges(true)
-      },
-      then ??
-        (has(F.builds)
-          ? `${bot.name} is planning it. The plan waits for your OK.`
-          : `${bot.name} is making it`),
-    )
+    void write(async () => {
+      const made = await makeCanvas(host, bot.id, prompt, has(F.builds))
+      read.put(made)
+      setMake("")
+      setAsk("")
+      setSheet("")
+      onOpen(made.id)
+      setChanges(true)
+    })
   }
 
   const sendChange = () => {
     const words = change.trim()
     if (!host || !record || !words) return
-    const build = record.build
-    const waiting = build?.phase === "waiting"
-    const working = isWorking(build) && !waiting
-    void write(
-      async () => {
-        await askChange(host, record, pointText(words, point ? [point] : []))
-        setChange("")
-        setPoint(undefined)
-      },
-      waiting
-        ? "Changing the plan"
-        : working
-          ? "Asked. It starts once this build is done."
-          : record.builds
-            ? `${bot.name} is planning it`
-            : `${bot.name} is changing it`,
-    )
+    void write(async () => {
+      await askChange(host, record, pointText(words, point ? [point] : []))
+      setChange("")
+      setPoint(undefined)
+    })
   }
 
   const patch = (c: HostCanvas, changes: CanvasChanges, done?: string) =>
@@ -377,18 +359,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.put(await changeCanvas(host, c.id, changes))
     }, done)
 
-  const approve = (c: HostCanvas) =>
-    host &&
-    void write(() => approveBuild(host, c.id), "Building. It goes live once it passes its checks.")
-  const stop = (c: HostCanvas) =>
-    host && void write(() => stopBuild(host, c.id), "Stopped. Nothing changed.")
+  const approve = (c: HostCanvas) => host && void write(() => approveBuild(host, c.id))
+  const stop = (c: HostCanvas) => host && void write(() => stopBuild(host, c.id))
   const restore = (c: HostCanvas, v: number) =>
     host &&
     void write(async () => {
       const back = await restoreVersion(host, c.id, v)
       read.putPage(back)
       read.put(back)
-    }, `Went back to v${v}, as a new version`)
+    })
 
   const askWidget = (c: HostCanvas, words: string) =>
     host &&
@@ -396,13 +375,13 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       await askChange(host, c, `${WIDGET_CREATE_PROMPT} It shows: ${words}`)
       setWidgetAsk("")
       setSheet("")
-    }, `${bot.name} is planning the widget`)
+    })
 
   const makeWidget = () => {
     const words = widgetAsk.trim()
     if (!words) return
     if (newOn === "new") {
-      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`, `${bot.name} is planning it, with its widget`)
+      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
       setWidgetAsk("")
       return
     }
@@ -422,7 +401,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       setBoard((all) => all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })))
       setSheet("")
       onOpen(undefined)
-    }, `${c.title} deleted`)
+    })
 
   const allowTool = (c: HostCanvas, tool: string, allow: boolean) =>
     host && void write(async () => read.setGrants(c.id, await grantTool(host, c.id, tool, allow)))
@@ -431,8 +410,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     host &&
     void write(async () => {
       const blob = await exportCanvas(host, c.id, withData)
-      const saved = await saveToDevice(blob, canvasFileName(c.title))
-      if (saved) tell(withData ? "Exported with its data" : "Exported without its data")
+      await saveToDevice(blob, canvasFileName(c.title))
     })
 
   const importFile = (file: File) => {
@@ -530,9 +508,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
 
   const pin = (c: HostCanvas, at: WidgetSize) => {
     if (!profile) return
-    pinCanvasWidget(profile, c, { size: at, previewMode: mode }).then(
-      () => tell("Your launcher asks where to put it"),
-      (error: unknown) => tell.error(said(error, "Couldn’t add it to the home screen")),
+    pinCanvasWidget(profile, c, { size: at, previewMode: mode }).catch((error: unknown) =>
+      tell.error(said(error, "Couldn’t add it to the home screen")),
     )
   }
 
@@ -728,10 +705,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             busy={busy || Boolean(record.build)}
             onUpdate={() =>
               host &&
-              write(
-                () => updateFromGallery(host, record.id),
-                `${record.title} is on version ${galleryUpdate.latest}`,
-              )
+              write(() => updateFromGallery(host, record.id))
             }
           />
         )}
@@ -822,7 +796,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       onMark: has(F.mark) ? (mark: string) => patch(record, { mark }) : undefined,
       vault: has(F.vault) ? record.vault : undefined,
       onVault: (on: boolean) =>
-        patch(record, { vault: on }, on ? "Backed up to the wiki" : "No longer backed up"),
+        patch(record, { vault: on }),
       tools,
       onTool: (tool: string, allowed: boolean) => allowTool(record, tool, allowed),
       withData,
@@ -878,12 +852,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               void write(async () => {
                 await refreshWidget(host, record.id)
                 setStamp((n) => n + 1)
-              }, "Drawn again")
+              })
             }
             onRemove={() =>
-              void write(
-                () => askChange(host, record, "Remove the widget from this canvas."),
-                "Removing the widget is a change. The plan waits for your OK.",
+              void write(() =>
+                askChange(host, record, "Remove the widget from this canvas."),
               ).then((ok) => ok && setSheet(""))
             }
             ask={widgetAsk}
@@ -938,11 +911,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 : undefined
             }
             onArchive={() => {
-              patch(
-                record,
-                { archived: !record.archived },
-                record.archived ? "Put back" : "Archived",
-              )
+              patch(record, { archived: !record.archived })
               setSheet("")
             }}
             onDelete={() => setSheet("delete")}
@@ -1032,7 +1001,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     const words = ask.trim()
     if (!words) return
     if (startChoice === "widget")
-      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`, `${bot.name} is planning it, with its widget`)
+      makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
     else makeIt(words)
     setStartFiles([])
   }

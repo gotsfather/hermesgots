@@ -521,6 +521,9 @@ export function WidgetSheet({
       ) : (
         <p className="text-sm text-muted-foreground">Home screen widgets are in the Android app.</p>
       )}
+      <p className="text-sm text-muted-foreground">
+        Removing the widget is a change. The plan waits for your OK.
+      </p>
       <div className="flex gap-2">
         <PillButton size={44} className="flex-1" onClick={onRefreshNow}>
           Refresh now

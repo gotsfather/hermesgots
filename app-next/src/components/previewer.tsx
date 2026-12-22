@@ -300,7 +300,6 @@ export function Previewer(props: PreviewerProps) {
               await props.onSave!(words)
               setSaved(words)
               setDraft(undefined)
-              tell("Saved")
             } catch (error) {
               tell.error(saidBy(error, "Couldn’t save it."))
             }
@@ -1036,7 +1035,6 @@ function WriteFoot({
               setAsking(false)
               try {
                 await onRemove()
-                tell(`${name} deleted`)
               } catch (error) {
                 tell.error(saidBy(error, `Couldn’t delete ${name}.`))
               }

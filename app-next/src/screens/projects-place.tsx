@@ -212,13 +212,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
   }
 
-  /** A write to the host, said back in a toast; its refusal in the host's own words. */
-  const write = async (run: () => Promise<unknown>, done: string) => {
+  /** A write to the host; its refusal in the host's own words. */
+  const write = async (run: () => Promise<unknown>) => {
     if (!host || busy) return false
     setBusy(true)
     try {
       await run()
-      tell(done)
       return true
     } catch (error) {
       tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
@@ -232,7 +231,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const openCard = (p: HostProject) => {
     if (p.status === "cloning") return tell("Still cloning. It opens once its repositories are in.")
     if (p.status === "failed")
-      return void write(() => retryProject(host!, p.id), `Trying ${p.name} again`)
+      return void write(() => retryProject(host!, p.id))
     setAllDone(false)
     onOpen(p.id)
   }
@@ -345,7 +344,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                   }
                   onOpen={() => openCard(p)}
                   onCancel={() =>
-                    void write(() => deleteProject(host!, p.id), `Stopped making ${p.name}`)
+                    void write(() => deleteProject(host!, p.id))
                   }
                 />
               )
@@ -609,15 +608,11 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 setSheet(id)
                 return
               case "pin":
-                void write(
-                  () => updateProject(host!, current.id, { pinned: !current.pinnedAt }),
-                  current.pinnedAt ? "Unpinned" : "Pinned",
-                )
+                void write(() => updateProject(host!, current.id, { pinned: !current.pinnedAt }))
                 return
               case "archive":
-                void write(
-                  () => updateProject(host!, current.id, { archived: !current.archived }),
-                  current.archived ? `${current.name} is back in Projects` : "Moved to Archived",
+                void write(() =>
+                  updateProject(host!, current.id, { archived: !current.archived }),
                 )
             }
           }}
@@ -632,12 +627,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           github={has(F.github)}
           onClose={closeSheet}
           onCreate={async (fields) => {
-            const made = await write(
-              () => createProject(host, fields),
-              fields.repos.length
-                ? `Making ${fields.name}. It opens once its repositories are in.`
-                : `Made ${fields.name}`,
-            )
+            const made = await write(() => createProject(host, fields))
             if (made) {
               setFilter("all")
               closeSheet()
@@ -662,7 +652,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 await updateProject(host, current.id, fields)
               for (const repo of remove) await removeProjectRepo(host, current.id, repo)
               for (const repo of add) await addProjectRepo(host, current.id, repo)
-            }, `Saved ${fields.name}`)
+            })
             if (saved) closeSheet()
           }}
         />
@@ -680,7 +670,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               className="flex-1"
               disabled={busy}
               onClick={() =>
-                void write(() => deleteProject(host!, current.id), `Deleted ${current.name}`).then(
+                void write(() => deleteProject(host!, current.id)).then(
                   (gone) => {
                     if (!gone) return
                     closeSheet()

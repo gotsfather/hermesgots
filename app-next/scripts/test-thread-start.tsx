@@ -54,7 +54,13 @@ test("a fixed code start keeps the draft until a project is picked, then sends i
     async () => {
       await type("Build it")
       await click(find('form button[type="submit"]'))
-      assert.deepEqual(notes, ["Choose a project first"])
+      assert.deepEqual(notes, [])
+      assert.match(document.body.textContent ?? "", /Choose a project first/)
+      assert.equal(
+        find('form button[type="submit"]')?.hasAttribute("disabled"),
+        true,
+        "send is disabled until a project is picked",
+      )
       assert.equal((find("textarea") as HTMLTextAreaElement).value, "Build it")
       assert.equal(sent.length, 0)
       await click(find('button[aria-label="Project: Choose a project"]'))

@@ -516,7 +516,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
   const stop = async () => {
     if (!driver) return
-    if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
+    await driver.stop()
   }
 
   const files =

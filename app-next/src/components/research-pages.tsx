@@ -146,7 +146,6 @@ export interface MissionActions {
   onSheet: (s: Sheet) => void
   onClaim: (id: string) => void
   onRetry: () => void
-  say: (t: string) => void
   /** Opens the … menu from its button. */
   onMenu: (button: HTMLElement) => void
 }
@@ -160,7 +159,6 @@ export interface SheetActions {
   onCopy: () => void
   onSource: (s: Source) => void
   onDelete: () => void
-  say: (t: string) => void
   /** The … button the menu opened from. */
   menu?: RefObject<HTMLElement | null>
 }
@@ -870,7 +868,7 @@ export function Sheets({
   signedIn?: boolean
 }) {
   const references = useResearchReferences()
-  const { onSheet, onMore, onModel, onCopy, onSource, onDelete, say } = act
+  const { onSheet, onMore, onModel, onCopy, onSource, onDelete } = act
   const { days, incl, links } = share
   const { picks: miss, text: missText } = missed
   if (!sheet) return null
@@ -1021,15 +1019,10 @@ export function Sheets({
               type="button"
               role="checkbox"
               aria-checked={on}
-              onClick={() => {
-                if (!on && n >= room) {
-                  say(`Room for ${room} questions at a time`)
-                  return
-                }
-                missed.change({ picks: { ...miss, [i]: !on } })
-              }}
+              disabled={!on && n >= room}
+              onClick={() => missed.change({ picks: { ...miss, [i]: !on } })}
               className={cn(
-                "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-2 text-left",
+                "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-2 text-left disabled:opacity-50",
                 on ? "bg-info/8 ring-[1.5px] ring-info" : "bg-muted/60",
               )}
             >
@@ -1068,11 +1061,8 @@ export function Sheets({
             dark
             size={44}
             className="h-12 px-5 text-[15px]"
-            onClick={() => {
-              if (!n) say("Pick a question, or type one")
-              else if (n > room) say(`There’s room for ${room} at a time. Untick one.`)
-              else onMore(asked)
-            }}
+            disabled={!n || n > room}
+            onClick={() => onMore(asked)}
           >
             Research these
           </PillButton>

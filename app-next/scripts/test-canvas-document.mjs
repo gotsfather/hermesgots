@@ -497,9 +497,7 @@ test("the classes compiled are the ones the page's class attributes name", () =>
 test("the canvas guide and its craft data guide name exactly the bridge methods the app answers", () => {
   // The guide is what a bot is told it may call, and `canvas-craft/data.md` owns the full contract:
   // a name in one and not the other, or a method the app doesn't answer, is a page that draws a
-  // hole. The library names and the guide's length are the catalogue suite's
-  // (`test-canvas-catalogue.mjs` holds the artifact to a fresh render and to the generator's gate),
-  // so they are not asserted a second time here.
+  // hole.
   const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
   const data = readFileSync(
     new URL("../../plugin/skills/canvas-craft/data.md", import.meta.url),

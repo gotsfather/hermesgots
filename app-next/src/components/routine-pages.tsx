@@ -6,7 +6,7 @@
 import { LoaderCircleIcon, PlayIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { PRESETS } from "@/lib/routine-plan"
+import { PRESETS, formProblem } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
 import { MoreButton } from "./options-menu"
 import {
@@ -402,7 +402,8 @@ export function FormSheet({
 }) {
   const [f, setF] = useState(initial)
   const set = (more: Partial<FormValues>) => setF({ ...f, ...more })
-  const can = f.name.trim() && f.prompt.trim() && !saving
+  const can = Boolean(f.name.trim() && f.prompt.trim()) && !saving
+  const problem = formProblem(f, !editing)
   const said = words(f)
   const choices = [
     ...(f.deliver === "keep" || initial.deliver === "keep"
@@ -464,8 +465,8 @@ export function FormSheet({
             onChange={(e) => set({ at: e.target.value })}
           />
         </SheetField>
-        <span className="text-sm text-muted-foreground">
-          {said ? `${said}, by ${bot}’s host clock` : "Check this time"}
+        <span className={cn("text-sm", can && problem ? "text-warning-ink" : "text-muted-foreground")}>
+          {(can && problem) || (said ? `${said}, by ${bot}’s host clock` : "Check this time")}
         </span>
       </div>
       <div role="radiogroup" aria-label="Where the answer lands" className="flex flex-col gap-2">
@@ -525,7 +526,7 @@ export function FormSheet({
           </span>
         </div>
       )}
-      <PillButton wide dark disabled={!can} onClick={() => onSave(f)}>
+      <PillButton wide dark disabled={!can || Boolean(problem)} onClick={() => onSave(f)}>
         {editing ? "Save" : "Make the routine"}
       </PillButton>
     </PageSheet>

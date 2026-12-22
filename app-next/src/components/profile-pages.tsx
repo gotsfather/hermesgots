@@ -330,12 +330,11 @@ export function BrowserTab({
                     if (!host) return
                     setClosing(session.id)
                     try {
-                      const { closed } = await closeBrowserSession(host, session.id)
+                      await closeBrowserSession(host, session.id)
                       setSessions(
                         (held) =>
                           held && { ...held, rows: held.rows.filter((r) => r.id !== session.id) },
                       )
-                      tell(closed ? "Tab closed" : "That tab had already gone")
                     } catch (error) {
                       tell.error(words(error, "The tab didn’t close."))
                     } finally {

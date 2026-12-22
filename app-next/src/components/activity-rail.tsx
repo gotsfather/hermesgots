@@ -169,7 +169,7 @@ export function ActivityRail({
       </PageSheet>
     )
   return (
-    <WorkAside device={device} label="Activity" className="flex-[0_0_340px]">
+    <WorkAside device={device} label="Activity">
       <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">

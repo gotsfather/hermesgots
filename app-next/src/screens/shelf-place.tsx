@@ -409,14 +409,11 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             if (!picked) return
             onOpen(picked.id)
           }}
-          onAnother={() =>
-            fit.length > 1 ? setTurn((n) => n + 1) : tell("Only one fits. Try longer.")
-          }
+          onAnother={fit.length > 1 ? () => setTurn((n) => n + 1) : undefined}
           onNotNow={() => {
             if (!picked || !host) return
-            void write(
-              () => changeShelfItem(host, picked.id, { later_until: Date.now() + WEEK_MS }),
-              "Back next week",
+            void write(() =>
+              changeShelfItem(host, picked.id, { later_until: Date.now() + WEEK_MS }),
             )
           }}
         />
@@ -479,9 +476,9 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             `Open ${current.url ?? current.title} in my Chrome, read it, and save the text to my shelf as “${current.title}”.`,
           )
         }
-        onKeepLink={() => void write(() => keepShelfLink(host, current.id), "Kept the link")}
+        onKeepLink={() => void write(() => keepShelfLink(host, current.id))}
         onRetry={() =>
-          void write(() => retryShelfItem(host, current.id), `${nameOf(current)} is reading it`)
+          void write(() => retryShelfItem(host, current.id))
         }
       />
     </>
@@ -565,12 +562,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         item={current}
         onOpen={opens(current) ? () => void openOriginal(current) : undefined}
         onAsk={() => void ask(`What does “${current.title}” say?`)}
-        onDone={() =>
-          void write(
-            () => changeShelfItem(host, current.id, { done: !current.done }),
-            current.done ? "Back on your shelf" : "Done. Still searchable.",
-          )
-        }
+        onDone={() => void write(() => changeShelfItem(host, current.id, { done: !current.done }))}
       />
     ) : answer && asking?.state !== "asking" ? (
       <AnswerActs
@@ -623,7 +615,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                   sheet === "paste"
                     ? pasteShelfText(host, current.id, text)
                     : changeShelfItem(host, current.id, { summary: text }),
-                sheet === "paste" ? `${nameOf(current)} is reading the text` : "Summary saved",
+                sheet === "paste" ? `${nameOf(current)} is reading the text` : undefined,
               ).then((ok) => ok && setSheet(""))
             }}
           >
@@ -642,7 +634,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             danger
             disabled={busy}
             onClick={() =>
-              void write(() => removeShelfItem(host, current.id), "Removed").then((ok) => {
+              void write(() => removeShelfItem(host, current.id)).then((ok) => {
                 if (!ok) return
                 setSheet("")
                 read.drop(current.id)
