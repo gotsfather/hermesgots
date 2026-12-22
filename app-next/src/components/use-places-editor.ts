@@ -32,8 +32,9 @@ export interface PlaceEditor {
   target: HubPlaceId | null
 }
 
+export const PLACE_WIGGLE_ANIMATION = "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
 export const PLACE_WIGGLE =
-  "relative touch-none select-none cursor-grab active:cursor-grabbing motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
+  `relative touch-none select-none cursor-grab active:cursor-grabbing ${PLACE_WIGGLE_ANIMATION}`
 
 /** The old editor's two tones identify the pin groups without a divider. */
 export function placeEditTone(pinned: boolean) {

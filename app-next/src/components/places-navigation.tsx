@@ -17,7 +17,7 @@ import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
 import { useClosing } from "@/lib/motion"
-import { PLACE_WIGGLE, placeEditTone, type PlaceEditor } from "./use-places-editor"
+import { PLACE_WIGGLE_ANIMATION, placeEditTone, type PlaceEditor } from "./use-places-editor"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
@@ -90,6 +90,12 @@ function DockPlace({
 }) {
   const name = hubPlace(id).name
   const active = id === current
+  const content = (
+    <>
+      <PlaceIcon id={id} line={editor ? undefined : line} />
+      {overflow && <span className="max-w-full truncate">{name}</span>}
+    </>
+  )
   return (
     <button
       type="button"
@@ -111,14 +117,25 @@ function DockPlace({
       className={cn(
         DOCK_TILE,
         !editor && active ? DOCK_ACTIVE : DOCK_IDLE,
-        editor && PLACE_WIGGLE,
-        editor && placeEditTone(editor.pinned(id)),
+        // Keep the hit target and scroll geometry still. Only the inset plate rotates,
+        // with a one-pixel safety margin for the wiggling corners.
+        editor && "relative touch-none select-none cursor-grab active:cursor-grabbing overflow-clip",
         editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
         editor?.target === id && "ring-2 ring-(--hub)",
       )}
     >
-      <PlaceIcon id={id} line={editor ? undefined : line} />
-      {overflow && <span className="max-w-full truncate">{name}</span>}
+      {editor ? (
+        <span
+          data-place-wiggle
+          className={cn(
+            "pointer-events-none absolute inset-px flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full",
+            placeEditTone(editor.pinned(id)),
+            PLACE_WIGGLE_ANIMATION,
+          )}
+        >
+          {content}
+        </span>
+      ) : content}
     </button>
   )
 }
