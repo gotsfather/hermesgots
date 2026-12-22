@@ -19,6 +19,7 @@ import type { Step } from "@/chat-next/rows"
 import { equal } from "@/lib/equal"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
+import { failureWords } from "@/lib/turn-failure"
 import { cn } from "@/lib/utils"
 import { BlockActions, MyActions } from "./block-actions"
 import type { Bot } from "./bots"
@@ -28,6 +29,7 @@ import { Markdown, ReplyEnd } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
 import { Orb, type OrbLook } from "./ui/thinking-orbs"
+import { useNow } from "./use-now"
 
 /** The quiet break below, with its label between two hairlines. */
 function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; slot?: string }) {
@@ -501,6 +503,55 @@ export const AnswerLine = memo(function AnswerLine({
     </p>
   )
 })
+
+/**
+ * The host gave up on a turn: its words, or a known failure class's short reason and hint with the
+ * raw words underneath, and Try again in a tap. `now` pins the clock for a test or a story.
+ */
+export function Failed({
+  text,
+  failureClass,
+  retryable,
+  resetsAt,
+  attempts,
+  onRetry,
+  now,
+}: {
+  text: string
+  failureClass?: string
+  retryable?: boolean
+  resetsAt?: number
+  attempts?: number
+  onRetry?: () => void
+  now?: number
+}) {
+  const clock = useNow(now === undefined)
+  const words = failureWords(
+    {
+      text,
+      ...(failureClass !== undefined ? { failureClass } : {}),
+      ...(retryable !== undefined ? { retryable } : {}),
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(attempts !== undefined ? { attempts } : {}),
+    },
+    now ?? clock,
+  )
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-sm text-destructive-ink">{words.line}</p>
+      {words.detail && <p className="text-xs text-muted-foreground">{words.detail}</p>}
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="h-11 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap hover:bg-accent"
+        >
+          Try again
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** Under your message while the bot thinks: its orb and one of the app's rotating words. */
 export function StatusLine({ look, word }: { look: OrbLook; word: string }) {

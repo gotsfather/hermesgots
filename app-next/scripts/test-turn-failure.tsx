@@ -1,0 +1,131 @@
+// The failed card and the path that feeds it: a classified provider failure keeps its typed fields
+// from the host's failure route through the thread state and row, and the card draws the short
+// reason with the raw words underneath; an older host's words alone render as before.
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { Failed } from "@/components/chat-parts"
+import { chatRows } from "@/chat-next/rows"
+import { initial, reduce, threadTurns } from "@/chat-next/state"
+
+import { click, find, mount } from "./component-kit.tsx"
+
+const NOW = 1_800_000_000_000
+
+const row = (id, role, content, extra = {}) => ({ id, role, content, ...extra })
+
+test("a host failure's typed fields reach the failed turn and its row", () => {
+  let state = reduce(initial, {
+    type: "transcript",
+    more: false,
+    rows: [
+      row(1, "user", "Check the backup"),
+      row(2, "assistant", "Your request was not processed.", {
+        display_kind: "failed_turn",
+        timestamp: 100,
+      }),
+    ],
+  })
+  state = reduce(state, {
+    type: "host-failure",
+    text: "429 from the provider",
+    at: 100_000,
+    failureClass: "rate_limit",
+    retryable: true,
+    resetsAt: NOW + 12 * 60_000,
+    attempts: 2,
+  })
+  const turns = threadTurns(state)
+  assert.deepEqual(turns[0].failed, {
+    text: "429 from the provider",
+    failureClass: "rate_limit",
+    retryable: true,
+    resetsAt: NOW + 12 * 60_000,
+    attempts: 2,
+  })
+  assert.deepEqual(chatRows({ turns, now: NOW }).at(-1), {
+    k: "failed",
+    id: "t0-failed",
+    t: "429 from the provider",
+    request: "Check the backup",
+    failureClass: "rate_limit",
+    retryable: true,
+    resetsAt: NOW + 12 * 60_000,
+    attempts: 2,
+  })
+})
+
+test("a host failure with words alone leaves the turn and row as an older host's", () => {
+  let state = reduce(initial, {
+    type: "transcript",
+    more: false,
+    rows: [
+      row(1, "user", "Check the backup"),
+      row(2, "assistant", "Your request was not processed.", {
+        display_kind: "failed_turn",
+        timestamp: 100,
+      }),
+    ],
+  })
+  state = reduce(state, {
+    type: "host-failure",
+    text: "You have used up this account's usage for now.",
+    at: 100_000,
+  })
+  const [turn] = threadTurns(state)
+  assert.deepEqual(turn.failed, { text: "You have used up this account's usage for now." })
+  assert.deepEqual(chatRows({ turns: [turn], now: NOW }).at(-1), {
+    k: "failed",
+    id: "t0-failed",
+    t: "You have used up this account's usage for now.",
+    request: "Check the backup",
+  })
+})
+
+test("the failed card draws a known class's reason, hint, raw words and Try again", async () => {
+  let retried = 0
+  await mount(
+    <Failed
+      text="You have used up this account's usage for now."
+      failureClass="rate_limit"
+      retryable
+      resetsAt={NOW + 12 * 60_000}
+      attempts={2}
+      now={NOW}
+      onRetry={() => {
+        retried += 1
+      }}
+    />,
+    async () => {
+      assert.deepEqual(
+        [...document.querySelectorAll("p")].map((p) => p.textContent),
+        [
+          "Rate limited by the provider — retryable, resets in 12 min, after 2 attempts",
+          "You have used up this account's usage for now.",
+        ],
+      )
+      await click(find("button"))
+      assert.equal(retried, 1, "Try again asks the turn again")
+    },
+  )
+})
+
+test("the failed card falls back to the raw words alone when the class is unknown or absent", async () => {
+  await mount(
+    <Failed text="Provider said something new." failureClass="a_newer_reason" now={NOW} />,
+    async () => {
+      assert.deepEqual(
+        [...document.querySelectorAll("p")].map((p) => p.textContent),
+        ["Provider said something new."],
+      )
+      assert.equal(find("button"), null)
+    },
+  )
+  await mount(<Failed text="The model provider didn't respond." now={NOW} />, async () => {
+    assert.deepEqual(
+      [...document.querySelectorAll("p")].map((p) => p.textContent),
+      ["The model provider didn't respond."],
+    )
+    assert.equal(find("button"), null)
+  })
+})

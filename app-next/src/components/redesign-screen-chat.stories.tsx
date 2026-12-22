@@ -156,6 +156,16 @@ export const Failed: Story = {
   ),
 }
 
+export const FailedTurn: Story = {
+  name: "A failed turn",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="failedturn" />
+    </Screen>
+  ),
+}
+
 export const Offline: Story = {
   name: "Bot offline",
   tags: ["works-today"],

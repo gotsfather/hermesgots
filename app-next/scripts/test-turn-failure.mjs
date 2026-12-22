@@ -3,7 +3,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { failureWords, TURN_FAILURE_WORDS } from "../src/lib/turn-failure.ts"
+import { readSessionFailure } from "../src/chat-next/api.ts"
+import { failureRecordsOf, failureWords, TURN_FAILURE_WORDS } from "../src/lib/turn-failure.ts"
 
 const NOW = 1_800_000_000_000
 
@@ -129,4 +130,85 @@ test("every known class has words and no sentence ends on a full stop", () => {
     assert.ok(words.trim().length > 0, `${reason} has words`)
     assert.equal(words.endsWith("."), false, `${reason}'s words join a hint without a full stop`)
   }
+})
+
+test("an older device's failure map of plain words reads as their text", () => {
+  assert.deepEqual(
+    failureRecordsOf({
+      "1": "You have used up this account's usage for now.",
+      "2": { text: "Invalid key.", failureClass: "auth" },
+    }),
+    {
+      "1": { text: "You have used up this account's usage for now." },
+      "2": { text: "Invalid key.", failureClass: "auth" },
+    },
+  )
+  assert.equal(failureRecordsOf(undefined), undefined)
+})
+
+const CONNECTION = { server: "http://hermes.test/v1", key: "k" }
+
+async function answerFailure(body) {
+  const was = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify(body), { status: 200 })
+  try {
+    return await readSessionFailure(CONNECTION, "s")
+  } finally {
+    globalThis.fetch = was
+  }
+}
+
+test("the failure route's typed fields are read and its seconds become milliseconds", async () => {
+  assert.deepEqual(
+    await answerFailure({
+      text: "429 from the provider",
+      at: 1_800_000_000,
+      failure_class: "rate_limit",
+      failure_retryable: true,
+      failure_resets_at: 1_800_000_720,
+      failure_attempts: 3,
+    }),
+    {
+      text: "429 from the provider",
+      at: 1_800_000_000_000,
+      failureClass: "rate_limit",
+      retryable: true,
+      resetsAt: 1_800_000_720_000,
+      attempts: 3,
+    },
+  )
+})
+
+test("an older host's answer carries the words alone, as before", async () => {
+  assert.deepEqual(
+    await answerFailure({ text: "You have used up this account's usage for now.", at: 1_800_000_000 }),
+    { text: "You have used up this account's usage for now.", at: 1_800_000_000_000 },
+  )
+})
+
+test("a classified failure with no words still answers with its class", async () => {
+  assert.deepEqual(
+    await answerFailure({
+      text: null,
+      at: null,
+      failure_class: "auth_permanent",
+      failure_retryable: false,
+    }),
+    { text: "", failureClass: "auth_permanent", retryable: false },
+  )
+})
+
+test("an answer with neither words nor a class is no failure, and wrong types are dropped", async () => {
+  assert.equal(await answerFailure({ text: null, at: null }), undefined)
+  assert.deepEqual(
+    await answerFailure({
+      text: "Something went wrong.",
+      failure_class: "",
+      failure_retryable: "yes",
+      failure_resets_at: -5,
+      failure_attempts: 1.5,
+      at: "yesterday",
+    }),
+    { text: "Something went wrong." },
+  )
 })

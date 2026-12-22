@@ -10,6 +10,7 @@ import { db, type SessionRow, type SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
 import { rowText } from "@/lib/row-text"
+import { failureRecordsOf } from "@/lib/turn-failure"
 
 import type { Row } from "./fold"
 import { initial, type ThreadState } from "./state"
@@ -165,7 +166,7 @@ export async function loadSession(session: string): Promise<{
     queue: record?.queue,
     stats: record?.stats,
     thinking: record?.thinking,
-    failures: record?.failures,
+    failures: failureRecordsOf(record?.failures as Record<string, { text: string } | string> | undefined),
     unsent: record?.unsent,
     steering: record?.steering,
     started: record?.started,

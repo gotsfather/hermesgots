@@ -9,6 +9,7 @@ import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-recor
 import type { Face } from "@/lib/face"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import type { ReasoningRun } from "@/lib/thinking"
+import type { FailureDetail } from "@/lib/turn-failure"
 
 /**
  * The new app's own store. It is named apart from today's `gots` so both apps can run on one origin
@@ -197,7 +198,7 @@ export interface SessionState {
   live?: LiveTurn
   stats?: Record<string, MessageStats>
   thinking?: Record<string, ReasoningRun[]>
-  failures?: Record<string, string>
+  failures?: Record<string, FailureDetail>
   queue?: { items: Queued[]; paused: boolean }
   unsent?: Unsent[]
   steering?: SentSteer[]

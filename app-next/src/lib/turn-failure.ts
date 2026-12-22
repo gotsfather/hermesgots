@@ -104,6 +104,22 @@ function hintWords(failure: FailureDetail, now: number): string {
 }
 
 /**
+ * A held failure map as this build reads it: a device from before the typed failure fields kept
+ * each row's plain words as one string, which becomes that row's `text`.
+ */
+export function failureRecordsOf(
+  record: Record<string, FailureDetail | string> | undefined,
+): Record<string, FailureDetail> | undefined {
+  if (!record) return undefined
+  return Object.fromEntries(
+    Object.entries(record).map(([row, value]) => [
+      row,
+      typeof value === "string" ? { text: value } : value,
+    ]),
+  )
+}
+
+/**
  * What a failed turn draws: a known class's short reason and hint with the raw text underneath, or
  * the raw text alone when the class is absent or one this build does not know.
  */
