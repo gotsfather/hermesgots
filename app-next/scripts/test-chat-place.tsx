@@ -55,6 +55,7 @@ function host({
   holdOffset,
   holdRun = false,
   modelOptions = true,
+  hangModelOptions = false,
   rows: initialRows = [] as unknown[],
 }: {
   refuse?: boolean
@@ -65,6 +66,8 @@ function host({
   holdRun?: boolean
   /** Leave the host's `/api/model/options` route out, as an older host does. */
   modelOptions?: boolean
+  /** Never answer the `/api/model/options` read. */
+  hangModelOptions?: boolean
   rows?: unknown[]
 } = {}) {
   const seen: string[] = []
@@ -94,7 +97,8 @@ function host({
       speaks.push(String(init?.body))
       return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
     }
-    if (url.includes("/api/model/options"))
+    if (url.includes("/api/model/options")) {
+      if (hangModelOptions) return new Promise<Response>(() => undefined)
       return modelOptions
         ? json({
             model: "deepseek-v3.2",
@@ -106,6 +110,7 @@ function host({
             ],
           })
         : json({ error: { message: "No model options route" } }, 404)
+    }
     if (url.endsWith("/skills"))
       return json({
         data: [
@@ -1016,6 +1021,69 @@ test("choosing the bot's own model clears this chat's pick to the empty marker",
     assert.equal(run.model, undefined, "the run names no model")
     assert.equal(run.provider, undefined, "and no provider")
   })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a host whose model options route never answers draws no pill", async () => {
+  await db.hostAnswers.clear()
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  const fake = host({ hangModelOptions: true })
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((line) => line.includes("/api/model/options")),
+      "the host is asked for its models",
+    )
+    assert.equal(
+      find('[aria-label^="Model:"]'),
+      null,
+      "a host that never answers its models draws no pill",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a new chat's own row keeps the empty marker when its first send makes the chat", async () => {
+  await db.profiles.put(profile)
+  await saveSettings({ developer: true, composerModelPicker: true })
+  host()
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads/new"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const pill = () => find('[aria-label^="Model:"]')
+      await until(() => pill() !== null, "the model pill draws on a new thread")
+      await click(pill())
+      const sheet = () => find('[role="dialog"][aria-label="Model"]')
+      await until(() => sheet() !== null, "the model chooser sheet opens")
+      const own = [...(sheet()?.querySelectorAll("button") ?? [])].find((one) =>
+        (one.textContent ?? "").includes("Hermes’s own"),
+      )
+      assert.ok(own, "the bot's own row stands above the providers")
+      await click(own ?? null)
+      await type("Check the backup")
+      await submit()
+      let rows: Conversation[] = []
+      for (let tries = 0; tries < 100; tries++) {
+        rows = await db.conversations.toArray()
+        if (rows.length) break
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      }
+      assert.equal(rows.length, 1, "the first send made the chat")
+      assert.deepEqual(
+        rows[0].modelChoice,
+        { provider: "", model: "" },
+        "the created chat keeps the empty marker",
+      )
+    },
+  )
   await db.conversations.clear()
   await db.profiles.clear()
 })

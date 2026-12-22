@@ -660,11 +660,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const currentModel =
     snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
   const modelOffered =
-    modelMenu.menu === undefined ||
-    (modelMenu.menu !== null &&
-      (modelMenu.menu.providers.length > 0 ||
-        Boolean(modelMenu.menu.model) ||
-        Boolean(snap?.pick)))
+    modelMenu.menu !== undefined &&
+    modelMenu.menu !== null &&
+    (modelMenu.menu.providers.length > 0 ||
+      Boolean(modelMenu.menu.model) ||
+      Boolean(snap?.pick))
   const modelPill =
     modelPicker && !own && !note && modelOffered ? (
       <ModelPill

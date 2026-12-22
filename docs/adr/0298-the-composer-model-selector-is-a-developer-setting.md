@@ -21,9 +21,9 @@ owns the Developer page).
 - **The driver gates the run, not each composer.** `ChatDriver` reads the switch with the thinking
   level at send time and includes `model` and `provider` only while it is on. A first send that
   creates the chat passes the held pick to `createChat`.
-- **The pill hides where it cannot act.** A host whose model options route never answers draws no
-  pill, and the pill stays out of the own-words answer composer and while an edge note (offline,
-  the busy choice) stands.
+- **The pill hides where it cannot act.** A host that has never listed its models draws no pill (a
+  kept copy on this device stands while a slow read is out), and the pill stays out of the
+  own-words answer composer and while an edge note (offline, the busy choice) stands.
 - **Existing pieces are reused.** `ModelPill` and `ModelChooser` are the one model select; the
   shared `useModelMenu` supplies the cached host menu and its refresh. ADR 0193 decided the same
   switch for the old app; app-next is the app now (ADR 0297) and owns its own setting and code.

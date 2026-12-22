@@ -176,6 +176,8 @@ export class ChatDriver {
   private readonly connection: Connection
   /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
   private pick?: ModelChoice
+  /** Whether the chooser was used before this chat's row exists, the own-model marker included. */
+  private picked = false
 
   /**
    * The chat this driver opens: a thread by its id, `null` for a thread not yet started (its first
@@ -451,6 +453,7 @@ export class ChatDriver {
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
+    this.picked = chat.modelChoice !== undefined
     this.set({ pick: this.pick })
     // Draw this device's kept copy first: a visited chat opens on its last page before the host
     // answers, and stays on it when no host can be asked.
@@ -739,6 +742,7 @@ export class ChatDriver {
    */
   async choose(pick: ModelChoice | undefined) {
     this.pick = pick
+    this.picked = true
     this.set({ pick })
     if (this.chatId)
       await db.conversations.update(this.chatId, {
@@ -971,7 +975,9 @@ export class ChatDriver {
 
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
-    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick), this.starts)
+    // The first send makes the chat: it takes the chooser's pick, the own-model marker included.
+    const pick = this.picked ? storedPick(this.pick) : undefined
+    const chat = await createChat(this.profileId, pick, this.starts)
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.copy = new SessionCopy(this.session)
