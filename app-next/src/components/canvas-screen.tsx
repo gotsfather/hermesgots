@@ -51,6 +51,7 @@ import {
 } from "./canvas-parts"
 import {
   CanvasHome,
+  EmptySlot,
   CanvasStartSheet,
   GallerySheet,
   HomeScreenMock,
@@ -385,7 +386,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           </BoardGrid>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">No widgets on your board. Plus makes one.</p>
+        <EmptySlot>No widgets on your board yet.</EmptySlot>
       )}
     </section>
   )
@@ -427,13 +428,13 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader
           canvas={current}
-          changesOpen={changes}
+          historyOpen={changes}
           onBack={() => {
             setOpen(null)
             setChanges(false)
           }}
           onWidget={() => setSheet("widget")}
-          onChanges={() => setChanges((o) => !o)}
+          onHistory={() => setChanges((o) => !o)}
           onMore={(button) => {
             menuFrom.current = button
             setSheet(sheet === "options" ? "" : "options")

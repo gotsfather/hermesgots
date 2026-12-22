@@ -64,6 +64,7 @@ export function CanvasFrame({
   pointing,
   onPoint,
   onConsent,
+  onScroll,
   className,
 }: {
   host: HostConnection
@@ -73,6 +74,8 @@ export function CanvasFrame({
   onPoint: (point: CanvasPoint) => void
   /** Asks the reader whether the page may use one tool, and answers what they chose. */
   onConsent: (tool: string) => Promise<boolean>
+  /** Where the page has scrolled to, as it reports it. */
+  onScroll?: (at: number) => void
   className?: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -142,9 +145,11 @@ export function CanvasFrame({
 
   const consent = useRef(onConsent)
   const point = useRef(onPoint)
+  const scrolled = useRef(onScroll)
   useEffect(() => {
     consent.current = onConsent
     point.current = onPoint
+    scrolled.current = onScroll
   })
   const [ready, setReady] = useState(0)
 
@@ -184,7 +189,10 @@ export function CanvasFrame({
     const listen = (event: MessageEvent) => {
       const at = event.source === frame.current?.contentWindow ? readScroll(event.data) : null
       if (at === null) hear(event)
-      else keepScroll(id, at)
+      else {
+        keepScroll(id, at)
+        scrolled.current?.(at)
+      }
     }
     window.addEventListener("message", listen)
     return () => {

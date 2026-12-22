@@ -72,6 +72,8 @@ export interface HostBuild {
   /** The plan it filed, waiting for an OK. */
   plan?: string
   requests: string[]
+  /** The build's own session on the host: its run, read as a chat is. */
+  session?: string
 }
 
 /** A canvas's record, as the list carries it: no page. */
@@ -129,6 +131,8 @@ export interface HostLaneRow {
   restoredFrom?: number
   /** A Gallery update: the store version it took. */
   updatedTo?: string
+  /** The build's own session on the host: its run, read as a chat is. */
+  session?: string
 }
 
 /** A canvas in the Gallery. */
@@ -160,6 +164,7 @@ function buildOf(raw: unknown): HostBuild | undefined {
     ...(text(b.activity) ? { activity: text(b.activity) } : {}),
     ...(text(b.plan) ? { plan: text(b.plan) } : {}),
     requests: strings(b.requests),
+    ...(text(b.session) ? { session: text(b.session) } : {}),
   }
 }
 
@@ -230,6 +235,7 @@ function laneRowOf(raw: unknown): HostLaneRow | undefined {
     at: num(r.at),
     ...(typeof r.restored_from === "number" ? { restoredFrom: r.restored_from } : {}),
     ...(text(r.updated_to) ? { updatedTo: text(r.updated_to) } : {}),
+    ...(text(r.session) ? { session: text(r.session) } : {}),
   }
 }
 
@@ -281,13 +287,7 @@ export async function makeCanvas(
   { builds = true, files = [] }: { builds?: boolean; files?: Staged[] } = {},
 ) {
   const chatId = files.length ? randomId() : undefined
-  const saved = chatId
-    ? await Promise.all(
-        files.map((one) =>
-          saveFile({ server: host.baseUrl, key: host.apiKey }, `gots-${chatId}`, one),
-        ),
-      )
-    : []
+  const saved = chatId ? await saveAll(host, `gots-${chatId}`, files) : []
   const answer = await pluginCall(host, root(), {
     body: {
       prompt,
@@ -308,14 +308,29 @@ export async function makeCanvas(
   return mustBe(canvasOf(object(answer)?.canvas))
 }
 
+/** Saves an ask's images and files beside the session it goes to, the way a chat's are. */
+const saveAll = (host: HostConnection, session: string, files: Staged[]) =>
+  Promise.all(
+    files.map((one) => saveFile({ server: host.baseUrl, key: host.apiKey }, session, one)),
+  )
+
 /**
  * A change asked for: queued on the canvas's own session, which the host hands to its build, or
- * opens one with. The plan comes back for an OK.
+ * opens one with. Its images and files are saved beside that session first. The plan comes back
+ * for an OK.
  */
-export async function askChange(host: HostConnection, canvas: HostCanvas, words: string) {
-  if (!canvas.sessionId) throw new PluginRefused("This canvas has no chat to ask in.", 409)
-  await pluginCall(host, `/sessions/${encodeURIComponent(canvas.sessionId)}/queue`, {
-    body: { text: words, body: { input: [{ role: "user", content: words }] } },
+export async function askChange(
+  host: HostConnection,
+  canvas: HostCanvas,
+  words: string,
+  files: Staged[] = [],
+) {
+  const session = canvas.sessionId
+  if (!session) throw new PluginRefused("This canvas has no chat to ask in.", 409)
+  const saved = await saveAll(host, session, files)
+  const text = saved.length ? attachmentsText(words, saved) : words
+  await pluginCall(host, `/sessions/${encodeURIComponent(session)}/queue`, {
+    body: { text, body: { input: [{ role: "user", content: text }] } },
     signal: write(),
   })
 }
