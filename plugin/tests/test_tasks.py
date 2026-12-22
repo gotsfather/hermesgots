@@ -234,6 +234,27 @@ class ReadTests(unittest.TestCase):
                     "body", row, "the sheet shows where the tasks are, not what they say"
                 )
 
+    def test_the_frontier_row_carries_labels_last_update_and_checklist_counts(self) -> None:
+        body = "## Task list\n\n- [x] Read the issue\n- [ ] Write the fix\n* [X] Open the PR\n- [ ] not done\n"
+        self.serve(
+            {
+                "/repos/mock-user/gots/issues?": [
+                    issue_row(
+                        265,
+                        body=body,
+                        labels=(READY_LABEL, "enhancement", "app-next"),
+                        label_colors={"enhancement": "a2eeef"},
+                        updated="2026-11-12T10:30:00Z",
+                    )
+                ]
+            }
+        )
+        row = read(Path(self.home.name), self.folders)["ready"][0]
+        self.assertEqual(row["labels"], [READY_LABEL, "enhancement", "app-next"])
+        self.assertEqual(row["label_colors"], {"enhancement": "a2eeef"})
+        self.assertEqual(row["updated_at"], "2026-11-12T10:30:00Z")
+        self.assertEqual(row["tasks"], {"done": 2, "total": 4})
+
     def test_the_sweeps_read_carries_the_body_of_the_one_it_claims(self) -> None:
         body = "## What to build\n\nThe first run opens with the issue.\n\n- verbatim\n"
         self.serve(

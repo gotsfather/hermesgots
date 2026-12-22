@@ -86,6 +86,32 @@ export async function readReadyIssues(host: HostConnection, id: string, signal?:
   return readyIssuesIn(await pluginCall(host, at(id, "/tasks"), { signal }))
 }
 
+/** How far a session's to-do list has got, or undefined when it has none. */
+export async function readSessionProgress(
+  host: HostConnection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<{ done: number; total: number } | undefined> {
+  const body = await pluginCall<{ progress?: { done?: unknown; total?: unknown } }>(
+    host,
+    `/sessions/${encodeURIComponent(session)}/todos`,
+    { signal },
+  )
+  const done = body.progress?.done
+  const total = body.progress?.total
+  if (
+    typeof done !== "number" ||
+    typeof total !== "number" ||
+    !Number.isInteger(done) ||
+    !Number.isInteger(total) ||
+    done < 0 ||
+    total <= 0 ||
+    done > total
+  )
+    return undefined
+  return { done, total }
+}
+
 /** Every named session's pull requests in one read. */
 export async function readSessionPrs(
   host: HostConnection,
