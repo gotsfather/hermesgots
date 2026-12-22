@@ -467,15 +467,15 @@ export function Composer({
   )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
-      <Presence>
-        {menu && (
-          <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
-            <div className="m-card origin-bottom">{menu}</div>
-          </Layer>
-        )}
-      </Presence>
       {edge}
-      <ComposerBox files={files}>
+      <ComposerBox files={files} className="relative">
+        <Presence>
+          {menu && (
+            <Layer className="absolute inset-x-0 bottom-full z-20 mb-2" data-slot="composer-menu">
+              <div className="m-card origin-bottom">{menu}</div>
+            </Layer>
+          )}
+        </Presence>
         {voice ?? (
           <PromptForm
             multiline
