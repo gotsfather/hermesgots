@@ -17,7 +17,7 @@ import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
 import { useClosing } from "@/lib/motion"
-import { PLACE_WIGGLE, type PlaceEditor } from "./use-places-editor"
+import { PLACE_WIGGLE, placeEditTone, type PlaceEditor } from "./use-places-editor"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
@@ -108,8 +108,9 @@ function DockPlace({
       onClick={() => (editor ? editor.toggle(id) : onGo(id))}
       className={cn(
         DOCK_TILE,
-        active ? DOCK_ACTIVE : DOCK_IDLE,
+        !editor && active ? DOCK_ACTIVE : DOCK_IDLE,
         editor && PLACE_WIGGLE,
+        editor && placeEditTone(editor.pinned(id)),
         editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
         editor?.target === id && "ring-2 ring-(--hub)",
       )}
@@ -252,7 +253,8 @@ export function DesktopPlaceRow({
     <div
       className={cn(
         "relative flex h-11 items-center gap-1 rounded-xl",
-        on && DOCK_ACTIVE,
+        placeEditTone(editor.pinned(id)),
+        on && "font-semibold",
         editor.dragging === id && "opacity-55 ring-2 ring-(--hub)",
         editor.target === id && "ring-2 ring-(--hub)",
       )}
@@ -352,7 +354,6 @@ export function SideMoreSection({
           open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
-        {editor && <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-border" />}
         <div className="min-h-0 overflow-hidden">
           <Presence>
             {open && (
@@ -540,13 +541,12 @@ export function PhonePlacesRow({
       aria-label={closing ? undefined : editor ? "Edit places" : "More destinations"}
       aria-hidden={closing || undefined}
       inert={closing}
-      className="relative pt-2.5 outline-none"
+      className="relative outline-none"
     >
-      {editor && <span aria-hidden className="absolute inset-x-4 top-0.5 h-px bg-border" />}
       <div
         className={cn(
           DOCK_ROW,
-          "h-auto max-h-[min(42dvh,248px)] justify-end overflow-y-auto overscroll-contain",
+          "h-auto max-h-[min(42dvh,248px)] justify-start overflow-y-auto overscroll-contain",
         )}
       >
         {(editor ? more : sortByAttention(more, lines)).map((id) => (

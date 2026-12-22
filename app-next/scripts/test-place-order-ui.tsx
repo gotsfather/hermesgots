@@ -160,7 +160,7 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.ok(panel()?.closest('[data-places-tray="open"]'), "More is beneath the whole phone page")
       assert.equal(panel()?.getAttribute("role"), "group", "the overflow row is not a dialog")
       assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 6)
-      assert.ok(panel()?.firstElementChild?.classList.contains("justify-end"), "short overflow rows align to the rightmost grid slots")
+      assert.ok(panel()?.firstElementChild?.classList.contains("justify-start"), "short overflow rows align to the leftmost grid slots")
       assert.equal(panel()?.querySelector("h1,h2,h3"), null, "no separate panel header")
       assert.equal(more()?.textContent, "", "phone collapse has no label")
       assert.equal(more()?.getAttribute("aria-label"), "Less")
@@ -169,10 +169,12 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       const originalChat = current()
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel(), originalPanel, "editing keeps the original revealed row")
-      assert.ok(panel()?.classList.contains("pt-2.5"), "the divider has breathing room without moving tiles on edit")
       assert.equal(current(), originalChat, "pinned shortcut stays mounted")
       assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
       assert.ok(current()?.className.includes("wiggle"), "pinned shortcuts wiggle in place")
+      assert.ok(find('[data-edit-place="canvas"]')?.classList.contains("bg-(--hub-soft)"), "all pinned tiles get an edit tint")
+      assert.ok(find('[data-edit-place="code"]')?.classList.contains("bg-muted/60"), "all unpinned tiles get an edit background")
+      assert.equal(panel()?.querySelector("span.h-px"), null, "no divider in edit")
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
       let pressed = false
@@ -262,6 +264,12 @@ test("live Places expands above Less on rail and desktop without moving the page
         }
         await click(find('button[aria-label="Edit places"]'))
         assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
+        const editTile = (id: string) => {
+          const tile = find(`[data-edit-place="${id}"]`)!
+          return width >= 1280 ? tile.parentElement : tile
+        }
+        assert.ok(editTile("canvas")?.classList.contains("bg-(--hub-soft)"), "pinned edit items are tinted")
+        assert.ok(editTile("code")?.classList.contains("bg-muted/60"), "unpinned edit items have a neutral background")
         assert.ok(find('[aria-label="More destinations"]'), "the expanded places remain in the sidebar")
         await click(find('button[aria-label="Pin Projects"]'))
         assert.equal(find('button[aria-label="Unpin Projects"]')?.getAttribute("aria-pressed"), "true")

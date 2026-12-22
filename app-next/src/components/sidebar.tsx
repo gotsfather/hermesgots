@@ -7,7 +7,7 @@
  */
 import { PlaceMark } from "./place-mark"
 import { DesktopPlaceRow } from "./places-navigation"
-import { PLACE_WIGGLE, type PlaceEditor } from "./use-places-editor"
+import { PLACE_WIGGLE, placeEditTone, type PlaceEditor } from "./use-places-editor"
 import {
   ChevronsUpDownIcon,
   CheckIcon,
@@ -807,10 +807,10 @@ export function Rail({
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
           expanded || (onEditPlaces && !overflow) ? "h-11" : "h-14",
-          on
+          !editor && on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
-          editor && PLACE_WIGGLE, editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
+          editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
         )}
       >
         <span className="relative">
@@ -864,7 +864,7 @@ export function Rail({
         aria-label="Sidebar places"
         className={cn("flex min-h-0 w-full flex-1 flex-col items-center", expanded ? "gap-0" : "gap-0.5")}
       >
-        <div className={cn("flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain", expanded ? "gap-0" : "gap-0.5")}>
+        <div className="flex min-h-0 w-full shrink gap-0.5 [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain">
           {places.map((id) => tile(id))}
           <div
             role={railMorePlaces ? "group" : undefined}
@@ -875,11 +875,10 @@ export function Rail({
               railMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
           >
-            {editingPlaces && <span aria-hidden className="absolute inset-x-4 top-0 h-px bg-border" />}
             <div className="min-h-0 overflow-hidden">
               <Presence>
                 {railMorePlaces && (
-                  <div className="flex flex-col items-center gap-0">
+                  <div className="flex flex-col items-center gap-0.5">
                     {railMorePlaces.map((id) => tile(id, true))}
                   </div>
                 )}

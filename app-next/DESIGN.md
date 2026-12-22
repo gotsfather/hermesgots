@@ -620,7 +620,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
 under the composer and raises the entire page to reveal the remaining places in matching five-column dock rows below it. The phone drawer shows threads and account actions,
 not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder Places for this bot on this device.
-Editing leaves the navigation in place: phone and rail tiles wiggle and drag across the pinned boundary; desktop rows expose a pin control and drag in the sidebar. On a phone, the top dock always keeps its five fixed slots, More at the far right. Incomplete revealed rows align to the rightmost grid slots. The phone edit divider has a little space on either side. Reset restores the default catalog order and four pins.
+Editing leaves the navigation in place: phone and rail tiles wiggle and drag across the pinned boundary; desktop rows expose a pin control and drag in the sidebar. On a phone, the top dock always keeps its five fixed slots, More at the far right. Incomplete revealed rows align to the leftmost grid slots. Edit uses bot-tinted backgrounds on pinned destinations and neutral backgrounds on unpinned destinations, rather than a divider. Reset restores the default catalog order and four pins.
 
 ## Elevation & Depth
 

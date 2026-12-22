@@ -22,6 +22,11 @@ export interface PlaceEditor {
 export const PLACE_WIGGLE =
   "relative touch-none select-none cursor-grab active:cursor-grabbing motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
 
+/** The old editor's two tones identify the pin groups without a divider. */
+export function placeEditTone(pinned: boolean) {
+  return pinned ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60"
+}
+
 function dropAt(x: number, y: number): Drop | undefined {
   const tile = document
     .elementFromPoint(x, y)
