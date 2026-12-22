@@ -106,6 +106,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - While the newest page is read, or a chat this device has no copy of is opened, the log draws a chat-shaped skeleton in place of the rows: your bubbles on the right and the bot’s reply lines on the left, with no empty-chat greeting and no sentence.
+- A chat opens whole: the page change waits, at most 300 ms, for the chat to draw what this device holds, so it never slides in blank and fills in after; only a chat the device has no copy of, on a slow host, lands on its skeleton. What the host's first read changes is put in place without motion: a work row it finds finished is folded, not folding.
 - A small centred loader sits above the rows while older pages load.
 - A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.

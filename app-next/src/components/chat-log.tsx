@@ -210,6 +210,16 @@ export function ChatLog({
     return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
   }
   const drawn = rows.length > 0
+  // Settled a beat after the host's first read: the render that brings the device's copy up to date
+  // is still "opening", so a work row it finds over folds in place rather than on screen.
+  const read = Boolean(snap.read)
+  const [settled, setSettled] = useState(read)
+  if (!read && settled) setSettled(false)
+  useEffect(() => {
+    if (!read) return
+    const timer = window.setTimeout(() => setSettled(true), 0)
+    return () => window.clearTimeout(timer)
+  }, [read])
   const follow = (scroller: HTMLElement) => {
     const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
     if (Math.abs(scroller.scrollTop - max) < 0.5) {
@@ -508,6 +518,7 @@ export function ChatLog({
                 steps={row.steps}
                 done={row.done}
                 stopped={row.stopped}
+                still={!settled}
               />
             )
           case "helper":

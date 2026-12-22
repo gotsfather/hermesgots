@@ -128,7 +128,11 @@ test("a Library file opens in the Previewer", async () => {
         const dialog = document.querySelector('[role="dialog"]')!
         const aside = find('aside[aria-label="The work"]')
         assert.ok(aside, "the work pane stays in place")
-        assert.equal(dialog.parentElement, aside, "the Previewer swaps into the work pane, not a new drawer")
+        assert.equal(
+          dialog.parentElement?.parentElement,
+          aside,
+          "the Previewer swaps into the work pane's own box, not a new drawer",
+        )
         assert.match(dialog.getAttribute("class") ?? "", /\bw-full\b/, "and fills the pane's own width")
         assert.doesNotMatch(dialog.getAttribute("class") ?? "", /w-\[min\(720px,56%\)\]/)
         assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, "no second panel opens")

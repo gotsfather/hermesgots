@@ -66,7 +66,7 @@ import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
-import { morphCoin } from "@/lib/motion"
+import { morphCoin, useHoldPage } from "@/lib/motion"
 import { useOnline } from "@/lib/use-reach"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
@@ -225,6 +225,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const news = useNoticeNews()
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
+  // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
+  useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
   /** Whether the thread has words or a send yet; a blank new thread draws its start, not a header. */
   const said = Boolean(
     snap && (snap.turns.length || snap.thread.unsent?.length || snap.thread.queue?.items?.length),

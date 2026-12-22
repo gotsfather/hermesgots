@@ -393,3 +393,52 @@ test("a done row closing keeps all its steps until the fold ends", async () => {
     },
   )
 })
+
+test("a row a chat's opening read finds over takes its place without folding on screen", async () => {
+  const steps: Step[] = [
+    { kind: "command", t: "Running a command", input: "pnpm test", running: true },
+  ]
+  const over: Step[] = [{ kind: "command", t: "Ran a command", input: "pnpm test", exit: 0 }]
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  const fold = () => container.querySelector('[data-slot="work-fold"]')
+  try {
+    await act(async () => root.render(<WorkRow title="Work" steps={steps} still />))
+    assert.equal(fold()?.getAttribute("data-open"), "true", "work under way draws open")
+    assert.ok(fold()?.hasAttribute("data-still"), "the fold is told to snap")
+    await act(async () => root.render(<WorkRow title="Work" steps={over} done still />))
+    assert.equal(fold()?.getAttribute("data-open"), "false", "the finished row is folded")
+    assert.equal(
+      container.querySelectorAll("ol li").length,
+      0,
+      "its steps are gone at once rather than kept for a fold",
+    )
+    await act(async () => root.render(<WorkRow title="Work" steps={over} done still />))
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.equal(fold()?.getAttribute("data-open"), "true", "a tap opens it while the read is out")
+    assert.equal(fold()?.hasAttribute("data-still"), false, "and the reader's own tap animates")
+    await act(async () => {
+      container
+        .querySelector("button[aria-expanded]")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    assert.ok(
+      container.querySelectorAll("ol li").length > 0,
+      "a tap that closes it folds on screen, steps kept through the fold",
+    )
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={steps} />))
+    await act(async () => root.render(<WorkRow key="settled" title="Work" steps={over} done />))
+    assert.ok(
+      container.querySelectorAll("ol li").length > 0,
+      "once the chat is settled, the steps stay through the fold",
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})

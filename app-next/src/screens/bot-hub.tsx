@@ -618,15 +618,16 @@ function BotHubFor({
   }
 
   /** Sidebar actions start a new branch above Main; links inside a page keep their opener. */
-  const enter = (to: string, state?: NewThread) => {
+  const enter = (to: string, state?: NewThread, pattern: PagePattern = "top") => {
     setDrawer(false)
     closeRoster()
-    turnPage(() => fromRoot(to, state), "top")
+    turnPage(() => fromRoot(to, state), pattern)
   }
   const goRoot = (next: Page) => enter(botPath(bot.id, next))
   const sidebarThread = (id: string) => {
     if (id !== "new") void markRead(id)
-    enter(threadPath(bot.id, id))
+    // A chat from the sidebar's own list fades in over the page, which the header and box share.
+    enter(threadPath(bot.id, id), undefined, id === "new" ? "top" : "fade")
   }
   const sidebarRow = (t: Thread) => t.kind === "room" ? goRoot("rooms") : sidebarThread(t.id)
   const sidebarLater = (r: LaterRow) => enter(`${routinesPath}/${encodeURIComponent(r.id)}`)

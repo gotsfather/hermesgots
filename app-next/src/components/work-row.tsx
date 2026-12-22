@@ -69,6 +69,11 @@ interface WorkRowProps {
   defaultOpen?: boolean
   /** The steps alone, under a title the page already carries: the activity rail's own body. */
   bare?: boolean
+  /**
+   * The chat is still being brought up to date as it opens: a row its read finds over snaps to its
+   * place rather than folding on screen, since nothing happened while the reader watched.
+   */
+  still?: boolean
 }
 
 function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
@@ -81,6 +86,7 @@ function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
     a.stopped === b.stopped &&
     a.defaultOpen === b.defaultOpen &&
     a.bare === b.bare &&
+    a.still === b.still &&
     (a.steps === b.steps || (a.steps.length === b.steps.length && equal(a.steps, b.steps)))
   )
 }
@@ -95,9 +101,13 @@ export const WorkRow = memo(function WorkRow({
   stopped,
   defaultOpen,
   bare,
+  still,
 }: WorkRowProps) {
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
+  // A tap is the reader's own: it folds on screen even while the chat is still being brought up to
+  // date, which only stills the changes its read makes.
+  const quiet = still && chosen === undefined
   const open = chosen ?? (!!defaultOpen || !done)
   // The steps stay mounted through the fold (`.work-fold` clears them over the leave time), so the
   // panel folds shut instead of its contents vanishing in one frame.
@@ -105,7 +115,7 @@ export const WorkRow = memo(function WorkRow({
   const [folding, setFolding] = useState(false)
   if (wasOpen !== open) {
     setWasOpen(open)
-    setFolding(wasOpen && !open)
+    setFolding(wasOpen && !open && !quiet)
   }
   useEffect(() => {
     if (!folding) return
@@ -172,6 +182,7 @@ export const WorkRow = memo(function WorkRow({
         <div
           data-slot="work-fold"
           data-open={open ? "true" : "false"}
+          data-still={quiet ? "" : undefined}
           inert={open ? undefined : true}
           className="work-fold"
         >

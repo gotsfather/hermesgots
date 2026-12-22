@@ -31,7 +31,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { openLink } from "@/lib/open-link"
 import type { PullRequest } from "@/lib/project-board"
@@ -47,6 +47,7 @@ import {
   type FileKind,
   type WorkListHelper,
 } from "@/lib/session-work"
+import { pageMoving } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -490,7 +491,11 @@ export function WorkGroup({
   ring?: { done: number; total: number }
   children: ReactNode
 }) {
-  return (
+  // A group that lands after its list was drawn (a pull request read, the session's first edit)
+  // unfolds into place rather than pushing the groups under it down in one frame.
+  const listDrawn = useContext(ListDrawn)
+  const [arrives] = useState(() => listDrawn.current)
+  const section = (
     <section aria-label={name} className="flex flex-col">
       <h3 className="flex h-7 items-center gap-2 text-[13px] font-semibold text-muted-foreground">
         {ring && <StepRing done={ring.done} total={ring.total} size={18} bare />}
@@ -505,7 +510,17 @@ export function WorkGroup({
       <ul className="flex flex-col gap-0.5">{children}</ul>
     </section>
   )
+  return arrives ? (
+    <div className="m-arrive">
+      <div>{section}</div>
+    </div>
+  ) : (
+    section
+  )
 }
+
+/** Whether the work list holding a group had drawn before the group came. */
+const ListDrawn = createContext<{ current: boolean }>({ current: false })
 
 export interface WorkListChange {
   path: string
@@ -689,6 +704,10 @@ export function WorkList({
 }) {
   const [stepsOpen, setStepsOpen] = useState(false)
   const [closedOpen, setClosedOpen] = useState(false)
+  const drawn = useRef(false)
+  useEffect(() => {
+    drawn.current = true
+  }, [])
 
   const doneSteps = steps.filter((s) => s.kind === "done")
   const allDone = steps.length > 0 && doneSteps.length === steps.length
@@ -704,6 +723,7 @@ export function WorkList({
   )
 
   return (
+    <ListDrawn.Provider value={drawn}>
     <div className={cn("@container", className)}>
       <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
         {prs.length > 0 && (
@@ -886,13 +906,16 @@ export function WorkList({
       )}
       </div>
     </div>
+    </ListDrawn.Provider>
   )
 }
 
 /**
  * The work beside a thread on a tablet or desktop: from 300 px on a tablet and 340 px on a desktop,
  * taking every pixel past the thread's 672 px column where there is room, up to 560 px. Where there
- * isn't, the panel keeps its floor and the column narrows. It slides in from the right edge.
+ * isn't, the panel keeps its floor and the column narrows. It comes in from the right edge: with the
+ * page it opens with, as the page's own slide (`hub-aside` in `src/index.css`), and on its own when
+ * its first work lands later, growing from the edge so the column makes room as it slides in.
  */
 export function WorkAside({
   device,
@@ -907,16 +930,29 @@ export function WorkAside({
   className?: string
   children: ReactNode
 }) {
+  // A panel drawn with the page that opens it moves with that page; one that arrives on a page
+  // already standing makes its own entrance.
+  const [arrives] = useState(() => !pageMoving())
   return (
     <aside
       aria-label={label}
+      data-arrives={arrives ? "" : undefined}
       className={cn(
-        "m-work-panel flex-[999_1_0%] overflow-y-auto border-l border-border",
+        "m-aside flex flex-[999_1_0%] justify-end overflow-hidden border-l border-border",
         device === "tablet" ? "max-w-[560px] min-w-[300px]" : "max-w-[560px] min-w-[340px]",
         className,
       )}
     >
-      {children}
+      {/* The content keeps the panel's floor while the panel grows, pinned to its right edge, so it
+       * slides in rather than reflowing from nothing. */}
+      <div
+        className={cn(
+          "h-full w-full shrink-0 overflow-y-auto",
+          device === "tablet" ? "min-w-[300px]" : "min-w-[340px]",
+        )}
+      >
+        {children}
+      </div>
     </aside>
   )
 }

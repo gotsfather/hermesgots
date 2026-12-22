@@ -58,6 +58,7 @@ import { cn } from "@/lib/utils"
 import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
+import { useHoldPage } from "@/lib/motion"
 import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
 import { usePreviewer } from "@/screens/use-previewer"
 
@@ -95,6 +96,9 @@ export function useCodeSession(
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const row = useLiveQuery(() => (chatId ? db.conversations.get(chatId) : undefined), [chatId])
   const on = Boolean(onScreen && row && typeof row.projectId === "string")
+  // Until its row answers, the page can't say whether this thread is a coding session at all: the
+  // header, the work beside it and the sidebar's place all wait on it.
+  useHoldPage(Boolean(onScreen && chatId && row?.id !== chatId))
   const baseUrl = on ? profile?.baseUrl : undefined
   const apiKey = on ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
