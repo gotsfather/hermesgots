@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **The menu** · `open` · New in the app · phone
   The bot card, Pinned and Today with this bot’s threads, then Settings and the new-work plus. Destinations stay in the dock.
 - **More and Less** · `push` · New in the app · phone
-  On a phone, More raises the whole page by one dock row, revealing the remaining places in the same tile style, with labels on the revealed row. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
+  On a phone, More raises the whole page to reveal the remaining places in matching five-column dock rows, with visible labels. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
 - **Edit the places** · `edit` · New in the app · phone
   Open More and tap Edit to pin, unpin, drag or use the arrow keys to reorder. Done closes the editor, and Reset restores the default order.
 - **Settings** · `settings` · Works today · phone
@@ -78,7 +78,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Top to bottom
 
 - The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
-- Four pinned shortcuts and More are ordered per bot. The phone Menu button still counts this bot’s waits and unread finished runs together.
+- Two to four pinned shortcuts and More are ordered per bot; existing arrangements default to four. The phone Menu button still counts this bot’s waits and unread finished runs together.
 
 - Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. There is no `All threads` row: the Threads tile opens that page.
 - The footer keeps Settings, Search and New. The phone drawer shows threads and account actions rather than duplicating destinations.
@@ -93,7 +93,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- The ten destinations share four pinned shortcuts and More.
+- The ten destinations share two to four pinned shortcuts and More.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
 - Search in the foot is new: it opens the search page.
@@ -117,15 +117,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Places navigation
 
-Design direction: **a second matching dock row on phones, inline More/Less on the rail and desktop sidebar**. On phone, the pinned shortcuts are icon-only, with their full tile highlighted and `More` acts purely as a launcher (never highlighted as a destination tab). Browsing `More` surfaces places needing attention first with terse live status lines (`1 failing`, `3 need you`, `4 unread`). Editing uses instant one-tap pin/unpin (plus drag and arrow keys) with a bot-accented `Done` action and a `Reset` action to restore defaults, no explanatory copy, and the phone dock staying visible so shortcuts update live.
+Design direction: **matching five-column dock rows on phones, inline More/Less on the rail and desktop sidebar**. On phone, the pinned shortcuts are icon-only, with their full tile highlighted and `More` acts purely as a launcher (never highlighted as a destination tab). Browsing `More` surfaces places needing attention first with terse live status lines (`1 failing`, `3 need you`, `4 unread`). Editing uses instant one-tap pin/unpin (plus drag and arrow keys) with a bot-accented `Done` action and a `Reset` action to restore defaults, no explanatory copy, and the phone dock staying visible so shortcuts update live.
 
 #### Behavior
 
 - Use the existing place IDs, icons, bot color, capabilities and live status lines. Always filter before splitting. Five or fewer places fit without an overflow button.
-- On a phone, four shortcuts plus one More control preserve a 44 px minimum target with a full pill around the active icon. Pinned phone and rail shortcuts have accessible names but no visible labels; the overflow destinations retain their labels and 2 px icon-label gap on phones. More is an icon-only launcher on phones (grid when closed, downward chevron when open), not a destination tab. It highlights only while open, and the destination heading says which overflow place is open.
+- On a phone, two to four shortcuts plus one More control keep the size of a five-column dock and center as a group when fewer than five buttons are present. All preserve a 44 px minimum target with a full pill around the active icon. Pinned phone and rail shortcuts have accessible names but no visible labels; the overflow destinations retain their labels and 2 px icon-label gap on phones. More is an icon-only launcher on phones (grid when closed, downward chevron when open), not a destination tab. It highlights only while open, and the destination heading says which overflow place is open.
 - Clicking outside More dismisses it on every layout. On a phone the first outside tap only closes it; on the rail and desktop other sidebar controls remain usable.
 - Browsing More sorts places needing attention first (failing, then waiting/unread) and shows terse live status lines without mutating the bot's saved order.
-- Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a bot-accented Done button, a Reset action to restore the default arrangement, and no explanatory copy. The phone reveals one matching 56px row with dots instead of status text, including an explicit Edit shortcut. On the rail, the footer Edit icon opens a separate card. Desktop edits the list in place.
+- Editing applies immediately via one-tap pin/unpin, drag, or arrow keys with a bot-accented Done button, a Reset action to restore the default arrangement, and no explanatory copy. The phone reveals matching five-column, 56px rows, wrapping additional items as needed and centering incomplete rows, with dots instead of status text and an explicit Edit shortcut. On the rail, the footer Edit icon opens a separate card. Desktop edits the list in place.
 - The live hub uses the same layout on every destination home; nested screens keep their existing Back behavior and omit the phone dock and standalone canvases stay chrome-free. Places open real routes. The phone drawer shows threads and account actions, not a second destination list. Overflow preserves existing destinations even on hosts where a page explains that a capability is unavailable. The app saves overrides separately for each bot on this device; the former device-wide order seeds bots without an override. Reset affects only the current bot. Storybook uses sample data without writing device settings.
 
 ### Settings, notifications and shares in this build

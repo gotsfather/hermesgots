@@ -91,6 +91,52 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
   }
 })
 
+test("each bot can keep only two or three pins and the count survives reload", async () => {
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')
+  const pins = () => [...document.querySelectorAll("[data-quick-place]")].map(b => b.getAttribute("data-quick-place"))
+  const done = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null
+  try {
+    await withHub(async () => {
+      await click(more())
+      await click(find('button[aria-label="Edit places"]'))
+      await click(find('button[aria-label="Unpin Canvas"]'))
+      assert.deepEqual(pins(), ["chat", "research", "meetings"])
+      await click(find('button[aria-label="Unpin Research"]'))
+      assert.deepEqual(pins(), ["chat", "meetings"])
+      await click(find('button[aria-label="Unpin Chat"]'))
+      assert.deepEqual(pins(), ["chat", "meetings"], "minimum two stays intact")
+      await click(done())
+      assert.equal((await getSettings()).botPlacePinCounts?.p1, 2)
+    })
+    await withHub(async () => {
+      await until(() => pins().length === 2, "two pins survive remount")
+      await click(find('button[aria-label^="Menu"]'))
+      await click(find('button[aria-label$="Switch bots"]'))
+      await click(find('[data-bot-id="p2"]'))
+      await until(() => pins().length === 4, "another bot defaults to four")
+      assert.equal((await getSettings()).botPlacePinCounts?.p1, 2)
+    })
+    await withHub(async () => {
+      await until(() => pins().length === 2, "first bot still has two")
+      await click(more())
+      await click(find('button[aria-label="Edit places"]'))
+      await click(find('button[aria-label="Pin Code"]'))
+      assert.deepEqual(pins(), ["chat", "meetings", "code"])
+      await click(find('[aria-label="Reset places to default"]'))
+      assert.deepEqual(pins(), ["chat", "canvas", "research", "meetings"])
+      await click(done())
+      assert.equal((await getSettings()).botPlacePinCounts?.p1, 4)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("the phone highlights the icon-only pinned shortcut and an outside tap only closes More", async () => {
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
   await db.profiles.put(profile("p1", "Hermes", 1))
@@ -110,6 +156,7 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.ok(panel()?.closest('[data-places-tray="open"]'), "More is beneath the whole phone page")
       assert.equal(panel()?.getAttribute("role"), "group", "the overflow row is not a dialog")
       assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 6)
+      assert.ok(panel()?.firstElementChild?.classList.contains("justify-center"), "short overflow rows center")
       assert.equal(panel()?.querySelector("h1,h2,h3"), null, "no separate panel header")
       assert.equal(more()?.textContent, "", "phone collapse has no label")
       assert.equal(more()?.getAttribute("aria-label"), "Less")

@@ -75,7 +75,7 @@ async function openRoster(face: Element | null) {
 
 test("this bot's unread thread and code session count on the menu and mark their More destinations", async () => {
   const realFetch = globalThis.fetch
-  const { botPlaceOrders } = await getSettings()
+  const { botPlaceOrders, botPlacePinCounts } = await getSettings()
   const threadRuns = hosts({
     p1: { ended: { "s-side": T - 60_000, "s-work": T - 60_000 } },
   })
@@ -122,7 +122,7 @@ test("this bot's unread thread and code session count on the menu and mark their
       )
     })
   } finally {
-    await saveSettings({ botPlaceOrders })
+    await saveSettings({ botPlaceOrders, botPlacePinCounts })
     globalThis.fetch = realFetch
     await db.profiles.clear()
     await db.conversations.clear()

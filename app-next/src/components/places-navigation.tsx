@@ -1,4 +1,4 @@
-/** Places: four pinned shortcuts, attention-sorted More, and instant pin editing. */
+/** Places: two to four pinned shortcuts, attention-sorted More, and instant pin editing. */
 import {
   ChevronDownIcon,
   GripVerticalIcon,
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import {
   moveNavigationPlace,
+  MIN_QUICK_PLACES,
+  QUICK_PLACES,
   pinNavigationPlace,
   splitPlaces,
   unpinNavigationPlace,
@@ -77,10 +79,11 @@ function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; 
 }
 
 const DOCK_TILE =
-  "flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring"
+  "flex h-14 min-w-0 shrink-0 basis-[calc((100%_-_8px)/5)] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring"
 const DOCK_ACTIVE = "bg-(--hub-soft) font-semibold text-(--hub-fg)"
 const DOCK_IDLE = "text-muted-foreground hover:bg-accent"
-const DOCK_ROW = "mx-auto mb-1.5 grid h-14 w-full max-w-[390px] gap-0.5 px-4"
+const DOCK_ROW =
+  "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap justify-center gap-x-0.5 gap-y-1.5 px-4"
 
 function DockPlace({
   id,
@@ -115,6 +118,7 @@ function DockPlace({
 
 export function PlacesDock({
   order,
+  pinCount = QUICK_PLACES,
   current,
   lines,
   onGo,
@@ -123,6 +127,7 @@ export function PlacesDock({
   moreRef,
 }: {
   order: readonly HubPlaceId[]
+  pinCount?: number
   current: HubPlaceId | null
   lines: Lines
   onGo: (id: HubPlaceId) => void
@@ -130,18 +135,12 @@ export function PlacesDock({
   moreOpen: boolean
   moreRef?: RefObject<HTMLButtonElement | null>
 }) {
-  const { quick, more } = splitPlaces(order)
+  const { quick, more } = splitPlaces(order, pinCount)
   const moreActive = current !== null && more.includes(current)
   const { urgent, dot: moreDot } = urgentSummary(more, lines)
   const label = moreOpen ? "Less" : "More"
   return (
-    <nav
-      aria-label="Places"
-      className={DOCK_ROW}
-      style={{
-        gridTemplateColumns: `repeat(${quick.length + Number(!!more.length)}, minmax(0, 1fr))`,
-      }}
-    >
+    <nav aria-label="Places" className={DOCK_ROW}>
       {quick.map((id) => (
         <DockPlace key={id} id={id} current={current} line={lines[id]} onGo={onGo} />
       ))}
@@ -188,6 +187,7 @@ export function PlacesDock({
 /** Both wide layouts place the toggle *after* the revealed items, unlike the phone's second row. */
 export function SideMoreSection({
   order,
+  pinCount = QUICK_PLACES,
   current,
   lines,
   open,
@@ -198,6 +198,7 @@ export function SideMoreSection({
   onOrder,
 }: {
   order: readonly HubPlaceId[]
+  pinCount?: number
   current: HubPlaceId | null
   lines: Lines
   open: boolean
@@ -205,7 +206,7 @@ export function SideMoreSection({
   onToggle: () => void
   onClose: () => void
   onGo: (id: HubPlaceId) => void
-  onOrder: (next: HubPlaceId[]) => void
+  onOrder: (next: HubPlaceId[], pinCount: number) => void
 }) {
   const surface = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -213,8 +214,8 @@ export function SideMoreSection({
     enabled: open,
     onEscape: () => trigger.current?.focus({ preventScroll: true }),
   })
-  const { more } = splitPlaces(order)
-  if (editing) return <ReorderPlaces order={order} onOrder={onOrder} sidebar />
+  const { more } = splitPlaces(order, pinCount)
+  if (editing) return <ReorderPlaces order={order} pinCount={pinCount} onOrder={onOrder} sidebar />
   if (!more.length) return null
   const moreActive = current !== null && more.includes(current)
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
@@ -322,6 +323,7 @@ export function SideMoreSection({
 /** The rail's toggle lives below its scrollable destination list, never on top of a place. */
 export function RailMoreToggle({
   order,
+  pinCount = QUICK_PLACES,
   current,
   lines,
   open,
@@ -329,13 +331,14 @@ export function RailMoreToggle({
   trigger,
 }: {
   order: readonly HubPlaceId[]
+  pinCount?: number
   current: HubPlaceId | null
   lines: Lines
   open: boolean
   onToggle: () => void
   trigger: RefObject<HTMLButtonElement | null>
 }) {
-  const { more } = splitPlaces(order)
+  const { more } = splitPlaces(order, pinCount)
   const { urgent, dot } = urgentSummary(more, lines)
   if (!more.length) return null
   const label = open ? "Less" : "More"
@@ -383,20 +386,23 @@ export function RailMoreToggle({
 /** Instant pin/unpin + drag or arrow-key reorder. Changes apply immediately to this bot. */
 function ReorderPlaces({
   order,
+  pinCount = QUICK_PLACES,
   onOrder,
   sidebar = false,
 }: {
   order: readonly HubPlaceId[]
-  onOrder: (next: HubPlaceId[]) => void
+  pinCount?: number
+  onOrder: (next: HubPlaceId[], pinCount: number) => void
   sidebar?: boolean
 }) {
   const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
   const [said, setSaid] = useState("")
+  const [minimumHint, setMinimumHint] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  const current = useRef(order)
+  const current = useRef({ order, pinCount })
   useEffect(() => {
-    current.current = order
-  }, [order])
+    current.current = { order, pinCount }
+  }, [order, pinCount])
   const touch = useRef<{
     id: HubPlaceId
     pointer: number
@@ -406,10 +412,11 @@ function ReorderPlaces({
     last?: HubPlaceId
   } | null>(null)
   const ignoreClickUntil = useRef(0)
-  const { quick, more } = splitPlaces(order)
-  const write = (next: HubPlaceId[], message: string) => {
-    current.current = next
-    onOrder(next)
+  const { quick, more } = splitPlaces(order, pinCount)
+  const write = (next: HubPlaceId[], message: string, count = current.current.pinCount) => {
+    current.current = { order: next, pinCount: count }
+    onOrder(next, count)
+    setMinimumHint(false)
     setSaid(message)
   }
   const begin = (id: HubPlaceId, e: PointerEvent<HTMLButtonElement>) => {
@@ -438,7 +445,11 @@ function ReorderPlaces({
     })?.dataset.editPlace as HubPlaceId | undefined
     if (!target || target === held.id || target === held.last) return
     held.last = target
-    const next = moveNavigationPlace(current.current, held.id, current.current.indexOf(target))
+    const next = moveNavigationPlace(
+      current.current.order,
+      held.id,
+      current.current.order.indexOf(target),
+    )
     write(next, `${hubPlace(held.id).name} moved to position ${next.indexOf(held.id) + 1}`)
   }
   const end = (e: PointerEvent<HTMLDivElement>) => {
@@ -453,10 +464,15 @@ function ReorderPlaces({
   }
   const togglePin = (id: HubPlaceId, pinned: boolean) => {
     if (performance.now() < ignoreClickUntil.current) return
+    if (pinned && current.current.pinCount <= MIN_QUICK_PLACES) {
+      setMinimumHint(true)
+      setSaid("Keep at least two pinned places.")
+      return
+    }
     const next = pinned
-      ? unpinNavigationPlace(current.current, id)
-      : pinNavigationPlace(current.current, id)
-    write(next, `${hubPlace(id).name} ${pinned ? "unpinned" : "pinned"}`)
+      ? unpinNavigationPlace(current.current.order, id, current.current.pinCount)
+      : pinNavigationPlace(current.current.order, id, current.current.pinCount)
+    write(next.order, `${hubPlace(id).name} ${pinned ? "unpinned" : "pinned"}`, next.pinCount)
     requestAnimationFrame(() =>
       root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
     )
@@ -472,6 +488,11 @@ function ReorderPlaces({
         data-edit-place={id}
         aria-pressed={shortcut}
         aria-label={`${shortcut ? "Unpin" : "Pin"} ${name}`}
+        aria-description={
+          shortcut && pinCount <= MIN_QUICK_PLACES
+            ? "Keep at least two pinned places. You can still reorder this place."
+            : undefined
+        }
         onPointerDown={(e) => begin(id, e)}
         onClick={() => togglePin(id, shortcut)}
         onKeyDown={(e) => {
@@ -483,7 +504,11 @@ function ReorderPlaces({
                 : 0
           if (!delta) return
           e.preventDefault()
-          const next = moveNavigationPlace(current.current, id, current.current.indexOf(id) + delta)
+          const next = moveNavigationPlace(
+            current.current.order,
+            id,
+            current.current.order.indexOf(id) + delta,
+          )
           write(next, `${name} moved to position ${next.indexOf(id) + 1}`)
           requestAnimationFrame(() =>
             root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
@@ -549,10 +574,11 @@ function ReorderPlaces({
       <section aria-label="Pinned" className={cn("flex flex-col", sidebar ? "gap-1" : "gap-2")}>
         {!sidebar && <h2 className="px-1 text-xs font-semibold text-muted-foreground">Pinned</h2>}
         <div
-          className={cn("grid", sidebar ? "grid-cols-1 gap-1" : "gap-1.5")}
-          style={
-            sidebar ? undefined : { gridTemplateColumns: `repeat(${quick.length}, minmax(0,1fr))` }
-          }
+          className={cn(
+            sidebar
+              ? "grid grid-cols-1 gap-1"
+              : "flex flex-wrap justify-center gap-1.5 [&>button]:shrink-0 [&>button]:basis-[calc((100%_-_18px)/4)]",
+          )}
         >
           {quick.map((id) => tile(id, true))}
         </div>
@@ -580,6 +606,9 @@ function ReorderPlaces({
           </div>
         </section>
       )}
+      {minimumHint && pinCount <= MIN_QUICK_PLACES && (
+        <p className="px-2 pt-1 text-xs text-muted-foreground">Keep at least two pinned places.</p>
+      )}
       <span className="sr-only" aria-live="polite">
         {said}
       </span>
@@ -589,13 +618,14 @@ function ReorderPlaces({
 
 type EditorProps = {
   order: readonly HubPlaceId[]
-  onOrder: (next: HubPlaceId[]) => void
+  pinCount: number
+  onOrder: (next: HubPlaceId[], pinCount: number) => void
   onReset: () => void
   canReset: boolean
   onClose: () => void
 }
 
-function EditPlacesContent({ order, onOrder, onReset, canReset, onClose }: EditorProps) {
+function EditPlacesContent({ order, pinCount, onOrder, onReset, canReset, onClose }: EditorProps) {
   return (
     <>
       <div className="flex shrink-0 items-center gap-1 px-4 py-2">
@@ -618,7 +648,7 @@ function EditPlacesContent({ order, onOrder, onReset, canReset, onClose }: Edito
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <ReorderPlaces order={order} onOrder={onOrder} />
+        <ReorderPlaces order={order} pinCount={pinCount} onOrder={onOrder} />
       </div>
     </>
   )
@@ -651,7 +681,7 @@ export function PhonePlacesRow({
   onGo: (id: HubPlaceId) => void
 }) {
   const closing = useClosing()
-  const { more } = splitPlaces(editor.order)
+  const { more } = splitPlaces(editor.order, editor.pinCount)
   const panel = useRef<HTMLElement>(null)
   useOverlayLayer(!closing, editor.onClose)
   useAnchoredClose(panel, trigger, editor.onClose, {
@@ -680,8 +710,10 @@ export function PhonePlacesRow({
         <EditPlacesContent {...editor} />
       ) : (
         <div
-          className={cn(DOCK_ROW, "[scrollbar-width:none] overflow-x-auto overscroll-contain")}
-          style={{ gridTemplateColumns: `repeat(${more.length + 1}, minmax(44px, 1fr))` }}
+          className={cn(
+            DOCK_ROW,
+            "h-auto max-h-[min(42dvh,248px)] overflow-y-auto overscroll-contain",
+          )}
         >
           {sortByAttention(more, lines).map((id) => (
             <DockPlace key={id} id={id} current={current} line={lines[id]} onGo={onGo} overflow />

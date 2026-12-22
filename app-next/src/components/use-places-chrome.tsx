@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 
 import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
-import { splitPlaces } from "@/lib/places-navigation"
+import { splitPlaces, normalizePinCount, QUICK_PLACES } from "@/lib/places-navigation"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
 import {
@@ -22,6 +22,7 @@ export function usePlacesChrome({
   lines,
   order: stored,
   onOrder,
+  pinCount: storedCount,
   onGo,
   scope,
   initial,
@@ -30,7 +31,8 @@ export function usePlacesChrome({
   current: HubPlaceId | null
   lines: Partial<Record<HubPlaceId, PlaceLine>>
   order?: readonly HubPlaceId[]
-  onOrder?: (next: HubPlaceId[]) => void
+  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  pinCount?: number
   onGo?: (next: HubPlaceId) => void
   scope: string
   initial?: Mode
@@ -38,10 +40,15 @@ export function usePlacesChrome({
 }) {
   const device = useDevice()
   const key = `${device}:${scope}`
-  const [sample, setSample] = useState<readonly HubPlaceId[]>(DEFAULT_PLACE_ORDER)
-  const order = stored ?? sample
-  const save = onOrder ?? setSample
-  const { quick, more } = splitPlaces(order)
+  const [sample, setSample] = useState<{ order: readonly HubPlaceId[]; pinCount: number }>({
+    order: DEFAULT_PLACE_ORDER,
+    pinCount: QUICK_PLACES,
+  })
+  const order = stored ?? sample.order
+  const pinCount = normalizePinCount(storedCount ?? sample.pinCount)
+  const save =
+    onOrder ?? ((next: HubPlaceId[], count: number) => setSample({ order: next, pinCount: count }))
+  const { quick, more } = splitPlaces(order, pinCount)
   const [panel, setPanel] = useState<{ key: string; mode: Mode } | undefined>(
     initial ? { key, mode: initial } : undefined,
   )
@@ -65,10 +72,17 @@ export function usePlacesChrome({
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
-  const reset = () => save([...DEFAULT_PLACE_ORDER])
-  const canReset = !isDefaultPlaceOrder(order)
+  const reset = () => save([...DEFAULT_PLACE_ORDER], QUICK_PLACES)
+  const canReset = !isDefaultPlaceOrder(order) || pinCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
-  const editor = { order, onOrder: save, onReset: reset, canReset, onClose: () => close(true) }
+  const editor = {
+    order,
+    pinCount,
+    onOrder: save,
+    onReset: reset,
+    canReset,
+    onClose: () => close(true),
+  }
   const panelContent = phoneOpen ? (
     <PhonePlacesRow
       {...editor}
@@ -86,6 +100,7 @@ export function usePlacesChrome({
     device === "desktop" ? (
       <SideMoreSection
         order={order}
+        pinCount={pinCount}
         current={current}
         lines={lines}
         open={mode === "more"}
@@ -98,6 +113,7 @@ export function usePlacesChrome({
     ) : device === "tablet" ? (
       <RailMoreToggle
         order={order}
+        pinCount={pinCount}
         current={current}
         lines={lines}
         open={mode === "more"}
@@ -112,6 +128,7 @@ export function usePlacesChrome({
       <div className="relative">
         <PlacesDock
           order={order}
+          pinCount={pinCount}
           current={current}
           lines={lines}
           onGo={go}

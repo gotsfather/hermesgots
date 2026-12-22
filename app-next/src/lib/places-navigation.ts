@@ -1,12 +1,20 @@
-/** Four easy-to-reach shortcuts, plus a stable More button when there is overflow. */
+/** The default and maximum number of pinned shortcuts before More. */
 export const QUICK_PLACES = 4
+export const MIN_QUICK_PLACES = 2
 
-/** Split an already-ordered, capability-filtered catalog. The fifth item lives in More only
- * when there are more than five destinations; otherwise there is no wasted overflow slot. */
-export function splitPlaces<T>(order: readonly T[]) {
-  const hasMore = order.length > QUICK_PLACES + 1
-  const quick = hasMore ? order.slice(0, QUICK_PLACES) : [...order]
-  return { quick, more: hasMore ? order.slice(QUICK_PLACES) : [] }
+export function normalizePinCount(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value)
+    ? Math.max(MIN_QUICK_PLACES, Math.min(QUICK_PLACES, value))
+    : QUICK_PLACES
+}
+
+/** Split an ordered catalog at the selected pin count. The default shows all five destinations
+ * when they fit without More; an explicitly shorter pin count is always respected. */
+export function splitPlaces<T>(order: readonly T[], pinCount = QUICK_PLACES) {
+  const count = normalizePinCount(pinCount)
+  const hasMore = order.length > (count === QUICK_PLACES ? count + 1 : count)
+  const quick = hasMore ? order.slice(0, count) : [...order]
+  return { quick, more: hasMore ? order.slice(count) : [] }
 }
 
 /** Move a place in a single ordered list, including any future place. Unavailable places never
@@ -20,16 +28,22 @@ export function moveNavigationPlace<T>(order: readonly T[], id: T, at: number): 
   return result
 }
 
-/** Pin an overflow place into the last shortcut slot, demoting the previous last shortcut into More. */
-export function pinNavigationPlace<T>(order: readonly T[], id: T): T[] {
+/** Add a pin until four; at capacity the new pin replaces the last shortcut. */
+export function pinNavigationPlace<T>(order: readonly T[], id: T, pinCount = QUICK_PLACES) {
+  const count = normalizePinCount(pinCount)
   const index = order.indexOf(id)
-  if (index < QUICK_PLACES) return [...order]
-  return moveNavigationPlace(order, id, QUICK_PLACES - 1)
+  if (index < count) return { order: [...order], pinCount: count }
+  return {
+    order: moveNavigationPlace(order, id, Math.min(count, QUICK_PLACES - 1)),
+    pinCount: Math.min(count + 1, QUICK_PLACES),
+  }
 }
 
-/** Unpin a shortcut into the top of More, promoting the first More place into the shortcuts. */
-export function unpinNavigationPlace<T>(order: readonly T[], id: T): T[] {
+/** Move a pin into More without replacing it. At least two pins must remain. */
+export function unpinNavigationPlace<T>(order: readonly T[], id: T, pinCount = QUICK_PLACES) {
+  const count = normalizePinCount(pinCount)
   const index = order.indexOf(id)
-  if (index < 0 || index >= QUICK_PLACES || order.length <= QUICK_PLACES) return [...order]
-  return moveNavigationPlace(order, id, QUICK_PLACES)
+  if (count <= MIN_QUICK_PLACES || index < 0 || index >= count)
+    return { order: [...order], pinCount: count }
+  return { order: moveNavigationPlace(order, id, count - 1), pinCount: count - 1 }
 }

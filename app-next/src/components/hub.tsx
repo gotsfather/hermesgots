@@ -53,7 +53,8 @@ interface FrameProps {
   activity?: ReactNode
   /** Bot-specific order and persistence; Storybook uses a local sample order. */
   order?: readonly HubPlaceId[]
-  onOrder?: (next: HubPlaceId[]) => void
+  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  pinCount?: number
   placesScope?: string
   initialPlaces?: "more" | "edit"
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
@@ -113,6 +114,7 @@ export function Hub(props: HubProps) {
     lines: props.lines ?? PLACE_LINES,
     order: props.order,
     onOrder: props.onOrder,
+    pinCount: props.pinCount,
     onGo: props.onGo,
     scope: props.placesScope ?? props.bot.id,
     initial: props.initialPlaces,

@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { getSettings, saveBotPlaceOrder } from "@/lib/device-settings"
 import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
+import { normalizePinCount, QUICK_PLACES } from "@/lib/places-navigation"
 import { tell } from "@/lib/tell"
 
 export function usePlaceOrder(botId: string) {
@@ -12,16 +13,27 @@ export function usePlaceOrder(botId: string) {
     const own = settings.botPlaceOrders
     return {
       botId,
+      pinCount: normalizePinCount(settings.botPlacePinCounts?.[botId]),
       order: normalizePlaceOrder(
         own && Object.hasOwn(own, botId) ? own[botId] : settings.placeOrder,
       ),
     }
   }, [botId])
-  const stored = snapshot?.botId === botId ? snapshot.order : undefined
-  const [optimistic, setOptimistic] = useState<{ botId: string; order: HubPlaceId[] }>()
+  const stored = snapshot?.botId === botId ? snapshot : undefined
+  const [optimistic, setOptimistic] = useState<{
+    botId: string
+    order: HubPlaceId[]
+    pinCount: number
+  }>()
   const pending = optimistic?.botId === botId ? optimistic : undefined
   useEffect(() => {
-    if (!pending || !stored || !stored.every((id, i) => id === pending.order[i])) return
+    if (
+      !pending ||
+      !stored ||
+      stored.pinCount !== pending.pinCount ||
+      !stored.order.every((id, i) => id === pending.order[i])
+    )
+      return
     // Dexie has caught up with this optimistic write. A subsequent write may already be queued.
     let active = true
     queueMicrotask(() => {
@@ -31,13 +43,21 @@ export function usePlaceOrder(botId: string) {
       active = false
     }
   }, [pending, stored])
-  const save = (next: readonly HubPlaceId[]) => {
-    const change = { botId, order: normalizePlaceOrder(next) }
+  const save = (next: readonly HubPlaceId[], pinCount: number) => {
+    const change = {
+      botId,
+      order: normalizePlaceOrder(next),
+      pinCount: normalizePinCount(pinCount),
+    }
     setOptimistic(change)
-    void saveBotPlaceOrder(botId, change.order).catch(() => {
+    void saveBotPlaceOrder(botId, change.order, change.pinCount).catch(() => {
       setOptimistic((current) => (current === change ? undefined : current))
       tell.error("Couldn't save Places on this device.")
     })
   }
-  return [pending?.order ?? stored ?? normalizePlaceOrder(undefined), save] as const
+  return [
+    pending?.order ?? stored?.order ?? normalizePlaceOrder(undefined),
+    save,
+    pending?.pinCount ?? stored?.pinCount ?? QUICK_PLACES,
+  ] as const
 }

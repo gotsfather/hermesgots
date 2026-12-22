@@ -251,7 +251,7 @@ function BotHubFor({
   useBubbleMirror()
   useBubbleTakeaways()
   const device = useDevice()
-  const [order, saveOrder] = usePlaceOrder(bot.id)
+  const [order, saveOrder, pinCount] = usePlaceOrder(bot.id)
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
   const [rosterEpoch, setRosterEpoch] = useState(0)
@@ -857,6 +857,7 @@ function BotHubFor({
       place={place}
       order={order}
       onOrder={saveOrder}
+      pinCount={pinCount}
       placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
       lines={placeLines}
       onGo={goRoot}

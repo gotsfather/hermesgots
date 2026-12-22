@@ -5,6 +5,7 @@ import {
   moveNavigationPlace,
   pinNavigationPlace,
   unpinNavigationPlace,
+  normalizePinCount,
 } from "../src/lib/places-navigation.ts"
 import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
 
@@ -33,9 +34,27 @@ test("pinning or reordering moves a place once without deleting another or mutat
     "research",
   ])
   const pinned = pinNavigationPlace(DEFAULT_PLACE_ORDER, "code")
-  assert.deepEqual(pinned.slice(0, 4), ["chat", "canvas", "research", "code"])
-  assert.equal(pinned[4], "meetings")
-  const unpinned = unpinNavigationPlace(pinned, "canvas")
-  assert.deepEqual(unpinned.slice(0, 4), ["chat", "research", "code", "meetings"])
-  assert.equal(unpinned[4], "canvas")
+  assert.deepEqual(pinned.order.slice(0, 4), ["chat", "canvas", "research", "code"])
+  assert.equal(pinned.order[4], "meetings")
+  assert.equal(pinned.pinCount, 4)
+  const unpinned = unpinNavigationPlace(pinned.order, "canvas", pinned.pinCount)
+  assert.deepEqual(splitPlaces(unpinned.order, unpinned.pinCount).quick, ["chat", "research", "code"])
+  assert.equal(unpinned.order[3], "canvas")
+  assert.equal(unpinned.pinCount, 3)
+})
+
+
+test("pin count can shrink to two, grow to four and never loses a place", () => {
+  const three = unpinNavigationPlace(DEFAULT_PLACE_ORDER, "canvas", 4)
+  const two = unpinNavigationPlace(three.order, "research", three.pinCount)
+  assert.equal(two.pinCount, 2)
+  assert.deepEqual(splitPlaces(two.order, two.pinCount).quick, ["chat", "meetings"])
+  assert.deepEqual(unpinNavigationPlace(two.order, "chat", 2), two)
+  const pinned = pinNavigationPlace(two.order, "code", 2)
+  assert.equal(pinned.pinCount, 3)
+  assert.deepEqual(splitPlaces(pinned.order, 3).quick, ["chat", "meetings", "code"])
+  assert.deepEqual(new Set(pinned.order), new Set(DEFAULT_PLACE_ORDER))
+  assert.equal(normalizePinCount(undefined), 4)
+  assert.equal(normalizePinCount(0), 2)
+  assert.equal(normalizePinCount(99), 4)
 })
