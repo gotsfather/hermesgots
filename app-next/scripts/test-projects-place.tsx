@@ -361,6 +361,42 @@ test("a shared project's board lists each attached bot's sessions with that bot'
   )
 })
 
+test("a disabled local bot's session keeps its coin and its local switch", async () => {
+  const profiles = sharedProfiles("disabled-scout").map((one) =>
+    one.id === "p2" ? { ...one, disabled: true } : one,
+  )
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [
+        session("ready", "Roster on tablet"),
+        session("scout-design", "Scout’s design", { profileId: "p2", hermesSessionId: "s-scout" }),
+      ],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles,
+    },
+    async () => {
+      assert.match(main(), /Scout’s design/)
+      assert.ok(
+        find('[role="img"][aria-label^="Scout"]'),
+        "the disabled local bot's session wears its coin",
+      )
+      await click(find('button[aria-label="Project bots: Hermes, Scout"]'))
+      await settle()
+      assert.equal(
+        find('[role="switch"][aria-label="Include Scout"]')?.getAttribute("aria-checked"),
+        "true",
+      )
+      assert.doesNotMatch(
+        document.body.textContent ?? "",
+        /not paired on this device/,
+        "a locally disabled bot is still a local bot",
+      )
+    },
+  )
+})
+
 test("a project's bots are added and removed from its sheet", async () => {
   await onProjects(
     "/bot/p1/projects/gots",

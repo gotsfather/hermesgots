@@ -34,6 +34,7 @@ import {
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -135,10 +136,10 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   }, [hostProfiles])
   const hostBots = useMemo(
     () =>
-      hostProfiles.flatMap((row) => {
-        const found = bots.find((one) => one.id === row.id)
-        return found ? [{ agent: profileSlugOf(row), bot: found }] : []
-      }),
+      hostProfiles.map((row) => ({
+        agent: profileSlugOf(row),
+        bot: bots.find((one) => one.id === row.id) ?? hubBot(row),
+      })),
     [hostProfiles, bots],
   )
   const attachedProfilesOf = (p: HostProject): Profile[] => {
@@ -604,7 +605,11 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 <LaneCard
                   key={c.id}
                   card={c}
-                  bot={c.who ? bots.find((one) => one.id === c.who) : undefined}
+                  bot={
+                    c.who
+                      ? hostBots.find((entry) => entry.bot.id === c.who)?.bot
+                      : undefined
+                  }
                   onAct={(a) => act(c, a)}
                   onOpen={
                     c.session

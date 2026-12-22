@@ -642,6 +642,7 @@ function seedProjects() {
       description: null,
       created_at: now - 300 * 86_400,
       last_active: now - 120 * 86_400,
+      agents: ["default"],
       folders: [
         { ...folder("/home/hermes/code/ha-config"), is_primary: true },
         folder("/home/hermes/code/zigbee-bridge", true, "bridge"),
@@ -655,6 +656,7 @@ function seedProjects() {
       description: null,
       created_at: now - 80 * 86_400,
       last_active: null,
+      agents: ["default"],
       folders: [{ ...folder("/home/hermes/notes/french", false), is_primary: true }],
     },
   ]
@@ -6958,6 +6960,7 @@ http
         last_active: null,
         status: "cloning",
         error: null,
+        agents: ["default"],
         folders: repos.map((repo, i) => ({
           path: `${root}/${names.filter((n) => n === names[i]).length > 1 ? repo.replace("/", "-") : names[i]}`,
           label: names[i],
