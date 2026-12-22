@@ -337,7 +337,6 @@ function WideHub({
           {roster}
         </div>
       )}
-      {chrome.wideEditor}
       {over}
     </HubScope>
   )

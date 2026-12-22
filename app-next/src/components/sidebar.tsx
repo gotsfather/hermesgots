@@ -6,8 +6,11 @@
  * destination navigation, so the drawer omits it.
  */
 import { PlaceMark } from "./place-mark"
+import { DesktopPlaceRow } from "./places-navigation"
+import { PLACE_WIGGLE, type PlaceEditor } from "./use-places-editor"
 import {
   ChevronsUpDownIcon,
+  CheckIcon,
   CodeXmlIcon,
   HistoryIcon,
   MessageSquarePlusIcon,
@@ -134,6 +137,7 @@ export function SearchAnywhere({
 
 export function PlaceList({
   current,
+  editor,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   onGo,
@@ -145,6 +149,7 @@ export function PlaceList({
 }: {
   /** The current destination, if the sidebar should mark one as selected. */
   current?: HubPlaceId
+  editor?: PlaceEditor
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */
   places?: readonly HubPlaceId[]
@@ -209,52 +214,7 @@ export function PlaceList({
             ))}
         </div>
       )}
-      {places.map((id) => {
-        const { name } = hubPlace(id)
-        const on = id === current
-        const L = lines[id] ?? NO_LINES[id]
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-current={on ? "page" : undefined}
-            onClick={() => onGo?.(id)}
-            className={cn(
-              "relative isolate flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
-            )}
-          >
-            {on && (
-              <span
-                data-side-active
-                aria-hidden
-                className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
-              />
-            )}
-            <span className="relative">
-              <PlaceMark id={id} size={18} />
-              {id !== "chat" && L.ring && (
-                <span
-                  aria-hidden
-                  className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
-                />
-              )}
-            </span>
-            <span className="flex-1">{name}</span>
-            {L.dot && <span aria-hidden className="size-2 rounded-full bg-info" />}
-            {L.line && (
-              <span
-                className={cn(
-                  "text-xs font-medium whitespace-nowrap",
-                  TONE_CLASS[L.tone ?? "muted"],
-                )}
-              >
-                {L.line}
-              </span>
-            )}
-          </button>
-        )
-      })}
+      {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
       {overflow}
     </nav>
   )
@@ -787,7 +747,8 @@ export function NewChatButton({
  */
 export function Rail({
   bot,
-  current,
+  editor,
+  editingPlaces,  current,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   railMorePlaces,
@@ -804,6 +765,8 @@ export function Rail({
   onSearch,
 }: {
   bot: Bot
+  editor?: PlaceEditor
+  editingPlaces?: boolean
   current?: HubPlaceId
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
   /** The ordered shortcuts. */
@@ -835,14 +798,19 @@ export function Rail({
         data-more-place={overflowPlace ? id : undefined}
         type="button"
         aria-current={on ? "page" : undefined}
-        onClick={() => onGo?.(id)}
-        aria-label={L.line ? `${name}: ${L.line}` : name}
+        data-edit-place={editor ? id : undefined}
+        onPointerDown={e => editor?.begin(id, e)}
+        onKeyDown={e => editor?.key(id, e)}
+        onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
+        aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
+        aria-pressed={editor ? editor.pinned(id) : undefined}
         className={cn(
           "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
           expanded || (onEditPlaces && !overflow) ? "h-11" : "h-14",
           on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
             : "font-medium text-muted-foreground hover:bg-accent",
+          editor && PLACE_WIGGLE, editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
         )}
       >
         <span className="relative">
@@ -896,17 +864,18 @@ export function Rail({
         aria-label="Sidebar places"
         className={cn("flex min-h-0 w-full flex-1 flex-col items-center", expanded ? "gap-0" : "gap-0.5")}
       >
-        <div className="flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain">
+        <div className={cn("flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain", expanded ? "gap-0" : "gap-0.5")}>
           {places.map((id) => tile(id))}
           <div
             role={railMorePlaces ? "group" : undefined}
             aria-label={railMorePlaces ? "More destinations" : undefined}
             inert={!railMorePlaces}
             className={cn(
-              "grid w-full shrink-0 transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
+              "relative grid w-full shrink-0 transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
               railMorePlaces ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
           >
+            {editingPlaces && <span aria-hidden className="absolute inset-x-4 top-0 h-px bg-border" />}
             <div className="min-h-0 overflow-hidden">
               <Presence>
                 {railMorePlaces && (
@@ -925,11 +894,11 @@ export function Rail({
         {onEditPlaces && (
           <button
             type="button"
-            aria-label="Edit places"
+            aria-label={editingPlaces ? "Done" : "Edit places"}
             onClick={onEditPlaces}
             className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-accent"
           >
-            <SlidersHorizontalIcon className="size-5" aria-hidden />
+            {editingPlaces ? <><CheckIcon className="size-5" aria-hidden /><span className="sr-only">Done</span></> : <SlidersHorizontalIcon className="size-5" aria-hidden />}
           </button>
         )}
         <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />

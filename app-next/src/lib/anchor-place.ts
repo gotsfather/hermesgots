@@ -117,11 +117,14 @@ export function useAnchoredClose(
     enabled = true,
     onEscape,
     consumeOutsidePress = false,
+    additionalInside,
   }: {
     enabled?: boolean
     onEscape?: () => void
     /** An overlay's outside gesture must not activate a control underneath. */
     consumeOutsidePress?: boolean
+    /** A second surface that is interactive while the panel is open. */
+    additionalInside?: RefObject<HTMLElement | null>
   } = {},
 ) {
   const close = useEffectEvent(onClose)
@@ -131,7 +134,13 @@ export function useAnchoredClose(
     const outside = (e: Event) => {
       const area = panel.current
       const at = e.target
-      return !!area && at instanceof Node && !area.contains(at) && !anchor?.current?.contains(at)
+      return (
+        !!area &&
+        at instanceof Node &&
+        !area.contains(at) &&
+        !anchor?.current?.contains(at) &&
+        !additionalInside?.current?.contains(at)
+      )
     }
     const consume = (e: Event) => {
       e.preventDefault()
@@ -172,5 +181,5 @@ export function useAnchoredClose(
       document.removeEventListener("contextmenu", contextMenu, true)
       document.removeEventListener("keydown", key, true)
     }
-  }, [panel, anchor, enabled, consumeOutsidePress])
+  }, [panel, anchor, enabled, consumeOutsidePress, additionalInside])
 }

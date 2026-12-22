@@ -61,7 +61,7 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
       await click(more())
       await click(find('button[aria-label="Edit places"]'))
       await click(find('[data-edit-place="code"]'))
-      assert.deepEqual(row(), ["Chat", "Threads", "Canvas", "Code", "Less"])
+      assert.deepEqual(row(), ["Unpin Chat", "Unpin Threads", "Unpin Canvas", "Unpin Code", "Done"])
       const code = find('[data-edit-place="code"]')
       await act(async () => {
         code?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
@@ -78,7 +78,7 @@ test("live Places seeds the old order, edits per bot, and survives a reload", as
       await click(more())
       await click(find('button[aria-label="Edit places"]'))
       await click(find('[aria-label="Reset places to default"]'))
-      await until(() => row()[1] === "Canvas", "reset affects Scout only")
+      await until(() => row()[1] === "Unpin Canvas", "reset affects Scout only")
       const settings = await getSettings()
       assert.equal(settings.botPlaceOrders?.p1?.[2], "code")
       assert.deepEqual(settings.placeOrder, legacy, "the old order is not rewritten")
@@ -105,6 +105,8 @@ test("each bot can keep only two or three pins and the count survives reload", a
       assert.deepEqual(pins(), ["chat", "research", "meetings"])
       await click(find('button[aria-label="Unpin Research"]'))
       assert.deepEqual(pins(), ["chat", "meetings"])
+      assert.ok(more()?.classList.contains("col-start-5"), "More always occupies the fifth slot")
+      assert.ok(find('nav[aria-label="Places"]')?.classList.contains("grid-cols-5"), "the pinned row retains all five slots")
       await click(find('button[aria-label="Unpin Chat"]'))
       assert.deepEqual(pins(), ["chat", "meetings"], "minimum two stays intact")
       await click(done())
@@ -161,7 +163,13 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.equal(more()?.textContent, "", "phone collapse has no label")
       assert.equal(more()?.getAttribute("aria-label"), "Less")
       assert.ok(find('[data-places-page]')?.contains(more()), "the dock moves with the page")
+      const originalPanel = panel()
+      const originalChat = current()
       await click(find('button[aria-label="Edit places"]'))
+      assert.equal(panel(), originalPanel, "editing keeps the original revealed row")
+      assert.equal(current(), originalChat, "pinned shortcut stays mounted")
+      assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
+      assert.ok(current()?.className.includes("wiggle"), "pinned shortcuts wiggle in place")
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
       let pressed = false
@@ -251,9 +259,9 @@ test("live Places expands above Less on rail and desktop without moving the page
         }
         await click(find('button[aria-label="Edit places"]'))
         assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
-        const projects = find('[data-edit-place="projects"]')!
-        await click(projects)
-        assert.equal(find('[data-edit-place="projects"]')?.getAttribute("aria-pressed"), "true")
+        assert.ok(find('[aria-label="More destinations"]'), "the expanded places remain in the sidebar")
+        await click(find('button[aria-label="Pin Projects"]'))
+        assert.equal(find('button[aria-label="Unpin Projects"]')?.getAttribute("aria-pressed"), "true")
         await click(find('button[aria-label="Reset places to default"]'))
         await click([...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null)
         if (width >= 1280) {

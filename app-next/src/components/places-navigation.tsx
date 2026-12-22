@@ -1,30 +1,23 @@
 /** Places: two to four pinned shortcuts, attention-sorted More, and instant pin editing. */
 import {
   ChevronDownIcon,
-  GripVerticalIcon,
+  CheckIcon,
+  RotateCcwIcon,
   LayoutGridIcon,
   PinIcon,
   SlidersHorizontalIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react"
+import { useEffect, useRef, type RefObject } from "react"
 import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
-import {
-  moveNavigationPlace,
-  MIN_QUICK_PLACES,
-  QUICK_PLACES,
-  pinNavigationPlace,
-  splitPlaces,
-  sortByAttention,
-  unpinNavigationPlace,
-} from "@/lib/places-navigation"
+import { QUICK_PLACES, splitPlaces, sortByAttention } from "@/lib/places-navigation"
 import { PlaceMark } from "./place-mark"
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
-import { SheetFrame } from "./sheets"
 import { Presence } from "./presence"
 import { useClosing } from "@/lib/motion"
+import { PLACE_WIGGLE, type PlaceEditor } from "./use-places-editor"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
@@ -84,12 +77,14 @@ function DockPlace({
   line,
   onGo,
   overflow,
+  editor,
 }: {
   id: HubPlaceId
   current: HubPlaceId | null
   line?: PlaceLine
   onGo: (id: HubPlaceId) => void
   overflow?: boolean
+  editor?: PlaceEditor
 }) {
   const name = hubPlace(id).name
   const active = id === current
@@ -98,10 +93,26 @@ function DockPlace({
       type="button"
       data-quick-place={overflow ? undefined : id}
       data-more-place={overflow ? id : undefined}
-      aria-label={line?.line ? `${name}: ${line.line}` : name}
+      data-edit-place={editor ? id : undefined}
+      aria-label={
+        editor
+          ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`
+          : line?.line
+            ? `${name}: ${line.line}`
+            : name
+      }
+      aria-pressed={editor ? editor.pinned(id) : undefined}
       aria-current={active ? "page" : undefined}
-      onClick={() => onGo(id)}
-      className={cn(DOCK_TILE, active ? DOCK_ACTIVE : DOCK_IDLE)}
+      onPointerDown={(e) => editor?.begin(id, e)}
+      onKeyDown={(e) => editor?.key(id, e)}
+      onClick={() => (editor ? editor.toggle(id) : onGo(id))}
+      className={cn(
+        DOCK_TILE,
+        active ? DOCK_ACTIVE : DOCK_IDLE,
+        editor && PLACE_WIGGLE,
+        editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
+        editor?.target === id && "ring-2 ring-(--hub)",
+      )}
     >
       <PlaceIcon id={id} line={line} />
       {overflow && <span className="max-w-full truncate">{name}</span>}
@@ -118,6 +129,8 @@ export function PlacesDock({
   onMore,
   moreOpen,
   moreRef,
+  dockSurface,
+  editor,
 }: {
   order: readonly HubPlaceId[]
   pinCount?: number
@@ -127,16 +140,34 @@ export function PlacesDock({
   onMore: () => void
   moreOpen: boolean
   moreRef?: RefObject<HTMLButtonElement | null>
+  dockSurface?: RefObject<HTMLElement | null>
+  editor?: PlaceEditor
 }) {
   const { quick, more } = splitPlaces(order, pinCount)
   const moreActive = current !== null && more.includes(current)
   const { urgent, dot: moreDot } = urgentSummary(more, lines)
-  const label = moreOpen ? "Less" : "More"
+  const label = editor ? "Done" : moreOpen ? "Less" : "More"
   return (
-    <nav aria-label="Places" className={DOCK_ROW}>
+    <nav ref={dockSurface} aria-label="Places" className={cn(DOCK_ROW, "grid grid-cols-5")}>
       {quick.map((id) => (
-        <DockPlace key={id} id={id} current={current} line={lines[id]} onGo={onGo} />
+        <DockPlace
+          key={id}
+          id={id}
+          current={current}
+          line={lines[id]}
+          onGo={onGo}
+          editor={editor}
+        />
       ))}
+      {editor &&
+        Array.from({ length: Math.max(0, QUICK_PLACES - quick.length) }, (_, index) => (
+          <span
+            key={index}
+            data-edit-slot="pinned"
+            aria-hidden
+            className="h-14 rounded-full border border-dashed border-border"
+          />
+        ))}
       {!!more.length && (
         <button
           type="button"
@@ -147,16 +178,18 @@ export function PlacesDock({
           data-more-active={moreActive || undefined}
           aria-label={[
             label,
-            moreActive && current ? `${hubPlace(current).name} is open` : "",
+            !editor && moreActive && current ? `${hubPlace(current).name} is open` : "",
             !moreOpen && urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)
             .join(", ")}
           onClick={onMore}
-          className={cn(DOCK_TILE, moreOpen ? DOCK_ACTIVE : DOCK_IDLE)}
+          className={cn(DOCK_TILE, "col-start-5", moreOpen ? DOCK_ACTIVE : DOCK_IDLE)}
         >
           <span className="relative">
-            {moreOpen ? (
+            {editor ? (
+              <CheckIcon className="size-5" aria-hidden />
+            ) : moreOpen ? (
               <ChevronDownIcon className="size-5" aria-hidden />
             ) : (
               <LayoutGridIcon className="size-5" aria-hidden />
@@ -171,9 +204,104 @@ export function PlacesDock({
               />
             )}
           </span>
+          {editor && <span className="sr-only">Done</span>}
         </button>
       )}
     </nav>
+  )
+}
+
+export function DesktopPlaceRow({
+  id,
+  current,
+  line,
+  onGo,
+  editor,
+  overflow,
+}: {
+  id: HubPlaceId
+  current?: HubPlaceId | null
+  line?: PlaceLine
+  onGo?: (id: HubPlaceId) => void
+  editor?: PlaceEditor
+  overflow?: boolean
+}) {
+  const name = hubPlace(id).name
+  const on = current === id
+  const content = (
+    <>
+      <PlaceIcon
+        id={id}
+        line={line ? { ...line, dot: false, tone: undefined } : undefined}
+        size={18}
+      />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {line?.dot && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
+      {line?.line && (
+        <span
+          className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[line.tone ?? "muted"])}
+        >
+          {line.line}
+        </span>
+      )}
+    </>
+  )
+  const row =
+    "relative isolate flex h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap"
+  return editor ? (
+    <div
+      className={cn(
+        "relative flex h-11 items-center gap-1 rounded-xl",
+        on && DOCK_ACTIVE,
+        editor.dragging === id && "opacity-55 ring-2 ring-(--hub)",
+        editor.target === id && "ring-2 ring-(--hub)",
+      )}
+    >
+      <button
+        type="button"
+        data-edit-place={id}
+        aria-label={`Move ${name}`}
+        onPointerDown={(e) => editor.begin(id, e)}
+        onKeyDown={(e) => editor.key(id, e)}
+        className={cn(row, "cursor-grab touch-none select-none active:cursor-grabbing")}
+      >
+        {content}
+      </button>
+      <button
+        type="button"
+        aria-label={`${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`}
+        aria-pressed={editor.pinned(id)}
+        onClick={() => editor.toggle(id)}
+        className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+      >
+        <PinIcon
+          aria-hidden
+          className={cn("size-4", editor.pinned(id) && "fill-current text-(--hub-fg)")}
+        />
+      </button>
+    </div>
+  ) : (
+    <button
+      type="button"
+      data-more-place={overflow ? id : undefined}
+      aria-label={line?.line ? `${name}: ${line.line}` : name}
+      aria-current={on ? "page" : undefined}
+      onClick={() => onGo?.(id)}
+      className={cn(
+        row,
+        "w-full flex-none",
+        on ? "font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+      )}
+    >
+      {on && (
+        <span
+          data-side-active
+          aria-hidden
+          className="absolute inset-0 -z-10 rounded-xl bg-(--hub-soft)"
+        />
+      )}
+      {content}
+    </button>
   )
 }
 
@@ -184,35 +312,32 @@ export function SideMoreSection({
   current,
   lines,
   open,
-  editing,
+  editor,
   onToggle,
   onClose,
   onGo,
-  onOrder,
 }: {
   order: readonly HubPlaceId[]
   pinCount?: number
   current: HubPlaceId | null
   lines: Lines
   open: boolean
-  editing: boolean
+  editor?: PlaceEditor
   onToggle: () => void
   onClose: () => void
   onGo: (id: HubPlaceId) => void
-  onOrder: (next: HubPlaceId[], pinCount: number) => void
 }) {
   const surface = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   useAnchoredClose(surface, trigger, onClose, {
-    enabled: open,
+    enabled: open && !editor,
     onEscape: () => trigger.current?.focus({ preventScroll: true }),
   })
   const { more } = splitPlaces(order, pinCount)
-  if (editing) return <ReorderPlaces order={order} pinCount={pinCount} onOrder={onOrder} sidebar />
   if (!more.length) return null
   const moreActive = current !== null && more.includes(current)
   const { urgent, dot, label, tone } = urgentSummary(more, lines)
-  const orderedMore = sortByAttention(more, lines)
+  const orderedMore = editor ? more : sortByAttention(more, lines)
   const toggleLabel = open ? "Less" : "More"
   const row =
     "relative isolate flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap"
@@ -223,46 +348,26 @@ export function SideMoreSection({
         aria-label={open ? "More destinations" : undefined}
         inert={!open}
         className={cn(
-          "grid w-full transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
+          "relative grid w-full transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
           open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
+        {editor && <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-border" />}
         <div className="min-h-0 overflow-hidden">
           <Presence>
             {open && (
               <div className="flex flex-col gap-1">
-                {orderedMore.map((id) => {
-                  const { name } = hubPlace(id)
-                  const on = id === current
-                  const line = lines[id]
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      data-more-place={id}
-                      aria-label={line?.line ? `${name}: ${line.line}` : name}
-                      aria-current={on ? "page" : undefined}
-                      onClick={() => onGo(id)}
-                      className={cn(row, on ? DOCK_ACTIVE : "font-medium hover:bg-accent")}
-                    >
-                      <PlaceMark id={id} size={18} />
-                      <span className="min-w-0 flex-1 truncate">{name}</span>
-                      {line?.dot && (
-                        <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />
-                      )}
-                      {line?.line && (
-                        <span
-                          className={cn(
-                            "text-xs font-medium whitespace-nowrap",
-                            TONE_CLASS[line.tone ?? "muted"],
-                          )}
-                        >
-                          {line.line}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
+                {orderedMore.map((id) => (
+                  <DesktopPlaceRow
+                    key={id}
+                    id={id}
+                    current={current}
+                    line={lines[id]}
+                    onGo={onGo}
+                    editor={editor}
+                    overflow
+                  />
+                ))}
               </div>
             )}
           </Presence>
@@ -322,6 +427,9 @@ export function RailMoreToggle({
   open,
   onToggle,
   trigger,
+  editing,
+  onReset,
+  canReset,
 }: {
   order: readonly HubPlaceId[]
   pinCount?: number
@@ -330,11 +438,14 @@ export function RailMoreToggle({
   open: boolean
   onToggle: () => void
   trigger: RefObject<HTMLButtonElement | null>
+  editing?: boolean
+  onReset?: () => void
+  canReset?: boolean
 }) {
   const { more } = splitPlaces(order, pinCount)
   const { urgent, dot } = urgentSummary(more, lines)
   if (!more.length) return null
-  const label = open ? "Less" : "More"
+  const label = editing ? "Reset places to default" : open ? "Less" : "More"
   return (
     <button
       type="button"
@@ -343,20 +454,24 @@ export function RailMoreToggle({
       aria-expanded={open}
       aria-label={[
         label,
-        current && more.includes(current) ? `${hubPlace(current).name} is open` : "",
+        !editing && current && more.includes(current) ? `${hubPlace(current).name} is open` : "",
         !open && urgent.length ? `${urgent.length} places need attention` : "",
       ]
         .filter(Boolean)
         .join(", ")}
-      onClick={onToggle}
+      onClick={editing ? onReset : onToggle}
+      disabled={editing && !canReset}
       className={cn(
         "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
         open ? "h-11" : "h-14",
-        open ? DOCK_ACTIVE : DOCK_IDLE,
+        open && !editing ? DOCK_ACTIVE : DOCK_IDLE,
+        "disabled:opacity-40",
       )}
     >
       <span className="relative">
-        {open ? (
+        {editing ? (
+          <RotateCcwIcon className="size-5" aria-hidden />
+        ) : open ? (
           <ChevronDownIcon className="size-5 rotate-180" aria-hidden />
         ) : (
           <LayoutGridIcon className="size-[18px]" aria-hidden />
@@ -376,352 +491,90 @@ export function RailMoreToggle({
   )
 }
 
-/** Instant pin/unpin + drag or arrow-key reorder. Changes apply immediately to this bot. */
-function ReorderPlaces({
+/** Same revealed row in browse and edit; no larger editor replaces it. */
+export function PhonePlacesRow({
   order,
-  pinCount = QUICK_PLACES,
-  onOrder,
-  sidebar = false,
+  pinCount,
+  current,
+  lines,
+  trigger,
+  dockSurface,
+  editor,
+  onEdit,
+  onGo,
+  onReset,
+  canReset,
+  onClose,
 }: {
   order: readonly HubPlaceId[]
-  pinCount?: number
-  onOrder: (next: HubPlaceId[], pinCount: number) => void
-  sidebar?: boolean
-}) {
-  const [carrying, setCarrying] = useState<HubPlaceId | null>(null)
-  const [said, setSaid] = useState("")
-  const [minimumHint, setMinimumHint] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  const current = useRef({ order, pinCount })
-  useEffect(() => {
-    current.current = { order, pinCount }
-  }, [order, pinCount])
-  const touch = useRef<{
-    id: HubPlaceId
-    pointer: number
-    x: number
-    y: number
-    active: boolean
-    last?: HubPlaceId
-  } | null>(null)
-  const ignoreClickUntil = useRef(0)
-  const { quick, more } = splitPlaces(order, pinCount)
-  const write = (next: HubPlaceId[], message: string, count = current.current.pinCount) => {
-    current.current = { order: next, pinCount: count }
-    onOrder(next, count)
-    setMinimumHint(false)
-    setSaid(message)
-  }
-  const begin = (id: HubPlaceId, e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || !e.isPrimary) return
-    touch.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false }
-  }
-  const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    const held = touch.current
-    if (!held || held.pointer !== e.pointerId) return
-    if (!held.active) {
-      if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 8) return
-      held.active = true
-      root.current?.setPointerCapture?.(e.pointerId)
-      setCarrying(held.id)
-    }
-    const target = Array.from(
-      root.current?.querySelectorAll<HTMLButtonElement>("[data-edit-place]") ?? [],
-    ).find((tile) => {
-      const box = tile.getBoundingClientRect()
-      return (
-        e.clientX >= box.left &&
-        e.clientX <= box.right &&
-        e.clientY >= box.top &&
-        e.clientY <= box.bottom
-      )
-    })?.dataset.editPlace as HubPlaceId | undefined
-    if (!target || target === held.id || target === held.last) return
-    held.last = target
-    const next = moveNavigationPlace(
-      current.current.order,
-      held.id,
-      current.current.order.indexOf(target),
-    )
-    write(next, `${hubPlace(held.id).name} moved to position ${next.indexOf(held.id) + 1}`)
-  }
-  const end = (e: PointerEvent<HTMLDivElement>) => {
-    if (touch.current?.pointer !== e.pointerId) return
-    if (touch.current.active) {
-      ignoreClickUntil.current = performance.now() + 180
-      if (root.current?.hasPointerCapture?.(e.pointerId))
-        root.current.releasePointerCapture(e.pointerId)
-    }
-    touch.current = null
-    setCarrying(null)
-  }
-  const togglePin = (id: HubPlaceId, pinned: boolean) => {
-    if (performance.now() < ignoreClickUntil.current) return
-    if (pinned && current.current.pinCount <= MIN_QUICK_PLACES) {
-      setMinimumHint(true)
-      setSaid("Keep at least two pinned places.")
-      return
-    }
-    const next = pinned
-      ? unpinNavigationPlace(current.current.order, id, current.current.pinCount)
-      : pinNavigationPlace(current.current.order, id, current.current.pinCount)
-    write(next.order, `${hubPlace(id).name} ${pinned ? "unpinned" : "pinned"}`, next.pinCount)
-    requestAnimationFrame(() =>
-      root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
-    )
-  }
-  const tile = (id: HubPlaceId, shortcut: boolean) => {
-    const name = hubPlace(id).name
-    const vertical = !sidebar && shortcut
-    const adaptive = !sidebar && !shortcut
-    return (
-      <button
-        key={id}
-        type="button"
-        data-edit-place={id}
-        aria-pressed={shortcut}
-        aria-label={`${shortcut ? "Unpin" : "Pin"} ${name}`}
-        aria-description={
-          shortcut && pinCount <= MIN_QUICK_PLACES
-            ? "Keep at least two pinned places. You can still reorder this place."
-            : undefined
-        }
-        onPointerDown={(e) => begin(id, e)}
-        onClick={() => togglePin(id, shortcut)}
-        onKeyDown={(e) => {
-          const delta =
-            e.key === "ArrowLeft" || e.key === "ArrowUp"
-              ? -1
-              : e.key === "ArrowRight" || e.key === "ArrowDown"
-                ? 1
-                : 0
-          if (!delta) return
-          e.preventDefault()
-          const next = moveNavigationPlace(
-            current.current.order,
-            id,
-            current.current.order.indexOf(id) + delta,
-          )
-          write(next, `${name} moved to position ${next.indexOf(id) + 1}`)
-          requestAnimationFrame(() =>
-            root.current?.querySelector<HTMLButtonElement>(`[data-edit-place="${id}"]`)?.focus(),
-          )
-        }}
-        className={cn(
-          "relative flex min-w-0 cursor-grab touch-none items-center gap-2.5 rounded-xl text-sm font-medium whitespace-nowrap select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
-          sidebar
-            ? "h-11 w-full px-3 text-left"
-            : vertical
-              ? "min-h-16 flex-col justify-center gap-2 p-2 px-1 text-[11px]"
-              : cn(
-                  "min-h-12 p-2 px-3 text-left",
-                  adaptive &&
-                    "@[540px]:min-h-[76px] @[540px]:flex-col @[540px]:justify-center @[540px]:gap-1.5 @[540px]:px-1 @[540px]:text-center @[540px]:text-[11px]",
-                ),
-          shortcut ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60 hover:bg-accent",
-          carrying === id && "opacity-55 ring-2 ring-(--hub)",
-        )}
-      >
-        <PlaceIcon id={id} size={sidebar ? 18 : 20} />
-        <span
-          className={cn(
-            "min-w-0 truncate",
-            !vertical && "flex-1",
-            adaptive && "@[540px]:max-w-full @[540px]:flex-none",
-          )}
-        >
-          {name}
-        </span>
-        {shortcut ? (
-          <PinIcon
-            aria-hidden
-            className={cn(
-              "size-3.5 shrink-0 fill-current text-(--hub-fg)",
-              vertical && "absolute top-1.5 right-1.5 size-3",
-            )}
-          />
-        ) : (
-          <GripVerticalIcon
-            aria-hidden
-            className={cn(
-              "size-3.5 shrink-0 text-muted-foreground/65",
-              adaptive && "@[540px]:absolute @[540px]:top-1.5 @[540px]:right-1.5",
-            )}
-          />
-        )}
-      </button>
-    )
-  }
-  return (
-    <div
-      ref={root}
-      data-base-ui-swipe-ignore=""
-      onPointerMove={onMove}
-      onPointerUp={end}
-      onPointerCancel={end}
-      className={cn(
-        "min-h-0 flex-1",
-        sidebar ? "flex flex-col gap-1" : "overflow-y-auto overscroll-contain px-3 pb-3",
-      )}
-    >
-      <section aria-label="Pinned" className={cn("flex flex-col", sidebar ? "gap-1" : "gap-2")}>
-        {!sidebar && <h2 className="px-1 text-xs font-semibold text-muted-foreground">Pinned</h2>}
-        <div
-          className={cn(
-            sidebar
-              ? "grid grid-cols-1 gap-1"
-              : "flex flex-wrap justify-center gap-1.5 [&>button]:shrink-0 [&>button]:basis-[calc((100%_-_18px)/4)]",
-          )}
-        >
-          {quick.map((id) => tile(id, true))}
-        </div>
-      </section>
-      {!!more.length && (
-        <section
-          aria-label="Remaining places"
-          className={cn("flex flex-col", sidebar ? "mt-2 gap-1" : "mt-4 gap-2")}
-        >
-          <h2
-            className={cn(
-              "text-xs font-semibold text-muted-foreground",
-              sidebar ? "px-3 pt-1" : "px-1",
-            )}
-          >
-            More
-          </h2>
-          <div
-            className={cn(
-              "grid",
-              sidebar ? "grid-cols-1 gap-1" : "grid-cols-2 gap-1.5 @[540px]:grid-cols-6",
-            )}
-          >
-            {more.map((id) => tile(id, false))}
-          </div>
-        </section>
-      )}
-      {minimumHint && pinCount <= MIN_QUICK_PLACES && (
-        <p className="px-2 pt-1 text-xs text-muted-foreground">Keep at least two pinned places.</p>
-      )}
-      <span className="sr-only" aria-live="polite">
-        {said}
-      </span>
-    </div>
-  )
-}
-
-type EditorProps = {
-  order: readonly HubPlaceId[]
   pinCount: number
-  onOrder: (next: HubPlaceId[], pinCount: number) => void
+  current: HubPlaceId | null
+  lines: Lines
+  trigger: RefObject<HTMLButtonElement | null>
+  dockSurface: RefObject<HTMLElement | null>
+  editor?: PlaceEditor
+  onEdit: () => void
+  onGo: (id: HubPlaceId) => void
   onReset: () => void
   canReset: boolean
   onClose: () => void
-}
-
-function EditPlacesContent({ order, pinCount, onOrder, onReset, canReset, onClose }: EditorProps) {
-  return (
-    <>
-      <div className="flex shrink-0 items-center gap-1 px-4 py-2">
-        <p className="min-w-0 flex-1 truncate font-semibold">Edit places</p>
-        <button
-          type="button"
-          disabled={!canReset}
-          onClick={onReset}
-          aria-label="Reset places to default"
-          className="min-h-11 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-        >
-          Reset
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold whitespace-nowrap text-(--hub-fg)"
-        >
-          Done
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <ReorderPlaces order={order} pinCount={pinCount} onOrder={onOrder} />
-      </div>
-    </>
-  )
-}
-
-/** The rail stays inline when browsing. Editing is a separate card with room for drag handles. */
-export function RailPlacesEditor(props: EditorProps) {
-  return (
-    <SheetFrame label="Edit places" onClose={props.onClose} className="overflow-hidden">
-      <EditPlacesContent {...props} />
-    </SheetFrame>
-  )
-}
-
-/** Only an explicit Edit request opens a larger editor; browsing is one identical dock row. */
-export function PhonePlacesRow({
-  current,
-  lines,
-  editing,
-  trigger,
-  onEdit,
-  onGo,
-  ...editor
-}: EditorProps & {
-  current: HubPlaceId | null
-  lines: Lines
-  editing: boolean
-  trigger: RefObject<HTMLButtonElement | null>
-  onEdit: () => void
-  onGo: (id: HubPlaceId) => void
 }) {
   const closing = useClosing()
-  const { more } = splitPlaces(editor.order, editor.pinCount)
+  const { more } = splitPlaces(order, pinCount)
   const panel = useRef<HTMLElement>(null)
-  useOverlayLayer(!closing, editor.onClose)
-  useAnchoredClose(panel, trigger, editor.onClose, {
+  useOverlayLayer(!closing, onClose)
+  useAnchoredClose(panel, trigger, onClose, {
     enabled: !closing,
     consumeOutsidePress: true,
+    additionalInside: editor ? dockSurface : undefined,
   })
   useEffect(() => {
     if (!closing) panel.current?.focus({ preventScroll: true })
-  }, [closing, editing])
+  }, [closing])
   return (
     <section
       ref={panel}
-      role={closing ? undefined : editing ? "dialog" : "group"}
+      role={closing ? undefined : "group"}
       tabIndex={-1}
       id={closing ? undefined : "places-expanded-dock"}
-      aria-label={closing ? undefined : editing ? "Edit places" : "More destinations"}
+      aria-label={closing ? undefined : editor ? "Edit places" : "More destinations"}
       aria-hidden={closing || undefined}
       inert={closing}
-      className={
-        editing
-          ? "@container mx-auto flex max-h-[min(56dvh,420px)] min-h-0 w-full max-w-[672px] flex-col overflow-hidden outline-none"
-          : "outline-none"
-      }
+      className="relative outline-none"
     >
-      {editing ? (
-        <EditPlacesContent {...editor} />
-      ) : (
-        <div
-          className={cn(
-            DOCK_ROW,
-            "h-auto max-h-[min(42dvh,248px)] overflow-y-auto overscroll-contain",
-          )}
+      {editor && <span aria-hidden className="absolute inset-x-4 top-0 h-px bg-border" />}
+      <div
+        className={cn(
+          DOCK_ROW,
+          "h-auto max-h-[min(42dvh,248px)] overflow-y-auto overscroll-contain",
+        )}
+      >
+        {(editor ? more : sortByAttention(more, lines)).map((id) => (
+          <DockPlace
+            key={id}
+            id={id}
+            current={current}
+            line={lines[id]}
+            onGo={onGo}
+            overflow
+            editor={editor}
+          />
+        ))}
+        <button
+          type="button"
+          aria-label={editor ? "Reset places to default" : "Edit places"}
+          disabled={!!editor && !canReset}
+          onClick={editor ? onReset : onEdit}
+          className={cn(DOCK_TILE, DOCK_IDLE, "disabled:opacity-40")}
         >
-          {sortByAttention(more, lines).map((id) => (
-            <DockPlace key={id} id={id} current={current} line={lines[id]} onGo={onGo} overflow />
-          ))}
-          <button
-            type="button"
-            aria-label="Edit places"
-            onClick={onEdit}
-            className={cn(DOCK_TILE, DOCK_IDLE)}
-          >
+          {editor ? (
+            <RotateCcwIcon className="size-5" aria-hidden />
+          ) : (
             <SlidersHorizontalIcon className="size-5" aria-hidden />
-            <span>Edit</span>
-          </button>
-        </div>
-      )}
+          )}
+          <span>{editor ? "Reset" : "Edit"}</span>
+        </button>
+      </div>
     </section>
   )
 }

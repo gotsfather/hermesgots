@@ -9,13 +9,8 @@ import {
 } from "@/lib/places-navigation"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import type { PlaceLine } from "./menu-data"
-import {
-  SideMoreSection,
-  PlacesDock,
-  PhonePlacesRow,
-  RailPlacesEditor,
-  RailMoreToggle,
-} from "./places-navigation"
+import { SideMoreSection, PlacesDock, PhonePlacesRow, RailMoreToggle } from "./places-navigation"
+import { usePlacesEditor } from "./use-places-editor"
 import { useDevice } from "./responsive"
 
 type Mode = "more" | "edit"
@@ -48,19 +43,41 @@ export function usePlacesChrome({
     order: DEFAULT_PLACE_ORDER,
     pinCount: QUICK_PLACES,
   })
-  const order = stored ?? sample.order
-  const pinCount = normalizePinCount(storedCount ?? sample.pinCount)
+  const savedOrder = stored ?? sample.order
+  const savedCount = normalizePinCount(storedCount ?? sample.pinCount)
   const save =
     onOrder ?? ((next: HubPlaceId[], count: number) => setSample({ order: next, pinCount: count }))
-  const { quick, more } = splitPlaces(order, pinCount)
   const [panel, setPanel] = useState<{ key: string; mode: Mode } | undefined>(
     initial ? { key, mode: initial } : undefined,
   )
   const mode = panel?.key === key ? panel.mode : undefined
-  const edit = device === "desktop" && mode === "edit"
-  const show = (next: Mode) => setPanel({ key, mode: next })
+  const editing = mode === "edit"
+  const [draft, setDraft] = useState<{ key: string; order: HubPlaceId[]; pinCount: number }>()
+  const saved = splitPlaces(savedOrder, savedCount)
+  const order = editing
+    ? draft?.key === key
+      ? draft.order
+      : [...saved.quick, ...sortByAttention(saved.more, lines)]
+    : savedOrder
+  const pinCount = editing && draft?.key === key ? draft.pinCount : savedCount
+  const { quick, more } = splitPlaces(order, pinCount)
+  const write = (next: HubPlaceId[], count: number) => {
+    setDraft({ key, order: next, pinCount: count })
+    save(next, count)
+  }
+  const editor = usePlacesEditor(editing, order, pinCount, write)
+  const show = (next: Mode) => {
+    if (next === "edit")
+      setDraft({
+        key,
+        order: [...saved.quick, ...sortByAttention(saved.more, lines)],
+        pinCount: savedCount,
+      })
+    setPanel({ key, mode: next })
+  }
   const moreButton = useRef<HTMLButtonElement>(null)
   const railSurface = useRef<HTMLDivElement>(null)
+  const dockSurface = useRef<HTMLElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
     if (restoreFocus && device !== "desktop") {
@@ -76,30 +93,25 @@ export function usePlacesChrome({
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
-  const reset = () => save([...DEFAULT_PLACE_ORDER], QUICK_PLACES)
+  const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES)
   const canReset = !isDefaultPlaceOrder(order) || pinCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
-  const editor = {
-    order,
-    pinCount,
-    onOrder: save,
-    onReset: reset,
-    canReset,
-    onClose: () => close(true),
-  }
   const panelContent = phoneOpen ? (
     <PhonePlacesRow
-      {...editor}
+      order={order}
+      pinCount={pinCount}
       current={current}
       lines={lines}
       trigger={moreButton}
-      editing={mode === "edit"}
+      dockSurface={dockSurface}
+      editor={editor}
       onEdit={() => show("edit")}
       onGo={go}
+      onReset={reset}
+      canReset={canReset}
+      onClose={() => close(true)}
     />
   ) : null
-  const wideEditor =
-    device === "tablet" && mode === "edit" ? <RailPlacesEditor {...editor} /> : null
   const overflow =
     device === "desktop" ? (
       <SideMoreSection
@@ -107,12 +119,11 @@ export function usePlacesChrome({
         pinCount={pinCount}
         current={current}
         lines={lines}
-        open={mode === "more"}
-        editing={edit}
+        open={mode !== undefined}
+        editor={editor}
         onToggle={toggle}
         onClose={() => close()}
         onGo={go}
-        onOrder={save}
       />
     ) : device === "tablet" ? (
       <RailMoreToggle
@@ -120,7 +131,10 @@ export function usePlacesChrome({
         pinCount={pinCount}
         current={current}
         lines={lines}
-        open={mode === "more"}
+        open={mode !== undefined}
+        editing={editing}
+        onReset={reset}
+        canReset={canReset}
         onToggle={toggle}
         trigger={moreButton}
       />
@@ -139,27 +153,33 @@ export function usePlacesChrome({
           onMore={toggle}
           moreOpen={phoneOpen}
           moreRef={moreButton}
+          dockSurface={dockSurface}
+          editor={editor}
         />
       </div>
     ) : null,
     pushPanel: panelContent,
-    wideEditor,
     list: {
       current: current ?? undefined,
-      places: edit ? [] : quick,
+      places: quick,
+      editor,
       railMorePlaces:
-        device === "tablet" && mode === "more" ? sortByAttention(more, lines) : undefined,
+        device === "tablet" && mode !== undefined
+          ? editing
+            ? more
+            : sortByAttention(more, lines)
+          : undefined,
       railSurface,
       lines,
       overflow,
       onGo: go,
       onEditPlaces:
         device === "desktop"
-          ? () => (edit ? close() : show("edit"))
+          ? () => (editing ? close() : show("edit"))
           : device === "tablet" || more.length === 0
-            ? () => show("edit")
+            ? () => (editing ? close() : show("edit"))
             : undefined,
-      editingPlaces: edit,
+      editingPlaces: editing,
       onResetPlaces: reset,
       canResetPlaces: canReset,
     },

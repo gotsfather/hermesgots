@@ -361,8 +361,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           }
         />
         <ChatColumn bot={bot} />
-        {chrome.wideEditor}
-      </HubScope>
+        </HubScope>
     </PlacesPushFrame>
   )
 }
