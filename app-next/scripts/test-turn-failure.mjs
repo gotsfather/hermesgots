@@ -4,7 +4,12 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { readSessionFailure } from "../src/chat-next/api.ts"
-import { failureRecordsOf, failureWords, TURN_FAILURE_WORDS } from "../src/lib/turn-failure.ts"
+import {
+  failureDetailsOf,
+  failureMapsOf,
+  failureWords,
+  TURN_FAILURE_WORDS,
+} from "../src/lib/turn-failure.ts"
 
 const NOW = 1_800_000_000_000
 
@@ -83,6 +88,11 @@ test("a reset time is worded in minutes, hours or days", () => {
     failureWords({ text: "Limited.", failureClass: "rate_limit", resetsAt: NOW + ms }, NOW).line
   assert.equal(line(30_000), "Rate limited by the provider — resets in under a minute")
   assert.equal(line(12 * 60_000), "Rate limited by the provider — resets in 12 min")
+  assert.equal(
+    line(59 * 60_000 + 30_000),
+    "Rate limited by the provider — resets in 60 min",
+    "a reset 30 s short of an hour is not 0h 59m",
+  )
   assert.equal(line(2 * 3_600_000 + 5 * 60_000), "Rate limited by the provider — resets in 2h 5m")
   assert.equal(line(2 * 3_600_000), "Rate limited by the provider — resets in 2h")
   assert.equal(
@@ -132,18 +142,27 @@ test("every known class has words and no sentence ends on a full stop", () => {
   }
 })
 
-test("an older device's failure map of plain words reads as their text", () => {
+test("a device record carries the old build's words and this build's details, both ways", () => {
+  const details = {
+    "1": { text: "You have used up this account's usage for now.", failureClass: "rate_limit" },
+    "2": { text: "Invalid key.", failureClass: "auth", retryable: false },
+  }
+  const maps = failureMapsOf(details)
+  assert.deepEqual(maps.failures, {
+    "1": "You have used up this account's usage for now.",
+    "2": "Invalid key.",
+  })
+  assert.deepEqual(maps.failureDetails, details, "the typed detail rides beside the old map")
+  assert.equal(typeof maps.failures["1"], "string", "an older build reads plain words from `failures`")
+  assert.deepEqual(failureDetailsOf(maps.failures, maps.failureDetails), details)
+
   assert.deepEqual(
-    failureRecordsOf({
-      "1": "You have used up this account's usage for now.",
-      "2": { text: "Invalid key.", failureClass: "auth" },
-    }),
-    {
-      "1": { text: "You have used up this account's usage for now." },
-      "2": { text: "Invalid key.", failureClass: "auth" },
-    },
+    failureDetailsOf({ "1": "Words an older build kept." }, undefined),
+    { "1": { text: "Words an older build kept." } },
+    "a record from before the typed fields reads as its text",
   )
-  assert.equal(failureRecordsOf(undefined), undefined)
+  assert.equal(failureDetailsOf(undefined, undefined), undefined)
+  assert.deepEqual(failureMapsOf(undefined), {})
 })
 
 const CONNECTION = { server: "http://hermes.test/v1", key: "k" }

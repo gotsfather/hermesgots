@@ -77,8 +77,7 @@ function resetWords(resetsAt: number, now: number): string | undefined {
   const ms = resetsAt - now
   if (ms <= 0) return undefined
   if (ms < MINUTE) return "resets in under a minute"
-  const minutes = Math.ceil(ms / MINUTE)
-  if (minutes < 60) return `resets in ${minutes} min`
+  if (ms < HOUR) return `resets in ${Math.ceil(ms / MINUTE)} min`
   if (ms < DAY) {
     const hours = Math.floor(ms / HOUR)
     const rest = Math.floor((ms % HOUR) / MINUTE)
@@ -104,19 +103,40 @@ function hintWords(failure: FailureDetail, now: number): string {
 }
 
 /**
- * A held failure map as this build reads it: a device from before the typed failure fields kept
- * each row's plain words as one string, which becomes that row's `text`.
+ * A kept failure map to write on the device record: the old build's `failures` map of plain words
+ * beside the typed `failureDetails` map, so an older build reading this device record still reads
+ * each failure's text and this build reads the typed fields back.
  */
-export function failureRecordsOf(
-  record: Record<string, FailureDetail | string> | undefined,
+export function failureMapsOf(
+  failures: Record<string, FailureDetail> | undefined,
+): {
+  failures?: Record<string, string>
+  failureDetails?: Record<string, FailureDetail>
+} {
+  if (!failures) return {}
+  return {
+    failures: Object.fromEntries(
+      Object.entries(failures).map(([row, detail]) => [row, detail.text]),
+    ),
+    failureDetails: failures,
+  }
+}
+
+/**
+ * A device record's failure maps as this build reads them: the typed `failureDetails` map where
+ * this build wrote one, and an older build's `failures` map of plain strings as each row's text.
+ */
+export function failureDetailsOf(
+  failures: Record<string, string> | undefined,
+  details: Record<string, FailureDetail> | undefined,
 ): Record<string, FailureDetail> | undefined {
-  if (!record) return undefined
-  return Object.fromEntries(
-    Object.entries(record).map(([row, value]) => [
-      row,
-      typeof value === "string" ? { text: value } : value,
-    ]),
-  )
+  if (!failures && !details) return undefined
+  const out: Record<string, FailureDetail> = {}
+  for (const [row, text] of Object.entries(failures ?? {})) out[row] = { text }
+  for (const [row, detail] of Object.entries(details ?? {})) {
+    out[row] = { ...detail, text: failures?.[row] ?? detail.text }
+  }
+  return out
 }
 
 /**

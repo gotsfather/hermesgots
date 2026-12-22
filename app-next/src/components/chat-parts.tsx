@@ -538,8 +538,10 @@ export function Failed({
   )
   return (
     <div className="flex flex-col items-start gap-1">
-      <p className="text-sm text-destructive-ink">{words.line}</p>
-      {words.detail && <p className="text-xs text-muted-foreground">{words.detail}</p>}
+      <p className="text-sm break-words text-destructive-ink">{words.line}</p>
+      {words.detail && (
+        <p className="text-xs break-words text-muted-foreground">{words.detail}</p>
+      )}
       {onRetry && (
         <button
           type="button"

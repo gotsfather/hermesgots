@@ -198,7 +198,10 @@ export interface SessionState {
   live?: LiveTurn
   stats?: Record<string, MessageStats>
   thinking?: Record<string, ReasoningRun[]>
-  failures?: Record<string, FailureDetail>
+  /** An older build's failure map: one row's plain words per entry. */
+  failures?: Record<string, string>
+  /** This build's failure map: each row's words and the typed provider failure fields beside them. */
+  failureDetails?: Record<string, FailureDetail>
   queue?: { items: Queued[]; paused: boolean }
   unsent?: Unsent[]
   steering?: SentSteer[]

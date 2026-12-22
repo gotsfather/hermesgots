@@ -10,7 +10,7 @@ import { db, type SessionRow, type SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
 import { rowText } from "@/lib/row-text"
-import { failureRecordsOf } from "@/lib/turn-failure"
+import { failureDetailsOf, failureMapsOf } from "@/lib/turn-failure"
 
 import type { Row } from "./fold"
 import { initial, type ThreadState } from "./state"
@@ -106,28 +106,31 @@ function resumedTurn(live: LiveTurn): LiveTurn {
   return { ...held, turn }
 }
 
-const recordOf = (session: string, state: ThreadState): SessionState => ({
-  session,
-  agents: state.agents,
-  partial: state.partial ? true : undefined,
-  archived: state.archived ? true : undefined,
-  live: state.live,
-  queue: state.queue,
-  stats: state.stats,
-  thinking: state.thinking,
-  failures: state.failures,
-  unsent: state.unsent,
-  steering: state.steering,
-  started: state.started,
-  answers: state.answers,
-  clarifyForm: state.clarifyForm && {
-    ...state.clarifyForm,
-    taken: {
-      form: state.clarifyForm.taken.form,
-      ...(state.clarifyForm.taken.handed ? { handed: true as const } : {}),
+const recordOf = (session: string, state: ThreadState): SessionState => {
+  const failures = failureMapsOf(state.failures)
+  return {
+    session,
+    agents: state.agents,
+    partial: state.partial ? true : undefined,
+    archived: state.archived ? true : undefined,
+    live: state.live,
+    queue: state.queue,
+    stats: state.stats,
+    thinking: state.thinking,
+    ...failures,
+    unsent: state.unsent,
+    steering: state.steering,
+    started: state.started,
+    answers: state.answers,
+    clarifyForm: state.clarifyForm && {
+      ...state.clarifyForm,
+      taken: {
+        form: state.clarifyForm.taken.form,
+        ...(state.clarifyForm.taken.handed ? { handed: true as const } : {}),
+      },
     },
-  },
-})
+  }
+}
 
 const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a !== undefined &&
@@ -138,7 +141,8 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a.queue === b.queue &&
   a.stats === b.stats &&
   a.thinking === b.thinking &&
-  a.failures === b.failures &&
+  equal(a.failures, b.failures) &&
+  equal(a.failureDetails, b.failureDetails) &&
   a.unsent === b.unsent &&
   a.steering === b.steering &&
   a.started === b.started &&
@@ -166,7 +170,7 @@ export async function loadSession(session: string): Promise<{
     queue: record?.queue,
     stats: record?.stats,
     thinking: record?.thinking,
-    failures: failureRecordsOf(record?.failures as Record<string, { text: string } | string> | undefined),
+    failures: failureDetailsOf(record?.failures, record?.failureDetails),
     unsent: record?.unsent,
     steering: record?.steering,
     started: record?.started,

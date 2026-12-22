@@ -23,10 +23,13 @@ draws the raw text alone — never a guessed translation — and the Try again b
 failed turn that has a request, as it was before. `failure_retryable` only words the hint; gating a
 retry button on it is left as a product question.
 
-**The state carries the detail, and old devices still read.** The app's per-row `failures` map now
-holds a `FailureDetail` rather than a string, and `failureRecordsOf` converts a device record from
-the old build (one string per row) to `{ text }` when it loads. The Storybook Chat board gains the
-corresponding `failedturn` moment so the new card shape is designed and tested beside the live one.
+**The state carries the detail, and both builds read the device's copy.** The app's per-row
+`failures` map in memory holds a `FailureDetail`; on disk the record keeps the older build's
+`failures` map of plain strings beside a `failureDetails` map of the typed details (`failureMapsOf` in
+`turn-failure.ts`). This build reads either through `failureDetailsOf`, so a device record from the
+previous build keeps its words, and an older build reading this record still reads each failure's
+text rather than an object. The Storybook Chat board gains the corresponding `failedturn` moment so
+the new card shape is designed and tested beside the live one.
 
 ## Considered options
 

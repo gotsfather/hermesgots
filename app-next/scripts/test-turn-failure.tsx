@@ -110,6 +110,15 @@ test("the failed card draws a known class's reason, hint, raw words and Try agai
   )
 })
 
+test("both lines of the failed card wrap an unbroken provider text", async () => {
+  const long = "provider-error-".repeat(10)
+  await mount(<Failed text={long} failureClass="rate_limit" now={NOW} />, async () => {
+    const lines = [...document.querySelectorAll("p")]
+    assert.equal(lines.length, 2, "the short reason and the raw words")
+    for (const line of lines) assert.ok(line.classList.contains("break-words"), line.textContent)
+  })
+})
+
 test("the failed card falls back to the raw words alone when the class is unknown or absent", async () => {
   await mount(
     <Failed text="Provider said something new." failureClass="a_newer_reason" now={NOW} />,
