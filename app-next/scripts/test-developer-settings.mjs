@@ -6,7 +6,7 @@ import {
   DEVELOPER_TAPS,
   DEVELOPER_TAP_WINDOW_MS,
   developerShown,
-  agentKindShown,
+  agentKindAllowed,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
   tapUnlock,
@@ -52,28 +52,12 @@ test("OpenAI and Anthropic agents are off by default and need both Developer and
 
 test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {
   for (const kind of ["a2a", "mcp"]) {
-    for (const settings of [
-      undefined,
-      null,
-      {},
-      { developer: true },
-      { developer: true, openaiAnthropicAgents: false },
-    ]) {
-      assert.equal(agentKindShown(kind, settings), true, `${kind} stays shown`)
-    }
+    assert.equal(agentKindAllowed(kind, false), true, `${kind} stays shown while off`)
+    assert.equal(agentKindAllowed(kind, true), true, `${kind} stays shown while on`)
   }
   for (const kind of ["anthropic", "openai"]) {
-    for (const settings of [
-      undefined,
-      null,
-      {},
-      { developer: true },
-      { developer: false, openaiAnthropicAgents: true },
-      { openaiAnthropicAgents: true },
-    ]) {
-      assert.equal(agentKindShown(kind, settings), false, `${kind} stays hidden`)
-    }
-    assert.equal(agentKindShown(kind, { developer: true, openaiAnthropicAgents: true }), true)
+    assert.equal(agentKindAllowed(kind, false), false, `${kind} stays hidden while off`)
+    assert.equal(agentKindAllowed(kind, true), true, `${kind} shows while on`)
   }
 })
 

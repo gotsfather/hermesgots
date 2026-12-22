@@ -11,7 +11,7 @@ behind a Developer switch, off by default; A2A and MCP stay available.
 - **The switch is local and off by default.** `openaiAnthropicAgents` lives on the device's settings
   row (`device-settings.ts`) and never syncs. A fresh install and a row that never wrote the field
   show neither the switch nor the hidden types. `developer-settings.ts` holds the import-free rules
-  (`openaiAnthropicAgentsShown`, `agentKindShown`); Settings › Developer › External agents draws the
+  (`openaiAnthropicAgentsShown`, `agentKindAllowed`); Settings › Developer › External agents draws the
   **OpenAI & Anthropic agents** row, on only while `developer && openaiAnthropicAgents`.
 - **Off means hidden, not deleted.** Off, the host page hides every configured API agent (`anthropic`
   or `openai`); the @ mention menu hides the roster entries with those transports; and the
