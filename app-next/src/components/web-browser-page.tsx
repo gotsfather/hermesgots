@@ -21,7 +21,7 @@ import { useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
-import { BrowseStatusCard } from "@/components/browse-parts"
+import { BrowseStatus } from "@/components/browse-parts"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
@@ -187,7 +187,7 @@ export function WebBrowserPage({
         )}
       </SettingsSection>
       {tabs && usesChrome(mode) && through === "browse" && (
-        <BrowseStatusCard title="browse" status={tabs.status} onSetUp={onSetUp} />
+        <BrowseStatus title="browse" status={tabs.status} onSetUp={onSetUp} />
       )}
       {usesChrome(value.mode) && through === "webbridge" && (
         <SettingsSection title="Kimi WebBridge">

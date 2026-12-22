@@ -633,10 +633,27 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
-      {tab === "browser" && host && has(BROWSE_FEATURE) && (
-        <OpenTabsHere key={bot.id} name={name} host={host} onOpen={options.onBrowserTab} onSetUp={setUpBrowse} />
-      )}
-      {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+      {tab === "browser" &&
+        (host && has(BROWSE_FEATURE) ? (
+          <OpenTabsHere
+            key={bot.id}
+            name={name}
+            host={host}
+            onOpen={options.onBrowserTab}
+            onSetUp={setUpBrowse}
+            visits={(state) => (
+              <BrowserTab
+                name={name}
+                host={host}
+                info={state === "reading" ? undefined : info}
+                has={has}
+                bare={state === "setup"}
+              />
+            )}
+          />
+        ) : (
+          <BrowserTab name={name} host={host} info={info} has={has} />
+        ))}
       </div>
     </ProfileFrame>
   )

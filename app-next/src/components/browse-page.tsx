@@ -2,12 +2,13 @@
  * A bot's tabs in your own Chrome with its host behind them: the list on its profile's Browser tab,
  * and one tab over the whole app, where you watch it, take it over and hand it back.
  */
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "@/components/banner"
-import { BrowseStatusCard, OpenTabs } from "@/components/browse-parts"
+import { BrowseStatus, OpenTabs } from "@/components/browse-parts"
 import { BrowseScreen } from "@/components/browse-screen"
 import {
+  needsSetup,
   type BrowseAction,
   type BrowseField,
   type BrowseTab,
@@ -29,23 +30,36 @@ export function OpenTabsHere({
   host,
   onOpen,
   onSetUp,
+  visits,
 }: {
   name: string
   host: HostConnection
   onOpen: (tab: number) => void
   /** Opens a new chat with the setup written in its box. */
   onSetUp: () => void
+  /** What stands under the tabs, told whether browse is still read or has yet to be set up. */
+  visits: (state: "reading" | "setup" | "shown") => ReactNode
 }) {
   const browse = useBrowse(host, true, name)
   const [closing, setClosing] = useState<number>()
   const record = browse.record
   if (!record)
     return browse.failed ? (
-      <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
-    ) : null
-  if (record.mode === "builtin") return null
+      <>
+        <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
+        {visits("shown")}
+      </>
+    ) : (
+      visits("reading")
+    )
+  if (record.mode === "builtin") return visits("shown")
   if (record.status !== "ready")
-    return <BrowseStatusCard title="Open tabs" status={record.status} onSetUp={onSetUp} />
+    return (
+      <>
+        <BrowseStatus title="Open tabs" status={record.status} onSetUp={onSetUp} />
+        {visits(needsSetup(record.status) ? "setup" : "shown")}
+      </>
+    )
   const close = async (tab: BrowseTab) => {
     setClosing(tab.id)
     try {
@@ -58,13 +72,16 @@ export function OpenTabsHere({
     }
   }
   return (
-    <OpenTabs
-      name={name}
-      tabs={record.tabs}
-      closing={closing}
-      onOpen={(tab) => onOpen(tab.id)}
-      onClose={(tab) => void close(tab)}
-    />
+    <>
+      <OpenTabs
+        name={name}
+        tabs={record.tabs}
+        closing={closing}
+        onOpen={(tab) => onOpen(tab.id)}
+        onClose={(tab) => void close(tab)}
+      />
+      {visits("shown")}
+    </>
   )
 }
 

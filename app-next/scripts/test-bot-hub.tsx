@@ -2525,15 +2525,51 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
-      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
+      await until(() => /Set up a browser/.test(main()), "browse is missing")
+      assert.doesNotMatch(main(), /paired|installed/, "the button says it all")
       assert.doesNotMatch(main(), /Reaches it through|WebBridge/, "WebBridge is Developer’s")
-      await press("main button", "Set up in a new chat")
+      await press("main button", "Set up a browser")
       const box = () => find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement | null
       await until(() => /browse install/.test(box()?.value ?? ""), "the setup waits in the box")
       assert.equal(box()?.value, SETUP_PROMPT)
       assert.deepEqual(wrote, [["browse", { mode: "browse" }]], "nothing is sent for you")
     },
   )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a Browser tab with no browser set up is one button, over any past visits", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://unset.invalid/v1", apiKey: "own" },
+  ])
+  let sessions: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (route === "/info") return json({ features: ["browse", "browser", "browser_sessions"] })
+    if (route === "/browse") return json({ mode: "alongside", status: "not_installed", tabs: [] })
+    if (route === "/browser/sessions") return json({ sessions })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  const screen = () => (
+    <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  await mount(screen(), async () => {
+    await until(() => /Set up a browser$/.test(main()), "the button is the tab’s last word")
+    await settle()
+    assert.doesNotMatch(main(), /Open tabs|hasn’t browsed|installed/)
+  })
+  sessions = [{ id: "s1", title: "Parcel news", url: "https://post.example/", at: "", browser: "builtin" }]
+  await mount(screen(), async () => {
+    await until(() => /Set up a browser.*Parcel news/.test(main()), "what it visited stays")
+  })
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
@@ -2586,7 +2622,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
-      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
+      await until(() => /Set up a browser/.test(main()), "browse is missing")
       assert.match(main(), /Reaches it throughbrowse/)
       await press("main button", "Reaches it through")
       await press('[role="radio"]', "Kimi WebBridge")
@@ -2595,7 +2631,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       await settle()
       await press("main button", "Reaches it through")
       await press('[role="radio"]', "browse")
-      await until(() => /No Chrome is paired yet/.test(main()), "browse is back")
+      await until(() => /Set up a browser/.test(main()), "browse is back")
       assert.ok(
         ![...document.querySelectorAll("main button")].some((b) =>
           b.textContent?.startsWith("Reaches it through"),
