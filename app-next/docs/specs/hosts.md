@@ -92,7 +92,12 @@ line here fails the tests.
 
 ### Mention menu (`@`)
 
-- Same-host bots render their `CoinFace` beside their name.
+- Every enabled bot the device holds is offered, wearing its `CoinFace`: this host's siblings as
+  `bot` mentions, and another linked host's bots as that host's Hermes peer mention (`<peer>` for
+  its default profile, `<peer>/<slug>` otherwise). A bot without a stored `hermesProfile` takes the
+  slug its `/p/<name>` address names.
+- A peer whose host has bots on the device yields its hostname row to those bots; a peer with no
+  known bots keeps its host row, and the active bot's own host row is never drawn.
 - Known external agents (Anthropic/Claude, OpenAI/ChatGPT, Gemini, etc.) render their `ProviderMark`
   and unknown agents fall back to the neutral mark.
 - OpenAI and Anthropic external agents hide from the @ menu while Developer's OpenAI & Anthropic
