@@ -189,6 +189,10 @@ export interface LaneCardData {
   tone?: "info" | "green" | "muted"
   spin?: boolean
   faded?: boolean
+  /** Finished work that sits in Done. */
+  done?: boolean
+  /** When it last moved, in the card's own foot words ("Updated today"). */
+  stamp?: string
   /** Its pill buttons, the first in ink. */
   acts?: { id: CardAct; t: string }[]
   /** A meeting's action item can be ticked off. */
@@ -204,6 +208,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Smoother drawer",
       sub: "Hermes wrote a plan and waits for your go",
       tone: "info",
+      stamp: "Updated today",
       acts: [{ id: "plan", t: "Read the plan" }],
     },
     {
@@ -211,6 +216,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Fix the sync test",
       sub: "Checks failed on #214",
       tone: "info",
+      stamp: "Updated today",
       acts: [{ id: "failed", t: "See what failed" }],
     },
     {
@@ -218,6 +224,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Roster on tablet",
       sub: "#212 checks passed",
       tone: "info",
+      stamp: "Updated yesterday",
       acts: [{ id: "github", t: "Open on GitHub" }],
     },
   ],
@@ -228,6 +235,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Writing the Atoms stories",
       tone: "green",
       spin: true,
+      stamp: "Updated today",
     },
     {
       id: "faces",
@@ -235,12 +243,14 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Running the tests · 2 sub-agents",
       tone: "green",
       spin: true,
+      stamp: "Updated today",
     },
     {
       id: "export",
       title: "Meetings export",
       sub: "Resting since yesterday",
       faded: true,
+      stamp: "Updated yesterday",
     },
   ],
   todo: [
@@ -250,6 +260,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Haseeb",
       source: { kind: "meeting", t: "Weekly team sync · 12:04", from: "Weekly team sync" },
       tick: true,
+      stamp: "Added today",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -258,6 +269,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "No owner",
       source: { kind: "meeting", t: "Weekly team sync · 31:40", from: "Weekly team sync" },
       tick: true,
+      stamp: "Added today",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -266,6 +278,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       sub: "Haseeb",
       source: { kind: "meeting", t: "Planning call · 04:12", from: "Planning call" },
       tick: true,
+      stamp: "Added yesterday",
       acts: [{ id: "start", t: "Start" }],
     },
     {
@@ -291,12 +304,54 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     },
   ],
   done: [
-    { id: "d1", title: "Smoother drawer, part 1", sub: "Merged #209 on Monday", faded: true },
-    { id: "d2", title: "Faster thread list", sub: "Merged #207 on Sunday", faded: true },
-    { id: "d3", title: "Quieter notifications", sub: "Merged #205 on Saturday", faded: true },
-    { id: "d4", title: "Fix the share preview", sub: "Merged #204 on Saturday", faded: true },
-    { id: "d5", title: "Plugin 0.9.4 notes", sub: "Closed on Friday", faded: true },
-    { id: "d6", title: "Thread search speed-up", sub: "Merged #201 on Thursday", faded: true },
+    {
+      id: "d1",
+      title: "Smoother drawer, part 1",
+      sub: "Merged #209 on Monday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Monday",
+    },
+    {
+      id: "d2",
+      title: "Faster thread list",
+      sub: "Merged #207 on Sunday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Sunday",
+    },
+    {
+      id: "d3",
+      title: "Quieter notifications",
+      sub: "Merged #205 on Saturday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Saturday",
+    },
+    {
+      id: "d4",
+      title: "Fix the share preview",
+      sub: "Merged #204 on Saturday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Saturday",
+    },
+    {
+      id: "d5",
+      title: "Plugin 0.9.4 notes",
+      sub: "Closed on Friday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Friday",
+    },
+    {
+      id: "d6",
+      title: "Thread search speed-up",
+      sub: "Merged #201 on Thursday",
+      faded: true,
+      done: true,
+      stamp: "Updated on Thursday",
+    },
   ],
 }
 

@@ -6,7 +6,10 @@
 import {
   AudioLinesIcon,
   CheckIcon,
+  CircleCheckIcon,
   CircleDotIcon,
+  CircleIcon,
+  CircleSlashIcon,
   FileTextIcon,
   GitBranchIcon,
   PinIcon,
@@ -21,7 +24,14 @@ import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, SectionHead } from "./page-frame"
 import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
-import { FlowPill, GREEN_FILL, LetterCoin, WorkSpinner, toneText, type Tone } from "./work-marks"
+import {
+  FlowPill,
+  GREEN_FILL,
+  GREEN_TEXT,
+  LetterCoin,
+  WorkSpinner,
+  type Tone,
+} from "./work-marks"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -137,7 +147,8 @@ export function NewProjectCard({ onClick }: { onClick?: () => void }) {
   )
 }
 
-/** One card in a lane: where it came from, its title and line, and its buttons. */
+/** One card in a lane: the card's id and bot coin on top, its status-marked title, fact pills, its
+ * actions, and when it last moved. */
 export function LaneCard({
   card,
   ticked,
@@ -160,10 +171,13 @@ export function LaneCard({
   /** Opens what the card stands for: its session, or its issue. */
   onOpen?: () => void
 }) {
-  const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
   const coin = bot ?? (face ? botById(face) : undefined)
+  const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
+  const head = card.source ? card.source.from : (coin?.name ?? "Session")
+  const title = cn("block text-left font-semibold", ticked && "line-through")
   return (
     <div
+      data-lane-card
       className={cn(
         "flex flex-col gap-2.5 rounded-[18px] bg-card p-3.5",
         card.tone === "info" ? "ring-[1.5px] ring-info/35" : "ring-1 ring-border",
@@ -172,14 +186,12 @@ export function LaneCard({
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
     >
-      {card.source && (
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <SourceIcon aria-hidden className="size-3.5" />
-          {card.source.t}
-        </span>
-      )}
-      <div className="flex items-start gap-2.5">
-        {card.tick && (
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">{head}</span>
+        {coin && <CoinFace coin={coin} size={24} label={coin.name} className="shrink-0" />}
+      </div>
+      <div data-card-title className="flex items-start gap-2">
+        {card.tick ? (
           <button
             type="button"
             role="checkbox"
@@ -192,46 +204,86 @@ export function LaneCard({
               aria-hidden
               className={cn(
                 "inline-flex size-5 items-center justify-center rounded-full ring-[1.5px]",
-                ticked
-                  ? "bg-primary text-primary-foreground ring-primary"
-                  : "ring-muted-foreground/60",
+                ticked ? "bg-primary text-primary-foreground ring-primary" : "ring-muted-foreground/60",
               )}
             >
               {ticked && <CheckIcon className="size-3.5" />}
             </span>
           </button>
+        ) : (
+          <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center">
+            <StatusMark card={card} />
+          </span>
         )}
         <span className="min-w-0 flex-1">
-          {(() => {
-            const title = cn("block text-left font-semibold", ticked && "line-through")
-            return onOpen ? (
-              <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
-                {card.title}
-              </button>
-            ) : (
-              <span className={title}>{card.title}</span>
-            )
-          })()}
-          <span className={cn("flex items-center gap-1.5 text-sm", toneText(card.tone))}>
-            {card.spin && <WorkSpinner className="size-3.5" />}
-            {card.sub}
-          </span>
+          {onOpen ? (
+            <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
+              {card.title}
+            </button>
+          ) : (
+            <span className={title}>{card.title}</span>
+          )}
         </span>
-        {coin && <CoinFace coin={coin} size={28} label={coin.name} />}
       </div>
+      {(card.source || card.sub) && (
+        <div data-card-pills className="flex flex-wrap gap-1.5">
+          {card.source && (
+            <CardPill icon={<SourceIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}>
+              {card.source.t}
+            </CardPill>
+          )}
+          {card.sub && <CardPill dot={dotOf(card)}>{card.sub}</CardPill>}
+        </div>
+      )}
       {card.acts && !ticked && !card.blocked && (
-        <Acts
-          acts={card.acts.map((a, i) => ({
-            id: a.id,
-            t: a.t,
-            dark: i === 0 && card.tone === "info",
-            label: `${a.t}: ${card.title}`,
-            go: () => onAct?.(a.id),
-          }))}
-        />
+        <div data-card-actions>
+          <Acts
+            acts={card.acts.map((a, i) => ({
+              id: a.id,
+              t: a.t,
+              dark: i === 0 && card.tone === "info",
+              label: `${a.t}: ${card.title}`,
+              go: () => onAct?.(a.id),
+            }))}
+          />
+        </div>
+      )}
+      {card.stamp && (
+        <span data-card-stamp className="text-xs text-muted-foreground">
+          {card.stamp}
+        </span>
       )}
     </div>
   )
+}
+
+/** A lane card's small bordered pill: a source label or the card's status sentence. */
+function CardPill({ dot, icon, children }: { dot?: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground/80 ring-1 ring-border">
+      {dot && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
+      {icon}
+      <span className="truncate">{children}</span>
+    </span>
+  )
+}
+
+/** What a lane card's status pill dot is coloured by: needs you, running, done, or at rest. */
+function dotOf(card: LaneCardData) {
+  if (card.tone === "info") return "bg-info"
+  if (card.done) return "bg-merged"
+  if (card.spin || card.tone === "green") return GREEN_FILL
+  return "bg-muted-foreground/60"
+}
+
+/** The mark that leads a lane card's title: running, needs you, done, blocked, or at rest. */
+function StatusMark({ card }: { card: LaneCardData }) {
+  if (card.spin) return <WorkSpinner className="size-4" />
+  if (card.done) return <CircleCheckIcon aria-hidden className="size-4 text-merged" />
+  if (card.tone === "info") return <CircleDotIcon aria-hidden className="size-4 text-info" />
+  if (card.blocked) return <CircleSlashIcon aria-hidden className="size-4 text-muted-foreground/70" />
+  if (card.tone === "green") return <CircleDotIcon aria-hidden className={cn("size-4", GREEN_TEXT)} />
+  return <CircleIcon aria-hidden className="size-4 text-muted-foreground/60" />
 }
 
 /** A lane of the board: its head, an optional switch, its cards, and what it says when empty. */

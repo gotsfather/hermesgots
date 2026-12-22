@@ -211,7 +211,7 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",
-        /#231 on GitHubDark mode for CanvasReady for Hermes/,
+        /#231Dark mode for Canvas#231 on GitHubReady for Hermes/,
       )
       assert.match(main(), /Made lately/)
       assert.ok(button("All 2 files"))
