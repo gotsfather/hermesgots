@@ -16,6 +16,7 @@ import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 /** The features each part of the screen needs from the host's `/info`. */
 export const PROJECT_FEATURES = {
   list: "projects",
+  agents: "project_agents",
   repos: "project_repos",
   usage: "project_usage",
   github: "github",
@@ -51,6 +52,11 @@ export async function updateProject(
   fields: { name?: string; description?: string; archived?: boolean; pinned?: boolean },
 ) {
   await pluginCall(host, at(id), { body: fields })
+}
+
+/** Sets exactly which agents (profile names) are attached to a project. */
+export async function setProjectAgents(host: HostConnection, id: string, agents: string[]) {
+  await pluginCall(host, at(id, "/agents"), { body: { agents } })
 }
 
 /** Clones another repository into a project, in the background. */
