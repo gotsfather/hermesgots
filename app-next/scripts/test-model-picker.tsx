@@ -184,6 +184,87 @@ test("the composer's chooser shows no model scores and its pill wears the provid
   )
 })
 
+test("the pill drops leading model path segments instead of ellipsizing its name", async () => {
+  const realRect = HTMLElement.prototype.getBoundingClientRect
+  const realClient = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+  const realScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth")
+  const textWidth = (el: Element) => (el.textContent?.length ?? 0) * 10
+  let available = 300
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const width = this.hasAttribute?.("data-model-measure") ? textWidth(this) : 0
+    return {
+      width,
+      height: 0,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect
+  }
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get() {
+      return this.getAttribute?.("data-slot") === "model-name" ? available : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+    configurable: true,
+    get() {
+      return this.getAttribute?.("data-slot") === "model-name" ? textWidth(this) : 0
+    },
+  })
+  const pill = () => (
+    <ModelPill
+      model="litellm/anthropic/claude-sonnet-5.5"
+      provider="anthropic"
+      providerName="Anthropic"
+      open={false}
+      onClick={() => undefined}
+    />
+  )
+  try {
+    available = 400
+    await mount(pill(), async () => {
+      assert.equal(
+        find('button[aria-label^="Model:"]')?.textContent,
+        "litellm/anthropic/claude-sonnet-5.5",
+        "the whole name stays when it fits",
+      )
+    })
+    available = 300
+    await mount(pill(), async () => {
+      const button = find('button[aria-label^="Model:"]')
+      assert.equal(
+        button?.textContent,
+        "anthropic/claude-sonnet-5.5",
+        "the first trim drops the leading vendor segment",
+      )
+      assert.equal(
+        button?.getAttribute("aria-label"),
+        "Model: litellm/anthropic/claude-sonnet-5.5",
+        "the accessible name keeps the whole model",
+      )
+    })
+    available = 200
+    await mount(pill(), async () => {
+      assert.equal(
+        find('button[aria-label^="Model:"]')?.textContent,
+        "claude-sonnet-5.5",
+        "the second trim drops the provider segment",
+      )
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = realRect
+    if (realClient) Object.defineProperty(HTMLElement.prototype, "clientWidth", realClient)
+    else delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth
+    if (realScroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", realScroll)
+    else delete (HTMLElement.prototype as { scrollWidth?: unknown }).scrollWidth
+  }
+})
+
 test("the model selector carries the thinking levels when it is given them", async () => {
   const picked: string[] = []
   let closed = 0
