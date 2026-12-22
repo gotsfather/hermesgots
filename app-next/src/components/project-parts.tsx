@@ -10,6 +10,7 @@ import {
   FileTextIcon,
   GitBranchIcon,
   PinIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -44,12 +45,13 @@ export function ProjectCard({
   onCancel?: () => void
 }) {
   const p = project
+  const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
   return (
     <div className="relative">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${p.name}: ${flowWord(p, !!cloning)}`}
+        aria-label={`${p.name}: ${flowWord(p, !!cloning)}${agents ? `, agents: ${agents.join(", ")}` : ""}`}
         className={cn(
           "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
@@ -69,6 +71,12 @@ export function ProjectCard({
               {pinned && <PinIcon aria-label="Pinned" className="size-4 text-muted-foreground" />}
             </span>
             <span className="block truncate text-sm text-muted-foreground">{p.goal}</span>
+            {agents && (
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <UsersIcon aria-hidden className="size-3.5 shrink-0" />
+                <span className="truncate">{agents.join(", ")}</span>
+              </span>
+            )}
           </span>
         </span>
         {cloning ? (

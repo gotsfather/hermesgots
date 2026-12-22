@@ -60,7 +60,12 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 
 /** A host with projects, one session whose pull request is ready, and one issue ready for Hermes. */
-function host(features: string[], wrote: { url: string; body: unknown }[], down = false) {
+function host(
+  features: string[],
+  wrote: { url: string; body: unknown }[],
+  down = false,
+  projects: unknown[] = PROJECTS,
+) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const path = url.slice(url.indexOf("/api/plugins/gots") + "/api/plugins/gots".length)
@@ -72,7 +77,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], down 
     if (path === "/projects")
       return down
         ? new Response("", { status: 502 })
-        : new Response(JSON.stringify({ projects: PROJECTS }))
+        : new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(JSON.stringify({ sessions: { "s-run": "running" } }))
     if (path.startsWith("/prs?"))
@@ -125,15 +130,23 @@ async function onProjects(
   {
     features = ALL,
     sessions = [],
+    projects = PROJECTS,
+    profiles,
     down = false,
-  }: { features?: string[]; sessions?: Conversation[]; down?: boolean },
+  }: {
+    features?: string[]
+    sessions?: Conversation[]
+    projects?: unknown[]
+    profiles?: Profile[]
+    down?: boolean
+  },
   run: (wrote: { url: string; body: unknown }[]) => Promise<void>,
 ) {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(features, wrote, down)
+  globalThis.fetch = host(features, wrote, down, projects)
   try {
-    await db.profiles.bulkPut([profile(at.replaceAll("/", "-"))])
+    await db.profiles.bulkPut(profiles ?? [profile(at.replaceAll("/", "-"))])
     await db.conversations.bulkPut(sessions)
     await mount(
       <MemoryRouter initialEntries={[at]}>
@@ -243,4 +256,77 @@ test("a board opened by its address while the projects can't be read says so, wi
     assert.match(main(), /Couldn’t reach/)
     assert.ok(button("Try again"), "and Try again")
   })
+})
+
+/** Hermes and Scout on one host: two profiles on the same server, as a shared-projects host has. */
+const sharedProfiles = (host = "shared"): Profile[] => [
+  {
+    ...profile(host),
+    id: "p1",
+    name: "Hermes",
+    hermesProfile: "default",
+    baseUrl: `https://${host}.invalid/v1`,
+  },
+  {
+    ...profile(host),
+    id: "p2",
+    name: "Scout",
+    hermesProfile: "scout",
+    botId: "p2",
+    baseUrl: `https://${host}.invalid/p/scout/v1`,
+  },
+]
+
+test("project cards name the agents attached when the host shares projects", async () => {
+  const projects = [
+    { ...PROJECTS[0], agents: ["default", "scout"] },
+    { ...PROJECTS[1], agents: ["default"] },
+  ]
+  await onProjects(
+    "/bot/p1/projects",
+    {
+      features: [...ALL.filter((f) => f !== "github"), "project_agents"],
+      sessions: [session("ready", "Roster on tablet")],
+      projects,
+      profiles: sharedProfiles("shared"),
+    },
+    async () => {
+      const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
+      assert.ok(shared, "the shared project's card names both agents")
+      assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const solo = find('button[aria-label="Smart garden: cloning"]')
+      assert.ok(solo, "a solo project keeps its plain label")
+      assert.doesNotMatch(solo?.textContent ?? "", /Hermes|Scout/)
+      assert.doesNotMatch(main(), /see these too/, "no host-wide sharing line")
+      await click(button("New project"))
+      await settle()
+      assert.doesNotMatch(document.body.textContent ?? "", /will see it too/)
+    },
+  )
+})
+
+test("a host without shared projects keeps the host-wide sharing line", async () => {
+  await onProjects(
+    "/bot/p1/projects",
+    { sessions: [session("ready", "Roster on tablet")], profiles: sharedProfiles("legacy") },
+    async () => {
+      assert.match(main(), /Scout sees these too/)
+      assert.ok(find('button[aria-label="Gots: needs you"]'), "the card names no agents")
+    },
+  )
+})
+
+test("a shared project's board names the agents it belongs to", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [session("ready", "Roster on tablet")],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("board"),
+    },
+    async () => {
+      assert.match(main(), /Agents: Hermes, Scout/)
+    },
+  )
 })

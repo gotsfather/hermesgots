@@ -7,7 +7,7 @@
  * Its reads are in `lib/projects-host.ts`, the lanes in `lib/project-board.ts`.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { EllipsisIcon, FolderGit2Icon, PlusIcon } from "lucide-react"
+import { EllipsisIcon, FolderGit2Icon, PlusIcon, UsersIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
@@ -32,6 +32,7 @@ import {
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
 import { db, type Profile } from "@/lib/db"
+import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -97,6 +98,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profileRows = useLiveQuery(() => db.profiles.toArray(), [])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -105,6 +107,21 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   )
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
+  // The host names agents by profile; the device knows the bots those profiles are, on this host.
+  const agentNames = useMemo(() => {
+    const names = new Map<string, string>()
+    const origin = profile ? hostOriginUrl(profile.baseUrl) : undefined
+    if (!origin) return names
+    for (const row of profileRows ?? []) {
+      if (hostOriginUrl(row.baseUrl) === origin) names.set(profileSlugOf(row), row.name)
+    }
+    return names
+  }, [profile, profileRows])
+
+  const attachedOf = (p: HostProject): string[] | undefined =>
+    p.agents && p.agents.length > 1
+      ? p.agents.map((agent) => agentNames.get(agent) ?? agent)
+      : undefined
 
   const list = useProjectList(host, has(F.list), bot.id)
   const chats = useLiveQuery(
@@ -134,9 +151,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 
   const when = (at: number) => dayWords(at, now)
   const others = bots.filter((b) => b.id !== bot.id && b.host === bot.host)
-  const seeToo = others.length
-    ? `${namesOf(others)} ${others.length === 1 ? "sees" : "see"} these too`
-    : ""
+  // A host that attaches projects to named agents shares nothing host-wide: each card says whose
+  // project it is. An older host shares every project with every bot on it, as this line says.
+  const seeToo =
+    others.length && !has(F.agents)
+      ? `${namesOf(others)} ${others.length === 1 ? "sees" : "see"} these too`
+      : ""
 
   const sessionsIn = (projectId: string): BoardSession[] =>
     sessions
@@ -163,6 +183,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     .sort(projectOrder)
   const archivedCount = (projects ?? []).filter((p) => p.archived).length
   const current = open ? projects?.find((p) => p.id === open) : undefined
+  const currentAgents = current ? attachedOf(current) : undefined
 
   // A project gone from the host, deleted on another device, closes its board.
   const lost = Boolean(open && projects && !current)
@@ -198,12 +219,14 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 
   const cardOf = (p: HostProject, board: Board): Project => {
     const coin = coinOf(p.id)
+    const agents = attachedOf(p)
     return {
       id: p.id,
       name: p.name,
       goal: p.description ?? "",
       ...coin,
       repos: reposOf(p),
+      ...(agents ? { agents } : {}),
       who: bot.id,
       needs: board.needs.length > 0,
       archived: p.archived,
@@ -439,6 +462,13 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               )}
             </span>
           </button>
+          {currentAgents && (
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <UsersIcon aria-hidden className="size-4 shrink-0" />
+              <span className="sr-only">Agents: </span>
+              <span className="truncate">{currentAgents.join(", ")}</span>
+            </span>
+          )}
           {reposOf(current).length > 0 && (
             <div
               role="group"
@@ -622,7 +652,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         <NewProjectSheet
           key="new"
           bot={bot}
-          seeToo={others.length ? `${namesOf(others)} will see it too` : ""}
+          seeToo={seeToo ? `${namesOf(others)} will see it too` : ""}
           host={host}
           github={has(F.github)}
           onClose={closeSheet}

@@ -16,6 +16,7 @@ import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 /** The features each part of the screen needs from the host's `/info`. */
 export const PROJECT_FEATURES = {
   list: "projects",
+  agents: "project_agents",
   repos: "project_repos",
   usage: "project_usage",
   github: "github",

@@ -38,6 +38,8 @@ export interface HostProject {
   pinnedAt?: number
   /** Primary folder first. */
   folders: ProjectFolder[]
+  /** The agents (profiles) the host attaches it to; unset on a host that predates shared projects. */
+  agents?: string[]
 }
 
 const FOLDER_STATUSES: FolderStatus[] = ["queued", "cloning", "done", "failed", "removing"]
@@ -54,7 +56,7 @@ export function projectIn(raw: unknown): HostProject | null {
   const p = obj(raw)
   if (typeof p.id !== "string" || typeof p.name !== "string") return null
   const folders = Array.isArray(p.folders) ? p.folders : []
-  return {
+  const project: HostProject = {
     id: p.id,
     name: p.name,
     description: str(p.description).trim() ? str(p.description) : null,
@@ -77,6 +79,10 @@ export function projectIn(raw: unknown): HostProject | null {
         error: str(f.error) || undefined,
       })),
   }
+  if (Array.isArray(p.agents)) {
+    project.agents = p.agents.filter((agent): agent is string => typeof agent === "string")
+  }
+  return project
 }
 
 /**

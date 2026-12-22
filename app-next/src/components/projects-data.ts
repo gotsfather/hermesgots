@@ -14,6 +14,8 @@ export interface Project {
   lobes: number
   phase: number
   repos: [string, string][]
+  /** The agents (profiles) attached to it, where the host shares projects between them. */
+  agents?: string[]
   /** The bot that worked on it last, whose face a super agent's card wears. */
   who: string
   needs?: boolean
