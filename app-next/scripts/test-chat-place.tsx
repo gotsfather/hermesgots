@@ -1091,11 +1091,17 @@ test("the model selector hides the thinking pill and carries the thinking levels
       null,
       "the thinking pill is hidden while the model selector stands",
     )
-    assert.match(
-      pill()?.getAttribute("aria-label") ?? "",
-      /BenchLM score 50/,
-      "the model pill keeps its score",
+    assert.equal(
+      pill()?.firstElementChild?.getAttribute("data-provider-mark"),
+      "deepseek",
+      "the model pill starts with the model's provider mark",
     )
+    assert.equal(
+      /BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
+      false,
+      "and the pill names no score",
+    )
+    assert.doesNotMatch(pill()?.textContent ?? "", /BenchLM|50/, "nor shows a score")
     await click(pill())
     const sheet = () => find('[role="dialog"][aria-label="Model"]')
     await until(() => sheet() !== null, "the model chooser sheet opens")

@@ -2,14 +2,14 @@
  * The model pill in the composer's controls row and the picker it opens: the bot's own model on
  * its host, the chat's recent picks, and every provider the host is configured for, each model with
  * its BenchLM overall score. With Developer's Model selector switch on, the pill stands beside + in
- * place of the thinking chip, and the same chooser carries the thinking levels and drops the model
- * scores; the bot profile's Models rows open the chooser to set the model the bot runs on and the
- * one it falls back to, with the same BenchLM scores.
+ * place of the thinking chip, wearing the model's provider mark like the chip's brain and carrying
+ * no score; the same chooser carries the thinking levels and drops the model scores too. The bot
+ * profile's Models rows open the chooser to set the model the bot runs on and the one it falls
+ * back to, with the same BenchLM scores.
  */
 import {
   ArrowDownWideNarrowIcon,
   ArrowUpNarrowWideIcon,
-  BarChart3Icon,
   BrainIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -33,40 +33,37 @@ import { THINKING_WORDS, type Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 import { ThinkingLevels } from "./thinking-chip"
 
-/** The pill: the model this chat runs on, and its BenchLM score where BenchLM ranks it. */
+/** The pill: the model this chat runs on, wearing its provider's mark like the thinking chip. */
 export function ModelPill({
   model,
+  provider,
+  providerName,
   open,
   onClick,
 }: {
   model?: string
+  /** The provider running the model; its mark leads the pill. */
+  provider?: string
+  /** The provider's name, read where its slug names no artwork. */
+  providerName?: string
   open: boolean
   onClick: () => void
 }) {
-  const score = benchScore(model)
   const name = model ?? "Model"
   return (
     <button
       type="button"
-      aria-label={`Model: ${name}${score !== undefined ? `, BenchLM score ${score}` : ""}`}
+      aria-label={`Model: ${name}`}
       aria-expanded={open}
       onClick={onClick}
       className={cn(
-        "flex h-11 max-w-full min-w-0 items-center gap-1 rounded-full pr-2 pl-2.5 text-[13px] font-medium",
+        "inline-flex h-11 max-w-full min-w-0 items-center gap-1 rounded-full pr-2.5 pl-2 text-base font-medium whitespace-nowrap",
         open ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
       )}
     >
+      <ProviderMark slug={provider} name={providerName} className="size-5 shrink-0" />
       <span className="min-w-0 truncate">{name}</span>
-      {score !== undefined && (
-        <span
-          aria-hidden
-          className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-background px-1 text-[13px] font-semibold text-primary tabular-nums ring-1 ring-black/5"
-        >
-          <BarChart3Icon className="size-3" strokeWidth={2.5} />
-          {score}
-        </span>
-      )}
-      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <ChevronDownIcon aria-hidden className="size-4 shrink-0 opacity-70" />
     </button>
   )
 }
@@ -103,7 +100,7 @@ export interface ModelChooserProps {
   ranked?: boolean
   /**
    * Whether each row shows its BenchLM score and the score note: off for the composer's selector,
-   * whose pill already carries the model's score.
+   * where neither the pill nor the rows show a score.
    */
   scores?: boolean
   /** Thinking as a row inside the selector, where the composer's thinking chip lives while it is on. */

@@ -22,10 +22,10 @@ owns the Developer page).
   when the host lists no models; the chooser carries a Thinking row naming the level in effect,
   which opens the same `ThinkingLevels` and saves the pick to this device. With the selector off,
   the thinking chip stays beside +.
-- **The composer's chooser shows no model scores; the pill keeps its score badge.** The chooser's
-  own-row score, model-row scores, provider best score and score note are hidden in the composer,
-  while the Pill still carries the model's BenchLM score. The Profile and Research choosers keep
-  their scores.
+- **The composer shows no model scores, on the pill or in the chooser.** The pill wears its
+  provider's mark at the start, the model name and the chevron, like the thinking chip with no
+  score badge. The chooser's own-row score, model-row scores, provider best score and score note
+  are hidden in the composer too. The Profile and Research choosers keep their scores.
 - **The driver gates the run, not each composer.** `ChatDriver` reads the switch with the thinking
   level at send time and includes `model` and `provider` only while it is on. A first send that
   creates the chat passes the held pick to `createChat`.

@@ -132,14 +132,20 @@ test("the model skeleton matches the providers onscreen and defaults to three", 
   })
 })
 
-test("the composer's chooser shows no model scores while its pill keeps the score", async () => {
+test("the composer's chooser shows no model scores and its pill wears the provider mark with no score", async () => {
   const menu = {
     model: "claude-opus-4-5",
     providers: [{ slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] }],
   }
   await mount(
     <>
-      <ModelPill model="claude-opus-4-5" open={false} onClick={() => undefined} />
+      <ModelPill
+        model="claude-opus-4-5"
+        provider="anthropic"
+        providerName="Anthropic"
+        open={false}
+        onClick={() => undefined}
+      />
       <ModelChooser
         botName="Hermes"
         menu={menu}
@@ -151,11 +157,18 @@ test("the composer's chooser shows no model scores while its pill keeps the scor
       />
     </>,
     async () => {
-      assert.match(
-        find('button[aria-label^="Model:"]')?.getAttribute("aria-label") ?? "",
-        /BenchLM score 53/,
-        "the pill keeps the model's score",
+      const pill = find('button[aria-label^="Model:"]')
+      assert.equal(
+        pill?.firstElementChild?.getAttribute("data-provider-mark"),
+        "anthropic",
+        "the pill starts with its provider's mark",
       )
+      assert.equal(
+        pill?.getAttribute("aria-label"),
+        "Model: claude-opus-4-5",
+        "the pill's name carries no score",
+      )
+      assert.equal(pill?.textContent, "claude-opus-4-5", "and no score stands at its end")
       const text = document.body.textContent ?? ""
       assert.doesNotMatch(
         text,

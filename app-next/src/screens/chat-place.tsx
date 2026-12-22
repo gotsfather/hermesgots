@@ -664,6 +664,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const currentModel = snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
+  const currentProvider =
+    snap?.pick?.provider ??
+    modelMenu.menu?.provider ??
+    modelMenu.menu?.providers.find((one) => one.models.includes(currentModel ?? ""))?.slug ??
+    profile?.hostModel?.provider
+  const currentProviderName =
+    modelMenu.menu?.providers.find((one) => one.slug === currentProvider)?.name ?? currentProvider
   const modelOffered =
     modelMenu.menu !== undefined &&
     modelMenu.menu !== null &&
@@ -672,6 +679,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     modelPicker && modelOffered ? (
       <ModelPill
         model={currentModel}
+        provider={currentProvider}
+        providerName={currentProviderName}
         open={modelOpen}
         onClick={() => setModelOpen((open) => !open)}
       />

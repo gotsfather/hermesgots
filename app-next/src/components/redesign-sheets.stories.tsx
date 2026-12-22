@@ -58,7 +58,7 @@ export const ModelPicker: Story = {
     />
   ),
 }
-/** The chat's selector carries the thinking levels and drops the model scores, since the pill carries them. */
+/** The chat's selector carries the thinking levels and drops the model scores, as the pill carries no score either. */
 export const ComposerModelSelector: Story = {
   name: "Model picker, composer",
   render: () => (

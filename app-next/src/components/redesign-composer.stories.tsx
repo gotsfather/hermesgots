@@ -79,13 +79,21 @@ export const Offline: Story = {
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
   ),
 }
-/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the thinking chip. */
+/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the thinking chip, with its provider mark and no score. */
 export const ModelSelector: Story = {
   render: () => (
     <Composer
       botName="Hermes"
       value=""
-      tools={<ModelPill model="deepseek-v3.2" open={false} onClick={() => undefined} />}
+      tools={
+        <ModelPill
+          model="deepseek-v3.2"
+          provider="deepseek"
+          providerName="DeepSeek"
+          open={false}
+          onClick={() => undefined}
+        />
+      }
     />
   ),
 }
