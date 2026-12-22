@@ -69,7 +69,7 @@ const DOCK_TILE =
 const DOCK_ACTIVE = "bg-(--hub-soft) font-semibold text-(--hub-fg)"
 const DOCK_IDLE = "text-muted-foreground hover:bg-accent"
 const DOCK_ROW =
-  "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap justify-center gap-x-0.5 gap-y-1.5 px-4"
+  "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap gap-x-0.5 gap-y-1.5 px-4"
 
 function DockPlace({
   id,
@@ -540,13 +540,13 @@ export function PhonePlacesRow({
       aria-label={closing ? undefined : editor ? "Edit places" : "More destinations"}
       aria-hidden={closing || undefined}
       inert={closing}
-      className="relative outline-none"
+      className="relative pt-2.5 outline-none"
     >
-      {editor && <span aria-hidden className="absolute inset-x-4 top-0 h-px bg-border" />}
+      {editor && <span aria-hidden className="absolute inset-x-4 top-0.5 h-px bg-border" />}
       <div
         className={cn(
           DOCK_ROW,
-          "h-auto max-h-[min(42dvh,248px)] overflow-y-auto overscroll-contain",
+          "h-auto max-h-[min(42dvh,248px)] justify-end overflow-y-auto overscroll-contain",
         )}
       >
         {(editor ? more : sortByAttention(more, lines)).map((id) => (
