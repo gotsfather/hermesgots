@@ -815,7 +815,7 @@ test("the active overflow destination stays above collapsed More only on wide la
   }
 })
 
-test("desktop edit handles animate inside fully inset drag and target indicators", async () => {
+test("desktop edit handles enter once inside fully inset drag and target indicators", async () => {
   function Fixture() {
     const editor = usePlacesEditor(true, DEFAULT_PLACE_ORDER, 4, () => undefined)!
     return (
@@ -831,7 +831,12 @@ test("desktop edit handles animate inside fully inset drag and target indicators
       const grip = row.querySelector("[data-place-grip]")!
       assert.ok(grip)
       assert.equal(grip, row.firstElementChild, "grip appears left of icon and title")
-      assert.match(grip.getAttribute("class") ?? "", /motion-safe:animate-\[place-grip-wiggle/)
+      assert.match(grip.getAttribute("class") ?? "", /motion-safe:animate-\[place-grip-enter/)
+      assert.doesNotMatch(
+        grip.getAttribute("class") ?? "",
+        /infinite|wiggle/,
+        "handles stay still after entering edit",
+      )
       assert.ok(
         row.parentElement?.classList.contains("ring-inset"),
         "all edges remain inside the row",

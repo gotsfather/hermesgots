@@ -242,12 +242,15 @@
   }
 }
 
-@keyframes place-grip-wiggle {
+/* Desktop Places edit controls enter once, then stay still. */
+@keyframes place-grip-enter {
   from {
-    rotate: -8deg;
+    opacity: 0;
+    translate: -6px 0;
   }
   to {
-    rotate: 8deg;
+    opacity: 1;
+    translate: 0 0;
   }
 }
 
