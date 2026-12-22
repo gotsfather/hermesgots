@@ -36,6 +36,7 @@ export const CHAT_FIELDS = [
   "openerAt",
   "mode",
   "modelChoice",
+  "task",
   "muted",
   "pinned",
   "pinnedAt",

@@ -7021,6 +7021,10 @@ def register(ctx) -> None:
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).
         register_hook("on_room_member_activity", rooms.on_member_activity)
+        # Automatic memory/skill reviews may rewrite installed skills; the four bundled craft
+        # skills are plugin content, so the review keeps to memory where this host knows the hook
+        # (openui.py, ADR 0300). Feature-detected so an older host logs no unknown hook.
+        openui.register_review_hook(register_hook)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
     # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the

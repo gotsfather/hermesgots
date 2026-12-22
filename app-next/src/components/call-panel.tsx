@@ -98,7 +98,7 @@ export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }
               !(step.failed && step.error) &&
               !step.trimmed && <p className="m-0 text-sm text-muted-foreground">No output</p>
             )}
-            <StepNotes step={step} />
+            <StepNotes step={step} expanded />
           </Part>
         )}
       </div>
