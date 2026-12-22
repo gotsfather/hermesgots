@@ -187,7 +187,7 @@ export function WebBrowserPage({
         )}
       </SettingsSection>
       {tabs && usesChrome(mode) && through === "browse" && (
-        <BrowseStatusCard title="browse" status={tabs.status} onSetUp={onSetUp} />
+        <BrowseStatusCard bot={name} title="browse" status={tabs.status} onSetUp={onSetUp} />
       )}
       {usesChrome(value.mode) && through === "webbridge" && (
         <SettingsSection title="Kimi WebBridge">

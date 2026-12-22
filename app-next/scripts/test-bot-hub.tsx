@@ -2527,7 +2527,11 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
       await press('[role="alertdialog"] button', "Use Chrome")
       await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
       assert.doesNotMatch(main(), /Reaches it through|WebBridge/, "WebBridge is Developer’s")
-      await press("main button", "Set up in a new chat")
+      assert.equal(
+        find('main a[aria-label="Learn more about browse"]')?.getAttribute("href"),
+        "https://github.com/anomalyco/browse",
+      )
+      await press("main button", "Ask Hermes to set up")
       const box = () => find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement | null
       await until(() => /browse install/.test(box()?.value ?? ""), "the setup waits in the box")
       assert.equal(box()?.value, SETUP_PROMPT)

@@ -131,6 +131,9 @@ export function browseLine(status: BrowseStatus) {
   }
 }
 
+/** What browse is, in its makers’ words. */
+export const BROWSE_URL = "https://github.com/anomalyco/browse"
+
 /** Whether the bot can set it up with you, in a chat that opens on `SETUP_PROMPT`. */
 export const needsSetup = (status: BrowseStatus) =>
   status === "not_installed" || status === "not_paired"

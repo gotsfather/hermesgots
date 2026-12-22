@@ -69,7 +69,12 @@ export function OpenTabsHere({
   if (record.status !== "ready")
     return (
       <>
-        <BrowseStatusCard title="Open tabs" status={record.status} onSetUp={onSetUp} />
+        <BrowseStatusCard
+          bot={name}
+          title="Open tabs"
+          status={record.status}
+          onSetUp={onSetUp}
+        />
         {visits("shown")}
       </>
     )

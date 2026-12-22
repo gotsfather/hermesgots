@@ -107,8 +107,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
 - Browser, from What it can use: which browser it browses with. Your Chrome is reached through browse,
-  whose state shows; where it isn’t installed or paired, Set up in a new chat opens a chat with the setup
-  written in its box, unsent. The Browser tab then has one button, Set up a browser, which opens the same
+  whose state shows; where it isn’t installed or paired, Ask (its name) to set up opens a chat with the setup
+  written in its box, unsent, and Learn more under it opens browse’s GitHub page. The Browser tab then has one button, Set up a browser, which opens the same
   chat, over any past visits. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
 - What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
   the model and speech-to-text providers it holds, then the plus-icon row Add new provider.

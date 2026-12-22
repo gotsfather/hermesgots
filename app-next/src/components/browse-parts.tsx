@@ -3,9 +3,10 @@
  * tab, and the card a stuck bot leaves in the chat. Each takes what it draws and says what was
  * pressed; `browse-page.tsx` is where the host comes in, and `browse-screen.tsx` draws one tab.
  */
-import { GlobeIcon, HandIcon, RadioIcon, XIcon } from "lucide-react"
+import { ExternalLinkIcon, GlobeIcon, HandIcon, RadioIcon, XIcon } from "lucide-react"
 
 import {
+  BROWSE_URL,
   browseFix,
   browseLine,
   needsSetup,
@@ -14,6 +15,7 @@ import {
   type BrowseStatus,
   type BrowseTab,
 } from "@/lib/browse"
+import { openLink } from "@/lib/open-link"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -75,10 +77,12 @@ export function OpenTabs({
 
 /** How browse is on the bot's host, and, where it was never set up, the chat that sets it up. */
 export function BrowseStatusCard({
+  bot,
   title,
   status,
   onSetUp,
 }: {
+  bot: string
   title: string
   status: BrowseStatus
   /** Opens a new chat with the setup written in its box. */
@@ -90,8 +94,21 @@ export function BrowseStatusCard({
       {needsSetup(status) && (
         <div className="px-4 py-3">
           <Button className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85" onClick={onSetUp}>
-            Set up in a new chat
+            <span className="truncate">Ask {bot} to set up</span>
           </Button>
+          <a
+            href={BROWSE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Learn more about browse"
+            onClick={(event) => {
+              event.preventDefault()
+              openLink(BROWSE_URL)
+            }}
+            className="-mb-2 flex h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            Learn more <ExternalLinkIcon className="size-4" aria-hidden />
+          </a>
         </div>
       )}
     </SettingsSection>
