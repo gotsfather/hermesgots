@@ -217,8 +217,11 @@ def on_approval_request(**kwargs: Any) -> None:
     What they hear is the card's own body — the description and the command that waits to be run —
     built here, where the payload is, rather than read back from a screen the user hasn't opened; and
     the run the hook names, so the notice can carry the two buttons that settle it.
+
+    A coalesced follower (``coalesced=True``) joins an identical request whose leader already told
+    the devices, so it sends no second notice.
     """
-    if _is_guardian_pass(kwargs):
+    if _is_guardian_pass(kwargs) or kwargs.get("coalesced") is True:
         return
     _record_wait(kwargs)
     session_id = _text(kwargs.get("session_id"))
