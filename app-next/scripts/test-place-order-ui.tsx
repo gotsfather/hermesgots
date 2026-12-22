@@ -118,15 +118,26 @@ test("each bot can keep only two or three pins and the count survives reload", a
       assert.deepEqual(pins(), ["chat", "research", "meetings"])
       await click(find('button[aria-label="Unpin Research"]'))
       assert.deepEqual(pins(), ["chat", "meetings"])
-      assert.ok(more()?.classList.contains("col-start-5"), "More always occupies the fifth slot")
+      assert.equal(
+        document.querySelectorAll("[data-edit-slot]").length,
+        2,
+        "editing fills the pinned row to all five slots",
+      )
+      const fifth = "basis-[calc((100%_-_8px)/5)]"
+      assert.ok(more()?.classList.contains(fifth), "a dock tile keeps one fifth of the row")
+      assert.ok(find("[data-edit-slot]")?.classList.contains(fifth), "so does an empty slot")
       assert.ok(
-        find('nav[aria-label="Places"]')?.classList.contains("grid-cols-5"),
-        "the pinned row retains all five slots",
+        find('nav[aria-label="Places"]')?.classList.contains("justify-start"),
+        "the editing row starts at its left edge",
       )
       await click(find('button[aria-label="Unpin Chat"]'))
       assert.deepEqual(pins(), ["chat", "meetings"], "minimum two stays intact")
       await click(done())
       assert.equal((await getSettings()).botPlacePinCounts?.p1, 2)
+      assert.ok(
+        find('nav[aria-label="Places"]')?.classList.contains("justify-center"),
+        "a row of fewer than five is centred",
+      )
     })
     await withHub(async () => {
       await until(() => pins().length === 2, "two pins survive remount")

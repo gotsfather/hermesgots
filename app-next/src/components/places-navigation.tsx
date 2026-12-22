@@ -67,8 +67,11 @@ function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; 
   )
 }
 
+// One fifth of the row less its four 2px gaps, so a short row keeps the full row's tile size.
+const DOCK_SLOT = "shrink-0 basis-[calc((100%_-_8px)/5)]"
 const DOCK_TILE =
-  "flex h-14 min-w-0 shrink-0 basis-[calc((100%_-_8px)/5)] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring"
+  "flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring " +
+  DOCK_SLOT
 const DOCK_ACTIVE = "bg-(--hub-soft) font-semibold text-(--hub-fg)"
 const DOCK_IDLE = "text-muted-foreground hover:bg-accent"
 const DOCK_ROW = "mx-auto mb-1.5 flex h-14 w-full max-w-[390px] flex-wrap gap-x-0.5 gap-y-1.5 px-4"
@@ -171,7 +174,11 @@ export function PlacesDock({
   const { urgent, dot: moreDot } = urgentSummary(more, lines)
   const label = editor ? "Done" : moreOpen ? "Less" : "More"
   return (
-    <nav ref={dockSurface} aria-label="Places" className={cn(DOCK_ROW, "grid grid-cols-5")}>
+    <nav
+      ref={dockSurface}
+      aria-label="Places"
+      className={cn(DOCK_ROW, "flex-nowrap", editor ? "justify-start" : "justify-center")}
+    >
       {quick.map((id) => (
         <DockPlace
           key={id}
@@ -188,7 +195,7 @@ export function PlacesDock({
             key={index}
             data-edit-slot="pinned"
             aria-hidden
-            className="h-14 rounded-full border border-dashed border-border"
+            className={cn(DOCK_SLOT, "h-14 rounded-full border border-dashed border-border")}
           />
         ))}
       {!!more.length && (
@@ -207,7 +214,7 @@ export function PlacesDock({
             .filter(Boolean)
             .join(", ")}
           onClick={onMore}
-          className={cn(DOCK_TILE, "col-start-5", moreOpen ? DOCK_ACTIVE : DOCK_IDLE)}
+          className={cn(DOCK_TILE, moreOpen ? DOCK_ACTIVE : DOCK_IDLE)}
         >
           <span className="relative">
             {editor ? (

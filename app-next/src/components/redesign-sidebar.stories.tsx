@@ -8,6 +8,7 @@ import type { HubPlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
 import { BotCard, PlaceList, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { DeviceProvider } from "./responsive"
+import { Presence } from "./presence"
 
 const hermes = BOTS[0]
 
@@ -57,6 +58,30 @@ export const Places: Story = {
 }
 export const PlacesOffline: Story = {
   render: () => <PlaceList current="chat" lines={AWAY_LINES} />,
+}
+/** A phone dock with fewer than five tiles is centred; editing fills it back to five. */
+export const PlacesPhoneTwoPins: Story = {
+  render: () => (
+    <DeviceProvider device="phone">
+      <PhoneDockDemo />
+    </DeviceProvider>
+  ),
+}
+function PhoneDockDemo() {
+  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const chrome = usePlacesChrome({
+    current: place,
+    lines: PLACE_LINES,
+    onGo: setPlace,
+    scope: hermes.id,
+    pinCount: 2,
+  })
+  return (
+    <div className="flex flex-col">
+      {chrome.dock}
+      <Presence>{chrome.pushPanel}</Presence>
+    </div>
+  )
 }
 function PlacesDemo() {
   const [place, setPlace] = useState<HubPlaceId>("chat")
