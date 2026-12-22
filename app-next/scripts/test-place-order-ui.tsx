@@ -106,6 +106,8 @@ test("the phone highlights the whole active shortcut and an outside tap only clo
       assert.ok(chat.classList.contains("bg-(--hub-soft)"), "the button also wraps the label")
 
       await click(more())
+      assert.ok(panel()?.closest('[data-places-tray="open"]'), "More is beneath the whole phone page")
+      assert.ok(find('[data-places-page]')?.contains(more()), "the dock moves with the page")
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
@@ -139,7 +141,7 @@ test("the phone highlights the whole active shortcut and an outside tap only clo
   }
 })
 
-test("live Places opens the rail pop-up and desktop inline editor without a second navigation", async () => {
+test("live Places opens the tablet push-up tray and desktop inline editor without a second navigation", async () => {
   const rect = HTMLElement.prototype.getBoundingClientRect
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
   await db.profiles.put(profile("p1", "Hermes", 1))
@@ -156,6 +158,8 @@ test("live Places opens the rail pop-up and desktop inline editor without a seco
         assert.ok(panel)
         assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
+        assert.equal(!!panel.closest('[data-places-tray="open"]'), width === 1024)
+        assert.equal(!!find("[data-places-page]"), width === 1024)
         if (width >= 1280) {
           const settings = find('aside[aria-label="Sidebar"] button[aria-label="Settings"]')!
           settings.focus()
@@ -183,7 +187,7 @@ test("live Places opens the rail pop-up and desktop inline editor without a seco
               outside.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true }), { pointerType: "mouse" }))
             }
           })
-          await until(() => !find('[aria-label="More destinations"]'), "tablet popover closes outside")
+          await until(() => !find('[aria-label="More destinations"]'), "tablet push-up tray closes outside")
           await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
         }
         await click(find('button[aria-label="Edit places"]'))

@@ -3,7 +3,12 @@ import { useRef, useState } from "react"
 import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
 import { splitPlaces } from "@/lib/places-navigation"
 import type { PlaceLine } from "./menu-data"
-import { DesktopMoreSection, PlacesDock, PlacesOverlay, WideMoreButton } from "./places-navigation"
+import {
+  DesktopMoreSection,
+  PlacesDock,
+  PlacesPushPanel,
+  WideMoreButton,
+} from "./places-navigation"
 import { useDevice } from "./responsive"
 
 type Mode = "more" | "edit"
@@ -44,7 +49,11 @@ export function usePlacesChrome({
   const moreButton = useRef<HTMLButtonElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
-    if (restoreFocus && device === "phone") requestAnimationFrame(() => moreButton.current?.focus())
+    if (restoreFocus && device !== "desktop") {
+      requestAnimationFrame(() =>
+        (device === "phone" ? moreButton : anchor).current?.focus({ preventScroll: true }),
+      )
+    }
   }
   const go = (next: HubPlaceId) => {
     if (device !== "desktop") close()
@@ -54,14 +63,14 @@ export function usePlacesChrome({
   const reset = () => save([...DEFAULT_PLACE_ORDER])
   const canReset = !isDefaultPlaceOrder(order)
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
+  const pushOpen = phoneOpen || (device === "tablet" && mode !== undefined)
   const panelContent =
-    mode && (phoneOpen || device === "tablet") ? (
-      <PlacesOverlay
+    mode && pushOpen ? (
+      <PlacesPushPanel
         order={order}
         current={current}
         lines={lines}
-        anchor={device === "tablet" ? anchor : undefined}
-        phoneTrigger={device === "phone" ? moreButton : undefined}
+        trigger={device === "tablet" ? anchor : moreButton}
         editing={mode === "edit"}
         onOrder={save}
         onReset={reset}
@@ -100,7 +109,6 @@ export function usePlacesChrome({
     phoneOpen,
     dock: !noRow ? (
       <div className="relative">
-        {phoneOpen && panelContent}
         <PlacesDock
           order={order}
           current={current}
@@ -112,7 +120,8 @@ export function usePlacesChrome({
         />
       </div>
     ) : null,
-    tabletOverlay: device === "tablet" ? panelContent : null,
+    pushPanel: panelContent,
+    pushOpen,
     list: {
       current: current ?? undefined,
       places: edit ? [] : quick,

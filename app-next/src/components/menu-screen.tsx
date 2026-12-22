@@ -28,18 +28,14 @@ import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
 import { usePlacesChrome } from "./use-places-chrome"
+import { PlacesPushFrame } from "./places-push-frame"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
-import {
-  BotCard,
-  DockedSidebar,
-  Rail,
-  SidebarFoot,
-  ThreadGroups,
-} from "./sidebar"
+import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
   | "closed"
+  | "push"
   | "open"
   | "edit"
   | "settings"
@@ -73,6 +69,7 @@ function ChatColumn({ bot }: { bot: Bot }) {
  */
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
+  push: "phone",
   open: "phone",
   edit: "phone",
   settings: "phone",
@@ -97,6 +94,9 @@ const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
 /** A phone moment as the docked sidebar shows it. */
 const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   closed: "full",
+  push: "full",
+  rail: "full",
+  more: "full",
   open: "full",
   edit: "full",
   settings: "full",
@@ -112,20 +112,19 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
-  // A tablet is always on the rail. A desktop docks the sidebar, or shows the rail's own moments
-  // with the sidebar collapsed to it.
-  if (device === "tablet" || DRAWN[start] === "tablet") return <TabletRail start={start} />
+  // A tablet is always on the rail; a desktop always keeps its docked sidebar.
+  if (device === "tablet") return <TabletRail start={start} />
   return <DesktopSidebar start={ON_WIDE[start] ?? start} />
 }
 
 function PhoneMenu({ start }: { start: MenuStart }) {
-  const [open, setOpen] = useState(start !== "closed" && start !== "edit")
+  const [open, setOpen] = useState(start !== "closed" && start !== "edit" && start !== "push")
   const superAgent = start === "phone-super"
   return (
     <Hub
       bot={hermes}
       others={1}
-      initialPlaces={start === "edit" ? "edit" : undefined}
+      initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
       onMenu={() => setOpen(true)}
       dock={<Composer botName={hermes.name} value="" />}
       over={
@@ -235,7 +234,7 @@ function PhoneSignIn() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Open the community leaderboard"
-                  className="inline-flex size-11 -my-2.5 -ml-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="-my-2.5 -ml-4 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   <LinkIcon className="size-4" aria-hidden />
                 </a>
@@ -260,12 +259,17 @@ function PhoneSignIn() {
           </div>
         </SettingsSection>
         <SettingsSection title="Frequently Asked Questions">
-          {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map((question) => (
-            <div key={question} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
-              <span className="text-[15px] font-medium">{question}</span>
-              <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            </div>
-          ))}
+          {["Why should I sign in?", "Is my data synced?", "What happens when I sign out?"].map(
+            (question) => (
+              <div
+                key={question}
+                className="flex min-h-14 items-center justify-between gap-3 px-4 py-3"
+              >
+                <span className="text-[15px] font-medium">{question}</span>
+                <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </div>
+            ),
+          )}
         </SettingsSection>
       </div>
     </Hub>
@@ -341,21 +345,22 @@ function TabletRail({ start }: { start: MenuStart }) {
     current: "chat",
     lines: offline ? AWAY_LINES : PLACE_LINES,
     scope: bot.id,
-    initial: start === "more" ? "more" : undefined,
+    initial: start === "more" || start === "push" ? "more" : undefined,
   })
   return (
-    <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
-      <Rail
-        bot={bot}
-        {...chrome.list}
-        face={
-          superAgent ? (
-            <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
-          ) : undefined
-        }
-      />
-      <ChatColumn bot={bot} />
-      {chrome.tabletOverlay}
-    </HubScope>
+    <PlacesPushFrame bot={bot} tray={chrome.pushPanel}>
+      <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
+        <Rail
+          bot={bot}
+          {...chrome.list}
+          face={
+            superAgent ? (
+              <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
+            ) : undefined
+          }
+        />
+        <ChatColumn bot={bot} />
+      </HubScope>
+    </PlacesPushFrame>
   )
 }

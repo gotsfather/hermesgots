@@ -23,14 +23,8 @@ import { type HubPlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SidebarFrame,
-  SidebarThreads,
-  ThreadGroups,
-} from "./sidebar"
+import { PlacesPushFrame } from "./places-push-frame"
+import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
 interface FrameProps {
@@ -124,10 +118,14 @@ export function Hub(props: HubProps) {
     initial: props.initialPlaces,
     noRow: props.noRow,
   })
-  return device === "phone" ? (
-    <PhoneHub {...props} chrome={chrome} />
-  ) : (
-    <WideHub {...props} chrome={chrome} rail={device === "tablet"} />
+  return (
+    <PlacesPushFrame bot={props.bot} tray={chrome.pushPanel}>
+      {device === "phone" ? (
+        <PhoneHub {...props} chrome={chrome} />
+      ) : (
+        <WideHub {...props} chrome={chrome} rail={device === "tablet"} />
+      )}
+    </PlacesPushFrame>
   )
 }
 
@@ -180,10 +178,14 @@ function PhoneHub({
           holding={holding}
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
-          onMenu={onMenu ? () => {
-            chrome.close()
-            onMenu()
-          } : undefined}
+          onMenu={
+            onMenu
+              ? () => {
+                  chrome.close()
+                  onMenu()
+                }
+              : undefined
+          }
           onSearch={onSearch}
           activity={activity}
           noSearch={noSearch}
@@ -203,7 +205,7 @@ function PhoneHub({
       )}
       <main
         className={cn(
-          "m-page min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable]",
+          "m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-4",
           head
             ? ""
             : bare
@@ -233,7 +235,11 @@ function PhoneHub({
           />
         )}
         <div className="pointer-events-auto relative">
-          {dock && <div className="pb-2" inert={chrome.phoneOpen}>{dock}</div>}
+          {dock && (
+            <div className="pb-2" inert={chrome.phoneOpen}>
+              {dock}
+            </div>
+          )}
           {chrome.dock}
         </div>
       </div>
@@ -308,7 +314,7 @@ function WideHub({
         </SidebarFrame>
       )}
       <WideColumn
-        dock={dock}
+        dock={rail && dock ? <div inert={chrome.pushOpen}>{dock}</div> : dock}
         head={head}
         wide={wide}
         beside={Boolean(aside)}
@@ -329,7 +335,6 @@ function WideHub({
           {roster}
         </div>
       )}
-      {chrome.tabletOverlay}
       {over}
     </HubScope>
   )
@@ -400,7 +405,10 @@ export function WideColumn({
           {children}
         </main>
       ) : (
-        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4 [scrollbar-gutter:stable]" style={under}>
+        <main
+          className="m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-6 pt-6 pb-4"
+          style={under}
+        >
           <div className={COLUMN}>{children}</div>
         </main>
       )}

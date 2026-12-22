@@ -7,15 +7,7 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react"
-import { Popover } from "@base-ui/react/popover"
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react"
 import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import {
@@ -26,8 +18,8 @@ import {
 } from "@/lib/places-navigation"
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
-import { SheetFrame } from "./sheets"
-import { useOverlayLayer, useOverlayOpen } from "./overlay"
+import { useOverlayLayer } from "./overlay"
+import { useClosing } from "@/lib/motion"
 import { useDevice } from "./responsive"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
@@ -140,6 +132,7 @@ export function PlacesDock({
         <button
           type="button"
           ref={moreRef}
+          aria-haspopup="dialog"
           aria-controls={moreOpen ? "places-expanded-dock" : undefined}
           aria-expanded={moreOpen}
           data-more-active={moreActive || undefined}
@@ -381,6 +374,7 @@ export function WideMoreButton({
       type="button"
       ref={anchor}
       aria-haspopup="dialog"
+      aria-controls={open ? "places-expanded-dock" : undefined}
       aria-expanded={open}
       data-more-active={active || undefined}
       aria-label={[
@@ -622,49 +616,7 @@ function ReorderPlaces({
   )
 }
 
-/** Anchored overflow panel for the narrow tablet rail. */
-function WidePlacesPopup({
-  anchor,
-  label,
-  onClose,
-  children,
-}: {
-  anchor: RefObject<HTMLButtonElement | null>
-  label: string
-  onClose: () => void
-  children: ReactNode
-}) {
-  const [host, setHost] = useState<HTMLDivElement | null>(null)
-  const { open, closing, onOpenChange } = useOverlayOpen(onClose)
-  return (
-    <div ref={setHost} className="contents" data-closing={closing || undefined}>
-      <Popover.Root open={open} onOpenChange={onOpenChange}>
-        <Popover.Portal container={host} keepMounted className="contents">
-          <Popover.Positioner
-            anchor={anchor}
-            side="right"
-            align="start"
-            sideOffset={8}
-            collisionPadding={8}
-            positionMethod="fixed"
-            className="z-40"
-          >
-            <Popover.Popup
-              aria-label={label}
-              initialFocus={true}
-              finalFocus={anchor}
-              className="m-menu flex max-h-[var(--available-height)] w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-border outline-none"
-            >
-              {children}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    </div>
-  )
-}
-
-export function PlacesOverlay({
+export function PlacesPushPanel({
   order,
   current,
   lines,
@@ -676,8 +628,7 @@ export function PlacesOverlay({
   canReset,
   onClose,
   onGo,
-  anchor,
-  phoneTrigger,
+  trigger,
 }: {
   order: readonly HubPlaceId[]
   current: HubPlaceId | null
@@ -690,20 +641,20 @@ export function PlacesOverlay({
   canReset?: boolean
   onClose: () => void
   onGo: (id: HubPlaceId) => void
-  anchor?: RefObject<HTMLButtonElement | null>
-  phoneTrigger?: RefObject<HTMLButtonElement | null>
+  trigger: RefObject<HTMLButtonElement | null>
 }) {
-  const inline = useDevice() === "phone"
+  const device = useDevice()
+  const closing = useClosing()
   const { more } = splitPlaces(order)
-  useOverlayLayer(inline, onClose)
-  const inlinePanel = useRef<HTMLElement>(null)
-  useAnchoredClose(inlinePanel, phoneTrigger, onClose, {
-    enabled: inline,
+  useOverlayLayer(!closing, onClose)
+  const panel = useRef<HTMLElement>(null)
+  useAnchoredClose(panel, trigger, onClose, {
+    enabled: !closing,
     consumeOutsidePress: true,
   })
   useEffect(() => {
-    if (inline) inlinePanel.current?.focus()
-  }, [inline, editing])
+    if (!closing) panel.current?.focus({ preventScroll: true })
+  }, [closing, editing])
   const label = editing ? "Edit places" : "More"
   const content = (
     <>
@@ -752,36 +703,32 @@ export function PlacesOverlay({
         )}
       </div>
       {editing ? (
-        <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <ReorderPlaces order={order} onOrder={onOrder} />
         </div>
       ) : (
-        <div className={cn("min-h-0 flex-1 overflow-y-auto", !inline && "pb-[var(--safe-bottom)]")}>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <MoreGrid ids={more} current={current} lines={lines} onGo={onGo} />
         </div>
       )}
     </>
   )
-  return inline ? (
+  return (
     <section
-      ref={inlinePanel}
+      ref={panel}
+      role={closing ? undefined : "dialog"}
       tabIndex={-1}
-      id="places-expanded-dock"
-      aria-label={label}
+      id={closing ? undefined : "places-expanded-dock"}
+      aria-label={closing ? undefined : label}
+      aria-hidden={closing || undefined}
+      inert={closing}
       className={cn(
-        "@container absolute inset-x-4 bottom-full z-20 mb-2 flex min-h-0 flex-col overflow-hidden rounded-[26px] bg-popover shadow-md ring-1 ring-border outline-none",
+        "@container mx-auto flex min-h-0 w-full max-w-[672px] flex-col overflow-hidden outline-none",
         editing ? "max-h-[min(56dvh,420px)]" : "max-h-[min(44dvh,320px)]",
+        device === "tablet" && "max-w-[760px]",
       )}
     >
       {content}
     </section>
-  ) : anchor ? (
-    <WidePlacesPopup anchor={anchor} label={label} onClose={onClose}>
-      {content}
-    </WidePlacesPopup>
-  ) : (
-    <SheetFrame label={label} onClose={onClose} className="min-h-0 overflow-hidden">
-      {content}
-    </SheetFrame>
   )
 }

@@ -19,6 +19,7 @@ import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { HubPlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
+import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { toneText, type Tone } from "./work-marks"
@@ -66,40 +67,35 @@ export function PageFrame({
     </div>
   )
   return (
-    <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
-      {device === "desktop" && (
-        <SidebarFrame>
-          <BotCard bot={bot} superAgent={superAgent} />
-          <SearchAnywhere bot={bot} />
-          <PlaceList {...chrome.list} />
-        </SidebarFrame>
-      )}
-      {device === "tablet" && (
-        <Rail
-          bot={bot}
-          {...chrome.list}
-          face={
-            superAgent ? (
-              <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
-            ) : undefined
-          }
-        />
-      )}
-      {column}
-      {chrome.tabletOverlay}
-      {over}
-    </HubScope>
+    <PlacesPushFrame bot={bot} tray={chrome.pushPanel}>
+      <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
+        {device === "desktop" && (
+          <SidebarFrame>
+            <BotCard bot={bot} superAgent={superAgent} />
+            <SearchAnywhere bot={bot} />
+            <PlaceList {...chrome.list} />
+          </SidebarFrame>
+        )}
+        {device === "tablet" && (
+          <Rail
+            bot={bot}
+            {...chrome.list}
+            face={
+              superAgent ? (
+                <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
+              ) : undefined
+            }
+          />
+        )}
+        {column}
+        {over}
+      </HubScope>
+    </PlacesPushFrame>
   )
 }
 
 /** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
-export function PhoneTop({
-  search,
-  children,
-}: {
-  search: string
-  children?: ReactNode
-}) {
+export function PhoneTop({ search, children }: { search: string; children?: ReactNode }) {
   return (
     <div className="flex min-h-14 items-center gap-2 pt-2 pb-2">
       <FloatButton aria-label="Open the menu">

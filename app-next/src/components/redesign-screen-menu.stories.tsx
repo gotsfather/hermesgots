@@ -37,6 +37,16 @@ export const Open: Story = {
   ),
 }
 
+export const PushUpMore: Story = {
+  name: "More from below",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="push" />
+    </Screen>
+  ),
+}
+
 export const EditPlaces: Story = {
   name: "Edit the places",
   tags: ["new-in-the-app"],
