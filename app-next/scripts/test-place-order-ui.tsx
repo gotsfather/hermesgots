@@ -173,7 +173,7 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
       assert.ok(current()?.className.includes("wiggle"), "pinned shortcuts wiggle in place")
       assert.ok(find('[data-edit-place="canvas"]')?.classList.contains("bg-(--hub-soft)"), "all pinned tiles get an edit tint")
-      assert.ok(find('[data-edit-place="code"]')?.classList.contains("bg-muted/60"), "all unpinned tiles get an edit background")
+      assert.ok(find('[data-edit-place="code"]')?.classList.contains("bg-foreground/5"), "all unpinned tiles get an edit background")
       assert.equal(panel()?.querySelector("span.h-px"), null, "no divider in edit")
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
@@ -269,7 +269,7 @@ test("live Places expands above Less on rail and desktop without moving the page
           return width >= 1280 ? tile.parentElement : tile
         }
         assert.ok(editTile("canvas")?.classList.contains("bg-(--hub-soft)"), "pinned edit items are tinted")
-        assert.ok(editTile("code")?.classList.contains("bg-muted/60"), "unpinned edit items have a neutral background")
+        assert.ok(editTile("code")?.classList.contains("bg-foreground/5"), "unpinned edit items have a neutral background")
         assert.ok(find('[aria-label="More destinations"]'), "the expanded places remain in the sidebar")
         await click(find('button[aria-label="Pin Projects"]'))
         assert.equal(find('button[aria-label="Unpin Projects"]')?.getAttribute("aria-pressed"), "true")

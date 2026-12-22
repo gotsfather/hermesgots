@@ -24,7 +24,7 @@ export const PLACE_WIGGLE =
 
 /** The old editor's two tones identify the pin groups without a divider. */
 export function placeEditTone(pinned: boolean) {
-  return pinned ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-muted/60"
+  return pinned ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-foreground/5"
 }
 
 function dropAt(x: number, y: number): Drop | undefined {

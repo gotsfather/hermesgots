@@ -805,7 +805,7 @@ export function Rail({
         aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
         aria-pressed={editor ? editor.pinned(id) : undefined}
         className={cn(
-          "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
+          "relative flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
           expanded || (onEditPlaces && !overflow) ? "h-11" : "h-14",
           !editor && on
             ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
@@ -864,7 +864,7 @@ export function Rail({
         aria-label="Sidebar places"
         className={cn("flex min-h-0 w-full flex-1 flex-col items-center", expanded ? "gap-0" : "gap-0.5")}
       >
-        <div className="flex min-h-0 w-full shrink gap-0.5 [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain">
+        <div className={cn("flex min-h-0 w-full shrink [scrollbar-width:thin] flex-col items-center overflow-y-auto overscroll-contain", expanded ? "gap-0" : "gap-0.5")}>
           {places.map((id) => tile(id))}
           <div
             role={railMorePlaces ? "group" : undefined}
@@ -878,7 +878,7 @@ export function Rail({
             <div className="min-h-0 overflow-hidden">
               <Presence>
                 {railMorePlaces && (
-                  <div className="flex flex-col items-center gap-0.5">
+                  <div className="flex flex-col items-center gap-0">
                     {railMorePlaces.map((id) => tile(id, true))}
                   </div>
                 )}
