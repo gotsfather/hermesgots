@@ -17,78 +17,94 @@ Each moment is one Screens story, in the order a reader meets them.
 
 - **1 Ask for it** · `ask` · Works today · phone
   The start box on Canvas, words typed. Send makes the canvas at once.
-- **2 It opens at once** · `first-plan` · New in the app · phone
-  The canvas opens on its first build: what you asked, the steps, and a faint page where it will be.
+- **2 It opens on its run** · `first-run` · New in the app · phone
+  No page yet, so the page's place shows the build's run as it works, read only, with the phases on top.
 - **3 The plan waits** · `first-wait` · New in the app · phone
-  Only when the bot asks for an OK. Approve or Stop in place; typing changes the plan.
-- **4 It builds** · `first-build` · New in the app · phone
-  The step working now says what it is doing and for how long.
-- **5 It checks** · `first-check` · New in the app · phone
-  Checked on phone and tablet, light and dark, before anything goes live.
-- **6 Version 1** · `first-live` · New in the app · phone
-  The page lands, named by the bot. The strip says what it made; the box is ready for a change.
-- **7 It didn't build** · `first-failed` · New in the app · phone
-  The host's reason, with Try again and Edit the ask. No empty page that says nothing.
-- **8 Left while it builds** · `away` · Works today · phone
+  Only when the bot asks for an OK: the plan at the foot of the run, with Approve and Stop.
+- **4 Version 1** · `first-live` · New in the app · phone
+  The page takes the run's place. A toast says so, with See its run; the edit button waits in the corner.
+- **5 It didn't build** · `first-failed` · New in the app · phone
+  The run ends on why, with Try again. The box can ask again.
+- **6 Left while it builds** · `away` · Works today · phone
   Its card on Canvas says where the build is, so leaving costs nothing.
 
-### A change
+### A change, on a phone
 
-- **9 A canvas** · `page` · New in the app · phone
-  The page with the box under it. No Change it button to find.
-- **10 Say what to change** · `typing` · Works today · phone
+- **7 A canvas** · `page` · New in the app · phone
+  The page whole, with the edit button over its corner and nothing else.
+- **8 The box comes out** · `compose` · New in the app · phone
+  The edit button opens the box under the page; its cross folds it back.
+- **9 Say what to change** · `typing` · Works today · phone
   Type, or point at a part first; the part is outlined and named in the box.
-- **11 The change runs** · `changing` · New in the app · phone
-  The page stays live. The strip shows your words, the step and Stop; more words join the change.
+- **10 The change runs** · `changing` · New in the app · phone
+  The box folds back. The page stays live and the edit button carries the build's progress.
+- **11 Watch it work** · `change-run` · New in the app · phone
+  The button opens the run, read only, as a code session draws it.
 - **12 Its plan waits** · `change-wait` · New in the app · phone
-  The strip opens into the plan, over the page, with Approve and Stop.
+  A plan that waits marks the button and opens its run at the plan, with Approve and Stop.
 - **13 Version 5** · `change-live` · New in the app · phone
-  The page swaps in place. The strip says what changed, with Undo, then folds away.
+  The page swaps in place. A toast says so, with Undo.
 - **14 It didn't go through** · `change-failed` · New in the app · phone
-  Still version 4, the reason in a line, and Try again.
+  Still version 4. The button is marked and the toast opens the run that says why.
 - **15 History** · `history` · New in the app · phone
-  What was asked and what each build made, oldest first, with Go back on each version.
+  Every build, newest first: the version it made, or how it ended without one.
+- **16 A version's run** · `version-run` · New in the app · phone
+  A row opens the run that made it, read only, with Go back to it.
 
 ### On a desktop
 
-- **16 First build, desktop** · `desktop-first` · New in the app · desktop
-  The build where the page will be, History open beside it.
-- **17 A change, desktop** · `desktop-changing` · New in the app · desktop
-  Page, strip and box in the middle; History beside it ends on the build working now.
+- **17 First build, desktop** · `desktop-first` · New in the app · desktop
+  A faint page with the phases; History beside it holds the run and the box.
+- **18 A canvas, desktop** · `desktop-page` · New in the app · desktop
+  The History pane beside the page: the builds, and the box at its foot.
+- **19 A change, desktop** · `desktop-changing` · New in the app · desktop
+  The build working now tops the list, and the box adds to it.
+- **20 A version's run, desktop** · `desktop-run` · New in the app · desktop
+  A row turns the pane into that build's run, read only, with Go back; the cross returns to the list.
 
 ## Rules
 
-### One place to ask
+### The page stays whole
 
-- The box sits under the page on every size. A phone no longer covers the page to change it.
-- While a build is open, what you type joins it, as the host already takes it.
-- The header's Change it becomes History.
+- On a phone nothing sits under the page. The edit button floats over its corner and opens the
+  box; the box's cross folds it back, and sending folds it back too.
+- From a tablet up the box lives at the foot of the History pane. Closing the pane takes the box with
+  it; the header's History opens both.
+- The edit button is icon only, as every floating button is: a pencil at rest, a progress ring while
+  a build works, an info mark while its plan waits, a red mark after a change that failed. It hides
+  while the page scrolls down and comes back on the way up, so it never sits on what you are
+  reading.
 
-### The strip
+### A build's run
 
-- It stands over the box while a build is open, and for a few seconds after it ends.
-- Working: the step's words, what you asked, three bars for plan, build and check, and Stop.
-- A plan that waits opens the strip into the plan; a phone keeps the page above it.
-- Ended: the new version with Undo, or Not changed with the reason and Try again, or Stopped.
-- Tapping it opens History at that build.
-
-### The first build
-
-- The canvas opens at once on its build. Its title is New canvas until the bot names it.
-- What you asked, then the steps or the plan, then a faint outline of a page.
-- A failure says why, with Try again and Edit the ask.
+- Every build has a run: its own session on the host. It is drawn as a code session's chat (your
+  words, the work row and its steps, the bot's summary) and is read only.
+- On a phone the run opens as a sheet; from a tablet up it takes the History pane's place, with a
+  cross back to the list, as a sub-agent's chat does in Code.
+- A run still working is drawn live. A plan that waits sits at its foot with Approve and Stop.
+- A run behind a version that isn't live has Go back. Going back makes a new version.
+- A first build has no page, so its run stands where the page will be on a phone, and in the pane
+  beside a faint page on a wider screen.
 
 ### History
 
-- Oldest first, as a chat reads: your words as bubbles, then a version, a failure or a stop.
-- Go back on every version but the live one. Going back makes a new version.
-- Beside the page from a tablet up, a sheet on a phone.
+- One row a build, newest first: the version and its line, or Not changed and why, or the phase it
+  is in. A row opens its run.
+- A version with no run behind it (a Gallery update, a going back, one kept from before builds) has
+  no run to open, and its row says what made it.
+- It is the History pane beside the page from a tablet up, and a sheet on a phone.
+
+### Endings
+
+- A new version swaps in under the reader with a toast: Version 5 is live, Undo.
+- A build that ends without one leaves the page as it was, with a toast: Not changed, See why.
 
 ### What this needs, honestly
 
-- Works today on the host: builds, plans and their OK, steps, versions, going back, failures and
-  their reason, a request joining an open build.
-- Needs app work: the strip, the box under the page, History, the first build in place of the page,
-  and reading builds at the fast pace from the moment a change is sent.
-- Needs plugin work: how long a step has run and the check's progress (2 of 4) are not on a build's
-  row today; the bot naming a new canvas from its first build.
+- Works today on the host: builds, their own sessions, plans and their OK, versions, going back,
+  failures and their reason, a request joining an open build.
+- Needs app work: the edit button, History and its pane, a build's run drawn read only, the first
+  build drawn in the page's place, and reading builds at the fast pace from the moment a change is
+  sent.
+- Needs plugin work: a build's row names its session today, but a version made with no build has
+  none; the bot naming a new canvas from its first build.

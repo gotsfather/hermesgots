@@ -26,12 +26,12 @@ export const Ask: Story = {
   ),
 }
 
-export const FirstPlan: Story = {
-  name: "2 It opens at once",
+export const FirstRun: Story = {
+  name: "2 It opens on its run",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <CanvasBuildBoard start="first-plan" />
+      <CanvasBuildBoard start="first-run" />
     </Screen>
   ),
 }
@@ -46,28 +46,8 @@ export const FirstWait: Story = {
   ),
 }
 
-export const FirstBuild: Story = {
-  name: "4 It builds",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <CanvasBuildBoard start="first-build" />
-    </Screen>
-  ),
-}
-
-export const FirstCheck: Story = {
-  name: "5 It checks",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <CanvasBuildBoard start="first-check" />
-    </Screen>
-  ),
-}
-
 export const FirstLive: Story = {
-  name: "6 Version 1",
+  name: "4 Version 1",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -77,7 +57,7 @@ export const FirstLive: Story = {
 }
 
 export const FirstFailed: Story = {
-  name: "7 It didn't build",
+  name: "5 It didn't build",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -87,7 +67,7 @@ export const FirstFailed: Story = {
 }
 
 export const Away: Story = {
-  name: "8 Left while it builds",
+  name: "6 Left while it builds",
   tags: ["works-today"],
   render: () => (
     <Screen>
@@ -97,7 +77,7 @@ export const Away: Story = {
 }
 
 export const Page: Story = {
-  name: "9 A canvas",
+  name: "7 A canvas",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -106,8 +86,18 @@ export const Page: Story = {
   ),
 }
 
+export const Compose: Story = {
+  name: "8 The box comes out",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasBuildBoard start="compose" />
+    </Screen>
+  ),
+}
+
 export const Typing: Story = {
-  name: "10 Say what to change",
+  name: "9 Say what to change",
   tags: ["works-today"],
   render: () => (
     <Screen>
@@ -117,11 +107,21 @@ export const Typing: Story = {
 }
 
 export const Changing: Story = {
-  name: "11 The change runs",
+  name: "10 The change runs",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <CanvasBuildBoard start="changing" />
+    </Screen>
+  ),
+}
+
+export const ChangeRun: Story = {
+  name: "11 Watch it work",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasBuildBoard start="change-run" />
     </Screen>
   ),
 }
@@ -166,8 +166,18 @@ export const History: Story = {
   ),
 }
 
+export const VersionRun: Story = {
+  name: "16 A version's run",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasBuildBoard start="version-run" />
+    </Screen>
+  ),
+}
+
 export const DesktopFirst: Story = {
-  name: "16 First build, desktop",
+  name: "17 First build, desktop",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -176,12 +186,32 @@ export const DesktopFirst: Story = {
   ),
 }
 
+export const DesktopPage: Story = {
+  name: "18 A canvas, desktop",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasBuildBoard start="desktop-page" />
+    </Screen>
+  ),
+}
+
 export const DesktopChanging: Story = {
-  name: "17 A change, desktop",
+  name: "19 A change, desktop",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <CanvasBuildBoard start="desktop-changing" />
+    </Screen>
+  ),
+}
+
+export const DesktopRun: Story = {
+  name: "20 A version's run, desktop",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasBuildBoard start="desktop-run" />
     </Screen>
   ),
 }
