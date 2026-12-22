@@ -15,12 +15,12 @@ This guide is the whole path, in the order you need it.
 
 ## 1. Deploy the app and its legacy functions
 
-The sync server is your Hermes host, not Netlify. The site and the legacy functions are one Netlify deploy: `netlify.toml` at the repository root builds `app/` (`pnpm build`, publish `dist`), serves the three functions in `app/netlify/functions` — `registry`, `sync` and `community` — and rewrites everything else to `index.html`. The new app (`app-next/`) is deployed by its own workflow (`.github/workflows/deploy-next.yml`) while it is built beside the old one.
+The sync server is your Hermes host, not Netlify. The site and the legacy functions are one Netlify deploy: `netlify.toml` at the repository root builds `app-next/` (`pnpm build`, publish `app-next/dist`), serves the three functions in `app/netlify/functions` — `registry`, `sync` and `community` — and rewrites everything else to `index.html`. The deprecated old app (`app/`) is no longer deployed; its functions and the share page still ship from there.
 
 1. In Netlify, **Add new site → Import an existing project**, pick your fork. The build settings come from `netlify.toml`; leave them alone.
 2. Let the site deploy once. Note its address — everything below uses it.
 
-> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it. [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads) lists every name the workflows take, and what an unset one costs.
+> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the `share` gate builds that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it. [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads) lists every name the workflows take, and what an unset one costs.
 
 ### Identity (optional account features)
 
@@ -90,7 +90,7 @@ The APK is a Capacitor wrapper around the same web build, so a self-hosted APK i
 ### Debug build, for one phone
 
 ```bash
-cd app
+cd app-next
 pnpm install
 VITE_SITE_URL=https://your-site.example pnpm build:android   # vite build --mode native, then cap sync android
 pnpm exec cap open android
@@ -99,11 +99,11 @@ pnpm exec cap open android
 From Android Studio, Run. Or from the command line, which leaves an APK you can sideload:
 
 ```bash
-cd app/android
+cd app-next/android
 ./gradlew assembleDebug
 ```
 
-The debug APK lands at `app/android/app/build/outputs/apk/debug/app-debug.apk`. `allowMixedContent` is on, so a host on a LAN or Tailscale over plain HTTP works from it.
+The debug APK lands at `app-next/android/app/build/outputs/apk/debug/app-debug.apk`. `allowMixedContent` is on, so a host on a LAN or Tailscale over plain HTTP works from it.
 
 `VITE_SITE_URL` is the APK's own address, and it is baked in at build time: the web app uses whatever origin served it, while the native build has no origin to ask, so this is how it finds your deployment's legacy Netlify site for the one-time migration and the deprecated app's registry. Leave it out and migration has nowhere to go.
 
@@ -116,7 +116,7 @@ Three things separate a release APK from a debug one: the build points at produc
 keytool -genkeypair -v -keystore gots-release.jks -alias gots \
   -keyalg RSA -keysize 4096 -validity 10000
 
-cd app
+cd app-next
 # The native build's web assets, pointed at production. Nothing here is a version: Gradle is what
 # stamps the APK, so the code and the name go on the command that runs it, below.
 VITE_SITE_URL=https://your-site.example pnpm build:android
@@ -133,13 +133,13 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
   ./gradlew assembleRelease
 ```
 
-`app/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
+`app-next/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
 
 `VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it names your deployment's legacy Netlify site for migration and the deprecated app's registry.
 
 ### Building it in CI instead
 
-`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one of the new app (`app-next/`) per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
+`.github/workflows/android-release.yml` builds a signed APK of the app (`app-next/`) for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
 
 ## 4. Push notifications
 
@@ -167,14 +167,13 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | Name | Kind | Read by | What it is, and what an unset one costs |
 | --- | --- | --- | --- |
 | `NETLIFY_AUTH_TOKEN` | secret | every deploy job | the Netlify CLI's token. Unset, no run deploys anything. |
-| `NETLIFY_SITE_ID` | secret | `deploy.yml`, `deploy-next.yml` | the app site's own id: a merge's `candidate`, the new app's `candidate-next` and a promotion all deploy there. Unset, the app isn't deployed. |
+| `NETLIFY_SITE_ID` | secret | `deploy.yml` | the app site's own id: a merge's `candidate`, a hand-run candidate and a promotion all deploy there. Unset, the app isn't deployed. |
 | `NETLIFY_SHARE_SITE_ID` | secret | `deploy.yml` | the share page's own site. Unset, no run can publish or stage that page, so a new link opens nowhere. |
 | `NETLIFY_WEBSITE_SITE_ID` | secret | `deploy-website.yml` | the website's own site. Unset, the website isn't deployed; the app is unaffected. |
-| `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app gates fail: the share page's build needs it. |
-| `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`. The staging share page proxies to it and a merge's test APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped. |
-| `MEMENTO_CANDIDATE_NEXT_URL` | variable | `android.yml` | the new app's `candidate-next` alias, `https://candidate-next--<app site>.netlify.app`, which `deploy-next.yml` deploys. A merge's test APK, now the new app's, signs in through it. Unset, that APK uses `MEMENTO_CANDIDATE_URL` instead. |
-| `SHARE_URL` | variable | `tests.yml`, `deploy.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
-| `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
+| `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app and share gates fail: the share page's build needs it. |
+| `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`, which `deploy.yml` deploys. The staging share page proxies to it and the tester APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped — and the tester APK uses production. |
+| `SHARE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
+| `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
 | `PUBLIC_COMMUNITY_URL` | variable | `tests.yml`, `deploy-website.yml` | the app deployment's base URL, which the website's leaderboard reads. Unset, the leaderboard ships its marked sample data. |
 | `SENTRY_DSN` | variable | the app gates, both Android workflows | crash reports' DSN, as `VITE_SENTRY_DSN`. Unset, nothing is reported. |
 | `SENTRY_AUTH_TOKEN` | secret | the app gates | uploads source maps for a stack trace, then drops them from `dist`. Unset, the build is what it was before Sentry. |

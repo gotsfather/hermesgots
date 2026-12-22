@@ -26,8 +26,8 @@ jobs:
   # Whether to build the app (`app-next/`), and whether its native project itself moved. A pull
   # request that only touches the app's TypeScript gets the static checks; packaging an APK is what
   # main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
-  # diff, so it packages, main included. Today's app (`app/`) is no longer built here: its tagged
-  # release is still android-release.yml's.
+  # diff, so it packages, main included. The deprecated `app/` is no longer built here or anywhere:
+  # its Android release is retired with it.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -84,8 +84,8 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       # Name the build after the PR's head, not the merge commit Actions checks out.
       COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-    # `dev.hermesgots`, signed with the same key as today's app, so a tester's phone updates from
-    # today's app to this one in place.
+    # `dev.hermesgots`, the same id and key the deprecated app shipped, so a tester's phone updates
+    # over it in place.
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -132,10 +132,7 @@ jobs:
           # MEMENTO_SITE_URL with a prefix — its primary URL is a custom domain, and no branch-deploy
           # URL can be built from one. Unset, this falls back to production rather than building a
           # tester app with no sync at all.
-          # The tester build goes through the new app's own candidate (deploy-next.yml) once
-          # MEMENTO_CANDIDATE_NEXT_URL is set; until then it shares today's app's candidate.
-          VITE_SITE_URL: >-
-            ${{ vars.MEMENTO_CANDIDATE_NEXT_URL || vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
+          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
           # Crash reports from a tester build land in the same project as the release; the release
           # it came from tells them apart. Unset, the app reports nothing.
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}

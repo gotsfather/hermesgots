@@ -2,9 +2,9 @@
 # What a Deploy run made, as the run's summary: the site the deploy went to, where to look at it, and
 # for a candidate why publishing it by hand is not how production moves here.
 #
-#   usage: deploy-summary.sh candidate|candidate-next|production   (from the repository root, in a Deploy run)
+#   usage: deploy-summary.sh candidate|production   (from the repository root, in a Deploy run)
 #
-# `candidate` is today's app's branch deploy, `candidate-next` the new app's (deploy-next.yml).
+# `candidate` is the app's branch deploy (app-next, deploy.yml).
 #
 # The site comes from the Netlify API rather than a URL variable, because the site's primary URL is a
 # custom domain: no branch-deploy URL can be built from one, and the admin URL is only in the API. A
