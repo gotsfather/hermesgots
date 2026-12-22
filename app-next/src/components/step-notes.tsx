@@ -1,11 +1,12 @@
 /**
- * What a step can't show, worded once for the card in a reply's work and for the panel that opens a
- * command whole: why it failed, an output Hermes trimmed, a result still to come. A failed exit is
- * worded once too, by `exitOf` in steps.ts.
+ * What a step can't show, worded once for the steps in a reply's work and for the panel that opens a
+ * command whole: why it failed, an output Hermes trimmed, and — only in the expanded view, never
+ * in the timeline's steps — a result still to come. A failed exit is worded once too, by `exitOf`
+ * in steps.ts.
  */
 import type { Step } from "@/chat-next/rows"
 
-export function StepNotes({ step }: { step: Step }) {
+export function StepNotes({ step, expanded }: { step: Step; expanded?: boolean }) {
   return (
     <>
       {step.failed && step.error && !step.output?.length && (
@@ -16,7 +17,7 @@ export function StepNotes({ step }: { step: Step }) {
           Hermes kept only a summary of this output.
         </span>
       )}
-      {step.partial && (
+      {expanded && step.partial && (
         <span className="text-xs text-muted-foreground">The rest shows when the reply ends.</span>
       )}
     </>
