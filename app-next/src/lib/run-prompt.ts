@@ -7,6 +7,7 @@
  * `approval` while the run waits on one), and among `pending_controls`. Reading it here keeps one
  * account of where the fields are, whichever screen wants the prompt.
  */
+import { parseBoundary, parseEffect, type ApprovalBoundary, type ApprovalEffect } from "./approval-context.ts"
 import { questionAt } from "./clarify.ts"
 
 /** A prompt the run waits on. Each question is a prompt of its own, one at a time. */
@@ -30,6 +31,14 @@ export type RunPrompt =
       command: string
       description?: string
       choices: string[]
+      /** Why Hermes asked, in the policy layer's own sentence, when the host says. */
+      why?: string
+      /** Which machine runs the command: `device`, `ssh`, `docker` or a sandbox name. */
+      runsOn?: string
+      /** What the host knows the command can reach, when it says. */
+      boundary?: ApprovalBoundary
+      /** What a connector call will do: recipients, account and whether it can be undone. */
+      effect?: ApprovalEffect
     }
 
 const held = (raw: unknown): Record<string, unknown> | undefined =>
@@ -124,15 +133,24 @@ function askedOf(entry: Record<string, unknown>): Record<string, unknown> {
 /** One prompt from a status entry or the event with the same fields; nothing where no route answers it. */
 export function promptFrom(raw: unknown, runId: string): RunPrompt | undefined {
   const entry = held(raw)
-  if (!entry || typeof entry.prompt_id !== "string" || !entry.prompt_id) return undefined
+  if (!entry) return undefined
   const kind = promptKindOf(entry)
   if (!kind) return undefined
+  const named = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+  // An approval's older event shape names its request `request_id`, the same id the answer takes.
+  const promptId = named(entry.prompt_id) ?? (kind === "approval" ? named(entry.request_id) : undefined)
+  if (!promptId) return undefined
   const base = {
     run: typeof entry.run_id === "string" && entry.run_id ? entry.run_id : runId,
-    promptId: entry.prompt_id,
+    promptId,
     generation: generationOf(entry),
   }
-  if (kind === "approval")
+  if (kind === "approval") {
+    const why = typeof entry.why === "string" && entry.why.trim() ? entry.why.trim() : undefined
+    const runsOn =
+      typeof entry.runs_on === "string" && entry.runs_on.trim() ? entry.runs_on.trim() : undefined
+    const boundary = parseBoundary(entry.boundary)
+    const effect = parseEffect(entry.effect)
     return {
       kind,
       ...base,
@@ -141,7 +159,12 @@ export function promptFrom(raw: unknown, runId: string): RunPrompt | undefined {
         ? { description: entry.description }
         : {}),
       choices: strings(entry.choices),
+      ...(why ? { why } : {}),
+      ...(runsOn ? { runsOn } : {}),
+      ...(boundary ? { boundary } : {}),
+      ...(effect ? { effect } : {}),
     }
+  }
   const asked = askedOf(entry)
   const offered = strings(asked.choices)
   const marked = offered.find((choice) => RECOMMENDED.test(choice))
