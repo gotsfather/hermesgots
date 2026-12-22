@@ -216,14 +216,10 @@ function SearchTrail({
     <SideCard>
       <section className="flex flex-col gap-2" aria-label="Search trail">
         <h2 className="font-semibold">How it was checked</h2>
-        <p className="text-sm text-muted-foreground">
-          Two separate search lanes looked for evidence for and against the claim. Findings were
-          judged together before the verdict was stored.
-        </p>
         {verification.strictness && (
           <span className="text-xs text-muted-foreground">
             Source preference:{" "}
-            {verification.strictness === "reputable" ? "Primary and reputable" : "Any source"}
+            {verification.strictness === "reputable" ? "Reputable only" : "Any source"}
           </span>
         )}
         {verification.original && verification.original !== verification.restatement && (
@@ -283,14 +279,7 @@ function SearchTrail({
                       onClick={() => onClaim(f.id)}
                       className="flex min-h-11 w-full items-center gap-2 border-t border-border py-2 text-left text-sm"
                     >
-                      <span className="min-w-0 flex-1 wrap-anywhere">
-                        {content.cl[f.id]![0]}
-                        {f.stance && (
-                          <span className="block text-xs text-muted-foreground">
-                            Researcher marked: {f.stance}
-                          </span>
-                        )}
-                      </span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{content.cl[f.id]![0]}</span>
                       <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
                     </button>
                   ),
@@ -308,7 +297,6 @@ export function VerifyWorkspace({
   verification,
   verdict,
   initialMode = "Verdict",
-  initialPart = "",
   references = false,
   onClaim,
   onSource,
@@ -317,7 +305,6 @@ export function VerifyWorkspace({
   verification: Verification
   verdict: Verdict
   initialMode?: Mode
-  initialPart?: string
   references?: boolean
   onClaim: (id: string) => void
   onSource?: (id: string) => void
@@ -326,7 +313,7 @@ export function VerifyWorkspace({
   const phone = device === "phone"
   const tabsRef = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<Mode>(initialMode)
-  const [partId, setPartId] = useState(initialPart)
+  const [partId, setPartId] = useState("")
   const mode = !phone && selected === "Sources" ? "Verdict" : selected
   const parts = verification.parts
   // The host's reason can be a generic count. Name a decisive part using its exact stored
@@ -361,6 +348,33 @@ export function VerifyWorkspace({
             f.judgedParts.includes(selectedPart.part)),
       )
       .map((f) => f.id),
+  )
+  const sources = (
+    <div className="flex min-w-0 flex-col gap-5">
+      <VerifySources content={content} onClaim={onClaim} onSource={onSource} />
+      {content.revs.length > 0 && (
+        <SideCard>
+          <section aria-label="Versions" className="flex min-w-0 flex-col gap-2">
+            <h2 className="font-semibold">Versions</h2>
+            {content.revs.map(([title, when], i) => (
+              <span key={i} className="flex items-center gap-2.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-2 shrink-0 rounded-full",
+                    i === content.revs.length - 1
+                      ? "bg-primary dark:bg-success"
+                      : "bg-muted-foreground/40",
+                  )}
+                />
+                <span className="flex-1 text-sm">{title}</span>
+                <span className="text-xs text-muted-foreground">{when}</span>
+              </span>
+            ))}
+          </section>
+        </SideCard>
+      )}
+    </div>
   )
   const openEvidence = (id: string) => {
     setPartId(id)
@@ -586,15 +600,9 @@ export function VerifyWorkspace({
               ))}
             </>
           )}
-          {mode === "Sources" && (
-            <VerifySources content={content} onClaim={onClaim} onSource={onSource} />
-          )}
+          {mode === "Sources" && sources}
         </div>
-        {!phone && (
-          <aside className="min-w-0">
-            <VerifySources content={content} onClaim={onClaim} onSource={onSource} />
-          </aside>
-        )}
+        {!phone && <aside className="min-w-0">{sources}</aside>}
       </div>
     </div>
   )

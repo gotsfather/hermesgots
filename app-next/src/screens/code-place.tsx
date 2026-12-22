@@ -21,7 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import { NeedView, SessionRow, WorkingView, type Act } from "@/components/code-parts"
+import { NeedView, SessionRow, WorkingRow, type Act } from "@/components/code-parts"
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -57,7 +57,7 @@ import {
   toggleRepo as toggledRepo,
   type CodeStartChoice,
 } from "@/lib/code-start-choice"
-import { isThread, titleOf } from "@/lib/threads"
+import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
@@ -374,15 +374,16 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col">
               {board.working.map((card) => (
-                <WorkingView
+                <WorkingRow
                   key={card.id}
                   title={card.title}
                   where={card.where}
                   step={card.steps?.now ?? "Working"}
                   steps={card.steps}
                   helpers={card.helpers}
+                  when={whenOf(card.at, now)}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                 />

@@ -521,7 +521,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
                     sum={c.sum}
                     line={previewOf(m, c, Boolean(quizMade[m.id]))}
                     meta={`${tag(m)}${m.at} · ${c.nsrc} sources`}
-                    verdict={m.kind === "verify" ? (c.verdict ?? "Supported") : undefined}
+                    verdict={m.kind === "verify" ? c.verdict : undefined}
                     fresh={m.fresh}
                     onOpen={() => go(m.id)}
                   />

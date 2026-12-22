@@ -36,7 +36,7 @@ import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
 import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments } from "@/components/research-parts"
-import { CONTENT } from "@/components/research-data"
+import { CONTENT, MISSIONS, contentOf } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
@@ -939,8 +939,14 @@ test("Verify verdict keeps host counts, opens a part's evidence and preserves un
       const search = document.querySelector('[aria-label="Search trail"]')
       assert.ok(search?.textContent?.includes("Search against the claim"))
       assert.ok(search?.textContent?.includes("LCD display dark mode power consumption"))
+      assert.match(search?.textContent ?? "", /Source preference: Reputable only/)
+      assert.doesNotMatch(search?.textContent ?? "", /Researcher marked|Two separate search lanes/)
       if (device === "phone") await click(button("Sources"))
       assert.ok(document.querySelector('[aria-label="Verification sources"]'))
+      assert.match(
+        document.querySelector('[aria-label="Versions"]')?.textContent ?? "",
+        /First version/,
+      )
     })
   }
 })
@@ -958,4 +964,9 @@ test("Verify cannot tell when only unchecked leads exist, without treating no ev
       /Not counted toward the verdict/,
     )
   })
+})
+
+test("a Verify board mission without a stored verdict has no verdict tag", () => {
+  const template = MISSIONS.find((m) => m.kind === "verify")!
+  assert.equal(contentOf({ ...template, id: "new-verify" }, "Hermes").verdict, undefined)
 })

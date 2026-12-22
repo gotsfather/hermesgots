@@ -107,7 +107,7 @@ unlike its line here fails the tests.
 - **Verify proposal — evidence** · `verify-evidence` · New in the app · desktop
   Filter by all parts or a single part. Supports and Refutes are the host-counted evidence, not the lane a researcher used; other findings are explicitly not counted. Every finding opens the recorded claim and its passage, with the unchecked warning preserved.
 - **Verify proposal — sources** · `verify-sources` · New in the app · phone
-  Sources are in a full-width tab on a phone and the sidebar on larger devices. Open a source to inspect its findings. Inline reference chips are off by default and toggle in Mission options.
+  Sources and recorded Versions are in a full-width Sources tab on a phone and the sidebar on larger devices. Open a source to inspect its findings. Inline reference chips are off by default and toggle in Mission options.
 - **Verify proposal — unchecked evidence** · `verify-unchecked` · New in the app · phone
   A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The same workspace reads delivered Verify missions in the app. Older output without a stored verdict and public shared links retain their existing reader; a missing verdict is never shown as Supported. The old Verify story is retained as a before comparison.
 

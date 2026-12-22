@@ -27,6 +27,7 @@ const raw = {
   terms: ["typical brightness", "display types"],
   created_at: date,
   updated_at: date,
+  revisions: [{ number: 1, reason: "first", at: date }],
   formats: ["verdict"],
   parts: [
     { id: "p1", text: "Dark mode can save battery on OLED screens." },

@@ -361,7 +361,9 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     })
   }
   const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch(() => tell.error("Couldn’t copy it"))
+    void navigator.clipboard
+      .writeText(text)
+      .catch(() => tell.error("Couldn’t copy it"))
   const openSource = (s: Source) => (s.url ? openLink(s.url) : tell("This source has no page"))
 
   const changeShare = (m: HostMission, c: ShareChange) => {

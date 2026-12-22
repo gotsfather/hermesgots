@@ -740,6 +740,7 @@ test("delivered Verify uses the stored verdict, filters evidence and opens real 
     type: "verify",
     title: "Does dark mode save phone battery?",
     restatement: "Dark mode reduces battery use across display types.",
+    revisions: [{ number: 1, reason: "first", at: T }],
     format: "verdict",
     formats: ["verdict"],
     parts: [
@@ -841,6 +842,7 @@ test("delivered Verify uses the stored verdict, filters evidence and opens real 
         )
         await click(source ?? null)
         assert.ok(button("Open source"))
+        assert.match(find('[aria-label="Versions"]')?.textContent ?? "", /First version/)
         await click(button("Verdict"))
         assert.match(main(), /LCD display test/)
         await toggleReferences(true)
