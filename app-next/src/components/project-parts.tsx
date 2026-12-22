@@ -434,8 +434,8 @@ export function MadeTile({
       type="button"
       aria-label={`Open ${name}`}
       onClick={onOpen}
-      className="flex shrink-0 flex-col gap-1.5 text-left"
-      style={{ width }}
+      className="-m-1 flex shrink-0 flex-col gap-1.5 rounded-[14px] p-1 text-left"
+      style={{ width: width + 8 }}
     >
       <span
         aria-hidden

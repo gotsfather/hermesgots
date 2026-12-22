@@ -824,7 +824,7 @@ export function SourceRow({
       onClick={onOpen}
       className={cn(
         "flex min-h-11 gap-2.5 text-left",
-        boxed && "rounded-2xl bg-muted/60 px-3.5 py-3 hover:bg-accent",
+        boxed ? "rounded-2xl bg-muted/60 px-3.5 py-3 hover:bg-accent" : "-m-2 rounded-xl p-2",
       )}
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

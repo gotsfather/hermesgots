@@ -37,7 +37,7 @@ export function FailCard({
       <button
         type="button"
         onClick={onOpen}
-        className="flex flex-col gap-0.5 text-left"
+        className="-m-2 flex flex-col gap-0.5 rounded-2xl p-2 text-left"
       >
         <span className="text-[13px] font-semibold text-destructive-ink">{why}</span>
         <span className="font-semibold">{name}</span>
@@ -94,7 +94,7 @@ export function NextHero({
       <button
         type="button"
         onClick={onOpen}
-        className="flex shrink-0 flex-col items-start gap-1 text-left"
+        className="-m-2 flex shrink-0 flex-col items-start gap-1 rounded-2xl p-2 text-left"
         style={{ minWidth: phone ? undefined : device === "tablet" ? 230 : 260 }}
       >
         <span className={cn("text-sm font-semibold", GREEN_TEXT)}>Next up · {day}</span>
@@ -151,7 +151,7 @@ export function RoutineRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 py-2.5",
+        "flex items-center gap-3",
         faded && "opacity-80",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
@@ -159,7 +159,7 @@ export function RoutineRow({
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="-mx-2 my-0.5 flex min-w-0 flex-1 items-center gap-3 rounded-[18px] px-2 py-2 text-left"
       >
         <span className="flex w-[76px] shrink-0 flex-col">
           {spin ? (

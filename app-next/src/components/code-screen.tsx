@@ -855,7 +855,7 @@ function SessionPage({
             type="button"
             aria-label="Open the work"
             onClick={onWork}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 text-left"
           >
             {coin}
             {titleBlock}
