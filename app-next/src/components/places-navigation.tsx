@@ -318,6 +318,7 @@ export function SideMoreSection({
   lines,
   open,
   editor,
+  editButtonRef,
   onToggle,
   onClose,
   onGo,
@@ -328,6 +329,7 @@ export function SideMoreSection({
   lines: Lines
   open: boolean
   editor?: PlaceEditor
+  editButtonRef?: RefObject<HTMLButtonElement | null>
   onToggle: () => void
   onClose: () => void
   onGo: (id: HubPlaceId) => void
@@ -336,6 +338,7 @@ export function SideMoreSection({
   const trigger = useRef<HTMLButtonElement>(null)
   useAnchoredClose(surface, trigger, onClose, {
     enabled: open && !editor,
+    additionalInside: editButtonRef,
     onEscape: () => trigger.current?.focus({ preventScroll: true }),
   })
   const { more } = splitPlaces(order, pinCount)
@@ -548,7 +551,7 @@ export function PhonePlacesRow({
       <div
         className={cn(
           DOCK_ROW,
-          "h-auto max-h-[min(42dvh,248px)] justify-start overflow-y-auto overscroll-contain",
+          "h-auto max-h-[min(42dvh,248px)] justify-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         )}
       >
         {(editor ? more : sortByAttention(more, lines)).map((id) => (

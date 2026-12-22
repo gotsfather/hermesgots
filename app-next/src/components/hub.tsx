@@ -55,6 +55,9 @@ interface FrameProps {
   order?: readonly HubPlaceId[]
   onOrder?: (next: HubPlaceId[], pinCount: number) => void
   pinCount?: number
+  /** Device-level browsing state, only used in wide layouts. */
+  wideMoreOpen?: boolean
+  onWideMoreOpen?: (open: boolean) => void
   placesScope?: string
   initialPlaces?: "more" | "edit"
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
@@ -115,6 +118,8 @@ export function Hub(props: HubProps) {
     order: props.order,
     onOrder: props.onOrder,
     pinCount: props.pinCount,
+    wideMoreOpen: props.wideMoreOpen,
+    onWideMoreOpen: props.onWideMoreOpen,
     onGo: props.onGo,
     scope: props.placesScope ?? props.bot.id,
     initial: props.initialPlaces,

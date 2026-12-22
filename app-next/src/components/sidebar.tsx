@@ -142,6 +142,7 @@ export function PlaceList({
   places = DEFAULT_SHORTCUTS,
   onGo,
   onEditPlaces,
+  editButtonRef,
   editingPlaces,
   onResetPlaces,
   canResetPlaces,
@@ -155,12 +156,14 @@ export function PlaceList({
   places?: readonly HubPlaceId[]
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  editButtonRef?: React.RefObject<HTMLButtonElement | null>
   editingPlaces?: boolean
   onResetPlaces?: () => void
   canResetPlaces?: boolean
   overflow?: ReactNode
 }) {
-  const editButton = useRef<HTMLButtonElement>(null)
+  const localEditButton = useRef<HTMLButtonElement>(null)
+  const editButton = editButtonRef ?? localEditButton
   const finishEdit = () => {
     onEditPlaces?.()
     requestAnimationFrame(() => editButton.current?.focus())
@@ -755,6 +758,7 @@ export function Rail({
   railSurface,
   onGo,
   onEditPlaces,
+  editButtonRef,
   overflow,
   face,
   onFace,
@@ -775,6 +779,7 @@ export function Rail({
   railSurface?: React.RefObject<HTMLDivElement | null>
   onGo?: (p: HubPlaceId) => void
   onEditPlaces?: () => void
+  editButtonRef?: React.RefObject<HTMLButtonElement | null>
   overflow?: ReactNode
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
@@ -907,6 +912,7 @@ export function Rail({
           <button
             type="button"
             aria-label="Edit places"
+            ref={editButtonRef}
             onClick={onEditPlaces}
             className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-accent"
           >

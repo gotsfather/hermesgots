@@ -23,6 +23,8 @@ export function usePlacesChrome({
   order: stored,
   onOrder,
   pinCount: storedCount,
+  wideMoreOpen,
+  onWideMoreOpen,
   onGo,
   scope,
   initial,
@@ -33,6 +35,8 @@ export function usePlacesChrome({
   order?: readonly HubPlaceId[]
   onOrder?: (next: HubPlaceId[], pinCount: number) => void
   pinCount?: number
+  wideMoreOpen?: boolean
+  onWideMoreOpen?: (open: boolean) => void
   onGo?: (next: HubPlaceId) => void
   scope: string
   initial?: Mode
@@ -51,7 +55,11 @@ export function usePlacesChrome({
   const [panel, setPanel] = useState<{ key: string; mode: Mode } | undefined>(
     initial ? { key, mode: initial } : undefined,
   )
-  const mode = panel?.key === key ? panel.mode : undefined
+  const localMode = panel?.key === key ? panel.mode : undefined
+  const persistentWide = device !== "phone" && wideMoreOpen !== undefined && !!onWideMoreOpen
+  const mode = localMode === "edit" || !persistentWide
+    ? localMode
+    : wideMoreOpen ? "more" : undefined
   const editing = mode === "edit"
   const [draft, setDraft] = useState<{ key: string; order: HubPlaceId[]; pinCount: number }>()
   const saved = splitPlaces(savedOrder, savedCount)
@@ -68,6 +76,11 @@ export function usePlacesChrome({
   }
   const editor = usePlacesEditor(editing, order, pinCount, write)
   const show = (next: Mode) => {
+    if (next === "more" && persistentWide) {
+      setPanel(undefined)
+      onWideMoreOpen?.(true)
+      return
+    }
     if (next === "edit")
       setDraft({
         key,
@@ -78,15 +91,18 @@ export function usePlacesChrome({
   }
   const moreButton = useRef<HTMLButtonElement>(null)
   const railSurface = useRef<HTMLDivElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
   const dockSurface = useRef<HTMLElement>(null)
   const close = (restoreFocus = false) => {
     setPanel(undefined)
+    if (persistentWide) onWideMoreOpen?.(false)
     if (restoreFocus && device !== "desktop") {
       requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }))
     }
   }
   useAnchoredClose(railSurface, moreButton, () => close(), {
     enabled: device === "tablet" && mode === "more",
+    additionalInside: editButtonRef,
     onEscape: () => moreButton.current?.focus({ preventScroll: true }),
   })
   const go = (next: HubPlaceId) => {
@@ -94,6 +110,11 @@ export function usePlacesChrome({
     onGo?.(next)
   }
   const toggle = () => (mode ? close() : show("more"))
+  const finishEdit = () => {
+    // Editing expands all places temporarily. Done returns to the saved wide browsing state.
+    if (persistentWide) setPanel(undefined)
+    else close()
+  }
   const reset = () => write([...DEFAULT_PLACE_ORDER], QUICK_PLACES, true)
   const canReset = !isDefaultPlaceOrder(order) || pinCount !== QUICK_PLACES
   const phoneOpen = device === "phone" && !noRow && mode !== undefined
@@ -121,6 +142,7 @@ export function usePlacesChrome({
         current={current}
         lines={lines}
         open={mode !== undefined}
+        editButtonRef={editButtonRef}
         editor={editor}
         onToggle={toggle}
         onClose={() => close()}
@@ -171,14 +193,15 @@ export function usePlacesChrome({
             : sortByAttention(more, lines)
           : undefined,
       railSurface,
+      editButtonRef,
       lines,
       overflow,
       onGo: go,
       onEditPlaces:
         device === "desktop"
-          ? () => (editing ? close() : show("edit"))
+          ? () => (editing ? finishEdit() : show("edit"))
           : device === "tablet" || more.length === 0
-            ? () => (editing ? close() : show("edit"))
+            ? () => (editing ? finishEdit() : show("edit"))
             : undefined,
       editingPlaces: editing,
       onResetPlaces: reset,

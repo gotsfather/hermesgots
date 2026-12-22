@@ -42,6 +42,8 @@ export interface DeviceSettings {
   botPlaceOrders?: Record<string, HubPlaceId[]>
   /** Per-bot number of pinned places on this device. Existing arrangements default to four. */
   botPlacePinCounts?: Record<string, number>
+  /** Whether More is expanded on this device’s tablet rail or desktop sidebar. */
+  widePlacesMoreOpen?: boolean
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */

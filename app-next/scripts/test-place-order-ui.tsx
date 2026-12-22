@@ -31,9 +31,9 @@ const profile = (id: string, name: string, createdAt: number): Profile => ({
 
 const realFetch = globalThis.fetch
 
-const withHub = async (body: () => Promise<void>) => {
+const withHub = async (body: () => Promise<void>, botId = "p1") => {
   await mount(
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+    <MemoryRouter initialEntries={[`/bot/${botId}/chat`]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
@@ -177,6 +177,8 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       assert.ok(find('[data-edit-place="canvas"]')?.classList.contains("bg-(--hub-soft)"), "all pinned tiles get an edit tint")
       assert.ok(find('[data-edit-place="code"]')?.classList.contains("bg-foreground/5"), "all unpinned tiles get an edit background")
       assert.equal(panel()?.querySelector("span.h-px"), null, "no divider in edit")
+      assert.ok(panel()?.firstElementChild?.classList.contains("[scrollbar-width:none]"), "phone edit rows scroll with no visible scrollbar")
+      assert.ok(panel()?.firstElementChild?.classList.contains("overflow-x-hidden"), "wiggling tiles cannot introduce a horizontal scrollbar")
       assert.equal(panel()?.getAttribute("aria-label"), "Edit places", "inside taps stay in More")
       const menu = find('button[aria-label^="Menu"]')!
       let pressed = false
@@ -215,6 +217,7 @@ test("live Places expands above Less on rail and desktop without moving the page
   await db.profiles.put(profile("p1", "Hermes", 1))
   try {
     for (const width of [1024, 1280]) {
+      await saveSettings({ widePlacesMoreOpen: false })
       HTMLElement.prototype.getBoundingClientRect = () => ({
         width, height: 900, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 900,
       }) as DOMRect
@@ -404,4 +407,63 @@ test("quick tablet edit swipes scroll without changing the saved place order", a
     await click(tile)
     assert.equal(saves, 0, "the swipe's trailing click cannot pin or unpin")
   })
+})
+
+test("wide More remembers the device's open and closed choices across reloads, bots and layouts", async () => {
+  const rect = HTMLElement.prototype.getBoundingClientRect
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const setWidth = (width: number) => {
+    HTMLElement.prototype.getBoundingClientRect = () => ({
+      width, height: 900, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 900,
+    }) as DOMRect
+  }
+  const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')
+  const isOpen = () => more()?.getAttribute("aria-expanded") === "true"
+  try {
+    setWidth(1536)
+    await withHub(async () => {
+      await until(() => Boolean(more()), "desktop Places draws")
+      assert.equal(isOpen(), false)
+      await click(more())
+      await until(isOpen, "More opens")
+      assert.equal((await getSettings()).widePlacesMoreOpen, true)
+      await click(find('button[aria-label="Edit places"]'))
+      await click([...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null)
+      assert.equal(isOpen(), true, "Done restores the open browsing state")
+    })
+    setWidth(1024)
+    await withHub(async () => {
+      await until(isOpen, "same device preference survives reload on tablet and another bot")
+    }, "p2")
+    setWidth(390)
+    await withHub(async () => {
+      await until(() => Boolean(more()), "phone draws")
+      assert.equal(isOpen(), false, "phone is always collapsed on reload")
+      await click(more())
+      await click(more())
+      assert.equal((await getSettings()).widePlacesMoreOpen, true, "phone does not overwrite wide preference")
+    })
+    setWidth(1280)
+    await withHub(async () => {
+      await until(isOpen, "desktop reload remembers More")
+      await click(more())
+      assert.equal((await getSettings()).widePlacesMoreOpen, false)
+      await click(find('button[aria-label="Edit places"]'))
+      assert.equal(isOpen(), true, "edit temporarily opens More")
+      await click([...document.querySelectorAll("button")].find(b => b.textContent === "Done") ?? null)
+      assert.equal(isOpen(), false, "Done restores the closed browsing state")
+    })
+    setWidth(1024)
+    await withHub(async () => {
+      await until(() => Boolean(more()), "rail reload draws")
+      assert.equal(isOpen(), false, "closed state also survives reload")
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
