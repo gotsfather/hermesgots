@@ -122,7 +122,6 @@ export function useThreadStart({
     }
     if (codeOn) {
       if (!code?.project) {
-        tell("Choose a project first")
         // A typed draft keeps its own words; a take's heard words land in the box.
         setText((was) => (was.trim() === said ? was : words))
         return
@@ -209,6 +208,7 @@ export function useThreadStart({
       }
       autoFocus={autoFocus}
       onSend={() => send(text)}
+      note={codeOn && !code?.project ? "Choose a project first" : undefined}
       fieldRef={fieldRef}
       placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
       label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
@@ -255,10 +255,7 @@ export function useThreadStart({
           : onStartWith
             ? () => {
                 if (codeOn) {
-                  if (!code?.project) {
-                    tell("Choose a project first")
-                    return
-                  }
+                  if (!code?.project) return
                   if (code.blocked) {
                     tell(code.blocked)
                     return
@@ -281,7 +278,7 @@ export function useThreadStart({
       micOff={talkInPlace ? take.micOff : undefined}
       voice={talkInPlace ? take.voice : undefined}
       edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : undefined}
-      after={(typed) => <StartSend typed={typed} />}
+      after={(typed) => <StartSend typed={typed && !(codeOn && !code?.project)} />}
     />
   )
   const over = (

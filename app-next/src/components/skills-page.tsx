@@ -206,7 +206,6 @@ export function SkillsPage({
                 ? async () => {
                     keep(await removeSkill(host, open))
                     setOpen(undefined)
-                    tell(`Removed ${open}`)
                   }
                 : undefined
             }

@@ -304,7 +304,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const begin = () => {
     const q = ask.trim()
     if (!host) return
-    if (!q) return tell("Type what you want to find out")
+    if (!q) return
     if (!ready) return tell(`${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`)
     if (!has(KIND_FEATURE[kind]))
       return tell(
@@ -315,21 +315,16 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       setAsk("")
       setChip("all")
       return made
-    }, `${bot.name} is drafting a brief`)
+    })
   }
   const confirmBrief = (m: HostMission, d: BriefDraft) => {
     if (!host) return
-    const problem = briefProblem(m.type, d, m.uncheckable)
-    if (problem) return tell(problem)
-    void write(
-      () => step(host, m.id, "brief", briefBody(m.type, d)),
-      `Brief confirmed. ${bot.name} is drafting the outline.`,
-    ).then((ok) => ok && setBrief(undefined))
+    void write(() => step(host, m.id, "brief", briefBody(m.type, d))).then(
+      (ok) => ok && setBrief(undefined),
+    )
   }
   const startReading = (m: HostMission, d: ScopeDraft) => {
     if (!host) return
-    const problem = scopeProblem(m, d)
-    if (problem) return tell(problem)
     void write(
       () => step(host, m.id, "start", scopeBody(m, d)),
       "Reading started. A push tells you when it’s ready.",
@@ -338,57 +333,37 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   // Going back to the brief drops the outline edited here: the host writes a new one after it.
   const backToBrief = (m: HostMission) =>
     host && void write(() => step(host, m.id, "edit")).then((ok) => ok && setScope(undefined))
-  const tryAgain = (m: HostMission) =>
-    host &&
-    void write(
-      () => step(host, m.id, "retry"),
-      m.found ? `Trying again with the ${m.found} sources already read` : "Trying again",
-    )
+  const tryAgain = (m: HostMission) => host && void write(() => step(host, m.id, "retry"))
   const make = (m: HostMission, name: string) =>
-    host &&
-    void write(
-      () => makeFormat(host, m.id, formatOf(name)),
-      `Making the ${name.toLowerCase()} from what was read`,
-    )
+    host && void write(() => makeFormat(host, m.id, formatOf(name)))
   const more = (m: HostMission, questions: string[]) => {
     if (!host) return
     setSheet("")
     void write(() => askMore(host, m.id, questions)).then((ok) => {
       if (!ok) return
       setMissed({ picks: {}, text: "" })
-      const n = questions.length
-      tell(
-        `Researching ${n} more ${n === 1 ? "question" : "questions"}. This version stays until the new one is ready.`,
-      )
     })
   }
   const writeAgain = (m: HostMission, pick: Choice | undefined) => {
     if (!host) return
     setChooser(false)
-    void write(
-      () => rewrite(host, m.id, pick, anyProvider),
-      `Writing it again with ${pick ? pick.model : `${bot.name}’s own model`}, from the same sources`,
-    )
+    void write(() => rewrite(host, m.id, pick, anyProvider))
   }
   // The page stays until the host has deleted it; dropping it then takes the page home. Its links
   // come down after, best effort, so a slow share site holds nothing up.
   const deleteIt = (m: HostMission) => {
     if (!host) return
     setSheet("")
-    void write(
-      async () => {
-        await removeMission(host, m.id)
-        read.drop(m.id)
-        void takeDownShares(m.id)
-      },
-      `Deleted “${m.title || "the mission"}”`,
-    )
+    void write(async () => {
+      await removeMission(host, m.id)
+      read.drop(m.id)
+      void takeDownShares(m.id)
+    })
   }
-  const copy = (text: string, done: string) =>
-    void navigator.clipboard.writeText(text).then(
-      () => tell(done),
-      () => tell.error("Couldn’t copy it"),
-    )
+  const copy = (text: string) =>
+    void navigator.clipboard
+      .writeText(text)
+      .catch(() => tell.error("Couldn’t copy it"))
   const openSource = (s: Source) => (s.url ? openLink(s.url) : tell("This source has no page"))
 
   const changeShare = (m: HostMission, c: ShareChange) => {
@@ -401,9 +376,8 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       const row = (shares ?? []).find((r) => r.id === sharing.unlink)
       setSheet("share")
       if (row)
-        void deleteShare(row).then(
-          () => tell("Link deleted"),
-          (error: unknown) => tell.error(said(error, "Couldn’t delete the link")),
+        void deleteShare(row).catch((error: unknown) =>
+          tell.error(said(error, "Couldn’t delete the link")),
         )
     } else if (host && !linking) {
       setLinking(true)
@@ -417,7 +391,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         },
         sharing.days,
       )
-        .then((row) => copy(row.link, "Link made and copied"))
+        .then((row) => copy(row.link))
         .catch((error: unknown) => tell.error(said(error, "Couldn’t make the link")))
         .finally(() => setLinking(false))
     }
@@ -728,7 +702,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           setSheet("claim")
         },
         onRetry: () => tryAgain(x),
-        say: tell,
       }}
     />
   )
@@ -817,7 +790,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             change: (c) => changeShare(x, c),
             copy: (l) => {
               const row = (shares ?? []).find((r) => r.id === l.id)
-              if (row) copy(row.link, "Link copied")
+              if (row) copy(row.link)
             },
           }}
           missed={{
@@ -839,12 +812,11 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             },
             onCopy: () => {
               setSheet("")
-              copy(markdownOf(x, xc), "Copied as Markdown")
+              copy(markdownOf(x, xc))
             },
             onSource: openSource,
             onMore: (questions) => more(x, questions),
             onDelete: () => deleteIt(x),
-            say: tell,
           }}
         />
       )}

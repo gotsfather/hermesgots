@@ -39,7 +39,6 @@ import {
   followClose,
 } from "@/lib/session-host"
 import {
-  MODE_WORDS,
   changesOf,
   planApprovalMessage,
   prLine,
@@ -307,7 +306,7 @@ export function useCodeSession(
 
   const resolve = async () => {
     setSheet("")
-    tell(await resolveThreads([row.id]))
+    await resolveThreads([row.id])
     onBack()
   }
 
@@ -330,12 +329,14 @@ export function useCodeSession(
       await archiveThreads(profile, [row.id], true)
       setSheet("")
       onBack()
-      if (close.state !== "closing") return void tell(closeWords(close))
-      tell(`Discarding. ${bot.name} removes its copies of the project.`)
+      if (close.state !== "closing") {
+        if (close.kept) tell(closeWords(close))
+        return
+      }
       // What it kept, or why it couldn't finish, is told when the host is done, wherever the reader is.
       void followClose(host, session).then((done) => {
         if (done.state === "failed") tell.error(closeWords(done))
-        else if (done.state === "done") tell(closeWords(done))
+        else if (done.state === "done" && done.kept) tell(closeWords(done))
       })
     } catch (error) {
       failure(error)
@@ -387,11 +388,7 @@ export function useCodeSession(
     ? {
         value: mode,
         saving: savingMode,
-        onChange: async (next) => {
-          const took = await changeMode(next)
-          if (took) tell(`Mode: ${MODE_WORDS[next]}`)
-          return took
-        },
+        onChange: async (next) => changeMode(next),
       }
     : undefined
   const planFile = typeof row.planFile === "string" ? row.planFile : ""
@@ -400,7 +397,6 @@ export function useCodeSession(
   const start = (next: SessionMode) =>
     void changeMode(next).then((took) => {
       if (!took) return
-      tell(`Running the plan ${next === "auto" ? "on Auto" : "with Accept edits"}`)
       void chat.say(planApprovalMessage(planFile))
     })
   // A session the host won't take another turn in (its project or a repository went) says why in
