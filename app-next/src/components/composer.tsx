@@ -510,7 +510,7 @@ export function Composer({
                 {tools && (
                   // Pulled in against +: the button is 44px with its glyph in the middle, so the
                   // pill's own inset is most of the space a reader reads as a gap.
-                  <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
+                  <span className="mr-1 -ml-1.5 flex min-w-0 shrink items-center">
                     <Presence>{tools}</Presence>
                   </span>
                 )}

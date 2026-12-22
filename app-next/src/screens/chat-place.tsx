@@ -33,7 +33,8 @@ import { PickMenu } from "@/components/pick-menu"
 import { Presence } from "@/components/presence"
 import { BottomSheet, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
-import { ThinkingChip } from "@/components/thinking-chip"
+import { ThinkingPicker } from "@/components/thinking-chip"
+import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
@@ -44,7 +45,13 @@ import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
-import { NO_RUNS, expectWorking, expectWorkingUntilSeen, settleWorking, useHostRuns } from "@/lib/live-runs"
+import {
+  NO_RUNS,
+  expectWorking,
+  expectWorkingUntilSeen,
+  settleWorking,
+  useHostRuns,
+} from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { recordRead } from "@/lib/read-sync"
 import { fileNameOf } from "@/lib/media-kind"
@@ -238,6 +245,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
   const online = useOnline()
   const modelPicker = useComposerModelPickerShown() === true
+  const thinking = useThinking(server, key)
   const [text, setText] = useState(start ?? "")
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
@@ -470,9 +478,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const title = prompt.length > 40 ? `${prompt.slice(0, 39)}…` : prompt
     setLaunches((was) => [...was, { key: cardKey, title, working: true }])
     const update = (patch: Partial<ThreadLaunch>) =>
-      setLaunches((was) =>
-        was.map((one) => (one.key === cardKey ? { ...one, ...patch } : one)),
-      )
+      setLaunches((was) => was.map((one) => (one.key === cardKey ? { ...one, ...patch } : one)))
     side.subscribe(() => {
       const at = side.get()
       update({
@@ -657,29 +663,28 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
-  const currentModel =
-    snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
+  const currentModel = snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
   const modelOffered =
     modelMenu.menu !== undefined &&
     modelMenu.menu !== null &&
-    (modelMenu.menu.providers.length > 0 ||
-      Boolean(modelMenu.menu.model) ||
-      Boolean(snap?.pick))
+    (modelMenu.menu.providers.length > 0 || Boolean(modelMenu.menu.model) || Boolean(snap?.pick))
   const modelPill =
-    modelPicker && !own && !note && modelOffered ? (
+    modelPicker && modelOffered ? (
       <ModelPill
         model={currentModel}
         open={modelOpen}
         onClick={() => setModelOpen((open) => !open)}
       />
     ) : null
+  const thinkingChip = thinking.offered ? (
+    <ThinkingPicker level={thinking.level} onPick={thinking.pick} />
+  ) : null
   const edgeWith = (steps = true) =>
-    micSay || note || (steps && todos) || modelPill ? (
+    micSay || note || (steps && todos) ? (
       <>
         {micSay}
         {note}
         {steps && todos}
-        {modelPill}
       </>
     ) : null
 
@@ -726,7 +731,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         autoFocus={opens === null && onScreen}
         files={files}
         edge={edgeWith(steps)}
-        tools={tools ?? <ThinkingChip server={server} apiKey={key} />}
+        tools={
+          modelPill ? (
+            <>
+              {modelPill}
+              {tools}
+            </>
+          ) : modelPicker ? (
+            tools
+          ) : (
+            (tools ?? thinkingChip)
+          )
+        }
         mode={mode?.value}
         menu={menu}
         marks={marks}
@@ -746,13 +762,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} />
       ) : undefined,
     log:
-        !driver || !snap
-          ? null
-          : snap.thread.status === "loading"
-            ? opens === null
-              ? null
-              : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
-            : calls.wrap(
+      !driver || !snap
+        ? null
+        : snap.thread.status === "loading"
+          ? opens === null
+            ? null
+            : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
+          : calls.wrap(
               <VoiceProvider host={speaker}>
                 <ChatLog
                   key={bot.id}
@@ -767,7 +783,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                         resend: row.row,
                         files: row.row.attachments.flatMap((one) =>
                           one.blob
-                            ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                            ? [
+                                {
+                                  id: one.id,
+                                  file: new File([one.blob], one.name, { type: one.type }),
+                                },
+                              ]
                             : [],
                         ),
                         // A file already on the host, as one the Previewer asks about, goes by its path.
@@ -815,7 +836,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   }
                 />
               </VoiceProvider>,
-          ),
+            ),
     snap,
     said,
     /** What the bot is doing now, for the pill under its face. */
@@ -855,6 +876,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                 catalog={modelMenu.catalog}
                 recent={profile?.recentModels ?? []}
                 chosen={snap?.pick}
+                scores={false}
+                thinking={
+                  thinking.offered ? { level: thinking.level, onPick: thinking.pick } : undefined
+                }
                 onPick={(pick) => chooseModel(pick)}
                 onRefresh={modelMenu.refresh}
                 refreshing={modelMenu.refreshing}

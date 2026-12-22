@@ -12,12 +12,20 @@ owns the Developer page).
 - **The switch is this device's own.** `DeviceSettings.composerModelPicker` and
   `composerModelPickerShown` need both the Developer unlock and the switch itself. Off, no chat
   draws the pill, a chat's stored `modelChoice` stays dormant, and every run names no model.
-- **On, the pill stands on the composer's top edge above the box.** `ModelPill` opens the existing
-  `ModelChooser` in a `BottomSheet`: a sheet on phones, a centred card on wider screens. A pick is
-  stored on the chat (`Conversation.modelChoice` through `driver.choose`) and only that chat's runs
-  name it. The bot's own row stores the empty marker `{ provider: "", model: "" }` rather than
-  clearing the field, so chat sync carries the choice as ADR 0193 records. The bot profile's host
-  model is untouched; its Models rows keep that setting.
+- **On, the pill stands in the composer's controls row beside +, in the thinking chip's place.**
+  It opens the existing `ModelChooser` in a `BottomSheet`: a sheet on phones, a centred card on
+  wider screens. A pick is stored on the chat (`Conversation.modelChoice` through `driver.choose`)
+  and only that chat's runs name it. The bot's own row stores the empty marker
+  `{ provider: "", model: "" }` rather than clearing the field, so chat sync carries the choice as
+  ADR 0193 records. The bot profile's host model is untouched; its Models rows keep that setting.
+- **Thinking moves inside the selector while the switch is on.** The thinking chip is hidden even
+  when the host lists no models; the chooser carries a Thinking row naming the level in effect,
+  which opens the same `ThinkingLevels` and saves the pick to this device. With the selector off,
+  the thinking chip stays beside +.
+- **The composer's chooser shows no model scores; the pill keeps its score badge.** The chooser's
+  own-row score, model-row scores, provider best score and score note are hidden in the composer,
+  while the Pill still carries the model's BenchLM score. The Profile and Research choosers keep
+  their scores.
 - **The driver gates the run, not each composer.** `ChatDriver` reads the switch with the thinking
   level at send time and includes `model` and `provider` only while it is on. A first send that
   creates the chat passes the held pick to `createChat`.
