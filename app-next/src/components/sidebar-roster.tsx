@@ -30,7 +30,7 @@ import { PlaceList, Rail, SidebarFoot, SidebarFrame, ThreadGroups } from "./side
 import { CountBadge } from "./status-marks"
 import { usePlacesChrome } from "./use-places-chrome"
 
-export type RosterFrame = "sidebar" | "rail" | "phone"
+type RosterFrame = "sidebar" | "rail" | "phone"
 
 interface BoardProps {
   frame: RosterFrame
@@ -113,7 +113,7 @@ const othersNeeding = (bots: Bot[], bot: Bot) => needYou(bots, bot.id).length
  * The bot card, with no status of its own: the coin over the chat already shows it. The chevron
  * turns up while Roster is open, so the same card closes it.
  */
-export function QuietCard({
+function QuietCard({
   bot,
   others = 0,
   open,
@@ -129,7 +129,7 @@ export function QuietCard({
       type="button"
       aria-haspopup="dialog"
       aria-expanded={!!open}
-      aria-label={open ? `${bot.name}. Close the bot list` : `${bot.name}. Switch bots`}
+      aria-label={`${bot.name}, ${bot.presence === "offline" ? "offline" : "online"}. ${others ? `${others} other ${others === 1 ? "bot needs you or has news" : "bots need you or have news"}. ` : ""}${open ? "Close the bot list" : "Switch bots"}`}
       onClick={onClick}
       className={cn(
         "flex h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
@@ -175,7 +175,10 @@ function SidebarFrameWith({
   })
   return (
     <SidebarFrame>
-      <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+      {/* While the panel is open its own card stands here, so this one is hidden from tabbing. */}
+      <div inert={!!over}>
+        <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+      </div>
       <div className={cn("flex flex-col gap-3", over && "opacity-40")} inert={!!over}>
         <PlaceList {...chrome.list} />
         <ThreadGroups groups={TODAY} />
@@ -261,7 +264,9 @@ function PhoneMenu({
         className="relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar shadow-xl"
       >
         <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-          <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+          <div inert={!!roster}>
+            <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+          </div>
           <div className={cn(roster && "opacity-40")} inert={!!roster}>
             <ThreadGroups groups={TODAY} />
           </div>
@@ -293,6 +298,10 @@ interface ListProps {
 
 /** Roster's groups as rows, 2px apart, each bot with its own status. */
 function Groups({ groups, flat }: { groups: RosterGroup[]; flat: boolean }) {
+  // Rows follow the panel out 24ms apart, counted down the whole list, as Roster's do.
+  const offsets = groups.map((_g, idx) =>
+    groups.slice(0, idx).reduce((n, g) => n + g.bots.length, 0),
+  )
   return groups.map((g, i) => (
     <section key={g.title ?? i} aria-label={g.title}>
       {g.title && (
@@ -310,7 +319,7 @@ function Groups({ groups, flat }: { groups: RosterGroup[]; flat: boolean }) {
           <li
             key={b.id}
             className="m-roster-row"
-            style={{ "--i": Math.min(i * 3 + j, 10) } as CSSProperties}
+            style={{ "--i": Math.min(offsets[i] + j, 10) } as CSSProperties}
           >
             <RosterRow bot={b} withHost={flat} />
           </li>
@@ -324,7 +333,7 @@ function NewBot() {
   return (
     <button
       type="button"
-      className="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium hover:bg-accent"
+      className="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-accent"
     >
       <PlusIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       New bot
@@ -352,7 +361,7 @@ function OverPanel({ bots, current, recent, onClose, side }: ListProps & { side?
     >
       {!side && (
         <div className="shrink-0 border-b border-border p-1">
-          <QuietCard bot={current} open onClick={onClose} />
+          <QuietCard bot={current} others={othersNeeding(bots, current)} open onClick={onClose} />
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1">
