@@ -24,14 +24,7 @@ import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, SectionHead } from "./page-frame"
 import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
-import {
-  FlowPill,
-  GREEN_FILL,
-  GREEN_TEXT,
-  LetterCoin,
-  WorkSpinner,
-  type Tone,
-} from "./work-marks"
+import { FlowPill, GREEN_FILL, GREEN_TEXT, LetterCoin, WorkSpinner, type Tone } from "./work-marks"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -204,7 +197,9 @@ export function LaneCard({
               aria-hidden
               className={cn(
                 "inline-flex size-5 items-center justify-center rounded-full ring-[1.5px]",
-                ticked ? "bg-primary text-primary-foreground ring-primary" : "ring-muted-foreground/60",
+                ticked
+                  ? "bg-primary text-primary-foreground ring-primary"
+                  : "ring-muted-foreground/60",
               )}
             >
               {ticked && <CheckIcon className="size-3.5" />}
@@ -228,7 +223,9 @@ export function LaneCard({
       {(card.source || card.sub) && (
         <div data-card-pills className="flex flex-wrap gap-1.5">
           {card.source && (
-            <CardPill icon={<SourceIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}>
+            <CardPill
+              icon={<SourceIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+            >
               {card.source.t}
             </CardPill>
           )}
@@ -258,7 +255,15 @@ export function LaneCard({
 }
 
 /** A lane card's small bordered pill: a source label or the card's status sentence. */
-function CardPill({ dot, icon, children }: { dot?: string; icon?: ReactNode; children: ReactNode }) {
+function CardPill({
+  dot,
+  icon,
+  children,
+}: {
+  dot?: string
+  icon?: ReactNode
+  children: ReactNode
+}) {
   return (
     <span className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs leading-tight font-medium text-foreground/80 ring-1 ring-border">
       {dot && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
@@ -281,8 +286,10 @@ function StatusMark({ card }: { card: LaneCardData }) {
   if (card.spin) return <WorkSpinner className="size-4" />
   if (card.done) return <CircleCheckIcon aria-hidden className="size-4 text-merged" />
   if (card.tone === "info") return <CircleDotIcon aria-hidden className="size-4 text-info" />
-  if (card.blocked) return <CircleSlashIcon aria-hidden className="size-4 text-muted-foreground/70" />
-  if (card.tone === "green") return <CircleDotIcon aria-hidden className={cn("size-4", GREEN_TEXT)} />
+  if (card.blocked)
+    return <CircleSlashIcon aria-hidden className="size-4 text-muted-foreground/70" />
+  if (card.tone === "green")
+    return <CircleDotIcon aria-hidden className={cn("size-4", GREEN_TEXT)} />
   return <CircleIcon aria-hidden className="size-4 text-muted-foreground/60" />
 }
 
