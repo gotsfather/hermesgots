@@ -399,7 +399,16 @@ export function changesByFile<T extends { path: string }>(changes: T[]): T[] {
 
 /** The icon a changed file wears at the start of its row, from its extension. */
 export type FileKind =
-  "code" | "json" | "text" | "image" | "video" | "audio" | "archive" | "sheet" | "config" | "file"
+  | "code"
+  | "json"
+  | "text"
+  | "image"
+  | "video"
+  | "audio"
+  | "archive"
+  | "sheet"
+  | "config"
+  | "file"
 
 const FILE_KINDS: Record<string, FileKind> = {
   ts: "code",
@@ -588,8 +597,7 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
   }
   if (pr) {
     const look = prLine(pr)
-    const tone =
-      look.tone === "danger" ? "danger" : look.words === "checks passed" ? "green" : "muted"
+    const tone = look.tone === "danger" ? "danger" : look.words === "checks passed" ? "green" : "muted"
     return {
       frac: pr.state === "merged" ? 1 : steps && done < total ? done / total : 1,
       spin: false,

@@ -359,8 +359,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     onActivate: start === "new" ? undefined : () => say("Opens the new code session screen"),
     autoFocus: start === "new",
     tell: say,
-    onNew: () => undefined,
-    onStartWith: () => say("Starts a voice session"),
+    onNew: () => undefined, onStartWith: () => say("Starts a voice session"),
     code: {
       projects: CODE_PROJECTS.map((name) => ({ id: name, name })),
       project: { id: project, name: project },
@@ -506,7 +505,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         noRow
         wide="fill"
         head={
-          <StartBack phone={phone} backTo="Code" onBack={() => say("Back to the Code board")} />
+          <StartBack
+            phone={phone}
+            backTo="Code"
+            onBack={() => say("Back to the Code board")}
+          />
         }
         dock={starter.dock}
         over={starter.over}
@@ -548,7 +551,9 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             <PageSheet
               title={helper ? helper.goal : "The work"}
               sub={
-                helper ? subagentWords(helper.state, helper.model) : `${s.project} · ${s.branch}`
+                helper
+                  ? subagentWords(helper.state, helper.model)
+                  : `${s.project} · ${s.branch}`
               }
               subMono={!helper}
               onClose={() => {
@@ -905,7 +910,7 @@ function SessionPage({
         </div>
         {!phone && (hasWork(s) || viewing) && (
           <WorkAside device={device}>
-            {edited ?? helperPane ?? (
+            {edited ?? (helperPane ?? (
               <WorkPanel
                 session={s}
                 onGithub={onGithub}
@@ -913,7 +918,7 @@ function SessionPage({
                 onFile={onFile}
                 onHelper={onHelper}
               />
-            )}
+            ))}
           </WorkAside>
         )}
       </div>

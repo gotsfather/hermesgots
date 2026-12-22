@@ -273,27 +273,27 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     <PageTitle
       title="Code"
       sub={
-        noPlugin ? (
-          `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
-        ) : list.failed && !projects ? (
-          `Couldn’t reach ${bot.host}`
-        ) : (
-          <LeadParts
-            parts={
-              empty
-                ? [{ t: "No sessions yet" }]
-                : [
-                    {
-                      t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
-                      tone: lead.needs ? "info" : undefined,
-                    },
-                    { t: ", " },
-                    { t: `${lead.working} working`, tone: "green" },
-                    { t: ` and ${board.ready.length} ready` },
-                  ]
-            }
-          />
-        )
+        noPlugin
+          ? `The Gots plugin on ${bot.host} has no projects yet. Update it to use Code.`
+          : list.failed && !projects
+            ? `Couldn’t reach ${bot.host}`
+            : (
+                <LeadParts
+                  parts={
+                    empty
+                      ? [{ t: "No sessions yet" }]
+                      : [
+                          {
+                            t: `${lead.needs} ${lead.needs === 1 ? "needs" : "need"} you`,
+                            tone: lead.needs ? "info" : undefined,
+                          },
+                          { t: ", " },
+                          { t: `${lead.working} working`, tone: "green" },
+                          { t: ` and ${board.ready.length} ready` },
+                        ]
+                  }
+                />
+              )
       }
     />
   )
@@ -496,7 +496,9 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           remember(project.id, selectedRepos)
           onStart(project.id, words, {
             ...extra,
-            ...(newSession || rememberedPaths !== undefined ? { startRepos: selectedRepos } : {}),
+            ...(newSession || rememberedPaths !== undefined
+              ? { startRepos: selectedRepos }
+              : {}),
           })
         }
       },
@@ -507,22 +509,13 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const over = canStart ? starter.over : undefined
 
   return {
-    body: newSession ? (
-      info && !canStart ? (
-        <p className="px-4 py-8 text-center text-muted-foreground">
-          Update the Gots plugin on {bot.host} to start a code session.
-        </p>
-      ) : (
-        <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
-      )
-    ) : (
-      body
-    ),
-    dock,
-    over,
-    wide: newSession ? ("fill" as const) : ("scroll" as const),
-    needs: board.needs.length,
-    project,
+    body: newSession
+      ? info && !canStart
+        ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
+        : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
+      : body,
+    dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
+    needs: board.needs.length, project,
   }
 }
 
