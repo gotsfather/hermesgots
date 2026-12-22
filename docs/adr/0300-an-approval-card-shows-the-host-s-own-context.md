@@ -6,10 +6,10 @@ status: accepted
 
 Hermes 1.0.8 and the canary after it send an approval prompt with what the reader needs to decide:
 `why` (the policy sentence that fired), `runs_on` and `boundary` (which machine runs the command and
-what it can reach: files, host access, network), `effect` (what a connector call will do: action,
-recipients, account, whether it can be undone) and `rule_proposal`. App-next drew the command, its
-description and the offered choices alone, and Bot Chat's projection of a delivered turn dropped the
-rest. At the same time a refusal the gate wrapped as a tool result with `approved: false` or
+what it can reach: files, host access, network), and `effect` (what a connector call will do:
+action, recipients, account, whether it can be undone). App-next drew the command, its description
+and the offered choices alone, and Bot Chat's projection of a delivered turn dropped the rest. At
+the same time a refusal the gate wrapped as a tool result with `approved: false` or
 `user_consent: false` read as a call that worked, and a coalesced follower of an identical approval
 sent a second push notice.
 
@@ -25,7 +25,7 @@ event from an older or simpler host names its request `request_id`, the same id 
 takes; a question still needs `prompt_id`.
 
 **Bot Chat forwards the same context and answers only an offered choice.** `_approval_event`
-copies `why`, `runs_on`, `boundary`, `effect` and `rule_proposal` when present, and derives the
+copies `why`, `runs_on`, `boundary` and `effect` when present, and derives the
 legacy `allow_session` and `allow_permanent` from the offered choices. `answer_approval` refuses a
 choice the open prompt does not offer, so a stale or hand-made request cannot settle it with an
 answer the host would reject.
@@ -45,9 +45,10 @@ takes only `once` or `deny`.
 
 - **Drawing Hermes's full desktop card: a facts table with a source label per fact.** Rejected: the
   docked card is a phone composer; source labels and a table cost more room than the facts help.
-- **Saving a rule when an expired prompt settles.** Rejected: no route or hook payload carries the
-  action or the pattern key for it, only a `rule_proposal` that a future host may send with the
-  prompt.
+- **Saving a rule when an expired prompt settles.** Rejected: the run routes and hooks Gots reads
+  carry neither the action nor the pattern key for it; Hermes keeps its `rule_proposal` on the
+  gate's own data (`approval/expired_rules.py`) for the TUI's expired-rule flow, not on a prompt
+  or status.
 - **Reading the refusal's `BLOCKED` text instead of the envelope fields.** Rejected by ADR 0098: the
   fields are the contract and message words can appear in ordinary output.
 - **Showing the context on the work row as well as the card.** Rejected: a row is one line and the

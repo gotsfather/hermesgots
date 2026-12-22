@@ -224,8 +224,6 @@ class ProjectionTest(unittest.TestCase):
                       "network": {"policy": "on"}},
             effect={"action": "send", "recipients": ["alice@example.com"],
                     "account": "work@example.com", "reversible": False, "unreadable": []},
-            rule_proposal={"kind": "command_patterns", "scope": "profile",
-                           "pattern_keys": ["recursive delete"]},
         ))
         bc.sweep(self.adapter)
 
@@ -234,11 +232,20 @@ class ProjectionTest(unittest.TestCase):
         self.assertEqual(event["runs_on"], "docker")
         self.assertEqual(event["boundary"]["network"], {"policy": "on"})
         self.assertEqual(event["effect"]["recipients"], ["alice@example.com"])
-        self.assertEqual(event["rule_proposal"]["pattern_keys"], ["recursive delete"])
         self.assertEqual(event["choices"], ["once", "session", "deny"])
         self.assertFalse(event["allow_permanent"], "Always not offered is said in the legacy fields too")
         self.assertTrue(event["allow_session"])
         self.assertEqual(self.adapter.status["approval"]["why"], event["why"], "the status carries it too")
+
+    def test_a_field_the_prompt_does_not_carry_is_not_published(self) -> None:
+        self.live.controls.add(approval(
+            rule_proposal={"kind": "command_patterns", "scope": "profile",
+                           "pattern_keys": ["recursive delete"]},
+        ))
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("approval.request")
+        self.assertNotIn("rule_proposal", event, "Hermes's prompt and status carry no rule proposal")
 
     def test_an_approval_without_the_new_fields_keeps_the_old_shape(self) -> None:
         self.live.controls.add(approval())

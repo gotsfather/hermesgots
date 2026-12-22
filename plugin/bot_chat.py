@@ -391,16 +391,16 @@ def _approval_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict
 
     The context fields are optional and forwarded only where the host put them on its prompt:
     ``why`` (the policy layer's sentence), ``runs_on`` and ``boundary`` (where the command runs and
-    what it can reach), ``effect`` (what a connector call will do) and ``rule_proposal`` (the rule
-    an expired prompt may still save). ``allow_permanent`` and ``allow_session`` keep Hermes's
-    legacy field names beside ``choices``, derived from the choices the prompt offers.
+    what it can reach) and ``effect`` (what a connector call will do). ``allow_permanent`` and
+    ``allow_session`` keep Hermes's legacy field names beside ``choices``, derived from the choices
+    the prompt offers.
     """
     fields: Dict[str, Any] = {}
     for name in ("command", "description", "why", "runs_on"):
         value = prompt.get(name)
         if isinstance(value, str) and value:
             fields[name] = value
-    for name in ("boundary", "effect", "rule_proposal"):
+    for name in ("boundary", "effect"):
         value = prompt.get(name)
         if isinstance(value, dict) and value:
             fields[name] = copy.deepcopy(value)
