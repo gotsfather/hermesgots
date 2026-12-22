@@ -75,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Rows: a 76 px time column, then the title, schedule and the last 8 runs.
 - Run strip: the runs that fill the width it stands in, green for done and red for failed, labelled
   Last X runs for the X the strip draws. Tap one to open it.
-- What it said last time sits on the next-up card in a plate like the failing card’s error, its time above it, capped at two lines on a phone and three wider, so it never stands taller than the time beside it; the routine’s page caps it at six.
+- What it said last time sits on the next-up card in a plate like the failing card’s error, its time above it, capped at two lines on a phone and three wider, where it never stands taller than the time beside it; the routine’s page caps it at six.
 - Errors, skills and cron expressions use JetBrains Mono.
 
 ### One routine, top to bottom
