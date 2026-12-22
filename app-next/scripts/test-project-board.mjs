@@ -345,3 +345,23 @@ test("a start's repositories are the project's git folders not being removed, ea
   })
   assert.deepEqual(sessionRepos(folderOnly), [], "a project with no git folder has no repositories")
 })
+
+test("a card says when it last moved and marks finished work done, while issues carry no stamp", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "wait", wait: { kind: "plan", text: "Plan ready" } }),
+      session({ id: "run", at: NOW - DAY, running: true }),
+      session({ id: "merged", prs: [pr({ state: "merged", mergedAt: NOW - 2 * DAY })] }),
+    ],
+    issues: { ready: [{ repo: "o/r", number: 231, title: "Dark mode", url: "u", blockers: [] }], blocked: [] },
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs[0].stamp, "Updated today")
+  assert.equal(board.working[0].stamp, `Updated ${when(NOW - DAY).on}`)
+  assert.equal(board.done[0].done, true)
+  assert.equal(board.done[0].stamp, `Updated ${when(NOW - 2 * DAY).on}`)
+  assert.equal(board.todo[0].stamp, undefined, "an issue has no timestamp to invent")
+  assert.ok(!board.needs.some((c) => c.done), "only finished cards are done")
+})

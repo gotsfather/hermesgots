@@ -408,6 +408,10 @@ export interface BoardCard {
   tone?: "info" | "green" | "muted"
   spin?: boolean
   faded?: boolean
+  /** Finished work that sits in Done. */
+  done?: boolean
+  /** When it last moved, in the card's own foot words ("Updated today"). */
+  stamp?: string
   acts?: { id: CardAct; t: string }[]
   source?: { kind: "meeting" | "issue"; t: string; from: string }
   blocked?: boolean
@@ -475,6 +479,7 @@ export function boardOf({
         sub: s.wait.text,
         tone: "info",
         acts: [WAIT_ACT[s.wait.kind]],
+        stamp: `Updated ${when(s.at).on}`,
         at: s.at,
       })
     } else if (failed && !s.running) {
@@ -484,6 +489,7 @@ export function boardOf({
         tone: "info",
         acts: failed.url ? [{ id: "failed", t: "See what failed" }] : undefined,
         url: failed.url ?? undefined,
+        stamp: `Updated ${when(s.at).on}`,
         at: s.at,
       })
     } else if (ready && !s.running) {
@@ -493,6 +499,7 @@ export function boardOf({
         tone: "info",
         acts: ready.url ? [{ id: "github" as const, t: "Open on GitHub" }] : [],
         url: ready.url ?? undefined,
+        stamp: `Updated ${when(s.at).on}`,
         at: s.at,
       })
     } else if (s.running) {
@@ -504,6 +511,7 @@ export function boardOf({
             : "Working",
         tone: "green",
         spin: true,
+        stamp: `Updated ${when(s.at).on}`,
         at: now,
       })
     } else if (s.resolvedAt || (finished && !live(s).length)) {
@@ -515,6 +523,8 @@ export function boardOf({
           ? `${finished.state === "merged" ? "Merged" : "Closed"} #${finished.number} ${when(at).on}`
           : `Finished ${when(at).on}`,
         faded: true,
+        done: true,
+        stamp: `Updated ${when(at).on}`,
         at,
       })
     } else {
@@ -522,6 +532,7 @@ export function boardOf({
         ...base,
         sub: `Resting since ${when(s.at).since}`,
         faded: true,
+        stamp: `Updated ${when(s.at).on}`,
         at: s.at,
       })
     }
