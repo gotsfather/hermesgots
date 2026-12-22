@@ -101,39 +101,42 @@ function EvidenceBase({
   review,
   browse,
   method,
+  methodView = false,
 }: {
   review: ReviewDetails
   browse: (group: Group) => void
   method?: () => void
+  methodView?: boolean
 }) {
   const f = review.funnel
   const phone = useDevice() === "phone"
   return (
     <SideCard className="gap-3">
-      <h2 className="font-semibold">Evidence base</h2>
-      {phone ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="min-h-11 rounded-full bg-background px-3 text-sm font-medium hover:bg-accent"
-            onClick={() => browse("All")}
-          >
-            {f?.found ?? "—"} found
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded-full bg-background px-3 text-sm font-medium hover:bg-accent"
-            onClick={() => browse("Included")}
-          >
-            {f?.included ?? "—"} included
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <Stat label="Papers found" value={f?.found} onClick={() => browse("All")} />
-          <Stat label="Included" value={f?.included} onClick={() => browse("Included")} />
-        </div>
-      )}
+      <h2 className="font-semibold">{methodView ? "Reading depth" : "Evidence base"}</h2>
+      {!methodView &&
+        (phone ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="min-h-11 rounded-full bg-background px-3 text-sm font-medium hover:bg-accent"
+              onClick={() => browse("All")}
+            >
+              {f?.found ?? "—"} found
+            </button>
+            <button
+              type="button"
+              className="min-h-11 rounded-full bg-background px-3 text-sm font-medium hover:bg-accent"
+              onClick={() => browse("Included")}
+            >
+              {f?.included ?? "—"} included
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Stat label="Papers found" value={f?.found} onClick={() => browse("All")} />
+            <Stat label="Included" value={f?.included} onClick={() => browse("Included")} />
+          </div>
+        ))}
       <div
         className={cn(
           "flex gap-2 text-sm text-muted-foreground",
@@ -160,7 +163,7 @@ function EvidenceBase({
           Abstract-only findings come from summaries, not the full paper.
         </p>
       )}
-      {f?.unsure !== undefined && f.unsure > 0 && (
+      {!methodView && f?.unsure !== undefined && f.unsure > 0 && (
         <p className="text-xs text-warning-ink">
           {plural(f.unsure, "paper")} included with screening uncertainty.
         </p>
@@ -841,6 +844,7 @@ export function ReviewWorkspace({
               review={review}
               browse={browse}
               method={mode === "Method" ? undefined : () => open("Method")}
+              methodView={mode === "Method"}
             />
             <ReviewVersions versions={content.revs} />
           </aside>
