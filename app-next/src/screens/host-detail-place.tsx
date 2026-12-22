@@ -32,10 +32,12 @@ import {
   upsertExternalAgent,
   upsertHostPeer,
 } from "@/lib/host-agents"
+import { agentKindAllowed } from "@/lib/developer-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { useOpenaiAnthropicAgentsShown } from "@/lib/use-developer-settings"
 
 function said(err: unknown, fallback: string) {
   const words = err instanceof Error ? err.message.trim() : ""
@@ -63,6 +65,7 @@ export function HostDetailPlace({
 
   const info = usePluginInfo(conn)
   const features = useMemo(() => new Set(info?.features ?? []), [info])
+  const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
   const peersSupported = features.has(HERMES_PEERS_FEATURE)
   const outboundSupported = features.has(EXTERNAL_AGENTS_FEATURE)
   const inboundSupported = features.has(MCP_BRIDGE_FEATURE)
@@ -159,12 +162,16 @@ export function HostDetailPlace({
     )
   }
 
-  if (editingAgent) {
+  if (
+    editingAgent &&
+    (editingAgent === "new" || agentKindAllowed(editingAgent.kind, apiAgentsShown))
+  ) {
     const current = editingAgent === "new" ? undefined : editingAgent
     return (
       <ExternalAgentEditor
         hostUrl={host.url}
         agent={current}
+        apiAgentsShown={apiAgentsShown}
         onBack={() => setEditingAgent(null)}
         onMintToken={
           inboundSupported
@@ -239,6 +246,7 @@ export function HostDetailPlace({
       bots={bots}
       peers={peers}
       agents={agents}
+      apiAgentsShown={apiAgentsShown}
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}
       onBack={onBack}

@@ -1,4 +1,4 @@
-/** Settings › Developer: five quick taps on the version reveal it, and its Dictation group holds the Smart Cleanup switch. */
+/** Settings › Developer: five quick taps on the version reveal it, and its Dictation and External agents groups hold their switches. */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 
@@ -20,6 +20,8 @@ const buttonNamed = (name: string) =>
   )
 
 const smartSwitch = () => document.querySelector('[role="switch"][aria-label="Smart Cleanup"]')
+const agentsSwitch = () =>
+  document.querySelector('[role="switch"][aria-label="OpenAI & Anthropic agents"]')
 
 test("four taps on the version reveal nothing, and the fifth unlocks Developer", async () => {
   const opened: string[] = []
@@ -83,6 +85,45 @@ test("the Developer page has its Dictation group and the switch writes the key a
     async () => {
       await until(
         () => smartSwitch()?.getAttribute("aria-checked") === "true",
+        "a fresh mount reads the switch back on",
+      )
+    },
+  )
+})
+
+test("the Developer page's External agents switch writes the key and reads it back", async () => {
+  await saveSettings({ developer: true })
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => document.querySelector("h1")?.textContent === "Developer", "the page opens")
+      await until(() => Boolean(agentsSwitch()), "the OpenAI & Anthropic agents switch draws")
+      const group = [...document.querySelectorAll("h3")].find(
+        (one) => one.textContent === "External agents",
+      )
+      assert.ok(group, "the second group is called External agents")
+      assert.equal(
+        agentsSwitch()?.getAttribute("aria-checked"),
+        "false",
+        "OpenAI & Anthropic agents start off",
+      )
+      await click(agentsSwitch())
+      await until(
+        () => agentsSwitch()?.getAttribute("aria-checked") === "true",
+        "the switch turns on",
+      )
+    },
+  )
+  assert.equal(
+    (await getSettings()).openaiAnthropicAgents,
+    true,
+    "the switch writes the stored key",
+  )
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () => agentsSwitch()?.getAttribute("aria-checked") === "true",
         "a fresh mount reads the switch back on",
       )
     },

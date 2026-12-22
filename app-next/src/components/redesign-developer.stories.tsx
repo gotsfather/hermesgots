@@ -1,7 +1,9 @@
-/** Settings › Developer, on its own: its Dictation group with the Smart Cleanup switch off and on. */
+/** Settings › Developer, on its own: its Dictation and External agents groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings } from "./developer-settings"
+import { BOTS } from "./bots"
+import { HubScope } from "./hub-scope"
 
 const meta = {
   title: "Redesign/Molecules/Developer",
@@ -11,33 +13,41 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const noop = () => undefined
+
 export const Off: Story = {
   render: () => (
-    <div className="mx-auto w-[390px] max-w-full">
-      <DeveloperSettings settings={{ developer: true }} onSmartCleanup={() => undefined} />
-    </div>
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
+      <DeveloperSettings
+        settings={{ developer: true }}
+        onSmartCleanup={noop}
+        onOpenaiAnthropicAgents={noop}
+      />
+    </HubScope>
   ),
 }
 
 export const On: Story = {
   render: () => (
-    <div className="mx-auto w-[390px] max-w-full">
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
-        settings={{ developer: true, smartCleanup: true }}
-        onSmartCleanup={() => undefined}
+        settings={{ developer: true, smartCleanup: true, openaiAnthropicAgents: true }}
+        onSmartCleanup={noop}
+        onOpenaiAnthropicAgents={noop}
       />
-    </div>
+    </HubScope>
   ),
 }
 
 /** The wide page's measure: Settings stands at 600 px on a tablet or desktop. */
 export const Wide: Story = {
   render: () => (
-    <div className="mx-auto w-[600px] max-w-full">
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[600px] max-w-full flex-col gap-6">
       <DeveloperSettings
-        settings={{ developer: true, smartCleanup: true }}
-        onSmartCleanup={() => undefined}
+        settings={{ developer: true, smartCleanup: true, openaiAnthropicAgents: true }}
+        onSmartCleanup={noop}
+        onOpenaiAnthropicAgents={noop}
       />
-    </div>
+    </HubScope>
   ),
 }
