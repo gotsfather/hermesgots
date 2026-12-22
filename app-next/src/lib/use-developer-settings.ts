@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { developerShown, smartCleanupShown } from "@/lib/developer-settings"
+import { composerModelPickerShown, developerShown, smartCleanupShown } from "@/lib/developer-settings"
 import { getSettings } from "@/lib/device-settings"
 
 /** Whether this device has revealed Developer settings; undefined until the settings row is read. */
@@ -11,4 +11,9 @@ export function useDeveloperShown(): boolean | undefined {
 /** Whether Developer's Smart Cleanup switch is on; undefined until the settings row is read. */
 export function useSmartCleanupShown(): boolean | undefined {
   return useLiveQuery(async () => smartCleanupShown(await getSettings()), [])
+}
+
+/** Whether Developer's Model selector switch is on; undefined until the settings row is read. */
+export function useComposerModelPickerShown(): boolean | undefined {
+  return useLiveQuery(async () => composerModelPickerShown(await getSettings()), [])
 }

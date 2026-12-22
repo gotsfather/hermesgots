@@ -22,6 +22,13 @@ export function smartCleanupShown(
   return developerShown(settings) && settings?.smartCleanup === true
 }
 
+/** Whether the composer's model selector is drawn: Developer settings and its own switch both on. */
+export function composerModelPickerShown(
+  settings: { developer?: boolean; composerModelPicker?: boolean } | null | undefined,
+): boolean {
+  return developerShown(settings) && settings?.composerModelPicker === true
+}
+
 /** Keeps the version taps still inside the window and says whether the latest one unlocks Developer. */
 export function tapUnlock(
   taps: readonly number[],
