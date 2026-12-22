@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react"
 
+import type { Draft } from "@/lib/draft"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
@@ -45,9 +46,8 @@ export interface VoiceTakeOptions {
   onScreen?: boolean
   /** What the draft and its place are for: changing it drops the take and its state. */
   scope: string
-  /** The draft's words now. */
-  text: string
-  onText: (value: string) => void
+  /** The words being typed, which a take lands in. */
+  draft: Draft
   /** The words a take sends, including what was already typed. */
   onSend: (words: string) => void
 }
@@ -70,8 +70,7 @@ export function useVoiceTake({
   fieldRef,
   onScreen = true,
   scope,
-  text,
-  onText,
+  draft,
   onSend,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
@@ -144,29 +143,36 @@ export function useVoiceTake({
     const timer = window.setTimeout(() => setMicNote(undefined), MIC_NOTE_MS)
     return () => window.clearTimeout(timer)
   }, [micNote])
-  const textNow = useRef(text)
-  useEffect(() => {
-    textNow.current = text
-  }, [text])
   const sendNow = useRef(onSend)
   useEffect(() => {
     sendNow.current = onSend
   }, [onSend])
-  const onTextRef = useRef(onText)
-  useEffect(() => {
-    onTextRef.current = onText
-  }, [onText])
   const dictationAt = useRef<number | null>(null)
   const caretAfter = useRef<number | null>(null)
-  useEffect(() => {
-    if (mic !== undefined || caretAfter.current === null) return
+  // Once a take has landed and the mic is put away, the caret goes after the words it brought. The
+  // box draws the words after the draft holds them, so the caret waits a frame for that.
+  const micNow = useRef(mic)
+  const placeCaret = useEffectEvent(() => {
+    if (micNow.current !== undefined || caretAfter.current === null) return
     const el = fieldRef?.current
     if (!el) return
     const caret = caretAfter.current
     caretAfter.current = null
     el.focus({ preventScroll: true })
     el.setSelectionRange(caret, caret)
-  }, [mic, text, fieldRef])
+  })
+  useEffect(() => {
+    micNow.current = mic
+    placeCaret()
+  }, [mic])
+  useEffect(
+    () =>
+      draft.subscribe(() => {
+        // Only a take's words wait for a caret; a typed key schedules nothing.
+        if (caretAfter.current !== null) requestAnimationFrame(() => placeCaret())
+      }),
+    [draft],
+  )
 
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
@@ -243,9 +249,7 @@ export function useVoiceTake({
       const log = heardOnPhone
         ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
         : undefined
-      const host = connection
-        ? { baseUrl: connection.server, apiKey: connection.key }
-        : undefined
+      const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
       const place = takeLogPlace(heardOnPhone, log, host)
       if (!place) return
       const row = composerTake({
@@ -287,7 +291,7 @@ export function useVoiceTake({
       if (!result.text) return void tell("Nothing was heard. Try again.")
       const heard = result.text.trim()
       keepTake(result, current instanceof LocalTake)
-      const typed = textNow.current
+      const typed = draft.get()
       if (sendIt) {
         sendNow.current(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
         return
@@ -302,7 +306,7 @@ export function useVoiceTake({
       let caret = before.length + lead.length + heard.length + tail.length
       while (landed[caret] === " ") caret += 1
       caretAfter.current = caret
-      onTextRef.current(landed)
+      draft.set(landed)
     } catch (error) {
       if (take.current !== current) return
       const said =

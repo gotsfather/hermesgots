@@ -10,6 +10,7 @@ import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { serverRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
 import { timeOf } from "@/lib/routine-plan"
+import { timeWords } from "./format.ts"
 
 /** The jobs whose next run is between now and midnight, soonest first. */
 export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
@@ -38,7 +39,7 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
     .sort((a, b) => a.at - b.at)
     .map(({ at, ...row }) => ({
       ...row,
-      time: new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+      time: timeWords(at, undefined, { hour: "numeric", minute: "2-digit" }),
     }))
 }
 

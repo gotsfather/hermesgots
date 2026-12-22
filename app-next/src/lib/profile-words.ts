@@ -1,7 +1,9 @@
 /**
  * The profile's words for times and refusals: when a file changed, when a visit was, and why a step
- * didn't go through. Import-free, so a unit test reads it.
+ * didn't go through. It imports only `format.ts`, which imports nothing, so a unit test reads it.
  */
+
+import { dateWords, timeWords } from "./format.ts"
 
 /** A file as the tile reads it: when it last changed, in milliseconds as the host sends it, or never. */
 interface Written {
@@ -17,17 +19,17 @@ export function editedWhen(file: Written | undefined, now = Date.now()) {
   if (days <= 0) return "Edited today"
   if (days === 1) return "Edited yesterday"
   if (days < 7) return `Edited ${days} days ago`
-  return `Edited ${new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+  return `Edited ${dateWords(at, undefined, { day: "numeric", month: "short" })}`
 }
 
 /** A visit's time: today's and yesterday's by the clock, older ones by the day. */
 export function whenText(at: number, now = Date.now()) {
   const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
   const days = Math.round((day(now) - day(at)) / 86_400_000)
-  const time = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+  const time = timeWords(at, undefined, { hour: "numeric", minute: "2-digit" })
   if (days <= 0) return `Today, ${time}`
   if (days === 1) return `Yesterday, ${time}`
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+  return dateWords(at, undefined, { day: "numeric", month: "short" })
 }
 
 /** Says why a step didn't go through, in the host's own words where it has some. */
