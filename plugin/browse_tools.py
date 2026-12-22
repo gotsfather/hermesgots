@@ -276,11 +276,11 @@ def _relay(name: str, args: Dict[str, Any], tab: int) -> Dict[str, Any]:
     raise browse.Refused(f"{name} isn't a browse tool.", "bad_request")
 
 
-def _listed(home: Path, path: Path) -> List[Dict[str, Any]]:
+def _listed(home: Path) -> List[Dict[str, Any]]:
     return [
         {
             "tab": tab["tab"], "url": tab.get("url"), "title": tab.get("title"),
-            "lent": tab.get("lent") is True, "user_is_using_it": browse.held(path, tab["tab"]),
+            "lent": tab.get("lent") is True, "user_is_using_it": browse.held(home, tab["tab"]),
         }
         for tab in browse.tabs(home)
     ]
@@ -295,7 +295,7 @@ def _handoff(path: Path, home: Path, tab: Dict[str, Any], args: Dict[str, Any], 
         raise browse.Refused(
             "Only a Gots chat can hand a tab over. Say in your answer what the user has to do.", "no_chat"
         )
-    browse.wait(path, tab["tab"], chat, message)
+    browse.wait(home, tab["tab"], chat, message)
     from . import notice, push
 
     push.notify("question", chat, path, body=notice.question_body(message))
@@ -323,7 +323,7 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     if not browse.uses_chrome(browse.mode_of(path)):
         raise browse.Refused(OFF, "browse_off")
     if name == "browse_tab_list":
-        return {"tabs": _listed(home, path)}
+        return {"tabs": _listed(home)}
     if name == "browse_navigate" and args.get("tab") is None:
         # Kept open: browse closes a tab nobody touched for ten minutes, and a sign-in that waits
         # for the user to see their phone takes longer than that.
@@ -334,16 +334,17 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
         return {key: opened.get(key) for key in ("tab", "url", "title", "status") if key in opened}
     tab = browse.find(home, args.get("tab"))
     number = tab["tab"]
-    if browse.held(path, number):
+    if browse.held(home, number):
         chat = chat_of(path, home, session)
         if chat:
-            browse.stopped(path, number, chat)
+            browse.stopped(home, number, chat)
         raise browse.Refused(HELD, "browse_held")
     if name == "browse_handoff":
         return _handoff(path, home, tab, args, session)
     if name == "browse_tab_close":
-        browse.call("tabs", {"action": "close", "tab": number})
-        browse.forget(path, number)
+        from . import browse_view
+
+        browse_view.shut(home, tab, chat_of(path, home, session))
         return {"closed": number}
     if name == "browse_screenshot":
         shot = browse.call("screenshot", {
@@ -359,7 +360,7 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     if name not in _READS:
         chat = chat_of(path, home, session)
         if chat:
-            browse.moved_on(path, number, chat)
+            browse.moved_on(home, number, chat)
     return answer
 
 
@@ -389,7 +390,7 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
     """The ``pre_tool_call`` hook: refuses a tool the bot's mode switched off on every surface, and
     browse's own MCP tools while the user holds a tab. A tab's own hold is the handler's."""
     if tool_name.startswith(MCP_PREFIXES):
-        if browse.any_held(_path()):
+        if browse.any_held(_home()):
             return {"action": "block", "message": HELD_MCP, "code": "browse_held"}
         return None
     if tool_name not in TOOLS and tool_name not in BUILTIN_TOOLS:

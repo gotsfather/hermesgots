@@ -12,8 +12,8 @@ tab another bot or another agent opened is never named to it.
 
 Who drives is kept per tab, not per browser, so a bot can go on in one tab while the user signs in
 in another (``take``). The hold, the message a bot left when it got stuck (``wait``) and the chats a
-hold stopped are kept in the bot's store: a host that restarts while the user is typing a password
-must not hand that page back to the bot.
+hold stopped are kept in the host's store, one record for all its bots, since a lent tab is every
+bot's. A host that restarts while the user is typing a password must not hand that page back to a bot.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 
 from .hold import BOT, HUMAN
 
@@ -320,17 +320,41 @@ def find(home: Path, value: Any) -> Dict[str, Any]:
 
 # ── who drives a tab ─────────────────────────────────────────────────────────────────────────────
 
-# Every tab a person holds, whichever bot's screen they took it from, since a lent tab is every
-# bot's. Each bot's own holds are in its store too, and the store is what a restart reads.
-_held: Dict[int, str] = {}
-_held_lock = threading.Lock()
+# One record for the whole host, in the root profile's store: a tab is one page in one Chrome, and a lent
+# one is every bot's, so whichever bot's screen gives it back ends the hold for all of them.
 
 
-def notes(path: Path) -> Dict[int, Dict[str, Any]]:
-    """What is kept about this bot's tabs. Raises where the store can't be read."""
+class Waiting(NamedTuple):
+    """A chat to send on once a tab is free, and the home of the bot it belongs to."""
+
+    home: Path
+    session: str
+
+
+def _store(home: Path) -> Path:
+    from .host_env import root_home
+    from .store import db_path
+
+    return db_path(root_home(home))
+
+
+def _bot(home: Path) -> str:
+    from .host_env import profile_name
+
+    return profile_name(home)
+
+
+def _home_of(home: Path, bot: str) -> Path:
+    from .host_env import root_home
+
+    return root_home(home) if bot == "default" else root_home(home) / "profiles" / bot
+
+
+def notes(home: Path) -> Dict[int, Dict[str, Any]]:
+    """What is kept about this host's tabs. Raises where the store can't be read."""
     from .store import get_setting
 
-    return _clean(get_setting(path, TABS_SETTING))
+    return _clean(get_setting(_store(home), TABS_SETTING))
 
 
 def _clean(raw: Any) -> Dict[int, Dict[str, Any]]:
@@ -341,7 +365,7 @@ def _clean(raw: Any) -> Dict[int, Dict[str, Any]]:
     return kept
 
 
-def _change(path: Path, tab: int, mutate: Any) -> Any:
+def _change(home: Path, tab: int, mutate: Any) -> Any:
     from .store import update_setting
 
     def write(raw: Any) -> Any:
@@ -353,114 +377,107 @@ def _change(path: Path, tab: int, mutate: Any) -> Any:
             kept[tab] = {**note, "at": now}
         return ({str(k): v for k, v in kept.items()} or None), result
 
-    return update_setting(path, TABS_SETTING, write)
+    return update_setting(_store(home), TABS_SETTING, write)
 
 
-def held(path: Path, tab: int) -> bool:
+def held(home: Path, tab: int) -> bool:
     """Whether a person drives this tab. One that can't be read is held: they may be typing a
     password into it."""
-    with _held_lock:
-        if tab in _held:
-            return True
     try:
-        return notes(path).get(tab, {}).get("control") == HUMAN
+        return notes(home).get(tab, {}).get("control") == HUMAN
     except Exception:
         logger.warning("gots: couldn't read who holds a browse tab", exc_info=True)
         return True
 
 
-def any_held(path: Path) -> bool:
-    with _held_lock:
-        if _held:
-            return True
+def any_held(home: Path) -> bool:
     try:
-        return any(note.get("control") == HUMAN for note in notes(path).values())
+        return any(note.get("control") == HUMAN for note in notes(home).values())
     except Exception:
         logger.warning("gots: couldn't read who holds the browse tabs", exc_info=True)
         return True
 
 
-def take(path: Path, tab: int) -> None:
-    """The user takes a tab: the bot's tools for it are refused until ``give_back``."""
-    with _held_lock:
-        _held[tab] = str(path)
+def take(home: Path, tab: int) -> None:
+    """The user takes a tab: every bot's tools for it are refused until ``give_back``."""
 
     def mutate(note: Dict[str, Any]) -> None:
         note["control"] = HUMAN
 
-    try:
-        _change(path, tab, mutate)
-    except Exception:
-        with _held_lock:
-            _held.pop(tab, None)
-        raise
+    _change(home, tab, mutate)
 
 
-def give_back(path: Path, tab: int) -> List[str]:
-    """The user is done with a tab. Answers the chats that were waiting for it, which the caller
-    sends on: the one that asked for help, and any a hold stopped mid-turn."""
+def give_back(home: Path, tab: int) -> List[Waiting]:
+    """The user is done with a tab, or it is closed, and everything kept about it goes. Answers the
+    chats that were waiting for it, of any bot, which the caller sends on: the one that asked for
+    help, and any a hold stopped mid-turn."""
 
-    def mutate(note: Dict[str, Any]) -> List[str]:
-        wait = note.get("wait") if isinstance(note.get("wait"), dict) else {}
-        stopped = note.get("stopped") if isinstance(note.get("stopped"), list) else []
+    def mutate(note: Dict[str, Any]) -> List[Dict[str, Any]]:
+        asked, stopped = note.get("wait"), note.get("stopped")
         note.clear()
-        return [one for one in dict.fromkeys([wait.get("session"), *stopped]) if isinstance(one, str)]
+        return [asked, *(stopped if isinstance(stopped, list) else [])]
 
-    waiting = _change(path, tab, mutate)
-    with _held_lock:
-        _held.pop(tab, None)
-    return waiting
+    chats = [
+        Waiting(_home_of(home, str(one["bot"])), str(one["session"]))
+        for one in _change(home, tab, mutate)
+        if isinstance(one, dict) and one.get("bot") and one.get("session")
+    ]
+    return list(dict.fromkeys(chats))
 
 
-def wait(path: Path, tab: int, session: str, message: str) -> None:
+def wait(home: Path, tab: int, session: str, message: str) -> None:
     """The bot is stuck in a tab and has asked for the user. The newest ask is the one shown; a chat
     whose ask it replaces is still sent on when the tab comes back."""
+    chat = {"bot": _bot(home), "session": session}
 
     def mutate(note: Dict[str, Any]) -> None:
-        before = note.get("wait")
-        if isinstance(before, dict) and before.get("session") not in (None, session):
-            _stop(note, before["session"])
-        note["wait"] = {"session": session, "message": message, "asked_at": time.time()}
+        before = _asker(note)
+        if before and before != chat:
+            _stop(note, before)
+        note["wait"] = {**chat, "message": message, "asked_at": time.time()}
 
-    _change(path, tab, mutate)
+    _change(home, tab, mutate)
 
 
-def _stop(note: Dict[str, Any], session: str) -> None:
+def _asker(note: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    asked = note.get("wait")
+    return {"bot": asked.get("bot"), "session": asked.get("session")} if isinstance(asked, dict) else None
+
+
+def _stop(note: Dict[str, Any], chat: Dict[str, Any]) -> None:
     stopped = note.get("stopped") if isinstance(note.get("stopped"), list) else []
-    note["stopped"] = [*(one for one in stopped if one != session), session][-8:]
+    note["stopped"] = [*(one for one in stopped if one != chat), chat][-8:]
 
 
-def stopped(path: Path, tab: int, session: str) -> None:
+def stopped(home: Path, tab: int, session: str) -> None:
     """A chat was refused a tab the user holds, so it hears when they give it back."""
 
     def mutate(note: Dict[str, Any]) -> None:
         # Given back between the refusal and this write: there is nothing left to wait for.
         if note.get("control") == HUMAN:
-            _stop(note, session)
+            _stop(note, {"bot": _bot(home), "session": session})
 
-    _change(path, tab, mutate)
+    _change(home, tab, mutate)
 
 
-def moved_on(path: Path, tab: int, session: str) -> None:
+def moved_on(home: Path, tab: int, session: str) -> None:
     """The bot is using the tab again, so what it asked for there is settled: the user did it at
     their own computer, or answered in the chat."""
-    if (notes(path).get(tab, {}).get("wait") or {}).get("session") != session:
+    chat = {"bot": _bot(home), "session": session}
+    if _asker(notes(home).get(tab, {})) != chat:
         return
 
     def mutate(note: Dict[str, Any]) -> None:
-        note.pop("wait", None)
+        if _asker(note) == chat:
+            note.pop("wait", None)
 
-    _change(path, tab, mutate)
-
-
-def forget(path: Path, tab: int) -> None:
-    """The tab is closed, and everything kept about it goes."""
-    give_back(path, tab)
+    _change(home, tab, mutate)
 
 
-def shown(tab: Dict[str, Any], note: Dict[str, Any], human: bool) -> Dict[str, Any]:
-    """One tab as the app reads it."""
-    asked = note.get("wait") if isinstance(note.get("wait"), dict) else None
+def shown(home: Path, tab: Dict[str, Any], note: Dict[str, Any], human: bool) -> Dict[str, Any]:
+    """One tab as the app reads it on this bot's screens. Another bot's ask is not this one's to show."""
+    asker = _asker(note)
+    asked = note["wait"] if asker and asker["bot"] == _bot(home) else None
     return {
         "tab": tab["tab"],
         "url": str(tab.get("url") or ""),

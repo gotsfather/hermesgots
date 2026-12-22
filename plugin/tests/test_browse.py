@@ -92,29 +92,32 @@ class BrowseCase(unittest.TestCase):
     def setUp(self) -> None:
         self.home = temp_hermes_home(self)
         self.path = db_path(self.home)
+        self.ada = self.home / "profiles" / "ada"
+        self.ada.mkdir(parents=True)
+        self.watched: List[Any] = []
         self.relay = Relay(self)
         self.pushed: List[Any] = []
         for target, name, value in (
             (browse, "PORTS", (self.relay.port,)),
             (browse, "_token", lambda: "key"),
             (browse, "_binary", lambda: None),
-            (browse, "_held", {}),
             (browse_view, "_frames", {}),
             (browse_view, "FRAME_KEEP_S", -1),
             (push, "_gots_chat", lambda _path, session: str(session).startswith("gots-")),
             (push, "notify", lambda *args, **kw: self.pushed.append((args[0], args[1], kw["body"]))),
-            (outbox, "watch", lambda *_a, **_k: None),
+            (outbox, "watch", lambda *args, **_k: self.watched.append(args)),
         ):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         browse.set_mode(self.path, browse.ALONGSIDE)
+        browse.set_mode(db_path(self.ada), browse.ALONGSIDE)
 
     def tool(self, name: str, session: str = CHAT, **args: Any) -> Any:
         return json.loads(browse_tools.handler(name)(args, task_id=session))
 
     def control(self, tab: int, who: str) -> List[str]:
-        return browse_view.control(self.path, self.home, None, tab, who)["resumed"]
+        return browse_view.control(self.path, self.home, tab, who)["resumed"]
 
     def queued(self, session: str = CHAT) -> List[str]:
         return [item["text"] for item in outbox.read(self.path, session)["items"]]
@@ -246,27 +249,40 @@ class TakeOverTest(BrowseCase):
         self.control(MINE, "human")
         self.relay.fails["emulate"] = "Chrome went away."
         self.assertEqual(self.control(MINE, "bot"), [CHAT])
-        self.assertFalse(browse.any_held(self.path))
-
-    def test_a_hold_outlives_a_restart(self) -> None:
-        self.control(MINE, "human")
-        browse._held.clear()
-        self.assertEqual(self.tool("browse_click", tab=MINE, ref="e1")["code"], "browse_held")
+        self.assertFalse(browse.any_held(self.home))
 
     def test_a_hold_that_cannot_be_read_is_a_hold(self) -> None:
         with mock.patch.object(browse, "notes", side_effect=OSError):
-            self.assertTrue(browse.held(self.path, MINE))
-            self.assertTrue(browse.any_held(self.path))
+            self.assertTrue(browse.held(self.home, MINE))
+            self.assertTrue(browse.any_held(self.home))
 
     def test_a_lent_tab_one_bots_user_holds_is_held_for_every_bot(self) -> None:
         self.control(LENT, "human")
-        self.assertTrue(browse.held(self.home / "another.db", LENT))
+        self.assertTrue(browse.held(self.ada, LENT))
+        self.assertTrue(browse.any_held(self.ada))
+
+    def test_a_lent_tab_given_back_on_another_bots_screen_is_free_for_both(self) -> None:
+        self.tool("browse_handoff", tab=LENT, message="Sign in.")
+        self.control(LENT, "human")
+        self.assertEqual(browse_view.control(db_path(self.ada), self.ada, LENT, "bot")["resumed"], [CHAT])
+        self.assertFalse(browse.held(self.home, LENT))
+        self.assertFalse(browse.any_held(self.ada))
+        self.assertEqual(self.queued(), ["I’m done in “Mail”. Carry on."])
+
+    def test_a_waiting_chat_is_sent_on_as_its_own_bots(self) -> None:
+        browse.wait(self.ada, LENT, "gots-ada", "Sign in.")
+        self.assertIsNone(self.row(LENT)["waiting"])
+        self.assertEqual(self.control(LENT, "bot"), ["gots-ada"])
+        self.assertEqual(self.queued("gots-ada"), [])
+        there = outbox.read(db_path(self.ada), "gots-ada")["items"]
+        self.assertEqual([item["text"] for item in there], ["I’m done in “Mail”. Carry on."])
+        self.assertEqual(self.watched[-1][:2], ("gots-ada", "ada"))
 
     def test_a_tab_is_given_back_even_when_it_is_gone(self) -> None:
         self.control(MINE, "human")
         self.relay.tabs = []
         self.control(MINE, "bot")
-        self.assertFalse(browse.any_held(self.path))
+        self.assertFalse(browse.any_held(self.home))
 
     def test_browses_own_mcp_tools_wait_while_a_tab_is_held(self) -> None:
         self.assertIsNone(browse_tools.before_tool("mcp_browse_click"))
@@ -308,6 +324,25 @@ class HandOffTest(BrowseCase):
         self.tool("browse_handoff", session="gots-chat-2", tab=MINE, message="Enter the code.")
         self.assertEqual(self.row(MINE)["waiting"]["message"], "Enter the code.")
         self.assertEqual(sorted(self.control(MINE, "bot")), [CHAT, "gots-chat-2"])
+
+    def test_closing_a_tab_sends_on_the_chat_stuck_in_it(self) -> None:
+        self.tool("browse_handoff", tab=MINE, message="Sign in.")
+        browse_view.close(self.path, self.home, MINE)
+        self.assertEqual(self.queued(), ["“Shop” is closed. Carry on without it."])
+        self.assertEqual(browse.notes(self.home), {})
+
+    def test_a_chat_that_closes_a_tab_itself_is_not_told_so(self) -> None:
+        self.tool("browse_handoff", session="gots-chat-2", tab=MINE, message="Sign in.")
+        self.tool("browse_handoff", tab=MINE, message="Enter the code.")
+        self.assertEqual(self.tool("browse_tab_close", tab=MINE), {"closed": MINE})
+        self.assertEqual(self.queued(), [])
+        self.assertEqual(self.queued("gots-chat-2"), ["“Shop” is closed. Carry on without it."])
+
+    def test_a_chat_hears_that_its_tab_is_gone(self) -> None:
+        self.tool("browse_handoff", tab=MINE, message="Sign in.")
+        self.relay.tabs = []
+        self.assertEqual(self.control(MINE, "bot"), [CHAT])
+        self.assertEqual(self.queued(), ["That tab isn’t there any more. Carry on without it."])
 
     def test_a_run_that_is_no_chat_cannot_wait_for_the_user(self) -> None:
         answer = self.tool("browse_handoff", session="cron-1", tab=MINE, message="Sign in.")

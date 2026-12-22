@@ -119,8 +119,8 @@ def state(path: Path, home: Path) -> Dict[str, Any]:
         logger.debug("gots: couldn't list browse tabs: %s", refused)
         answer["status"] = refused.code if refused.code in browse._WHY else browse.STOPPED
         return answer
-    notes = browse.notes(path)
-    rows = [browse.shown(tab, notes.get(tab["tab"], {}), browse.held(path, tab["tab"])) for tab in found]
+    notes = browse.notes(home)
+    rows = [browse.shown(home, tab, notes.get(tab["tab"], {}), browse.held(home, tab["tab"])) for tab in found]
     answer["tabs"] = sorted(rows, key=lambda row: row["waiting"] is None)
     return answer
 
@@ -151,8 +151,8 @@ def frame(path: Path, home: Path, tab: Any, seen: Optional[str] = None) -> Dict[
         drawn = dict(kept.drawn)
     if seen == drawn["id"]:
         drawn["image"] = None
-    note = browse.notes(path).get(number, {})
-    return {"object": "gots.browse.frame", **browse.shown(found, note, browse.held(path, number)), **drawn}
+    note = browse.notes(home).get(number, {})
+    return {"object": "gots.browse.frame", **browse.shown(home, found, note, browse.held(home, number)), **drawn}
 
 
 def _number(action: Dict[str, Any], key: str) -> float:
@@ -169,7 +169,7 @@ def act(path: Path, home: Path, tab: Any, action: Any) -> Dict[str, Any]:
         raise browse.Refused(f"An action's type is one of {', '.join(sorted(ACTIONS))}.", "bad_request")
     _using(path)
     number = browse.find(home, tab)["tab"]
-    if kind in PAGE_ACTIONS and not browse.held(path, number):
+    if kind in PAGE_ACTIONS and not browse.held(home, number):
         raise browse.Refused("Take the tab over to use the page.", "not_held")
     at = {"tab": number}
     field = None
@@ -200,7 +200,7 @@ def act(path: Path, home: Path, tab: Any, action: Any) -> Dict[str, Any]:
         shape = {"width": width, "height": height, "mobile": width < FIT_MOBILE}
         browse.call("emulate", {**at, "viewport": shape})
         # Given back while that was on its way: the bot must not be left with a phone's page.
-        if not browse.held(path, number):
+        if not browse.held(home, number):
             _unfit(number)
     elif kind == "go":
         browse.call("navigate", {**at, "url": browse_tools.web_address(action.get("url"))})
@@ -232,58 +232,76 @@ def _unfit(tab: int) -> None:
         logger.debug("gots: a tab kept the phone's size: %s", refused)
 
 
-def control(path: Path, home: Path, profile: Optional[str], tab: Any, who: Any) -> Dict[str, Any]:
+def control(path: Path, home: Path, tab: Any, who: Any) -> Dict[str, Any]:
     """Takes a tab, or gives it back and sends on every chat that was waiting for it."""
     if who not in (BOT, HUMAN):
         raise browse.Refused(f"control is {BOT} or {HUMAN}.", "bad_control")
     if who == HUMAN:
         _using(path)
         number = browse.find(home, tab)["tab"]
-        browse.take(path, number)
+        browse.take(home, number)
         return {"object": "gots.browse.control", "tab": number, "control": HUMAN, "resumed": []}
     # Never refused for the tab being gone or browse being down: a hold must always come off.
     number = browse.tab_id(tab)
+    title, there = "", True
     try:
-        title = str(browse.find(home, number).get("title") or "")
-        there = True
-    except browse.Refused:
-        title, there = "", False
-    waiting = browse.give_back(path, number)
+        title = _named(browse.find(home, number))
+    except browse.Refused as refused:
+        there = refused.code != "no_tab"
+    waiting = browse.give_back(home, number)
     if there:
         _unfit(number)
-    resumed = resume(path, home, profile, waiting, title)
+        text = f"I’m done in {title or 'your tab'}. Carry on."
+    else:
+        text = "That tab isn’t there any more. Carry on without it."
+    resumed = resume(waiting, text)
     return {"object": "gots.browse.control", "tab": number, "control": BOT, "resumed": resumed}
 
 
-def resume(path: Path, home: Path, profile: Optional[str], chats_: List[str], title: str) -> List[str]:
-    """Queues each chat a turn saying its tab is back, on the host, as the user's next message."""
-    from . import chats, events, outbox, prompt_builder, sessions
+def _named(tab: Dict[str, Any]) -> str:
+    title = " ".join(str(tab.get("title") or "").split())[:80]
+    return f"“{title}”" if title else ""
 
-    named = f"“{' '.join(title.split())[:80]}”" if title.strip() else "your tab"
-    text = f"I’m done in {named}. Carry on."
+
+def resume(waiting: List[browse.Waiting], text: str) -> List[str]:
+    """Queues each chat a turn saying what became of its tab, on the host, as the user's next message.
+    A chat of another bot's, which a lent tab can have waiting, goes out as that bot's own."""
+    from . import chats, events, outbox, prompt_builder, sessions
+    from .host_env import profile_name
+    from .store import db_path
+
     sent = []
-    for chat in chats_:
+    for where, chat in waiting:
+        path = db_path(where)
+        bot = profile_name(where)
         try:
-            record = sessions.record_for(path, home, chat)
+            record = sessions.record_for(path, where, chat)
             body = outbox.turn_body(
                 chat, text, chats.pin(path, chat), prompt_builder.run_instructions(record)
             )
-            outbox.add(path, chat, profile, text, [], body, resumed=True)
+            outbox.add(path, chat, bot, text, [], body, resumed=True)
         except Exception:
             logger.warning("gots: couldn't send %s on after a hand-off", chat, exc_info=True)
             continue
-        outbox.watch(chat, profile, path)
+        outbox.watch(chat, bot, path)
         events.note("session", chat, path, True)
         sent.append(chat)
     return sent
 
 
+def shut(home: Path, tab: Dict[str, Any], closer: Optional[str] = None) -> None:
+    """Closes a tab and sends on the chats that waited for it, all but the one that closed it."""
+    number = tab["tab"]
+    browse.call("tabs", {"action": "close", "tab": number})
+    waiting = [one for one in browse.give_back(home, number) if one != (home, closer)]
+    resume(waiting, f"{_named(tab) or 'That tab'} is closed. Carry on without it.")
+
+
 def close(path: Path, home: Path, tab: Any) -> Dict[str, Any]:
     _using(path)
-    number = browse.find(home, tab)["tab"]
-    browse.call("tabs", {"action": "close", "tab": number})
-    browse.forget(path, number)
-    return {"object": "gots.browse.closed", "tab": number}
+    found = browse.find(home, tab)
+    shut(home, found)
+    return {"object": "gots.browse.closed", "tab": found["tab"]}
 
 
 def register(
@@ -294,7 +312,6 @@ def register(
     unauthorized: Callable[[Any], Any],
     home: Callable[[], Path],
     store: Callable[[], Path],
-    profile: Callable[[], Optional[str]],
     refuse: Callable[..., Any],
 ) -> None:
     """The routes under ``prefix``: ``browse``, ``browse/frame``, ``/input``, ``/control`` and ``/close``."""
@@ -352,7 +369,7 @@ def register(
         if denied is not None:
             return denied
         body = await body_of(request)
-        return await answer(control, store(), home(), profile(), body.get("tab"), body.get("control"))
+        return await answer(control, store(), home(), body.get("tab"), body.get("control"))
 
     async def shut(request: Any) -> Any:
         denied = unauthorized(request)

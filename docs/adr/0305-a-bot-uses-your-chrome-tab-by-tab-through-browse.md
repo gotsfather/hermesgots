@@ -30,8 +30,10 @@ waiting on it, since a command that waits would hold the code back until its tim
 and the plugin names no other tab to it. browse itself never lists the rest of your tabs, so "open
 tabs" in Gots means these and not everything open in Chrome.
 
-**A hold is per tab and is kept in the bot's store.** While you hold a tab, the bot's tools for it are
-refused `browse_held` and its other tabs go on. A restarted host must not hand a page back while a
+**A hold is per tab and is kept once for the host.** While you hold a tab, every bot's tools for it are
+refused `browse_held` and its other tabs go on. A lent tab is every bot's, so the record is in the root
+profile's store: kept per bot, a tab taken on one bot's screen and given back on another's stayed held
+for the first. A restarted host must not hand a page back while a
 password is being typed into it, so unlike the other two browsers' holds this one outlives the
 process, and one that can't be read counts as held.
 
@@ -39,7 +41,7 @@ process, and one that can't be read counts as held.
 refuses all input to the tab from the relay, which is how the phone reaches it. `browse_handoff`
 records what the bot needs, pushes it as a question, and has the bot end its turn. Giving the tab
 back queues a turn in every chat that was waiting for it, through the outbox, so the bot carries on
-with the app closed. A run that is no chat of the app's, a routine for one, is refused `no_chat`.
+with the app closed. Closing the tab does the same and says it is closed. A run that is no chat of the app's, a routine for one, is refused `no_chat`.
 
 **The phone draws screenshots.** browse's relay retired its DevTools socket and answers 410 there, so a
 tab is one JPEG after another, asked for once the last has landed. That measured about ten a second

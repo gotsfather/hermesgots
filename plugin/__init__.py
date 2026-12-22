@@ -4223,7 +4223,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         unauthorized=unauthorized,
         home=profile_home,
         store=store_path,
-        profile=_request_profile,
         refuse=lambda message, status, code=None: _error(web, message, status, code),
     )
     app.router.add_get(f"{PREFIX}/info", info)
