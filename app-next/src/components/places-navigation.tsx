@@ -131,9 +131,7 @@ export function PlacesDock({
                 : "text-muted-foreground hover:bg-accent",
             )}
           >
-            <span className="grid h-8 w-14 place-items-center">
-              <PlaceIcon id={id} line={line} />
-            </span>
+            <PlaceIcon id={id} line={line} />
             <span className="max-w-full truncate px-0.5">{name}</span>
           </button>
         )
@@ -160,19 +158,17 @@ export function PlacesDock({
               : "text-muted-foreground hover:bg-accent",
           )}
         >
-          <span className="grid h-8 w-14 place-items-center">
-            <span className="relative">
-              <LayoutGridIcon className="size-5" aria-hidden />
-              {moreDot && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
-                    moreDot,
-                  )}
-                />
-              )}
-            </span>
+          <span className="relative">
+            <LayoutGridIcon className="size-5" aria-hidden />
+            {moreDot && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-background",
+                  moreDot,
+                )}
+              />
+            )}
           </span>
           <span>More</span>
         </button>
