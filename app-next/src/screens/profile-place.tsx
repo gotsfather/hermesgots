@@ -41,6 +41,7 @@ import { WebBrowserPage } from "@/components/web-browser-page"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
+import { BrowseTabPage, OpenTabsHere } from "@/components/browse-page"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
 import {
@@ -63,6 +64,7 @@ import {
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
+import { BROWSE_FEATURE } from "@/lib/browse"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -164,6 +166,9 @@ export interface ProfilePlaceOptions {
   backTo?: string
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
+  /** The tab of your Chrome its own page shows. */
+  browserTab?: number
+  onBrowserTab: (tab: number) => void
   onBack: () => void
   onThreads: () => void
   /** Opens one of the bot's routines, from the Upcoming tab. */
@@ -392,6 +397,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       name={name}
       back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
       title={subpageTitle(page)}
+      wide={page === "browserTab"}
       onBack={() => onSettings(undefined)}
     >
       {page === "skills" ? (
@@ -399,7 +405,20 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       ) : page === "tools" ? (
         <McpPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "webBrowser" ? (
-        <WebBrowserPage key={bot.id} id={bot.id} name={name} host={host!} />
+        <WebBrowserPage
+          key={bot.id}
+          id={bot.id}
+          name={name}
+          host={host!}
+          browses={has(BROWSE_FEATURE)}
+        />
+      ) : page === "browserTab" ? (
+        <BrowseTabPage
+          key={`${bot.id}:${options.browserTab}`}
+          name={name}
+          host={host!}
+          tab={options.browserTab}
+        />
       ) : page === "providers" ? (
         <ProvidersPage
           key={bot.id}
@@ -617,6 +636,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
+      {tab === "browser" && host && has(BROWSE_FEATURE) && (
+        <OpenTabsHere key={bot.id} name={name} host={host} onOpen={options.onBrowserTab} />
+      )}
       {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
       </div>
     </ProfileFrame>

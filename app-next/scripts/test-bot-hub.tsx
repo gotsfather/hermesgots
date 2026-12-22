@@ -2313,7 +2313,7 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
 
 test("Browser asks before handing the bot your Chrome, then shows WebBridge's rows", async () => {
   await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://either.invalid/v1", apiKey: "own" },
   ])
   let held: Record<string, unknown> = { mode: "builtin", status: null }
   const wrote: unknown[] = []
@@ -2361,6 +2361,147 @@ test("Browser asks before handing the bot your Chrome, then shows WebBridge's ro
       assert.deepEqual(wrote, [{ mode: "alongside" }])
       assert.match(main(), /WebBridge isn’t running on your computer/)
       assert.ok(find('[role="switch"][aria-label="Page scripts"]'))
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a tab of your Chrome is taken over, typed in, given back, and closed from the list", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://chrome.invalid/v1", apiKey: "own" },
+  ])
+  const wrote: [string, unknown][] = []
+  let tab: Record<string, unknown> | undefined = {
+    tab: 7,
+    url: "https://books.example/sign-in",
+    title: "The Bookshop",
+    lent: false,
+    control: "bot",
+    waiting: { message: "Sign in to the bookshop.", session: "c1" },
+  }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input))
+    const route = pathname.split("/api/plugins/gots")[1]
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+    if (route === "/info") return json({ features: ["browse"] })
+    if (init?.method === "POST") wrote.push([route, JSON.parse(String(init.body))])
+    if (route === "/browse") return json({ mode: "alongside", status: "ready", tabs: tab ? [tab] : [] })
+    if (route === "/browse/frame")
+      return tab
+        ? json({ ...tab, id: "f1", image: "AA==", width: 1265, height: 757 })
+        : json({ error: { message: "That tab isn’t open any more.", code: "no_tab" } }, 404)
+    if (route === "/browse/control") {
+      const { control } = JSON.parse(String(init?.body))
+      tab = { ...tab, control, ...(control === "bot" ? { waiting: null } : {}) }
+      return json({})
+    }
+    if (route === "/browse/input") return json({ field: { label: "Password", secret: true } })
+    if (route === "/browse/close") {
+      tab = undefined
+      return json({})
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  const button = (words: string) =>
+    [...document.querySelectorAll("main button")].find(
+      (b) => b.textContent === words || b.getAttribute("aria-label") === words,
+    ) ?? null
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(() => /Sign in to the bookshop/.test(main()), "the tab it is stuck in is listed")
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("The Bookshop"),
+        ) ?? null,
+      )
+      await until(() => Boolean(button("Take over")), "the tab opens")
+      assert.equal(find('main input[placeholder="Type into the page"]'), null, "it is the bot’s")
+      await click(button("Take over"))
+      await until(() => Boolean(button("Give back to Hermes")), "the tab is yours")
+      await click(button("Next field"))
+      await until(() => Boolean(find('main input[type="password"]')), "a password hides its words")
+      await click(button("Give back to Hermes"))
+      await until(() => Boolean(button("Take over")), "the bot has it back")
+      assert.equal(button("I’m done"), null, "nothing is waiting any more")
+      assert.deepEqual(wrote, [
+        ["/browse/control", { tab: 7, control: "human" }],
+        ["/browse/input", { tab: 7, action: { type: "key", key: "Tab" } }],
+        ["/browse/control", { tab: 7, control: "bot" }],
+      ])
+      await click(button("Back"))
+      await until(() => Boolean(button("Close The Bookshop")), "the list again")
+      await click(button("Close The Bookshop"))
+      await until(() => /has no tabs open/.test(main()), "the closed tab leaves the list")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("a bot reaches your Chrome through browse where its host has it, one way at a time", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
+  ])
+  const wrote: [string, unknown][] = []
+  let browse = { mode: "builtin", status: null as string | null, tabs: [] }
+  let bridge: Record<string, unknown> = { mode: "builtin", url: "http://127.0.0.1:10086", status: null }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const body = init?.method === "POST" ? JSON.parse(String(init.body)) : undefined
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge", "browse"] }))
+    if (url.endsWith("/api/plugins/gots/browse")) {
+      if (body) {
+        wrote.push(["browse", body])
+        browse = { ...browse, ...body, status: "not_paired" }
+        bridge = { ...bridge, mode: "builtin" }
+      }
+      return new Response(JSON.stringify(browse))
+    }
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      if (body) {
+        wrote.push(["webbridge", body])
+        bridge = { ...bridge, ...body, status: { state: "daemon_down" } }
+        browse = { ...browse, mode: "builtin", status: null }
+      }
+      return new Response(JSON.stringify(bridge))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  const press = async (selector: string, words: string) =>
+    click(
+      [...document.querySelectorAll(selector)].find((b) => b.textContent?.startsWith(words)) ?? null,
+    )
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(() => /Browses withBuilt-in/.test(main()), "the page reads")
+      await press("main button", "Browses with")
+      await press('[role="radio"]', "Your Chrome only")
+      await press('[role="alertdialog"] button', "Use Chrome")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
+      assert.match(main(), /Reaches it throughbrowse/)
+      await press("main button", "Reaches it through")
+      await press('[role="radio"]', "Kimi WebBridge")
+      await until(() => /WebBridge isn’t running/.test(main()), "WebBridge takes its place")
+      assert.deepEqual(wrote, [
+        ["browse", { mode: "browse" }],
+        ["webbridge", { mode: "webbridge" }],
+      ])
     },
   )
   globalThis.fetch = realFetch

@@ -140,6 +140,8 @@ export interface ChatPlaceOptions {
   /** Opens a side thread started from Main: a page pushed over it, whose Back returns here. */
   onOpenThread?: (id: string) => void
   onRoutine?: (target: { runId?: string; jobId?: string }) => void
+  /** Opens the tab of your Chrome a stuck bot asked you to take over. */
+  onBrowserTab?: (tab: number) => void
   /**
    * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
    * panel. Answers true when it did.
@@ -835,6 +837,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onOpenFile={openFile}
                   onOpenMedia={openMedia}
                   onOpenRoutine={openRoutine}
+                  onOpenBrowserTab={options.onBrowserTab}
                   host={host}
                   calm={calm}
                   onOpenActivity={setActivity}

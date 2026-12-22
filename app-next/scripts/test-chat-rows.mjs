@@ -851,6 +851,23 @@ test("each answered clarify ends its work block and draws its receipt", () => {
   )
 })
 
+test("a hand-off is open until the chat moves on, and only the newest one is", () => {
+  const stuck = (id, tab) =>
+    call(id, "browse_handoff", { tab, message: "Sign in." }, { waiting: true, tab, message: "Sign in." })
+  const asking = (user, id, tab) =>
+    turn({ user, parts: [{ kind: "tools", calls: [stuck(id, tab)] }, { kind: "text", text: "Over to you." }] })
+  const open = (rows) => rows.filter((row) => row.k === "stuck").map((row) => [row.tab, row.open])
+  const turns = [asking("Buy it", "h1", 7), asking("I’m done", "h2", 8)]
+  assert.deepEqual(open(chatRows({ turns })), [[7, false], [8, true]])
+  const queued = [{ id: "q1", text: "I’m done in “Shop”. Carry on." }]
+  assert.deepEqual(open(chatRows({ turns, queued })), [[7, false], [8, false]])
+  const refused = call("h3", "browse_handoff", {}, { error: "Gone.", code: "no_tab" })
+  assert.deepEqual(
+    open(chatRows({ turns: [turn({ user: "Hi", parts: [{ kind: "tools", calls: [refused] }] })] })),
+    [],
+  )
+})
+
 test("a clarify call with no result yet draws no asked row", () => {
   const rows = chatRows({
     turns: [

@@ -61,6 +61,12 @@ unlike its line here fails the tests.
   Skeleton rows while the host’s routines are read, then the rows fade in.
 - **Browser** · `browser` · New in the app
   One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **Open tabs** · `tabs` · New in the app
+  For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
+- **A tab it is stuck in** · `tab` · New in the app
+  The page as it looks now, with what the bot needs over it. Take over gives you the page; I’m done sends the bot on when you did it at your computer.
+- **A tab you took over** · `taken` · New in the app
+  Tap, drag and type in the page while the bot stays out of that tab. A password field hides what you type. Give back sends on every chat that was waiting for it.
 - **No browser on this host** · `nobrowser` · Works today
   Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
 - **One of its files** · `file` · Works today

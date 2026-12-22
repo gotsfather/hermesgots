@@ -1,0 +1,251 @@
+/**
+ * The bot's tabs in your own Chrome, as its host's Gots plugin answers them (`/browse`,
+ * `plugin/browse_view.py`): how browse is there, each open tab, who is driving it, and what a stuck
+ * bot asked for. Import-free so a unit test can drive it.
+ */
+export const BROWSE_FEATURE = "browse"
+
+export type BrowseMode = "builtin" | "alongside" | "browse"
+export type BrowseStatus =
+  "ready" | "no_browser" | "not_paired" | "stopped" | "not_installed" | "unknown"
+
+export interface BrowseTab {
+  id: number
+  url: string
+  title: string
+  /** One of your own tabs, handed over from browse's button in Chrome. */
+  lent: boolean
+  /** You are driving it, and the bot stays out. */
+  held: boolean
+  /** What the bot is stuck on there, and the chat it asked in. */
+  waiting?: { message: string; session: string }
+}
+
+export interface BrowseRecord {
+  mode: BrowseMode
+  status: BrowseStatus
+  tabs: BrowseTab[]
+}
+
+export interface BrowseFrame extends BrowseTab {
+  /** Names the picture, so the next ask can say which one it already has. */
+  frame: string
+  /** A data URL, or undefined where the picture hasn't changed. */
+  image?: string
+  width: number
+  height: number
+}
+
+/** What a tap focused in the page, where it was somewhere to type. */
+export interface BrowseField {
+  label: string
+  multiline: boolean
+  secret: boolean
+}
+
+export type BrowseAction =
+  | { type: "click"; x: number; y: number }
+  | { type: "scroll"; x: number; y: number; dy: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: "Enter" | "Backspace" | "Tab" | "Escape" }
+  | { type: "go"; url: string }
+  | { type: "back" }
+  | { type: "reload" }
+
+const MODES: readonly BrowseMode[] = ["builtin", "alongside", "browse"]
+const STATUSES: readonly BrowseStatus[] = [
+  "ready",
+  "no_browser",
+  "not_paired",
+  "stopped",
+  "not_installed",
+]
+
+const object = (value: unknown) =>
+  (value && typeof value === "object" ? value : {}) as Record<string, unknown>
+const text = (value: unknown) => (typeof value === "string" ? value : "")
+const size = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0)
+
+export function browseTab(body: unknown): BrowseTab | undefined {
+  const raw = object(body)
+  if (typeof raw.tab !== "number") return undefined
+  const waiting = object(raw.waiting)
+  return {
+    id: raw.tab,
+    url: text(raw.url),
+    title: text(raw.title),
+    lent: raw.lent === true,
+    held: raw.control === "human",
+    ...(text(waiting.message)
+      ? { waiting: { message: text(waiting.message), session: text(waiting.session) } }
+      : {}),
+  }
+}
+
+/** An answer nobody can read is a bot that doesn't use your Chrome. */
+export function browseRecord(body: unknown): BrowseRecord {
+  const raw = object(body)
+  return {
+    mode: MODES.find((one) => one === raw.mode) ?? "builtin",
+    status: STATUSES.find((one) => one === raw.status) ?? "unknown",
+    tabs: (Array.isArray(raw.tabs) ? raw.tabs : []).flatMap((one) => browseTab(one) ?? []),
+  }
+}
+
+export function browseFrame(body: unknown): BrowseFrame | undefined {
+  const raw = object(body)
+  const tab = browseTab(raw)
+  if (!tab || !text(raw.id)) return undefined
+  return {
+    ...tab,
+    frame: text(raw.id),
+    ...(text(raw.image) ? { image: `data:image/jpeg;base64,${text(raw.image)}` } : {}),
+    width: size(raw.width),
+    height: size(raw.height),
+  }
+}
+
+export function browseField(body: unknown): BrowseField | undefined {
+  const raw = object(object(body).field)
+  if (typeof raw.label !== "string") return undefined
+  return { label: raw.label, multiline: raw.multiline === true, secret: raw.secret === true }
+}
+
+export function browseLine(status: BrowseStatus) {
+  switch (status) {
+    case "ready":
+      return "Connected"
+    case "no_browser":
+      return "Your Chrome isn’t connected"
+    case "not_paired":
+      return "No Chrome is paired yet"
+    case "stopped":
+      return "browse isn’t running on its host"
+    case "not_installed":
+      return "browse isn’t installed on its host"
+    default:
+      return "Not checked yet"
+  }
+}
+
+/** What puts that right, where it is something you do. */
+export function browseFix(status: BrowseStatus) {
+  switch (status) {
+    case "no_browser":
+      return "Open Chrome and it reconnects by itself"
+    case "not_paired":
+    case "not_installed":
+      return "Run npx @opencode/browse install there"
+    case "stopped":
+      return "Run browse status there"
+    default:
+      return undefined
+  }
+}
+
+export const tabName = (tab: { title: string; url: string }) =>
+  tab.title || siteOf(tab.url) || "Untitled page"
+
+export function siteOf(url: string) {
+  try {
+    return new URL(url).host || url
+  } catch {
+    return url
+  }
+}
+
+/**
+ * What was typed as an address: a site with no scheme gets https, one on the computer itself http, and
+ * anything but the web is no address.
+ */
+export function addressOf(typed: string) {
+  const words = typed.trim()
+  if (!words) return undefined
+  const schemed = /^[a-z][a-z\d+.-]*:/i.test(words) && !/^[^/]+:\d/.test(words)
+  const scheme = /^(localhost|127\.0\.0\.1)([:/]|$)/i.test(words) ? "http" : "https"
+  const url = schemed ? words : `${scheme}://${words}`
+  try {
+    const { protocol, host } = new URL(url)
+    return (protocol === "http:" || protocol === "https:") && host ? url : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The tool a stuck bot calls to have you take a tab over. */
+export const HANDOFF_TOOL = "browse_handoff"
+
+/** What a `browse_handoff` call asked you for, and in which tab. A refused call is no hand-off. */
+export function handOffOf(result: string | undefined) {
+  try {
+    const said = object(JSON.parse(result ?? ""))
+    if (said.waiting !== true || typeof said.tab !== "number" || !text(said.message)) return undefined
+    return { tab: said.tab, message: text(said.message) }
+  } catch {
+    return undefined
+  }
+}
+
+// ── the picture under a finger ───────────────────────────────────────────────────────────────────
+
+export interface Size {
+  width: number
+  height: number
+}
+
+/** Where the page sits in its box: `scale` is box pixels to a page pixel, `x` and `y` its corner. */
+export interface View {
+  scale: number
+  x: number
+  y: number
+}
+
+export const MAX_SCALE = 3
+
+/** The whole page in the box, centred. */
+export function fitView(box: Size, page: Size): View {
+  const scale = Math.min(box.width / page.width, box.height / page.height)
+  return clampView({ scale, x: 0, y: 0 }, box, page)
+}
+
+/** Keeps the page in its box: never smaller than fits, never dragged off an edge, centred where it is narrower. */
+export function clampView(view: View, box: Size, page: Size): View {
+  const least = Math.min(box.width / page.width, box.height / page.height)
+  const scale = Math.min(Math.max(view.scale, least), Math.max(MAX_SCALE, least))
+  const along = (at: number, room: number, long: number) =>
+    long <= room ? (room - long) / 2 : Math.min(0, Math.max(room - long, at))
+  return {
+    scale,
+    x: along(view.x, box.width, page.width * scale),
+    y: along(view.y, box.height, page.height * scale),
+  }
+}
+
+/** Zooms about a point in the box, which stays under the finger. */
+export function zoomView(view: View, scale: number, at: { x: number; y: number }, box: Size, page: Size) {
+  const least = Math.min(box.width / page.width, box.height / page.height)
+  const next = Math.min(Math.max(scale, least), Math.max(MAX_SCALE, least))
+  const by = next / view.scale
+  return clampView(
+    { scale: next, x: at.x - (at.x - view.x) * by, y: at.y - (at.y - view.y) * by },
+    box,
+    page,
+  )
+}
+
+/**
+ * A finger dragged by `dx`, `dy`: it moves the picture first, and what is left at the picture's top or
+ * bottom edge scrolls the page itself, in page pixels.
+ */
+export function dragView(view: View, dx: number, dy: number, box: Size, page: Size) {
+  const next = clampView({ ...view, x: view.x + dx, y: view.y + dy }, box, page)
+  return { view: next, scroll: -(dy - (next.y - view.y)) / next.scale }
+}
+
+/** The page's own pixel under a point in the box, or undefined off the page. */
+export function pointIn(view: View, at: { x: number; y: number }, page: Size) {
+  const x = (at.x - view.x) / view.scale
+  const y = (at.y - view.y) / view.scale
+  if (x < 0 || y < 0 || x >= page.width || y >= page.height) return undefined
+  return { x: Math.round(x), y: Math.round(y) }
+}

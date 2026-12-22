@@ -236,7 +236,7 @@ export function actionOfPreview(tool: string, label?: string) {
 export function kindOf(tool: ToolEvent): Kind {
   if (tool.tool === "write_file") return CREATED
   if (tool.tool === "patch") return tool.created ? CREATED : EDITED
-  if (tool.tool.startsWith("browser_")) return BROWSED
+  if (tool.tool.startsWith("browser_") || tool.tool.startsWith("browse_")) return BROWSED
   if (TODO_TOOLS.has(tool.tool)) return taskCount(tool) === undefined ? CHECKED_PLAN : PLANNED
   // A call whose row is the action it took: a cron or a pull request call says what it did, and one
   // whose action the table doesn't know draws the generic row rather than a claim it can't back

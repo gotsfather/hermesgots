@@ -140,7 +140,7 @@ export interface BrowserSession {
   url: string
   title: string
   /** The plugin's own browser, or the reader's Chrome through the bridge. */
-  browser: "builtin" | "webbridge"
+  browser: "builtin" | "chrome"
 }
 
 /** One row each time the bot asked for a browser, newest first. */
@@ -157,7 +157,7 @@ export async function readBrowserSessions(host: HostConnection, signal?: AbortSi
               at: typeof raw.at === "string" ? raw.at : "",
               url: typeof raw.url === "string" ? raw.url : "",
               title: typeof raw.title === "string" ? raw.title : "",
-              browser: raw.browser === "webbridge" ? "webbridge" : "builtin",
+              browser: raw.browser === "webbridge" || raw.browser === "browse" ? "chrome" : "builtin",
             },
           ]
         : [],

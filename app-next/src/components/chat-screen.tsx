@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from "react"
 
+import { StuckCard } from "./browse-parts"
 import { AskedCard } from "./asked-card"
 import { LiveActivityPill } from "./activity-rail"
 import { VoiceProvider } from "./block-actions"
@@ -144,6 +145,8 @@ export function ChatLog({
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
           case "asked":
             return <AskedCard key={i} bot={bot} model={x.model} />
+          case "stuck":
+            return <StuckCard key={i} bot={bot} message={x.t} onOpen={noop} />
           case "failed":
             return (
               <Failed

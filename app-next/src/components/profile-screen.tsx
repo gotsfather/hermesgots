@@ -30,8 +30,10 @@ import { useState } from "react"
 import { Banner } from "@/components/banner"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
 import { AdvancedSettingsList, ProfileFrame, Upcoming } from "@/components/profile-pages"
+import type { BrowseTab } from "@/lib/browse"
 import type { GeneralSettings } from "@/lib/general-settings"
 import { BOTS, type Bot } from "./bots"
+import { BrowseView, OpenTabs } from "./browse-parts"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
@@ -62,8 +64,39 @@ export type ProfileStart =
   | "upcomingreading"
   | "browser"
   | "nobrowser"
+  | "tabs"
+  | "tab"
+  | "taken"
   | "file"
   | SettingsStart
+
+const CHROME_TABS: BrowseTab[] = [
+  {
+    id: 1,
+    url: "https://books.example/sign-in",
+    title: "Sign in to The Bookshop",
+    lent: false,
+    held: false,
+    waiting: { message: "Sign in to the bookshop.", session: "s1" },
+  },
+  { id: 2, url: "https://post.example/track", title: "Track a parcel", lent: false, held: false },
+  { id: 3, url: "https://mail.example/inbox", title: "Inbox", lent: true, held: false },
+]
+
+/** A page drawn for the story: a shop's sign-in form at the size Chrome sends one. */
+const SIGN_IN = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1265" height="757" font-family="sans-serif">
+<rect width="1265" height="757" fill="#fff"/><rect width="1265" height="72" fill="#1f3a5f"/>
+<text x="40" y="46" font-size="26" font-weight="700" fill="#fff">The Bookshop</text>
+<rect x="422" y="150" width="420" height="430" rx="16" fill="#f5f6f8"/>
+<text x="462" y="212" font-size="30" font-weight="700" fill="#222">Sign in</text>
+<text x="462" y="262" font-size="16" fill="#555">Email</text>
+<rect x="462" y="274" width="340" height="48" rx="8" fill="#fff" stroke="#b9bec8"/>
+<text x="462" y="362" font-size="16" fill="#555">Password</text>
+<rect x="462" y="374" width="340" height="48" rx="8" fill="#fff" stroke="#1f3a5f" stroke-width="2"/>
+<rect x="462" y="470" width="340" height="52" rx="8" fill="#1f3a5f"/>
+<text x="632" y="503" font-size="18" fill="#fff" text-anchor="middle">Sign in</text></svg>`,
+)}`
 
 /** The moments of one of the host's own settings pages, which Advanced settings opens. */
 type SettingsStart =
@@ -149,6 +182,7 @@ const VISITS = [
 export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileStart; bot?: Bot }) {
   const bot = given ?? BOTS[0]
   if (start === "advanced") return <AdvancedPage bot={bot} />
+  if (start === "tab" || start === "taken") return <TabPage bot={bot} taken={start === "taken"} />
   if (SETTINGS_STARTS.includes(start))
     return <SettingsPage start={start as SettingsStart} bot={bot} />
   return <ProfileBody start={start} bot={bot} />
@@ -158,7 +192,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
-      : start === "browser" || start === "nobrowser"
+      : start === "browser" || start === "nobrowser" || start === "tabs"
         ? "browser"
         : "profile",
   )
@@ -317,6 +351,14 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                 ))}
               </div>
             ))}
+          {tab === "browser" && start === "tabs" && (
+            <OpenTabs
+              name={name}
+              tabs={CHROME_TABS}
+              onOpen={() => undefined}
+              onClose={() => undefined}
+            />
+          )}
           {tab === "browser" &&
             (start === "nobrowser" ? (
               <p className="py-12 text-center text-muted-foreground">
@@ -324,12 +366,14 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
               </p>
             ) : (
               <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  className="h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
-                >
-                  Open Hermes’s browser
-                </button>
+                {start === "browser" && (
+                  <button
+                    type="button"
+                    className="h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
+                  >
+                    Open Hermes’s browser
+                  </button>
+                )}
                 <SettingsSection title="Visits">
                   {VISITS.map((v) => (
                     <SettingsRow
@@ -387,6 +431,32 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
         />
       )}
       {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
+
+/** One tab of your Chrome over the profile, stuck at a sign-in, watched or taken over. */
+function TabPage({ bot, taken }: { bot: Bot; taken: boolean }) {
+  const [held, setHeld] = useState(taken)
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4">
+        <ProfileFrame
+          name={bot.name}
+          back="Chat"
+          title="Your Chrome"
+          wide
+          onBack={() => undefined}
+        >
+          <BrowseView
+            name={bot.name}
+            frame={{ ...CHROME_TABS[0], held, frame: "1", image: SIGN_IN, width: 1265, height: 757 }}
+            field={taken ? { label: "Password", multiline: false, secret: true } : undefined}
+            onHold={setHeld}
+            onAct={() => Promise.resolve(true)}
+          />
+        </ProfileFrame>
+      </main>
     </HubScope>
   )
 }

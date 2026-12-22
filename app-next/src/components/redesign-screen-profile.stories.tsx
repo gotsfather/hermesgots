@@ -187,6 +187,36 @@ export const Browser: Story = {
   ),
 }
 
+export const Tabs: Story = {
+  name: "Open tabs",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="tabs" />
+    </Screen>
+  ),
+}
+
+export const Tab: Story = {
+  name: "A tab it is stuck in",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="tab" />
+    </Screen>
+  ),
+}
+
+export const Taken: Story = {
+  name: "A tab you took over",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="taken" />
+    </Screen>
+  ),
+}
+
 export const Nobrowser: Story = {
   name: "No browser on this host",
   tags: ["works-today"],
