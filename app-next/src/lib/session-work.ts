@@ -252,6 +252,8 @@ export interface CodeCard {
   project: string
   /** The project and branch, as the card's code-face line. */
   where: string
+  /** When it last moved, for a working row's time. */
+  at: number
   band: Band
   wait?: CodeWait
   /** A run that ended since the read point still waits to be opened. */
@@ -301,6 +303,7 @@ export function codeBoardOf(
     title: s.title,
     project: s.project,
     where: s.branch ? `${s.project} · ${s.branch}` : s.project,
+    at: s.at,
     helpers: s.helpers,
     steps: s.steps,
     ...(s.unread ? { unread: true } : {}),
