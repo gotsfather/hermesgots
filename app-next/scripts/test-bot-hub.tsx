@@ -2525,10 +2525,9 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
-      await until(() => /Set up a browser/.test(main()), "browse is missing")
-      assert.doesNotMatch(main(), /paired|installed/, "the button says it all")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
       assert.doesNotMatch(main(), /Reaches it through|WebBridge/, "WebBridge is Developer’s")
-      await press("main button", "Set up a browser")
+      await press("main button", "Set up in a new chat")
       const box = () => find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement | null
       await until(() => /browse install/.test(box()?.value ?? ""), "the setup waits in the box")
       assert.equal(box()?.value, SETUP_PROMPT)
@@ -2622,7 +2621,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
-      await until(() => /Set up a browser/.test(main()), "browse is missing")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
       assert.match(main(), /Reaches it throughbrowse/)
       await press("main button", "Reaches it through")
       await press('[role="radio"]', "Kimi WebBridge")
@@ -2631,7 +2630,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       await settle()
       await press("main button", "Reaches it through")
       await press('[role="radio"]', "browse")
-      await until(() => /Set up a browser/.test(main()), "browse is back")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse is back")
       assert.ok(
         ![...document.querySelectorAll("main button")].some((b) =>
           b.textContent?.startsWith("Reaches it through"),

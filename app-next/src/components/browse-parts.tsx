@@ -11,7 +11,7 @@ import {
   needsSetup,
   siteOf,
   tabName,
-  type BrowseStatus as Status,
+  type BrowseStatus,
   type BrowseTab,
 } from "@/lib/browse"
 import { cn } from "@/lib/utils"
@@ -73,29 +73,27 @@ export function OpenTabs({
   )
 }
 
-/** How browse is on the bot's host; where it was never set up, only the button that does so. */
-export function BrowseStatus({
+/** How browse is on the bot's host, and, where it was never set up, the chat that sets it up. */
+export function BrowseStatusCard({
   title,
   status,
   onSetUp,
 }: {
   title: string
-  status: Status
+  status: BrowseStatus
   /** Opens a new chat with the setup written in its box. */
   onSetUp: () => void
 }) {
-  if (needsSetup(status))
-    return (
-      <Button
-        className="my-6 h-12 self-center bg-(--hub) px-6 text-base hover:bg-(--hub)/85"
-        onClick={onSetUp}
-      >
-        Set up a browser
-      </Button>
-    )
   return (
     <SettingsSection title={title}>
       <SettingsRow icon={RadioIcon} title={browseLine(status)} sub={browseFix(status)} />
+      {needsSetup(status) && (
+        <div className="px-4 py-3">
+          <Button className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85" onClick={onSetUp}>
+            Set up in a new chat
+          </Button>
+        </div>
+      )}
     </SettingsSection>
   )
 }

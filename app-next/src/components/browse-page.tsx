@@ -5,7 +5,8 @@
 import { useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "@/components/banner"
-import { BrowseStatus, OpenTabs } from "@/components/browse-parts"
+import { BrowseStatusCard, OpenTabs } from "@/components/browse-parts"
+import { Button } from "@/components/ui/button"
 import { BrowseScreen } from "@/components/browse-screen"
 import {
   needsSetup,
@@ -53,11 +54,23 @@ export function OpenTabsHere({
       visits("reading")
     )
   if (record.mode === "builtin") return visits("shown")
+  if (needsSetup(record.status))
+    return (
+      <>
+        <Button
+          className="my-6 h-12 self-center bg-(--hub) px-6 text-base hover:bg-(--hub)/85"
+          onClick={onSetUp}
+        >
+          Set up a browser
+        </Button>
+        {visits("setup")}
+      </>
+    )
   if (record.status !== "ready")
     return (
       <>
-        <BrowseStatus title="Open tabs" status={record.status} onSetUp={onSetUp} />
-        {visits(needsSetup(record.status) ? "setup" : "shown")}
+        <BrowseStatusCard title="Open tabs" status={record.status} onSetUp={onSetUp} />
+        {visits("shown")}
       </>
     )
   const close = async (tab: BrowseTab) => {
