@@ -172,6 +172,8 @@ export interface StartBoxProps {
   menu?: ReactNode
   /** The words field, for a caller that reads the caret or puts it back after a take. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
+  /** Files a paste carried into the field; text pastes never call it. */
+  onPasteFiles?: (files: File[]) => void
   /** Opens the full start when the reader clicks or focuses the box. */
   onActivate?: () => void
   /** Puts the cursor in the words field when the box appears. */
@@ -206,6 +208,7 @@ function StartBoxBase({
   marks,
   menu,
   fieldRef,
+  onPasteFiles,
   onActivate,
   autoFocus,
   className,
@@ -471,6 +474,7 @@ function StartBoxBase({
               onSend={onSend}
               onEscape={onEscape}
               onFieldFocus={onActivate ? activate : undefined}
+              onPasteFiles={onPasteFiles}
               autoFocus={autoFocus}
               ready={ready}
               marks={marks}

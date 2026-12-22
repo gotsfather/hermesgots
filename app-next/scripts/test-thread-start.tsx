@@ -3,7 +3,7 @@ import test from "node:test"
 import { act, useState } from "react"
 import { DeviceProvider } from "@/components/responsive"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
-import { click, find, mount, until } from "./component-kit"
+import { click, find, mount, paste, until } from "./component-kit"
 
 const sent: { text: string; extra?: ThreadsSend }[] = []
 const notes: string[] = []
@@ -106,6 +106,30 @@ test("a files-only code start hands the staged file to the session", async () =>
       assert.deepEqual(sent[0].extra?.files, [file])
       assert.equal(sent[0].extra?.projectName, "Gots")
       assert.equal(sent[0].extra?.mode, "auto")
+    },
+  )
+})
+
+test("a pasted file stages in the code start and sends with the first message", async () => {
+  sent.length = 0
+  await mount(
+    <DeviceProvider device="phone">
+      <Starter />
+    </DeviceProvider>,
+    async () => {
+      const file = new File(["sidebar change"], "request.txt", { type: "text/plain" })
+      const event = await paste(find("textarea"), [file])
+      assert.equal(event.defaultPrevented, true, "the start box takes the pasted file")
+      await until(
+        () => Boolean(find('button[aria-label="Remove request.txt"]')),
+        "the pasted file is staged",
+      )
+      await type("Build it")
+      await click(find('form button[type="submit"]'))
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0].text, "Build it")
+      assert.deepEqual(sent[0].extra?.files, [file])
+      assert.equal(sent[0].extra?.projectName, "Gots")
     },
   )
 })
