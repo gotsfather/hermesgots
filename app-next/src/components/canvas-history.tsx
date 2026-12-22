@@ -124,6 +124,18 @@ export function EditMorph({
           : "Why the change didn’t go through"
   const shell = useRef<HTMLDivElement>(null)
   const outside = useEffectEvent(onOutside)
+  // The box inside keeps its open width while the shell grows and shrinks around it, so its words
+  // never reflow mid-move. That width is the page's, measured, since the viewport's can be wider.
+  useEffect(() => {
+    const el = shell.current
+    const page = el?.parentElement
+    if (!el || !page) return
+    const fit = () => el.style.setProperty("--box-w", `${page.clientWidth - 24}px`)
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(page)
+    return () => watch.disconnect()
+  }, [])
   useEffect(() => {
     if (!open) return
     shell.current?.querySelector("textarea")?.focus()
@@ -164,7 +176,7 @@ export function EditMorph({
       <div
         inert={!open}
         className={cn(
-          "w-[calc(100vw-1.5rem)] shrink-0 self-end transition-opacity motion-reduce:transition-none",
+          "w-(--box-w) shrink-0 self-end transition-opacity motion-reduce:transition-none",
           open ? "opacity-100 delay-100 duration-200" : "opacity-0 duration-100",
         )}
       >
