@@ -185,44 +185,46 @@ export function LaneCard({
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
     >
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-          {card.issueNumber ? `#${card.issueNumber}` : ""}
-        </span>
-        {coin && <CoinFace coin={coin} size={24} label={coin.name} className="shrink-0" />}
-      </div>
-      <div data-card-title className="flex items-start gap-2">
-        {card.tick && (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={!!ticked}
-            aria-label={`Done: ${card.title}`}
-            onClick={onTick}
-            className="-m-1.5 inline-flex size-11 shrink-0 items-center justify-center"
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "inline-flex size-5 items-center justify-center rounded-full ring-[1.5px]",
-                ticked
-                  ? "bg-primary text-primary-foreground ring-primary"
-                  : "ring-muted-foreground/60",
-              )}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+            {card.issueNumber ? `#${card.issueNumber}` : "Session"}
+          </span>
+          {coin && <CoinFace coin={coin} size={24} label={coin.name} className="shrink-0" />}
+        </div>
+        <div data-card-title className="flex items-start gap-2">
+          {card.tick && (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={!!ticked}
+              aria-label={`Done: ${card.title}`}
+              onClick={onTick}
+              className="-m-1.5 inline-flex size-11 shrink-0 items-center justify-center"
             >
-              {ticked && <CheckIcon className="size-3.5" />}
-            </span>
-          </button>
-        )}
-        <span className="min-w-0 flex-1">
-          {onOpen ? (
-            <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
-              {card.title}
+              <span
+                aria-hidden
+                className={cn(
+                  "inline-flex size-5 items-center justify-center rounded-full ring-[1.5px]",
+                  ticked
+                    ? "bg-primary text-primary-foreground ring-primary"
+                    : "ring-muted-foreground/60",
+                )}
+              >
+                {ticked && <CheckIcon className="size-3.5" />}
+              </span>
             </button>
-          ) : (
-            <span className={title}>{card.title}</span>
           )}
-        </span>
+          <span className="min-w-0 flex-1">
+            {onOpen ? (
+              <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
+                {card.title}
+              </button>
+            ) : (
+              <span className={title}>{card.title}</span>
+            )}
+          </span>
+        </div>
       </div>
       {hasFacts && (
         <div data-card-facts className="flex flex-wrap items-center gap-1.5">

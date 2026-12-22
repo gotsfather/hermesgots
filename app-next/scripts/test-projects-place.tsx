@@ -232,7 +232,7 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       assert.doesNotMatch(needs, /ready to merge/i)
       assert.match(
         find('section[aria-label="Working"]')?.textContent ?? "",
-        /Smoother drawerUpdated Dec 2026/,
+        /SessionSmoother drawerUpdated Dec 2026/,
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",

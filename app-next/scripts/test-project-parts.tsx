@@ -41,7 +41,13 @@ test("a lane card draws its issue number and coin, plain title, colour-dotted la
   await mount(<LaneCard card={card} bot={hermes} />, async () => {
     const root = document.querySelector("[data-lane-card]")!
     assert.ok(root, "the lane card is marked for layout checks")
-    const [head, titleRow, facts, foot] = [...root.children]
+    const [top, facts, foot] = [...root.children]
+    const [head, titleRow] = [...top.children]
+    assert.match(
+      top.getAttribute("class") ?? "",
+      /\bgap-1\b/,
+      "the issue row sits close above the title",
+    )
     assert.equal(head.textContent, "#231", "row 1 names the issue number")
     assert.ok(
       head.querySelector('[role="img"][aria-label^="Hermes"]'),
@@ -110,7 +116,6 @@ test("labels over three collapse into one +X labels pill, and a card with no tas
     id: "none",
     title: "Bare card",
     sub: "",
-    issueNumber: 7,
     stamp: "Updated Oct 2026",
   }
   await mount(
@@ -120,7 +125,7 @@ test("labels over three collapse into one +X labels pill, and a card with no tas
     </div>,
     async () => {
       const [manyCard, noneCard] = [...document.querySelectorAll("[data-lane-card]")]
-      const facts = manyCard.children[2]
+      const facts = manyCard.children[1]
       const pills = [...facts.children]
       assert.equal(pills.length, 4, "three labels plus +2 labels")
       assert.equal(pills[3].textContent, "+2 labels")
@@ -131,7 +136,11 @@ test("labels over three collapse into one +X labels pill, and a card with no tas
         null,
         "no PR icon without PRs",
       )
-      assert.equal(noneCard.textContent, "#7Bare cardUpdated Oct 2026")
+      assert.equal(
+        noneCard.textContent,
+        "SessionBare cardUpdated Oct 2026",
+        "a session without an issue says Session in the top left",
+      )
     },
   )
 })
