@@ -224,10 +224,10 @@ export function WorkingCard({
 }
 
 /**
- * A working session as a thread row, so the Working band reads like the rest of the bot's lists: its
- * step ring where a thread's picture stands (a spinner in a code tile until a to-do list is read),
- * the title, the step it is on, where it runs, and the time with the unread dot under it on the
- * right, where a thread row keeps them.
+ * A working session as a two-line thread row, so the Working band reads like the rest of the bot's
+ * lists: its step ring where a thread's picture stands (a spinner in a code tile until a to-do list
+ * is read) with a blue count of its sub-agents on it, the title with the time on the right, then the
+ * step it is on and where it runs, with the lines changed and the unread dot on the right.
  */
 export function WorkingRow({
   title,
@@ -257,7 +257,7 @@ export function WorkingRow({
   unread?: boolean
   onOpen?: () => void
 }) {
-  const label = `Coding session, ${title}. ${step}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${unread ? " Unread." : ""}`
+  const label = `Coding session, ${title}. ${step}. ${where}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
   return (
     <button
       type="button"
@@ -268,45 +268,43 @@ export function WorkingRow({
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
     >
-      {steps?.total ? (
-        <StepRing done={steps.done} total={steps.total} size={44} />
-      ) : (
-        <span
-          aria-hidden
-          className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-muted text-muted-foreground"
-        >
-          <CodeXmlIcon className="size-5" />
-          <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-background ring-2 ring-background">
-            <WorkSpinner className="size-4" />
+      <span aria-hidden className="relative shrink-0">
+        {steps?.total ? (
+          <StepRing done={steps.done} total={steps.total} size={44} />
+        ) : (
+          <span className="relative inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <CodeXmlIcon className="size-5" />
+            <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-background ring-2 ring-background">
+              <WorkSpinner className="size-4" />
+            </span>
           </span>
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className={cn("truncate", unread ? "font-semibold" : "font-medium")}>{title}</span>
-          {face && <CoinFace coin={face} size={18} />}
-        </span>
-        <span className={cn("block truncate text-sm", GREEN_TEXT)}>{step}</span>
-        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-          <span className="truncate">{where}</span>
-          {helpers > 0 && (
-            <span className="shrink-0">
-              ·{" "}
-              <span className="font-medium text-info">
-                {helpers} {helpers === 1 ? "sub-agent" : "sub-agents"}
-              </span>
-            </span>
-          )}
-          {add + rem > 0 && (
-            <span className="shrink-0">
-              · <LineDiff add={add} rem={rem} />
-            </span>
-          )}
-        </span>
+        )}
+        {helpers > 0 && (
+          <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1 text-[11px] font-semibold text-background tabular-nums ring-2 ring-background">
+            {helpers}
+          </span>
+        )}
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1.5 self-start pt-1">
-        {when && <span className="text-xs text-muted-foreground">{when}</span>}
-        {unread && <UnreadDot />}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", unread ? "font-semibold" : "font-medium")}>
+            {title}
+          </span>
+          {face && <CoinFace coin={face} size={18} />}
+          {when && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{when}</span>}
+        </span>
+        <span className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="min-w-0 truncate" title={`${step} · ${where}`}>
+            <span className={GREEN_TEXT}>{step}</span>
+            <span className="text-muted-foreground"> · {where}</span>
+          </span>
+          {(add + rem > 0 || unread) && (
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {add + rem > 0 && <LineDiff add={add} rem={rem} />}
+              {unread && <UnreadDot />}
+            </span>
+          )}
+        </span>
       </span>
     </button>
   )
