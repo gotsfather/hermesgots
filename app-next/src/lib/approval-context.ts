@@ -2,10 +2,13 @@
  * What Hermes says about an approval before the answer: why it asked, which machine runs the
  * command, what that machine can reach, and what a connector call will do.
  *
- * Hermes redacts these fields before it sends a prompt (`approval/boundary.py`,
- * `approval/provenance.py`, `tools/connectors/effects.py`). Every field is optional: a host older
- * than Hermes v1.0.8 sends none of them, and the card draws as it always did. The parsers keep
- * only the shapes and words the card can say, so a field this build does not know is absent.
+ * Hermes builds this context on the approval gate (`approval/gate.py`) from facts in
+ * `approval/boundary.py` and `tools/connectors/effects.py`, and its authority prompt redacts the
+ * command, description and why through `gateway/run.py`'s `_redact_approval_command` and the
+ * effect through `tools/connectors/effects.py`'s `redact_effect` before the prompt is sent. Every
+ * field is optional: a host older than Hermes v1.0.8 sends none of them, and the card draws as it
+ * always did. The parsers keep only the shapes and words the card can say, so a field this build
+ * does not know is absent.
  */
 
 export interface ApprovalBoundary {
@@ -36,12 +39,16 @@ export interface ApprovalLines {
 }
 
 const held = (raw: unknown): Record<string, unknown> | undefined =>
-  raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined
+  raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : undefined
 
 const text = (raw: unknown) => (typeof raw === "string" && raw.trim() ? raw.trim() : undefined)
 
 const strings = (raw: unknown): string[] =>
-  Array.isArray(raw) ? raw.filter((one): one is string => typeof one === "string" && one.trim() !== "") : []
+  Array.isArray(raw)
+    ? raw.filter((one): one is string => typeof one === "string" && one.trim() !== "")
+    : []
 
 export function parseBoundary(raw: unknown): ApprovalBoundary | undefined {
   const body = held(raw)
@@ -137,12 +144,22 @@ function reachOf(boundary: ApprovalBoundary | undefined): string | undefined {
 
 function effectOf(effect: ApprovalEffect | undefined): string | undefined {
   if (!effect?.action) return undefined
-  const lead = effect.action === "draft" ? "Draft for" : effect.action === "delete" ? "Deletes in" : "Sends to"
+  // An action this build does not know keeps the host's own verb rather than becoming a send.
+  const known: Record<string, string> = {
+    send: "Sends to",
+    draft: "Draft for",
+    delete: "Deletes in",
+  }
+  const lead = known[effect.action] ?? effect.action
   let who = effect.recipients?.length ? effect.recipients.join(", ") : "recipients not read"
   if (effect.unreadable?.length) who += ` (+${effect.unreadable.length} not read)`
   const as = effect.account ? ` as ${effect.account}` : ""
   const undo =
-    effect.reversible === true ? " · can be undone" : effect.reversible === false ? " · can’t be undone" : ""
+    effect.reversible === true
+      ? " · can be undone"
+      : effect.reversible === false
+        ? " · can’t be undone"
+        : ""
   return `${lead} ${who}${as}${undo}`
 }
 

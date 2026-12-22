@@ -72,7 +72,7 @@ export function ApprovalCard({
       )}
       {why && (
         <p
-          className="break-words text-xs leading-relaxed text-muted-foreground"
+          className="text-xs leading-relaxed break-words text-muted-foreground"
           data-slot="approval-why"
         >
           {why.split("`").map((part, at) =>
@@ -88,7 +88,7 @@ export function ApprovalCard({
       )}
       {context && (
         <div
-          className="flex flex-col gap-1 break-words text-xs leading-relaxed text-muted-foreground"
+          className="flex flex-col gap-1 text-xs leading-relaxed break-words text-muted-foreground"
           data-slot="approval-context"
         >
           {lines.where && <p data-slot="approval-where">{lines.where}</p>}

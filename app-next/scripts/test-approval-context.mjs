@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { approvalLines, parseBoundary, parseEffect } from "../src/lib/approval-context.ts"
-import { promptFrom } from "../src/lib/run-prompt.ts"
+import { promptFrom, promptOf } from "../src/lib/run-prompt.ts"
 
 const base = { run: "r1", promptId: "p1", generation: 0 }
 
@@ -35,14 +35,11 @@ test("the card words what the command can reach from the host's boundary facts",
     },
     network: { policy: "on", source: "configured" },
   })
-  assert.deepEqual(
-    approvalLines({ runsOn: "docker", boundary: docker }),
-    {
-      where: "Runs in the agent’s Docker container",
-      reach:
-        "Files: /workspace, /root, /root/.hermes (read-only) +1 more (host access) · Network: on",
-    },
-  )
+  assert.deepEqual(approvalLines({ runsOn: "docker", boundary: docker }), {
+    where: "Runs in the agent’s Docker container",
+    reach:
+      "Files: /workspace, /root, /root/.hermes (read-only) +1 more (host access) · Network: on",
+  })
   assert.deepEqual(
     approvalLines({
       boundary: parseBoundary({
@@ -121,21 +118,41 @@ test("the card words what a connector call will do, and never invents what it ca
       }),
     }),
     {
-      effect: "Sends to alice@example.com, Bob <bob@example.com> as work@example.com · can’t be undone",
+      effect:
+        "Sends to alice@example.com, Bob <bob@example.com> as work@example.com · can’t be undone",
     },
   )
   assert.deepEqual(
     approvalLines({
-      effect: parseEffect({ action: "draft", recipients: [], account: null, reversible: true, unreadable: [] }),
+      effect: parseEffect({
+        action: "draft",
+        recipients: [],
+        account: null,
+        reversible: true,
+        unreadable: [],
+      }),
     }),
     { effect: "Draft for recipients not read · can be undone" },
   )
   assert.deepEqual(
     approvalLines({
-      effect: parseEffect({ action: "delete", recipients: ["#ops"], account: null, reversible: null, unreadable: ["two messages"] }),
+      effect: parseEffect({
+        action: "delete",
+        recipients: ["#ops"],
+        account: null,
+        reversible: null,
+        unreadable: ["two messages"],
+      }),
     }),
     { effect: "Deletes in #ops (+1 not read)" },
     "a draft with no account is not given one, and nothing is said about undo when the host cannot tell",
+  )
+  assert.deepEqual(
+    approvalLines({
+      effect: parseEffect({ action: "archive", recipients: ["weekly-notes"], reversible: true }),
+    }),
+    { effect: "archive weekly-notes · can be undone" },
+    "an action this build does not know keeps the host's own verb rather than borrowing another",
   )
 })
 
@@ -146,7 +163,9 @@ test("a malformed context field parses as absent, not as an error", () => {
   assert.equal(parseBoundary({ host: 3, mounts: "no", network: [] }), undefined)
   assert.equal(parseEffect(null), undefined)
   assert.equal(parseEffect({ action: 3 }), undefined)
-  assert.deepEqual(parseEffect({ action: "send", recipients: "alice", account: 3 }), { action: "send" })
+  assert.deepEqual(parseEffect({ action: "send", recipients: "alice", account: 3 }), {
+    action: "send",
+  })
 })
 
 test("the prompt reader carries the new context off an approval event and leaves it absent otherwise", () => {
@@ -166,7 +185,13 @@ test("the prompt reader carries the new context off an approval event and leaves
       mounts: { scope: "device", source: "configured" },
       network: { policy: "unrestricted", source: "configured" },
     },
-    effect: { action: "send", recipients: ["alice@example.com"], account: null, reversible: true, unreadable: [] },
+    effect: {
+      action: "send",
+      recipients: ["alice@example.com"],
+      account: null,
+      reversible: true,
+      unreadable: [],
+    },
   }
   assert.deepEqual(promptFrom(event, "r1"), {
     kind: "approval",
@@ -216,7 +241,13 @@ test("an approval event that names its request only as request_id still raises a
       },
       "r1",
     ),
-    { kind: "approval", ...base, promptId: "req-7", command: "rm -rf build", choices: ["once", "deny"] },
+    {
+      kind: "approval",
+      ...base,
+      promptId: "req-7",
+      command: "rm -rf build",
+      choices: ["once", "deny"],
+    },
     "the older host shape names the request request_id, as the answer route does",
   )
   assert.equal(
@@ -231,5 +262,81 @@ test("an approval event that names its request only as request_id still raises a
     promptFrom({ event: "approval.request", run_id: "r1", command: "rm -rf build" }, "r1"),
     undefined,
     "no id of either name is nothing the answer route can reach",
+  )
+})
+
+test("a run status reads the same context off pending_controls and the legacy approval field", () => {
+  const context = {
+    why: "Asked because approvals are set to Manual.",
+    runs_on: "docker",
+    boundary: {
+      host: "tool_host",
+      availability: "configured",
+      mounts: { scope: "listed", paths: ["/workspace"] },
+      network: { policy: "on" },
+    },
+    effect: {
+      action: "send",
+      recipients: ["alice@example.com"],
+      account: "work@example.com",
+      reversible: false,
+    },
+  }
+  assert.deepEqual(
+    promptOf(
+      {
+        status: "waiting_for_approval",
+        pending_controls: [
+          {
+            kind: "approval",
+            prompt_id: "p9",
+            execution_generation: 5,
+            command: "rm -rf /workspace/build",
+            choices: ["once", "deny"],
+            ...context,
+          },
+        ],
+      },
+      "r1",
+    ),
+    {
+      kind: "approval",
+      run: "r1",
+      promptId: "p9",
+      generation: 5,
+      command: "rm -rf /workspace/build",
+      choices: ["once", "deny"],
+      why: "Asked because approvals are set to Manual.",
+      runsOn: "docker",
+      boundary: {
+        host: "tool_host",
+        availability: "configured",
+        mounts: { scope: "listed", paths: ["/workspace"] },
+        network: { policy: "on" },
+      },
+      effect: {
+        action: "send",
+        recipients: ["alice@example.com"],
+        account: "work@example.com",
+        reversible: false,
+      },
+    },
+    "a late subscriber reading the status gets the context the event carries",
+  )
+  assert.deepEqual(
+    promptOf(
+      {
+        status: "waiting_for_approval",
+        approval: {
+          request_id: "req-2",
+          command: "rm -rf dist",
+          choices: ["once", "deny"],
+          why: "Because.",
+        },
+      },
+      "r1",
+    )?.why,
+    "Because.",
+    "an older host's status approval object reads its why too",
   )
 })

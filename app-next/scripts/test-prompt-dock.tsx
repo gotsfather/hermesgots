@@ -132,7 +132,11 @@ test("the host's new approval context reaches the docked card", async () => {
       )
       assert.ok(button("Allow once"))
       assert.ok(button("Don’t allow"))
-      assert.equal(button("Always allow"), null, "Always is not offered when the host does not offer it")
+      assert.equal(
+        button("Always allow"),
+        null,
+        "Always is not offered when the host does not offer it",
+      )
       assert.equal(button("Allow in this chat"), null)
     },
   )

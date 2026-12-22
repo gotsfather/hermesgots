@@ -7,7 +7,12 @@
  * `approval` while the run waits on one), and among `pending_controls`. Reading it here keeps one
  * account of where the fields are, whichever screen wants the prompt.
  */
-import { parseBoundary, parseEffect, type ApprovalBoundary, type ApprovalEffect } from "./approval-context.ts"
+import {
+  parseBoundary,
+  parseEffect,
+  type ApprovalBoundary,
+  type ApprovalEffect,
+} from "./approval-context.ts"
 import { questionAt } from "./clarify.ts"
 
 /** A prompt the run waits on. Each question is a prompt of its own, one at a time. */
@@ -138,7 +143,8 @@ export function promptFrom(raw: unknown, runId: string): RunPrompt | undefined {
   if (!kind) return undefined
   const named = (value: unknown) => (typeof value === "string" && value ? value : undefined)
   // An approval's older event shape names its request `request_id`, the same id the answer takes.
-  const promptId = named(entry.prompt_id) ?? (kind === "approval" ? named(entry.request_id) : undefined)
+  const promptId =
+    named(entry.prompt_id) ?? (kind === "approval" ? named(entry.request_id) : undefined)
   if (!promptId) return undefined
   const base = {
     run: typeof entry.run_id === "string" && entry.run_id ? entry.run_id : runId,
