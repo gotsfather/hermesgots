@@ -15,6 +15,7 @@ import {
   PinOffIcon,
   PlusIcon,
   Trash2Icon,
+  UsersIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -26,6 +27,7 @@ import { OptionsMenu } from "@/components/options-menu"
 import { INPUT, PageSheet, PillButton, SheetField } from "@/components/page-frame"
 import { SearchField } from "@/components/search-field"
 import { SheetRow } from "@/components/sheets"
+import { Switch } from "@/components/ui/switch"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import type { HostConnection } from "@/lib/plugin-info"
 import {
@@ -46,14 +48,15 @@ import {
 import { whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 
-export type MenuId = "usage" | "edit" | "pin" | "archive" | "delete"
+export type MenuId = "usage" | "agents" | "edit" | "pin" | "archive" | "delete"
 
-/** The … menu: Usage, Edit, Pin or Unpin, Archive or Restore, and Delete, which asks first. */
+/** The … menu: Usage, Bots, Edit, Pin or Unpin, Archive or Restore, and Delete, which asks first. */
 export function ProjectMenu({
   name,
   pinned,
   archived,
   usage,
+  agents,
   anchor,
   onClose,
   onPick,
@@ -63,6 +66,8 @@ export function ProjectMenu({
   pinned: boolean
   archived: boolean
   usage: boolean
+  /** The host shares projects between agents, so its bots can be chosen. */
+  agents?: boolean
   /** The … button it opened from. */
   anchor: RefObject<HTMLElement | null>
   onClose: () => void
@@ -70,6 +75,7 @@ export function ProjectMenu({
 }) {
   const rows: { id: MenuId; t: string; icon: LucideIcon; danger?: boolean }[] = [
     ...(usage ? [{ id: "usage" as const, t: "Usage", icon: ChartColumnIcon }] : []),
+    ...(agents ? [{ id: "agents" as const, t: "Bots", icon: UsersIcon }] : []),
     { id: "edit", t: "Edit", icon: PencilIcon },
     { id: "pin", t: pinned ? "Unpin" : "Pin", icon: pinned ? PinOffIcon : PinIcon },
     {
@@ -409,6 +415,92 @@ export function EditProjectSheet({
           void onSave({ name: name.trim(), description: goal.trim() }, add, remove).finally(() =>
             setSending(false),
           )
+        }}
+      >
+        Save
+      </PillButton>
+    </PageSheet>
+  )
+}
+
+/** The project's bots: local bots on its host, each switched on or off; at least one stays. */
+export function ProjectBotsSheet({
+  project,
+  bots,
+  onClose,
+  onSave,
+}: {
+  project: HostProject
+  /** Local bots on the project's host, with the host's profile name for each. */
+  bots: { agent: string; bot: Bot }[]
+  onClose: () => void
+  onSave: (agents: string[]) => Promise<void>
+}) {
+  const [on, setOn] = useState(() => new Set(project.agents ?? []))
+  const [sending, setSending] = useState(false)
+  const known = new Set(bots.map((one) => one.agent))
+  const extras = (project.agents ?? []).filter((agent) => !known.has(agent))
+  const sorted = [...on].sort()
+  const was = [...(project.agents ?? [])].sort()
+  const changed = sorted.join("\n") !== was.join("\n")
+  const toggle = (agent: string) =>
+    setOn((prev) => {
+      const next = new Set(prev)
+      if (next.has(agent)) {
+        if (next.size === 1) return prev
+        next.delete(agent)
+      } else next.add(agent)
+      return next
+    })
+  return (
+    <PageSheet title="Bots on this project" sub={project.name} onClose={onClose}>
+      <p className="text-sm text-muted-foreground">
+        The bots attached work in this project and see its sessions, files and tasks.
+      </p>
+      <div className="flex flex-col gap-2">
+        {bots.map(({ agent, bot }) => {
+          const checked = on.has(agent)
+          return (
+            <div key={agent} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
+              <CoinFace coin={bot} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{bot.name}</span>
+                <span className="block truncate font-mono text-xs text-muted-foreground">
+                  {agent}
+                </span>
+              </span>
+              <Switch
+                checked={checked}
+                disabled={checked && on.size === 1}
+                onCheckedChange={() => toggle(agent)}
+                aria-label={`Include ${bot.name}`}
+              />
+            </div>
+          )
+        })}
+        {extras.map((agent) => (
+          <div
+            key={agent}
+            className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5 opacity-70"
+          >
+            <UsersIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{agent}</span>
+              <span className="block text-xs text-muted-foreground">
+                On the host, not paired on this device
+              </span>
+            </span>
+            <Switch checked disabled aria-label={`Include ${agent}`} />
+          </div>
+        ))}
+      </div>
+      <PillButton
+        wide
+        dark
+        disabled={!changed || sending || on.size === 0}
+        onClick={() => {
+          setSending(true)
+          void onSave([...on].sort()).finally(() => setSending(false))
         }}
       >
         Save

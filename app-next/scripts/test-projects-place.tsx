@@ -294,6 +294,11 @@ test("project cards name the agents attached when the host shares projects", asy
       const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
       assert.ok(shared, "the shared project's card names both agents")
       assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const cardWords = shared?.textContent ?? ""
+      assert.ok(
+        cardWords.indexOf("Latest:") < cardWords.indexOf("Hermes, Scout"),
+        "the roster sits below Latest",
+      )
       const solo = find('button[aria-label="Smart garden: cloning"]')
       assert.ok(solo, "a solo project keeps its plain label")
       assert.doesNotMatch(solo?.textContent ?? "", /Hermes|Scout/)
@@ -327,6 +332,106 @@ test("a shared project's board names the agents it belongs to", async () => {
     },
     async () => {
       assert.match(main(), /Agents: Hermes, Scout/)
+    },
+  )
+})
+
+test("a shared project's board lists each attached bot's sessions with that bot's coin", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      sessions: [
+        session("ready", "Roster on tablet"),
+        session("scout-design", "Scout’s design", { profileId: "p2", hermesSessionId: "s-scout" }),
+      ],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("coins"),
+    },
+    async () => {
+      assert.match(main(), /Scout’s design/)
+      const scoutCard = find('section[aria-label="Working"]')
+      assert.ok(scoutCard, "Scout's resting session is on the board")
+      assert.ok(find('[role="img"][aria-label^="Scout"]'), "a session card wears its bot's coin")
+      assert.ok(
+        find('[role="img"][aria-label^="Hermes"]'),
+        "the other bot's session wears its own coin",
+      )
+    },
+  )
+})
+
+test("a project's bots are added and removed from its sheet", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      projects: [{ ...PROJECTS[0], agents: ["default"] }, PROJECTS[1]],
+      profiles: sharedProfiles("add-bots"),
+    },
+    async (wrote) => {
+      await click(find('button[aria-label="Project options"]'))
+      await click(find('[role="menuitem"][aria-label="Bots"]') ?? button("Bots"))
+      await settle()
+      assert.ok(find('[role="dialog"][aria-label="Bots on this project"]'), "the bots sheet opens")
+      const hermes = find('[role="switch"][aria-label="Include Hermes"]')
+      const scout = find('[role="switch"][aria-label="Include Scout"]')
+      assert.ok(hermes && scout, "each bot on the host has a switch")
+      assert.equal(hermes?.getAttribute("aria-checked"), "true")
+      assert.equal(scout?.getAttribute("aria-checked"), "false")
+      await click(hermes!)
+      await settle()
+      assert.equal(
+        hermes?.getAttribute("aria-checked"),
+        "true",
+        "the last attached bot cannot be removed",
+      )
+      await click(scout!)
+      await settle()
+      await click(button("Save"))
+      await settle()
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/projects/gots/agents",
+        body: { agents: ["default", "scout"] },
+      })
+    },
+  )
+})
+
+test("a project's bots are removed from its sheet, keeping at least one", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: [...ALL, "project_agents"],
+      projects: [{ ...PROJECTS[0], agents: ["default", "scout"] }, PROJECTS[1]],
+      profiles: sharedProfiles("remove-bots"),
+    },
+    async (wrote) => {
+      await click(find('button[aria-label="Project options"]'))
+      await click(find('[role="menuitem"][aria-label="Bots"]') ?? button("Bots"))
+      await settle()
+      const hermes = find('[role="switch"][aria-label="Include Hermes"]')
+      const scout = find('[role="switch"][aria-label="Include Scout"]')
+      assert.equal(hermes?.getAttribute("aria-checked"), "true")
+      assert.equal(scout?.getAttribute("aria-checked"), "true")
+      await click(scout!)
+      await settle()
+      assert.equal(scout?.getAttribute("aria-checked"), "false")
+      await click(hermes!)
+      await settle()
+      assert.equal(
+        hermes?.getAttribute("aria-checked"),
+        "true",
+        "the last remaining bot stays attached and cannot be switched off",
+      )
+      await click(button("Save"))
+      await settle()
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/projects/gots/agents",
+        body: { agents: ["default"] },
+      })
     },
   )
 })

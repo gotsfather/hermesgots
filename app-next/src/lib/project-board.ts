@@ -365,6 +365,8 @@ export interface BoardSession {
   /** The chat's id, which opens it. */
   id: string
   title: string
+  /** The bot (profile id) whose chat this is, when it comes from a shared project's other agent. */
+  bot?: string
   /** Epoch ms of its last change. */
   at: number
   resolvedAt?: number
@@ -411,6 +413,8 @@ export interface BoardCard {
   blocked?: boolean
   /** The session it opens, where it is one. */
   session?: string
+  /** The bot (profile id) whose session this is, whose coin the card wears. */
+  who?: string
   /** The pull request or issue its GitHub buttons open. */
   url?: string
   /** When it moved here, which orders a lane. */
@@ -454,7 +458,12 @@ export function boardOf({
   const live = (s: BoardSession) =>
     s.prs.filter((pr) => pr.state === "open" || pr.state === "draft")
   for (const s of sessions) {
-    const base = { id: s.id, title: s.title, session: s.id }
+    const base = {
+      id: s.id,
+      title: s.title,
+      session: s.id,
+      ...(s.bot ? { who: s.bot } : {}),
+    }
     const failed = s.prs.find(prFailed)
     const ready = s.prs.find(prReady)
     const finished = s.prs

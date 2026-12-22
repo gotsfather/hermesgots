@@ -76,6 +76,24 @@ test("a host that shares projects reports which agents each one is attached to",
   assert.deepEqual(partial.agents, ["scout"], "only profile names are read")
 })
 
+test("a board card carries the bot whose session it is", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "a", bot: "p1", wait: { kind: "question", text: "Which branch?" } }),
+      session({ id: "b", bot: "p2", running: true }),
+    ],
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs.find((c) => c.id === "a")?.who, "p1")
+  assert.equal(board.working.find((c) => c.id === "b")?.who, "p2")
+  assert.ok(
+    board.todo.every((c) => c.who === undefined),
+    "issue cards carry no bot coin",
+  )
+})
+
 test("pinned projects come first, then the most recently worked on", () => {
   const p = (id, over) => ({
     id,

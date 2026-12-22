@@ -27,11 +27,12 @@ import {
   EditProjectSheet,
   FilesSheet,
   NewProjectSheet,
+  ProjectBotsSheet,
   ProjectMenu,
   UsageSheet,
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
@@ -65,18 +66,19 @@ import {
   readReadyIssues,
   removeProjectRepo,
   retryProject,
+  setProjectAgents,
   updateProject,
 } from "@/lib/projects-host"
 import { tell } from "@/lib/tell"
 import { usePreviewer } from "@/screens/use-previewer"
 import { isThread, titleOf } from "@/lib/threads"
-import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useHostRead, useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
 
-type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
+type Sheet = "" | "new" | "edit" | "agents" | "files" | "usage" | "delete"
 
 export interface ProjectsPlaceOptions {
   onScreen: boolean
@@ -87,7 +89,7 @@ export interface ProjectsPlaceOptions {
   /** The page the board's Back control names. */
   backTo?: string
   /** Opens one of the bot's chats: a session on the board. */
-  onThread: (chatId: string) => void
+  onThread: (chatId: string, botId?: string) => void
   onBack: () => void
   onSearch: () => void
   /** The page sits in the page row, under the hub's own header on a phone. */
@@ -107,16 +109,45 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   )
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const origin = profile ? hostOriginUrl(profile.baseUrl) : undefined
+  // The bots on this host: the one open and its siblings paired on this device.
+  const hostProfiles = useMemo(() => {
+    const rows = (profileRows ?? []).filter(
+      (row) => profile !== undefined && hostOriginUrl(row.baseUrl) === origin,
+    )
+    if (profile && !rows.some((row) => row.id === profile.id)) rows.push(profile)
+    return rows
+  }, [profileRows, profile, origin])
+  const hostIds = useMemo(() => hostProfiles.map((row) => row.id), [hostProfiles])
+  const hostConnections = useMemo(() => {
+    const map = new Map<string, HostConnection>()
+    for (const row of hostProfiles) {
+      if (typeof row.baseUrl === "string" && row.apiKey !== undefined)
+        map.set(row.id, { baseUrl: row.baseUrl, apiKey: row.apiKey })
+    }
+    return map
+  }, [hostProfiles])
   // The host names agents by profile; the device knows the bots those profiles are, on this host.
   const agentNames = useMemo(() => {
     const names = new Map<string, string>()
-    const origin = profile ? hostOriginUrl(profile.baseUrl) : undefined
-    if (!origin) return names
-    for (const row of profileRows ?? []) {
-      if (hostOriginUrl(row.baseUrl) === origin) names.set(profileSlugOf(row), row.name)
-    }
+    for (const row of hostProfiles) names.set(profileSlugOf(row), row.name)
     return names
-  }, [profile, profileRows])
+  }, [hostProfiles])
+  const hostBots = useMemo(
+    () =>
+      hostProfiles.flatMap((row) => {
+        const found = bots.find((one) => one.id === row.id)
+        return found ? [{ agent: profileSlugOf(row), bot: found }] : []
+      }),
+    [hostProfiles, bots],
+  )
+  const attachedProfilesOf = (p: HostProject): Profile[] => {
+    if (!p.agents) return profile ? [profile] : []
+    const wanted = new Set(p.agents)
+    const rows = hostProfiles.filter((row) => wanted.has(profileSlugOf(row)))
+    if (profile && !rows.some((row) => row.id === profile.id)) rows.push(profile)
+    return rows
+  }
 
   const attachedOf = (p: HostProject): string[] | undefined =>
     p.agents && p.agents.length > 1
@@ -124,22 +155,32 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       : undefined
 
   const list = useProjectList(host, has(F.list), bot.id)
+  const hostKey = hostIds.join("|")
   const chats = useLiveQuery(
-    () => db.conversations.where("profileId").equals(bot.id).toArray(),
-    [bot.id],
+    () => (hostIds.length ? db.conversations.where("profileId").anyOf(hostIds).toArray() : []),
+    [hostKey],
   )
   const sessions = useMemo(
     () =>
       (chats ?? []).filter((c) => isThread(c) && typeof c.projectId === "string" && !c.archived),
     [chats],
   )
-  const watched = useMemo(
-    () => (profile && onScreen ? [profile] : NO_PROFILES),
-    [profile, onScreen],
-  )
-  const runs = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  const watched = useMemo(() => (onScreen ? hostProfiles : NO_PROFILES), [onScreen, hostProfiles])
+  const runsByProfile = useLiveRuns(watched)
   const now = useMinute()
-  const prRead = useSessionPrs(host, has(F.prs), sessions, now)
+  const prGroups = useMemo(() => {
+    const by = new Map<string, Conversation[]>()
+    for (const c of sessions) {
+      const list = by.get(c.profileId) ?? []
+      list.push(c)
+      by.set(c.profileId, list)
+    }
+    return [...by.entries()].flatMap(([id, list]) => {
+      const connection = hostConnections.get(id)
+      return connection ? [{ host: connection, sessions: list }] : []
+    })
+  }, [sessions, hostConnections])
+  const prRead = useSessionPrsGroups(prGroups, has(F.prs), now)
   const prs = prRead.held
 
   const [filter, setFilter] = useState<"all" | "archived">("all")
@@ -158,16 +199,19 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       ? `${namesOf(others)} ${others.length === 1 ? "sees" : "see"} these too`
       : ""
 
-  const sessionsIn = (projectId: string): BoardSession[] =>
-    sessions
-      .filter((c) => c.projectId === projectId)
+  const sessionsIn = (project: HostProject): BoardSession[] => {
+    const attached = new Set(attachedProfilesOf(project).map((row) => row.id))
+    return sessions
+      .filter((c) => c.projectId === project.id && attached.has(c.profileId))
       .map((c) => {
         const id = c.hermesSessionId
+        const runs = runsByProfile.get(c.profileId) ?? NO_RUNS
         const wait = runs.waiting[id]
         const helpers = runs.subagents[id] ?? 0
         return {
           id: c.id,
           title: titleOf(c),
+          bot: c.profileId,
           at: c.updatedAt,
           resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
           wait: wait ? { kind: wait.kind, text: reasonText(wait) } : undefined,
@@ -176,6 +220,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           prs: prs[id] ?? prsIn(c.prs),
         }
       })
+  }
 
   const projects = list.projects
   const shown = (projects ?? [])
@@ -210,7 +255,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 
   const boardFor = (p: HostProject, withIssues?: { ready: ReadyIssue[]; blocked: ReadyIssue[] }) =>
     boardOf({
-      sessions: sessionsIn(p.id),
+      sessions: sessionsIn(p),
       issues: withIssues,
       now,
       when,
@@ -390,7 +435,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     switch (a) {
       case "plan":
       case "open":
-        if (card.session) onThread(card.session)
+        if (card.session) onThread(card.session, card.who)
         return
       case "failed":
       case "github":
@@ -462,13 +507,25 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               )}
             </span>
           </button>
-          {currentAgents && (
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <UsersIcon aria-hidden className="size-4 shrink-0" />
-              <span className="sr-only">Agents: </span>
-              <span className="truncate">{currentAgents.join(", ")}</span>
-            </span>
-          )}
+          {currentAgents &&
+            (has(F.agents) ? (
+              <button
+                type="button"
+                aria-label={`Project bots: ${currentAgents.join(", ")}`}
+                onClick={() => setSheet("agents")}
+                className="-mx-1 flex items-center gap-1.5 self-start rounded-xl px-1 py-0.5 text-sm text-muted-foreground hover:bg-accent"
+              >
+                <UsersIcon aria-hidden className="size-4 shrink-0" />
+                <span className="sr-only">Agents: </span>
+                <span className="truncate">{currentAgents.join(", ")}</span>
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <UsersIcon aria-hidden className="size-4 shrink-0" />
+                <span className="sr-only">Agents: </span>
+                <span className="truncate">{currentAgents.join(", ")}</span>
+              </span>
+            ))}
           {reposOf(current).length > 0 && (
             <div
               role="group"
@@ -547,10 +604,11 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 <LaneCard
                   key={c.id}
                   card={c}
+                  bot={c.who ? bots.find((one) => one.id === c.who) : undefined}
                   onAct={(a) => act(c, a)}
                   onOpen={
                     c.session
-                      ? () => onThread(c.session!)
+                      ? () => onThread(c.session!, c.who)
                       : c.url
                         ? () => openLink(c.url!)
                         : undefined
@@ -628,12 +686,14 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           pinned={Boolean(current.pinnedAt)}
           archived={current.archived}
           usage={has(F.usage)}
+          agents={has(F.agents)}
           onClose={() => setMenu(false)}
           onPick={(id) => {
             setMenu(false)
             switch (id) {
               case "usage":
               case "edit":
+              case "agents":
               case "delete":
                 setSheet(id)
                 return
@@ -683,6 +743,18 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               for (const repo of remove) await removeProjectRepo(host, current.id, repo)
               for (const repo of add) await addProjectRepo(host, current.id, repo)
             })
+            if (saved) closeSheet()
+          }}
+        />
+      )}
+      {sheet === "agents" && current && host && has(F.agents) && (
+        <ProjectBotsSheet
+          key="agents"
+          project={current}
+          bots={hostBots}
+          onClose={closeSheet}
+          onSave={async (agents) => {
+            const saved = await write(() => setProjectAgents(host, current.id, agents))
             if (saved) closeSheet()
           }}
         />

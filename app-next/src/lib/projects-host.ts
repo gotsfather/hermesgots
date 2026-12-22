@@ -54,6 +54,11 @@ export async function updateProject(
   await pluginCall(host, at(id), { body: fields })
 }
 
+/** Sets exactly which agents (profile names) are attached to a project. */
+export async function setProjectAgents(host: HostConnection, id: string, agents: string[]) {
+  await pluginCall(host, at(id, "/agents"), { body: { agents } })
+}
+
 /** Clones another repository into a project, in the background. */
 export async function addProjectRepo(host: HostConnection, id: string, repo: string) {
   await pluginCall(host, at(id, "/repos"), { body: { repo } })
