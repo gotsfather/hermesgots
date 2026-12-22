@@ -422,6 +422,7 @@ class SharedProjects(ModuleType):
         self.profile = profile
         self.projects = list(projects or [])
         self.calls: List[Tuple[str, Dict[str, Any]]] = []
+        self._slugify = lambda name: str(name).strip().lower().replace(" ", "-")
 
     def projects_db_path(self, home: Path) -> Path:
         return self.root / "projects.db"
@@ -438,7 +439,7 @@ class SharedProjects(ModuleType):
         return _FakeConnection()
 
     def _visible(self, profile: Optional[str], project: Any) -> bool:
-        return profile == self.profile and project is not None and profile in getattr(project, "agents", [])
+        return project is not None and profile in getattr(project, "agents", [])
 
     def list_projects(self, conn: Any, *, include_archived: bool = False, profile: Optional[str] = None):
         self.calls.append(
@@ -503,8 +504,15 @@ def _project(agents: Optional[List[str]] = None, folders: Optional[List[Any]] = 
 
 def _shared_modules(stub: SharedProjects) -> Dict[str, Any]:
     module = ModuleType("hermes_cli")
+    profiles = ModuleType("hermes_cli.profiles")
+    profiles.list_profile_names = lambda: ["default", "scout"]
     module.projects_db = stub
-    return {"hermes_cli": module, "hermes_cli.projects_db": stub}
+    module.profiles = profiles
+    return {
+        "hermes_cli": module,
+        "hermes_cli.projects_db": stub,
+        "hermes_cli.profiles": profiles,
+    }
 
 
 def _old_modules(pdb: ModuleType) -> Dict[str, Any]:
@@ -623,6 +631,19 @@ class TestProjectStore(unittest.TestCase):
         created = next(kwargs for name, kwargs in stub.calls if name == "create_project")
         self.assertEqual(created["profile"], "scout")
         self.assertNotIn("agents", created)
+
+    def test_a_slug_taken_on_another_agent_is_reserved_for_the_folder(self) -> None:
+        """Hermes's slug column is host-wide, so a slug another agent owns is unavailable."""
+        from plugin import projects
+
+        other = _project(["default"])
+        stub = SharedProjects(self.host, profile="scout", projects=[other])
+        (self.host / "projects.db").write_text("x")
+        with patch.dict(sys.modules, _shared_modules(stub)):
+            slug = projects._folder_slug(self.home, self.host / "projects", "Gots")
+        self.assertEqual(slug, "gots-2")
+        listed = [kwargs["profile"] for name, kwargs in stub.calls if name == "list_projects"]
+        self.assertEqual(listed, ["scout", "default", "scout"])
 
     def test_editing_and_removing_a_project_pass_the_homes_profile(self) -> None:
         from plugin import projects

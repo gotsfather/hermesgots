@@ -118,7 +118,8 @@ def read(
 
 def _folder_slug(hermes_home: Path, root: Path, name: str, reserved: Iterable[str] = ()) -> str:
     """The project's slug, free in Hermes's Projects store and among ``reserved`` and as a folder
-    under ``root``. The host's slugs are shared by every profile, so a reservation must be too."""
+    under ``root``. Hermes's slug column is unique across the host, not per agent, so every
+    profile's slugs are taken on a shared store."""
     from hermes_cli import projects_db as pdb
 
     from . import projectstore
@@ -127,12 +128,16 @@ def _folder_slug(hermes_home: Path, root: Path, name: str, reserved: Iterable[st
     taken = set(reserved)
     if projectstore.db_path(hermes_home).exists():
         with projectstore.connect(hermes_home) as conn:
-            taken = {
-                project.slug
-                for project in pdb.list_projects(
-                    conn, include_archived=True, **projectstore.scoped(hermes_home)
-                )
-            }
+            scope = projectstore.scoped(hermes_home)
+            projects = pdb.list_projects(conn, include_archived=True, **scope)
+            if scope:
+                from hermes_cli import profiles
+
+                for agent in profiles.list_profile_names():
+                    projects = projects + pdb.list_projects(
+                        conn, include_archived=True, profile=agent
+                    )
+            taken |= {project.slug for project in projects}
     slug, n = base, 1
     while slug in taken or (root / slug).exists():
         n += 1
