@@ -263,7 +263,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col">
               {working.map((s) => (
                 <WorkingCard
                   key={s.id}
@@ -855,7 +855,7 @@ function SessionPage({
             type="button"
             aria-label="Open the work"
             onClick={onWork}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 text-left"
           >
             {coin}
             {titleBlock}

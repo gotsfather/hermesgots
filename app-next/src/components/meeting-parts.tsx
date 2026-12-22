@@ -141,7 +141,7 @@ export function WorkCard({
       <button
         type="button"
         onClick={onOpen}
-        className="flex flex-col gap-0.5 text-left"
+        className="-m-2 flex flex-col gap-0.5 rounded-2xl p-2 text-left"
       >
         <span className="font-semibold">{title}</span>
         <span className="text-sm text-muted-foreground">{sub}</span>

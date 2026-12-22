@@ -70,7 +70,7 @@ import {
   toneText,
   type Tone,
 } from "./work-marks"
-import { UnreadDot } from "./status-marks"
+import { CountBadge, UnreadDot } from "./status-marks"
 
 export type { Act }
 
@@ -165,7 +165,11 @@ export function NeedView({
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40">
-      <button type="button" onClick={onOpen} className="flex items-start gap-3 text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="-m-2 flex items-start gap-3 rounded-2xl p-2 text-left"
+      >
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
             <Icon aria-hidden className="size-4" />
@@ -194,7 +198,7 @@ export function NeedView({
   )
 }
 
-/** A working session: its step ring, where it runs, the step it is on, its helpers and changes. */
+/** A working session from the demo data, drawn as its row. */
 export function WorkingCard({
   session,
   face,
@@ -209,7 +213,7 @@ export function WorkingCard({
   const s = session
   const [add, rem] = sumOf(s)
   return (
-    <WorkingView
+    <WorkingRow
       title={s.title}
       where={`${s.project} · ${s.branch}`}
       step={stepOf(s)}
@@ -217,6 +221,8 @@ export function WorkingCard({
       helpers={s.helpers.length}
       add={add}
       rem={rem}
+      when={s.when}
+      unread={s.unread}
       face={face ? botById(s.who) : undefined}
       fresh={fresh}
       onOpen={onOpen}
@@ -224,8 +230,13 @@ export function WorkingCard({
   )
 }
 
-/** The Working card itself; with no to-do list read, the spinner takes the ring's place. */
-export function WorkingView({
+/**
+ * A working session as a two-line thread row, so the Working band reads like the rest of the bot's
+ * lists: its step ring where a thread's picture stands (a spinner in a code tile until a to-do list
+ * is read) with a blue count of its sub-agents on it, the title with the time on the right, then the
+ * step it is on (from 768px, so a phone fits the rest) and where it runs, with the lines changed and the unread dot on the right.
+ */
+export function WorkingRow({
   title,
   where,
   step,
@@ -233,6 +244,7 @@ export function WorkingView({
   helpers = 0,
   add = 0,
   rem = 0,
+  when,
   face,
   fresh,
   unread,
@@ -245,54 +257,57 @@ export function WorkingView({
   helpers?: number
   add?: number
   rem?: number
+  /** The last time it moved, in a thread row's words: "14:24", "Yesterday". */
+  when?: string
   face?: Bot
   fresh?: boolean
   unread?: boolean
   onOpen?: () => void
 }) {
+  const label = `Coding session, ${title}. ${step}. ${where}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
   return (
     <button
       type="button"
+      aria-label={label}
       onClick={onOpen}
       className={cn(
-        "flex items-center gap-3.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
+        "-mx-2 flex min-h-16 items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
     >
-      {steps?.total ? (
-        <StepRing done={steps.done} total={steps.total} />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(
-            "inline-flex size-[52px] shrink-0 items-center justify-center rounded-full",
-            GREEN_SOFT,
-          )}
-        >
-          <WorkSpinner className="size-5" />
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate font-semibold">{title}</span>
-          {unread && <UnreadDot />}
-          {face && <CoinFace coin={face} size={22} />}
-        </span>
-        <span className="block truncate font-mono text-xs text-muted-foreground">{where}</span>
-        <span className={cn("mt-1 flex items-center gap-1.5 text-sm", GREEN_TEXT)}>
-          <WorkSpinner className="size-3.5 shrink-0" />
-          <span className="truncate">{step}</span>
-        </span>
-        {(helpers > 0 || add + rem > 0) && (
-          <span className="mt-1 flex items-center gap-3 text-xs">
-            {helpers > 0 && (
-              <span className="font-medium text-info">
-                {helpers} {helpers === 1 ? "sub-agent" : "sub-agents"}
-              </span>
-            )}
-            {add + rem > 0 && <LineDiff add={add} rem={rem} />}
+      <span aria-hidden className="relative shrink-0">
+        {steps?.total ? (
+          <StepRing done={steps.done} total={steps.total} size={44} />
+        ) : (
+          <span className="relative inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <CodeXmlIcon className="size-5" />
+            <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-background ring-2 ring-background">
+              <WorkSpinner className="size-4" />
+            </span>
           </span>
         )}
+        <CountBadge count={helpers} className="absolute -top-1 -right-1" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", unread ? "font-semibold" : "font-medium")}>
+            {title}
+          </span>
+          {face && <CoinFace coin={face} size={18} />}
+          {when && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{when}</span>}
+        </span>
+        <span className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="min-w-0 truncate" title={`${step} · ${where}`}>
+            <span className={cn("hidden md:inline", GREEN_TEXT)}>{step} · </span>
+            <span className="font-mono text-xs text-muted-foreground">{where}</span>
+          </span>
+          {(add + rem > 0 || unread) && (
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {add + rem > 0 && <LineDiff add={add} rem={rem} />}
+              {unread && <UnreadDot />}
+            </span>
+          )}
+        </span>
       </span>
     </button>
   )
@@ -316,11 +331,11 @@ export function SessionRow({
 }) {
   const Icon = ready ? GitPullRequestIcon : CodeXmlIcon
   return (
-    <div className={cn("flex items-center gap-3 py-2.5", !ready && "opacity-85")}>
+    <div className={cn("flex items-center gap-3", !ready && "opacity-85")}>
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="-mx-2 my-0.5 flex min-w-0 flex-1 items-center gap-3 rounded-[18px] px-2 py-2 text-left"
       >
         <span
           aria-hidden

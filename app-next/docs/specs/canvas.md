@@ -24,7 +24,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Canvas** · `home` · New in the app · phone
   Your board of live widgets, then every canvas, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **No canvases yet** · `empty` · New in the app · phone
-  Ask for a page, get one, with the start box at the foot in place of a Make a canvas button.
+  The home keeps its board and Canvases sections, each with one line in place of its tiles or cards, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Standalone** · `standalone` · Works today · phone

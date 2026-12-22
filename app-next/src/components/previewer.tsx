@@ -50,7 +50,7 @@ import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 import { Markdown } from "./markdown"
-import { OverlayFrameContext, useOverlayLayer } from "./overlay"
+import { OverlayFrameContext, STILL_LAYER, useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AskOnce } from "./sheets"
@@ -456,7 +456,10 @@ export function PanelFrame({
             forceRender
             className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain">
+          <Drawer.Viewport
+            {...STILL_LAYER}
+            className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain"
+          >
             <Drawer.Popup
               ref={panel}
               aria-label={label}

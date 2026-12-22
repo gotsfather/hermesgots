@@ -38,6 +38,7 @@ import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments } from "@/components/research-parts"
 import { CONTENT } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
+import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
@@ -61,6 +62,7 @@ import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
+import * as canvasBuildStories from "@/components/redesign-screen-canvas-build.stories"
 import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
@@ -102,6 +104,7 @@ const BOARDS: Board[] = [
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
+  board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
@@ -205,7 +208,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "canvas",
     {
-      empty: "Ask for a page, get one",
+      empty: "No canvases yet.",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
@@ -583,7 +586,10 @@ test("the Code board's prototype draws its composer and opens the new screen on 
     const box = document.querySelector('textarea[aria-label="Start a code session"]')
     assert.ok(box, "the board draws the composer")
     await click(box)
-    assert.ok(says("Opens the new code session screen"), "clicking the composer opens the new screen")
+    assert.ok(
+      says("Opens the new code session screen"),
+      "clicking the composer opens the new screen",
+    )
   })
 })
 

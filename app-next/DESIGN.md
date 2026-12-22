@@ -787,6 +787,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   Reduced motion keeps it still. A tap that changes the page keeps its control lit and sunk in the
   old page while the next one draws. Fields and disabled controls never light; `data-press="off"` opts a control out and `data-press` opts a
   surface that answers a tap without being a control in.
+- **What lights is the control's own box, so the box keeps room around its words.** A row's button
+  carries the row's padding and rounded corners itself, never a wrapper around it, and stands 2px
+  clear of the hairlines between rows; a tappable head inside a padded card reaches into the
+  card's padding (`-m-2 p-2 rounded-2xl`), so the layer lights a rounded box rather than the bare
+  lines of text.
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.
