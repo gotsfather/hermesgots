@@ -1081,6 +1081,17 @@ def publish(
         "mode": "auto",
         "afk": True,
         "titleEdited": True,
+        "task": {
+            **_held_fields(task),
+            "labels": [
+                name for name in task.get("labels") or [] if isinstance(name, str)
+            ],
+            "label_colors": {
+                name: color
+                for name, color in (task.get("label_colors") or {}).items()
+                if isinstance(name, str) and isinstance(color, str) and color.strip()
+            },
+        },
         **chats.pin_fields(pinned, choice=True),
     }
     chats.merge(db_path(hermes_home), {session_id: {"at": now + 1, "value": value}})
