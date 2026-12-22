@@ -106,6 +106,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
+- Browser, from What it can use: which browser it browses with. Your Chrome is reached through browse,
+  whose state shows; where it isn’t installed or paired, Set up in a new chat opens a chat with the setup
+  written in its box, unsent. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
 - What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
   the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.

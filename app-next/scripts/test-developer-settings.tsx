@@ -165,6 +165,20 @@ test("the Developer page's External agents switch writes the key and reads it ba
   )
 })
 
+test("the Developer page's Kimi WebBridge switch starts off and writes its key", async () => {
+  await saveSettings({ developer: true })
+  const bridge = () => document.querySelector('[role="switch"][aria-label="Kimi WebBridge"]')
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => bridge()?.getAttribute("aria-checked") === "false", "it starts off")
+      await click(bridge())
+      await until(() => bridge()?.getAttribute("aria-checked") === "true", "it turns on")
+    },
+  )
+  assert.equal((await getSettings()).kimiWebBridge, true)
+})
+
 test("a typed Developer address stays on Settings until Developer is unlocked", async () => {
   await mount(
     <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,

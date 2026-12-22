@@ -131,14 +131,29 @@ export function browseLine(status: BrowseStatus) {
   }
 }
 
+/** Whether the bot can set it up with you, in a chat that opens on `SETUP_PROMPT`. */
+export const needsSetup = (status: BrowseStatus) =>
+  status === "not_installed" || status === "not_paired"
+
+/**
+ * browse's own words for an agent ("Set up browse so you can use my Chrome", its README), with what
+ * Gots needs on top: no MCP entry, which would hand the bot a second set of tools that no hold
+ * stops, and a pairing code that is sent before the command waiting on it ends the turn.
+ */
+export const SETUP_PROMPT = `Set up browse on the computer Hermes runs on, so you can use my Chrome.
+
+1. If your terminal is a sandbox and not that computer, stop and tell me.
+2. Run \`npx -y @opencode/browse install --agent none --no-open --no-wait\`. Don't add browse as an MCP server, even if it says to: Gots already gives you its tools.
+3. Send me the Chrome Web Store link it prints, ask whether my Chrome is on that computer or another one, and wait for my answer.
+4. Same computer: run \`~/.local/bin/browse pair --wait-seconds 1\`. It prints a pairing code and then says pairing isn't confirmed, which is fine. Another computer: run the command from step 2 again with \`--remote\`. That link isn't encrypted, so check with me first that both are on Tailscale or a network I trust.
+5. Send me the code, the relay address if there is one, and where to enter them. The code works once, within 10 minutes.
+6. When I say it's done, run \`~/.local/bin/browse status\` and tell me if my Chrome is connected.`
+
 /** What puts that right, where it is something you do. */
 export function browseFix(status: BrowseStatus) {
   switch (status) {
     case "no_browser":
       return "Open Chrome and it reconnects by itself"
-    case "not_paired":
-    case "not_installed":
-      return "Run npx @opencode/browse install there"
     case "stopped":
       return "Run browse status there"
     default:

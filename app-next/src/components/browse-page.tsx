@@ -5,12 +5,9 @@
 import { useRef, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
-import { OpenTabs } from "@/components/browse-parts"
+import { BrowseStatusCard, OpenTabs } from "@/components/browse-parts"
 import { BrowseScreen } from "@/components/browse-screen"
-import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import {
-  browseFix,
-  browseLine,
   type BrowseAction,
   type BrowseField,
   type BrowseTab,
@@ -25,17 +22,19 @@ import {
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
-import { RadioIcon } from "lucide-react"
 
 /** Open tabs, drawn only for a bot that uses your Chrome through browse. */
 export function OpenTabsHere({
   name,
   host,
   onOpen,
+  onSetUp,
 }: {
   name: string
   host: HostConnection
   onOpen: (tab: number) => void
+  /** Opens a new chat with the setup written in its box. */
+  onSetUp: () => void
 }) {
   const browse = useBrowse(host, true, name)
   const [closing, setClosing] = useState<number>()
@@ -46,15 +45,7 @@ export function OpenTabsHere({
     ) : null
   if (record.mode === "builtin") return null
   if (record.status !== "ready")
-    return (
-      <SettingsSection title="Open tabs">
-        <SettingsRow
-          icon={RadioIcon}
-          title={browseLine(record.status)}
-          sub={browseFix(record.status)}
-        />
-      </SettingsSection>
-    )
+    return <BrowseStatusCard title="Open tabs" status={record.status} onSetUp={onSetUp} />
   const close = async (tab: BrowseTab) => {
     setClosing(tab.id)
     try {

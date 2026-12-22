@@ -14,6 +14,18 @@ choices (built-in, your Chrome beside it, your Chrome alone) and gains what the 
 through. Turning one on turns the other off on the host. WebBridge can go once browse has been used
 for real.
 
+**browse is the default, and WebBridge is a Developer switch.** `kimiWebBridge` lives on the device's
+settings row and never syncs, off by default as the other Developer switches are (ADR 0298). With it
+off, picking your Chrome means browse and nothing offers WebBridge. A bot already on WebBridge keeps its
+rows, so it can be moved to browse. The built-in browser stays what a new bot browses with: handing
+over a signed-in Chrome is asked for, never assumed.
+
+**The bot sets browse up with you.** Where browse isn't installed or paired, a button opens a new chat with
+`SETUP_PROMPT` in its box, unsent. browse publishes a prompt of its own for this, but it adds browse's MCP
+server to the agent that runs it. That would give the bot a second set of tools with no list of its own
+tabs and no hold on one tab, so ours installs with `--agent none`. It also sends the pairing code before
+waiting on it, since a command that waits would hold the code back until its time had passed.
+
 **A bot sees its own tabs and the ones you lent.** Each bot's tabs share one tab group, `gots-<profile>`,
 and the plugin names no other tab to it. browse itself never lists the rest of your tabs, so "open
 tabs" in Gots means these and not everything open in Chrome.

@@ -36,6 +36,13 @@ export function openaiAnthropicAgentsShown(
   return developerShown(settings) && settings?.openaiAnthropicAgents === true
 }
 
+/** Whether Kimi WebBridge is offered as a way into your Chrome: Developer settings and its switch both on. */
+export function kimiWebBridgeShown(
+  settings: { developer?: boolean; kimiWebBridge?: boolean } | null | undefined,
+): boolean {
+  return developerShown(settings) && settings?.kimiWebBridge === true
+}
+
 const DIRECT_AGENT_KINDS = new Set(["anthropic", "openai"])
 
 /** Whether an external-agent kind shows: A2A and MCP always, OpenAI and Anthropic only with their switch. */

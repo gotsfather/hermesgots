@@ -1,13 +1,15 @@
 /**
  * Settings › Developer: this device's app-side feature flags. Its Dictation group holds the Smart
- * Cleanup switch (ADR 0279), its Composer group holds the Model selector switch (ADR 0299), and
- * its External agents group holds the OpenAI & Anthropic agents switch (ADR 0298).
+ * Cleanup switch (ADR 0279), its Composer group holds the Model selector switch (ADR 0299), its
+ * External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and its Browser group
+ * holds the Kimi WebBridge switch (ADR 0305).
  */
-import { BotIcon, CpuIcon, SparklesIcon } from "lucide-react"
+import { BotIcon, CableIcon, CpuIcon, SparklesIcon } from "lucide-react"
 
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import {
   composerModelPickerShown,
+  kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
 } from "@/lib/developer-settings"
@@ -18,11 +20,13 @@ export function DeveloperSettings({
   onSmartCleanup,
   onComposerModelPicker,
   onOpenaiAnthropicAgents,
+  onKimiWebBridge,
 }: {
   settings?: DeviceSettings
   onSmartCleanup: (on: boolean) => void
   onComposerModelPicker: (on: boolean) => void
   onOpenaiAnthropicAgents: (on: boolean) => void
+  onKimiWebBridge: (on: boolean) => void
 }) {
   return (
     <>
@@ -48,6 +52,14 @@ export function DeveloperSettings({
           title="OpenAI & Anthropic agents"
           checked={openaiAnthropicAgentsShown(settings)}
           onCheckedChange={onOpenaiAnthropicAgents}
+        />
+      </SettingsSection>
+      <SettingsSection title="Browser">
+        <SettingsRow
+          icon={CableIcon}
+          title="Kimi WebBridge"
+          checked={kimiWebBridgeShown(settings)}
+          onCheckedChange={onKimiWebBridge}
         />
       </SettingsSection>
     </>

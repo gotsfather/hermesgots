@@ -1,8 +1,9 @@
 /**
  * The bot's Browser page, from What it can use: which browser it browses with (the built-in one on
- * its host, your own Chrome beside it, or your Chrome alone), and, where it uses your Chrome, what it
- * reaches it through. browse needs nothing but its state shown; Kimi WebBridge has an address, how
- * its daemon answered and whether page scripts may run.
+ * its host, your own Chrome beside it, or your Chrome alone). It reaches your Chrome through browse,
+ * whose state shows, with a chat to set it up in. Kimi WebBridge is the other way, for a bot already
+ * on it or with Developer's switch on: an address, how its daemon answered and whether page scripts
+ * may run.
  * Handing it your signed-in Chrome is asked each time. The host holds all of it, so a refused write
  * shows in the host's words and every row keeps what the host says.
  */
@@ -20,10 +21,10 @@ import { useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
+import { BrowseStatusCard } from "@/components/browse-parts"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
-import { browseFix, browseLine } from "@/lib/browse"
 import { useBrowse, writeBrowseMode } from "@/lib/browse-host"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -37,6 +38,7 @@ import {
   type WebBridgeMode,
 } from "@/lib/webbridge"
 import { useWebBridge, writeWebBridge } from "@/lib/webbridge-host"
+import { useKimiWebBridgeShown } from "@/lib/use-developer-settings"
 import { cn } from "@/lib/utils"
 
 /** What stands between a bot and your Chrome. */
@@ -88,6 +90,7 @@ export function WebBrowserPage({
   name,
   host,
   browses,
+  onSetUp,
 }: {
   /** The bot's profile id, which names its device copy of the settings. */
   id: string
@@ -95,9 +98,12 @@ export function WebBrowserPage({
   host: HostConnection
   /** Its host can reach your Chrome through browse as well. */
   browses: boolean
+  /** Opens a new chat with browse's setup written in its box. */
+  onSetUp: () => void
 }) {
   const bridge = useWebBridge(host, id, name)
   const browse = useBrowse(host, browses, name)
+  const switchOn = useKimiWebBridgeShown() === true
   const [sheet, setSheet] = useState<"mode" | "bridge" | "address">()
   const [asking, setAsking] = useState<WebBridgeMode>()
   const [saving, setSaving] = useState(false)
@@ -116,6 +122,8 @@ export function WebBrowserPage({
   const tabs = browse.record
   const through: Bridge =
     tabs && (tabs.mode !== "builtin" || !usesChrome(value.mode)) ? "browse" : "webbridge"
+  // A bot already on WebBridge keeps its rows with the switch off, or there'd be no way to leave it.
+  const bridged = switchOn || (usesChrome(value.mode) && through === "webbridge")
   const mode: WebBridgeMode =
     tabs?.mode === "browse"
       ? "webbridge"
@@ -165,9 +173,10 @@ export function WebBrowserPage({
           title="Browses with"
           value={modeShort(mode)}
           disabled={saving}
-          onClick={() => setSheet("mode")}
+          sub={browses || bridged ? undefined : "Update its plugin to use your Chrome"}
+          onClick={browses || bridged ? () => setSheet("mode") : undefined}
         />
-        {browses && usesChrome(mode) && (
+        {browses && bridged && usesChrome(mode) && (
           <SettingsRow
             icon={CableIcon}
             title="Reaches it through"
@@ -178,13 +187,7 @@ export function WebBrowserPage({
         )}
       </SettingsSection>
       {tabs && usesChrome(mode) && through === "browse" && (
-        <SettingsSection title="browse">
-          <SettingsRow
-            icon={RadioIcon}
-            title={browseLine(tabs.status)}
-            sub={browseFix(tabs.status)}
-          />
-        </SettingsSection>
+        <BrowseStatusCard title="browse" status={tabs.status} onSetUp={onSetUp} />
       )}
       {usesChrome(value.mode) && through === "webbridge" && (
         <SettingsSection title="Kimi WebBridge">

@@ -3,9 +3,17 @@
  * tab, and the card a stuck bot leaves in the chat. Each takes what it draws and says what was
  * pressed; `browse-page.tsx` is where the host comes in, and `browse-screen.tsx` draws one tab.
  */
-import { GlobeIcon, HandIcon, XIcon } from "lucide-react"
+import { GlobeIcon, HandIcon, RadioIcon, XIcon } from "lucide-react"
 
-import { siteOf, tabName, type BrowseTab } from "@/lib/browse"
+import {
+  browseFix,
+  browseLine,
+  needsSetup,
+  siteOf,
+  tabName,
+  type BrowseStatus,
+  type BrowseTab,
+} from "@/lib/browse"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -61,6 +69,31 @@ export function OpenTabs({
           )}
         </div>
       ))}
+    </SettingsSection>
+  )
+}
+
+/** How browse is on the bot's host, and, where it was never set up, the chat that sets it up. */
+export function BrowseStatusCard({
+  title,
+  status,
+  onSetUp,
+}: {
+  title: string
+  status: BrowseStatus
+  /** Opens a new chat with the setup written in its box. */
+  onSetUp: () => void
+}) {
+  return (
+    <SettingsSection title={title}>
+      <SettingsRow icon={RadioIcon} title={browseLine(status)} sub={browseFix(status)} />
+      {needsSetup(status) && (
+        <div className="px-4 py-3">
+          <Button className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85" onClick={onSetUp}>
+            Set up in a new chat
+          </Button>
+        </div>
+      )}
     </SettingsSection>
   )
 }

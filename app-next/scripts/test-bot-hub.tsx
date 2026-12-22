@@ -18,6 +18,7 @@ import {
 } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { SETUP_PROMPT } from "@/lib/browse"
 import { saveSettings } from "@/lib/device-settings"
 import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
@@ -2312,6 +2313,7 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
 })
 
 test("Browser asks before handing the bot your Chrome, then shows WebBridge's rows", async () => {
+  await saveSettings({ developer: true, kimiWebBridge: true })
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://either.invalid/v1", apiKey: "own" },
   ])
@@ -2365,6 +2367,7 @@ test("Browser asks before handing the bot your Chrome, then shows WebBridge's ro
   )
   globalThis.fetch = realFetch
   await db.profiles.clear()
+  await db.settings.clear()
 })
 
 test("a tab of your Chrome is taken over full screen, typed in, handed back, and closed from the list", async () => {
@@ -2475,7 +2478,68 @@ test("a tab of your Chrome is taken over full screen, typed in, handed back, and
   await db.profiles.clear()
 })
 
-test("a bot reaches your Chrome through browse where its host has it, one way at a time", async () => {
+test("browse is the way into your Chrome, and one that isn't set up opens a chat that sets it up", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
+  ])
+  const wrote: [string, unknown][] = []
+  let browse = { mode: "builtin", status: null as string | null, tabs: [] }
+  let bridge: Record<string, unknown> = { mode: "builtin", url: "http://127.0.0.1:10086", status: null }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const body = init?.method === "POST" ? JSON.parse(String(init.body)) : undefined
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge", "browse"] }))
+    if (url.endsWith("/api/plugins/gots/browse")) {
+      if (body) {
+        wrote.push(["browse", body])
+        browse = { ...browse, ...body, status: "not_paired" }
+        bridge = { ...bridge, mode: "builtin" }
+      }
+      return new Response(JSON.stringify(browse))
+    }
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      if (body) {
+        wrote.push(["webbridge", body])
+        bridge = { ...bridge, ...body, status: { state: "daemon_down" } }
+        browse = { ...browse, mode: "builtin", status: null }
+      }
+      return new Response(JSON.stringify(bridge))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  const press = async (selector: string, words: string) =>
+    click(
+      [...document.querySelectorAll(selector)].find((b) => b.textContent?.startsWith(words)) ?? null,
+    )
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(() => /Browses withBuilt-in/.test(main()), "the page reads")
+      await press("main button", "Browses with")
+      await press('[role="radio"]', "Your Chrome only")
+      await press('[role="alertdialog"] button', "Use Chrome")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse says what is missing")
+      assert.doesNotMatch(main(), /Reaches it through|WebBridge/, "WebBridge is Developer’s")
+      await press("main button", "Set up in a new chat")
+      const box = () => find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement | null
+      await until(() => /browse install/.test(box()?.value ?? ""), "the setup waits in the box")
+      assert.equal(box()?.value, SETUP_PROMPT)
+      assert.deepEqual(wrote, [["browse", { mode: "browse" }]], "nothing is sent for you")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("with Developer's switch on a bot may reach your Chrome through WebBridge, and may leave it with the switch off", async () => {
+  await saveSettings({ developer: true, kimiWebBridge: true })
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
   ])
@@ -2527,14 +2591,27 @@ test("a bot reaches your Chrome through browse where its host has it, one way at
       await press("main button", "Reaches it through")
       await press('[role="radio"]', "Kimi WebBridge")
       await until(() => /WebBridge isn’t running/.test(main()), "WebBridge takes its place")
+      await saveSettings({ kimiWebBridge: false })
+      await settle()
+      await press("main button", "Reaches it through")
+      await press('[role="radio"]', "browse")
+      await until(() => /No Chrome is paired yet/.test(main()), "browse is back")
+      assert.ok(
+        ![...document.querySelectorAll("main button")].some((b) =>
+          b.textContent?.startsWith("Reaches it through"),
+        ),
+        "with nothing to choose between, the row goes",
+      )
       assert.deepEqual(wrote, [
         ["browse", { mode: "browse" }],
         ["webbridge", { mode: "webbridge" }],
+        ["browse", { mode: "browse" }],
       ])
     },
   )
   globalThis.fetch = realFetch
   await db.profiles.clear()
+  await db.settings.clear()
 })
 
 test("Delegation leads with the Subagent model, and a pick writes the host's delegation", async () => {

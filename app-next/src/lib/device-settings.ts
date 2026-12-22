@@ -30,6 +30,8 @@ export interface DeviceSettings {
   composerModelPicker?: boolean
   /** Developer › External agents › OpenAI & Anthropic agents: off by default (ADR 0298). */
   openaiAnthropicAgents?: boolean
+  /** Developer › Browser › Kimi WebBridge: off by default (ADR 0305). */
+  kimiWebBridge?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
   bubbleProfileId?: string
   /**

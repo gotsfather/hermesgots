@@ -64,7 +64,7 @@ import {
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
-import { BROWSE_FEATURE } from "@/lib/browse"
+import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -173,6 +173,8 @@ export interface ProfilePlaceOptions {
   onThreads: () => void
   /** Opens one of the bot's routines, from the Upcoming tab. */
   onRoutine: (id: string) => void
+  /** Opens a new chat with these words in its box, unsent. */
+  onNewChat: (words: string) => void
   /** Moves to another bot before this one is deleted. */
   onLeave: (next: Bot) => Promise<void> | void
 }
@@ -181,6 +183,7 @@ export interface ProfilePlaceOptions {
 export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOptions) {
   const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onRoutine, onLeave } = options
   const { settings, onSettings } = options
+  const setUpBrowse = () => options.onNewChat(SETUP_PROMPT)
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
@@ -411,6 +414,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           name={name}
           host={host!}
           browses={has(BROWSE_FEATURE)}
+          onSetUp={setUpBrowse}
         />
       ) : page === "providers" ? (
         <ProvidersPage
@@ -630,7 +634,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
       {tab === "browser" && host && has(BROWSE_FEATURE) && (
-        <OpenTabsHere key={bot.id} name={name} host={host} onOpen={options.onBrowserTab} />
+        <OpenTabsHere key={bot.id} name={name} host={host} onOpen={options.onBrowserTab} onSetUp={setUpBrowse} />
       )}
       {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
       </div>
