@@ -33,7 +33,7 @@ import { MODE_LINES, MODE_WORDS, type ModeControl, type SessionMode } from "@/li
 import { cn } from "@/lib/utils"
 import { InBaseMenu, InMenu } from "./menu-context"
 import { ModeLineIcon } from "./mode-badge"
-import { OverlayFrameContext, useOverlayOpen } from "./overlay"
+import { OverlayFrameContext, STILL_LAYER, useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 import { Segmented } from "./segmented"
 
@@ -72,7 +72,10 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
               forceRender
               className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
             />
-            <Dialog.Viewport className="absolute inset-0 z-30 flex items-start justify-center overflow-hidden overscroll-contain pt-[calc(var(--safe-top)+3.5rem)]">
+            <Dialog.Viewport
+              {...STILL_LAYER}
+              className="absolute inset-0 z-30 flex items-start justify-center overflow-hidden overscroll-contain pt-[calc(var(--safe-top)+3.5rem)]"
+            >
               <Dialog.Popup
                 aria-label={label}
                 aria-modal="true"
@@ -102,7 +105,10 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
               forceRender
               className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
             />
-            <Drawer.Viewport className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain">
+            <Drawer.Viewport
+              {...STILL_LAYER}
+              className="absolute inset-0 z-30 flex flex-col justify-end overflow-hidden overscroll-contain"
+            >
               <Drawer.Popup
                 aria-label={label}
                 aria-modal="true"
@@ -591,7 +597,10 @@ export function AskOnce({
             data-closing={closing || undefined}
             className="m-scrim absolute inset-0 z-30 overflow-hidden overscroll-contain bg-black/32"
           />
-          <AlertDialog.Viewport className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden overscroll-contain p-6">
+          <AlertDialog.Viewport
+            {...STILL_LAYER}
+            className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden overscroll-contain p-6"
+          >
             <AlertDialog.Popup
               aria-label={title}
               aria-modal="true"
